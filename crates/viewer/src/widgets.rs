@@ -235,7 +235,7 @@ pub(crate) fn message(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> e
 ///
 /// It wears the one link look ([`as_link`]), the look a mention in a
 /// [`sentence`] wears, and the same hover ground behind it.
-pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::tree::Plain) -> egui::Response {
+pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::nodes::Plain) -> egui::Response {
     let text = as_link(ui, egui::RichText::new(text.to_string()));
     let galley = wrapped_in_region(ui, text);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -268,7 +268,7 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 /// [`frame::Tone`]: crate::frame::Tone
 pub(crate) fn message_toned(
     ui: &mut egui::Ui,
-    text: impl crate::tree::Plain,
+    text: impl crate::nodes::Plain,
     theme: &Theme,
     tone: crate::frame::Tone,
 ) -> egui::Response {
@@ -336,13 +336,13 @@ pub(crate) fn sentence_drawn(
             // Its own hover, which tells it from another said in the
             // same words (two copies "not in this document").
             Run::ByTag(tagged) => {
-                hovers.push(Some(crate::tree::by_tag_hover(tagged)));
-                (crate::tree::by_tag_text(tagged), None)
+                hovers.push(Some(crate::nodes::by_tag_hover(tagged)));
+                (crate::nodes::by_tag_text(tagged), None)
             }
             Run::Mention(mention) => {
                 hovers.push(Some(match mention.mentioned() {
-                    Mentioned::Node(node) => crate::tree::node_hover(node),
-                    Mentioned::Var(var) => crate::tree::var_hover(var),
+                    Mentioned::Node(node) => crate::nodes::node_hover(node),
+                    Mentioned::Var(var) => crate::nodes::var_hover(var),
                 }));
                 // An unnamed variable the document holds reads as its
                 // reader (VR2).
@@ -350,7 +350,7 @@ pub(crate) fn sentence_drawn(
                     Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
                         crate::props::variable_label(on_screen, var.id())
                     }
-                    _ => crate::tree::mention_text(mention),
+                    _ => crate::nodes::mention_in(on_screen, mention),
                 };
                 (text, crate::relations::link(on_screen, mention))
             }
@@ -551,7 +551,34 @@ pub(crate) fn number_text(value: f64) -> String {
     props::FieldNumber::bare(value).text(value)
 }
 
-/// **Every numeric field in the chrome**, dragged at `speed` per pixel.
+/// **A number a field can hold**, and the one of its kind a field's
+/// `f64` lands as.
+pub(crate) trait Held: egui::emath::Numeric {
+    fn holding(number: f64) -> Self;
+}
+
+impl Held for f64 {
+    fn holding(number: f64) -> Self {
+        number
+    }
+}
+
+/// A whole-number field's `f64` is whole and within the type's range
+/// already ([`number_field`]).
+macro_rules! held_whole {
+    ($($whole:ty),*) => {$(
+        impl Held for $whole {
+            fn holding(number: f64) -> Self {
+                number as $whole
+            }
+        }
+    )*};
+}
+held_whole!(i64, u32, usize);
+
+/// **Every numeric field in the chrome**, written as `writing` says: an
+/// arrow key moves it by the writing's tick, and a drag by a share of
+/// the value it starts from ([`props::Scrub`]).
 ///
 /// One constructor rather than an `egui::DragValue::new` at each site,
 /// because the text is one decision about all of them rather than a
@@ -604,9 +631,9 @@ pub(crate) fn number_text(value: f64) -> String {
 /// `number_formatter` and no parser. There is no such site:
 /// `roster_tests::no_numeric_field_bypasses_the_door` refuses one
 /// anywhere in the crate outside this file.
-pub(crate) fn number_field<Num: egui::emath::Numeric>(
+pub(crate) fn number_field<Num: Held>(
     value: &mut Num,
-    speed: f64,
+    writing: FieldWriting,
     over: props::FieldNumber,
 ) -> NumberField<'_> {
     // The text this frame's field rendered, taken from the formatter
@@ -615,22 +642,37 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
     // second call here could disagree with the one the field used.
     let rendered = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
     let parsed = std::rc::Rc::clone(&rendered);
-    let drag = egui::DragValue::new(value)
-        .speed(speed)
-        .custom_parser(move |text| {
-            if props::echoed(text, &parsed.borrow()) {
-                return None;
-            }
-            match props::field_edit(text) {
-                props::FieldEdit::Number(number) => Some(number),
-                // Not a number at all: the field keeps the value it
-                // holds, which is what `egui`'s own parser does with a
-                // text it cannot read.
-                props::FieldEdit::Expression(_) | props::FieldEdit::Empty => None,
-            }
-        });
+    let started = value.to_f64();
+    // Where a drag's number lands, while one is on this field.
+    let landing: Landing = std::rc::Rc::default();
+    let lands = std::rc::Rc::clone(&landing);
+    let mut drag = egui::DragValue::from_get_set(move |moved| {
+        if let Some(moved) = moved {
+            *value = Num::holding(lands.get().unwrap_or(moved));
+        }
+        value.to_f64()
+    });
+    let mut range = (f64::NEG_INFINITY, f64::INFINITY);
+    if Num::INTEGRAL {
+        drag = drag.max_decimals(0).range(Num::MIN..=Num::MAX);
+        range = (Num::MIN.to_f64(), Num::MAX.to_f64());
+    }
+    let drag = drag.speed(writing.tick).custom_parser(move |text| {
+        if props::echoed(text, &parsed.borrow()) {
+            return None;
+        }
+        match props::field_edit(text) {
+            props::FieldEdit::Number(number) => Some(number),
+            // Not a number at all: the field keeps the value it
+            // holds, which is what `egui`'s own parser does with a
+            // text it cannot read.
+            props::FieldEdit::Expression(_) | props::FieldEdit::Empty => None,
+        }
+    });
     NumberField {
         drag,
+        scrubbed: ((started, over), writing, landing),
+        range,
         prefix: String::new(),
         rendered,
         room: None,
@@ -673,6 +715,11 @@ pub(crate) const FIELD_GLYPHS: usize = 12;
 /// text the hover says.
 pub(crate) struct NumberField<'a> {
     drag: egui::DragValue<'a>,
+    /// The number the field opened on and the value it is over, how it
+    /// is written, and where the field's setter reads the drag on it.
+    scrubbed: ((f64, props::FieldNumber), FieldWriting, Landing),
+    /// The least and the most the field takes.
+    range: (f64, f64),
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
     /// The room the field is drawn in, where it is not the one its
@@ -685,6 +732,112 @@ pub(crate) struct NumberField<'a> {
     /// Whether the field's value takes a number as it is typed, which is
     /// egui's own way ([`Self::update_while_editing`]).
     live: bool,
+}
+
+/// The number the drag on a field has it at ([`props::Scrub::landed`]),
+/// set as the field is drawn and read by its setter in place of egui's
+/// own; `None` where no drag is on it.
+type Landing = std::rc::Rc<core::cell::Cell<Option<f64>>>;
+
+/// **The drag on a value field, as it started**: the pointer drags one
+/// field at a time.
+#[derive(Clone, Copy)]
+pub(crate) struct Scrubbing {
+    field: egui::Id,
+    scrub: props::Scrub,
+    /// The value the field was over when it started.
+    began: props::FieldNumber,
+    /// What the drag has added so far, in the field's unit, and where the
+    /// pointer was when it had.
+    travel: f64,
+    at: egui::Pos2,
+}
+
+impl Scrubbing {
+    /// Where the drag is kept.
+    fn slot() -> egui::Id {
+        egui::Id::new("the_field_dragged")
+    }
+
+    /// Where [`Self::over_picture`] keeps the picture.
+    fn picture() -> egui::Id {
+        egui::Id::new("what_the_picture_shows")
+    }
+
+    /// **Tell the frame's fields what the picture shows**: the bodies
+    /// drawn, and how far it reaches in metres from its middle to its
+    /// edge, which is all there is to read where none is. A drag of a
+    /// length from zero is scaled to it ([`Self::shown`]).
+    pub(crate) fn over_picture(
+        ctx: &egui::Context,
+        scene: &std::sync::Arc<crate::scene::SceneMesh>,
+        reach: f64,
+    ) {
+        let picture = (std::sync::Arc::clone(scene), reach);
+        ctx.data_mut(|data| data.insert_temp(Self::picture(), picture));
+    }
+
+    /// **The size of what the picture shows**, metres: the longest side
+    /// of the bodies drawn, else how far it reaches. Measured as a drag
+    /// starts, since it walks every corner drawn.
+    fn shown(ctx: &egui::Context) -> Option<f64> {
+        let (scene, reach) = ctx.data(|data| {
+            data.get_temp::<(std::sync::Arc<crate::scene::SceneMesh>, f64)>(Self::picture())
+        })?;
+        Some(scene.longest_side().unwrap_or(reach))
+    }
+
+    /// **The drag on the field `id`**, with the pointer where it is now,
+    /// and whether it is a fine one (Shift held); `None` where none is on
+    /// it. The first pass of a drag reads it off the number the field
+    /// holds then, and the value it is over.
+    fn on(
+        ctx: &egui::Context,
+        id: egui::Id,
+        ((value, over), writing): ((f64, props::FieldNumber), FieldWriting),
+    ) -> Option<(Self, bool)> {
+        let held = ctx
+            .data(|data| data.get_temp::<Self>(Self::slot()))
+            .filter(|held| held.field == id);
+        if !ctx.is_being_dragged(id) {
+            if held.is_some() {
+                ctx.data_mut(|data| data.remove::<Self>(Self::slot()));
+            }
+            return None;
+        }
+        let (at, delta, fine) = ctx.input(|input| {
+            (
+                input.pointer.interact_pos(),
+                input.pointer.delta(),
+                input.modifiers.shift_only(),
+            )
+        });
+        let mut held = held.unwrap_or_else(|| Self {
+            field: id,
+            scrub: props::Scrub::of(value, writing.dimension, writing.unit, Self::shown(ctx)),
+            began: over,
+            travel: 0.0,
+            at: at.unwrap_or_default() - delta,
+        });
+        // Measured from where the pointer was last read, so a frame drawn
+        // in two passes counts its motion once.
+        if let Some(at) = at {
+            let moved = at - held.at;
+            held.travel += held.scrub.travel(f64::from(moved.x - moved.y), fine);
+            held.at = at;
+        }
+        ctx.data_mut(|data| data.insert_temp(Self::slot(), held));
+        Some((held, fine))
+    }
+
+    /// **The value the number `number` of the field `id` stands for**, the
+    /// field being over `over`: the value the drag on it began on, to its
+    /// last bit, where the drag is back there.
+    fn stands_for(ctx: &egui::Context, id: egui::Id, over: props::FieldNumber, number: f64) -> f64 {
+        ctx.data(|data| data.get_temp::<Self>(Self::slot()))
+            .filter(|held| held.field == id && held.began.shown().to_bits() == number.to_bits())
+            .map_or_else(|| over.canonical_of(number), |held| held.began.canonical())
+    }
 }
 
 /// **The text a value field's open edit holds and nothing took**, under
@@ -744,6 +897,7 @@ impl<'a> NumberField<'a> {
         mut self,
         range: core::ops::RangeInclusive<Num>,
     ) -> Self {
+        self.range = (range.start().to_f64(), range.end().to_f64());
         self.drag = self.drag.range(range);
         self
     }
@@ -784,6 +938,29 @@ impl<'a> NumberField<'a> {
         self
     }
 
+    /// **`draw`, the field `id`, letting go of the keyboard at a press
+    /// outside it** rather than at the click that press may become: the
+    /// typed text lands as the button goes down, so what the release
+    /// presses is worked out from the document that has it, and a control
+    /// the new number greys does nothing. A press on the field itself
+    /// keeps its edit.
+    fn landing_at_a_press(
+        ctx: &egui::Context,
+        id: egui::Id,
+        draw: impl FnOnce() -> egui::Response,
+    ) -> egui::Response {
+        if !ctx.memory(|memory| memory.has_focus(id)) {
+            return draw();
+        }
+        let press = egui::SurrenderFocusOn::Presses;
+        let before = ctx.options_mut(|options| {
+            core::mem::replace(&mut options.input_options.surrender_focus_on, press)
+        });
+        let response = draw();
+        ctx.options_mut(|options| options.input_options.surrender_focus_on = before);
+        response
+    }
+
     /// The room a field with `prefix` has in `ui`: the prefix, then
     /// [`FIELD_GLYPHS`] of the widest glyph a number is spelled in,
     /// inside the button's padding; never under egui's own minimum.
@@ -812,7 +989,9 @@ impl<'a> NumberField<'a> {
 impl egui::Widget for NumberField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let Self {
-            drag,
+            mut drag,
+            scrubbed: (value, writing, landing),
+            range: (least, most),
             prefix,
             rendered,
             room,
@@ -832,7 +1011,14 @@ impl egui::Widget for NumberField<'_> {
             ui.clip_rect()
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
-        let mut response = child.add(drag);
+        // The id the field is about to take.
+        let id = child.next_auto_id();
+        if let Some((held, fine)) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
+            drag = drag.speed(held.scrub.per_point);
+            let lands = held.scrub.landed(held.travel, fine);
+            landing.set(Some(lands.max(least).min(most)));
+        }
+        let mut response = Self::landing_at_a_press(ui.ctx(), id, || child.add(drag));
         if response.has_focus() {
             let id = response.id;
             ui.data_mut(|data| {
@@ -1197,7 +1383,7 @@ pub(crate) struct FieldVocabulary<Number, Text> {
 ///
 /// Facts about one field rather than arguments, because they are one
 /// answer: what the field is written in decides both the number it
-/// displays and the tick it scrubs at, and the dimension decides what
+/// displays and how it is dragged, and the dimension decides what
 /// a number read out of it becomes.
 #[derive(Clone, Debug)]
 pub(crate) struct FieldShowing {
@@ -1396,7 +1582,7 @@ pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) 
 /// spelled once.
 ///
 /// `writing` is how the field is written (`crate::forms::FieldWriting`
-/// — the notation it shows and authors in, and the tick it scrubs at),
+/// — the notation it shows and authors in, and how it is dragged),
 /// `showing` is the number it holds IN that notation, `fixed` is a
 /// text it shows instead of a number, and `source` is the text a
 /// keyboard edit opens on where that is not what the field shows (a
@@ -1572,7 +1758,7 @@ pub(crate) fn value_field_ops<Op>(
         head: (head, shortened),
         room,
     } = FieldHead::fit(ui, &said, &value, room);
-    let mut field = number_field(&mut number, writing.tick, over)
+    let mut field = number_field(&mut number, writing, over)
         .in_room(room)
         .prefix(format!("{head} "));
     if said.expression.is_some() {
@@ -1623,7 +1809,8 @@ pub(crate) fn value_field_ops<Op>(
     // typed arm would emit the number door's operation before that
     // match ran and for every text the widget marked changed,
     // including the echo this field is built to swallow.
-    drag_gesture_ops(&widget, over.canonical_of(number), gesture, ops);
+    let value = Scrubbing::stands_for(ui.ctx(), widget.id, over, number);
+    drag_gesture_ops(&widget, value, gesture, ops);
     let id = widget.id;
     // Every edit opens one way ([`type_over`]), whether the person's
     // click or key gave the focus this frame or the chrome did before
@@ -1811,9 +1998,9 @@ pub(crate) fn vec3_row_ops(
 ) {
     let [x, y, z] = components;
     let [ox, oy, oz] = over;
-    let row = ui.add(number_field(x, writing.tick, ox))
-        | ui.add(number_field(y, writing.tick, oy))
-        | ui.add(number_field(z, writing.tick, oz));
+    let row = ui.add(number_field(x, writing, ox))
+        | ui.add(number_field(y, writing, oy))
+        | ui.add(number_field(z, writing, oz));
     drag_ops(&row, *components, gesture, typed, ops);
 }
 
@@ -1890,7 +2077,7 @@ pub(crate) fn named_field(
             return None;
         }
     };
-    let mut field = number_field(&mut written, writing.tick, over);
+    let mut field = number_field(&mut written, writing, over);
     if !name.is_empty() {
         field = field.prefix(format!("{name} "));
     }
@@ -1899,17 +2086,17 @@ pub(crate) fn named_field(
     // otherwise round-trip its value through a divide and a multiply
     // every frame, which is a drift nobody asked for.
     if response.changed() {
-        *canonical = over.canonical_of(written);
+        *canonical = Scrubbing::stands_for(ui.ctx(), response.id, over, written);
     }
     Some(response)
 }
 
 /// **A whole-number field** — an index, an instance, a subdivision
-/// count — at a count's tick ([`props::drag_tick`]), so a form's
-/// count steps the way the panel's does.
-pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberField<'_> {
+/// count — that steps and drags the way the panel's counts do.
+pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
     let over = props::FieldNumber::bare(value.to_f64());
-    number_field(value, props::drag_tick(Some(Dimension::Count)), over)
+    let writing = FieldWriting::of(Dimension::Count, None, props::Notation::CANONICAL);
+    number_field(value, writing, over)
 }
 
 /// **What a step row's fields draw for each argument** — the seam
@@ -1920,6 +2107,8 @@ pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberF
 /// (`pane::profile`'s `HeldArgs`), or, for a row made this frame, a
 /// number in the editor's notation ([`WrittenIn`]).
 pub(crate) trait ArgDoors {
+    /// The units a number placed in a row is round in.
+    fn notation(&self) -> props::Notation;
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical. Answers the field's id, where a
     /// field was drawn (a marker can stand in its place).
@@ -1985,6 +2174,10 @@ const DOOR_OPENED: &str = "door_opened";
 pub(crate) struct WrittenIn(pub(crate) props::Notation);
 
 impl ArgDoors for WrittenIn {
+    fn notation(&self) -> props::Notation {
+        self.0
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -2270,6 +2463,10 @@ struct FirstField<'a> {
 }
 
 impl ArgDoors for FirstField<'_> {
+    fn notation(&self) -> props::Notation {
+        self.doors.notation()
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -2768,6 +2965,25 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
     picked
 }
 
+/// **The words a trial leaves where no one press does an act**: greyed,
+/// as [`gated_button`] is, while they are the last run's and this one's
+/// answer `waits`, which their hover says.
+pub(crate) fn trial_words(
+    ui: &mut egui::Ui,
+    words: &str,
+    waits: Option<crate::generation::Waits>,
+    theme: &Theme,
+) {
+    let said = ui
+        .add_enabled_ui(waits.is_none(), |ui| {
+            message_toned(ui, words, theme, crate::frame::Tone::Advisory)
+        })
+        .inner;
+    if let Some(waits) = waits {
+        said.on_disabled_hover_text(waits.words());
+    }
+}
+
 /// **A button gated on a reason**: disabled while `blocked` holds one,
 /// which it says on the hover a disabled button still shows; `live` is
 /// the hover it shows while enabled. Whether it was clicked.
@@ -2783,6 +2999,24 @@ pub(crate) fn gated_button(
         (None, Some(text)) => response.on_hover_text(text).clicked(),
         (None, None) => response.clicked(),
     }
+}
+
+/// **Draw a control that loses something under an id of its own**:
+/// `what` it is and `of` what, which no other control has. egui gives a
+/// click to an id, and names a control that has none by its place among
+/// its neighbours, so one that took the place of a button pressed a
+/// moment ago would hear a press aimed at that button. A delete, a
+/// removal and a discard never do.
+///
+/// Not for a line that wraps, which it would not wrap with.
+pub(crate) fn losing<R>(
+    ui: &mut egui::Ui,
+    what: &'static str,
+    of: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new(("a control that loses something", what)).with(of);
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
@@ -2806,17 +3040,19 @@ pub(crate) fn delete_button(
     let refusal = session
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
-    gated_button(
-        ui,
-        egui::Button::new(label),
-        refusal.as_deref(),
-        affordance.hover.as_deref(),
-    )
+    losing(ui, "delete", (node, drawn), |ui| {
+        gated_button(
+            ui,
+            egui::Button::new(label),
+            refusal.as_deref(),
+            affordance.hover.as_deref(),
+        )
+    })
 }
 
 /// **Where a [`delete_button`] is drawn**, which decides whether it
 /// names its node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DeleteDrawn {
     /// Under the node's own name and its status: `Delete` and its
     /// cost.
@@ -2987,7 +3223,7 @@ mod roster_tests {
             callers,
             [
                 "app.rs",
-                "app/page.rs",
+                "app/leave.rs",
                 "pane/create.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
@@ -3625,7 +3861,11 @@ mod tests {
                         // `a_drag_on_another_field_cannot_steer_the_open_one`).
                         for (axis, component) in mm.iter_mut().enumerate() {
                             let over = crate::props::FieldNumber::bare(*component);
-                            let widget = ui.add(number_field(component, 0.5, over));
+                            let widget = ui.add(number_field(
+                                component,
+                                crate::forms::FieldWriting::millimetres(),
+                                over,
+                            ));
                             let slot = SlotId::Origin(Axis3::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
@@ -4324,7 +4564,12 @@ mod field_tests {
                 *rect = match built {
                     Built::Door => {
                         let over = crate::props::FieldNumber::bare(*value);
-                        ui.add(number_field(value, 0.5, over)).rect
+                        ui.add(number_field(
+                            value,
+                            crate::forms::FieldWriting::millimetres(),
+                            over,
+                        ))
+                        .rect
                     }
                     Built::Bare => ui.add(egui::DragValue::new(value).speed(0.5)).rect,
                     Built::Named => {
@@ -4420,6 +4665,42 @@ mod field_tests {
                  {} — the text it showed was not the value it held",
                 field.value
             );
+        }
+    }
+
+    /// **A drag moves a field by a share of the value it started on, and
+    /// lands on round numbers of the unit**: a hundred points right
+    /// double it whatever its size, ten add a tenth of it, and back to where it started is the
+    /// value it had. Red at a fixed rate, where 3 would read 53.
+    #[test]
+    fn a_drag_moves_a_field_by_a_share_of_its_value() {
+        for (start, ten, hundred) in [
+            (3.0, 3.3, 6.0),
+            (80.0, 88.0, 160.0),
+            (0.3, 0.33, 0.6),
+            (-80.0, -72.0, 0.0),
+            (2000.0, 2200.0, 4000.0),
+        ] {
+            for (points, want) in [(10.0, ten), (100.0, hundred), (0.0, start)] {
+                let mut field = Field::new(start);
+                field.frame(Vec::new());
+                let at = field.rect.center();
+                field.frame(vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+                // Past the distance that tells a drag from a click, which
+                // the first move that is one carries whole.
+                for by in [50.0, points] {
+                    field.frame(vec![egui::Event::PointerMoved(at + egui::vec2(by, 0.0))]);
+                }
+                assert_eq!(field.value, want, "{start} dragged {points} points");
+            }
         }
     }
 
@@ -6158,8 +6439,8 @@ mod count_site_tests {
     fn assert_steps_by_one(site: &str, (keyboard, dragged): (i64, i64)) {
         assert_eq!(keyboard, 1, "{site}: one arrow key is one more");
         assert!(
-            (10..=30).contains(&dragged),
-            "{site}: a twenty-point drag moves the count about twenty, not two: {dragged}"
+            (1..=3).contains(&dragged),
+            "{site}: a twenty-point drag moves a small count about two, not twenty: {dragged}"
         );
     }
 
@@ -6274,6 +6555,74 @@ pub(crate) fn offer_controls(
     taken
 }
 
+/// The least room a line gives an offer's button: past the end of what
+/// is shown, it is scrolled to.
+const OFFER_FLOOR: f32 = 48.0;
+
+/// **A failure's offers, drawn on one line** (the toolbar's) with `room`
+/// left of it: [`offer_controls`], but a button whose label is longer
+/// than the room is cut with "…" and says all of it on hover.
+pub(crate) fn offer_controls_on_a_line(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    room: f32,
+) -> Option<Taken> {
+    use crate::recourse::Offer;
+    let begun = ui.cursor().left();
+    let mut taken = None;
+    for offer in offers {
+        let took = match offer {
+            Offer::Unoffered(_) | Offer::LastSaid(_) => {
+                offer_control(ui, offer, theme, &|_| None);
+                continue;
+            }
+            Offer::Commit(commit) => Some(Taken::Op(commit.op.clone())),
+            Offer::Lead(lead) => Some(Taken::Lead(lead.clone())),
+            Offer::Checking(_) => None,
+        };
+        let Some(label) = offer.label() else {
+            continue;
+        };
+        let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
+        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+            taken = took;
+        }
+    }
+    taken
+}
+
+/// A button no wider than `room`, its label whole on hover where it is
+/// cut; greyed with why while its act is being `checked`. Whether it was
+/// clicked.
+fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x
+        + 2.0 * ui.spacing().button_padding.x;
+    let cut = wide > room;
+    let why = crate::generation::Waits::Trial.words();
+    let blocked = match (checked, cut) {
+        (false, _) => None,
+        (true, false) => Some(why.to_owned()),
+        (true, true) => Some(format!("{label}\n{why}")),
+    };
+    let live = cut.then_some(label);
+    if !cut {
+        return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
+    }
+    let size = egui::vec2(room, ui.spacing().interact_size.y);
+    ui.allocate_ui(size, |ui| {
+        ui.set_max_width(room);
+        let button = egui::Button::new(label).truncate();
+        gated_button(ui, button, blocked.as_deref(), live)
+    })
+    .inner
+}
+
 /// The key the frame's working notation is held under in egui's
 /// memory ([`hold_working_notation`]).
 const WORKING_NOTATION: &str = "the frame's working notation";
@@ -6301,6 +6650,21 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
     held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
+/// An offer's button, its label whole: one too long for what is left of
+/// the row starts a row of its own, and wraps where it is wider than a
+/// row.
+fn offer_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let room = ui.available_size_before_wrap().x - 2.0 * ui.spacing().button_padding.x;
+    if wide.size().x > room && ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        ui.end_row();
+    }
+    ui.add(egui::Button::new(label).wrap())
+}
+
 /// **One offer, drawn**: its button where it is an act this viewer
 /// takes, answering what a click took; its words where it is not. A
 /// [`crate::recourse::Lead`] opens an editor in place of the one open,
@@ -6313,12 +6677,11 @@ pub(crate) fn offer_control(
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
-        Offer::Commit(commit) => ui
-            .button(offer.label()?)
+        Offer::Commit(commit) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Op(commit.op.clone())),
         Offer::Lead(lead) => {
-            let button = ui.button(offer.label()?);
+            let button = offer_button(ui, offer.label()?);
             match loses(lead) {
                 Some(goes) => button.on_hover_text(goes),
                 None => button,
@@ -6326,10 +6689,80 @@ pub(crate) fn offer_control(
             .clicked()
             .then(|| Taken::Lead(lead.clone()))
         }
-        Offer::Unoffered(act) => {
-            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
+        Offer::Checking(label) => {
+            let button = egui::Button::new(label.as_str()).wrap();
+            gated_button(
+                ui,
+                button,
+                Some(crate::generation::Waits::Trial.words()),
+                None,
+            );
             None
         }
+        Offer::Unoffered(act) => {
+            trial_words(ui, act.words(), None, theme);
+            None
+        }
+        Offer::LastSaid(act) => {
+            trial_words(
+                ui,
+                act.words(),
+                Some(crate::generation::Waits::Trial),
+                theme,
+            );
+            None
+        }
+    }
+}
+
+/// **The last run's steps are not drawn as this one's.**
+#[cfg(test)]
+mod trial_words_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::panic)]
+
+    use eframe::egui;
+
+    use crate::recourse::{Offer, Unoffered};
+
+    /// The alpha `offer`'s words are painted in, out of 255.
+    fn alpha(offer: &Offer) -> u8 {
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::DEFAULT;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::offer_control(ui, offer, &theme, &|_| None);
+        });
+        output.textures_delta.clear();
+        let words: Vec<u8> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text
+                    .galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| &row.visuals.mesh.vertices)
+                    .map(|vertex| vertex.color.a())
+                    .max(),
+                _ => None,
+            })
+            .collect();
+        let [alpha] = words[..] else {
+            panic!("one line of words: {words:?}")
+        };
+        alpha
+    }
+
+    /// Red if a pane says the last document's steps in the look it says
+    /// this one's in.
+    #[test]
+    fn the_last_trials_words_are_dimmed_while_the_next_is_out() {
+        let steps = || Unoffered::Steps("place it there".to_owned());
+        let (last, now) = (
+            alpha(&Offer::LastSaid(steps())),
+            alpha(&Offer::Unoffered(steps())),
+        );
+        assert!(last < now, "{last} against {now}");
     }
 }
 
@@ -6444,7 +6877,7 @@ mod sentence_tests {
             "the sentence wraps at {REGION}: {:?}",
             landed.rows
         );
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::name_of(&doc, extrude);
         let start = landed.text[..landed.text.find(&name).expect("the mention is painted")]
             .chars()
             .count();
@@ -6504,7 +6937,7 @@ mod sentence_tests {
         let other = doc
             .clone()
             .under_identity(DocumentId::derive("another part"));
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::name_of(&doc, extrude);
         let here = said(Speaker::of(&doc), &doc, extrude);
         let there = said(Speaker::of(&other), &other, extrude);
         assert!(
@@ -6543,7 +6976,7 @@ mod sentence_tests {
             .expect("the profile is added");
         let held = session.committed_doc().clone();
         let mentioned = said(Speaker::of(&held), &held, added);
-        let name = crate::tree::spelled(&held.spoken(added));
+        let name = crate::nodes::name_of(&held, added);
         assert_eq!(
             click(&mentioned, &held, mention_at(&mentioned, &held, &name)),
             Some(Selection::Node(added)),
@@ -6574,7 +7007,7 @@ mod sentence_tests {
     fn a_sentence_wraps_where_its_text_does() {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
-        let text = crate::tree::said(&said);
+        let text = crate::nodes::said(&said);
         for width in [200.0, 260.0, 420.0] {
             let rows = |draw: &dyn Fn(&mut egui::Ui)| {
                 let painted = crate::pane::headless::landed(|ui| {
@@ -6645,13 +7078,13 @@ mod sentence_tests {
                     }),
             );
         }
-        let text = crate::tree::said(&said);
+        let text = crate::nodes::said(&said);
         assert!(
-            copied.iter().any(
-                |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
+            copied
+                .iter()
+                .any(|copy| copy.contains(&crate::nodes::name_of(&doc, extrude))
                     && text.contains(copy.as_str())
-                    && copy.len() > text.len() / 2
-            ),
+                    && copy.len() > text.len() / 2),
             "the copy is the sentence's text, its mention in it: {copied:?} of {text:?}"
         );
     }
@@ -6667,7 +7100,7 @@ mod sentence_tests {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
         let landed = galley(&said, &doc);
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::name_of(&doc, extrude);
         let grounds = |at: egui::Pos2| {
             let ctx = egui::Context::default();
             let mut found = 0;
@@ -6729,7 +7162,7 @@ mod sentence_tests {
             let drawn = galley(&said, &doc).text;
             assert_eq!(
                 drawn,
-                crate::tree::said(&Sentence::from(mention)),
+                crate::nodes::said(&Sentence::from(mention)),
                 "drawn as the viewer names it"
             );
             assert!(

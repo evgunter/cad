@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod leave;
 mod page;
 
 /// Where this build keeps preferences.
@@ -219,7 +220,7 @@ pub(crate) fn chrome(color: Rgba8) -> egui::Color32 {
 /// Everything wearing [`crate::theme::Theme::actionable`] says its own
 /// words, so this decides salience and never meaning.
 pub(crate) fn toned(
-    text: impl crate::tree::Plain,
+    text: impl crate::nodes::Plain,
     theme: &Theme,
     tone: frame::Tone,
 ) -> egui::RichText {
@@ -366,7 +367,8 @@ fn draw_badge(
         // Frameless, so a control the reader can open still reads as a
         // badge in a row of badges.
         frame::Affordance::Opens => {
-            ui.add(egui::Button::new(toned(badge.label(), theme, badge.tone())).frame(false))
+            let label = crate::nodes::said_in(on_screen, badge.said());
+            ui.add(egui::Button::new(toned(label, theme, badge.tone())).frame(false))
         }
     };
     match badge.detail() {
@@ -854,9 +856,13 @@ pub struct ViewerApp {
     /// What this frame's controls asked of the page, done once the
     /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
     page_acts: Vec<page::PageAct>,
-    /// **The chosen file that would lose work** ([`ViewerApp::losses`]),
-    /// read once and held until the person answers ([`Floating::OpenFile`]).
-    asked_open: Option<crate::docio::HandedDocument>,
+    /// How far what takes the open document away has come.
+    leaving: leave::Leaving,
+    /// **What the system's file dialogs answer**, the next one first,
+    /// where the app is driven with no system to put one up: with none
+    /// left, a dialog is cancelled. `None` asks the system.
+    #[cfg(any(test, feature = "test-support"))]
+    dialog_answers: Option<std::collections::VecDeque<std::path::PathBuf>>,
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
@@ -1096,6 +1102,26 @@ fn certifier() -> Result<Box<dyn crate::evalseam::CertifyService>, StartupError>
     #[cfg(target_family = "wasm")]
     {
         Ok(Box::new(crate::evalseam::InlineCertifier::new()))
+    }
+}
+
+/// The trial seam: [`prover`]'s shape over the acts the controls offer.
+///
+/// # Errors
+///
+/// [`StartupError::Worker`] if the OS refuses the thread; the wasm arm
+/// is infallible. Every offered act would otherwise read as being
+/// checked forever.
+fn trier() -> Result<Box<dyn crate::evalseam::TrialService>, StartupError> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        Ok(Box::new(
+            crate::evalseam::ThreadTrier::spawn().map_err(StartupError::Worker)?,
+        ))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        Ok(Box::new(crate::evalseam::InlineTrier::new()))
     }
 }
 
@@ -1406,6 +1432,7 @@ impl ViewerApp {
         let mut session = DocSession::new(document, tol, evaluator()?)
             .with_door(prover()?)
             .with_certifier(certifier()?)
+            .with_trials(trier()?)
             .with_ranger(ranger()?);
         session.set_notation(notation);
 
@@ -1458,7 +1485,9 @@ impl ViewerApp {
             chooser: platform::chooser_backend(),
             page: None,
             page_acts: Vec::new(),
-            asked_open: None,
+            leaving: leave::Leaving::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            dialog_answers: None,
             standing_save: None,
             standing_offer: None,
             offered: Vec::new(),
@@ -2051,12 +2080,34 @@ impl ViewerApp {
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
         self.tools.document_replaced();
+        // The chooser, still listing the folder of the document that
+        // went, has done its work where one of its parts is what came.
+        // Otherwise it stays, and follows (`PartChooser::follow`).
+        let came = self.session.path();
+        self.part_chooser = self.part_chooser.take().filter(|chooser| {
+            !chooser
+                .offered()
+                .is_ok_and(|parts| parts.iter().any(|part| Some(part.path.as_path()) == came))
+        });
     }
 
     /// **Undo takes back the placement editor's held draft first**
     /// (`Tools::undo_pending`). Answers whether it did.
     fn undo_placement_draft(&mut self) -> bool {
         self.tools.undo_pending(self.session.committed_doc())
+    }
+
+    /// **Why a step in `direction` would do nothing**, for its button:
+    /// `None` while an open editor holds something an undo takes back
+    /// first ([`Self::perform_batch`]), and otherwise the history's
+    /// answer ([`Refusal::nothing_to_step`]).
+    fn nothing_to_step(&self, direction: Step) -> Option<Refusal> {
+        let doc = self.session.committed_doc();
+        let taken = direction == Step::Undo
+            && (self.drafts.takes_undo() || self.tools.undo_loses(doc).is_some());
+        (!taken)
+            .then(|| Refusal::nothing_to_step(self.session.history(), direction))
+            .flatten()
     }
 
     /// **Which document the session commits to, as a key**: its identity
@@ -2257,7 +2308,12 @@ impl ViewerApp {
                     let over = self.document_key();
                     keep_refusal(&mut refusal, &mut refused_over, next, over);
                 }
-                None if replaced => self.document_replaced(),
+                None if replaced => {
+                    self.document_replaced();
+                    if matches!(accepted_op, SessionOp::NewDocument { .. }) {
+                        self.drafts.new_doc_name = None;
+                    }
+                }
                 // A modal tool closes when its edit actually
                 // COMMITS, not when its button is clicked — a refusal
                 // leaves the tool open with its picks held, to be
@@ -2294,13 +2350,18 @@ impl ViewerApp {
             {
                 notices.extend(next.node().map(|made| {
                     crate::offer::Stayed {
-                        made: crate::tree::spelled(&self.session.committed_doc().spoken(made)),
+                        made: crate::nodes::name_of(self.session.committed_doc(), made),
                         said: said.to_owned(),
                         editor: crate::offer::Editor::Profile,
                     }
                     .notice()
                 }));
             } else if let Some(selection) = selects {
+                // What a person made is shown; an undo's selection asks for
+                // nothing.
+                if made.is_some() && accepted_op.selects_what_it_makes() {
+                    self.tools.show();
+                }
                 let selected = self.session.select_as_asked(selection);
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
@@ -2316,9 +2377,7 @@ impl ViewerApp {
         // selection left it, the document moved under it, its editor
         // closed) or in it (an undo, a replaced document) — is said, here
         // and only here.
-        let left = self
-            .tools
-            .take_dropped(frame::landed_speaker(self.session.landed_pair()));
+        let left = self.tools.take_dropped(self.session.landed_pair());
         for dropped in [self.drafts.take_dropped(), left] {
             notices.extend(dropped.iter().map(crate::offer::Dropped::notice));
         }
@@ -2503,6 +2562,10 @@ impl ViewerApp {
     /// Save As… go through the page ([`crate::page`]).
     #[cfg(not(target_family = "wasm"))]
     fn file_dialog(&mut self, kind: FileDialog) -> Option<std::path::PathBuf> {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(answers) = &mut self.dialog_answers {
+            return answers.pop_front();
+        }
         let mut dialog =
             rfd::FileDialog::new().add_filter("document", &[pncad::workspace::DOC_EXTENSION]);
         if let Some(dir) = frame::dialog_dir(
@@ -2552,7 +2615,9 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
-                Floating::OpenFile => self.asked_open = None,
+                // Its Escape is taken before the frame
+                // (`escape::take_for_the_question`).
+                Floating::Leave => {}
             }
         }
     }
@@ -2584,9 +2649,9 @@ impl ViewerApp {
         }
         let mut open = true;
         let mut taken = None;
-        let by = frame::landed_speaker(self.session.landed_pair());
+        let landed = self.session.landed_pair();
         let loses = |lead: &crate::recourse::Lead| {
-            crate::offer::Lost::all_go(&self.drafts.opening_loses(&self.tools, lead.way(), by))
+            crate::offer::Lost::all_go(&self.drafts.opening_loses(&self.tools, lead.way(), landed))
         };
         Floating::Checks
             .window(room)
@@ -2798,7 +2863,7 @@ impl ViewerApp {
                 };
                 sideways_within(ui, "viewer_reads", Some(line), Some(cap), |ui| {
                     ui.set_max_width(f32::INFINITY);
-                    ui.horizontal_centered(|ui| self.reads_row(ui, ops, chosen));
+                    ui.horizontal_centered(|ui| self.reads_row(ui, ops, chosen, cap));
                 });
                 // The status line, after the reads; the row is drawn
                 // whether or not there is one, as a row that came and
@@ -2962,7 +3027,9 @@ impl ViewerApp {
         {
             ops.push(SessionOp::NewDocument { name });
         }
-        if closing.commit || closing.cancel.clicked() {
+        // The commit's name stays until its document arrives
+        // (`Self::perform_batch`).
+        if closing.cancel.clicked() {
             self.drafts.new_doc_name = None;
         }
     }
@@ -3041,7 +3108,7 @@ impl ViewerApp {
             // disabled rather than absent when they can do nothing: the
             // refusal the step would be answered with decides both
             // whether the button is live and what it says while it is
-            // not (`Refusal::nothing_to_step`). These two buttons are the
+            // not (`Self::nothing_to_step`). These two buttons are the
             // only hand that pushes `SessionOp::Undo` or
             // `SessionOp::Redo`, so a sentence they do not show is one no
             // reader ever meets — and the refusal names ITS OWN
@@ -3054,7 +3121,8 @@ impl ViewerApp {
                 } else {
                     (Step::Redo, SessionOp::Redo)
                 };
-                let blocked = Refusal::nothing_to_step(self.session.history(), direction)
+                let blocked = self
+                    .nothing_to_step(direction)
                     .map(|refusal| crate::shown(&refusal));
                 // An undo spent on what an editor holds says what goes.
                 let loses = (direction == Step::Undo)
@@ -3105,8 +3173,15 @@ impl ViewerApp {
     /// the evaluation's progress, the standing choices, the at-rest
     /// verdict and the checks, the display budget's δ, the palette
     /// picker and what it says about the preferences, and the display
-    /// seams' badges.
-    fn reads_row(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, chosen: &mut Theme) {
+    /// seams' badges. `shown` is how wide the row's window on them is.
+    fn reads_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        ops: &mut Vec<SessionOp>,
+        chosen: &mut Theme,
+        shown: f32,
+    ) {
+        let begun = ui.cursor().left();
         // **The reads, one draw each.** Each is a function of
         // the typed value it reads — including its silence,
         // which is what lets a row assert the `None`
@@ -3134,23 +3209,25 @@ impl ViewerApp {
             .and_then(|(landed, _)| frame::product_badge(self.session.product_fault(), landed));
         if let Some(badge) = &product_badge {
             draw_badge(ui, &self.theme, badge, self.session.doc(), ops);
-            // Its recourse beside it, read off the run only while it
-            // is the committed document's. A product that reads
-            // nothing yet is no fault and has no badge, so the
-            // bodies a new document has made are offered to the
-            // product in the Checks window and their own Properties,
-            // never as a row of buttons here.
-            if let Some(ran) = self
-                .session
-                .current()
-                .and_then(|current| current.gather_refusal())
+        }
+        // The product fault's recourse, beside its badge or, where the
+        // failing node's badge above is the one that says it, beside
+        // that; read off the run only while it is the committed
+        // document's. A product that reads nothing yet is no fault, so
+        // the bodies a new document has made are offered to the product
+        // in the Checks window and their own Properties, never as a row
+        // of buttons here.
+        if let Some(ran) = self
+            .session
+            .current()
+            .and_then(|current| current.gather_refusal())
+        {
+            let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
+            let room = shown - (ui.cursor().left() - begun);
+            if let Some(crate::widgets::Taken::Op(op)) =
+                crate::widgets::offer_controls_on_a_line(ui, &offers, &self.theme, room)
             {
-                let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme, &|_| None)
-                {
-                    self.offered.push(op);
-                }
+                self.offered.push(op);
             }
         }
         // The indicator is a READ of session state, and the
@@ -3257,7 +3334,7 @@ impl ViewerApp {
             .session
             .checks_refusal()
             .zip(self.session.landed_pair())
-            .map(|(refusal, (doc, _))| crate::tree::said(&refusal.spoken(doc)));
+            .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
         let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
@@ -3362,17 +3439,34 @@ impl ViewerApp {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
         }
+        // A greyed control under the pointer waits for these, a few to a
+        // job, so they are collected each frame.
+        if self.session.trying() {
+            ui.ctx().request_repaint();
+        }
     }
 }
 
 impl eframe::App for ViewerApp {
     /// Between one frame and the next: settles what egui holds that takes
     /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
-    /// out of the frame's input each press aimed at what is no longer
-    /// there ([`crate::pane::hold::judge`]).
+    /// out of the frame's input a held Escape's repeats, the Escape that
+    /// answers the question on screen, and each press aimed at what is no
+    /// longer there ([`crate::pane::hold::judge`]). The last reads the
+    /// pointer's events alone and the others the Escape key's, so only the
+    /// order of those matters: the repeats go before the question looks.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        crate::widgets::escape::drop_repeats(ctx, raw_input);
+        self.escape_the_question(ctx, raw_input);
         crate::pane::hold::judge(ctx, raw_input);
+    }
+
+    /// Runs before each [`Self::ui`], and alone while the window is
+    /// minimized or covered: the one place a request to close a hidden
+    /// window is answered.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.close_requested(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -3384,7 +3478,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
-        self.take_page_answers(ui.ctx(), &mut ops);
+        self.take_page_answers(&mut ops);
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
         // written through `self` inside one — a theme change is
@@ -3501,6 +3595,11 @@ impl eframe::App for ViewerApp {
         // says.
         let mut notation = self.session.notation();
         let failed_rows = self.session.failed_rows();
+        crate::widgets::Scrubbing::over_picture(
+            ui.ctx(),
+            &self.scene,
+            self.camera.distance() * pncad::geom_core::Real::tan(self.camera.fov_y() * 0.5),
+        );
         // **The tiles stand on the chrome's own ground.** `no_frame`
         // alone gives the panes no background at all, which does not
         // leave them transparent onto something sensible: it leaves
@@ -3572,12 +3671,18 @@ impl eframe::App for ViewerApp {
                         .id_salt("create_bar")
                         .show(ui, |ui| behavior.create_bar_ui(ui));
                 });
+                // What was asked for behind the View tab would be there
+                // and unseen.
+                if behavior.tools.take_asked() {
+                    self.tree
+                        .make_active(|_, tile| matches!(tile, Tile::Pane(Pane::Properties)));
+                }
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
         self.checks_window(ui.ctx(), below_toolbar, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
-        self.open_file_window(ui.ctx(), below_toolbar, &mut ops);
+        self.leave_window(ui.ctx(), below_toolbar);
         if notation != self.session.notation() {
             self.session.set_notation(notation);
             self.remember_prefs();
@@ -3656,7 +3761,10 @@ impl eframe::App for ViewerApp {
                 .map(|notice| frame::tool_notice(notice, landed)),
         );
 
+        let ops = self.hold_leaving(ops);
         self.perform_batch(ops);
+        self.settle_leaving(ui.ctx());
+        self.answer_close(ui.ctx());
         self.perform_page_acts(ui.ctx());
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
@@ -3754,7 +3862,7 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Each failed node's row, built once this frame
     /// ([`crate::session::DocSession::failed_rows`]): every callout,
     /// status section and lead's field reads its failure from here.
-    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the Properties pane's checkboxes
     /// read.
@@ -4093,8 +4201,8 @@ crate::vocab::vocabulary! {
         Controls,
         /// The `Add part…` chooser.
         AddPart,
-        /// Whether a chosen file may replace the open document.
-        OpenFile,
+        /// Whether the open document may go.
+        Leave,
     }
 
     /// Every floating window.
@@ -4110,7 +4218,7 @@ impl Floating {
             Self::Checks => "Checks",
             Self::Controls => CONTROLS,
             Self::AddPart => "Add part",
-            Self::OpenFile => "Open a file",
+            Self::Leave => "Unsaved work",
         }
     }
 
@@ -7645,6 +7753,75 @@ mod properties_pane_tests {
         );
     }
 
+    /// **The copies listed under the name move no row under the
+    /// pointer** ([`crate::spaces::copies`]), whatever their number comes
+    /// to: from none to six and back, across the count they fold at,
+    /// each while the pointer rests on the depth's doors.
+    ///
+    /// *Breaks if* a copy's line, or the fold's own row, is drawn
+    /// outside a hold's block.
+    #[test]
+    fn the_copies_listed_move_no_row_under_the_pointer() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let at = |painted: &[(String, egui::Rect)], wanted: &str| {
+            painted
+                .iter()
+                .find(|(run, _)| run == wanted)
+                .map(|(_, rect)| rect.center())
+        };
+        let doors = |painted: &[(String, egui::Rect)]| {
+            at(painted, crate::widgets::DOORS).expect("the depth row's doors are painted")
+        };
+        let place = |second: bool| {
+            vec![
+                SessionOp::Place {
+                    body: extrude().into(),
+                    target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                    name: second.then(|| pncad::document::VarName::new("plate").expect("a name")),
+                },
+                SessionOp::Select(Selection::Node(extrude())),
+            ]
+        };
+        let listed = |painted: &[(String, egui::Rect)]| {
+            let lines = painted
+                .iter()
+                .filter(|(run, _)| run.ends_with(" is in the world"))
+                .count();
+            painted
+                .iter()
+                .find_map(|(run, _)| run.strip_suffix(" copies")?.parse().ok())
+                .unwrap_or(lines)
+        };
+        // The startup document places it once.
+        pane.app.perform_batch(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::Select(Selection::Node(extrude())),
+        ]);
+        pane.settled(quiescent, None);
+        assert_eq!(listed(&pane.quiet()), 0, "the premise: no copy yet");
+        for count in (1..=6usize).chain((0..6).rev()) {
+            let from = doors(&pane.quiet());
+            pane.hovered(from);
+            let held = pane.app.session.doc().placements_of(extrude());
+            pane.app.perform_batch(if count > held.len() {
+                place(held.len() == 1)
+            } else {
+                vec![
+                    SessionOp::Undo,
+                    SessionOp::Select(Selection::Node(extrude())),
+                ]
+            });
+            pane.settled(quiescent, Some(from));
+            let painted = pane.hovered(from);
+            assert_eq!(listed(&painted), count, "the premise: {painted:?}");
+            let to = doors(&painted);
+            assert!(
+                (to.y - from.y).abs() < 1.0,
+                "to {count} copies: {from:?} then {to:?}"
+            );
+        }
+    }
+
     /// **A status arriving above the rows moves no row under the
     /// pointer** (P1 of exploratory drive 1): the pointer rests on the
     /// depth's doors line while the depth is set to zero, the extrude
@@ -10332,7 +10509,7 @@ mod properties_pane_tests {
         );
         let name = Driven::name_above(
             &quiet,
-            &crate::tree::spelled(&driven.app.session.doc().spoken(extrude())),
+            &crate::nodes::spelled(&driven.app.session.doc().spoken(extrude())),
             &delete,
         );
         let hovered = Driven::gained(&quiet, driven.hovered(name));
@@ -10951,12 +11128,12 @@ mod properties_pane_tests {
         ]);
         let w = crate::props::variable_rows(driven.app.session.doc())
             .into_iter()
-            .find(|row| crate::tree::spelled_var(&row.label) == "w")
+            .find(|row| crate::nodes::spelled_var(&row.label) == "w")
             .expect("w is declared")
             .var;
         let n = crate::props::variable_rows(driven.app.session.doc())
             .into_iter()
-            .find(|row| crate::tree::spelled_var(&row.label) == "n")
+            .find(|row| crate::nodes::spelled_var(&row.label) == "n")
             .expect("n is declared")
             .var;
         let defined = driven.app.session.perform(SessionOp::SetVariableText {
@@ -11357,6 +11534,13 @@ mod properties_pane_tests {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// What the product's door says of a body alone and placed nowhere:
+    /// the placement it writes, and then the add.
+    fn placing(driven: &Driven, node: RecipeNodeId) -> String {
+        let said = crate::nodes::name_of(driven.app.session.committed_doc(), node);
+        format!("Place {said} into the world and add to the product")
+    }
+
     /// The product the committed document's slot reads, piece by piece.
     fn product_of(driven: &Driven) -> Vec<pncad::document::VarId> {
         crate::world::product_reads(driven.app.session.committed_doc())
@@ -11375,7 +11559,8 @@ mod properties_pane_tests {
     /// undo takes back.
     #[test]
     fn the_product_door_is_offered_on_a_pick_and_in_the_checks_window() {
-        use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
+        use crate::group::TAKE_OUT_OF_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let copy = driven
@@ -11438,6 +11623,38 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A repaired body's "Add to the product" is live once the repair is
+    /// evaluated**, with no other edit: an extrude at distance 0 is
+    /// greyed, and given a length it is added by one click.
+    ///
+    /// Red if the answer asked in the frame before the repair landed is
+    /// the one kept.
+    #[test]
+    fn a_repaired_bodys_product_door_goes_live_with_no_other_edit() {
+        use crate::recourse::ADD_TO_THE_PRODUCT;
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        driven.quiet();
+        driven.click(crate::group::TAKE_OUT_OF_THE_PRODUCT);
+        driven.quiet();
+        let body = extrude();
+        for distance in [0.0, 0.004] {
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node: body,
+                slot: pncad::document::SlotId::Distance,
+                value: crate::props::SlotValue::of(pncad::document::Dimension::Length, distance)
+                    .expect("finite"),
+            }]);
+            // The pane asks between the edit and the run's landing.
+            driven.app.session.product_act(placement(), None);
+            driven.quiet();
+        }
+        driven.click(ADD_TO_THE_PRODUCT);
+        driven.quiet();
+        assert_eq!(product_of(&driven).len(), 1, "one click adds it");
+    }
+
     /// **The product's sentence arriving above its button moves no
     /// button under the pointer**: the cap's copy taken out of the
     /// product, the pointer resting on **Add to the product**, and the
@@ -11447,7 +11664,8 @@ mod properties_pane_tests {
     /// blocks apart (`pane::hold`).
     #[test]
     fn the_products_sentence_arriving_moves_no_button_under_the_pointer() {
-        use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
+        use crate::group::TAKE_OUT_OF_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
@@ -11491,7 +11709,6 @@ mod properties_pane_tests {
     /// a failed node.
     #[test]
     fn a_failed_nodes_product_door_is_greyed_with_why() {
-        use crate::pane::properties::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let rim = {
@@ -11528,7 +11745,7 @@ mod properties_pane_tests {
             "the premise: the failure is on screen: {painted:?}"
         );
         // Offered greyed, saying why, and a click adds nothing.
-        let at = Driven::only(&painted, ADD_TO_THE_PRODUCT);
+        let at = Driven::only(&painted, &placing(&driven, fillet));
         let hovered = Driven::gained(&painted, driven.hovered(at));
         assert!(
             hovered
@@ -11576,14 +11793,14 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
         let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
-            Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
+            Some(crate::nodes::RowStatus::Failed { failure, .. }) => failure,
             other => panic!("the premise: the oversized fillet fails, got {other:?}"),
         };
         let notation = driven.app.session.notation();
-        // As the viewer writes them (`tree::said`): a node no name says
+        // As the viewer writes them (`nodes::said`): a node no name says
         // is painted in words, its tag on hover.
-        let headline = crate::tree::said(&failure.headline(notation));
-        let title = crate::tree::said(&failure.title);
+        let headline = crate::nodes::said(&failure.headline(notation));
+        let title = crate::nodes::said(&failure.title);
         assert!(
             headline.contains("does not fit in the"),
             "the premise: the clearance screen refuses: {headline}"
@@ -11617,6 +11834,20 @@ mod properties_pane_tests {
             said("showing ") && said(" in place of "),
             "the stand-in drawn for the fillet is captioned: {painted:?}"
         );
+        // The callout's lever opens the radius in the pane, which comes to
+        // the front for it.
+        driven.click("View");
+        let bounds = |painted: &[(String, egui::Rect)]| {
+            let ending = painted.iter().filter(|(run, _)| run.ends_with(" builds"));
+            ending.count()
+        };
+        assert_eq!(
+            bounds(&driven.quiet()),
+            1,
+            "the premise: the pane is covered"
+        );
+        driven.click("radius…");
+        assert_eq!(bounds(&driven.quiet()), 2, "the field is in view");
     }
 
     /// The failures of four
@@ -11670,12 +11901,12 @@ mod properties_pane_tests {
         let mut words: Vec<String> = Vec::new();
         let mut titles: Vec<String> = Vec::new();
         for id in doc.ids() {
-            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+            if let Some(crate::nodes::RowStatus::Failed { failure, .. }) =
                 driven.app.session.node_row(id).map(|row| row.status)
             {
-                titles.push(crate::tree::said(&failure.title));
-                words.push(crate::tree::said(&failure.title));
-                words.push(crate::tree::said(&failure.headline(notation)));
+                titles.push(crate::nodes::said(&failure.title));
+                words.push(crate::nodes::said(&failure.title));
+                words.push(crate::nodes::said(&failure.headline(notation)));
             }
         }
         let drawn: Vec<_> = painted
@@ -11811,13 +12042,13 @@ mod properties_pane_tests {
         let notation = driven.app.session.notation();
         let mut failures = Vec::new();
         for id in doc.ids() {
-            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+            if let Some(crate::nodes::RowStatus::Failed { failure, .. }) =
                 driven.app.session.node_row(id).map(|row| row.status)
             {
                 failures.push((
-                    crate::tree::said(&failure.title),
-                    crate::tree::said(&failure.headline(notation)),
-                    crate::tree::spelled(&doc.spoken(id)),
+                    crate::nodes::said(&failure.title),
+                    crate::nodes::said(&failure.headline(notation)),
+                    crate::nodes::name_of(doc, id),
                 ));
             }
         }
@@ -12088,8 +12319,8 @@ mod properties_pane_tests {
             .failed_rows()
             .iter()
             .filter_map(|(_, row)| match &row.status {
-                crate::tree::RowStatus::Failed { failure, .. } => {
-                    Some(crate::tree::said(&failure.title))
+                crate::nodes::RowStatus::Failed { failure, .. } => {
+                    Some(crate::nodes::said(&failure.title))
                 }
                 _ => None,
             })
@@ -13061,7 +13292,7 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let offer = painted
             .iter()
-            .find(|(run, _)| run.starts_with("Add ") && run.ends_with(" to the product"))
+            .find(|(run, _)| run.starts_with("Place ") && run.ends_with(" to the product"))
             .cloned()
             .unwrap_or_else(|| panic!("the recourse is painted: {painted:?}"));
         let checks = painted
@@ -13088,7 +13319,7 @@ mod properties_pane_tests {
     /// is the door on that copy, which puts it back into the world.
     #[test]
     fn a_stray_copy_reads_in_the_product_and_its_recourse_moves_it_back() {
-        use crate::pane::properties::ADD_TO_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         driven.perform(SessionOp::IntoOwnSpace {
@@ -13101,7 +13332,10 @@ mod properties_pane_tests {
                 && !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
             "the stray copy is in the product, not offered again: {painted:?}"
         );
-        let recourse = crate::test_support::product_commits(driven.app.session.current());
+        let recourse = driven
+            .app
+            .session
+            .tried_out(|session| crate::test_support::product_commits(session.current()));
         let [crate::recourse::Commit { label, .. }] = &recourse[..] else {
             panic!("the fault offers one action: {recourse:?}")
         };
@@ -13116,6 +13350,88 @@ mod properties_pane_tests {
             driven.app.session.product_fault().is_none(),
             "{:?}",
             driven.app.session.product_fault()
+        );
+    }
+
+    /// **The offer on a product copy mated in another space, clicked,
+    /// answers the fault**: the plate's product copy moved into the
+    /// plate's own space and rested on the plate itself there. The one
+    /// offer painted is clicked; the fault is gone, no placement editor
+    /// opens, and the mate stands as it was.
+    ///
+    /// Red if the click is held (`TargetHeld`): the fault stays and the
+    /// editor opens.
+    #[test]
+    fn a_mated_strays_painted_offer_answers_the_fault() {
+        use pncad::document::{Mate, MateSense, Operand, Sensed, VarId, pose};
+        use pncad::prelude::CapEnd;
+        let copy = placement();
+        let plane = |of: Operand| Operand::Pose(Box::new(pose::PoseDef::Plane { face: of }));
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let mate = Mate {
+                on: plane(Operand::select(
+                    Operand::Node(extrude()),
+                    vec![cap_of(CapEnd::Start).name],
+                ))
+                .into(),
+                to: plane(Operand::select(
+                    Operand::Node(extrude()),
+                    vec![cap_of(CapEnd::End).name],
+                ))
+                .into(),
+                sensed: Some(Sensed::new(MateSense::Opposed)),
+            };
+            let (doc, _) = crate::test_support::mated(
+                app.session.committed_doc(),
+                copy,
+                mate,
+                Vec::new(),
+                tol,
+            );
+            app.session = crate::session::DocSession::inline(doc, tol);
+            app.session.pump();
+        });
+        driven.settle();
+        assert!(
+            matches!(
+                driven.app.session.product_fault(),
+                Some(pncad::document::ProductError::ProductOutsideWorld { .. })
+            ),
+            "the premise: {:?}",
+            driven.app.session.product_fault()
+        );
+        let held = crate::session::held_placement(driven.app.session.committed_doc(), copy);
+        let offers = driven
+            .app
+            .session
+            .tried_out(|session| crate::test_support::product_commits(session.current()));
+        let [crate::recourse::Commit { label, .. }] = &offers[..] else {
+            panic!("the fault offers one act: {offers:?}")
+        };
+        driven.click(label);
+        driven.settle();
+        assert!(
+            driven.app.session.product_fault().is_none(),
+            "{label} leaves the fault: {:?}",
+            driven.app.session.product_fault()
+        );
+        assert!(
+            driven.app.tools.open_kind().is_none(),
+            "nothing is left for the person to finish"
+        );
+        let doc = driven.app.session.committed_doc();
+        assert_eq!(
+            crate::session::held_placement(doc, copy),
+            held,
+            "the mate stands as it was"
+        );
+        assert_eq!(
+            crate::world::product_reads(doc)
+                .into_iter()
+                .map(|var| doc.space_of(var))
+                .collect::<Vec<_>>(),
+            [Some(VarId::WORLD)]
         );
     }
 
@@ -13146,7 +13462,7 @@ mod properties_pane_tests {
             slot: SlotId::Radius,
             value: crate::props::SlotValue::Continuous(0.01),
         });
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
+        let name = crate::nodes::spelled(&driven.app.session.doc().spoken(extrude()));
         let landed = driven.landed();
         let line = landed
             .iter()
@@ -13181,8 +13497,8 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.select == Selection::Node(revolve))
             .expect("the revolve's unused finding");
-        let text = crate::tree::said(&row.sentence);
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(revolve));
+        let text = crate::nodes::said(&row.sentence);
+        let name = crate::nodes::spelled(&driven.app.session.doc().spoken(revolve));
         let landed = driven.landed();
         let sentence = crate::pane::headless::find(&landed, &text);
         driven.click_at(
@@ -13223,16 +13539,16 @@ mod properties_pane_tests {
             SessionOp::Select(Selection::Node(placement())),
         ]);
         driven.quiet();
-        let rows = driven.app.session.tree_rows();
+        let rows = driven.app.session.node_rows();
         let failed = rows
             .iter()
             .find(|row| row.id == extrude())
             .expect("the extrude's row");
-        let crate::tree::RowStatus::Failed { failure, .. } = &failed.status else {
+        let crate::nodes::RowStatus::Failed { failure, .. } = &failed.status else {
             panic!("the premise: no distance fails, got {:?}", failed.status)
         };
-        let text = crate::tree::said(&failure.line);
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
+        let text = crate::nodes::said(&failure.line);
+        let name = crate::nodes::spelled(&driven.app.session.doc().spoken(extrude()));
         let said = |landed: &[crate::pane::headless::Landed]| {
             landed
                 .iter()
@@ -13320,7 +13636,7 @@ mod properties_pane_tests {
         let [profile] = doc.upstream(revolve)[..] else {
             panic!("a revolve reads one profile")
         };
-        let said = crate::tree::node_label(doc, profile, driven.app.session.part_files());
+        let said = crate::nodes::node_label(doc, profile, driven.app.session.part_files());
         unfold(&mut driven, "Reads (");
         let painted = driven.quiet();
         driven.click_at(on_line(&painted, "profile:", &said));
@@ -13342,7 +13658,7 @@ mod properties_pane_tests {
     fn a_bodys_read_by_names_its_placement_and_a_click_selects_it() {
         let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         let doc = driven.app.session.doc();
-        let said = crate::tree::node_label(doc, placement(), driven.app.session.part_files());
+        let said = crate::nodes::node_label(doc, placement(), driven.app.session.part_files());
         unfold(&mut driven, "Read by (");
         let painted = driven.quiet();
         assert!(
@@ -13729,7 +14045,7 @@ mod properties_pane_tests {
         let node = driven
             .app
             .session
-            .tree_rows()
+            .node_rows()
             .iter()
             .map(|row| row.id)
             .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
@@ -13785,7 +14101,7 @@ mod properties_pane_tests {
             let node = driven
                 .app
                 .session
-                .tree_rows()
+                .node_rows()
                 .iter()
                 .map(|row| row.id)
                 .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
@@ -13837,7 +14153,7 @@ mod properties_pane_tests {
         let node = driven
             .app
             .session
-            .tree_rows()
+            .node_rows()
             .iter()
             .map(|row| row.id)
             .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
@@ -14045,7 +14361,7 @@ mod properties_pane_tests {
         driven.select(to);
         let before = driven.app.session.committed_doc().clone();
         let states = driven.app.session.history().len();
-        let elbow_said = crate::tree::spelled(&before.spoken(elbow));
+        let elbow_said = crate::nodes::spelled(&before.spoken(elbow));
         let place = format!("Place {elbow_said} here and mate to that copy");
         let painted = driven.quiet();
         assert!(
@@ -14136,6 +14452,154 @@ mod properties_pane_tests {
             }),
             "a press that would not land is not drawn: {painted:?}"
         );
+        // Each thing once: the row says which spaces, so no pending line
+        // says it again, and neither way tried and refused is advised.
+        let runs: Vec<&str> = painted.iter().map(|(run, _)| run.as_str()).collect();
+        let saying = |what: &str| runs.iter().filter(|run| run.contains(what)).count();
+        assert_eq!(saying("; this placement is into "), 1, "{runs:?}");
+        assert_eq!(
+            saying(crate::pane::profile::PENDING),
+            0,
+            "the row says why the draft is held: {runs:?}"
+        );
+        assert_eq!(
+            saying("place one body into the other's space"),
+            0,
+            "neither way is advised once refused: {runs:?}"
+        );
+        assert_eq!(
+            saying("only a placement relates two spaces"),
+            1,
+            "what refused moving the placement is still said: {runs:?}"
+        );
+    }
+
+    /// **Two mates held for one space say it once each, and what stopped
+    /// their placement moving there once**: two axes of a ring outside the
+    /// world, picked on a tube that a written mate keeps in it.
+    ///
+    /// *Breaks if* a refusal is drawn under each row it holds.
+    #[test]
+    fn two_mates_held_for_one_space_say_what_stopped_them_once() {
+        let (session, tube, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.window = egui::vec2(1600.0, 2400.0);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.perform(SessionOp::Place {
+            body: tube.into(),
+            target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+            name: None,
+        });
+        let [placed] = driven.app.session.committed_doc().placements()[..] else {
+            panic!("one placement")
+        };
+        let add = |driven: &mut Driven| {
+            driven
+                .app
+                .tools
+                .placement_mut()
+                .expect("open")
+                .add_mate(pncad::document::VarKind::Axis);
+        };
+        add(&mut driven);
+        let on = rim_of(&driven, tube, placed);
+        driven.select(on);
+        let to = rim_of(&driven, elbow, elbow);
+        driven.select(to);
+        let elbow_said = crate::nodes::spelled(&driven.app.session.committed_doc().spoken(elbow));
+        driven.click(&format!("Place {elbow_said} here and mate to that copy"));
+        driven.quiet();
+        let other = crate::session::DocSession::perform(
+            &mut driven.app.session,
+            SessionOp::AddHollowTube {
+                major_radius: crate::test_support::len(0.03),
+                window: pncad::document::TubeWindow::Full,
+                minor_radius: crate::test_support::len(0.005),
+                wall: crate::test_support::len(0.001),
+            },
+        )
+        .made
+        .expect("a ring");
+        driven.app.session.pump();
+        for at in 0..2 {
+            add(&mut driven);
+            let on = rim_of(&driven, tube, placed);
+            driven.select(on);
+            let name =
+                pncad::select::all_edges(driven.app.session.evaluation().expect("landed"), other)
+                    .into_iter()
+                    .nth(at)
+                    .expect("an edge");
+            driven.select(Selection::Edge(crate::session::EdgeSelection {
+                name,
+                node: other,
+                body: 0,
+            }));
+        }
+        let runs: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+        let saying = |what: &str| runs.iter().filter(|run| run.contains(what)).count();
+        assert_eq!(
+            saying("; this placement is into "),
+            2,
+            "the premise: both rows are held: {runs:?}"
+        );
+        assert_eq!(
+            saying("only a placement relates two spaces"),
+            1,
+            "what stopped the one placement moving: {runs:?}"
+        );
+    }
+
+    /// **"Add to the product" says the placement it writes**: a body in no
+    /// space but its own is put into the world by the press, and its
+    /// Properties and its finding in the Checks window both say so, in the
+    /// words a combine's commit uses. Once it is there, the control that
+    /// adds its copy back is the short one.
+    ///
+    /// *Breaks if* either surface draws the short label over a press that
+    /// writes a placement, or the long one over a press that writes none.
+    #[test]
+    fn a_press_that_puts_a_body_into_the_world_says_so_wherever_it_is_drawn() {
+        use crate::recourse::ADD_TO_THE_PRODUCT;
+        let (session, _, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        let label = placing(&driven, elbow);
+        let labels = |painted: &[(String, egui::Rect)]| -> Vec<String> {
+            painted
+                .iter()
+                .filter(|(run, _)| run.contains("to the product"))
+                .map(|(run, _)| run.clone())
+                .collect()
+        };
+        driven.select(Selection::Node(elbow));
+        assert_eq!(
+            labels(&driven.quiet()),
+            std::slice::from_ref(&label),
+            "Properties"
+        );
+        driven.select(Selection::None);
+        driven.app.checks_shown = true;
+        driven.quiet();
+        assert!(labels(&driven.quiet()).contains(&label), "the finding");
+        driven.app.checks_shown = false;
+        driven.select(Selection::Node(elbow));
+        driven.quiet();
+        let placements = driven.app.session.committed_doc().placements().len();
+        driven.click(&label);
+        driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        assert_eq!(doc.placements().len(), placements + 1, "it placed one");
+        let copy = *doc.placements().last().expect("placed");
+        driven.perform(SessionOp::TakeFromProduct {
+            node: copy,
+            body: None,
+        });
+        driven.select(Selection::Node(copy));
+        assert_eq!(
+            labels(&driven.quiet()),
+            [ADD_TO_THE_PRODUCT],
+            "in the world"
+        );
     }
 
     /// **A piece of a placed `⊔` reaches the member's own placement and
@@ -14199,7 +14663,7 @@ mod properties_pane_tests {
         };
         let own = format!(
             "{EDIT_PLACEMENT} of {} within its group",
-            crate::tree::spelled(&doc.spoken(tube))
+            crate::nodes::spelled(&doc.spoken(tube))
         );
         let whole = format!("{EDIT_PLACEMENT} of its whole group");
         let drawn = |driven: &Driven| {
@@ -14484,7 +14948,7 @@ mod properties_pane_tests {
                 unreachable!("a cap")
             };
             let doc = mated.driven.app.session.doc();
-            let said = crate::tree::said(&crate::test_support::mate_line(
+            let said = crate::nodes::said(&crate::test_support::mate_line(
                 mated.editor(),
                 0,
                 pncad::document::Speaker::of(doc),
@@ -15236,7 +15700,7 @@ mod properties_pane_tests {
                             row.flip(),
                             row.offset().cloned(),
                             tool.let_go(0),
-                            crate::tree::said(&crate::test_support::mate_line(
+                            crate::nodes::said(&crate::test_support::mate_line(
                                 tool,
                                 0,
                                 pncad::document::Speaker::of(doc),
@@ -15275,7 +15739,7 @@ mod properties_pane_tests {
         driven.quiet();
         driven.click(EDIT_PLACEMENT);
         let doc = driven.app.session.doc();
-        let said = crate::tree::node_label(doc, extrude(), driven.app.session.part_files());
+        let said = crate::nodes::node_label(doc, extrude(), driven.app.session.part_files());
         let painted = driven.quiet();
         driven.click_at(on_line(&painted, "copy of:", &said));
         driven.quiet();
@@ -15416,6 +15880,98 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A second press on the product's door deletes nothing**: the first
+    /// press puts a line above the button ("the copy of … is in the
+    /// world"), and the second lands on the frame that first draws it, as
+    /// where that frame was a long one.
+    ///
+    /// *Breaks if* the line takes the button's place in the pane's order,
+    /// so that the press reaches `Delete` above it.
+    #[test]
+    fn a_second_press_on_the_products_door_deletes_nothing() {
+        let (session, _, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.select(Selection::Node(elbow));
+        let door = placing(&driven, elbow);
+        let at = Driven::only(&driven.quiet(), &door);
+        driven.hovered(at);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        for _ in 0..2 {
+            driven.frame(vec![press(true), press(false)]);
+        }
+        driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        assert!(doc.node(elbow).is_some(), "the body is there still");
+        assert_eq!(doc.placements_of(elbow).len(), 1, "placed once");
+    }
+
+    /// **A press aimed at one button is never heard by one that loses
+    /// something**: a second press on the product's door, landing on the
+    /// frame that first draws "take out" in its place, leaves the copy in
+    /// the product.
+    ///
+    /// *Breaks if* the two buttons share the id of their place.
+    #[test]
+    fn a_second_press_on_the_products_door_takes_nothing_out() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        driven.quiet();
+        driven.click(crate::group::TAKE_OUT_OF_THE_PRODUCT);
+        let at = Driven::only(&driven.quiet(), crate::recourse::ADD_TO_THE_PRODUCT);
+        driven.hovered(at);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        for _ in 0..2 {
+            driven.frame(vec![press(true), press(false)]);
+        }
+        driven.quiet();
+        assert_eq!(product_of(&driven).len(), 1, "in the product still");
+    }
+
+    /// **A press lands on the button it was aimed at** where the document
+    /// changed at the end of the frame that drew it: the elbow is placed
+    /// in the world meanwhile, and the press on its door adds that copy.
+    ///
+    /// *Breaks if* it stacks a second copy, or reaches another control.
+    #[test]
+    fn a_press_over_a_document_changed_since_adds_the_copy_that_is_there() {
+        let (session, _, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.select(Selection::Node(elbow));
+        let door = placing(&driven, elbow);
+        let at = Driven::only(&driven.quiet(), &door);
+        driven.hovered(at);
+        driven.app.perform_batch(vec![
+            SessionOp::Place {
+                body: elbow.into(),
+                target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                name: None,
+            },
+            SessionOp::Select(Selection::Node(elbow)),
+        ]);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        driven.frame(vec![press(true), press(false)]);
+        driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        assert!(doc.node(elbow).is_some(), "the body is there still");
+        assert_eq!(doc.placements_of(elbow).len(), 1, "no second copy");
+    }
+
     /// **"Add to the product" is offered on a selected drawn body, and
     /// as the `unused` finding's recourse.** A fresh revolve lands
     /// unplaced and nothing reads it, so the checks report it unused
@@ -15424,11 +15980,12 @@ mod properties_pane_tests {
     /// identity bundle and adds that copy, as one action.
     #[test]
     fn the_product_door_is_offered_on_a_selected_body_and_as_the_unused_findings_recourse() {
-        use crate::pane::properties::ADD_TO_THE_PRODUCT;
         let (mut driven, revolve) = with_revolve(|_| vec![SessionOp::Select(Selection::None)]);
         let before = product_of(&driven);
+        let door = placing(&driven, revolve);
         // The unused finding's row, in the Checks window.
         driven.app.checks_shown = true;
+        let painted = driven.quiet();
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
             driven.app.session.landed_pair().expect("landed").0,
@@ -15443,16 +16000,12 @@ mod properties_pane_tests {
                 ))),
             "the revolve's unused finding offers the door"
         );
-        let painted = driven.quiet();
         assert_eq!(
-            painted
-                .iter()
-                .filter(|(run, _)| run == ADD_TO_THE_PRODUCT)
-                .count(),
+            painted.iter().filter(|(run, _)| *run == door).count(),
             1,
             "one door, on the one unused body: {painted:?}"
         );
-        driven.click(ADD_TO_THE_PRODUCT);
+        driven.click(&door);
         driven.quiet();
         let doc = driven.app.session.committed_doc();
         let [copy] = doc.placements_of(revolve)[..] else {
@@ -15471,7 +16024,7 @@ mod properties_pane_tests {
         // Selecting the revolve offers the door in the pane.
         driven.app.checks_shown = false;
         driven.select(Selection::Node(revolve));
-        driven.click(ADD_TO_THE_PRODUCT);
+        driven.click(&door);
         driven.quiet();
         assert_eq!(
             driven
@@ -15755,7 +16308,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.face())
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 Some(&top),
                 "the button latched it"
             );
@@ -15985,14 +16538,14 @@ mod properties_pane_tests {
             .and_then(|tool| tool.face())
             .cloned();
         assert_eq!(
-            held.as_ref().map(crate::tree::HeldPick::face),
+            held.as_ref().map(crate::nodes::HeldPick::face),
             Some(&face),
             "the held face followed"
         );
         let held = held.expect("held").face().clone();
         let eval = session.evaluation().expect("landed");
         let verdict =
-            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+            crate::nodes::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
         assert!(
             matches!(verdict, Resolution::Resolved(_)),
             "the held face resolves: {verdict:?}"
@@ -16031,10 +16584,10 @@ mod properties_pane_tests {
             )
             .collect();
         assert_eq!(drawn.len(), 2, "two profiles drawn on the face");
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         for id in &drawn {
             let row = rows.iter().find(|row| row.id == *id).expect("a drawn row");
-            assert_eq!(row.status, crate::tree::RowStatus::Ok, "{row:?}");
+            assert_eq!(row.status, crate::nodes::RowStatus::Ok, "{row:?}");
         }
         let held = driven
             .app
@@ -16047,7 +16600,7 @@ mod properties_pane_tests {
         assert_eq!(held, &top, "the held face still names the cap");
         let eval = session.evaluation().expect("landed");
         let verdict =
-            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+            crate::nodes::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
         assert!(
             matches!(verdict, Resolution::Resolved(_)),
             "the held face resolves: {verdict:?}"
@@ -16085,7 +16638,7 @@ mod properties_pane_tests {
         };
         assert_eq!(
             on(&driven),
-            Some(crate::tree::HeldPick::new(
+            Some(crate::nodes::HeldPick::new(
                 driven.app.session.doc(),
                 crate::placement::MatePick::Face(top.clone())
             )),
@@ -16114,7 +16667,7 @@ mod properties_pane_tests {
         let session = &driven.app.session;
         let eval = session.evaluation().expect("landed");
         let verdict =
-            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+            crate::nodes::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
         assert!(
             matches!(verdict, Resolution::Resolved(_)),
             "the held pick resolves: {verdict:?}"
@@ -16352,7 +16905,7 @@ mod properties_pane_tests {
         let (mut driven, _top) = Driven::holding_the_top_cap();
         rename_and_delete(&mut driven);
         assert_eq!(
-            crate::tree::spelled(
+            crate::nodes::spelled(
                 &driven
                     .app
                     .tools
@@ -16898,19 +17451,21 @@ mod properties_pane_tests {
             refused: 1,
         };
         let (landed, _) = driven.app.session.landed_pair().expect("the plate lands");
-        let refused_said = crate::tree::said(
+        let refused_said = crate::nodes::said_in(
+            landed,
             &pncad::document::Said(&refused, pncad::document::Speaker::of(landed)).sentence(),
         );
         assert!(
-            refused_said.contains("edges it draws on Place"),
+            refused_said.contains("edges it draws on the copy of Extrude"),
             "the refusal's node is said as the landed document holds it: {refused_said}"
         );
         let spelled = crate::frame::Spelled::in_landed(refused.clone(), Some(landed));
         let badge =
             crate::frame::held_edges_badge(Some(&spelled), Some(landed)).expect("a refusal badges");
+        let badge_said = crate::nodes::said_in(driven.app.session.doc(), badge.said());
         let badged = driven.quiet();
         assert!(
-            badged.iter().any(|(run, _)| *run == badge.label()),
+            badged.iter().any(|(run, _)| *run == badge_said),
             "the toolbar reads the held mark's refusal: {badged:?}"
         );
 
@@ -16946,7 +17501,7 @@ mod properties_pane_tests {
             "a viewport that did not draw leaves none of its reads standing"
         );
         driven.app.tree.set_visible(viewport, true);
-        assert!(driven.quiet().iter().any(|(run, _)| *run == badge.label()));
+        assert!(driven.quiet().iter().any(|(run, _)| *run == badge_said));
 
         driven.click("Select all edges");
         let said = driven.quiet();
@@ -17058,10 +17613,10 @@ mod properties_pane_tests {
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         let drawn = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         assert!(
-            crate::tree::spelled(&driven.app.session.doc().spoken(node)).contains("shown plate"),
+            crate::nodes::spelled(&driven.app.session.doc().spoken(node)).contains("shown plate"),
             "the shown document is ahead of the landed one"
         );
-        let landed = crate::tree::spelled(
+        let landed = crate::nodes::spelled(
             &driven
                 .app
                 .session
@@ -17159,7 +17714,7 @@ mod properties_pane_tests {
             .app
             .perform_batch(vec![SessionOp::DeleteNode { node: placement() }]);
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
-        let landed = crate::tree::spelled(
+        let landed = crate::nodes::spelled(
             &driven
                 .app
                 .session
@@ -17981,6 +18536,9 @@ mod properties_pane_tests {
             "the rename and the slide are committed"
         );
         assert!(driven.app.session.busy(), "the slide's run is held");
+        // The index of the rename's landing is built on a worker, and
+        // the picture is read off it.
+        driven.settled(crate::app::drive::index_answered, Some(Driven::ELSEWHERE));
         committed
     }
 
@@ -19270,7 +19828,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.trace())
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 Some(&wall),
                 "the wall is latched to trace"
             );
@@ -19317,7 +19875,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.trace())
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 Some(&wall),
                 "the wall is the face to trace"
             );
@@ -19455,7 +20013,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.face())
-                    .map(crate::tree::HeldPick::face)
+                    .map(crate::nodes::HeldPick::face)
                     .cloned()
             };
             let edge_said = |said: &[(String, egui::Rect)]| {
@@ -19530,7 +20088,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.face())
-                    .map(crate::tree::HeldPick::face)
+                    .map(crate::nodes::HeldPick::face)
                     .cloned()
             };
             for face in [bottom, top] {
@@ -19608,10 +20166,13 @@ mod properties_pane_tests {
             assert_eq!(nth(&pane), 2, "one key is the next crossing");
             pane.app.drafts.trace_gesture.crossing.nth = 1;
             pane.quiet();
-            // Ten points: a tick of one runs into the cap of four, a
-            // tenth-of-one tick moves it by one at most.
-            super::count_drive::drag(&mut pane, at, 10);
-            assert_eq!(nth(&pane), 4, "a ten-point drag reaches the last crossing");
+            // One in ten points: forty would pass the cap of four.
+            super::count_drive::drag(&mut pane, at, 40);
+            assert_eq!(
+                nth(&pane),
+                4,
+                "a forty-point drag stops at the last crossing"
+            );
         }
     }
 
@@ -21381,7 +21942,7 @@ mod properties_pane_tests {
             let [(slot, why)] = unread.as_slice() else {
                 panic!("one argument reads nothing: {unread:?}")
             };
-            let why = crate::tree::said(why);
+            let why = crate::nodes::said(why);
             assert_eq!(
                 *slot,
                 outline(2, StepArg::TargetX),
@@ -21904,7 +22465,7 @@ mod properties_pane_tests {
             );
             let w = crate::props::variable_rows(driven.app.session.doc())
                 .into_iter()
-                .find(|row| crate::tree::spelled_var(&row.label) == "w")
+                .find(|row| crate::nodes::spelled_var(&row.label) == "w")
                 .expect("w is declared")
                 .var;
             let below = painted
@@ -22398,6 +22959,17 @@ mod properties_pane_tests {
             );
         }
 
+        /// The key let go of, without which the next press is a repeat.
+        fn escape_released() -> egui::Event {
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }
+        }
+
         /// A claimed Escape is claimed for its
         /// own frame only — the next Escape, with nothing left to take
         /// it, closes the windows. Guards `Claim::pass`.
@@ -22407,6 +22979,7 @@ mod properties_pane_tests {
             driven.app.checks_shown = true;
             driven.quiet();
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![escape_released()]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the premise: reverted");
             assert!(
@@ -22523,6 +23096,7 @@ mod properties_pane_tests {
             ));
             driven.quiet();
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![escape_released()]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the text was put back");
             assert!(driven.app.part_chooser.is_some(), "and Add part stays open");
@@ -24890,7 +25464,11 @@ mod properties_pane_tests {
                 ] {
                     choose_kind(&mut driven, kind);
                     let mut seen = 0;
-                    for frame in 0..4 {
+                    // Four frames, and on until the index worker has drawn.
+                    for frame in 0..400 {
+                        if frame >= 4 && seen > 0 {
+                            break;
+                        }
                         let painted = driven.frame(Vec::new());
                         let drawn = crate::pane::viewport::drawn_index(
                             driven.app.picks.index(),
@@ -24898,6 +25476,7 @@ mod properties_pane_tests {
                         );
                         // No picture yet of the change that landed.
                         if drawn.is_none() {
+                            std::thread::sleep(std::time::Duration::from_millis(2));
                             continue;
                         }
                         seen += 1;
@@ -24930,6 +25509,7 @@ mod properties_pane_tests {
                 editor(&mut driven).strike(0, true);
                 let painted = driven.frame(Vec::new());
                 assert!(!painted.iter().any(|(run, _)| run == "to:"), "no lines");
+                driven.settled(crate::app::drive::index_answered, None);
                 assert_eq!(faces_lit(&driven, PairRole::First), 0, "and no marks");
                 assert_eq!(given_ends(&driven), 0, "and nothing drawn of them");
             }
@@ -25626,7 +26206,7 @@ mod properties_pane_tests {
         /// *Red if* a hidden body's seat keeps its swatch, or is called gone.
         #[test]
         fn a_seat_on_a_hidden_body_says_it_is_hidden() {
-            use crate::tree::PickedEntity as _;
+            use crate::nodes::PickedEntity as _;
             let mut driven = siding(VarKind::Point);
             click_on(&mut driven, LEFT_CORNER);
             let said = |driven: &mut Driven, words: &str| {
@@ -25912,7 +26492,7 @@ mod properties_pane_tests {
                 let display = driven.app.display_view();
                 let eval = driven.app.session.evaluation().expect("landed");
                 let give = |pick: MatePick, gives| {
-                    use crate::tree::PickedEntity as _;
+                    use crate::nodes::PickedEntity as _;
                     let what = Referent::Entity(pick.name().clone(), pick.on());
                     crate::marks::given(index, &display, eval, witness(), &what, gives)
                 };
@@ -26636,7 +27216,7 @@ mod properties_pane_tests {
             /// *Red if* the circle is the bore's rim, which it then reads as.
             #[test]
             fn a_plane_circle_is_not_a_rim_of_the_hollow_end_it_is_on() {
-                use crate::tree::PickedEntity as _;
+                use crate::nodes::PickedEntity as _;
                 let doc = Doc::empty_derived("hollow-end", witness());
                 let (doc, elbow) = tube(&doc, Some(0.002));
                 let driven = shown(doc);
@@ -26772,7 +27352,7 @@ mod properties_pane_tests {
                         .iter()
                         .any(|&id| index.edge_name_of(id).ok() == Some(&edge.name)),
                     Hovered::Vertex(vertex) => {
-                        use crate::tree::PickedEntity as _;
+                        use crate::nodes::PickedEntity as _;
                         let pick = MatePick::from(vertex.clone());
                         let what = Referent::Entity(pick.name().clone(), pick.on());
                         !crate::marks::drawn_legs(index, &display, &what).is_empty()
@@ -27144,6 +27724,458 @@ mod properties_pane_tests {
                     "{d:+} px across the silhouette rim, the edge wins the tie with the outline on it: {what}"
                 );
             }
+        }
+    }
+
+    /// **A straight tube mated to an elbow outside the world, brought
+    /// into it together**: the session a person has, through the app.
+    mod into_the_world_together {
+        use super::Driven;
+        use crate::session::{DocSession, Selection, SessionOp};
+        use crate::test_support::{inserted, len};
+        use pncad::document::{
+            Dimension, Formula, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId, SlotId,
+            TubeWindow, VarId, VarKind,
+        };
+
+        /// A straight tube and an elbow, each in a space of its own.
+        fn bodies() -> (DocSession, RecipeNodeId, RecipeNodeId) {
+            let tol = pncad::tolerance::witness();
+            let circle = |r: f64| LoopProgram::<Formula>::circle(0.0, 0.0, r).expect("a circle");
+            let angle = |by| Formula::literal(by, Dimension::Angle).expect("a finite angle");
+            let doc = pncad::document::Doc::empty_derived("into-the-world-together", tol);
+            let (doc, ring) = inserted(
+                &doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![circle(0.005), circle(0.004)],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+                tol,
+            );
+            let (doc, tube) = inserted(
+                &doc,
+                Node::Extrude {
+                    profile: ring.into(),
+                    distance: len(0.04),
+                },
+                tol,
+            );
+            let mut session = DocSession::inline(doc, tol);
+            let elbow = session
+                .perform(SessionOp::AddHollowTube {
+                    major_radius: len(0.02),
+                    window: TubeWindow::Arc {
+                        t0: angle(0.0),
+                        t1: angle(core::f64::consts::FRAC_PI_2),
+                    },
+                    minor_radius: len(0.005),
+                    wall: len(0.001),
+                })
+                .made
+                .expect("an elbow");
+            session.pump();
+            (session, tube, elbow)
+        }
+
+        /// The circle round an end of `node`, picked where it is drawn on
+        /// `on`.
+        fn end_of(driven: &Driven, node: RecipeNodeId, on: RecipeNodeId) -> Selection {
+            let eval = driven.app.session.evaluation().expect("landed");
+            let name = pncad::select::all_edges(eval, node)
+                .into_iter()
+                .find(|name| {
+                    use pncad::prelude::RoleSeg;
+                    name.path.iter().any(|seg| {
+                        matches!(
+                            seg,
+                            RoleSeg::RimEdge(..)
+                                | RoleSeg::Meridian(pncad::prelude::MeridianEnd::End, _)
+                        )
+                    })
+                })
+                .unwrap_or_else(|| panic!("{:?}", pncad::select::all_edges(eval, node)));
+            Selection::Edge(crate::session::EdgeSelection {
+                name,
+                node: on,
+                body: 0,
+            })
+        }
+
+        /// An end of `node` as the group's copy `copy` draws it, `member`
+        /// the group's entry it is.
+        fn piece_of(
+            driven: &Driven,
+            node: RecipeNodeId,
+            member: RecipeNodeId,
+            copy: RecipeNodeId,
+        ) -> Selection {
+            let doc = driven.app.session.committed_doc();
+            let group = doc
+                .copied_read(copy)
+                .map(|read| doc.through_sources(read).read)
+                .and_then(|read| doc.operation_of(read))
+                .expect("the `⊔`");
+            let Selection::Edge(edge) = end_of(driven, node, copy) else {
+                unreachable!("a rim is an edge")
+            };
+            Selection::Edge(crate::session::EdgeSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Edge,
+                    node: group,
+                    path: vec![pncad::prelude::RoleSeg::From {
+                        read: doc.output(member, 0).expect("a body"),
+                        of: editor_core::NameRef::new(edge.name),
+                    }],
+                },
+                ..edge
+            })
+        }
+
+        /// The document saved, and opened again.
+        fn reopened(driven: &mut Driven) {
+            let dir = std::env::temp_dir().join(format!(
+                "pncad-into-the-world-together-{}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
+            std::fs::create_dir_all(&dir).expect("a directory");
+            let path = dir.join("tube.pncad");
+            driven.perform(SessionOp::Save(path.clone()));
+            driven.perform(SessionOp::Open(path));
+            std::fs::remove_dir_all(&dir).expect("removable");
+            driven.quiet();
+        }
+
+        /// Where the one placement of the product stands its copy of
+        /// `member`, whose own placement is in the group's space: the
+        /// member's own solved pose, since the group is placed where it
+        /// stands.
+        fn stands(driven: &Driven, member: RecipeNodeId) -> [f64; 3] {
+            let (doc, ev) = driven.app.session.landed_pair().expect("landed");
+            pncad::document::SolvedPoses::of(doc, ev)
+                .relative(member)
+                .expect("the tube stands")
+                .translation
+        }
+
+        fn drawn(driven: &Driven) -> Vec<RecipeNodeId> {
+            let session = &driven.app.session;
+            crate::world::Picture::showing(
+                session.committed_doc(),
+                &session.run_standing(),
+                &session.display().picture_shown(),
+            )
+            .nodes()
+        }
+
+        /// The tube placed, its axis then the elbow's picked, and the
+        /// copy taken into the elbow's space; and the copy.
+        ///
+        /// `in_product` adds the tube's copy to the product before the
+        /// mate, so the mate leaves the product reading a body outside
+        /// the world.
+        fn mated(in_product: bool) -> (Driven, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
+            let (session, tube, elbow) = bodies();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.app.tools.open(crate::tools::ToolKind::Place);
+            driven.perform(SessionOp::Place {
+                body: tube.into(),
+                target: Operand::Var(VarId::WORLD),
+                name: None,
+            });
+            let [placed] = driven.app.session.committed_doc().placements()[..] else {
+                panic!("one placement")
+            };
+            if in_product {
+                driven.perform(SessionOp::AddToProduct {
+                    node: placed,
+                    body: None,
+                });
+            }
+            driven
+                .app
+                .tools
+                .placement_mut()
+                .expect("the editor opens on what Place made")
+                .add_mate(VarKind::Axis);
+            let on = end_of(&driven, tube, placed);
+            driven.select(on);
+            let to = end_of(&driven, elbow, elbow);
+            driven.select(to);
+            let into = driven
+                .quiet()
+                .into_iter()
+                .map(|(run, _)| run)
+                .find(|run| run.starts_with("Into "));
+            assert_eq!(
+                into.is_none(),
+                in_product,
+                "\"Into\" is a button only where it leaves the product reading the world"
+            );
+            match into {
+                Some(into) => driven.click(&into),
+                // The editor's target row takes it there all the same.
+                None => {
+                    let doc = driven.app.session.committed_doc();
+                    let space = doc.node_space(elbow).expect("the elbow's space");
+                    driven
+                        .app
+                        .tools
+                        .placement_mut()
+                        .expect("open")
+                        .set_target(crate::session::PlaceTarget::space(space));
+                }
+            }
+            driven.quiet();
+            let doc = driven.app.session.committed_doc();
+            assert_eq!(
+                doc.node_space(placed),
+                doc.node_space(elbow),
+                "the copy stands in the elbow's space"
+            );
+            let editor = driven.app.tools.placement().expect("open");
+            assert!(editor.closing_loses().is_none(), "the mate landed");
+            driven.app.tools.close();
+            driven.quiet();
+            (driven, tube, elbow, placed)
+        }
+
+        /// **The toolbar's button that brings both in is cut to the
+        /// window, and says all of itself on hover**, though its label
+        /// names every body.
+        ///
+        /// Red if the button runs past the window's edge, or the hover is
+        /// missing.
+        #[test]
+        fn a_long_offer_on_the_toolbar_is_cut_and_whole_on_hover() {
+            let (mut driven, _, _, _) = mated(true);
+            driven.window = egui::vec2(700.0, 800.0);
+            // The edit's own message, which shares the line until the next
+            // act.
+            driven.app.status = None;
+            driven.quiet();
+            let offers = driven
+                .app
+                .session
+                .tried_out(|session| crate::test_support::product_commits(session.current()));
+            let [offer] = &offers[..] else {
+                panic!("one offer: {offers:?}")
+            };
+            let label = offer.label.clone();
+            let painted = driven.quiet();
+            let (_, at) = painted
+                .iter()
+                .find(|(run, _)| *run == label)
+                .unwrap_or_else(|| panic!("the button: {painted:?}"));
+            assert!(at.right() <= 700.0, "inside the window: {at:?}");
+            driven.settled(super::quiescent, Some(at.center()));
+            // The hover waits for the pointer to rest.
+            for _ in 0..60 {
+                driven.frame(Vec::new());
+            }
+            let said = driven.settled(super::quiescent, Some(at.center()));
+            let runs = said.iter().filter(|(run, _)| *run == label).count();
+            assert_eq!(runs, 2, "the button and its hover: {said:?}");
+        }
+
+        /// **One more press puts both in the world**, the mate landed and
+        /// no fault, held change or stray body left; the document is
+        /// saved and opened before the press and after it, and the press
+        /// is one undo. The elbow's own radius then moves the tube.
+        ///
+        /// With the tube already in the product (`in_product`) the press is
+        /// the fault's own button in the toolbar; with it out, the elbow's
+        /// door in Properties.
+        ///
+        /// Red if either press leaves a body behind, writes to a member,
+        /// or places a copy that does not follow the elbow.
+        fn one_press_brings_both_and_the_tube_follows(in_product: bool) {
+            let (mut driven, _, elbow, placed) = mated(in_product);
+            reopened(&mut driven);
+            assert_eq!(
+                !crate::world::strays(driven.app.session.committed_doc()).is_empty(),
+                in_product
+            );
+            let before = driven.app.session.committed_doc().clone();
+            let label = if in_product {
+                let offers = driven
+                    .app
+                    .session
+                    .tried_out(|session| crate::test_support::product_commits(session.current()));
+                let [offer] = &offers[..] else {
+                    panic!("one offer: {offers:?}")
+                };
+                offer.label.clone()
+            } else {
+                driven.select(Selection::Node(elbow));
+                driven.quiet();
+                driven
+                    .app
+                    .session
+                    .product_act(elbow, None)
+                    .answer
+                    .expect("the door")
+                    .label
+            };
+            for member in [elbow, placed] {
+                let said = crate::nodes::name_of(&before, member);
+                assert!(label.contains(&said), "{label} names {said}");
+            }
+            driven.quiet();
+            driven.click(&label);
+            let painted = driven.quiet();
+            assert!(
+                !painted.iter().any(|(run, _)| *run == label),
+                "answered: {painted:?}"
+            );
+            let session = &driven.app.session;
+            assert!(session.product_fault().is_none());
+            assert!(driven.app.tools.open_kind().is_none(), "nothing is held");
+            let doc = session.committed_doc();
+            // The tube is flush on the elbow's end, and the at-rest
+            // check cannot yet judge a designed contact of curved
+            // faces: that is all it may say.
+            let findings = &session
+                .current()
+                .and_then(crate::session::Current::checks)
+                .expect("the checks ran")
+                .findings;
+            assert!(
+                findings
+                    .iter()
+                    .all(|finding| finding.check == pncad::document::CheckId::AtRest),
+                "{findings:#?}"
+            );
+            for id in before.ids() {
+                assert!(doc.node(id) == before.node(id), "{id:?} is as it was");
+            }
+            let [read] = crate::world::product_reads(doc)[..] else {
+                panic!("one body")
+            };
+            let copy = doc.operation_of(read).expect("a placement");
+            assert_eq!(doc.node_space(copy), Some(VarId::WORLD));
+            assert_eq!(drawn(&driven), [copy], "the group's copy alone is drawn");
+            driven.perform(SessionOp::Undo);
+            assert!(driven.app.session.committed_doc().bit_eq(&before));
+            driven.perform(SessionOp::Redo);
+            reopened(&mut driven);
+            assert!(driven.app.session.product_fault().is_none());
+
+            let was = stands(&driven, placed);
+            driven.perform(SessionOp::SetSlot {
+                node: elbow,
+                slot: SlotId::TubeMajorRadius,
+                value: crate::props::SlotValue::of(Dimension::Length, 0.03).expect("finite"),
+            });
+            let now = stands(&driven, placed);
+            let moved = was
+                .iter()
+                .zip(now)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            assert!(
+                (moved - 0.01).abs() < 1e-6,
+                "the tube follows the elbow's end: {was:?} {now:?}"
+            );
+            assert!(driven.app.session.product_fault().is_none());
+            assert_eq!(drawn(&driven), [copy]);
+        }
+
+        #[test]
+        fn the_faults_button_brings_the_tube_and_the_elbow() {
+            one_press_brings_both_and_the_tube_follows(true);
+        }
+
+        #[test]
+        fn the_elbows_door_brings_the_tube_and_the_elbow() {
+            one_press_brings_both_and_the_tube_follows(false);
+        }
+
+        /// **Taking a body out from the picture takes the one clicked**: a
+        /// piece of the group's copy is its member, by name on the
+        /// button; the group's own box is the whole group, every body
+        /// named. The one left stands where it stood behind the same
+        /// placement, and is taken out from its own piece in turn.
+        ///
+        /// Red if a click on the tube takes the elbow too.
+        #[test]
+        fn taking_out_from_the_picture_takes_the_body_clicked() {
+            let (mut driven, tube, elbow, placed) = mated(true);
+            driven.perform(SessionOp::ProductIntoWorld);
+            let reads =
+                |driven: &Driven| crate::world::product_reads(driven.app.session.committed_doc());
+            let [read] = reads(&driven)[..] else {
+                panic!("one body")
+            };
+            let doc = driven.app.session.committed_doc().clone();
+            let copy = doc.operation_of(read).expect("a placement");
+            let said = |node| crate::nodes::name_of(&doc, node);
+            let listed =
+                |driven: &Driven| crate::group::bodies_of(driven.app.session.committed_doc(), read);
+            let of = |node| doc.output(node, 0).expect("a body");
+
+            driven.select(Selection::Node(copy));
+            let painted = driven.quiet();
+            let whole = painted
+                .iter()
+                .map(|(run, _)| run.clone())
+                .find(|run| run.starts_with("Take ") && run.ends_with(" out of the product"))
+                .unwrap_or_else(|| panic!("the group's door: {painted:?}"));
+            for member in [placed, elbow] {
+                assert!(whole.contains(&said(member)), "{whole}");
+            }
+            driven.click(&whole);
+            assert!(reads(&driven).is_empty(), "the whole group is out");
+            driven.perform(SessionOp::Undo);
+            driven.quiet();
+
+            for (node, member, left) in [(tube, placed, vec![of(elbow)]), (elbow, elbow, vec![])] {
+                let piece = piece_of(&driven, node, member, copy);
+                driven.select(piece);
+                driven.quiet();
+                driven.click(&format!("Take {} out of the product", said(member)));
+                driven.quiet();
+                if left.is_empty() {
+                    assert!(reads(&driven).is_empty(), "the last takes the copy out");
+                } else {
+                    assert_eq!(reads(&driven), [read], "behind the same placement");
+                    assert_eq!(listed(&driven), left);
+                    assert!(driven.app.session.product_fault().is_none());
+                }
+            }
+            assert!(driven.app.session.committed_doc().node(copy).is_some());
+        }
+
+        /// **A click on the tube after the press reaches the placement
+        /// its mate is on**: the mate is a row of the editor the piece
+        /// opens.
+        ///
+        /// Red if a piece of the group's copy opens the group's placement
+        /// alone.
+        #[test]
+        fn a_click_on_the_tube_after_the_press_reaches_its_mate() {
+            use crate::pane::properties::EDIT_PLACEMENT;
+            let (mut driven, tube, _, placed) = mated(true);
+            driven.perform(SessionOp::ProductIntoWorld);
+            let doc = driven.app.session.committed_doc();
+            let [read] = crate::world::product_reads(doc)[..] else {
+                panic!("one body")
+            };
+            let copy = doc.operation_of(read).expect("a placement");
+            let edit = format!(
+                "{EDIT_PLACEMENT} of {} within its group",
+                crate::nodes::spelled(&doc.spoken(tube))
+            );
+            let piece = piece_of(&driven, tube, placed, copy);
+            driven.select(piece);
+            driven.quiet();
+            driven.click(&edit);
+            driven.quiet();
+            let editor = driven.app.tools.placement().expect("the editor opens");
+            assert_eq!(editor.door().map(|door| door.placement), Some(placed));
+            assert_eq!(editor.rows().len(), 1, "its mate");
         }
     }
 
@@ -27826,8 +28858,8 @@ mod properties_pane_tests {
             super::count_drive::drag(&mut driven, at, 20);
             let dragged: i64 = count(&driven).parse().expect("a whole count");
             assert!(
-                (14..=34).contains(&dragged),
-                "twenty points is about twenty: {dragged}"
+                (4..=6).contains(&dragged),
+                "twenty points is about two: {dragged}"
             );
         }
     }
@@ -27932,8 +28964,8 @@ mod properties_pane_tests {
         count_drive::drag(&mut driven, at, 20);
         let dragged = count(&driven);
         assert!(
-            (14..=34).contains(&dragged),
-            "twenty points is about twenty: {dragged}"
+            (5..=7).contains(&dragged),
+            "twenty points is about two: {dragged}"
         );
     }
 
@@ -28031,7 +29063,7 @@ mod properties_pane_tests {
                 .session
                 .node_row(placement())
                 .expect("the startup placement has a row");
-            crate::tree::headline(&row.spoken, row.which.as_deref()).lead
+            crate::nodes::headline(row.name.clone(), row.which.as_deref()).lead
         }
 
         /// **A box hovered is the row hovered, and a click on it seats
@@ -28213,6 +29245,107 @@ mod properties_pane_tests {
                     .is_ok()),
                 "a value the gesture wrote as zero is a literal, whose unit can be picked"
             );
+        }
+
+        /// **A datum's mate that has landed reads as landed**, whichever
+        /// came first, the plane or the face: the editor's row says the
+        /// body whose face it meets, and no line asks for a pick the
+        /// bundle holds.
+        ///
+        /// *Breaks if* the landed row reads as empty ("pick a flat face"),
+        /// or a line says a pick is wanted.
+        #[test]
+        fn a_datums_landed_mate_reads_as_landed() {
+            let cap = Selection::Face(cap_of(pncad::prelude::CapEnd::End));
+            for face_first in [true, false] {
+                let mut driven = Driven::with(Vec::new());
+                driven.select(if face_first {
+                    cap.clone()
+                } else {
+                    Selection::Node(extrude())
+                });
+                driven.settle();
+                driven.click(crate::pane::create::ADD_FEATURE);
+                driven.click("New plane");
+                driven.settle();
+                if !face_first {
+                    driven.select(cap.clone());
+                }
+                let datum = last(&driven, Node::is_datum);
+                let bundle = driven.app.session.committed_doc().node(datum);
+                assert!(
+                    bundle
+                        .and_then(Node::bundle)
+                        .is_some_and(|held| held.iter().any(|c| c.mate().is_some())),
+                    "the premise: the mate landed"
+                );
+                let runs: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+                let to = runs.iter().position(|run| run == "to:").expect("its `to`");
+                assert_eq!(
+                    runs[to + 1..to + 4],
+                    ["plane", "on", "the copy of Extrude"],
+                    "face first {face_first}: {runs:?}"
+                );
+                assert!(
+                    !runs.iter().any(|run| run.contains("pick a flat face")
+                        || run.contains("none picked")
+                        || run.contains("picked yet")),
+                    "face first {face_first}: {runs:?}"
+                );
+            }
+        }
+
+        /// **A tool opens where the person can see it**: New plane and the
+        /// Place tool pressed with the View tab over the Properties bring
+        /// the Properties back, and `edit placement` pressed low in the
+        /// pane opens the editor from its top, the pointer left where it
+        /// pressed. The View tab goes back over an open tool when the
+        /// person puts it there, and stays.
+        ///
+        /// *Breaks if* a tool opens behind the tab, the form's first line
+        /// is scrolled out of view, or an open tool takes the tab back
+        /// every frame.
+        #[test]
+        fn a_tool_opens_where_the_person_can_see_it() {
+            use crate::widgets::CLOSE;
+            let place = crate::tools::ToolKind::Place.button();
+            for (menu, door) in [
+                (crate::pane::create::ADD_FEATURE, "New plane"),
+                (crate::pane::create::ASSEMBLE_PARTS, &*place),
+            ] {
+                let mut driven = Driven::with(Vec::new());
+                driven.quiet();
+                driven.click("View");
+                driven.quiet();
+                driven.click(menu);
+                driven.click(door);
+                driven.quiet();
+                assert_eq!(driven.each(CLOSE).len(), 1, "{door} is in view");
+                driven.click("View");
+                driven.quiet();
+                assert!(driven.app.tools.placement().is_some(), "hidden, not closed");
+                assert!(
+                    driven.each(CLOSE).is_empty(),
+                    "{door}: the tab stays over it"
+                );
+            }
+
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+            let door = crate::pane::properties::EDIT_PLACEMENT;
+            let at = Driven::only(&driven.quiet(), door);
+            driven.hovered(at);
+            driven.click_at(at);
+            for _ in 0..4 {
+                let painted = driven.hovered(at);
+                assert!(
+                    painted
+                        .iter()
+                        .any(|(run, _)| run.starts_with("Place: editing"))
+                        && painted.iter().any(|(run, _)| run.starts_with("into: ")),
+                    "the form is in view: {painted:?}"
+                );
+            }
         }
     }
 
@@ -29075,7 +30208,7 @@ mod lead_tests {
     #[test]
     fn a_lead_opens_its_form_filled_with_what_the_failure_determines() {
         use crate::combine::AssertionMeasure;
-        use crate::recourse::{Failure, Lead, Offer, offers};
+        use crate::recourse::{Lead, Offer};
         use crate::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, placed, rectangle};
         use pncad::document::{Doc, Node, ProfileProgram};
         use pncad::geom_core::Tol;
@@ -29096,13 +30229,17 @@ mod lead_tests {
         }
         let mut session = crate::session::DocSession::inline(doc, tol);
         session.pump();
-        let current = session.current().expect("landed");
-        let leads: Vec<Lead> = current
-            .findings()
-            .flat_map(|ran| offers(Failure::Run(ran)).drawn)
+        let leads: Vec<Lead> = session
+            .tried_out(|session| crate::test_support::finding_offers(session.current()))
+            .expect("landed and checked")
+            .into_iter()
+            .flatten()
             .filter_map(|offer| match offer {
                 Offer::Lead(lead) => Some(lead),
-                Offer::Commit(_) | Offer::Unoffered(_) => None,
+                Offer::Commit(_)
+                | Offer::Checking(_)
+                | Offer::Unoffered(_)
+                | Offer::LastSaid(_) => None,
             })
             .collect();
         let [lead @ Lead::AssertGap { pair, .. }] = &leads[..] else {

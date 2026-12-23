@@ -137,7 +137,7 @@ impl ToolKind {
     /// panel's prompt, or a tool event's words ([`ToolNotice`]). A
     /// refusal at its commit button is [`ToolKind::refuses`], composed
     /// by the same function, so the prefix has one spelling.
-    pub fn says(self, what: &impl crate::tree::Plain) -> String {
+    pub fn says(self, what: &impl crate::nodes::Plain) -> String {
         compose(&Panel::Tool(self).name(), what)
     }
 
@@ -152,7 +152,7 @@ impl ToolKind {
 
     /// **This tool's panel refusing its commit**, as the value
     /// [`crate::frame::tool_news`] takes.
-    pub fn refuses(self, why: &impl crate::tree::Plain) -> PanelRefusal {
+    pub fn refuses(self, why: &impl crate::nodes::Plain) -> PanelRefusal {
         PanelRefusal::new(Panel::Tool(self), why)
     }
 
@@ -321,6 +321,8 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::DrawFree { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. }
         | SessionOp::AddMate { .. }
         | SessionOp::Place { .. }
@@ -474,7 +476,7 @@ pub(crate) fn capitalised(text: &str) -> String {
     format!("{}{rest}", first.to_uppercase())
 }
 
-pub(crate) fn compose(name: &str, what: &impl crate::tree::Plain) -> String {
+pub(crate) fn compose(name: &str, what: &impl crate::nodes::Plain) -> String {
     format!("{name}: {what}")
 }
 
@@ -526,7 +528,7 @@ impl FormKind {
 
     /// **This form's button refusing**, as the value
     /// [`crate::frame::tool_news`] takes.
-    pub fn refuses(self, why: &impl crate::tree::Plain) -> PanelRefusal {
+    pub fn refuses(self, why: &impl crate::nodes::Plain) -> PanelRefusal {
         PanelRefusal::new(Panel::Form(self), why)
     }
 }
@@ -570,7 +572,7 @@ pub struct PanelRefusal {
 }
 
 impl PanelRefusal {
-    fn new(panel: Panel, why: &impl crate::tree::Plain) -> Self {
+    fn new(panel: Panel, why: &impl crate::nodes::Plain) -> Self {
         Self {
             panel,
             why: why.to_string(),
@@ -586,14 +588,14 @@ impl core::fmt::Display for PanelRefusal {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for ToolNotice {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -602,9 +604,12 @@ impl ToolNotice {
     /// landed document the tool's picks and loads were read off, each
     /// name within its table in that document's evaluation
     /// ([`Speaker::within`]); with nothing landed, a node is words
-    /// ([`crate::tree::by_tag_text`]), never its tag.
+    /// ([`crate::nodes::by_tag_text`]), never its tag.
     pub fn said(&self, landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> String {
-        crate::tree::said(&Said(self, crate::frame::landed_speaker(landed)).sentence())
+        crate::nodes::said_landed(
+            landed.map(|(doc, _)| doc),
+            &Said(self, crate::frame::landed_speaker(landed)).sentence(),
+        )
     }
 }
 
@@ -664,23 +669,19 @@ enum Left {
 }
 
 /// The changes the placement editor holds on `said`.
-fn placement_changes(said: &pncad::document::SpokenNode) -> Lost {
+fn placement_changes(said: &crate::nodes::Named) -> Lost {
     Lost::Changes {
-        said: crate::tree::spelled(said),
+        said: said.to_string(),
         editor: Editor::Placement,
     }
 }
 
-/// The speaker for picks said as their tool kept them.
-fn unread() -> Speaker<'static> {
-    // docless-speaker: admitted — a tool's picks, said by the label it kept of each: over a
-    // document replaced, whose ids the one on screen may hold for other nodes, and to ask only
-    // whether there are any
-    Speaker::TAG
-}
+/// The landed document and its evaluation, which picks are said over;
+/// `None` for picks said as their tool kept them.
+type Landed<'a> = Option<(&'a Doc<ProfileProgram>, &'a Evaluation<f64>)>;
 
 impl OpenTool {
-    /// **What leaving this tool for `why` lets go of**, said by `by`:
+    /// **What leaving this tool for `why` lets go of**, said over `landed`:
     /// the one answer, read by each way out before and after. The
     /// placement editor's is a change the document does not hold
     /// ([`PlacementEditor::closing_loses`]); every other tool's is its
@@ -688,8 +689,11 @@ impl OpenTool {
     /// nothing, or keeps it: the profile-on-a-face tool keeps what it was
     /// drawn on for its next opening ([`OnFaceTool::at_rest`]), but over
     /// another document.
-    fn leaving_loses(&self, why: DropWhy, by: Speaker<'_>) -> Option<Lost> {
-        use crate::tree::said;
+    fn leaving_loses(&self, why: DropWhy, landed: Landed<'_>) -> Option<Lost> {
+        let by = crate::frame::landed_speaker(landed);
+        let said = |sentence: &pncad::document::Sentence| {
+            crate::nodes::said_landed(landed.map(|(doc, _)| doc), sentence)
+        };
         let each = |seated: Vec<crate::seats::Seated>| {
             seated
                 .into_iter()
@@ -878,6 +882,9 @@ pub struct Tools {
     /// The face selected when it was asked for, which that row reads on
     /// its far side ([`Self::awaiting_datum`]).
     datum_face: Option<crate::session::FaceSelection>,
+    /// Whether a person asked for what the pane edits since the last frame
+    /// ([`Self::show`]).
+    asked: bool,
 }
 
 /// **What the Properties pane edits**: one thing, so a click has one
@@ -930,6 +937,7 @@ impl Tools {
     /// boolean tool waiting behind the placement editor
     /// ([`Self::edit_in_the_way`]) as it was.
     pub fn open(&mut self, kind: ToolKind) {
+        self.show();
         let waiting = match kind {
             ToolKind::Boolean => self.aside.take(),
             _ => None,
@@ -946,7 +954,7 @@ impl Tools {
     /// **What the open tool holds**, said as it kept it: the same for as
     /// long as it holds the same, whatever lands meanwhile.
     pub fn holding(&self) -> Option<Lost> {
-        self.open.as_ref()?.leaving_loses(DropWhy::Closed, unread())
+        self.open.as_ref()?.leaving_loses(DropWhy::Closed, None)
     }
 
     /// **`next` open in place of what was: the one leaving rule.** Every
@@ -962,7 +970,7 @@ impl Tools {
         };
         let open = self.swap(next);
         for tool in open.into_iter().chain(waiting.map(OpenTool::Boolean)) {
-            match tool.leaving_loses(why, unread()) {
+            match tool.leaving_loses(why, None) {
                 Some(Lost::Picks { .. }) => self.left.push((Left::Picks(Box::new(tool)), why)),
                 Some(changes @ Lost::Changes { .. }) => {
                     self.left.push((Left::Changes(changes), why));
@@ -992,21 +1000,21 @@ impl Tools {
         self.swap(waiting.map(OpenTool::Boolean));
     }
 
-    /// **What leaving the open tool by `way` would let go of**, said by
-    /// `by`: what the hover of every control that leaves it says
+    /// **What leaving the open tool by `way` would let go of**, said over
+    /// `landed`: what the hover of every control that leaves it says
     /// beforehand. The waiting boolean tool's picks are among it where
     /// `way` does not bring it back or leave it waiting.
-    pub fn leaving_loses(&self, way: Way, by: Speaker<'_>) -> Vec<Lost> {
+    pub fn leaving_loses(&self, way: Way, landed: Landed<'_>) -> Vec<Lost> {
         let open = self
             .open
             .as_ref()
-            .and_then(|tool| tool.leaving_loses(DropWhy::Closed, by));
+            .and_then(|tool| tool.leaving_loses(DropWhy::Closed, landed));
         let waiting = match way {
             Way::Close | Way::Open(ToolKind::Boolean | ToolKind::Place) => None,
             Way::Open(_) | Way::Leave => self
                 .aside
                 .clone()
-                .and_then(|tool| OpenTool::Boolean(tool).leaving_loses(DropWhy::Closed, by)),
+                .and_then(|tool| OpenTool::Boolean(tool).leaving_loses(DropWhy::Closed, landed)),
         };
         open.into_iter().chain(waiting).collect()
     }
@@ -1042,20 +1050,16 @@ impl Tools {
     }
 
     /// **What the tools left let go of since last asked**, for the status
-    /// line, said by `by`; or as the tool kept it where the document it
-    /// was picked in is no longer the one `by` speaks for.
+    /// line, said over `landed`; or as the tool kept it where the document
+    /// it was picked in is no longer that one.
     #[must_use = "what was let go of is only reported if it is said"]
-    pub fn take_dropped(&mut self, by: Speaker<'_>) -> Vec<Dropped> {
+    pub fn take_dropped(&mut self, landed: Landed<'_>) -> Vec<Dropped> {
         core::mem::take(&mut self.left)
             .into_iter()
             .filter_map(|(left, why)| {
-                let by = if why == DropWhy::DocumentMoved {
-                    unread()
-                } else {
-                    by
-                };
+                let landed = landed.filter(|_| why != DropWhy::DocumentMoved);
                 let lost = match left {
-                    Left::Picks(tool) => tool.leaving_loses(why, by)?,
+                    Left::Picks(tool) => tool.leaving_loses(why, landed)?,
                     Left::Changes(lost) => lost,
                 };
                 Some(Dropped { lost, why })
@@ -1084,6 +1088,7 @@ impl Tools {
     /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
     /// open: the reads row's `re-pick` button.
     pub fn open_repick(&mut self, tool: RepickTool) {
+        self.show();
         self.put(Some(OpenTool::Repick(tool)), DropWhy::ToolOpened);
     }
 
@@ -1183,6 +1188,7 @@ impl Tools {
     /// `edit placement` and `remove`, a finding's lead), closing
     /// whatever was open.
     pub fn open_placement(&mut self, tool: PlacementEditor) {
+        self.show();
         let on = |tool: &PlacementEditor| tool.door().map(|door| door.placement);
         let why = match self.placement() {
             Some(open) if on(open) == on(&tool) => DropWhy::Reopened,
@@ -1211,6 +1217,7 @@ impl Tools {
     /// Open the assertion tool holding `tool`'s seats: the one a
     /// finding's lead fills ([`AssertionTool::led`]).
     pub fn open_assertion(&mut self, tool: AssertionTool) {
+        self.show();
         self.put(Some(OpenTool::Assertion(tool)), DropWhy::ToolOpened);
     }
 
@@ -1422,7 +1429,7 @@ impl Tools {
             return None;
         }
         let placement = tool.door()?.placement;
-        Some(placement_changes(&doc.spoken(placement)))
+        Some(placement_changes(&crate::nodes::Named::of(doc, placement)))
     }
 
     /// **The session answered `op`**, which made `made` and `committed`
@@ -1566,6 +1573,8 @@ impl Tools {
             left,
             datum_kind: _,
             datum_face: _,
+            // Asked of the document before.
+            asked: _,
         } = core::mem::take(self);
         *self = Self {
             // A drop is said over the document that follows it.
@@ -1576,6 +1585,20 @@ impl Tools {
         // Which tool is open is chrome; what it holds is not. A
         // re-pick's slot is the replaced document's: it closes.
         self.put(kind.and_then(OpenTool::fresh), DropWhy::DocumentMoved);
+    }
+
+    /// **A person asked for what the pane edits**: a tool, whether or not
+    /// it was open already, or a new node's own rows. The window brings the
+    /// pane to the front of its tabs ([`Self::take_asked`]). A pick asks
+    /// for nothing, and neither does a tool that opens again by itself.
+    pub fn show(&mut self) {
+        self.asked = true;
+    }
+
+    /// Whether [`Self::show`] was called since this was last asked. The
+    /// person may put another tab over the pane afterwards.
+    pub fn take_asked(&mut self) -> bool {
+        core::mem::take(&mut self.asked)
     }
 
     /// **Feed one frame's operations to the open tool.**
@@ -1878,23 +1901,26 @@ impl Tools {
                 let Some(landed) = landed else {
                     return Vec::new();
                 };
-                // The draft goes with a bundle that changed or a
-                // placement that went: where that loses something, the
-                // loss is what is said of it.
+                // The draft goes with a placement that changed or went:
+                // where that loses something, the loss is what is said of
+                // it. A placement that changed with nothing held is read
+                // again and nothing said: every change to the document is
+                // the person's own, and the editor shows it.
                 let held = tool.closing_loses().cloned();
                 let mut events = tool.reconcile(doc, landed);
-                if let Some(said) = held {
-                    events.retain(|event| {
-                        let why = match event {
-                            PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
-                            PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
-                            _ => return true,
-                        };
+                events.retain(|event| {
+                    let why = match event {
+                        PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
+                        PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
+                        _ => return true,
+                    };
+                    if let Some(said) = &held {
                         self.left
-                            .push((Left::Changes(placement_changes(&said)), why));
-                        false
-                    });
-                }
+                            .push((Left::Changes(placement_changes(said)), why));
+                        return false;
+                    }
+                    !matches!(event, PlacementEvent::Reloaded { .. })
+                });
                 return events.into_iter().map(ToolNotice::Place).collect();
             }
             OpenTool::Boolean(tool) => tool.reconcile(doc),
