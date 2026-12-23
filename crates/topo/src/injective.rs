@@ -230,14 +230,14 @@
 //!
 //! The one-chart reading ([`one_sphere_meets_on_shared`]) presents no
 //! face, so it drops no point in those eight places; it concedes two of
-//! its own, each a few ulps of the chart. **The cluster width**: the
-//! copies of a shared meridian's row meeting a cell merge within
-//! [`chart_slack`] of each other into a cluster no wider than that, and
-//! a coincidence inside a cluster is read as beside the row. **The
-//! shared-pole sliver**: a coincidence at or past the pole band's
-//! latitude (`pole_band`'s `south`, `north`, each within [`chart_slack`]
-//! of the pole's) is read as at a pole both faces hold as a vertex, where
-//! that is decided within the band of the vertex in metres. A
+//! its own, each a few ulps of the chart and decided within the band in
+//! metres, by the sphere's radius. **The cluster width**: the copies of a
+//! shared meridian's row meeting a cell merge within [`chart_slack`] of
+//! each other into a cluster no wider than that, and a coincidence inside
+//! a cluster is read as beside the row. **The shared-pole sliver**: a
+//! coincidence at or past the pole band's latitude (`pole_band`'s
+//! `south`, `north`, each within [`chart_slack`] of the pole's) is read as
+//! at a pole both faces hold as a vertex. A
 //! column's station is placed by the point door, as
 //! [`sphere_pole_slivers`]' is, or where the door puts it neither in the
 //! face nor off it (on an edge or a vertex by the band, or undecided), by
@@ -408,11 +408,11 @@ use crate::validate::decide;
 /// on the separator at the run's tolerance"; anything else fails the
 /// arm.
 pub(crate) const SELF_INTERSECTION_ON_SHARED: &str = "self_intersection_on_shared";
-/// The funnel site of what the one-chart reading of a sphere concedes at
-/// a pole two faces share ([`one_sphere_meets_on_shared`]), metres: how
-/// far from the vertex a meeting it reads past may lie. `Zero` is
+/// The funnel site of what the one-chart reading of a sphere concedes
+/// ([`one_sphere_meets_on_shared`]), metres: how far from the vertex or
+/// the row two faces share a meeting it reads past may lie. `Zero` is
 /// "within the run's tolerance"; anything else concedes nothing.
-pub(crate) const SELF_INTERSECTION_POLE_CONCESSION: &str = "self_intersection_pole_concession";
+pub(crate) const SELF_INTERSECTION_CHART_CONCESSION: &str = "self_intersection_chart_concession";
 /// The funnel site of a separator's sign over a presented face, metres.
 /// It carries two quantities: where a side is shared, the sine of the
 /// angle at which the face leaves the separator across it, levered at
@@ -5980,8 +5980,8 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 
 /// **Two faces on one sphere record meet in two cells only on what they
 /// share**: `a`'s part of the cell `ra` and `b`'s part of `rb` have no
-/// common point but within a few ulps of the chart of an edge's row or of
-/// a pole both faces hold. That is modulo premise P: the rows lie on
+/// common point but beside an edge's row or at a pole both faces hold, to
+/// what is conceded below. That is modulo premise P: the rows lie on
 /// their edges only within the joint concession's `4ε` (module docs),
 /// which is the worst case. `fa`, `fb` are the faces' frontiers
 /// ([`sphere_frontier`]) in that record's chart; that they wear one is the
@@ -6018,8 +6018,9 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 ///    an edge both faces hold, read as a meridian whose joints straddle
 ///    the band, so it holds a point in the mark's `u` at every latitude of
 ///    the band. Its copies meeting `R_k` merge into CLUSTERS (overlapping,
-///    or within [`chart_slack`] of each other), each no wider than
-///    [`chart_slack`].
+///    or within [`chart_slack`] of each other). Each cluster is no wider
+///    than [`chart_slack`], and `R` times its width, from its least row's
+///    low end to its greatest one's high end, is decided zero at `band`.
 /// 5. `R_k`'s band less the clusters is a run of connected COLUMNS. No
 ///    mark meets a copy of one, so by P each copy lies wholly in a face's
 ///    region or wholly off it, and the column's station, which `off`
@@ -6028,11 +6029,11 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 /// 6. So `p` lies in a cluster, within its width in `u` of a shared row at
 ///    its own latitude, and `x` within `R` times that width of the row.
 ///
-/// **What it concedes**: the polar slivers, a few ulps of the chart and
-/// within `band` in metres; the clusters' widths, a few ulps of the
-/// chart, which are not taken to metres; a station's placement, by the point door at
-/// `band`, as in [`sphere_pole_slivers`], or by the chart on the premise
-/// [`SphereChain::places_off`] states; and the rows and joints, P's.
+/// **What it concedes**: the polar slivers and the clusters' widths, each
+/// a few ulps of the chart and within `band` in metres; a station's
+/// placement, by the point door at `band`, as in [`sphere_pole_slivers`],
+/// or by the chart on the premise [`SphereChain::places_off`] states; and
+/// the rows and joints, P's.
 pub(crate) fn one_sphere_meets_on_shared(
     (fa, fb): (&[Mark], &[Mark]),
     (ra, rb): (ChartRect, ChartRect),
@@ -6044,7 +6045,7 @@ pub(crate) fn one_sphere_meets_on_shared(
         return false;
     }
     let conceded =
-        |angle: Interval| zero_at(SELF_INTERSECTION_POLE_CONCESSION, radius * angle, band);
+        |angle: Interval| zero_at(SELF_INTERSECTION_CHART_CONCESSION, radius * angle, band);
     meets_on_shared((fa, fb), (ra, rb), &conceded, &mut off).is_some()
 }
 
@@ -6148,7 +6149,9 @@ fn meets_on_shared(
                 _ => merged.push(c),
             }
         }
-        if merged.iter().any(|c| c.1 - c.0 > chart_slack(&[c.0, c.1])) {
+        let within =
+            |c: &(f64, f64)| c.1 - c.0 <= chart_slack(&[c.0, c.1]) && conceded(at(c.1) - at(c.0));
+        if !merged.iter().all(within) {
             return None;
         }
         // Step 5: the columns between the clusters, each `(lo, hi)` with
@@ -77782,6 +77785,61 @@ mod one_sphere_steps {
             let read = |radius: f64| read_on(radius, (&f, &f), (cell, cell), apart);
             assert!(read(1.0), "on the unit sphere ({north})");
             assert!(!read(large), "on a large one ({north})");
+        }
+    }
+
+    /// **A cluster is conceded by its width in metres, and not by its angle
+    /// alone.** The shared meridian `u = 1`, its two rows `w` apart, each
+    /// face held to its own: the faces overlap over the strip between the
+    /// rows, or leave a gap there. `w` is two floats to nine tenths of the
+    /// slack. The pair is read on the unit sphere, and to the radius where
+    /// `w` is just within the tolerance, and not where it is just past it.
+    ///
+    /// The same strip is conceded, or not, where a face's row is a box
+    /// that spans it, and where it stands beside a cluster of no width.
+    ///
+    /// *Breaks if* a cluster's width is conceded by its angle alone, the
+    /// slack is taken for the width, the rows' own boxes are left out of
+    /// it, or only one cluster is asked.
+    #[test]
+    fn a_cluster_is_conceded_only_within_the_tolerance() {
+        let eps = geom_core::Tol::witness().eps();
+        let slack = chart_slack(&[]);
+        for past in [
+            floats(1.0, 2),
+            1.0 + 0.1 * slack,
+            1.0 + 0.5 * slack,
+            1.0 + 0.9 * slack,
+        ] {
+            let width = past - 1.0;
+            for (ua, ub) in [(1.0, past), (past, 1.0)] {
+                let row = |u: f64| [meridian(1, u, (-1.2, 0.3))];
+                let holds = move |b: bool, (u, _): (f64, f64)| if b { u < ub } else { u > ua };
+                let read = |radius: f64| read_on(radius, (&row(ua), &row(ub)), (CELL, CELL), holds);
+                let what = format!("rows at {ua:?} and {ub:?}");
+                assert!(read(1.0), "{what}, on the unit sphere");
+                assert!(read(0.99 * eps / width), "{what}, just within");
+                assert!(!read(1.01 * eps / width), "{what}, just past");
+            }
+            // Two rows, each a cluster of its own: the strip is one's box,
+            // and the other's is a point.
+            let boxed = |e: u64, (lo, hi): (f64, f64)| Mark {
+                u: (lo, hi),
+                ..meridian(e, lo, (-1.2, 0.3))
+            };
+            let width_at = |u: f64| (u, u + (past - 1.0));
+            for (first, second) in [(width_at(1.0), (1.05, 1.05)), ((1.0, 1.0), width_at(1.05))] {
+                let wide = (first.1 - first.0).max(second.1 - second.0);
+                let rows = [boxed(1, first), boxed(2, second)];
+                // The faces meet at the two rows alone: `b` holds the
+                // column between them, and `a` the rest.
+                let holds = move |b: bool, (u, _): (f64, f64)| b != (first.1 < u && u < second.0);
+                let read = |radius: f64| read_on(radius, (&rows, &rows), (CELL, CELL), holds);
+                let what = format!("rows with boxes {first:?} and {second:?}");
+                assert!(read(1.0), "{what}, on the unit sphere");
+                assert!(read(0.99 * eps / wide), "{what}, just within");
+                assert!(!read(1.01 * eps / wide), "{what}, just past");
+            }
         }
     }
 

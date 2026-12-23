@@ -2,10 +2,11 @@
 id: an-edge-a-blend-tool-lets-go-of-stays-lit-as-the-selection
 kind: issue
 title: an edge or a face a second click lets go of stays lit, as the selection, so it looks held still
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-picks
 ---
 
 
