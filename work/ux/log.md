@@ -3496,3 +3496,58 @@ it runs again.
 - *9153* is with its reviewer again at 0f9f0e4304.
 - *9792 and 9804*: I read both last deltas and there is nothing to fix. Each
   merges when its lane's gate on that head is in its body.
+
+**01:28Z. 9783's full review is in, and 9782 is out for review.**
+
+- *9783*: no MAJOR beyond the eight already ruled. New rulings: a datum joins
+  nobody (two bodies mated only to one datum are not mated together, as the
+  README already says), and one function answers a door and its words, which
+  also ends a memo of one entry being evicted for every finding (80 unused
+  boxes cost 599 ms on every frame). Its report is on `ux/briefs` as
+  `reviews/9783.md`.
+- *9782 (the Properties pane edits one thing)* is built at 32482c54d5 and with
+  the reviewer who read 9815. Two rulings beside what Ev approved. An entry
+  that opens a tool says on hover that an unfinished outline will be let go.
+  "Draw on…" and "Draw free" are greyed while their own outline is
+  unfinished, since a button about an outline should not throw it away;
+  the alternative, letting it go and saying so, is what the other tools do.
+  The lane also stopped a double click on Close from deleting the selected
+  body.
+
+**01:30Z. 9796 (one frame mate in place of a refused pair) read on its delta:
+fix two things, then I merge.** 6000 random pairs found no wrong answer.
+
+- The hover says a turn the copy doesn't have (20° at a spin of 70°): fixed
+  before the merge.
+- Beside the die, a pair that is refused holds one frame for 0.9 s in a
+  release build. Accepted with a filed row (P2), although the bar was 50 ms:
+  a refused pair is rare, and the same change takes a pair that lands from
+  1.98 s to 0.88 s. The way out is 9836's evaluation of only what is read, or
+  9783's service for trying an act.
+
+9820 and 9816 went back to their reviewers while their gates run. Every
+reviewer and lane was reached in this check-in; 9818 has pushed nothing since
+23:49Z and was asked to. The merges of 9792 and 9804 are prepared, the second
+on top of the first. 157 hosted runs are queued.
+
+**01:32Z. 9818 (which space a body stands in) is back with its reviewer** at
+b3aa3abae1, all eleven rulings in. Ruled here: with a placed copy itself
+selected, the greyed re-point button names no target and says on hover to
+select the body it should copy; it had read "Re-point the copy of X onto the
+copy of X". 9818 or 9783, whichever lands second, changes the four offers in
+`recourse.rs` to the new words.
+
+**01:39Z. 9792 merges (mate rows).** Clicking anywhere in a mate's row focuses
+it, a mate is removed by a button and can be put back, and a kind change keeps
+what the row was given and says what the new kind can't read. Three P1 rows
+close. On the tree that lands: format, clippy with all features, the browser
+build's clippy, the gate scripts, the slow-list names, and 279 of 279 tests
+where the change meets main. Its lane ran the viewer's 2,156 fast tests and
+553 around mates on the head before. Left out, as known: the label test that
+takes about 17 minutes until 9836. Filed: the row says what to pick twice, in
+different words (P2, easy).
+
+**9819: one MAJOR on its delta, with its lane.** The camera follows a member
+back to a copy that is no longer there and leaves the viewport empty. Ruled:
+the target moves by where the member is drawn in the new picture less where
+it was drawn in the old, and by nothing where the new one doesn't draw it.
