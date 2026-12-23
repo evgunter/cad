@@ -6455,9 +6455,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
-        // The outer loop's half-edges in the walk's order; `None` once a
-        // ring has edges.
-        let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        // Each loop's half-edges in the walk's order, the outer loop's and
+        // then each ring's that has edges.
+        let mut outer: Vec<HalfEdgeKey> = Vec::new();
+        let mut rings: Vec<Vec<HalfEdgeKey>> = Vec::new();
         // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
             let meet = if surface.spline_chart().is_some() {
@@ -6475,6 +6476,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
+            let mut walk = Vec::new();
             for member in &members {
                 let p = point(&body.member_point(member));
                 out.vertices.insert(member.vertex(), p);
@@ -6484,14 +6486,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let ek = edge.key();
                     halves.entry(ek).or_default().push(he);
                     cycle = true;
-                    if role.is_outer() {
-                        if let Some(o) = outer.as_mut() {
-                            o.push(he);
-                        }
-                    } else {
-                        outer = None;
-                    }
+                    walk.push(he);
                 }
+            }
+            if role.is_outer() {
+                outer = walk;
+            } else if cycle {
+                rings.push(walk);
             }
             let rows = if cycle {
                 crate::pcurves::Lift::read(body, lk).ok()
@@ -6591,8 +6592,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 uses,
             });
         }
-        out.outer = outer.filter(|o| !o.is_empty()).and_then(|o| {
-            o.iter()
+        let rows = |walk: &Vec<HalfEdgeKey>| -> Option<Vec<(usize, bool)>> {
+            walk.iter()
                 .map(|&he| {
                     let ek = *edge_of.get(&he)?;
                     let i = out.edges.iter().position(|r| r.key == ek)?;
@@ -6600,7 +6601,14 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     Some((i, e.he_plus == he))
                 })
                 .collect()
-        });
+        };
+        out.walk = (|| {
+            Some(injective::Walk {
+                outer: rows(&outer)?,
+                rings: rings.iter().map(rows).collect::<Option<_>>()?,
+            })
+        })()
+        .filter(|w| !(w.outer.is_empty() && w.rings.is_empty()));
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out))
     })
@@ -15654,6 +15662,71 @@ mod radial_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use geom_core::{Bounds as _, Point3, Tol, Vec3};
+
+    use super::{boundary_for_rows, injective};
+    use crate::test_support_fixtures::{plant_ring_face, prism_z};
+
+    /// **The lift keeps every loop's walk as the body runs it**: the top
+    /// of a square prism with a triangle and a five-sided rim planted in
+    /// it. Its walk is the square's four edges, and a ring each of three
+    /// and five. In each loop every row ends where the next starts, each
+    /// runs its edge the way the face's use of it does, and the rings wind
+    /// against the outer loop about the face's normal.
+    ///
+    /// Red if the lift drops a ring, or lists a loop's rows backward, with
+    /// their senses turned or not.
+    #[test]
+    fn a_ringed_faces_walks_are_its_loops_as_the_body_runs_them() {
+        let tol = Tol::witness();
+        let square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+        let mut prism = prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let outer = prism.body.get_face(prism.top_face).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first: at } = prism.body.get_loop(outer).unwrap().boundary
+        else {
+            panic!("the top's rim is a cycle");
+        };
+        let top = |(x, y): (f64, f64)| Point3::new(x, y, 1.0);
+        for rim in [
+            &[(0.5, 0.5), (1.5, 0.5), (0.5, 1.5)][..],
+            &[(2.0, 2.0), (3.5, 2.0), (3.5, 3.0), (3.0, 3.5), (2.0, 3.0)],
+        ] {
+            let rim: Vec<_> = rim.iter().copied().map(top).collect();
+            plant_ring_face(&mut prism.body, at, &rim, tol);
+        }
+        let top = boundary_for_rows(&prism.body, prism.top_face).unwrap();
+        let injective::Walk { outer, rings } = top.walk.as_ref().unwrap();
+        let mut sizes: Vec<_> = rings.iter().map(Vec::len).collect();
+        sizes.sort_unstable();
+        assert_eq!((outer.len(), sizes), (4, vec![3, 5]), "every loop");
+        let wound = |rows: &[(usize, bool)]| {
+            let ends = |(i, plus): (usize, bool)| {
+                let r = &top.edges[i];
+                assert_eq!(r.uses.len(), 1, "edge {i}: used once");
+                assert_eq!(r.uses[0].plus, plus, "edge {i}: run as the face uses it");
+                if plus { r.ends } else { [r.ends[1], r.ends[0]] }
+            };
+            let at = |v| top.vertices[&v].map(|c| 0.5 * (c.lo() + c.hi()));
+            let base = at(ends(rows[0])[0]);
+            let next = rows.iter().cycle().skip(1);
+            let mut sum = Vec3::new(0.0, 0.0, 0.0);
+            for (&step, &next) in rows.iter().zip(next) {
+                let [from, to] = ends(step);
+                assert_eq!(to, ends(next)[0], "a row ends where the next starts");
+                sum = sum + (at(from) - base).cross(at(to) - base);
+            }
+            sum.z
+        };
+        assert!(wound(outer) > 0.0, "the rim, about the top's normal");
+        for ring in rings {
+            assert!(wound(ring) < 0.0, "a ring, against it");
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod floor_rows {
     use geom_core::{Band, Tol};
 
@@ -16904,7 +16977,7 @@ mod one_chart_rows {
             let own = window_of(&body, face, Which::First, None).unwrap().boundary;
             let mut turned = own.clone();
             turned.sense = !turned.sense;
-            let walk = turned.outer.as_mut().expect("the lune's walk");
+            let walk = &mut turned.walk.as_mut().expect("the lune's walk").outer;
             walk.reverse();
             for (_, plus) in walk {
                 *plus = !*plus;

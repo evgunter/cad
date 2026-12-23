@@ -73,7 +73,7 @@ pub(super) fn collapse_runs<T: Decide>(
     loop_index: usize,
     band: Band,
 ) -> Result<Collapsed<T>, RevolveError> {
-    if profile::is_full_turn(segs) {
+    if profile::validate::is_full_turn(segs) {
         // One segment, so no run to collapse and no joint to read.
         return Ok(Collapsed {
             cls: LoopClasses {
