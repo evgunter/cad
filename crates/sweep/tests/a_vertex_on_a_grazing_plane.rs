@@ -356,7 +356,7 @@ fn the_boolean_reads_a_grazing_vertex() {
         let below = {
             let plane = topo::test_support::split_plane(v, n, tol());
             let halves = split(&cyl, &plane, tol()).unwrap();
-            halves.below.body().map_or(0.0, |b| volume(b))
+            halves.below.body().map_or(0.0, volume)
         };
         let base = kept(0.0, &format!("ψ {name} on the plane"));
         assert!(

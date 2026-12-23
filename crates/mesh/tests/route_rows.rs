@@ -362,12 +362,12 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             continue;
         };
         let run = k_digest(|| {
-            let _ = mesh::tessellate(&body, 5e-2, Tol::witness());
+            let _ = mesh::tessellate(body, 5e-2, Tol::witness());
         });
         let mut memo = mesh::PatchMemo::new();
-        let _ = mesh::tessellate_with(&body, 5e-2, Tol::witness(), &mut memo);
+        let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
         let hit = k_digest(|| {
-            let _ = mesh::tessellate_with(&body, 5e-2, Tol::witness(), &mut memo);
+            let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
         });
         table.push((
             name.clone(),
