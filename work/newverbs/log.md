@@ -147,3 +147,23 @@ Nothing dispatched.
   with the cylinder refuses, and one 1 µm proud builds. The interior-loop
   guard of PR 10012 never fired. Filed: two refusals on SPLICE and the
   cost on PERF.
+- 2026-12-23 — **Threads: settled again after Ev's first answer.** One
+  sweep whose motion has several forms, the screw first; a thread always
+  real geometry, if a prototype shows that it is fast enough, with a
+  written "blank" form as the fallback; a placed solid, unchanged; fonts
+  and thread tables by one mechanism, asked on PR 10202. The designers
+  split on the second (A for two written forms, B for always modelled),
+  and A moved to B on three arguments: a blank part can be written today,
+  seeing one real bolt would be an edit to the model, and
+  `[placement.frame]` already lets a reader use one copy of the data for
+  many placements. **The answer rests on a wall known to be a screw**
+  keeping what is known once a hole's mouth trims it. Two cloud sessions
+  measure: a prototype (`newverbs/screw-prototype`), and 1,000 copies
+  of what exists today (`newverbs/thread-scale-probe`).
+- 2026-12-23 — **A font library can be a file of its own.** Ev asked for
+  a version independent of the kernel. harfrust 0.12.0 and 0.16.2, built
+  to WebAssembly and run by `wasmi`, equal the native build on all of
+  1,512 strings (branch `analysis/newverbs-figures`,
+  `analysis/font-reader/`). The two versions differ on 4 of them. Their
+  Rust interfaces differ entirely, so a built-in library costs a port at
+  an update as well. Both designers are looking for holes in it.
