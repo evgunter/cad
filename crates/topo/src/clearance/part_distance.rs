@@ -4290,15 +4290,15 @@ pub(super) mod rows {
         let arc = circle(0.5 * r, r + off).fixture_at(geom_core::lift::Certified);
         let span = [0.1, 1.4].map(|t| Interval::from_bounds(t, t));
         let mut region = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(_) | RegionAsk::Near(..) | RegionAsk::Side(_) => {
-                RegionAnswer::Cell(if decided {
-                    CellRegion::Inside
-                } else {
-                    CellRegion::Undecided
-                })
-            }
+            RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(if decided {
+                CellRegion::Inside
+            } else {
+                CellRegion::Undecided
+            }),
             // The wall has no trim, so its feet are never asked.
             RegionAsk::Free(_) => RegionAnswer::Free(false),
+            // A head's alone.
+            RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Station(_) => {
                 RegionAnswer::Station(decided.then_some(crate::FaceContainment::In))
             }
