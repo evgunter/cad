@@ -1116,7 +1116,7 @@ fn closed_form_shown<T: Decide>(
 ///    (step 3).
 /// 2. `pc_parallel_gap` — margin `r − |signed axis-to-plane gap|` at
 ///    the foot (meters), read across the reach with step 1's tilt
-///    displacement beside it ([`decide_across`]; `pc_parallel_gap_floor`
+///    displacement beside it ([`decide_across_reported`]; `pc_parallel_gap_floor`
 ///    decides the definite side): Positive ⇒
 ///    [`PlaneCylinderSection::ParallelLines`], Zero ⇒
 ///    [`PlaneCylinderSection::TangentLine`], Negative ⇒
@@ -2163,7 +2163,7 @@ pub fn cylinder_axes_parallel_reported<T: Decide>(
 /// **How far two near-parallel axes' distance moves across the reach**
 /// from the `d` the parallel lane's rows read at the feet
 /// ([`ParallelAxes`]): the
-/// `swing` [`decide_across`] carries beside each of them.
+/// `swing` [`decide_across_reported`] carries beside each of them.
 ///
 /// From the foot `p` of one line (`p + s·a`, the consumed stations
 /// within that foot's lever `L` of it, [`Reach::foot_lever`]) to the
@@ -2307,7 +2307,7 @@ pub fn parallel_axes_at<T: Real>(
 
 /// `cc_parallel_gap`: the external-tangency margin `r1 + r2 − d` of two
 /// parallel cylinders whose axes stand `d` apart at their feet, read
-/// across the reach with `swing` beside it ([`decide_across`],
+/// across the reach with `swing` beside it ([`decide_across_reported`],
 /// [`parallel_swing`]): the axes stand within `d ± swing` of each other
 /// at every consumed station, so a ruling the verdict serves stands at
 /// most `|r1 + r2 − d| + swing` off either wall there. Positive ⇒ the
@@ -2707,7 +2707,7 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    cos α·|axis·normal|` metered at `extent` (the conic-type
 ///    discriminant, here at its degenerate column: positive exactly when
 ///    the plane dips inside the cone), read with step 1's apex gap
-///    beside it ([`decide_across`]; `pn_apex_section_floor` decides the
+///    beside it ([`decide_across_reported`]; `pn_apex_section_floor` decides the
 ///    definite side): Positive ⇒ step 2b, Zero ⇒ step 2c, Negative ⇒
 ///    step 2a.
 ///
@@ -3327,7 +3327,7 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///    DIRECTION lies in the plane; then `pt_axis_plane_gap` — margin
 ///    the stand-off `d = n·(q − c)` (meters, the plane's origin less
 ///    the centre, read along the normal), read with the meridian
-///    circles' lean `r·(a·n)` beside it ([`decide_across`]): Zero ⇒ the plane CONTAINS the
+///    circles' lean `r·(a·n)` beside it ([`decide_across_reported`]): Zero ⇒ the plane CONTAINS the
 ///    axis ⇒ [`PlaneTorusSection::MeridianCircles`], each standing at
 ///    most that sum off the plane; definite (`pt_axis_plane_gap_floor`) ⇒ the
 ///    axis-parallel plane OFF the axis, and then the spiric's regime
@@ -3346,7 +3346,7 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///    (meters, `h = d/(a·n)` the depth of the plane's crossing of the
 ///    axis, `d` the stand-off, so independent of where the plane's
 ///    origin is stored), read with that tilt displacement beside it
-///    ([`decide_across`]); each circle is minted at that crossing and
+///    ([`decide_across_reported`]); each circle is minted at that crossing and
 ///    stands at most the levered tilt off the plane:
 ///    Positive ⇒ [`PlaneTorusSection::ConcentricCircles`], Zero ⇒
 ///    [`PlaneTorusSection::TangentCircle`] (classification data),
@@ -4105,7 +4105,7 @@ pub enum ConeCylinderSection<T: Real> {
 /// 3. `coc_coaxial` — margin the apex's distance from the cylinder's
 ///    axis, `‖(apex − o) − b·((apex − o)·b)‖` (meters), read across the
 ///    extent with the axes' distance's range over it and the circles'
-///    turn beside it ([`decide_across`]): Zero ⇒ coaxial, the circles
+///    turn beside it ([`decide_across_reported`]): Zero ⇒ coaxial, the circles
 ///    standing at most that sum off the cylinder; `coc_coaxial_floor` definite ⇒ the
 ///    general-rung refusal, a parallel-but-OFFSET cylinder cutting a
 ///    quartic. A norm is never negative, so the floor has one live

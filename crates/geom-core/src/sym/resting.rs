@@ -1,5 +1,5 @@
-//! **The Zeros a value's form was chosen on** ([`Rests`]): the mark a
-//! [`Sym`](crate::Sym) carries beside its node (`[coincidence.structural]`:
+//! **The Zeros a value's form was chosen on** ([`Rests`](crate::sym::resting::Rests)): the
+//! mark a [`Sym`](crate::Sym) carries beside its node (`[coincidence.structural]`:
 //! "a proof may rest on a Zero only where that Zero is itself such an
 //! identity, or is a coincidence the lint reads").
 //!
@@ -7,9 +7,9 @@
 //! holds that form only while the margin is zero, and the form's
 //! expression does not say so: a wall read as a cylinder holds one end's
 //! radius, and its other end is nowhere in it. So the construction marks
-//! the numbers the form states ([`Decide::resting_on`](crate::Decide::resting_on)), and every number
-//! computed from one inherits its mark, a mark on either operand being
-//! the result's.
+//! the numbers the form states ([`Decide::resting_on`](crate::Decide::resting_on)),
+//! and every number computed from one inherits its mark, a mark on
+//! either operand being the result's.
 //!
 //! **A mark is no part of the expression.** It is held beside the node
 //! and not in the graph, so no node's id, no normal form and no freeze
@@ -18,7 +18,7 @@
 //! still rests on what `r` rests on), which is what a reader of a proof
 //! wants and a reduced polynomial cannot give.
 //!
-//! **Only a deferring session marks** ([`super::deferred`]): its reader
+//! **Only a deferring session marks** ([`deferred`](crate::sym::deferred)): its reader
 //! asks what a proof rests on. A session that decides over a parameter
 //! box asks a proof only about the values at which the construction
 //! takes the decisions it took (ERROR-DESIGN E12), where every such Zero
@@ -29,9 +29,10 @@
 //! what enters is a new input, with no expression and no mark.
 //!
 //! A set of Zeros is interned in the session, each under a number no
-//! other session's carries (as [`super::deferred`]'s entries are), so two
+//! other session's carries (as [`deferred`](crate::sym::deferred)'s entries are), so two
 //! values that rest on the same Zeros carry one word. A set the installed
-//! session does not hold is [`Rests::LOST`], which nothing discharges.
+//! session does not hold is [`Rests::LOST`](crate::sym::resting::Rests::LOST), which nothing
+//! discharges.
 
 use std::collections::HashMap;
 
