@@ -1510,11 +1510,12 @@ in no block), a `Close loop` offer, and the profile editor's verdict
 part of its own block, and a control others can arrive ahead of has a
 line of its own; where a block holds several pointables they change
 together, as one thing (a profile row's fields, a status's pointers,
-the selection's header). A press that changes what the pane edits
-reaches nothing drawn in its place: until the pointer moves off it, or a
-double click's time has run, the pane takes no press, so a double click
-on a tool's **Close** is not one on the **Delete** that comes to stand
-there. While the pointer is on the pane's
+the selection's header). A press that changes what the pane edits is
+not pressed twice (`pane::hold::judge`): a second one within egui's
+click distance of where it landed, and within its double-click time of
+its release, never reaches the pane, so a double click on a tool's
+**Close** is not one on the **Delete** that comes to stand there. Every
+other press is taken. While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back
@@ -3294,19 +3295,23 @@ leaving below), judged against the committed document; a
 refused (`Refusal::BundleStale`).
 
 **One leaving rule**: `Tools` holds the open tool and has one writer of
-it (`Tools::put`), so however the editor closes, a draft whose changes
-land nowhere is let go of there and said on the status line with why
-(`offer::Dropped`, the profile editor's drops said the same way).
-`PlacementEditor::closing_loses` is what counts: a change already taken
-lands with the editor closed, and a mate row nothing was picked for holds
-nothing. The Place tool's button reads **Close**, since its landed
-changes stay, and its hover says what goes while something would; every
-other tool's reads **Cancel**, since nothing it holds has landed.
-Opening a tool leaves the profile editor by the same rule, and the hover
-of each entry that opens one says so beforehand while that editor holds
-changes (`offer::opening_loses`), New plane, axis and frame among them.
-A failure's offer of a field leaves the tool for that field
-(`Drafts::take_lead`).
+it (`Tools::swap`), so however a tool closes (its own button, another tool,
+a failure's offer that leaves it, another document), what it holds that
+is in no document is let go of there and said on the status line with why
+(`offer::Dropped`, the profile editor's drops said the same way). What a
+tool holds has one answer (`Tools::leaving_loses`, an `offer::Lost`): the
+placement editor's changes, by `PlacementEditor::closing_loses` (a change
+already taken lands with the editor closed, and a mate row nothing was
+picked for holds nothing), and every other tool's picks, named with their
+seats, or counted past two. The profile-on-a-face tool keeps the face or
+datum it draws on for its next opening, and loses it only with the
+document. A commit loses nothing (`Tools::committed`). The Place tool's
+button reads **Close**, since its landed changes stay; every other
+tool's reads **Cancel**. The hover of each control that leaves an editor
+says beforehand what goes while something would: that button, each entry
+that opens a tool (New plane, axis and frame among them), over the open
+tool's holdings or the profile editor's, and a failure's offer of a form
+or a field (`Drafts::take_lead`).
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a

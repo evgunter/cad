@@ -839,8 +839,9 @@ fn on_body_pick(selection: &Selection, pick: impl FnOnce(RecipeNodeId, Option<u3
 /// rule, and the accessors below name which side of it they are on
 /// rather than each re-arguing it.
 ///
-/// **One leaving rule** (`Tools::put`): `open` has one writer, so what
-/// an editor held as it closed is said whichever way it was closed.
+/// **One leaving rule** (`Tools::put`): `open` has one writer, so what a
+/// tool held as it closed is said whichever way it was closed, but for
+/// its own commit ([`Tools::committed`]), which lets go of nothing.
 #[derive(Debug, Default)]
 pub struct Tools {
     /// The open tool; written by `Self::swap` alone.

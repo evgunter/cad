@@ -633,7 +633,9 @@ mod tests {
                 };
                 judge(&ctx, &mut input);
                 let left = input.events.len();
-                let _ = ctx.run_ui(input, |ui| settle(ui, &place, on));
+                ctx.run_ui(input, |ui| settle(ui, &place, on))
+                    .textures_delta
+                    .clear();
                 left
             };
             frame(0.0, one, vec![]);

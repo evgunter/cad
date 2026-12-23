@@ -1683,7 +1683,8 @@ mod one_reader {
         assert!(!d.shows("Cancel"), "{}", d.dump());
         d.hover("Close", 0).expect("the way out");
         assert!(
-            d.dump().contains("the changes pending here are discarded"),
+            d.dump()
+                .contains("the changes pending in the placement editor will be discarded"),
             "the hover says what goes: {}",
             d.dump()
         );

@@ -1202,11 +1202,6 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
-/// What the Place tool's Close says on its hover while it holds changes
-/// closing loses ([`PlacementEditor::closing_loses`]).
-const CLOSING_LOSES: &str =
-    "the placement keeps what it holds; the changes pending here are discarded";
-
 /// The form's latch for the face the profile is drawn on, on its chart.
 pub(crate) const ON_THE_FACE: &str = "on";
 
@@ -1593,7 +1588,7 @@ impl ViewerBehavior<'_> {
             ui.menu_button(ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
                 let on_face = door(ui, ToolKind::ProfileOnFace.button());
-                if self.says_what_opening_loses(on_face).clicked() {
+                if self.says_what_leaving_loses(on_face).clicked() {
                     self.open_on_face();
                 }
                 self.sweep_buttons(ui);
@@ -2049,16 +2044,16 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
         // Close first on its line, so the discard arriving beside it
         // moves no control.
+        let goes = self.leaving_loses().map(|lost| lost.goes());
         let (close, discard) = ui
             .horizontal(|ui| {
                 let button = ui.button(crate::widgets::CLOSE);
-                let loses = edited.closing_loses().is_some();
-                let close = if loses {
-                    button.on_hover_text(CLOSING_LOSES)
-                } else {
-                    button
+                let close = match goes {
+                    Some(goes) => button.on_hover_text(goes),
+                    None => button,
                 }
                 .clicked();
+                let loses = edited.closing_loses().is_some();
                 let discard = crate::pane::profile::discard_control(ui, loses);
                 (close, discard)
             })
@@ -2554,7 +2549,7 @@ impl ViewerBehavior<'_> {
                 let button = ui.add_enabled(space.is_ok(), egui::Button::new(label));
                 let button = match &into {
                     // Its datum opens the placement editor.
-                    Ok(into) => self.says_what_opening_loses(button.on_hover_text(into.as_str())),
+                    Ok(into) => self.says_what_leaving_loses(button.on_hover_text(into.as_str())),
                     Err(fault) => button.on_disabled_hover_text(fault.to_string()),
                 };
                 if let (true, Ok(space)) = (button.clicked(), &space) {
@@ -3482,7 +3477,7 @@ impl ViewerBehavior<'_> {
     /// at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
         let entry = door(ui, kind.button());
-        if self.says_what_opening_loses(entry).clicked() {
+        if self.says_what_leaving_loses(entry).clicked() {
             self.tools.open(kind);
         }
     }
@@ -3490,7 +3485,7 @@ impl ViewerBehavior<'_> {
     /// **A control that opens or closes a tool, its hover saying what
     /// goes**: what the open tool holds, or with none open the changes
     /// the profile editor holds.
-    fn says_what_opening_loses(&self, control: egui::Response) -> egui::Response {
+    fn says_what_leaving_loses(&self, control: egui::Response) -> egui::Response {
         match self.leaving_loses() {
             Some(lost) => control.on_hover_text(lost.goes()),
             None => control,

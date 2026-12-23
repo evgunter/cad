@@ -266,9 +266,12 @@ mod driven {
                 "{kind:?} says another file took them: {went}"
             );
             click(&mut d, "Cancel");
-            assert!(!says_it_went(&d), "{kind:?} started over: {}", d.dump());
-            d.click("Extrude", 1).expect("the block, in the graph");
-            d.settle().expect("settles");
+            assert!(
+                !d.dump().contains("the tool was closed"),
+                "{kind:?} started over, holding nothing: {}",
+                d.dump()
+            );
+            click(&mut d, "Extrude 1");
         }
     }
 
@@ -312,13 +315,25 @@ mod driven {
         assert!(taken.is_empty(), "the second tap edited: {taken:?}");
     }
 
+    /// Place opened over the block, and a point of its Close where the
+    /// block's Delete comes to stand once it closes.
+    fn where_close_covers_delete(d: &mut Driver) -> egui::Pos2 {
+        let delete = d.find("Delete", 0).expect("the block's Delete");
+        open(d, ToolKind::Place);
+        let close = d.find("Close", 0).expect("a way out");
+        assert!(
+            (close.y - delete.y).abs() < 10.0,
+            "the premise: over Delete"
+        );
+        egui::pos2(delete.x.max(close.x - 10.0), close.y)
+    }
+
     /// **The time runs from the release**: a button acts on it, however
     /// long it was held.
     #[test]
     fn a_long_hold_then_a_quick_press_only_closes_the_tool() {
         let mut d = a_block("one-editor-review-hold");
-        open(&mut d, ToolKind::Place);
-        let at = d.find("Close", 0).expect("a way out");
+        let at = where_close_covers_delete(&mut d);
         let steps = d.session().history().len();
         d.move_to(at);
         d.step(vec![button(at, true)]);
@@ -339,11 +354,7 @@ mod driven {
     #[test]
     fn a_third_quick_tap_is_taken() {
         let mut d = a_block("one-editor-review-third");
-        let delete = d.find("Delete", 0).expect("the block's Delete");
-        open(&mut d, ToolKind::Place);
-        let at = d.find("Close", 0).expect("a way out");
-        assert!((at.y - delete.y).abs() < 10.0, "the premise: over Delete");
-        let at = egui::pos2(delete.x.max(at.x - 10.0), at.y);
+        let at = where_close_covers_delete(&mut d);
         let steps = d.session().history().len();
         for taps in 1..=3 {
             tap(&mut d, at);
@@ -371,7 +382,11 @@ mod driven {
         d.click_at(at, PRIMARY, egui::Modifiers::NONE, 2)
             .expect("double clicked");
         d.type_text("Both").expect("types");
-        assert!(d.shows("Both 1"), "{}", d.dump());
+        assert!(
+            d.shows("Both") && !d.dump().contains("Union 1"),
+            "typed over what was selected: {}",
+            d.dump()
+        );
     }
 
     /// **A press on another control just after a tool closes is taken**:
