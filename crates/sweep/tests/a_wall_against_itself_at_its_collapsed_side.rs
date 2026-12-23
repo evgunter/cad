@@ -120,7 +120,7 @@ fn poses<T: Scalar>(body: &Body<T>) -> Vec<(&'static str, Body<T>)> {
         ),
         (
             "mirrored across a generic plane",
-            topo::test_support::completed(topo::mirror_body(body, &across).unwrap(), tol())
+            topo::test_support::completed(topo::mirror_body(body, &across, tol()).unwrap(), tol())
                 .expect("the mirror image's rows complete"),
         ),
     ]

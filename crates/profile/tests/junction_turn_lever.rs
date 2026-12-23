@@ -1,5 +1,5 @@
 //! The junction turn's definite arm names its two factors
-//! (`seg::junction_turn`, `path_junction_turn`): the margin is
+//! (`seg::junction_turn`, `profile::Gate::PathJunctionTurn`): the margin is
 //! `sin φ · arm`, the shorter leg's arm, so a zero turn on a long leg and
 //! a real angle on a leg about ε long both read Zero. The refusal says
 //! neither is a tangency; it carries the sine, the cosine and the lever,

@@ -4,6 +4,8 @@ kind: issue
 title: The Interval mirror of the rounded pocket, every edge filleted, off the grid, escalates its rows' envelopes at ε 1e-12, up to 1.54e-12
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 

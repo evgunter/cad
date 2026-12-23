@@ -106,10 +106,10 @@ fn children(box_: &ParamBox) -> Vec<ParamBox> {
 /// as its over-band set** — `CAD_R2_LEAVES` leaves (default 1024). For
 /// each refused leaf: its reason class, the over-band set of a
 /// whole-leaf replay under the shipped set, and the widest
-/// `assert_bound` enclosure; a tally of the set signatures over all
+/// `AssertionRead::Bound` enclosure; a tally of the set signatures over all
 /// refused leaves. Then `CAD_R2_REFINE` refused leaves (default 16,
 /// spread over the list) are bisected one level and each child
-/// replayed: certifies / bounded by `assert_bound` alone / bounded by
+/// replayed: certifies / bounded by `AssertionRead::Bound` alone / bounded by
 /// something else. The certified mass is re-summed here from the
 /// study's own distributions, beside the driver's accounting.
 #[test]
@@ -190,7 +190,10 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
         let (shapes, _, _) = replay(&doc, &leaf.box_, SymRules::shipped(), tol);
         let set = over_band_set(&shapes);
         *signatures.entry(signature(&set)).or_default() += 1;
-        if let Some(e) = set.iter().find(|e| e.predicate == "assert_bound") {
+        if let Some(e) = set
+            .iter()
+            .find(|e| e.predicate == editor_core::AssertionRead::Bound.key())
+        {
             assert_lo = assert_lo.min(e.enclosure.0);
             assert_hi = assert_hi.max(e.enclosure.1);
             assert_narrowest = assert_narrowest.min(e.enclosure.1 - e.enclosure.0);
@@ -203,7 +206,7 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
     );
     println!("   over-band SET signatures over the refused leaves: {signatures:?}");
     println!(
-        "   assert_bound over the refused leaves: enclosures within [{assert_lo:.3e}, \
+        "   AssertionRead::Bound over the refused leaves: enclosures within [{assert_lo:.3e}, \
          {assert_hi:.3e}], narrowest {assert_narrowest:.3e}"
     );
     assert!(
@@ -222,7 +225,11 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
             let (shapes, _, _) = replay(&doc, &child, SymRules::shipped(), tol);
             let set = over_band_set(&shapes);
             *child_tally.entry(signature(&set)).or_default() += 1;
-            if shown < 12 && set.iter().any(|e| e.predicate != "assert_bound") {
+            if shown < 12
+                && set
+                    .iter()
+                    .any(|e| e.predicate != editor_core::AssertionRead::Bound.key())
+            {
                 shown += 1;
                 println!("   -- child of refused leaf #{i} bounded by something else:");
                 println!("{}", render_over_band(&set));
