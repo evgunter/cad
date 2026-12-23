@@ -3,8 +3,10 @@
 //! section ([`super::SectionRead::Elsewhere`]), naming the closed form that
 //! reads the pair in this pose, or that none does. A reader of such a pair
 //! reads it through [`ClosedDoor::read`] and matches on the typed section
-//! it answers ([`ClosedSection`]), never on the kinds: which pose goes to
-//! which closed form is decided once, where the value decides the pose.
+//! it answers ([`ClosedSection`]), or, where it carries the pair's
+//! components, through [`ClosedDoor::on_the_value`]
+//! ([`super::door_value`]), never on the kinds: which pose goes to which
+//! closed form is decided once, where the value decides the pose.
 
 use geom::Surface;
 use geom_core::{Band, Decide, Lever, Point3, Real};

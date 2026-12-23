@@ -356,6 +356,11 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
     }
 }
 
+/// **Which of two cones is ruled** ([`ConeRuledPose::against_cone`]):
+/// whether it is the first, its rulings against the other, and its apex
+/// margin.
+type RuledSide<T> = (bool, RuledCone<T>, Decided);
+
 /// **The plane two cones of one aperture on parallel axes meet in**
 /// ([`super::ClosedDoor::ConeConeParallel`]), and where it stands.
 #[derive(Clone, Copy, Debug)]
@@ -727,7 +732,7 @@ impl<T: Decide> ConeRuledPose<T> {
         two: Carrier<T>,
         region: ExtentBall<T>,
         band: Band,
-    ) -> Result<Result<(bool, RuledCone<T>, Decided), super::ClosedDoor>, SectionError> {
+    ) -> Result<Result<RuledSide<T>, super::ClosedDoor>, SectionError> {
         let apart = (one.apex - two.apex).norm();
         if read(ConeDecision::ApexesApart, Margin::of(apart), band)?.sign == Sign::Zero {
             return Ok(Err(super::ClosedDoor::Unclassified {

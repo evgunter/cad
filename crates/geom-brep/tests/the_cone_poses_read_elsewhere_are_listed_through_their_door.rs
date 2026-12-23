@@ -236,6 +236,15 @@ fn sorted(mut v: Vec<f64>) -> Vec<f64> {
     v
 }
 
+/// A coaxial pose: a label, the partner placed, what it lists, and
+/// whether the partner is a torus.
+type CoaxialPose = (
+    &'static str,
+    Box<dyn Fn(Placed) -> Surface<f64>>,
+    Circles,
+    bool,
+);
+
 /// **Every coaxial pose lists its circles, its tangent circle and its
 /// apex touch, in both orders and at both placements**: each crossing
 /// circle a whole loop (`ClassCarrier::Closed`) at the station the
@@ -251,7 +260,7 @@ fn sorted(mut v: Vec<f64>) -> Vec<f64> {
 /// crossing.
 #[test]
 fn every_coaxial_pose_lists_its_circles() {
-    let poses: Vec<(&str, Box<dyn Fn(Placed) -> Surface<f64>>, Circles, bool)> = vec![
+    let poses: Vec<CoaxialPose> = vec![
         (
             "a ball on the cone's nappe, two circles",
             Box::new(|at| sphere(at, 2.0, 1.5)),

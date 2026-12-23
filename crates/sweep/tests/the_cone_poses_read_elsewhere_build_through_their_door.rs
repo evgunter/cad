@@ -182,6 +182,9 @@ fn ball_meets_cone((c, r): (f64, f64), apex: f64) -> Vec<f64> {
     ]
 }
 
+/// A box's low and high corners.
+type Corners = (Point3<f64>, Point3<f64>);
+
 /// A run's checks: its op, the truth's volume, and the truth's depth.
 type Truth<'t> = (&'static str, f64, Box<dyn Fn(Point3<f64>) -> f64 + 't>);
 
@@ -193,7 +196,7 @@ fn every_op(
     what: &str,
     (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
     truths: &[Truth<'_>; 4],
-    (named, box_): (&[Point3<f64>], (Point3<f64>, Point3<f64>)),
+    (named, box_): (&[Point3<f64>], Corners),
     pose: Affine3<f64>,
     tol: Tol,
 ) {
