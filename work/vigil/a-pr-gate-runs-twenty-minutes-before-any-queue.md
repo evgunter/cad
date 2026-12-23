@@ -59,6 +59,9 @@ rustdoc 4.2, gates 3.2, rustfmt 0.7. Checkout, toolchain, cache and nextest are
    quotes or comments whole. 35 seconds to 7 locally. The view is byte for byte
    the old one on every file in the tree and on 600,000 random fragments, and
    the output is the same for ten merged diffs.
+
+   1 and 2 on a hosted runner (PR 9964's draft run 51275472923): checkout 16
+   seconds, classification 12, against medians of 70 and 30.
 3. **clippy** checked the scope four times, once for each of four argument
    lists. The gating pass repeated every test target only to say what the
    forced pass had said; one library pass differed from the first in its
