@@ -9,8 +9,9 @@ cost: E
 ---
 
 `probe.yml`'s job stops at 180 minutes. The runner kills nextest, the step
-that prints the failing tests finds no file, and three hours of a runner
-leave a cut-off log with no list of what passed, failed or never ran.
+that prints the failing tests is skipped (its `if: failure()` is false on a
+timeout), and three hours of a runner leave a cut-off log with no list of
+what passed, failed or never ran.
 
 From 2026-12-20 to 12-22, 24 of 781 probe jobs ended that way: 4,326 of
 22,788 probe runner-minutes, 19%. Every one ran the slow set of `sweep`, or

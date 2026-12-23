@@ -4438,6 +4438,7 @@ fn holding_span(breaks: &[f64], range: (f64, f64)) -> Option<usize> {
 /// already in the brackets.
 mod span_memo {
     use super::{PcurveCertifyError, projected};
+    use crate::memo::Words;
     use geom::NurbsCurve3;
     use geom_core::Interval;
     use geom_core::spline::KnotVector;
@@ -4446,7 +4447,7 @@ mod span_memo {
     pub(super) type Spans = Result<Vec<projected::SpanHull>, PcurveCertifyError>;
 
     std::thread_local! {
-        static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Spans>> =
+        static MEMO: core::cell::RefCell<crate::memo::Memo<Words, Spans>> =
             core::cell::RefCell::new(crate::memo::Memo::new());
     }
 
@@ -4472,57 +4473,38 @@ mod span_memo {
         crate::memo::read(&MEMO, key(input, channel), compute)
     }
 
-    /// The input whole, each list behind its length and each variant
-    /// behind its tag: an `f64` as its bits, a crossed `Interval` as its
-    /// certified bracket's two ends' bits, NaN where it does not certify.
-    fn key(input: &Input<'_>, (knots, weights): (&KnotVector, &[f64])) -> Vec<u64> {
-        use geom_core::CertifiedEnclosure as _;
+    /// The input whole ([`Words`]).
+    fn key(input: &Input<'_>, (knots, weights): (&KnotVector, &[f64])) -> Words {
         use projected::Meters;
-        let len = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
-        let mut k = Vec::new();
-        let floats = |k: &mut Vec<u64>, tag: u64, xs: &[f64]| {
-            k.extend([tag, len(xs.len())]);
-            k.extend(xs.iter().map(|x| x.to_bits()));
-        };
-        let scalars = |k: &mut Vec<u64>, tag: u64, xs: &[Interval]| {
-            k.extend([tag, len(xs.len())]);
-            for x in xs {
-                let (lo, hi) = x.certified_bracket().unwrap_or((f64::NAN, f64::NAN));
-                k.extend([lo.to_bits(), hi.to_bits()]);
-            }
-        };
+        let mut k = Words::new();
         match *input.form {
-            CanonicalSurface::Plane => scalars(&mut k, 0, &[]),
-            CanonicalSurface::Cylinder { radius } => scalars(&mut k, 1, &[radius]),
-            CanonicalSurface::Sphere { radius } => scalars(&mut k, 2, &[radius]),
-            CanonicalSurface::Cone { cos2, sin2 } => scalars(&mut k, 3, &[cos2, sin2]),
-            CanonicalSurface::Torus { major, minor } => scalars(&mut k, 4, &[major, minor]),
+            CanonicalSurface::Plane => k.variant::<Interval>(0, &[]),
+            CanonicalSurface::Cylinder { radius } => k.variant(1, &[radius]),
+            CanonicalSurface::Sphere { radius } => k.variant(2, &[radius]),
+            CanonicalSurface::Cone { cos2, sin2 } => k.variant(3, &[cos2, sin2]),
+            CanonicalSurface::Torus { major, minor } => k.variant(4, &[major, minor]),
         }
         match input.meters {
-            Meters::Plane => scalars(&mut k, 0, &[]),
-            Meters::Cylinder { radius } => scalars(&mut k, 1, &[radius]),
-            Meters::Sphere { radius } => scalars(&mut k, 2, &[radius]),
-            Meters::Cone { sin, cos, locus } => scalars(
-                &mut k,
-                match locus {
-                    projected::Locus::Nappe(crate::offset::Nappe::Opening) => 3,
-                    projected::Locus::Nappe(crate::offset::Nappe::Mirror) => 5,
-                    projected::Locus::Carrier => 7,
-                },
-                &[sin, cos],
-            ),
-            Meters::Torus { major, minor } => scalars(&mut k, 4, &[major, minor]),
+            Meters::Plane => k.variant::<Interval>(0, &[]),
+            Meters::Cylinder { radius } => k.variant(1, &[radius]),
+            Meters::Sphere { radius } => k.variant(2, &[radius]),
+            Meters::Cone { sin, cos, locus } => {
+                k.variant(3, &[sin, cos]);
+                k.word(locus.key());
+            }
+            Meters::Torus { major, minor } => k.variant(4, &[major, minor]),
             // The sign of `major` names the sheet.
-            Meters::Spindle { major, minor, .. } => scalars(&mut k, 6, &[major, minor]),
+            Meters::Spindle { major, minor } => k.variant(5, &[major, minor]),
         }
-        k.extend([input.parts.key(), len(knots.degree())]);
-        floats(&mut k, 6, knots.knots());
-        floats(&mut k, 7, weights);
-        k.push(len(input.twin_net.control().len()));
+        k.word(input.parts.key());
+        k.count(knots.degree());
+        k.floats(knots.knots());
+        k.floats(weights);
+        k.count(input.twin_net.control().len());
         for c in input.twin_net.control() {
-            scalars(&mut k, 8, &[c.x, c.y, c.z]);
+            k.scalars(&[c.x, c.y, c.z]);
         }
-        floats(&mut k, 9, input.cuts);
+        k.floats(input.cuts);
         k
     }
 
@@ -4863,8 +4845,11 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     let grid = &net.grid;
     let round_over = |grid: &[f64], cuts: &[f64], parts: Parts| net.round(grid, cuts, parts);
     let round_hull = |cuts: &[f64]| round_over(grid, cuts, per_span);
-    let key = limb2_memo::Key::of(carrier, window, surface, band).on(locus);
-    let rounds_key = key.with(per_span);
+    // Every reading's memo key starts with the operands, so they are
+    // written once; the rounds' key only where a round is first read (a
+    // curved closed form whose first reading clears reads none).
+    let operands = std::rc::Rc::new(limb2_memo::operands(carrier, surface, locus));
+    let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
     // limb's, and anything else goes to the rounds below. Its parts
@@ -4881,7 +4866,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
             .flatten()
     };
     let quick = if limb2_quick::enabled() {
-        limb2_quick::read(carrier, domain, surface, frame, twin, locus, band).and_then(cleared)
+        limb2_quick::read(carrier, domain, &operands, frame, twin, locus, band).and_then(cleared)
     } else {
         None
     };
@@ -4890,7 +4875,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     // anything else goes to the rounds below, every span in
     // `INCIDENCE_CUTS` parts, so every refusal is the rounds'.
     let quick = quick.or_else(|| match carrier {
-        Curve3::Nurbs(_) => limb2_memo::read(&key.with(Parts::ByTurn), &[], || {
+        Curve3::Nurbs(_) => limb2_memo::read(&key, Parts::ByTurn, &[], || {
             round_over(grid, &[], Parts::ByTurn)
         })
         .ok()
@@ -4903,7 +4888,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
             // The rounds read through limb 2's memo (`limb2_memo`): a
             // round is a pure function of the key's inputs, its parts and
             // its cuts.
-            let hull = |cuts: &[f64]| limb2_memo::read(&rounds_key, cuts, || round_hull(cuts));
+            let hull = |cuts: &[f64]| limb2_memo::read(&key, per_span, cuts, || round_hull(cuts));
             projected::offset_rounds(hull, window, locus, twin, band)?
         }
     };
@@ -4924,17 +4909,18 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// composite is certification arithmetic; the chart's decisions are
 /// taken outside the memo, every call), so a hit skips no verdict, no
 /// escalation and no decision count. Each scalar of the carrier, the
-/// surface and the window enters the key as its certified bracket's two
-/// ends' bits (NaN where it does not certify), beside the scalar's
-/// witness kind: the twin is formed in the scalar, and an exact scalar
-/// (`Interval`, and `Sym<Interval>`, whose value channel is
-/// `Interval`'s bit for bit) rounds it outward where an inexact one
-/// (`f64`, `Probe`) rounds it to nearest. The round's output is `f64`
+/// surface and the window enters the key as its bracket's two ends' bits
+/// and whether they certify ([`crate::memo::Words::scalars`], which says
+/// what of a scalar it leaves out), beside the scalar's witness kind:
+/// the twin is formed in the scalar, and an exact scalar (`Interval`, and
+/// `Sym<Interval>`, whose value channel is `Interval`'s bit for bit)
+/// rounds it outward where an inexact one (`f64`, `Probe`) rounds it to
+/// nearest. The round's output is `f64`
 /// data with no symbolic node in it, so sharing one between `Interval`
 /// and `Sym<Interval>` hands each the bits it would have computed. The
-/// key is the whole rendering, compared whole: no hash stands for it,
-/// so no collision can return another input's round (D9: a hit returns
-/// exactly what a miss computes).
+/// key is the whole input in words ([`crate::memo::Words`]), compared
+/// whole: no hash stands for it, so no collision can return another
+/// input's round (D9: a hit returns exactly what a miss computes).
 ///
 /// **Where it lives**: a bounded thread-local memo ([`crate::memo`]),
 /// so it needs no owner to thread through every door that attaches an
@@ -4942,144 +4928,114 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// another body or document is still that key's round, never stale.
 mod limb2_memo {
     use super::{PcurveCertifyError, projected};
+    use crate::memo::Words;
     use geom::{Curve3, Surface};
     use geom_core::CertifiedBounds;
     use geom_core::predicate::Band;
+    use geom_core::scalar_map::numbers;
 
     pub(super) type Round =
         Result<(projected::ProjectedHull, projected::NetSize), PcurveCertifyError>;
 
     std::thread_local! {
-        static MEMO: core::cell::RefCell<crate::memo::Memo<(String, Vec<u64>), Round>> =
+        static MEMO: core::cell::RefCell<crate::memo::Memo<Words, Round>> =
             core::cell::RefCell::new(crate::memo::Memo::new());
     }
 
-    /// The inputs a round reads, rendered whole.
-    pub(super) struct Key(String);
+    /// The inputs every round of one reading shares: the operands
+    /// ([`operands`]), the window and the band.
+    pub(super) struct Key(Words);
 
     impl Key {
-        pub(super) fn of<T: CertifiedBounds>(
-            carrier: &Curve3<T>,
-            window: (T, T),
-            surface: &Surface<T>,
-            band: Band,
-        ) -> Self {
-            let (lo, hi) = (|x: T| end(x, false), |x: T| end(x, true));
-            let bits = |x: f64| x.to_bits();
-            Self(format!(
-                "{}|{:x?}|{:x},{:x}",
-                rendered(carrier, surface),
-                [lo(window.0), hi(window.0), lo(window.1), hi(window.1)].map(bits),
-                band.zero().to_bits(),
-                band.escalate().to_bits(),
-            ))
+        pub(super) fn of<T: CertifiedBounds>(operands: &Words, window: (T, T), band: Band) -> Self {
+            let mut k = operands.clone();
+            k.scalars(&[window.0, window.1]);
+            k.floats(&[band.zero(), band.escalate()]);
+            Self(k)
         }
 
-        /// The key of the same inputs read with each span in `parts`.
-        pub(super) fn with(&self, parts: super::Parts) -> Self {
-            Self(format!("{}|{:x}", self.0, parts.key()))
-        }
-
-        /// The key of the same inputs read against `locus`.
-        pub(super) fn on(self, locus: projected::Locus) -> Self {
-            Self(format!("{}|{locus:?}", self.0))
+        /// The key of the round reading each span in `parts`, cut at
+        /// `cuts`.
+        pub(super) fn round(&self, parts: super::Parts, cuts: &[f64]) -> Words {
+            let mut k = self.0.clone();
+            k.word(parts.key());
+            k.floats(cuts);
+            k
         }
     }
 
-    /// A scalar's certified bracket's lower (`hi` false) or upper end,
-    /// NaN where it does not certify.
-    fn end<T: CertifiedBounds>(x: T, hi: bool) -> f64 {
-        x.certified_bracket()
-            .map_or(f64::NAN, |(lo, up)| if hi { up } else { lo })
+    /// A spline's knot structure: its runs' multiplicities, which name
+    /// each knot's run and, at the clamped ends, the degree.
+    fn structure(k: &mut Words, of: &geom_core::spline::KnotStructure) {
+        k.counts(of.multiplicities());
     }
 
-    /// A net's knot structure and every number it holds
-    /// ([`geom_core::scalar_map::numbers`]) as its certified bracket's
-    /// two ends, as bits: a key, which no reader evaluates.
-    fn net_key<T: CertifiedBounds, X: geom_core::scalar_map::MapScalar<T>>(
-        knots: &geom_core::spline::KnotStructure,
-        net: &X,
-    ) -> String {
-        let numbers = geom_core::scalar_map::numbers(net);
-        let bits =
-            |hi: bool| -> Vec<u64> { numbers.iter().map(|&x| end(x, hi).to_bits()).collect() };
-        format!("{knots:?}|{:?}|{:?}", bits(false), bits(true))
+    /// [`structure`] of a surface's net, in both directions.
+    fn structures<T: CertifiedBounds>(k: &mut Words, n: &geom::NurbsSurface<T>) {
+        structure(k, n.knot_values_u().structure());
+        structure(k, n.knot_values_v().structure());
     }
 
-    /// [`net_key`] of a surface's net, its `v` knots beside.
-    fn surface_net_key<T: CertifiedBounds>(net: &geom::NurbsSurface<T>) -> String {
-        format!(
-            "{:?}|{}",
-            net.knot_values_v().structure(),
-            net_key(net.knot_values_u().structure(), net)
-        )
-    }
-
-    /// The carrier and the surface rendered whole, each scalar as its
-    /// certified bracket's two ends beside the scalar's witness kind. An
-    /// analytic carrier or surface is rendered datum by datum
-    /// ([`Curve3::data`], [`Surface::data`]), never rebuilt at a
-    /// bracket's end: an end is no stored size (a straddling semi-axis's
-    /// lower end is negative, an uncertified one's NaN), and a conic or a
-    /// cylinder built at one would not be one.
-    pub(super) fn rendered<T: CertifiedBounds>(
+    /// **The operands a reading of either kind reads**: the scalar's
+    /// witness kind, the carrier, the surface and the locus. A carrier or
+    /// a surface is its kind, what its kind holds that is no number, and
+    /// every number its own walk visits ([`numbers`]): a frame's three
+    /// stored axes, though the third is the other two's to rounding, and
+    /// on an ellipse held at its anchor the phase, two numbers one held at
+    /// its centre does not have. A number a type gains is in the key when
+    /// its walk visits it; a flag or a count it gains is not, until it is
+    /// written here.
+    pub(super) fn operands<T: CertifiedBounds>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
-    ) -> String {
-        let (lo, hi) = (|x: T| end(x, false), |x: T| end(x, true));
-        let carrier = match carrier.data() {
-            geom::CurveData::Analytic(data) => {
-                let ends = |end: &dyn Fn(T) -> f64| {
-                    data.into_iter()
-                        .map(|(datum, value)| {
-                            (datum, value.scalars().map(end).collect::<Vec<f64>>())
-                        })
-                        .collect::<Vec<_>>()
-                };
-                format!("{:?}|{:?}|{:?}", carrier.kind(), ends(&lo), ends(&hi))
+        locus: projected::Locus,
+    ) -> Words {
+        let mut k = Words::new();
+        k.word(T::WITNESS as u64);
+        k.word(carrier.kind() as u64);
+        match carrier {
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {}
+            Curve3::Nurbs(n) => structure(&mut k, n.knot_values().structure()),
+            Curve3::Periodic(n) => {
+                structure(&mut k, n.whole_loop().knot_values().structure());
+                // Its sense: no loop's one turn and two are both centred
+                // on zero, so running it back moves one of them.
+                let (one, two) = (n.base_span(), n.view_window());
+                k.floats(&[one.0, one.1, two.0, two.1]);
             }
-            geom::CurveData::Nurbs(n) => net_key(n.knot_values().structure(), &**n),
-            geom::CurveData::Periodic(n) => {
-                format!(
-                    "periodic|{}",
-                    net_key(n.whole_loop().knot_values().structure(), &**n)
-                )
+        }
+        k.scalars(&numbers(carrier));
+        k.word(surface.kind() as u64);
+        match surface {
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. } => {}
+            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
+            Surface::Nurbs(n) => structures(&mut k, n),
+            Surface::Approx(approx) => {
+                let geom::SurfaceDescription::Offset { base, d: _ } = approx.description();
+                let geom::ApproxWindow { u, v } = approx.window();
+                structures(&mut k, approx.fit());
+                structures(&mut k, base);
+                k.floats(&[u.0, u.1, v.0, v.1]);
             }
-        };
-        let surface = match surface.data() {
-            geom::SurfaceData::Analytic(data) => {
-                let ends = |end: &dyn Fn(T) -> f64| {
-                    data.into_iter()
-                        .map(|(datum, value)| {
-                            (datum, value.scalars().map(end).collect::<Vec<f64>>())
-                        })
-                        .collect::<Vec<_>>()
-                };
-                format!("{:?}|{:?}|{:?}", surface.kind(), ends(&lo), ends(&hi))
-            }
-            geom::SurfaceData::Nurbs(net) => surface_net_key(net),
-            geom::SurfaceData::Approx(approx) => {
-                let geom::SurfaceDescription::Offset { base, d } = approx.description();
-                format!(
-                    "approx|{}|{}|{:?}|{:?}",
-                    surface_net_key(approx.fit()),
-                    surface_net_key(base),
-                    [end(*d, false).to_bits(), end(*d, true).to_bits()],
-                    approx.window(),
-                )
-            }
-        };
-        format!("{:?}|{carrier}|{surface}", T::WITNESS)
+        }
+        k.scalars(&numbers(surface));
+        k.word(locus.key());
+        k
     }
 
-    /// The round at `key` cut at `cuts`: the memo's, or `compute`'s,
-    /// which is then kept.
-    pub(super) fn read(key: &Key, cuts: &[f64], compute: impl FnOnce() -> Round) -> Round {
-        let k = (
-            key.0.clone(),
-            cuts.iter().map(|c| c.to_bits()).collect::<Vec<_>>(),
-        );
-        crate::memo::read(&MEMO, k, compute)
+    /// The round of `key`'s inputs in `parts` cut at `cuts`: the memo's,
+    /// or `compute`'s, which is then kept.
+    pub(super) fn read(
+        key: &Key,
+        parts: super::Parts,
+        cuts: &[f64],
+        compute: impl FnOnce() -> Round,
+    ) -> Round {
+        crate::memo::read(&MEMO, key.round(parts, cuts), compute)
     }
 
     /// This thread's memo hits and misses so far.
@@ -5177,7 +5133,7 @@ mod limb2_quick {
         boxed: Option<[(f64, f64); 3]>,
     }
 
-    type Key = (std::rc::Rc<str>, u64, u64);
+    type Key = (std::rc::Rc<crate::memo::Words>, u64, u64);
 
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<Key, Option<Part>>> =
@@ -5333,11 +5289,13 @@ mod limb2_quick {
 
     /// [`super::limb2_offset_sup`]'s first reading (module docs): the
     /// parts covering `domain`, every one clearing the band, and the
-    /// size of their nets; `None` otherwise.
+    /// size of their nets; `None` otherwise. `operands` is the carrier,
+    /// the surface and the locus as the span memo's key
+    /// ([`super::limb2_memo::operands`]).
     pub(super) fn read<T: CertifiedBounds>(
         carrier: &Curve3<T>,
         domain: (f64, f64),
-        surface: &Surface<T>,
+        operands: &std::rc::Rc<crate::memo::Words>,
         frame: &crate::carrier_net::Frame,
         twin: &Surface<T>,
         locus: crate::pcurve_cache::projected::Locus,
@@ -5346,12 +5304,6 @@ mod limb2_quick {
         if !crate::carrier_net::has_span_nets(carrier) {
             return None;
         }
-        let named = format!("{locus:?}");
-        let base: std::rc::Rc<str> = format!(
-            "{}|{named}|{ORDER}",
-            super::limb2_memo::rendered(carrier, surface)
-        )
-        .into();
         let compute = |range: (f64, f64)| -> Option<Part> {
             let net = crate::carrier_net::framed_span_net(carrier, range, frame, ORDER).ok()?;
             let curve = net.curve()?;
@@ -5392,7 +5344,7 @@ mod limb2_quick {
             };
             let p = crate::memo::read(
                 &MEMO,
-                (base.clone(), range.0.to_bits(), range.1.to_bits()),
+                (operands.clone(), range.0.to_bits(), range.1.to_bits()),
                 || compute(range),
             );
             if clears(&p) {
@@ -19165,9 +19117,10 @@ mod check_4_class_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod limb2_memo_rows {
+    use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Point3, Real, Vec3};
+    use geom_core::{Band, Bounds, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.
@@ -19196,6 +19149,16 @@ mod limb2_memo_rows {
         (rim, wall)
     }
 
+    /// `[lo, hi]` with a domain violation behind it, so it does not
+    /// certify.
+    fn uncertified(lo: f64, hi: f64) -> geom_core::Interval {
+        use geom_core::spline::SpanLocate as _;
+        let x = geom_core::Interval::from_bounds(-1.0, 2.0 * hi * hi);
+        let x = x.sqrt().clip_to(lo, hi);
+        assert!(!x.is_certified() && (Bounds::lo(x), Bounds::hi(x)) == (lo, hi));
+        x
+    }
+
     /// **The span memo serves a repeated read with the fresh parts, and
     /// every input its key holds misses when it changes alone.** Limb 2's
     /// round read again after its own memo is emptied takes its parts
@@ -19203,7 +19166,8 @@ mod limb2_memo_rows {
     /// hits; a net whose certified controls carry another decoration
     /// (`Com` against the crossed `Def`) is the same input once crossed,
     /// and reads the same bits. Asked of the memo directly, each input
-    /// changed alone misses: the form, the metre conversion, the knots,
+    /// changed alone misses: the form, the metre conversion (a cone's on
+    /// each of its loci among them), the knots,
     /// the weights, the degree (with the knot list it implies), the parts
     /// per span, the cuts, a control a ulp away, and a control with the
     /// same ends that does not certify. Red under a key that leaves out
@@ -19217,8 +19181,8 @@ mod limb2_memo_rows {
         use geom::NurbsCurve3;
         use geom_core::CertifiedEnclosure as _;
         use geom_core::Interval;
+        use geom_core::spline::KnotVector;
         use geom_core::spline::compose::CanonicalSurface;
-        use geom_core::spline::{KnotVector, SpanLocate as _};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (c, s) = rim(1.25);
         let round = || {
@@ -19343,11 +19307,6 @@ mod limb2_memo_rows {
             "and then hits"
         );
         let wider = def(1.25f64.next_up());
-        let uncertified = |x: f64| {
-            let y = Interval::from_bounds(-1.0, x * x).sqrt().clip_to(x, x);
-            assert!(!y.is_certified());
-            y
-        };
         for (what, missed) in [
             (
                 "form",
@@ -19424,7 +19383,7 @@ mod limb2_memo_rows {
             (
                 "certification",
                 ask(
-                    &cross(net(0.5, 1.0, false, 1.3, &uncertified)),
+                    &cross(net(0.5, 1.0, false, 1.3, &|x| uncertified(x, x))),
                     &form,
                     meters,
                     Parts::Each(4),
@@ -19433,6 +19392,16 @@ mod limb2_memo_rows {
             ),
         ] {
             assert!(missed, "a changed {what} misses");
+        }
+        let (sin, cos) = (def(0.6), def(0.8));
+        for locus in [
+            Locus::Carrier,
+            Locus::Nappe(crate::offset::Nappe::Opening),
+            Locus::Nappe(crate::offset::Nappe::Mirror),
+        ] {
+            let cone = Meters::Cone { sin, cos, locus };
+            let missed = ask(&base_net, &form, cone, Parts::Each(4), &[0.5]);
+            assert!(missed, "a cone's conversion on {locus:?} misses");
         }
     }
 
@@ -19452,7 +19421,6 @@ mod limb2_memo_rows {
     #[test]
     #[allow(clippy::too_many_lines)]
     fn a_hit_is_the_fresh_compute_and_a_changed_input_misses() {
-        use geom_core::spline::SpanLocate as _;
         use geom_core::{Interval, Sym};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = |radius: f64, wall: f64, window: (f64, f64), band: Band| {
@@ -19505,14 +19473,18 @@ mod limb2_memo_rows {
             let _ = read(1.25, WALL, (0.2, 2.9), Band::new(1e-10, 1e-9).unwrap());
         });
         let (c, s) = rim(1.25);
-        let key = limb2_memo::Key::of(&c, (0.2, 2.9), &s, band);
+        let key = limb2_memo::Key::of(
+            &limb2_memo::operands(&c, &s, Locus::Carrier),
+            (0.2, 2.9),
+            band,
+        );
         let round = || -> super::limb2_memo::Round {
             Err(PcurveCertifyError::UnsupportedChart { chart: s.kind() })
         };
-        let _ = limb2_memo::read(&key, &[0.5], round);
+        let _ = limb2_memo::read(&key, Parts::Each(1), &[0.5], round);
         let (_, before) = limb2_memo::counts();
-        let _ = limb2_memo::read(&key, &[0.5], round);
-        let _ = limb2_memo::read(&key, &[0.6], round);
+        let _ = limb2_memo::read(&key, Parts::Each(1), &[0.5], round);
+        let _ = limb2_memo::read(&key, Parts::Each(1), &[0.6], round);
         let (_, after) = limb2_memo::counts();
         assert_eq!(after, before + 1, "the same cuts hit and changed cuts miss");
         // The decoration: the same ends, certified and not.
@@ -19538,13 +19510,9 @@ mod limb2_memo_rows {
             )
         };
         let certified = lift(1.25);
-        let uncertified = Interval::from_bounds(-1.0, 1.5625)
-            .sqrt()
-            .clip_to(1.25, 1.25);
-        assert!(!uncertified.is_certified());
         let _ = iv(certified);
         let (_, before) = limb2_memo::counts();
-        let _ = iv(uncertified);
+        let _ = iv(uncertified(1.25, 1.25));
         let (_, after) = limb2_memo::counts();
         assert!(after > before, "a changed decoration misses");
         // `Sym<Interval>` shares `Interval`'s rounds, and reads the same.
@@ -19630,6 +19598,415 @@ mod limb2_memo_rows {
             carrier > again,
             "the carrier's reading misses: {face} {carrier}"
         );
+    }
+
+    /// What `read` answers by the rounds alone.
+    fn by_rounds<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> String {
+        format!("{:?}", super::limb2_quick::without(read))
+    }
+
+    /// Whether two readings differ, asserting that `read` after `other` is
+    /// `read` from an empty memo.
+    fn differ_and_do_not_share(
+        what: &str,
+        read: impl Fn() -> String,
+        other: impl Fn() -> String,
+    ) -> bool {
+        limb2_memo::clear();
+        let fresh = read();
+        limb2_memo::clear();
+        let differ = other() != fresh;
+        assert_eq!(read(), fresh, "{what}: a hit is the miss's bits");
+        differ
+    }
+
+    /// **A carrier's frame is keyed with its stored third axis.** A frame
+    /// turned by a rotation and the frame stated by the turned one's
+    /// origin, axis and seam can store third axes a rounding apart, and
+    /// the rounds read the stored one: a circle on the second, read after
+    /// one on the first, reads what it reads alone. Red under a key that
+    /// holds a frame's origin, axis and seam only.
+    #[test]
+    fn two_circles_apart_in_their_third_axis_share_no_round() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (_, wall) = rim(1.25);
+        let base = geom::Frame::new(Point3::new(0.3, -0.2, 0.7), Vec3::unit_z(), Vec3::unit_x());
+        let on = |f| Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.25)));
+        let read = |f| {
+            by_rounds(|| limb2_offset_sup(&on(f), (0.2, 2.9), &wall, super::Limb2Locus::Face, band))
+        };
+        // Most turns' third axes agree, so the row takes the first that
+        // moves the reading.
+        let apart = (0..400).any(|i| {
+            let a = f64::from(i);
+            let axis = Vec3::new((a * 0.7).sin(), (a * 1.3).cos(), (a * 0.37).sin() + 0.2);
+            let axis = geom_core::UnitVec3::new(axis, "row", band).unwrap();
+            let turned =
+                base.moved(&geom_core::RigidMotion::rotation(axis, 0.1 + a * 0.0137).unwrap());
+            let stated = geom::Frame::new(turned.origin(), turned.axis(), turned.u_ref());
+            let states = |f: geom::Frame<f64>| {
+                [f.axis(), f.u_ref()].map(|v| [v.x, v.y, v.z].map(f64::to_bits))
+            };
+            states(turned) == states(stated)
+                && differ_and_do_not_share("third axis", || read(stated), || read(turned))
+        });
+        assert!(apart, "two frames that state the same and read apart");
+    }
+
+    /// **An uncertified scalar is keyed with its ends**, which the rounds
+    /// read: a window's end and a spline's weight, each read after another
+    /// that does not certify either. Red under a key that writes every
+    /// uncertified scalar as one word.
+    #[test]
+    fn two_uncertified_scalars_share_no_round() {
+        use geom_core::scalar_map::Included;
+        let lift = geom_core::Interval::from_f64;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (c, s) = rim_at(1.25, lift);
+        let read = |c: &Curve3<_>, window| {
+            by_rounds(|| limb2_offset_sup(c, window, &s, super::Limb2Locus::Face, band))
+        };
+        let window = |hi: f64| read(&c, (lift(0.2), uncertified(hi, hi)));
+        let apart = differ_and_do_not_share("window", || window(2.9), || window(0.5));
+        assert!(apart, "the two windows read apart");
+        let spline = |weight: f64| {
+            let control = [1.5, 4.0, 1.5, 1.5, 1.5];
+            let control = control.map(|x| Point3::new(lift(x), lift(0.0), lift(0.5)));
+            let mut weights = vec![lift(1.0); 5];
+            weights[1] = uncertified(weight, weight);
+            let on = geom_core::spline::Knots::from(knots(DOUBLE_KNOT)).included();
+            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights);
+            let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+            read(&c, (lift(0.0), lift(1.0)))
+        };
+        let apart = differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
+        assert!(apart, "the two weights read apart");
+    }
+
+    /// The words of the round over `window` against `locus` in `parts`
+    /// cut at `cuts`: limb 2's whole memo key.
+    fn words<T: geom_core::CertifiedBounds>(
+        (c, s): (&Curve3<T>, &Surface<T>),
+        window: (T, T),
+        locus: Locus,
+        band: Band,
+        (parts, cuts): (Parts, &[f64]),
+    ) -> crate::memo::Words {
+        limb2_memo::Key::of(&limb2_memo::operands(c, s, locus), window, band).round(parts, cuts)
+    }
+
+    /// A map that moves the `at`th number it is handed up one ulp and
+    /// keeps the others, and how many it was handed.
+    fn nudge(at: usize, seen: &core::cell::Cell<usize>) -> impl Fn(f64) -> f64 + '_ {
+        seen.set(0);
+        move |x| {
+            let i = seen.replace(seen.get() + 1);
+            if i == at { x.next_up() } else { x }
+        }
+    }
+
+    /// `named` and, beside it, itself with each number its walk visits
+    /// moved up one ulp in turn.
+    fn nudged<X>(
+        (name, x): (&str, X),
+        walk: impl Fn(&X, &dyn Fn(f64) -> f64) -> X,
+    ) -> Vec<(String, X)> {
+        let seen = core::cell::Cell::new(0);
+        let mut out = Vec::new();
+        for at in 0.. {
+            let y = walk(&x, &nudge(at, &seen));
+            if at >= seen.get() {
+                break;
+            }
+            out.push((format!("{name}, its number {at}"), y));
+        }
+        assert!(!out.is_empty(), "{name}: no number moved");
+        out.push((name.to_owned(), x));
+        out
+    }
+
+    /// Knots and their degree: two vectors of five controls on one set of
+    /// breakpoints, two of one degree that double one of the same two
+    /// breaks, and one with no break.
+    const DOUBLE_KNOT: (&[f64], usize) = (&[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2);
+    const SIMPLE_KNOT: (&[f64], usize) = (&[0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], 3);
+    const FIRST_DOUBLED: (&[f64], usize) = (&[0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 1.0, 1.0, 1.0], 2);
+    const SECOND_DOUBLED: (&[f64], usize) = (&[0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 1.0, 1.0, 1.0], 2);
+
+    const LINE: (&[f64], usize) = (&[0.0, 0.0, 1.0, 1.0], 1);
+
+    fn knots((knots, degree): (&[f64], usize)) -> geom_core::spline::KnotVector {
+        geom_core::spline::KnotVector::clamped(knots.to_vec(), degree).unwrap()
+    }
+
+    /// Carriers that differ from one another in one thing each, with
+    /// each number a carrier holds a ulp off.
+    fn carriers() -> Vec<(String, Curve3<f64>)> {
+        use geom_core::Size;
+        use std::sync::Arc;
+        let (o, z, x) = (Point3::new(0.3, -0.2, 0.7), Vec3::unit_z(), Vec3::unit_x());
+        let size = Size::fixture;
+        let net = |on| {
+            let on = knots(on);
+            let weights = vec![1.0; on.control_count()];
+            let control = (0u8..).map(|i| Point3::new(f64::from(i), 1.25, 0.5));
+            let control = control.take(weights.len()).collect();
+            Curve3::Nurbs(Arc::new(
+                geom::NurbsCurve3::new(on, control, weights).unwrap(),
+            ))
+        };
+        let closed = |n: u32| {
+            let points: Vec<_> = (0..n)
+                .map(|i| {
+                    let a = core::f64::consts::TAU * f64::from(i) / f64::from(n);
+                    Point3::new(a.cos(), 0.5 * a.sin(), 0.1)
+                })
+                .collect();
+            geom::PeriodicNurbs3::interpolate(&points).unwrap()
+        };
+        let ellipse = |u, v| Curve3::ellipse(o, z, size(u), size(v), x).unwrap();
+        [
+            ("circle", Curve3::circle(o, z, size(1.25), x)),
+            ("ellipse", ellipse(1.25, 0.5)),
+            ("ellipse, its semi-axes swapped", ellipse(0.5, 1.25)),
+            (
+                "ellipse held at its anchor",
+                Curve3::ellipse_anchored(o, z, x, (size(1.25), size(0.5))).unwrap(),
+            ),
+            (
+                "spiric",
+                Curve3::Spiric {
+                    frame: geom::Frame::new(o, z, x),
+                    ring: geom::RingTorus::fixture(1.25, 0.5, geom_core::Tol::witness()),
+                    offset: 0.1,
+                },
+            ),
+            (
+                "line",
+                Curve3::Line(geom::Line {
+                    origin: o,
+                    dir: geom_core::UnitVec3::exact_x(),
+                }),
+            ),
+            ("quadratic net", net(DOUBLE_KNOT)),
+            ("cubic net of the quadratic's numbers", net(SIMPLE_KNOT)),
+            ("net doubled at its first break", net(FIRST_DOUBLED)),
+            ("net doubled at its second", net(SECOND_DOUBLED)),
+            ("closed", Curve3::Periodic(Arc::new(closed(6)))),
+            (
+                "closed, run back",
+                Curve3::Periodic(Arc::new(closed(6).reversed())),
+            ),
+            (
+                "closed, opened",
+                Curve3::Nurbs(Arc::new(closed(6).whole_loop().clone())),
+            ),
+            (
+                "closed on more knots",
+                Curve3::Periodic(Arc::new(closed(7))),
+            ),
+        ]
+        .into_iter()
+        .flat_map(|named| nudged(named, |c, f| c.fixture_at(geom_core::lift::Stated(f))))
+        .collect()
+    }
+
+    /// [`carriers`]' surfaces.
+    fn surfaces() -> Vec<(String, Surface<f64>)> {
+        use geom::ApproxWindow;
+        use geom_core::Tol;
+        use std::sync::Arc;
+        let frame = geom::Frame::new(Point3::new(0.3, -0.2, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let net = |u, v| {
+            let (u, v) = (knots(u), knots(v));
+            let (rows, columns) = (u.control_count(), v.control_count());
+            let at = |i: usize| f64::from(u32::try_from(i).unwrap());
+            let control = (0..rows * columns).map(|i| Point3::new(at(i), 0.5, 1.0));
+            let weights = vec![1.0; rows * columns];
+            Arc::new(geom::NurbsSurface::new(u, v, control.collect(), weights).unwrap())
+        };
+        // The fit and the base hold one set of numbers on either of the
+        // two structures.
+        let approx = |base, fit, (u, v)| {
+            Surface::Approx(Arc::new(geom::ApproxSurface::new(geom::SurfaceSpec {
+                description: geom::SurfaceDescription::Offset {
+                    base: net(base, LINE),
+                    d: 0.25,
+                },
+                fit: (*net(fit, LINE)).clone(),
+                window: ApproxWindow { u, v },
+            })))
+        };
+        let (long, short) = ((0.0, 1.0), (0.0, 0.5));
+        let radius = geom::Radius::fixture(0.5, Tol::witness());
+        let spindle = |major| Surface::Spindle {
+            frame,
+            sheet: geom::SpindleSheet::fixture(major, 1.25, Tol::witness()),
+        };
+        [
+            ("plane", Surface::Plane { frame }),
+            ("cylinder", Surface::Cylinder { frame, radius }),
+            (
+                "cone of the cylinder's numbers",
+                Surface::Cone {
+                    frame,
+                    half_angle: geom::HalfAngle::fixture(0.5),
+                },
+            ),
+            ("sphere", Surface::Sphere { frame, radius }),
+            (
+                "torus",
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(1.25, 0.5, Tol::witness()),
+                },
+            ),
+            ("spindle", spindle(0.5)),
+            ("spindle's other sheet", spindle(-0.5)),
+            ("net", Surface::Nurbs(net(DOUBLE_KNOT, SIMPLE_KNOT))),
+            (
+                "net, swapped",
+                Surface::Nurbs(net(SIMPLE_KNOT, DOUBLE_KNOT)),
+            ),
+            (
+                "net, its v changed",
+                Surface::Nurbs(net(DOUBLE_KNOT, DOUBLE_KNOT)),
+            ),
+            (
+                "net, its u changed",
+                Surface::Nurbs(net(SIMPLE_KNOT, SIMPLE_KNOT)),
+            ),
+            ("wide net", Surface::Nurbs(net(LINE, SIMPLE_KNOT))),
+            ("tall net", Surface::Nurbs(net(SIMPLE_KNOT, LINE))),
+            (
+                "approximation",
+                approx(DOUBLE_KNOT, SIMPLE_KNOT, (long, short)),
+            ),
+            (
+                "approximation, its base changed",
+                approx(SIMPLE_KNOT, SIMPLE_KNOT, (long, short)),
+            ),
+            (
+                "approximation, its fit changed",
+                approx(DOUBLE_KNOT, DOUBLE_KNOT, (long, short)),
+            ),
+            (
+                "approximation, its window swapped",
+                approx(DOUBLE_KNOT, SIMPLE_KNOT, (short, long)),
+            ),
+        ]
+        .into_iter()
+        .flat_map(|named| nudged(named, |s, f| s.fixture_at(geom_core::lift::Stated(f))))
+        .collect()
+    }
+
+    /// A key per input, no two inputs the same: see
+    /// [`inputs_that_differ_in_one_thing_have_keys_of_their_own`].
+    fn family() -> Vec<(String, crate::memo::Words)> {
+        use geom_core::Interval;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let window = (0.2, 2.9);
+        let at = (Parts::Each(1), &[0.5, 0.6][..]);
+        let (c, s) = rim(1.25);
+        let whole = Locus::Carrier;
+        let mut family = Vec::new();
+        let mut keyed = |name: String, key| family.push((name, key));
+        for (name, c) in carriers() {
+            keyed(name, words((&c, &s), window, whole, band, at));
+        }
+        for (name, s) in surfaces() {
+            keyed(name, words((&c, &s), window, whole, band, at));
+        }
+        for z in [0.0, -0.0] {
+            let c = Curve3::circle(
+                Point3::new(0.3, -0.2, z),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.25),
+                Vec3::unit_x(),
+            );
+            let key = words((&c, &s), window, whole, band, at);
+            keyed(format!("circle at {z:?}"), key);
+        }
+        let base = (&c, &s);
+        for window in [(0.2f64.next_up(), 2.9), (0.2, 2.9f64.next_up()), (2.9, 0.2)] {
+            let key = words(base, window, whole, band, at);
+            keyed(format!("window {window:?}"), key);
+        }
+        for nappe in [crate::offset::Nappe::Opening, crate::offset::Nappe::Mirror] {
+            let key = words(base, window, Locus::Nappe(nappe), band, at);
+            keyed(format!("locus {nappe:?}"), key);
+        }
+        for (zero, escalate) in [(1e-9f64.next_up(), 1e-8), (1e-9, 1e-8f64.next_up())] {
+            let band = Band::new(zero, escalate).unwrap();
+            let key = words(base, window, whole, band, at);
+            keyed(format!("band {band:?}"), key);
+        }
+        for parts in [Parts::Each(2), Parts::ByTurn] {
+            let key = words(base, window, whole, band, (parts, at.1));
+            keyed(format!("{parts:?}"), key);
+        }
+        for cuts in [
+            &[][..],
+            &[0.5],
+            &[0.6],
+            &[0.5, 0.6f64.next_up()],
+            &[0.5, 0.6, 0.6],
+        ] {
+            let key = words(base, window, whole, band, (at.0, cuts));
+            keyed(format!("cuts {cuts:?}"), key);
+        }
+        // The rim at `Interval`: the witness kind alone, then each end of
+        // a bracket alone, and a bracket that does not certify.
+        let lift = Interval::from_f64;
+        let (_, s) = rim_at(1.25, lift);
+        let up = 1.25f64.next_up();
+        for (name, radius) in [
+            ("a point", lift(1.25)),
+            ("its upper end", Interval::from_bounds(1.25, up)),
+            (
+                "its lower end",
+                Interval::from_bounds(1.25f64.next_down(), 1.25),
+            ),
+            ("uncertified", uncertified(1.25, up)),
+            ("uncertified at a point", uncertified(1.25, 1.25)),
+        ] {
+            let c = Curve3::circle(
+                Point3::new(lift(0.3), lift(-0.2), lift(0.7)),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(radius),
+                Vec3::unit_x(),
+            );
+            let window = (lift(window.0), lift(window.1));
+            let key = words((&c, &s), window, whole, band, at);
+            keyed(format!("Interval radius, {name}"), key);
+        }
+        family
+    }
+
+    /// **Two inputs that differ have two keys, and one input has one.**
+    /// A family of inputs, each differing from the base or from a
+    /// neighbour in one thing: every number each kind of carrier and
+    /// surface holds, a ulp off; a surface kind on another's numbers; a
+    /// zero's sign; an ellipse's point its centre or its anchor; a
+    /// sheet's side; one net's numbers on two knot structures, in either
+    /// direction, with another break doubled, and with its two sizes
+    /// swapped; a loop closed, run back and opened; an approximation's
+    /// fit, base, offset and window; the window, the locus, the band, the
+    /// parts, the cuts; the witness kind, each end of a bracket, and its
+    /// certification. No two keys agree; and the family built again, from
+    /// inputs that share no allocation with the first, has the same keys.
+    ///
+    /// Red under a key that leaves out any one of them. A carrier's kind
+    /// is not pinned: no two kinds hold as many numbers.
+    #[test]
+    fn inputs_that_differ_in_one_thing_have_keys_of_their_own() {
+        let mut named = std::collections::HashMap::new();
+        let (first, again) = (family(), family());
+        assert_eq!(first, again, "equal inputs' keys agree");
+        for (name, key) in first {
+            let other = named.insert(key, name.clone());
+            assert_eq!(other, None, "one key for `{name}` and another input");
+        }
     }
 }
 
