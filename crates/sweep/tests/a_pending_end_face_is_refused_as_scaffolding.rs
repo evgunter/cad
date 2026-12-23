@@ -8,8 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 use crate::euler_cube_support as cube;
 use geom_core::{Point3, Tol, Vec3};
-use sweep::blend::battery::{BlendRequest, run_battery_for};
-use sweep::blend::{BlendError, BlendKind, Breach};
+use sweep::blend::{BlendError, BlendKind, BlendRequest, Breach, run_battery_for};
 use topo::construction::{Construct, FaceSurface};
 
 #[test]

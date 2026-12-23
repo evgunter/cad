@@ -27,3 +27,8 @@ verb yet. Three behaviours stay from before the hold was withdrawn:
 Each is low-stakes: an unclosed chain is short-lived. Whether the draft
 should outlive the selection is a choice. Undo order and the disabled
 Undo are defects.
+
+**Closed of these**: the greyed Undo. The button is live wherever an
+open editor takes the undo first (`ViewerApp::nothing_to_step`), with
+`undo-is-grey-over-a-held-placement-draft`. The draft going before later
+history, and the draft dropped as the selection leaves, stand.

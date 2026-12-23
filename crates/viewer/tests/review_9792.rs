@@ -16,8 +16,7 @@ use pncad::geom_core::Tol;
 use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, PatternRuleSpec, SessionOp};
 
-const TWO_FLAT: &str = "an axis mate cannot read the two flat faces it held: pick a cylindrical, \
-                        conical or ring-shaped face, or a straight or round edge for each side";
+const TWO_FLAT: &str = "an axis mate cannot read the two flat faces it held";
 
 /// **A part instance's faces are said as flat**: post_b seated under the
 /// shelf, both instances.
@@ -205,7 +204,7 @@ fn a_walls_direction_chosen_while_its_body_fails_solves_once_it_stands() {
         let Some(op) = op else {
             // Held, and said why: by the body that failed.
             let said = tool.pending().map(ToString::to_string);
-            let failed = viewer::tree::spelled(&session.committed_doc().spoken(pin));
+            let failed = viewer::nodes::spelled(&session.committed_doc().spoken(pin));
             assert!(
                 said.as_deref()
                     .is_some_and(|said| said.ends_with(&format!("is not known: {failed} failed"))),

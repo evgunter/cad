@@ -487,7 +487,7 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                     chart,
                     image,
                     *entry_t,
-                    before.eval(*exit_t),
+                    super::decision::Arrived::of(before, *exit_t),
                     entry_vertex(body, he),
                     periods,
                     band,
