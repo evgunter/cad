@@ -12,3 +12,4 @@ Round 1: each is shown the other's round 0.
 Round 1, A: confirms B's claim on check 4; holds on reading the curvature at the vertex (one three-number form shared with the link), takes B's folded-crease detection and naming; withdraws two of its three edits, holds that the depth clause must say what a shared edge's cell reads and concedes.
 Round 1, B: moves to the general sector reading (its own composition is that reading's special case), holding that check 4's decision is taken for a shared rim, not made again; moves to A's edits, placed under the body's tangency. The reports crossed: B kept the legality clause A withdrew as wrong (a plane tangent to a cylinder along a shared line is a legal end).
 Round 2: the merged text (round2-text.md) put to both.
+Round 2, B: yes, with "; otherwise tier 3 reads that number at the vertex itself" added to the last paragraph.
