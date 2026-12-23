@@ -260,12 +260,12 @@ fn rims_running_on_through_a_vertex_on_one_side_of_it_are_not_parted() {
     }
 }
 
-/// **What a corner is off its vertex is held within ε as a distance.**
-/// `G` moved by `h` along the planes' common line onto `F`, the vertex
-/// still listed: the two overlap along the line by `h`. At `0.5ε` that is
-/// the shared vertex's own error, and the pair is parted; from `1.2ε` on
-/// it is not. Red if the corner is read by its part across the separator
-/// alone, which for the 7.77° pose is a fifteenth of `h`.
+/// **A corner's slide along its face off the vertex is held within ε.** `G`
+/// moved by `h` along the planes' common line onto `F`, the vertex still
+/// listed: the move is a slide, and the two overlap along the line by `h`.
+/// At `0.5ε` that is the shared vertex's own error, and the pair is parted;
+/// from `1.2ε` on it is not. Red if the corner is read by its part across
+/// the separator alone, which for the 7.77° pose is a fifteenth of `h`.
 #[test]
 fn a_corner_moved_past_eps_off_its_vertex_is_not_parted() {
     let eps = Tol::witness().eps();
@@ -276,6 +276,24 @@ fn a_corner_moved_past_eps_off_its_vertex_is_not_parted() {
             assert!(!certified_in(&f.moved(-h), &g, 0.01), "{what}: F by {h:e}");
         }
     }
+}
+
+/// **What is granted: the slide and the offset off the face, each within
+/// ε**, as tier 3 decides them. On the 90° pose, `G` slid `0.9ε` and lifted
+/// `0.6ε` off its plane stands `1.08ε` from the vertex and is parted, its
+/// part across each separator within ε too; slid `1.2ε` and not lifted, it
+/// is not. The most the two leave is about `1.41ε`.
+#[test]
+fn a_corner_slid_and_lifted_each_within_eps_is_parted() {
+    let eps = Tol::witness().eps();
+    let [_, _, (_, f, g), _] = poses();
+    let at = |slide: f64, lift: f64| {
+        let n = g.normal();
+        let shift = core::array::from_fn(|k| eps * slide.mul_add(X[k], lift * n[k]));
+        certified_in(&f, &Face { shift, ..g }, 0.01)
+    };
+    assert!(at(0.9, 0.6) && at(0.9, -0.6), "1.08ε from the vertex");
+    assert!(!at(1.2, 0.0), "a slide of 1.2ε");
 }
 
 /// **Tier 3 passes no body with an edge's end that far off its vertex**, so
