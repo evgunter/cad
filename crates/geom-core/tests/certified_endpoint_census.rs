@@ -617,7 +617,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/cell_region.rs",
-        3,
+        4,
         0,
         "every read is of an `Ends`, which only a value that certifies yields",
     ),
