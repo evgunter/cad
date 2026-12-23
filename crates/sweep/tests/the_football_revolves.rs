@@ -1496,10 +1496,12 @@ fn a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn() {
 /// read until another plane through the axis is
 /// (`work/embed/past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them.md`).
 /// Asked of the needle through 1.2 and the horn's circle, turned by 3.6.
-/// Refused unread (`Uncertified`, `Departure`) and not for the budget. Red if
-/// one is told it crosses, or is embedded (then that row is stale).
+/// Refused for the pair budget: the sheet's other meridian is behind the
+/// plane, so tier 3's tie holds no cell at the cusp to the side the sheet
+/// starts on, and each is split. Red if one is told it crosses, is refused
+/// otherwise, or is embedded (then that row is stale).
 #[test]
-fn a_sheet_past_half_a_turn_from_its_cap_is_uncertified_at_the_cusp() {
+fn a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp() {
     let tol = Tol::witness();
     for (what, lp) in [
         ("the needle", crate::revolve_common::needle_tip(1.2)),
@@ -1511,8 +1513,8 @@ fn a_sheet_past_half_a_turn_from_its_cap_is_uncertified_at_the_cusp() {
         assert!(
             matches!(
                 verdict,
-                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
-                    arm: topo::clearance::CertificateArm::Departure,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                    stop: topo::clearance::CellBudget::Pairs { .. },
                     ..
                 })
             ),

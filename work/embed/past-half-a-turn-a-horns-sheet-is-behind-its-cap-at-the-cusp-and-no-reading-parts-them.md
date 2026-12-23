@@ -20,11 +20,17 @@ cusp both are within `z²/2r` of the axis, so at `ε = 1e-9` and `r = 1`
 cells up to about `4.5e-5` along the axis are within ε of each other and
 clear by value of no separator, though they do not hold the cusp.
 
-At turns 3.6 and 5, each cap against the sheet refuses `Uncertified`,
-`Departure`, on their shared meridian (the needles from above and below,
-the needle through 1.2, the horn's circle; asked alone at 4,096 cell
-pairs). Pinned refused, never told it crosses:
-`sweep::all the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_uncertified_at_the_cusp`.
+Asked alone at turn 3.6, a cap against the sheet refuses on the pair
+budget (the needles from above and below and the needle through 1.2, at
+4,096 cell pairs and at the finish's 65,536, which takes about two and a
+half minutes; the horn's circle at 4,096). Its budget goes on the cells at
+the cusp: the sheet's side there is held to tier 3's tie of its other
+meridian, which past `π` is behind the cap's plane, so no cell there is
+read on the side the sheet starts on either. Without that hold the four
+refuse `Uncertified`, `Departure`, on their shared meridian, at turns 3.6
+and 5, in under ten seconds each. The verdict is refused both ways.
+Pinned refused, never told it crosses:
+`sweep::all the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp`.
 
 **Which test needs it.** None but that row: no other test in
 `the_football_revolves` turns a horn's cusp past `π`. Its part-way turns
