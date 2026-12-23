@@ -1,3 +1,4 @@
+the_corners_offer_executes builds its refused body at eps 8.9991e-12; the other tests here run at 1e-9.
 
 a_boss_poking_out_of_a_hole caecf8 ((2v1), (7v5)) shared: Vertex(VertexKey(11v1))
   planes at 0 deg
