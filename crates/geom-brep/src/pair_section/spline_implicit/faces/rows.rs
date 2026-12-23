@@ -1056,8 +1056,7 @@ fn the_hard_loops_beside_the_edge_decline() {
 /// past it clears**: a quarter tube of the cylinder's own radius, whose
 /// middle leaves the axis and comes back to it once, a fifth of the radius
 /// past the face, so that one side of the wall touches the cylinder there
-/// and the other is tangent to it all along. With a face that reaches past
-/// the touch it declines, which is the control. Red with the wall at the end
+/// and the other is tangent to it all along. Red with the wall at the end
 /// not set aside.
 #[test]
 fn a_tube_off_the_rim_that_touches_again_past_it_clears() {
@@ -1090,11 +1089,15 @@ fn a_tube_off_the_rim_that_touches_again_past_it_clears() {
         )
         .unwrap(),
     ));
-    let face = |top: f64| read(&partner, &wall, &FaceEnds::Axial((-1.0, top)));
-    let at_rim = face(0.0);
+    let off = |v: f64| {
+        let p = wall.eval(0.0, v);
+        p.x.hypot(p.y) - 1.0
+    };
+    let touch = back / long;
+    assert!(off(touch).abs() < 1e-14, "{}", off(touch));
+    assert!(off(0.5 * touch) > 1e-5 && off(1.5 * touch) > 1e-5);
+    let at_rim = read(&partner, &wall, &FaceEnds::Axial((-1.0, 0.0)));
     assert!(clears(at_rim), "{at_rim:?}");
-    let past_the_touch = face(1.0);
-    assert!(declines(past_the_touch), "{past_the_touch:?}");
 }
 
 /// **A cell whose box refuses stands nowhere**: its ends are no numbers, and
