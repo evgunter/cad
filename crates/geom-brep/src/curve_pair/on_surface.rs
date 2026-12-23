@@ -1172,13 +1172,13 @@ impl<T: Decide> SurfaceCurve<T> {
         row: &'static str,
         band: Band,
     ) -> Result<Sign, Unreached> {
-        self.on_section(self.section, y, reach, row, band)
+        self.section_side_as(self.section, y, reach, row, band)
     }
 
     /// [`Self::section_of`] for the curve's own `section` of the surface
     /// `y` lies on: its plane's, or that of the one square to it
     /// ([`Self::square`]).
-    fn on_section(
+    fn section_side_as(
         &self,
         section: Section<T>,
         y: Point3<T>,
@@ -1901,7 +1901,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let mut out = Vec::new();
             for m in meetings {
                 let section_at = |point, reach| match read {
-                    Read::EdgeOverLeg => curve.on_section(section, point, reach, row, band),
+                    Read::EdgeOverLeg => curve.section_side_as(section, point, reach, row, band),
                     Read::LegOverEdge => edges.of_its_own(point, reach, row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is

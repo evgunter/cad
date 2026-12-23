@@ -238,6 +238,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
+    // `SurfaceCurve::section_of` and `OnSurface::meet` hand on the row a
+    // region door names.
+    NameCarrier::Call("section_side_as"),
     // The composite walk's and the line × patch reader's names.
     NameCarrier::Const("AT_CREASE"),
     NameCarrier::Const("ROOT_ON"),
