@@ -80,8 +80,8 @@
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification as _;
-use geom_core::interval::{certified_hi, cross, max_bound, norm_sup};
-use geom_core::{Bounds, Ends, Interval, Point3, SpanLocate as _, Vec3};
+use geom_core::interval::{certified_hi, cross, max_bound, middle_of, norm_sup};
+use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 
 use crate::entities::EdgeSpec;
 use crate::recognize_curve::circle_locus_within;
@@ -327,12 +327,8 @@ fn arc_on_circle(
             .map_or(f64::INFINITY, |amp| {
                 (4.0 * (b.width() + c.width()) / amp.lo()).max(1e-9)
             });
-        let (Some(bm), Some(cm)) = (b.middle(), c.middle()) else {
-            values.push(a + amp);
-            values.push(a - amp);
-            return values;
-        };
-        if !slack.is_finite() || slack >= 1.0 {
+        let (bm, cm) = (middle_of(b), middle_of(c));
+        if bm.is_nan() || cm.is_nan() || !slack.is_finite() || slack >= 1.0 {
             values.push(a + amp);
             values.push(a - amp);
             return values;

@@ -1349,8 +1349,7 @@ fn torus_by_span(
 /// from ([`TorusPose::of`]), NaN where it has none. The pose's anchor is built from it, and the
 /// form is the same polynomial whichever pose and anchor are read.
 fn mid(x: Interval) -> f64 {
-    use crate::SpanLocate as _;
-    x.middle().unwrap_or(f64::NAN)
+    crate::interval::middle_of(x)
 }
 
 /// The exact-rational oracle the containment rows below compare against,

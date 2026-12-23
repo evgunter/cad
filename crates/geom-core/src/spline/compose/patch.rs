@@ -161,7 +161,6 @@ impl PatchSpans {
     /// the hull clear of the origin; `NaN` as [`Self::cell_norm_sup`] is,
     /// and where a product along a direction does not certify.
     pub fn cell_norm_inf(channels: [&Self; 3], su: usize, sv: usize) -> f64 {
-        use crate::SpanLocate as _;
         use crate::real::Bounds as _;
         let [a, b, c] = channels;
         if !a.aligned(b) || !a.aligned(c) || a.degree() != b.degree() || a.degree() != c.degree() {
@@ -181,7 +180,7 @@ impl PatchSpans {
             return f64::NAN;
         }
         let mids: Vec<[f64; 3]> = (0..na.len())
-            .map(|k| core::array::from_fn(|i| blocks[i][k].middle().unwrap_or(f64::NAN)))
+            .map(|k| core::array::from_fn(|i| crate::interval::middle_of(blocks[i][k])))
             .collect();
         let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
         // The certified reading along `n`: `minₖ (cₖ·n)` over the
