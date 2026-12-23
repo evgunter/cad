@@ -459,9 +459,8 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
-            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
-            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
+                <Self as region::Legs<T>>::READ,
                 targets(&self.edges),
                 |target| region::read_leg(self, &self.apex_generator(target, band)?, band),
                 exhausted,
@@ -739,6 +738,7 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
 
     const COMPONENT: &'static str = "bool_ruled_region_component";
 
+    const READ: &'static str = "bool_ruled_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_ruled_region_order", "bool_ruled_region_cross");
 

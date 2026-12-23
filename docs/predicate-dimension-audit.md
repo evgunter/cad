@@ -818,6 +818,7 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
 | chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the same `Margin::over_lever` door as `split_section_area` two dimensions up (separate accumulators — the reasons are at `chart_region.rs`'s area margin) | m | OK (new in M9-2) |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
+| ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
@@ -1462,9 +1463,8 @@ Flagged, NOT fixed here (dispositions):
   (`geom_core::k_stats::read_in_turn`): the attempt's frame holds the
   escalation (the unlogged door hands it on there), the ray is set
   aside, and nothing of it reaches the node. Under the point-in-solid
-  rows the next schedule ray is read past it outside the door,
-  `ray_walk::walk`'s cast, marked at its site (`// reader_door:`) with
-  `work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+  rows the ray is an attempt of `ray_walk::walk`'s question through the
+  same door, and ends the same way.
   **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
   F18, F20 and F21. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
