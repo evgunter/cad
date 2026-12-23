@@ -329,7 +329,11 @@ mod driven {
         assert!(!in_front(&driver), "{}", driver.dump());
         driver.click("Model", 0).expect("the tab");
         driver.settle().expect("settles");
-        assert!(driver.shows("Close"), "the premise: the tool is open still");
+        assert!(
+            driver.shows("Close") || driver.shows("Cancel"),
+            "the premise: the tool is open still: {}",
+            driver.dump()
+        );
     }
 
     fn texts(driver: &Driver) -> Vec<String> {

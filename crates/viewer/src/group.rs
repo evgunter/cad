@@ -351,10 +351,17 @@ impl Group {
                 every.retain(|&member| drawn_as(doc, member) != there);
                 every
             }
-            InWorld::Copies { .. } => {
+            InWorld::Copies { one, .. } => {
+                // The list may hold what a member has become already, as an
+                // entry of its own.
+                let there: BTreeSet<_> = bodies_of(doc, *one)
+                    .into_iter()
+                    .filter_map(|body| drawn_as(doc, body))
+                    .collect();
+                let stands = |now| drawn_as(doc, now).is_some_and(|now| there.contains(&now));
                 let mut gained = self.arriving();
                 for &now in self.swapped().flat_map(|replaced| &replaced.now) {
-                    if !gained.contains(&now) {
+                    if !gained.contains(&now) && !stands(now) {
                         gained.push(now);
                     }
                 }
