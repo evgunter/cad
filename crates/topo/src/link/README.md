@@ -110,15 +110,18 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
 - a **cap**: they are bounded by the two edges of one horn. Its normal
   has to face into `W` for a void, and out of it for a sliver of
   material;
-- a **mouth**: one sector runs on past the end.
+- a **mouth**: one sector runs on past the end. It is cut there along
+  the other's edge. That is sound whichever rays its fan was drawn with,
+  since a sector's plane is one sheet through every direction inside it.
 
 **A seam cuts no sheet** (`second_order::joined`). Where an edge splits
 one sheet of a pair and the other runs over it whole, its two sides are
 read as one sector. This infers nothing: the two faces name one surface
 by its key, with one sense, so near the edge they are one sheet that a
 chart or an author cut there, with one tangent plane and one bend. A
-spline is left cut, since one is cut where it creases, and so is a sheet
-whose edge another sheet ends on too, as at a crescent's cusp line.
+spline is left cut, since one is cut where it creases. So is a seam that
+another sheet ends on too, by the same edge or a line on its line: that is
+where the two sheets meet, as at a crescent's cusp line.
 
 A pair pinched at both ends is a **lens**, and any other is a **lune**.
 A cap's or a mouth's `b` has to be decided, all with one sign `σ`. `b₁`
@@ -162,9 +165,16 @@ If it leaves through the plane, the lune's kind refuses it.
 
 *Not read*, and refused: a cap whose ray another sheet reaches; a sheet
 on a *curved* face's whole tangent plane; and a sheet of which neither
-end, or both, is a line. In one pose a lune is not found, and the touch
-refuses undecided: where the running sector has no ray of its fan at the
-mouth, because the edge is turned a quarter from the other's.
+end, or both, is a line. `W` is also found only from an edge of the
+running sheet, and only as one corner of the other, under half a turn. So
+whether a touch is read still depends on where its edges stand: a wall
+with its seam off the ruling the two are tangent along, or with none, and a
+sheet that the other runs past on both sides, refuse
+(`work/censusread/a-pair-is-found-only-from-an-edge-of-the-running-sheet.md`).
+
+Where a pair does not read, a crossing decided elsewhere in the link is
+still reported (`rest::one_material_tangent`): two sheets that cross off
+the link's rays at first order cross whatever the pair is.
 
 ## A cone's apex (`rest::at_apex`)
 

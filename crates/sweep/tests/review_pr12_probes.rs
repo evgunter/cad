@@ -226,11 +226,7 @@ fn probe_e_hexagon_tier3_error() {
     println!(
         "PROBE E: props = {:?}",
         topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&f.body),
-                Tol::witness()
-            ),
+            &f.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

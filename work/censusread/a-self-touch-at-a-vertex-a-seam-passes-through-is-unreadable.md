@@ -2,7 +2,9 @@
 id: a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable
 kind: issue
 title: Tier 3′ answers BoundaryCrossesItselfUndecided (Curved(Unreadable)) where a solid touches itself at a vertex a seam passes through: a rod in a bore, both as extruded
-status: open
+status: closed
+closed: 2026-12-23
+branch: embedgate/joined-across-a-seam
 opened: 2026-11-30
 priority: P2
 cost: M
@@ -80,7 +82,7 @@ BoundaryCrossesItselfUndecided { witness: "(1.0, …, …)", why: Curved(Unreada
 as built and re-posed. With the rim's tangent along `ŷ` (`c = 0`) the
 same cells pass 3′. Pinned as found in
 `crates/sweep/tests/rim_star_nodes.rs`,
-`a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime`. The
+`a_rim_through_one_node_touching_itself_passes_tier_3_prime`. The
 reverse (rod ∖ end) is two solids, valence 2 and 3 on one key, at the
 cross-solid frontier
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
@@ -103,15 +105,24 @@ With the seams off the nodes the first passes tier 3′, and the second
 has no vertex left at either node. Pinned in
 `sweep/tests/rim_star_nodes.rs`, `unread_at_seams`.
 
-## 2026-12-23: a seam that cuts one sheet of a lens is read across (EMBEDGATE)
+## 2026-12-23: a seam is read across, and a running sheet cut (EMBEDGATE)
 
 At each of the rod-and-bore nodes the seam cuts one side of the lens that
 the other side holds whole, so no two sectors held one wedge and the sheets
 refused as lying on each other. `second_order::joined` reads the two sides
 of a seam as the one sheet they are, by their surface key and sense. The
-rod in the bore passes tier 3′, and so do both poses of TANG U2e above.
+rod in the bore passes tier 3′, and so does the mouth united with the rod of
+TANG U2e above.
 
-Left on this row: the rim through one node, whose sheet runs on past the
-rod's edge (PR branch `embedgate/running-sheet-cut`). The ball at its pole is
-another question, and has its own row:
-`two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them`.
+The rim through one node had another cause: the end's wall runs on past the
+rod's edge at a direction its fan held no ray for, so the lune between them
+was not found. `second_order::held` cuts the fan there. With the seams at the
+nodes the rod's seam also leaves along that edge, and `joined` reads across
+it. It passes tier 3′ both ways.
+
+The two left have rows of their own:
+
+- the foot less the rod of TANG U2e:
+  `a-pair-with-a-mouth-on-each-sheet-is-unread`;
+- the ball at its pole:
+  `two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them`.

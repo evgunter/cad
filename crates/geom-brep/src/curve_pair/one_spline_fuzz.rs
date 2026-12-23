@@ -20,7 +20,8 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds as _, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3};
 use test_utils::fuzz::{self, Rng};
 
 use super::{MeetFault, Meeting, Span, meet};
@@ -161,7 +162,7 @@ fn crossings((a, sa): (&Curve3<f64>, Run), (b, sb): (&Curve3<f64>, Run)) -> Vec<
 
 /// The readings a pair of these spans may refuse on, each a point or an end
 /// the band cannot place. A refusal on any other is a new one.
-const IN_BAND: [&str; 12] = [
+const IN_BAND: [&str; 13] = [
     geom::CarrierRead::Gap.key(),
     geom::CarrierRead::PieceClear.key(),
     "curve_pair_meet_stretch",
@@ -173,6 +174,7 @@ const IN_BAND: [&str; 12] = [
     "curve_pair_walk_foot_clear",
     "curve_pair_walk_one_spline",
     "curve_pair_walk_pair_gap",
+    "curve_pair_walk_part",
     "curve_pair_walk_return",
 ];
 
