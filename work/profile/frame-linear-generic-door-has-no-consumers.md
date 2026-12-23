@@ -4,7 +4,7 @@ kind: issue
 title: A CLASS - public generic doors with zero production call sites, kept alive by their own tests: Frame::linear<T> is DELETED; the two profile map_scalar rungs (PR 2409) are the half still open
 status: open
 opened: 2026-09-11
-refs: [the-scalar-lift-convention-mints-doors-faster-than-consumers, 2487]
+refs: [8809, 2487]
 pr: 2487
 priority: P4
 cost: E
@@ -445,7 +445,7 @@ at the first failing crate. So both rungs are still consumed by tests
 only. This row's own adjudication says what decides them:
 `scalar_lift.rs`'s convention against `pncad`'s mint-on-demand rule. That
 question is
-`work/verdict/the-scalar-lift-convention-mints-doors-faster-than-consumers.md`
+`the-scalar-lift-convention-mints-doors-faster-than-consumers` (PR 8809; `docs/doc-ledger/verdict-leaves-the-tracker.md`)
 (cost D), which already names both rungs. **Recommend parking this row on
 that one.**
 
