@@ -1571,9 +1571,9 @@ enum Tip {
     Unprofiled,
     /// `Escalated { decision: Crossing(OnEdge) }`.
     OnEdge,
-    /// `CurvedPierceEscalated { decision: BoundaryMeeting }`: the rim's
-    /// meeting with the other rim, read in band, off the other's wall.
-    Meeting,
+    /// `ResultInvalid` on `TiedVertexUnread` alone: the result's two rims stay
+    /// within the zero of each other from the short arcs' far ends.
+    Tied,
     /// `Escalated { decision: Coincidence(Sectors, _) }`.
     Sectors,
     /// `CurvedPierceUnsupported`.
@@ -1588,10 +1588,14 @@ fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
             decision: Crossing(topo::CrossingDecision::OnEdge),
             ..
         } => Tip::OnEdge,
-        BooleanError::CurvedPierceEscalated {
-            decision: topo::BooleanDecision::BoundaryMeeting,
-            ..
-        } => Tip::Meeting,
+        BooleanError::ResultInvalid { findings }
+            if findings
+                .as_slice()
+                .iter()
+                .all(|e| matches!(e, ValidationError::TiedVertexUnread { .. })) =>
+        {
+            Tip::Tied
+        }
         BooleanError::Escalated {
             decision: Coincidence(topo::Coincide::Sectors, _),
             ..
@@ -1635,10 +1639,9 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// can. The union is one shell (`boolean::sectors` `coincident_run`).
 /// Where only one side of the tip is cut, the other side is a true
 /// crescent at the tip, which the union glues over, one shell; where
-/// only one rim is cut, the cut rim
-/// meets the other rim in band, off that rim's wall, and the crossing
-/// layer escalates that meeting at the cut rim and the wall
-/// (`BoundaryMeeting`, [`Tip::Meeting`]).
+/// only one rim is cut, the short arcs lie in the zero of the other rim with
+/// no vertex of its own to end at, and the result is refused at the cuts,
+/// where the two rims leave each other too thinly to tell ([`Tip::Tied`]).
 ///
 /// Each rim cut at `±s` alone has a reflex long arc between its two
 /// cuts; its profile escalates at every ε, so a reflex arc never reaches
@@ -1648,7 +1651,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
 #[test]
 fn short_arcs_at_a_crescents_tip() {
-    use Tip::{Built, Meeting, Pierce, Sectors, Unprofiled};
+    use Tip::{Built, Pierce, Sectors, Tied, Unprofiled};
     let p = PI;
     type Row = (&'static str, [f64; 4], [f64; 4], [[Tip; 2]; 3]);
     let tip = |s: f64| [-s, 0.0, s, PI];
@@ -1712,13 +1715,13 @@ fn short_arcs_at_a_crescents_tip() {
             "the boss's only",
             tip(1e-5),
             [0.0, p, f64::NAN, f64::NAN],
-            [[Meeting; 2], [Unprofiled; 2], [Unprofiled; 2]],
+            [[Tied; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Meeting; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Tied; 2], [Unprofiled; 2], [Pierce; 2]],
         ),
     ];
     let row_at = match tol().eps() {
@@ -2471,15 +2474,12 @@ fn a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip() {
     }
 }
 
-/// **Review 3 (PR 5993): the meeting's text does not put the edge on
-/// the face's carrier when it is not.** [`short_arcs_at_a_crescents_tip`]'s
-/// "the boss's only" pose at the default ε escalates
-/// `CurvedPierceEscalated { CurveMeeting }` at the boss's `r = 0.3` rim
-/// against the hole's `r = 0.1` wall about `(0.2, 0)`: the rim touches
-/// that cylinder at one point and does not lie on it, yet the text's
-/// subject reads "where an edge on a curved face's carrier meets a
-/// curve of that face's boundary", and its first lever, "make the two
-/// cuts of the curved face one construction", names no cut this pose has.
+/// **A refusal beside a rim that touches a wall does not put the rim on it**
+/// (review 3 of PR 5993). [`short_arcs_at_a_crescents_tip`]'s "the boss's only"
+/// pose at the default ε: the boss's `r = 0.3` rim touches the hole's `r = 0.1`
+/// wall about `(0.2, 0)` at one point and does not lie on it. The union refuses
+/// at the result's two tied vertices, and nothing in its text says that the rim
+/// is an edge on that wall's carrier.
 #[test]
 fn review3_a_meeting_off_the_carrier_says_so() {
     // The pose's profile validates at the default ε only.
@@ -2494,11 +2494,14 @@ fn review3_a_meeting_off_the_carrier_says_so() {
         extruded(vec![square(), hole_rim], -0.5, 0.5),
     );
     let got = topo::union(&boss, &holed, tol());
-    let Err(e @ BooleanError::CurvedPierceEscalated { .. }) = &got else {
-        panic!(
-            "the meeting escalates, located: {:?}",
-            got.map(|_| "a body")
-        );
+    assert_eq!(
+        refused_as(&got),
+        Some(Tip::Tied),
+        "{:?}",
+        got.as_ref().err()
+    );
+    let Err(e) = got else {
+        unreachable!("refused above")
     };
     let text = e.render(geom_brep::recourse::Reading::Build);
     assert!(
