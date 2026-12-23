@@ -903,7 +903,7 @@ impl Band {
 /// **A verdict's lever arm**: the length at which a dimensionless
 /// reading (a sine, a cosine, an angle between directions) displaces the
 /// geometry it governs, the arm of [`Margin::levered`]
-/// (`crates/geom-core/README.md`, "Float rounding").
+/// (`crates/geom-core/README.md`, "Levers and extents").
 ///
 /// It is built from its sources, each named at construction:
 ///

@@ -4,6 +4,8 @@ kind: issue
 title: A volume predicate at a dual (Settle::AtMost/AtLeast/Contains) settles on the walk's own enclosure, a lane-free sign read
 status: open
 opened: 2026-12-13
+priority: P3
+cost: M
 ---
 
 

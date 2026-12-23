@@ -18,7 +18,7 @@
 //! the vertex displaces the face, so a face long along that axis reads
 //! oblique, or in the band, with every point of it within the band of
 //! the plane
-//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! This module holds the verdict, the reach and the door: the verdict's
 //! field is private to it, and the reach is built only from a sector of a
