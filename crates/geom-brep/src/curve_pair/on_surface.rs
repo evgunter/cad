@@ -536,6 +536,13 @@ impl From<NoSuchFamily> for FamilyRefusal {
     }
 }
 
+/// Review probe: a mutant picked by the environment.
+#[doc(hidden)]
+pub fn review_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok().and_then(|m| m.parse().ok()).unwrap_or(0))
+}
+
 impl<T: Decide> SurfaceCurve<T> {
     fn chart(on: &Charted<T>, family: &'static str) -> Result<Placed<T>, NoSuchFamily> {
         let inverse = ChartInverse::of(&on.surface).map_err(|_| NoSuchFamily {
@@ -1173,8 +1180,15 @@ impl<T: Decide> SurfaceCurve<T> {
         let most = if tube.is_some() {
             T::one()
         } else {
-            T::lit(LEVEL)
+            match review_mutant() {
+                7 => T::one(),
+                8 => T::from_f64(64.0),
+                _ => T::lit(LEVEL),
+            }
         };
+        if tube.is_none() && review_mutant() == 1 {
+            return Ok(own(None));
+        }
         // At a tie `|rise|` is comparable with `|run|`, so far from zero: the
         // sphere holds.
         let level = choose(
@@ -1197,8 +1211,9 @@ impl<T: Decide> SurfaceCurve<T> {
                     }
                 }
                 // The normals climb toward the apex.
+                (None, ChartArm::Cone { .. }) if review_mutant() == 5 => Section::Whole,
                 (None, ChartArm::Cone { .. }) => Section::Nappe {
-                    toward: -axis * sign(rise),
+                    toward: if review_mutant() == 6 { axis * sign(rise) } else { -axis * sign(rise) },
                 },
                 (None, _) => Section::Whole,
             };
@@ -1206,7 +1221,7 @@ impl<T: Decide> SurfaceCurve<T> {
             return Ok((geom::Surface::Sphere { frame, radius }, section, None));
         }
         if tube.is_none() {
-            return Ok(own(Some(rise.abs())));
+            return Ok(own((review_mutant() != 2).then(|| rise.abs())));
         }
         let apart = rise.abs() * out - band.escalate_width().times(NAPPES).at();
         let nappes =
@@ -1250,7 +1265,11 @@ impl<T: Decide> SurfaceCurve<T> {
         let along = self.plane.1.map(T::without_tangent).cross(out).normalize();
         let sine = run.normalize().cross(along).norm();
         let foot = offset * share.without_tangent();
-        (foot + foot) / sine
+        match review_mutant() {
+            3 => foot / sine,
+            4 => foot + foot,
+            _ => (foot + foot) / sine,
+        }
     }
 
     /// **Whether `y`, a point of this curve's plane on the surface, lies
@@ -2108,7 +2127,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Ok(out)
         };
         match reading {
-            Ok(CoSurface::InPlane) => Ok(Met::InPlane(section)),
+            Ok(CoSurface::InPlane) => Ok(Met::InPlane(if review_mutant() == 9 { curve.section } else { section })),
             Ok(CoSurface::Touch) => Ok(Met::Touch),
             Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
             Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {

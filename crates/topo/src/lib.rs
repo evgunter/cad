@@ -1920,3 +1920,9 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+
+/// Review probe driver.
+#[cfg(any(test, feature = "test-support"))]
+pub fn review_run(name: &str) -> bool {
+    ruled_region::cone_stand_rows::run(name) || sphere_region::sphere_stand_rows::run(name)
+}

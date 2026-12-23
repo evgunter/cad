@@ -1968,7 +1968,7 @@ pub(crate) fn part_null_edge(body: &mut Body<f64>, to: Point3<f64>) {
 /// own carrier supplies the rest).
 macro_rules! fixture_turns {
     ($($name:ident: $t:ty),*) => {$(
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         pub(crate) fn $name(t0: f64, t1: f64) -> Option<geom_brep::SpanTurn<$t>> {
             let lift = <$t as geom_core::Real>::from_f64;
             let band = Band::new(1e-9, 1e-8).ok()?;
@@ -2010,7 +2010,7 @@ pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
 /// **The rational quadratic that is exactly a circle's or an ellipse's arc
 /// over `(t0, t1)`**: one segment per quarter turn or less, run the arc's
 /// way over `[0, 1]`.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[allow(
     clippy::unwrap_used,
     clippy::cast_possible_truncation,

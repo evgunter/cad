@@ -330,7 +330,6 @@ fn no_wrong_side(edges: Edges, eps: f64) {
 /// half-angle and tolerance. Across the leg's own plane an edge `m` off
 /// the cone is met `m·tan a` along the slope from its foot, and up to 5
 /// stations in 12 read the wrong side.
-#[test]
 fn beside_an_ellipse_every_station_reads_its_side() {
     for eps in [1e-6, 1e-9, 1e-12] {
         no_wrong_side(Edges::Ellipses, eps);
@@ -339,7 +338,6 @@ fn beside_an_ellipse_every_station_reads_its_side() {
 
 /// [`beside_an_ellipse_every_station_reads_its_side`], the edges two of
 /// the cone's parallels.
-#[test]
 fn beside_a_parallel_every_station_reads_its_side() {
     for eps in [1e-6, 1e-9, 1e-12] {
         no_wrong_side(Edges::Circles, eps);
@@ -348,7 +346,6 @@ fn beside_a_parallel_every_station_reads_its_side() {
 
 /// [`beside_an_ellipse_every_station_reads_its_side`], the same edges on
 /// splines.
-#[test]
 fn beside_a_spline_no_station_reads_a_wrong_side() {
     for eps in [1e-6, 1e-9, 1e-12] {
         no_wrong_side(Edges::Splines, eps);
@@ -358,7 +355,6 @@ fn beside_a_spline_no_station_reads_a_wrong_side() {
 /// **Where a parallel's plane gives way to the sphere every station reads
 /// its side**: at a half-angle whose tangent is an eighth, on it and just
 /// to either side.
-#[test]
 fn at_the_border_between_the_plane_and_the_sphere_no_station_is_lost() {
     let border = 0.125_f64.atan();
     for eps in [1e-6, 1e-9, 1e-12] {
@@ -388,7 +384,6 @@ fn at_the_border_between_the_plane_and_the_sphere_no_station_is_lost() {
 /// from the foot, which the meeting's reach holds. It tells where the edge
 /// runs all but along the leg, by the ellipse's ends: there a station that
 /// near the foot is still bands from it along its parallel.
-#[test]
 fn a_station_by_an_edges_foot_reads_no_wrong_side() {
     let eps = 1e-9;
     let band = bands(eps)[0];
@@ -416,7 +411,6 @@ fn a_station_by_an_edges_foot_reads_no_wrong_side() {
 /// too**: the sphere about the apex is as large as the face is far from
 /// it, and a spline's crossing of one past the session box is refused, so
 /// a parallel leg may read none and a ruling reads its side.
-#[test]
 fn on_a_wide_cone_no_station_reads_a_wrong_side() {
     let band = bands(1e-9)[0];
     for deg in [7.2, 45.0, 80.0] {
@@ -449,7 +443,6 @@ fn on_a_wide_cone_no_station_reads_a_wrong_side() {
 /// cone in the leg's mirror as well. Under the strip stands another on the
 /// other nappe, its edges sections that cross the mirror, or a parallel
 /// that is the mirror of the station's own.
-#[test]
 fn an_edge_on_the_other_nappe_is_no_crossing() {
     let [band, _] = bands(1e-9);
     for deg in [5.0_f64, 45.0, 80.0, 89.0] {
@@ -480,4 +473,22 @@ fn an_edge_on_the_other_nappe_is_no_crossing() {
             assert_eq!((door.right, legs.right), (1, 2), "{deg}° at {u}, {v}");
         }
     }
+}
+
+#[path = "cone_leg_review.rs"]
+#[allow(clippy::all, clippy::pedantic, dead_code)]
+pub(crate) mod cone_leg_review;
+
+pub(crate) fn run(name: &str) -> bool {
+ match name {
+  "beside_an_ellipse_every_station_reads_its_side" => beside_an_ellipse_every_station_reads_its_side(),
+  "beside_a_parallel_every_station_reads_its_side" => beside_a_parallel_every_station_reads_its_side(),
+  "beside_a_spline_no_station_reads_a_wrong_side" => beside_a_spline_no_station_reads_a_wrong_side(),
+  "at_the_border_between_the_plane_and_the_sphere_no_station_is_lost" => at_the_border_between_the_plane_and_the_sphere_no_station_is_lost(),
+  "a_station_by_an_edges_foot_reads_no_wrong_side" => a_station_by_an_edges_foot_reads_no_wrong_side(),
+  "on_a_wide_cone_no_station_reads_a_wrong_side" => on_a_wide_cone_no_station_reads_a_wrong_side(),
+  "an_edge_on_the_other_nappe_is_no_crossing" => an_edge_on_the_other_nappe_is_no_crossing(),
+  _ => return cone_leg_review::run(name),
+ }
+ true
 }

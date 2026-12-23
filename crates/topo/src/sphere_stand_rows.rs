@@ -243,12 +243,10 @@ fn no_wrong_side(spline: bool) {
     }
 }
 
-#[test]
 fn beside_a_circle_no_path_reads_a_wrong_side() {
     no_wrong_side(false);
 }
 
-#[test]
 fn beside_a_spline_no_path_reads_a_wrong_side() {
     no_wrong_side(true);
 }
@@ -257,7 +255,6 @@ fn beside_a_spline_no_path_reads_a_wrong_side() {
 /// radius and on a spline too: the sphere square to the face stays inside
 /// the session box a spline's crossing is posed in until the leg's own
 /// plane takes over.
-#[test]
 fn on_a_wide_sphere_every_path_reads_its_side() {
     let band = Band::new(0.5e-9, 1e-9).unwrap();
     for psi in [0.005, 0.5, 1.2, 1.5] {
@@ -271,4 +268,18 @@ fn on_a_wide_sphere_every_path_reads_its_side() {
             );
         }
     }
+}
+
+#[path = "sphere_leg_review.rs"]
+#[allow(clippy::all, clippy::pedantic, dead_code)]
+pub(crate) mod sphere_leg_review;
+
+pub(crate) fn run(name: &str) -> bool {
+ match name {
+  "beside_a_circle_no_path_reads_a_wrong_side" => beside_a_circle_no_path_reads_a_wrong_side(),
+  "beside_a_spline_no_path_reads_a_wrong_side" => beside_a_spline_no_path_reads_a_wrong_side(),
+  "on_a_wide_sphere_every_path_reads_its_side" => on_a_wide_sphere_every_path_reads_its_side(),
+  _ => return sphere_leg_review::run(name),
+ }
+ true
 }

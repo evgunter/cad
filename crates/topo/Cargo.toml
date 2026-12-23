@@ -125,5 +125,9 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
 [[test]]
+name = "leg_review"
+path = "tests/leg_review.rs"
+
+[[test]]
 name = "all"
 path = "tests/all.rs"

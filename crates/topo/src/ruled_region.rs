@@ -667,6 +667,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     fn families(&self) -> [bool; 2] {
         match self.surface {
             Ruled::Cylinder { .. } => [true, false],
+            Ruled::Cone { .. } if geom_brep::curve_pair::on_surface::review_mutant() == 10 => [true, false],
             Ruled::Cone { .. } => [false, true],
         }
     }
@@ -800,7 +801,7 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
 #[path = "ruled_region_rows.rs"]
 mod ruled_region_rows;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used, clippy::panic)]
 #[path = "cone_stand_rows.rs"]
-mod cone_stand_rows;
+pub(crate) mod cone_stand_rows;
