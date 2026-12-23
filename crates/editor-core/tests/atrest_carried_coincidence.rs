@@ -343,7 +343,7 @@ fn a_carried_contact_is_quiet_by_the_parts_assertion_alone() {
         );
         let said = editor_core::spoken_by(f, &doc);
         assert!(
-            said.to_string().contains(", at copies ")
+            said.to_string().contains(" of its own unproven, at ")
                 && said.to_string().contains("quiet: the part's Assertion"),
             "at the part's copies, quiet by the part's assertion, said from the part: {said}"
         );

@@ -17,12 +17,14 @@ fn as_shown(text: &str) -> String {
     for word in text.split(' ') {
         let id = word.trim_matches(|c: char| !c.is_ascii_alphanumeric());
         if id.len() == 12 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
-            // What follows the id stands against the word before it.
-            shown.push_str(
-                word.trim_start_matches('(')
-                    .trim_start_matches(id)
-                    .trim_start_matches(')'),
-            );
+            // An id in parentheses goes with them; what follows it stands
+            // against the word before.
+            let aside = word.strip_prefix('(');
+            let rest = aside.unwrap_or(word).trim_start_matches(id);
+            shown.push_str(match aside {
+                Some(_) => rest.trim_start_matches(')'),
+                None => rest,
+            });
         } else {
             if !shown.is_empty() {
                 shown.push(' ');
