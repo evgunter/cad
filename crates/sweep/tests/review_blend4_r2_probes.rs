@@ -410,11 +410,7 @@ fn r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path() {
                     assert_eq!(topo::validate(&out.body), Ok(()), "{pose}: tier 1");
                     assert_eq!(topo::validate_closed(&out.body), Ok(()), "{pose}: tier 2");
                     let props = topo::mass_properties(
-                        &topo::test_support::finished(
-                            "the measured body",
-                            topo::Body::clone(&out.body),
-                            Tol::witness(),
-                        ),
+                        &out.body,
                         Tol::witness(),
                         topo::test_support::pinned_resolution(Tol::witness()),
                     )

@@ -362,7 +362,13 @@ mod tests {
     fn a_constant_is_the_number_at_f64_and_its_point_at_an_interval() {
         assert_eq!(f64::lit(lit!(0.1)).to_bits(), 0.1_f64.to_bits());
         let i = Interval::lit(lit!(0.1));
-        assert_eq!((crate::Bounds::lo(i), crate::Bounds::hi(i)), (0.1, 0.1));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(i),
+                crate::test_support::RawEnds::hi(i)
+            ),
+            (0.1, 0.1)
+        );
         assert_eq!(f64::lit(SHARES[1]), 0.75);
         assert_eq!(lit!(3.0 * f64::EPSILON).get(), 3.0 * f64::EPSILON);
     }
@@ -396,7 +402,13 @@ mod tests {
         assert_eq!(f64::integer(1_u64 << 53), 9_007_199_254_740_992.0);
         assert_eq!(f64::integer(0_usize).to_bits(), 0.0_f64.to_bits());
         let i = Interval::integer(3_u8);
-        assert_eq!((crate::Bounds::lo(i), crate::Bounds::hi(i)), (3.0, 3.0));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(i),
+                crate::test_support::RawEnds::hi(i)
+            ),
+            (3.0, 3.0)
+        );
     }
 
     #[test]
@@ -405,7 +417,10 @@ mod tests {
         assert_eq!(third.get().to_bits(), (1.0_f64 / 3.0).to_bits());
         let q = Interval::share(third);
         assert_eq!(
-            (crate::Bounds::lo(q), crate::Bounds::hi(q)),
+            (
+                crate::test_support::RawEnds::lo(q),
+                crate::test_support::RawEnds::hi(q)
+            ),
             (third.get(), third.get())
         );
         assert_eq!(f64::share(Share::of(2_u32, 4_u32)), 0.5);
@@ -431,15 +446,26 @@ mod tests {
             let at = Interval::station(a, b, i, n);
             let by_hand = a + (b - a) * (Interval::integer(i) / Interval::integer(n));
             assert_eq!(
-                [crate::Bounds::lo(at), crate::Bounds::hi(at)].map(f64::to_bits),
-                [crate::Bounds::lo(by_hand), crate::Bounds::hi(by_hand)].map(f64::to_bits),
+                [
+                    crate::test_support::RawEnds::lo(at),
+                    crate::test_support::RawEnds::hi(at)
+                ]
+                .map(f64::to_bits),
+                [
+                    crate::test_support::RawEnds::lo(by_hand),
+                    crate::test_support::RawEnds::hi(by_hand)
+                ]
+                .map(f64::to_bits),
                 "Interval station {i} of {n}"
             );
             // Over a span with point ends the share is all the width
             // there is: none for a share an `f64` holds, and an
             // enclosure of the rational, about its rounding, otherwise.
             let unit = Interval::station(Interval::zero(), Interval::one(), i, n);
-            let (lo, hi) = (crate::Bounds::lo(unit), crate::Bounds::hi(unit));
+            let (lo, hi) = (
+                crate::test_support::RawEnds::lo(unit),
+                crate::test_support::RawEnds::hi(unit),
+            );
             assert!(lo <= f && f <= hi, "unit-span station {i} of {n}");
             // The rounded quotient is the rational exactly where its
             // product with `n` leaves no residue.
