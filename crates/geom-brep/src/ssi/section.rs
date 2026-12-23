@@ -41,7 +41,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
-use geom_core::spline::compose::{CurveCertData, canonical_composite};
+use geom_core::spline::compose::{CurveCertData, canonical_composite, canonical_composite_about};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
@@ -202,6 +202,15 @@ impl Pieces {
     /// [`Pieces::implicit`] from a curve's parts, its control points
     /// enclosed: the one arithmetic the boundary pass and limb 3's side
     /// arm read a side against the partner by ([`SectionReader`]).
+    ///
+    /// **Each coefficient of `h` is read three times and the readings
+    /// met**: about the partner's own origin, and about each end of the
+    /// curve ([`canonical_composite_about`]). The three are one
+    /// polynomial, so each encloses it. About an end on the partner the
+    /// coefficients there vanish as the stored points do, not to the
+    /// rounding of the partner's radius, so beside a node at that end `φ`
+    /// is bounded in proportion to the distance from it, as the slope it
+    /// is divided by is.
     fn implicit_enclosed(
         kv: &geom_core::spline::KnotVector,
         control: &[[Interval; 3]],
@@ -229,12 +238,39 @@ impl Pieces {
             unit_scale_exact(weights).map_or_else(|| weights.to_vec(), |(_, scaled)| scaled);
         let data = CurveCertData::new(kv, &weights, &coords).ok()?;
         let composite = canonical_composite(&data, &form.form().canonical()).ok()?;
+        let mut num: Vec<Vec<Interval>> = composite.num.spans().to_vec();
+        for end in [control.first()?, control.last()?] {
+            let off: Vec<Vec3<Interval>> = control
+                .iter()
+                .map(|c| form.turned(Vec3::new(c[0] - end[0], c[1] - end[1], c[2] - end[2])))
+                .collect();
+            let off = [
+                off.iter().map(|g| g.x).collect::<Vec<_>>(),
+                off.iter().map(|g| g.y).collect(),
+                off.iter().map(|g| g.z).collect(),
+            ];
+            let [x, y, z] = *end;
+            let at = form.framed(super::enclose::Box3 { x, y, z });
+            let about = CurveCertData::new(kv, &weights, &off)
+                .and_then(|data| {
+                    canonical_composite_about(&data, &form.form().canonical(), [at.x, at.y, at.z])
+                })
+                .ok()?;
+            let Some(about) = about else {
+                break;
+            };
+            for (row, about) in num.iter_mut().zip(about.num.spans()) {
+                for (h, about) in row.iter_mut().zip(about) {
+                    *h = h.meet_sound(*about);
+                }
+            }
+        }
         let pieces: Vec<Piece> = composite
             .num
             .breaks()
             .windows(2)
-            .zip(composite.num.spans().iter().zip(composite.den.spans()))
-            .map(|(k, (h, w))| ((k[0], k[1]), h.clone(), w.clone()))
+            .zip(num.into_iter().zip(composite.den.spans()))
+            .map(|(k, (h, w))| ((k[0], k[1]), h, w.clone()))
             .collect();
         if pieces.is_empty() || pieces.iter().any(|(_, h, w)| h.len() != w.len()) {
             return None;

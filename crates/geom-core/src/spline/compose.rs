@@ -1182,6 +1182,69 @@ pub fn canonical_composite(
     Ok(form)
 }
 
+/// [`canonical_composite`] of a form at most quadratic, read **about a
+/// point** `at` of the surface's frame: `data` is the curve written as its
+/// offsets `D` from `at`, and `f(at + D) = f(at) + ∇f(at)·D + q(D)`. The
+/// same polynomial over the same spans. Where `at` is a point of the curve
+/// on the surface, no term is larger than the offset, so near `at` the
+/// enclosure narrows with the distance from it, where the form about the
+/// surface's own origin subtracts two numbers of its radius' size.
+///
+/// `Ok(None)` for a torus, whose form is quartic.
+///
+/// # Errors
+///
+/// As [`canonical_composite`].
+pub fn canonical_composite_about(
+    data: &CurveCertData<'_>,
+    surface: &CanonicalSurface,
+    at: [Interval; 3],
+) -> Result<Option<CompositeForm>, ComposeError> {
+    if data.dims() != 3 {
+        return Err(ComposeError::DimensionMismatch {
+            dims: data.dims(),
+            expected: 3,
+        });
+    }
+    let (one, zero) = (Interval::one(), Interval::zero());
+    let [x, y, z] = at;
+    // `x² + y² + rest − r²`, a difference taken before the squares.
+    let off_radius = |r: Interval, rest: Interval| {
+        let about = |a: Interval, b: Interval| (a - r) * (a + r) + (b.sqr() + rest);
+        Certification::meet_sound(about(x, y), about(y, x))
+    };
+    let w = data.weight_channel();
+    let g = [0, 1, 2].map(|d| data.weighted_channel(d));
+    // `f = Σ mₖ·xₖ² − c`, and `f(at)`.
+    let (m, at_value) = match *surface {
+        CanonicalSurface::Plane => {
+            return Ok(Some(CompositeForm {
+                num: ch_add(&ch_scale_left(z, &w), &g[2]),
+                den: w,
+            }));
+        }
+        CanonicalSurface::Cylinder { radius } => ([one, one, zero], off_radius(radius, zero)),
+        CanonicalSurface::Sphere { radius } => ([one, one, one], off_radius(radius, z.sqr())),
+        CanonicalSurface::Cone { cos2, sin2 } => (
+            [cos2, cos2, -sin2],
+            cos2 * (x.sqr() + y.sqr()) - sin2 * z.sqr(),
+        ),
+        CanonicalSurface::Torus { .. } => return Ok(None),
+    };
+    let w2 = ch_mul(&w, &w);
+    let mut slope = ch_zero_like(&w, w.degree);
+    let mut num = ch_scale_left(at_value, &w2);
+    for ((g, m), a) in g.iter().zip(m).zip(at) {
+        slope = ch_add(&slope, &ch_scale_left(m * a, g));
+        num = ch_add(&num, &ch_scale_left(m, &ch_mul(g, g)));
+    }
+    let slope = ch_scale_left(Interval::point(2.0), &ch_mul(&w, &slope));
+    Ok(Some(CompositeForm {
+        num: ch_add(&num, &slope),
+        den: w2,
+    }))
+}
+
 /// **How one span of a net is posed against the canonical torus**: about
 /// the torus's centre, or about a point `k` of the tube's core. Both are
 /// the same polynomial, so the pose decides nothing; it picks the
@@ -1423,6 +1486,61 @@ mod tests {
             }
         }
         num.iter().map(|v| v / den).collect()
+    }
+
+    /// **A form read about a point of the curve is the same polynomial,
+    /// and beside that point it narrows with the distance.** On a
+    /// quarter circle of radius `0.225` lying on each quadric, every
+    /// coefficient about an end shares a point with the one about the
+    /// origin, and the coefficients at that end are zero exactly, which
+    /// about the origin they are not proved to be. Red under a dropped
+    /// term, and under the radius squared before it is subtracted.
+    #[test]
+    fn a_form_about_an_end_of_the_curve_is_the_same_and_vanishes_there() {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let (r, w) = (0.225, [1.0, 0.5f64.sqrt(), 1.0]);
+        let at = [[r, 0.0, 0.0], [r, r, 0.0], [0.0, r, 0.0]];
+        let channels = |from: [f64; 3]| -> Vec<Vec<Interval>> {
+            (0..3)
+                .map(|d| {
+                    at.iter()
+                        .map(|p| Interval::point(p[d]) - Interval::point(from[d]))
+                        .collect()
+                })
+                .collect()
+        };
+        let (whole, radius) = (channels([0.0; 3]), Interval::point(r));
+        let whole = CurveCertData::new(&kv, &w, &whole).unwrap();
+        for surface in [
+            CanonicalSurface::Plane,
+            CanonicalSurface::Cylinder { radius },
+            CanonicalSurface::Sphere { radius },
+            CanonicalSurface::Cone {
+                cos2: Interval::point(0.75),
+                sin2: Interval::point(0.25),
+            },
+        ] {
+            let about_origin = canonical_composite(&whole, &surface).unwrap();
+            for (end, last) in [(at[0], false), (at[2], true)] {
+                let off = channels(end);
+                let off = CurveCertData::new(&kv, &w, &off).unwrap();
+                let about = canonical_composite_about(&off, &surface, end.map(Interval::point))
+                    .unwrap()
+                    .expect("no torus here");
+                let (a, b) = (&about.num.spans()[0], &about_origin.num.spans()[0]);
+                assert_eq!(a.len(), b.len(), "{surface:?}");
+                for (a, b) in a.iter().zip(b) {
+                    assert!(a.meet(*b).is_certified(), "{surface:?}: {a:?} and {b:?}");
+                }
+                if !matches!(surface, CanonicalSurface::Cone { .. }) {
+                    let c = if last { a[a.len() - 1] } else { a[0] };
+                    assert!(
+                        Bounds::lo(c) == 0.0 && Bounds::hi(c) == 0.0,
+                        "{surface:?}: {c:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// Every canonical form's per-span enclosure holds the form's value

@@ -281,3 +281,33 @@ fn a_turned_pairs_end_reads_the_same_step() {
         }
     }
 }
+
+/// **A rim tangent to a wall as shallow as a bottle's neck certifies at
+/// every band**: a slope of 0.02 out of the cylinder, tangent at either
+/// end. `φ` on the rim's row falls to zero at the node as the sine does,
+/// so the section is within ε of the row up to the node's box. Red at
+/// 1e-12 against `φ` read about the cylinder's axis alone, whose rounding
+/// there does not fall (`TubeNotOneArc` at the start, a tube that
+/// straddles at the end). A row 1.5 ε off refuses.
+#[test]
+fn a_rim_tangent_to_a_shallow_wall_certifies() {
+    let (eps, at_rest) = (band().zero(), RigidMotion::identity());
+    let c = cylinder();
+    let shallow = 0.1 * LEAN;
+    for (end, lean) in [
+        ("its start", [0.0, 0.5 * shallow, shallow]),
+        ("its end", [shallow, 0.5 * shallow, 0.0]),
+    ] {
+        let got = read(&c, lean, &at_rest);
+        assert!(got.is_ok(), "tangent at {end}: {got:?}");
+    }
+    let off = Rim {
+        partner: Surface::Cylinder {
+            frame: upright(0.0),
+            radius: geom::Radius::fixture(R + 1.5 * eps, geom_core::Tol::witness()),
+        },
+        ..cylinder()
+    };
+    let got = read(&off, [0.0, 0.5 * shallow, shallow], &at_rest);
+    assert!(got.is_err(), "a row 1.5 ε off: {got:?}");
+}

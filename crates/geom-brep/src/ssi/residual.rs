@@ -273,6 +273,15 @@ impl ImplicitForm {
         }
     }
 
+    /// A world offset written in the frame's axes.
+    pub(crate) fn turned(&self, d: Vec3<Interval>) -> Vec3<Interval> {
+        Vec3::new(
+            d.dot(self.frame[0]),
+            d.dot(self.frame[1]),
+            d.dot(self.frame[2]),
+        )
+    }
+
     /// A world box written in the frame.
     pub(crate) fn framed(&self, b: Box3) -> Vec3<Interval> {
         let g = Vec3::new(b.x, b.y, b.z) - self.origin;
