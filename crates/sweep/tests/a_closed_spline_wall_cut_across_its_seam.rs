@@ -50,7 +50,8 @@ fn measured(what: &str, result: Result<BooleanResult<f64>, topo::BooleanError>) 
 #[test]
 fn a_half_space_beside_the_seam_cuts_at_its_closed_form() {
     let d = 5e-3;
-    let half = sweep::test_support::brick((-3.0, 3.0), (d, 3.0), (-1.0, 2.0), tol());
+    let half: topo::Body<f64> =
+        sweep::test_support::brick((-3.0, 3.0), (d, 3.0), (-1.0, 2.0), tol());
     let half = finished("the half space", half, tol());
     let kept = barrel_volume() / 2.0 - 2.0 * d * 1.1;
     let both = measured("the meet", topo::intersect(&wall(), &half, tol()));
@@ -69,14 +70,8 @@ fn a_half_space_beside_the_seam_cuts_at_its_closed_form() {
 #[test]
 fn a_notch_across_the_seam_cuts_at_its_volume() {
     let taken = 0.076_941_7;
-    let rod = sweep::test_support::cylinder_of_arcs_at(
-        3,
-        0.3,
-        Point2::new(1.2, 0.03),
-        -1.0,
-        3.0,
-        tol(),
-    );
+    let rod: topo::Body<f64> =
+        sweep::test_support::cylinder_of_arcs_at(3, 0.3, Point2::new(1.2, 0.03), -1.0, 3.0, tol());
     let rod = finished("the rod", rod, tol());
     let rest = measured("the notched barrel", topo::subtract(&wall(), &rod, tol()));
     let want = barrel_volume() - taken;
