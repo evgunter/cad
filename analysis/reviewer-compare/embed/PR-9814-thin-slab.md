@@ -30,3 +30,4 @@ Adjudication (UNBLINDED: the orchestrator dispatched the arm):
 - Fix pass dispatched 2026-12-22T23:25Z in a fresh session.
 - Implementer as served: Opus 5.6 (`claude-opus-5-6`), one session for the trace and the build. Tokens: input 686, output 77,632, cache write 296,817, cache read 19,642,436. Dispatch 20:44:53Z; trace reported 21:12Z; build ordered 21:13Z, reported 22:03Z.
 - Hosted CI on the first head (89502f537a): gate ok, all jobs green, 2026-12-23T00:11Z.
+- Merged 2026-12-23T00:20Z as 7f9639f55c4; row PR-9814.md is its last commit.
