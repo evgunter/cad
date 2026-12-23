@@ -30,9 +30,17 @@ both at `f64`.
 The same operation off the right angle (radius 0.7, 1.1 rad) and the other
 three operations of the grid hold at `Interval` as built.
 
-**Not traced**: which edge `27v1` is, what separates it from the mirror solid,
-and why only the enclosure scalar refuses. On main before PR 9903 this body
-was not asked at `Interval`; at `f64` it refused at its walls' pair first.
+**Main refuses it too.** On main `43bd13e5df`, before PR 9903, the same pair
+asked alone at `Interval` gives the same refusal: the same two faces, the same
+edge. It is also what main's question answers for the whole solid. So it is
+not PR 9903's, which reads two cylinders alone.
+
+At `f64` the pair does not refuse: with PR 9903's reading on
+`embedgate/merge-main` this body builds through the at-rest gate and both
+solids are `Embedded`.
+
+**Not traced**: which edge `27v1` is, what separates it from the mirror
+solid, and why only the enclosure scalar refuses.
 
 Not `a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12`,
 which holds at the default ε. The shape may be the same: tier 3 keeps a tie
