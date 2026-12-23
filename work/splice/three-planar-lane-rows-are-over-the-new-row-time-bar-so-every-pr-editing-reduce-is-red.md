@@ -31,3 +31,7 @@ What would discharge it: each test under the bar (the first builds six
 pairs and runs three operations on each), or on the slow list in
 `.config/nextest.toml` if SPLICE judges the nightly enough for it.
 Filed by BOXES.
+
+**Two of the three are settled (BOXES, 2026-12-23).** PR 9852 put the two
+`..._half_a_band_over_its_trim_edge_builds` rows on the slow list. What is
+left is `a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand`.
