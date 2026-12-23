@@ -624,7 +624,7 @@ pub(crate) fn edit_door_ui(
         // its number in the draft.
         let own = (node, loop_keys[index].ok_or(edit.loop_number(index)));
         super::hold::block(ui, ("loop", node, index), |ui| {
-            ui.horizontal(|ui| {
+            crate::widgets::row(ui, |ui| {
                 if loops > 1 {
                     ui.label(loop_name(index));
                 }
@@ -1209,7 +1209,7 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
         }
         added
     };
-    own_row(ui, "add loop", |ui| ui.horizontal(row).inner)
+    own_row(ui, "add loop", |ui| crate::widgets::row(ui, row).inner)
 }
 
 /// **A row under or between the editor's lists, drawn in ids of its
@@ -1347,7 +1347,7 @@ pub(crate) fn notation_row(
     length_unit: &mut LengthUnit,
     angle_unit: &mut AngleUnit,
 ) {
-    ui.horizontal(|ui| {
+    crate::widgets::row(ui, |ui| {
         ui.weak("written in");
         length_picker(ui, &format!("{salt}_length"), length_unit);
         angle_picker(ui, &format!("{salt}_angle"), angle_unit);
@@ -1583,7 +1583,7 @@ pub(crate) fn step_rows_ui(
         // control sits under a changing part of the row's block.
         super::hold::block(ui, (salt, "row", index), |ui| {
             let (mut first, mut verb_menu, mut values) = (None, None, false);
-            let row = ui.horizontal_wrapped(|ui| {
+            let row = crate::widgets::row(ui, |ui| {
                 let handle = ui
                     .add(egui::Label::new(GLYPH_HANDLE).sense(egui::Sense::click_and_drag()))
                     .on_hover_text(HANDLE_HOVER);
@@ -1619,11 +1619,8 @@ pub(crate) fn step_rows_ui(
                         return handle;
                     }
                 };
-                let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
-                    .selected_text(
-                        verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state)),
-                    )
-                    .width(VERB_WIDTH)
+                let shown = verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state));
+                let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH)
                     // Every verb in view at once, as far as the window
                     // allows: a list scrolled past half its verbs hides the
                     // ones a person is choosing between.
@@ -1750,7 +1747,7 @@ pub(crate) fn step_rows_ui(
         own_row(ui, (salt, "foot"), |ui| {
             // `Clear` first and never missing, so that neither a chain that
             // closes nor one that is cleared moves a control.
-            ui.horizontal(|ui| {
+            crate::widgets::row(ui, |ui| {
                 let cleared = crate::widgets::losing(ui, "clear", of, |ui| {
                     let clear = ui.add_enabled(!steps.is_empty(), egui::Button::new("Clear"));
                     clear.on_disabled_hover_text(NOTHING_TO_CLEAR)
@@ -4941,7 +4938,7 @@ mod tests {
         let slot = corner(1, StepArg::TargetX);
         let out = session.perform(SessionOp::SetSlotUnit {
             node: profile,
-            slot,
+            slots: vec![slot],
             unit: pncad::quantity::MM.def(),
         });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -5571,7 +5568,7 @@ mod tests {
         for slot in [x, y] {
             let out = session.perform(SessionOp::SetSlotUnit {
                 node: profile,
-                slot,
+                slots: vec![slot],
                 unit: mm,
             });
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
