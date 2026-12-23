@@ -730,6 +730,8 @@ fn stop_clear(
     band: Band,
 ) -> bool {
     match error {
+        StopError::Band if crate::clearance::mutant("a5") => geom_core::CertifiedEnclosure::certified_bracket(floor - reach)
+            .is_some_and(|(lo, _)| lo > 0.0),
         StopError::Band => clear_at_band(row, floor, reach, band),
         StopError::Certified(miss) => {
             geom_core::CertifiedEnclosure::certified_bracket(floor - reach)
@@ -873,6 +875,9 @@ pub(crate) fn cuts_in_one_piece(
     within: f64,
     band: Band,
 ) -> bool {
+    if crate::clearance::mutant("a6") {
+        return true;
+    }
     if surface.kind() != geom::SurfaceKind::Cone {
         return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
     }
@@ -954,7 +959,14 @@ pub(crate) fn near_is_free(
     if !cuts_in_one_piece(surface, &near.piece, within, band) {
         return false;
     }
-    clears_every_stop(&near.piece, boundary, (within, apart), band)
+    let read_at = if crate::clearance::mutant("m3") {
+        0.5 * within
+    } else if crate::clearance::mutant("a4") {
+        0.0
+    } else {
+        within
+    };
+    clears_every_stop(&near.piece, boundary, (read_at, apart), band)
 }
 
 /// **Whether every stop of a face's trim is farther than `within` from a
@@ -1009,10 +1021,17 @@ pub(crate) fn clears_every_stop(
             if geom_core::CertifiedEnclosure::certified_bracket((*p - middle).norm())
                 .is_some_and(|(_, far)| far <= within))
     });
-    if held {
+    if held && !crate::clearance::mutant("a3") && !crate::clearance::mutant("a3a") {
         return false;
     }
-    boundary.iter().all(|stop| match stop {
+    if crate::clearance::mutant("a3") {
+        return true;
+    }
+    let skip = usize::from(crate::clearance::mutant("m2"));
+    let skip_last = usize::from(crate::clearance::mutant("m2l"));
+    boundary[..boundary.len() - skip_last.min(boundary.len())].iter().skip(skip).all(|stop| match stop {
+        BoundaryStop::Vertex(..) if crate::clearance::mutant("a3a") => true,
+        BoundaryStop::Arc(..) if crate::clearance::mutant("a3v") => true,
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
         BoundaryStop::Unreadable => false,

@@ -415,6 +415,14 @@ const RUN_STATIONS: usize = 8;
 /// beside a curved trim a band or two off is the dear one: a piece clears it
 /// only where its bulge is under that distance, so its length goes as the
 /// distance's root, and a long one is handed on.
+std::thread_local! {
+    pub(crate) static PIECES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn mutant(k: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|m| m == k)
+}
+
 fn by_feet(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
@@ -434,6 +442,7 @@ fn by_feet(
         let next = stack.pop();
         if let Some(t) = next {
             read += 1;
+            PIECES.with(|c| c.set(c.get() + 1));
             if read > FEET_PIECES {
                 return None;
             }
@@ -447,10 +456,18 @@ fn by_feet(
                 }
                 continue;
             }
+            if mutant("m1") {
+                continue;
+            }
         }
         // The run ends here, at a piece past the band or the part's end.
         if !run.is_empty() {
-            if side_of_run(&run, w, region)? == CellRegion::Inside {
+            let side = if mutant("a2") {
+                side_of_run(&run, w, region).unwrap_or(CellRegion::Outside)
+            } else {
+                side_of_run(&run, w, region)?
+            };
+            if side == CellRegion::Inside && !mutant("m7") {
                 for piece in &run {
                     // question-mark: not-a-search — `None` hands the part to the cell reading, which
                     // reads it whole: a fallback, never a refusal ahead of a later reading that
@@ -518,7 +535,8 @@ fn halves(t: Option<(f64, f64)>) -> Option<[Option<(f64, f64)>; 2]> {
 /// **Whether the carrier points within the band of each point of a stretch
 /// are one connected set** ([`by_feet`]).
 fn one_side_at_the_band(s: &Stretch<'_>, surface: &geom::Surface<Interval>, band: Band) -> bool {
-    crate::cell_region::cuts_in_one_piece(surface, &near_piece(s), band.escalate(), band)
+    mutant("m9")
+        || crate::cell_region::cuts_in_one_piece(surface, &near_piece(s), band.escalate(), band)
 }
 
 /// A stretch as the piece a set is read about.
@@ -572,6 +590,9 @@ fn feet_of(
     let middle_foot = foot(s.mid)?;
     let uv = foot_station(w.surface, s.mid, band);
     let held = |from: &Point3<Interval>| {
+        if mutant("m4") {
+            return 0.0;
+        }
         uv.map_or(0.0, |(u, v)| {
             hi(separation(from, &w.surface.point_jet(u, v).point))
         })
@@ -595,6 +616,7 @@ fn feet_of(
     // distance clears them all. A choice, that costs a cut and no soundness.
     let top = farthest_from_carrier(w.surface, s)?;
     if of_the_part
+        && !mutant("m11")
         && s.over.is_some()
         && top
             > (2.0 * band.escalate())
@@ -603,7 +625,13 @@ fn feet_of(
     {
         return None;
     }
-    let apart = if of_the_part { trim_low } else { 0.0 };
+    let apart = if mutant("m5") {
+        if of_the_part { 2.0 * trim_low } else { 0.0 }
+    } else if of_the_part || mutant("m8") {
+        trim_low
+    } else {
+        0.0
+    };
     if first.is_some_and(|(piece, from)| free(piece, &from, apart)) {
         return Some(uv);
     }
@@ -618,10 +646,11 @@ fn feet_of(
         .iter()
         .enumerate()
         .all(|(k, g)| k == nearer || least_magnitude(*g) > own);
-    if !nearest_all_along {
+    if !nearest_all_along && !mutant("m6") {
         return None;
     }
-    free(NearPiece::Point(foot(s.enc)?), &middle_foot, 0.0).then_some(uv)
+    let box_apart = if mutant("m8") { trim_low } else { 0.0 };
+    free(NearPiece::Point(foot(s.enc)?), &middle_foot, box_apart).then_some(uv)
 }
 
 /// **Which side of the trim a run lies on**: the first of its stations the
@@ -658,6 +687,7 @@ fn on_the_face(
     let mut stack = vec![t];
     while let Some(t) = stack.pop() {
         *read += 1;
+        PIECES.with(|c| c.set(c.get() + 1));
         if *read > FEET_PIECES {
             return None;
         }
@@ -2490,6 +2520,10 @@ pub(super) fn ask(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod feet_rows;
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
+mod feet_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
