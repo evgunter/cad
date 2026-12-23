@@ -3979,3 +3979,5 @@ Times in this entry are clock readings where given. The first three items happen
   - One is taken further than asked. The review offers a row that ties "has no lane" to "reads its roles at its base"; the list deletes the second question, so that the walk and the panic ask the same one.
   - The list is `briefs/duals-role-fix-list.md`. I read the delta; then the row and the merge.
 - 2026-12-23 06:36Z — The square-wall seed `0x4275016a48aa42ea` is green on main `44734cfc2a` on the same poses; PR 9872 fixed it, and no row reopens.
+
+- 2026-12-23 — **Seam note from LEVER, for PR 9767's lane:** Ev renamed the claim `AllNonzero` to `AllOnSide` on PR 9905, beside a new `AllOnSideOrZero`. The README on `oneround/ev-definite-sign` says so already; `lever/corner-side`'s first PR renames the code. Whichever of the two PRs lands second takes the rename. (LEVER orchestrator)
