@@ -14736,6 +14736,17 @@ fn reading_in(
                 && !lies_back(e, o, c.vertex)
                 && (runs_through(s) || tlr_run() || lean() == Some(Lean::Decided))
         };
+        if osr::on("OSR_LIFT")
+            && !straight
+            && !runs_through(s)
+            && reads_curve(s, e, band)
+            && curved(o)
+            && reads_curve(s, o, band)
+            && !lies_back(e, o, c.vertex)
+            && (osr::on("OSR_ANYLEAN") || lean() == Some(Lean::Undecided))
+        {
+            return shared_run(s, e, o, band).map(Reading::Run);
+        }
         (reads_curve(s, e, band) && (straight || curve())).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
         // A plane's line corner is read above.
@@ -18862,13 +18873,19 @@ fn graph_read(
     // vertex's: the cell is widened to that edge's end too, so the
     // fold-back's `R` lies in the columns step 2 clears.
     let near = through
-        .filter(|th| th.stops)
+        .filter(|th| th.stops || th.one_run.is_some())
         .zip(vertex)
         .and_then(|(th, v)| {
             let o = piece.boundary.edges.get(th.corner.other)?;
-            let (_, [n, _]) = straight(surface, o, th.corner.vertex)?;
-            let k = turns_to(periodic_axes(surface), [n.x, n.y], at_v(v));
-            Some(shifted([n.x, n.y], k))
+            let n = if let Some((_, [n, _])) = straight(surface, o, th.corner.vertex) {
+                [n.x, n.y]
+            } else {
+                let [u] = o.uses.as_slice() else { return None };
+                th.one_run?;
+                let (_, t, _) = end_param(o, th.corner.vertex)?;
+                chart_curve(surface, o, u, band)?.at(t)
+            };
+            Some(shifted(n, turns_to(periodic_axes(surface), n, at_v(v))))
         });
     let cell = match vertex.map(at_v) {
         Some([vu, vv]) => {
@@ -22194,6 +22211,7 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
+    osr::outcome(x, y, near, &got);
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -22521,6 +22539,130 @@ impl<'r> PlaneCorner<'r> {
     }
 }
 
+/// Scratch probe (never committed to the source).
+pub(crate) mod osr {
+    #![allow(clippy::all, clippy::pedantic, missing_docs)]
+    use super::*;
+    use std::cell::RefCell;
+    thread_local! {
+        static STATE: RefCell<String> = const { RefCell::new(String::new()) };
+        static LAST: RefCell<std::collections::BTreeMap<String, (String, usize)>> = const { RefCell::new(std::collections::BTreeMap::new()) };
+    }
+    pub(crate) fn on(k: &str) -> bool {
+        static ON: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+        let c = ON.get_or_init(|| (std::env::var_os("OSR_LIFT").is_some(), std::env::var_os("OSR_ANYLEAN").is_some()));
+        if k == "OSR_LIFT" { c.0 } else { c.1 }
+    }
+    pub(super) fn sep() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("OSR_SEP").is_some())
+    }
+    pub(super) fn graphs(x: &Piece<'_>, y: &Piece<'_>, near: &Near, qx: &Presented<'_>, qy: &Presented<'_>, extent: Option<Lever<Interval>>, band: Band) {
+        let i = |x: Interval| format!("[{:.6e},{:.6e}]", x.lo(), x.hi());
+        eprintln!("SEP {:?} {:?} u{:?}v{:?} | u{:?}v{:?} V{:?} extent {:?}", x.face, y.face, x.u, x.v, y.u, y.v, near.vertices, extent);
+        for (n, q) in [("x", qx), ("y", qy)] {
+            if let Zero::Curve(s, c) = &q.zero {
+                eprintln!("  {n} rect {:?} {:?} side {s:?} t {:?} params {:?} run {:?} past {:?} stops {:?} leaving {}", q.x, q.y, c.t, c.along.params.map(|p| p.t), c.run, c.past, c.along.stops,
+                    { let l = q.leaving(*s); format!("{} {} {}", i(l.x), i(l.y), i(l.z)) });
+            }
+        }
+        let mut n = 0;
+        for sep in graphs_of(x, y, near, qx, qy) {
+            n += 1;
+            if let Psi::Graph { m, t, slope, piece, .. } = &sep.0 {
+                eprintln!("  graph t ({} {} {}) m ({} {} {}) slope {} piece {:?}", i(t.x), i(t.y), i(t.z), i(m.x), i(m.y), i(m.z), i(*slope), piece);
+            }
+            let a = sign_on(&sep.0, Some(&sep.1), qx, Some(qy), band);
+            let b = sign_on(&sep.0, Some(&sep.1), qy, Some(qx), band);
+            eprintln!("  signs {a:?} {b:?} apart {}", read_apart(qx, qy, sep, extent, band));
+        }
+        if n == 0 {
+            eprintln!("  no graph");
+            let Some(&(k, _)) = near.edges.first() else { return };
+            let e = &x.boundary.edges[k];
+            let Some(laps) = CarrierLaps::of_rim(e) else { eprintln!("   no laps"); return };
+            let reached = edge_piece(&laps, &[qx.whole(), qy.whole()]);
+            let d = reached.and_then(|p| laps.deriv(p));
+            let run = |p: &Presented<'_>| match &p.zero { Zero::Curve(_, c) => c.run, _ => None };
+            for (n, q, b) in [("x", qx, x.boundary), ("y", qy, y.boundary)] {
+                let Some(r) = run(q) else { continue };
+                let end = RunEnd { edge: r.edge, vertex: r.end.pick((e.ends[0], e.ends[1])), at: r.end.pick(laps.span), end: r.end };
+                let o = b.edges.iter().find(|w| w.key == r.edge).expect("o");
+                let ol = CarrierLaps::of_rim(o).expect("laps");
+                let or = edge_piece(&ol, &[q.whole()]);
+                eprintln!("   {n} run {:?} ends {:?} of e {:?}; o ends {:?} closed {} ospan {:?} oreached {:?} oderiv {:?} end-of {:?}", r, end.vertex, e.ends, o.ends, closed(o), ol.span, or,
+                    or.and_then(|p| ol.deriv(p)).map(|d| format!("{} {} {}", i(d.x), i(d.y), i(d.z))), End::of(o, end.vertex));
+                if let Some(piece) = reached {
+                    let rr = graph_run(piece, b, end, q.whole());
+                    eprintln!("   graph_run {} junction {} past {:?}", rr.is_some(), rr.as_ref().is_some_and(|rr| junction(&laps, piece, end, rr).is_some()), end.end.pick((end.at - piece.0, piece.1 - end.at)));
+                    let mid = at(geom::mid_param(piece.0, piece.1));
+                    let q0 = laps.eval(mid).map(pmid).expect("q0");
+                    let (hx, hy) = (heading(qx, q0), heading(qy, q0));
+                    eprintln!("   headings {hx:?} {hy:?} root {}", graph_root(&laps, e.ends, None, piece).is_some());
+                    if let (Some(rr), Some(d), Some(hx), Some(hy)) = (rr, laps.deriv(piece), hx, hy) {
+                        for t in [square_to_both(qx, qy, carrier_direction(&laps, (end.at, end.at)).expect("dir")), carrier_direction(&laps, (mid.lo(), mid.hi()))] {
+                            let Some(t) = t else { eprintln!("   no t"); continue };
+                            let Some(m) = bisector(hx, hy, t) else { eprintln!("   t {t:?} no m"); continue };
+                            let (lt, lm) = (lift(t), lift(m));
+                            eprintln!("   t {t:?} m {m:?} t.d {} o t.d {} own {:?} other {:?}", i(lt.dot(d)), i(lt.dot(rr.d) * rr.turn), graph_slope(lt.dot(d), lm.dot(d)).map(i), rr.slope((lt, lm)).map(i));
+                        }
+                    }
+                }
+            }
+            eprintln!("   edge {:?} span {:?} reached {:?} deriv {:?}", e.key, laps.span, reached, d.map(|d| format!("{} {} {}", i(d.x), i(d.y), i(d.z))));
+        }
+    }
+    pub(crate) fn take() -> std::collections::BTreeMap<String, (String, usize)> {
+        LAST.with(|l| std::mem::take(&mut *l.borrow_mut()))
+    }
+    fn kind(s: &Surface<Interval>) -> &'static str {
+        match s { Surface::Plane{..}=>"Plane", Surface::Cylinder{..}=>"Cylinder", Surface::Cone{..}=>"Cone", Surface::Sphere{..}=>"Sphere", Surface::Torus{..}=>"Torus", Surface::Spindle{..}=>"Spindle", Surface::Nurbs(_)=>"Nurbs", Surface::Approx(_)=>"Approx" }
+    }
+    fn tag(p: &Result<Presentation<'_>, Unpresented>) -> String {
+        let one = |q: &Presented<'_>| match &q.zero {
+            Zero::Curve(_, c) => format!("Curve(along={:?},run={:?},past={:?})", c.along.edges, c.run.map(|r| r.edge), c.past),
+            Zero::None => "NoZero".into(), Zero::Side(_, a) => format!("Side{:?}", a.edges), Zero::Point(_, _, v) => format!("Point{v:?}"),
+            Zero::Corner(..) => "Corner".into(), Zero::Past(..) => "Past".into(), Zero::Through(..) => "Through".into(),
+        };
+        match p {
+            Err(e) => format!("{e:?}"),
+            Ok(Presentation::Vacuous) => "Vacuous".into(),
+            Ok(q) => q.pieces().iter().map(|q| one(q)).collect::<Vec<_>>().join("+"),
+        }
+    }
+    pub(super) fn state(px: &Result<Presentation<'_>, Unpresented>, py: &Result<Presentation<'_>, Unpresented>) {
+        STATE.with(|s| *s.borrow_mut() = format!("{} | {}", tag(px), tag(py)));
+    }
+    pub(super) fn outcome(x: &Piece<'_>, y: &Piece<'_>, near: &Near, o: &Outcome) {
+        let st = STATE.with(|s| std::mem::take(&mut *s.borrow_mut()));
+        let o = match o { Outcome::Split { arm, .. } => format!("SPLIT {arm:?}"), Outcome::Certified { .. } => return, Outcome::Refuse(_) => "REFUSE".into(), Outcome::Cusp { .. } => "CUSP".into(), Outcome::Crosses(_) => "CROSSES".into() };
+        let e: Vec<_> = near.side(false).iter().map(|&i| x.boundary.edges[i].key).collect();
+        let key = format!("{:?}({}) {:?}({}) E{e:?} V{:?} {st} => {o}", x.face, kind(x.surface), y.face, kind(y.surface), near.vertices);
+        let at = format!("u{:.3e}v{:.3e}/u{:.3e}v{:.3e}", x.u.1-x.u.0, x.v.1-x.v.0, y.u.1-y.u.0, y.v.1-y.v.0);
+        LAST.with(|l| { let mut l = l.borrow_mut(); let n = l.entry(key).or_insert((String::new(), 0)); n.0 = at; n.1 += 1; });
+    }
+    pub(super) fn stuck(x: &Piece<'_>, y: &Piece<'_>, near: &Near, ax: &Stuck, ay: &Stuck, band: Band) {
+        let mut out = format!("STUCK {:?} {ax:?} | {:?} {ay:?} near V{:?}", x.face, y.face, near.vertices);
+        for (p, at_v, es) in [(x, ax, near.side(false)), (y, ay, near.side(true))] {
+            let b = p.boundary;
+            for v in at_v.vertices(p) {
+                let walls: Vec<usize> = chart_walls(p).into_iter().filter(|&i| b.edges[i].ends.contains(&v)).collect();
+                out += &format!("\n    {:?} {} at {v:?}:", p.face, kind(p.surface));
+                if let [i, j] = walls.as_slice() {
+                    let (i, j) = if es.contains(i) { (*i, *j) } else { (*j, *i) };
+                    let (e, o) = (&b.edges[i], &b.edges[j]);
+                    let ch = |r: &Rim| match r.uses.as_slice() { [u] => chart_curve(p.surface, r, u, band), _ => None };
+                    let l = match (ch(e), ch(o)) { (Some(a), Some(z)) => curves_lean(p.surface, b, v, [(e, &a), (o, &z)]).map(|l| (l.lo(), l.hi())), _ => None };
+                    let sh = |i: usize| if es.contains(&i) { "S" } else { "u" };
+                    out += &format!(" {}{:?} {}{:?} read {}/{} lean {:?} away {:?} liesback {} reach-under-turn {}", sh(i), e.key, sh(j), o.key,
+                        reads_curve(p.surface, e, band), reads_curve(p.surface, o, band), l, away_product(e, o, v).map(|p| (p.lo(), p.hi())), lies_back(e, o, v), shared_run(p.surface, e, o, band).is_some());
+                } else { out += &format!(" walls {}", walls.len()); }
+            }
+        }
+        LAST.with(|l| { l.borrow_mut().entry(out).or_insert((String::new(), 0)).1 += 1; });
+    }
+}
+
 /// [`departure`]'s separators, before a tied vertex is read.
 fn first_order(
     x: &Piece<'_>,
@@ -22566,6 +22708,7 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    osr::state(&px, &py);
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -23157,6 +23300,9 @@ fn graphs_part(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
+    if osr::sep() && (x.u.1 - x.u.0).max(y.u.1 - y.u.0) < 1e-4 {
+        osr::graphs(x, y, near, qx, qy, extent, band);
+    }
     graphs_of(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, extent, band))
 }
 
@@ -25384,9 +25530,12 @@ fn graph_run(
     if closed(o) {
         return None;
     }
-    let reached = edge_piece(&CarrierLaps::of_rim(o)?, &[image])?;
     let at_vertex = End::of(o, end.vertex)?;
     let u = at_vertex.pick((other_span.0.lo(), other_span.1.hi()));
+    let reached = match edge_piece(&CarrierLaps::of_rim(o)?, &[image]) {
+        Some(r) => r,
+        None => return None,
+    };
     // The direction is `away · onward`: which way the other edge's
     // parameter runs from the vertex, and which way `s` must go on past
     // it (`reached` is increasing, [`edge_piece`]).
