@@ -35664,14 +35664,19 @@ mod presentation_rows {
 
     /// **A whole face read whole is thin, convex and framed on what the
     /// pair shares, or `Local`**: in a cell listing every edge and vertex,
-    /// a pentagon whose reflex corner dips below its first edge's line,
-    /// sharing nothing and sharing that edge, a face whose shared edge runs
-    /// on past its end along its own line, so that the face meets the line in
-    /// more than that edge, a parallelogram a unit across dented by `1.1ε` at a vertex added to its far side, sharing its first
-    /// edge, the parallelogram of the row above shared on two opposite
-    /// edges, and shared on its first edge with its far vertex shared too,
-    /// and that parallelogram two and a half bands across and a unit
-    /// across, sharing nothing, read `Local`.
+    /// these read `Local`:
+    ///
+    /// - a pentagon whose reflex corner dips below its first edge's line,
+    ///   sharing nothing and sharing that edge;
+    /// - a face whose shared edge runs on past its end along its own line,
+    ///   so that the face meets the line in more than that edge;
+    /// - a parallelogram a unit across, sharing its first edge and dented
+    ///   by `1.1ε` at a vertex added to its far side;
+    /// - the parallelogram of the row above shared on two opposite edges,
+    ///   and shared on its first edge with its far vertex shared too;
+    /// - that parallelogram two and a half bands across and a unit across,
+    ///   sharing nothing.
+    ///
     /// Red where a face is read with no convexity decided (the pentagon's
     /// rectangle then drops the dip), or with a dent past ε let through,
     /// framed on a corner what the pair shares does not lie on, or, but
