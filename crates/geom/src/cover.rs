@@ -52,7 +52,7 @@ pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// A cover, or the reason a reading has none.
 pub type Covered<T> = Result<Cover<T>, Uncovered>;

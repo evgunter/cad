@@ -407,7 +407,7 @@ fn a_slot_reading_a_named_variable_says_the_range_is_the_variables() {
     let mut session = DocSession::inline(slab(1.0), tol());
     session.pump();
     let extrude = session
-        .tree_rows()
+        .node_rows()
         .iter()
         .map(|row| row.id)
         .next_back()

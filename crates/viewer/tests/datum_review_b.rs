@@ -136,17 +136,17 @@ fn b_the_line_names_the_datums_sides() {
     let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Axis);
     tool.pick_datum(session.doc(), base);
-    let line = viewer::tree::said(&viewer::test_support::mate_line(
+    let line = viewer::nodes::said(&viewer::test_support::mate_line(
         &tool,
         0,
         pncad::document::Speaker::of(session.doc()),
     ));
     assert!(line.contains("the datum's z axis"), "{line}");
-    let said = viewer::tree::spelled(&session.doc().spoken(base));
+    let said = viewer::nodes::spelled(&session.doc().spoken(base));
     assert!(line.contains(&said), "{line} names {said}");
     // The edited datum is no far side of its own.
     tool.pick_datum(session.doc(), datum);
-    let again = viewer::tree::said(&viewer::test_support::mate_line(
+    let again = viewer::nodes::said(&viewer::test_support::mate_line(
         &tool,
         0,
         pncad::document::Speaker::of(session.doc()),
@@ -173,7 +173,7 @@ fn b_a_datum_in_another_space_is_off_target() {
         })
         .expect("the block's copy");
     assert_eq!(doc.node_space(copy), Some(VarId::WORLD), "premise");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("opens on the copy");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(copy, block, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);

@@ -165,7 +165,7 @@ CHROME, CENSUS-INERT-DENY, EDIT and SCALAR's class sweep; triaged
     enum for two consumers, one already exhaustive, is a three-program
     change buying nothing. The row closes by the form it sanctions: a
     sentence on `MateFault` naming its two consumers
-    (`viewer::tree::blamed_mates`, `pncad_py::MateFaultPayload`) and
+    (`viewer::nodes::blamed_mates`, `pncad_py::MateFaultPayload`) and
     stating the asymmetry once, so it has one home instead of two
     comments. Lands with MSOLVE-8 because that unit rewrites the
     `Contradictory` arm's lever sentence on the same enum.
