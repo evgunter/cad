@@ -1100,7 +1100,7 @@ pub(crate) enum Split {
     )
 )]
 pub(crate) fn head_level(band: Band) -> f64 {
-    band.escalate() + band.zero()
+    band.escalate() + band.zero() * if crate::cell_region::rv("level12") { 2.0 } else { 1.0 }
 }
 
 /// **The heads' cuts, counted on this thread** (test builds).
@@ -1373,7 +1373,7 @@ impl<'a> Feet<'a> {
     fn beside(&self, t: f64, foot: Foot, other: Foot) -> Foot {
         let apart = |(u, v): (f64, f64)| (u - other.at.0).abs() + (v - other.at.1).abs();
         self.across(t, foot.at)
-            .filter(|twin| twin.off <= self.level && apart(twin.at) < apart(foot.at))
+            .filter(|twin| (crate::cell_region::rv("twin_far") || twin.off <= self.level) && apart(twin.at) < apart(foot.at))
             .unwrap_or(foot)
     }
 
@@ -1381,6 +1381,9 @@ impl<'a> Feet<'a> {
     /// distance from the edge's point at `t`; `None` inside the domain, and
     /// off a spline.
     fn across(&self, t: f64, (u, v): (f64, f64)) -> Option<Foot> {
+        if crate::cell_region::rv("noseam") {
+            return None;
+        }
         let [us, vs] = spline_domain(self.surface)?;
         let opposite = |x: f64, (lo, hi): (f64, f64)| {
             if x <= lo {
@@ -1397,7 +1400,7 @@ impl<'a> Feet<'a> {
             .into_iter()
             .filter(|&twin| twin != (u, v))
             .map(|twin| self.foot_at(t, twin))
-            .find(|foot| foot.off <= self.level)
+            .find(|foot| crate::cell_region::rv("twin_far") || foot.off <= self.level)
     }
 
     /// A chart place, with the distance from the edge's point at `t` to
@@ -1908,7 +1911,22 @@ fn path_beside(
     // The stretch's rate less its own at the middle, so that what is left
     // is how far it turns over the range and not its rounding.
     let turns = (s.rate()? - carrier.deriv(middle((t0, t1)))) * (at(t1) - at(t0)) - path.turns;
-    let off = hi(at(from.off.max(to.off)) + turns.norm() * at(0.5));
+    let rv = crate::cell_region::rv;
+    let ends = if rv("lesser") { from.off.min(to.off) } else { from.off.max(to.off) };
+    let turns = if rv("noturn") {
+        geom_core::Vec3::zero()
+    } else if rv("nopathturn") {
+        turns + path.turns
+    } else {
+        turns
+    };
+    let off = if rv("middle") {
+        let m = |a: f64, b: f64| geom::mid_param(a, b);
+        let q = surface.point_eval(m(from.at.0, to.at.0), m(from.at.1, to.at.1));
+        hi(separation(&carrier.eval(middle((t0, t1))), &q))
+    } else {
+        hi(at(ends) + turns.norm() * at(0.5))
+    };
     Some((off, path))
 }
 
@@ -2625,6 +2643,10 @@ pub(super) fn ask(
     }
     None
 }
+
+#[cfg(test)]
+#[path = "review_old.rs"]
+pub(crate) mod review_old;
 
 #[cfg(test)]
 #[path = "path_rows.rs"]

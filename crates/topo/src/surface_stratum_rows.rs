@@ -174,6 +174,10 @@ impl Patch {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),
             },
+            Kind::Torus(big, r) if big < r => Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(f(big), f(r), tol()),
+            },
             Kind::Torus(big, r) => Surface::Torus {
                 frame,
                 ring: geom::RingTorus::fixture(f(big), f(r), tol()),
@@ -1168,3 +1172,6 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
         );
     }
 }
+
+#[path = "review_probes.rs"]
+mod review_probes;

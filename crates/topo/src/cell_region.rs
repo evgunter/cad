@@ -63,6 +63,12 @@
 //! at `T = Interval`.
 
 use geom::Surface;
+
+/// Review probe: whether the runtime mutant `n` is on.
+pub(crate) fn rv(n: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RV_MUT").unwrap_or_default()) == n
+}
 use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
@@ -1123,6 +1129,16 @@ impl FacePath {
             open_range(surface, 0, (u0.min(u1), u0.max(u1))),
             open_range(surface, 1, (v0.min(v1), v0.max(v1))),
         );
+        let (du, dv) = if rv("rate_ends") {
+            use geom_core::spline::SpanLocate as _;
+            let (a, b) = (surface.point_jet(u0, v0), surface.point_jet(u1, v1));
+            let h = |a: Vec3<Interval>, b: Vec3<Interval>| {
+                Vec3::new(a.x.enclosure_hull(b.x), a.y.enclosure_hull(b.y), a.z.enclosure_hull(b.z))
+            };
+            (h(a.du, b.du), h(a.dv, b.dv))
+        } else {
+            (du, dv)
+        };
         let still = surface.point_jet(geom::mid_param(u0, u1), geom::mid_param(v0, v1));
         let turns = (du - still.du) * (at(u1) - at(u0)) + (dv - still.dv) * (at(v1) - at(v0));
         let bow = geom_core::CertifiedEnclosure::certified_bracket(turns.norm() * at(0.5))
@@ -1211,9 +1227,29 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     path: &FacePath,
     band: Band,
 ) -> bool {
-    let clear = |path: &FacePath| clears_every_stop(&path.chord, boundary, (path.bow, 0.0), band);
+    let dropped: Vec<BoundaryStop>;
+    let boundary = {
+        let mut b = boundary.to_vec();
+        let arc = |s: &BoundaryStop| matches!(s, BoundaryStop::Arc(..));
+        if rv("drop_first_arc") {
+            if let Some(i) = b.iter().position(arc) { b.remove(i); }
+        }
+        if rv("drop_last_arc") {
+            if let Some(i) = b.iter().rposition(arc) { b.remove(i); }
+        }
+        if rv("drop_vertices") { b.retain(arc); }
+        dropped = b;
+        &dropped[..]
+    };
+    let clear = |path: &FacePath| {
+        let bow = if rv("bow0") { 0.0 } else if rv("bowhalf") { 0.5 * path.bow } else { path.bow };
+        rv("noclear") || clears_every_stop(&path.chord, boundary, (bow, 0.0), band)
+    };
     let holds = |uv: (f64, f64)| {
-        side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
+        {
+            let at = side_of_station(body, face, (stored, boundary), uv, band);
+            at == CellRegion::Inside || rv("undecided_in") && at == CellRegion::Undecided
+        }
     };
     if !clear(path) {
         return false;
@@ -1221,6 +1257,9 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let [from, to] = path.places;
     if holds(to) || from != to && holds(from) {
         return true;
+    }
+    if rv("nolead") {
+        return false;
     }
     // Straight on from an end, the first lead about a band long.
     let long = path.chord.length_floor();
@@ -1237,7 +1276,7 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
             })
             .take_while(|&end| in_domain(end))
             .map(|end| (end, FacePath::between(surface, [to, end])))
-            .take_while(|(_, lead)| clear(lead))
+            .take_while(|(_, lead)| rv("leadunclear") || clear(lead))
             .any(|(end, _)| holds(end))
     })
 }
@@ -1261,7 +1300,7 @@ pub(crate) fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> CellRegion {
-    if stored.spline_chart().is_none() {
+    if stored.spline_chart().is_none() || rv("space") {
         return witness(body, face, (stored, boundary), uv, band);
     }
     let at = placement_band(stored, boundary, band);
