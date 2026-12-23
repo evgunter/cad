@@ -2,9 +2,10 @@
 id: main-red-a-thin-slabs-end-faces-refuse-at-f64-in-generic-poses-since-pr-8408
 kind: issue
 title: Main red (slow set): the thin slab's end faces refuse at f64 in its generic poses since PR 8408
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
+branch: embed/thin-slab-trace
 ---
 
 
@@ -65,3 +66,4 @@ that row as a duplicate of this one.
 
 - 2026-12-21 — **PR 9690 moves three of the nine** (BOXFINISH `boxfinish/boxed-vector-walls`). On its head this row refuses six verdicts, not nine. The three "turned about a generic axis" `f64` verdicts no longer refuse `1v1/3v1`; they read a verdict the list admits. The slabs are extruded along a leaning vector (`frame.transform_vec(v3(eps, 0, h·K·eps))`). That PR builds a vector slab's line walls as the sketch frame turned onto the segment and spun about it by the vector's lean, where they used to be minted from a cross product, so each turned wall moves by rounding. The six "a hundred units out" and "mirrored" verdicts still refuse as above.
 
+- 2026-12-22: a trace lane re-asks it on main and on the heads of PRs 9713 and 9718, whose placement moves this ask's bounds, before any repair. The tier is named if a repair is built. (EMBED orchestrator)

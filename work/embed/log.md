@@ -2293,3 +2293,45 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Reason: each stratum is a lower bound on a distance. One read too large (a foot taken inside a span or a sector it is not in, or a mean-value bound missing a term) lets a head pass a stop it should not. A rest then reads Clear where its piece touches a face: a silent wrong verdict.
 
 - 2026-12-21 — **Seam (RESTFRONT):** RESTFRONT's design fork on check 4's wedge meter (`check-4-levers-a-wedge-at-the-farther-faces-run-…`, `check-4s-fold-reads-a-crease-…`) is weighing whether check 4 levers an edge's angle at the narrower face's run across the edge. If it lands that way, check 4 becomes a reader of the run machinery `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` (PR 8537, `embed/no-run-gate`) deletes as serving only the question (`BoundaryStations::run_from*`, `Facts.edge_runs`, the `spanned` raise). The fork has not reported in full; before deleting those, check its state on `work/restfront/log.md`. (RESTFRONT orchestrator)
+
+## 2026-12-22 — the rest head's placement finished (orchestrator)
+
+- **PR 9713**: the first reviewer's delta check closed at 4ed2a9380a, with no MAJOR or MINOR left. Two of its four NOTEs are fixed on the PR (`witness`'s doc, one cell of the projection-width row's table).
+  - The other two are left as they are. The pyramid row's stand-down sits on an exact float equality at s·ε = 1e-15, ten times over the first red. And the placement's premise is strict to the last bit: a piece read at its own height must allow for that height's rounding.
+
+## 2026-12-22 — the moving corner's part 2 merged; the one search within a solid approved (orchestrator)
+
+- **PR 9706** (the moving corner, part 2) merged 2026-12-21 04:08Z.
+- **PR 9715** (the recourse roster named two of PR 9654's collapsed-side quantities by no line, a red main) merged 04:24Z, on the orchestrator's read.
+- **PR 9621: Ev approved** ("ok, this sounds good!"): within one solid the embedding question is the one search for a meeting no tie states.
+  - The build is `the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell`, parked on EMBEDGATE's gate row.
+  - HELDRECORDS and EMBEDGATE have notes on their logs.
+- **The rest head's placement (PR 9713) and strata (PR 9718)**: both pairs of reviews are in, all four APPROVE-WITH-FIXES.
+  - The placement's one MAJOR (soundness lines no row pinned) is answered by its fix pass at 4ed2a9380a. R1's delta check is running.
+  - The strata's fix pass is running, on the placement's head.
+- **The second-reviewer experiment concluded on 2026-12-22.** Both units' reviews were dispatched under it, so they finish as drawn and record no row in either experiment (`docs/doc-ledger/second-reviewer-experiment-concludes.md`). The next unit draws under `docs/REVIEWER-COMPARE-PROTOCOL.md`.
+- Usage was out from about 06:50Z on the 21st to 20:06Z on the 22nd. The two lanes cut off by it were resumed in the same sessions.
+
+## 2026-12-22 21:45Z — the endpoint census and the rest head's placement merged; five lanes out (orchestrator)
+
+- **PR 9786**: the certified-endpoint census dispositions 34 new reads and is green again. None was unsafe. `dotted_to` is safe only through its callers: P3 `dotted-to-hands-jet-along-a-rectangle-whose-decoration-it-drops`.
+- **PR 9713** (the rest head's placement) merged on local results, listed in its body, because the hosted queue had not reached it.
+- **The thin slab (main red)**: the refusals are right and the test is wrong. At `h = 1` the wall's far edge stands exactly K·ε from the cap, where `[topology.tiers]` asks for more than the band, so rounding decides each pose. The lane repairs the test on `embed/thin-slab-trace`. Review tier: single, FULL, letter S, because it moves expected verdicts.
+- **Out**: PR 9718's fix pass; the crossing search; the stuck junction; the rest ask's wiring (`embed/rest-ask-wired`, on PR 9718); the moving corner and the round hole measured again (`embed/moving-corner-remeasure`).
+- **Tracker**: `placement-decides-at-the-trims-certified-error-in-both-steps` closed (PR 9642 built it). The sphere against a torus waits on the stuck junction alone. `tier-3-keeps-no-run-for-the-embedding-question` is to be re-scoped against RESTFRONT's check 4.
+
+## 2026-12-22 23:35Z — the rest head's strata merged; a section run through its junction to review (orchestrator)
+
+- **PR 9718** (the rest head reads the other face's closure in three strata) merged on local results, listed in its body. The first reviewer closed its fix pass with nothing left to fix. Every rest of EMBEDCORNER's junction and ruling witnesses (48 bodies) now reads clear.
+- **The next unit is an edge stratum on any carrier** (`embed/rest-head-edge-any-carrier`), since the wired rest ask refuses the lens wall beside an ellipse edge. Review tier: dual, letter M, because a head read too long is a stretch of an edge nothing asks about. It lands before the wiring.
+- **The stuck junction** is a straight angle: a section curve cut where it crosses a face's own seam. A sphere's and a torus's charts had no reading of it. Chosen: read the two shared edges as one run (choice A in the row), and leave the one-shared half to EMBEDCHART. Built as **PR 9827**, dual, letter H; both reviews are running.
+- **PR 9814** (the thin slab, main red): one review, approve with fixes, no MAJOR. The re-pinned verdicts hold against exact arithmetic. Its fix pass is running. It must find why two pairs 0.4% past the band refuse, since an unmoved slab refuses them too.
+- **Noted for the wiring**: a slab under K·ε + ε thick may have side edges with no rest at all, which the clause refuses. The wiring's lane answers for that row.
+- **RESTFRONT's PR 9727** keeps a reader of the run machinery (check 4), so the second part of PR 8537 and `tier-3-keeps-no-run-for-the-embedding-question` are re-scoped against it before anything is deleted.
+- **Out**: the edge stratum; PR 9827's two reviews; PR 9814's fix pass; the crossing search; the rest ask's wiring; the moving corner and round hole re-measure.
+
+## 2026-12-22 23:55Z — the moving corner and the round hole measured again (orchestrator)
+
+- **The round hole's 20 asks all embed** on main since PR 9706, each under 0.3 s. Its row is closed.
+- **The moving V-notch still refuses 17 of 18**, and not mainly for the reason its row gave. At every member the pair is certified on one face's own plane. Over the family that reading loses its correlation, and the cone frame then fails as well.
+- **No design yet.** The V-notch is made up. The at-rest gate would pose 339 asks of this kind in editor-core's tests and only the round hole's were run, so the lane runs the rest first.
