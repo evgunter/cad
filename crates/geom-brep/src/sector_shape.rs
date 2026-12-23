@@ -1151,6 +1151,97 @@ mod tests {
         assert_eq!(at_f64, at_sym);
     }
 
+    /// **NEVER-MERGE probe: what a zero-looking gap costs a corner over a
+    /// box.** One stored vertex `p`, two edges out of it (`gap` the
+    /// distance of `p` from itself), beside the same corner with no gap.
+    /// Prints each corner the gap leaves undecided and no gap decides.
+    #[test]
+    fn review_what_carrying_one_points_gap_costs() {
+        use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+        use geom_core::{Interval, Sym};
+        type Read = Result<Sign, Indeterminate>;
+        /// (without a gap, with one).
+        fn read<T: geom_core::Decide>(
+            [x, y, t]: [T; 3],
+            (len, sine): (f64, f64),
+            curved: bool,
+        ) -> (Read, Read) {
+            let c = T::from_f64;
+            // A plain vertex, or a point found at parameter `t` along a
+            // direction that turns with the variables.
+            let p = if curved {
+                let d = Vec3::new(c(1.0) + x, y, c(0.3)).normalize();
+                geom_core::Point3::new(x, y, T::zero()) + d * t
+            } else {
+                geom_core::Point3::new(x, y, T::zero())
+            };
+            let reach = |v: Vec3<T>| EdgeReach::of_chord(p, p + v);
+            let (a, b) = (
+                reach(Vec3::new(c(len), T::zero(), T::zero())),
+                reach(Vec3::new(T::zero(), c(len), T::zero())),
+            );
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            let names = ("cost_row", "cost_row_straddle");
+            // Found by a search: the sine is read off the two edges' own
+            // directions, out of `p` to two fixed points `len` off it.
+            let (a, b, sine) = if curved {
+                let d = Vec3::new(c(3.0), c(1.0), c(0.3)).normalize();
+                let base = geom_core::Point3::new(c(2.0), c(1.0), c(0.0)) + d * c(0.7);
+                let far = |v: Vec3<T>| base + v * c(len);
+                let (e, f) = (
+                    far(Vec3::new(c(1.0), c(0.0), c(0.0))),
+                    far(Vec3::new(c((1.0 - sine * sine).sqrt()), c(sine), c(0.0))),
+                );
+                let (ea, eb) = (EdgeReach::of_chord(p, e), EdgeReach::of_chord(p, f));
+                let (ua, ub) = ((e - p).normalize(), (f - p).normalize());
+                (ea, eb, ua.cross(ub).dot(Vec3::new(c(0.0), c(0.0), c(1.0))))
+            } else {
+                (a, b, c(sine))
+            };
+            (
+                CornerArm::of_one(a).decide_levered(names, sine, band),
+                CornerArm::of(a, b).decide_levered(names, sine, band),
+            )
+        }
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let mut lost = [0usize; 2];
+        let mut decided = [[0usize; 2]; 2];
+        for w in [1e-5, 1e-4, 1e-3] {
+            let iv = |m: f64| Interval::from_bounds(m - w, m + w);
+            for len in [1.0, 1e-2, 1e-3] {
+                for sine in [1.0, 0.1, 1e-2, 0.0] {
+                    for curved in [false, true] {
+                        let at = (len, sine);
+                        let plain = read([iv(2.0), iv(1.0), Interval::from_f64(0.7)], at, curved);
+                        let (sym, _) = with_session(budget, || {
+                            let v = |k, m: f64| {
+                                Sym::param_over(ParamSymbol::new(k), iv(m), m - w, m + w)
+                            };
+                            let t = Sym::opaque(Interval::from_f64(0.7));
+                            read([v(1, 2.0), v(2, 1.0), t], at, curved)
+                        });
+                        for (k, (lane, (without, with))) in
+                            [("Interval", plain), ("Sym", sym)].into_iter().enumerate()
+                        {
+                            decided[k][usize::from(curved)] += usize::from(without.is_ok());
+                            if without.is_ok() && with.is_err() {
+                                lost[k] += 1;
+                                println!(
+                                    "{lane} w {w:e} len {len:e} sine {sine:e} curved {curved}: {without:?} -> undecided"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("lost at Interval {}, at Sym<Interval> {}", lost[0], lost[1]);
+        println!("decided with no gap, [plain vertex, searched]: {decided:?}");
+    }
+
     /// **Two enclosures that read equal are not one point**: two rays out
     /// of points each known only to within `±5e-9` carry the `1e-8` the
     /// two may stand apart, so a reading of `1.25e-8`, past a band

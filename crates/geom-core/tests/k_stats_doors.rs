@@ -793,3 +793,76 @@ fn a_datum_off_its_point_records_its_answer_once() {
         Err(("row", true))
     );
 }
+
+/// **NEVER-MERGE probe: `decide_off_point` and `decide_across` answer
+/// alike** over a grid of datums and gaps, at `f64` and over boxes: one
+/// sign on the same inputs, and undecided on the same inputs.
+#[test]
+fn review_the_two_bracket_doors_answer_alike() {
+    use geom_core::k_stats::{decide_across, decide_off_point};
+    use geom_core::{Band, Decide, Interval, Margin, Sign};
+    fn both<T: Decide>(m: T, gap: T) -> (Option<Sign>, Option<Sign>) {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        (
+            decide_off_point(["a", "a_straddle"], Margin::of(m), gap, band)
+                .ok()
+                .map(|d| d.sign),
+            decide_across(["b", "b_floor"], m, gap, band).ok(),
+        )
+    }
+    let grid: Vec<f64> = (-60..=60).map(|k| f64::from(k) * 4.3e-10).collect();
+    let (mut n, mut decided) = (0, 0);
+    for &m in &grid {
+        for &g in grid.iter().filter(|g| **g >= 0.0) {
+            let (a, b) = both(m, g);
+            assert_eq!(a, b, "f64 m {m:e} gap {g:e}");
+            n += 1;
+            decided += usize::from(a.is_some());
+            for w in [1e-10, 3e-9] {
+                let boxed = |x: f64| Interval::from_bounds(x - w, x + w);
+                let (a, b) = both(boxed(m), Interval::from_bounds(g, g + w));
+                assert_eq!(a, b, "box m {m:e} gap {g:e} w {w:e}");
+            }
+        }
+    }
+    println!("{n} pairs, {decided} decided at f64");
+    assert!(decided > 100 && decided < n);
+}
+
+/// **NEVER-MERGE probe: a straddle of the gap's two ends never narrows
+/// to an answer.** Every sub-box of a box that straddles straddles too, so
+/// the escalation is as terminal as an end wholly in band.
+#[test]
+fn review_a_gap_straddle_straddles_on_every_sub_box() {
+    use geom_core::k_stats::decide_off_point;
+    use geom_core::{Band, Interval, Margin};
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let read = |m: Interval, g: Interval| {
+        decide_off_point(["row", "row_straddle"], Margin::of(m), g, band)
+            .err()
+            .and_then(|e| e.predicate)
+    };
+    let mut straddles = 0;
+    for a in 0..60 {
+        for b in 0..60 {
+            let (m0, g0) = (f64::from(a) * 5e-10, f64::from(b) * 5e-10);
+            let at = |x: f64, w: f64| Interval::from_bounds(x, x + w);
+            if read(at(m0, 4e-10), at(g0, 4e-10)) != Some("row_straddle") {
+                continue;
+            }
+            straddles += 1;
+            for i in 0..4 {
+                for j in 0..4 {
+                    let sub = (m0 + f64::from(i) * 1e-10, g0 + f64::from(j) * 1e-10);
+                    assert_eq!(
+                        read(at(sub.0, 1e-10), at(sub.1, 1e-10)),
+                        Some("row_straddle"),
+                        "m {m0:e} gap {g0:e} sub {sub:?}"
+                    );
+                }
+            }
+        }
+    }
+    println!("{straddles} boxes straddle");
+    assert!(straddles > 20);
+}
