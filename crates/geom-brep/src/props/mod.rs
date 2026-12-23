@@ -33,20 +33,22 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's about its anchor's lever, the
-//!   other curved kinds' about their surface's datum. It is
+//!   of its vertices' box, a cylinder's and a sphere's about its
+//!   anchor's lever, the other curved kinds' about their surface's
+//!   datum. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's is read at its anchor: the curvature
-//!   term and the anchor's offset term (`curved::cylinder_shape`). The
-//!   other curved kinds' are read against their surface's datum,
-//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex,
-//!   or the sphere's or torus's centre: `s_f·K_f` against the chart
-//!   normal, 0 for cones (generators through the apex), `radius·Area_f`
-//!   for spheres, and an elementary trig form for tori.
-//!   `s_f = ±1` records whether the face's outward normal is the chart
+//!   ([`planar_face`]). A cylinder's and a sphere's are read at its
+//!   anchor: the curvature term and the anchor's offset term
+//!   (`curved::cylinder_shape`, `curved::sphere_face`). A sphere face as
+//!   wide as its radius, and the other curved kinds', are read against
+//!   their surface's datum, `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with
+//!   `c_f` the cone's apex, or the sphere's or torus's centre: `s_f·K_f`
+//!   against the chart normal, 0 for cones (generators through the
+//!   apex), `radius·Area_f` for spheres, and an elementary trig form for
+//!   tori. `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
 //!
@@ -57,9 +59,10 @@
 //! interior-left rule already ties to the *outward* normal; `revert`
 //! reverses loops and flips `sense` in the same step, so feeding the
 //! bit into a winding-derived term would negate the volume twice. The
-//! bit enters only on the sphere, whose Gauss–Bonnet area reads its
-//! arcs' curvature against the outward normal and whose radial term
-//! `s_f` IS the bit (`curved::sphere_face`). There the boundary's own
+//! bit enters only on the sphere, whose area is signed by it, whose
+//! Gauss–Bonnet reading takes its arcs' curvature against the outward
+//! normal and whose radial term `s_f` IS the bit
+//! (`curved::sphere_face`). There the boundary's own
 //! reading of the side (`curved::sphere_loop_side`) is held against
 //! the bit before it is used, and a contradiction refuses; elsewhere
 //! the *agreement* of the two encodings is a tier-3 obligation (check
@@ -68,7 +71,9 @@
 //! Areas of curved faces: a cylinder's and a torus's from the chart
 //! Jacobian over the region their loops bound (`−∮ v du` on the
 //! cylinder, every loop included); a cone's `|axis·A⃗|/sin α`; a
-//! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
+//! sphere's from its curvature term and `A⃗` where it is read at its
+//! anchor, and Gauss–Bonnet's over its circle arcs elsewhere, holes
+//! included; a
 //! planar face's `‖A⃗_f‖` (rings subtract automatically via their
 //! stored opposite orientation).
 //!

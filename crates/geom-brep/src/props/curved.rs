@@ -1,8 +1,9 @@
 //! Closed-form flux/area for the curved M2 surfaces, over every loop
 //! of a face, holes included ([`curved_face_loops`]): cylinder and
 //! torus faces by their chart Green forms, cone faces by their
-//! boundary's vector area, and sphere faces bounded by circle arcs by
-//! Gauss–Bonnet (see [`super`] module docs for the formulation and the
+//! boundary's vector area, and sphere faces bounded by circle arcs at
+//! their anchors, or by Gauss–Bonnet where they are as wide as the
+//! radius (see [`super`] module docs for the formulation and the
 //! stored-data discipline).
 //!
 //! **Not everything public here serves that lane, and neither door may
@@ -55,8 +56,8 @@ use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 /// `revert` reverses loops and flips `sense` together, so signing
 /// those terms by the sense as well would double-count and negate the
 /// volume twice. `sense` is consumed by the sphere alone
-/// ([`sphere_face`]), whose radial term and Gauss–Bonnet area are read
-/// against the outward normal the bit gives, after
+/// ([`sphere_face`]), whose area, and whose radial term where it reads
+/// one, are read against the outward normal the bit gives, after
 /// [`sphere_loop_side`] has held the bit against the boundary.
 ///
 /// # Errors
@@ -4544,7 +4545,7 @@ impl<T: Decide> SphereShape<T> {
     ) -> FaceContribution<T> {
         let radius = self.radius;
         let w = self.anchor.from(self.center);
-        let e = w / w.norm();
+        let e = w.normalize();
         let curvature = sphere_curvature(self, e, gauss);
         let along = va.dot(e);
         let whole = radius.powi(2) * solid;
@@ -4786,8 +4787,9 @@ fn twice_less_atan<T: Real>(num: T, den: T) -> T {
 /// triangle's own size: on a region far smaller than a steradian it
 /// keeps a few ulps of the region where the fan's apex sits on an
 /// axis the region is symmetric about, and some `1e-17` sr in a
-/// general pose (`sweep/tests/a_thin_cap_keeps_its_digits.rs` pins
-/// both).
+/// general pose. It is read by the premises, by the side of a face with
+/// holes, by a seam region's cover and by a face as wide as its radius;
+/// a smaller face's own area is read at its anchor ([`sphere_face`]).
 fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> T {
     let tau = T::tau();
     let gauss = if left {
@@ -5347,8 +5349,8 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
 ///
 /// * **A face with holes** is read by which side of its loops has
 ///   positive area, with no chart pole involved
-///   (`props_sphere_face_area`, the face's solid angle under each
-///   reading, [`solid_angle`]). Under the true side that area is the
+///   (`props_sphere_face_area`, the face's mean width under each
+///   reading, from its [`solid_angle`]). Under the true side that area is the
 ///   face's, positive; under the other it is `4π(1 − r)R² − Area`,
 ///   negative for any `r ≥ 1`, so at most one reading is positive.
 ///   Neither is when the holes overlap or reach past the outer loop's
@@ -5687,8 +5689,8 @@ pub enum SeamCover {
 ///
 /// **Reading `c`.** `c` is read against the half-sphere thresholds
 /// `(c ± ½)·4π` with the band's decide (`props_sphere_region_cover`),
-/// each a solid angle levered by the radius `R`, as
-/// [`side_of_sphere_loops`] reads a face's area. A whole census stands
+/// each a solid angle levered by the radius `R`: a count of whole
+/// spheres, so of the first order in `R`. A whole census stands
 /// `2πR` metres from both thresholds. Every arc of the region's loops
 /// passed its own span read (`props_sphere_arc_span_forward`), a span
 /// levered by the arc's radius `ρ ≤ R`, so `2πR ≥ span·ρ` exceeds a
@@ -8418,6 +8420,7 @@ mod pole_climb_rows {
                 geom_core::Size::fixture(radius),
             )),
             span: (0.0, extent),
+            vertices: None,
         }
     }
 

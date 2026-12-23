@@ -386,6 +386,46 @@ fn a_sphere_face_reads_its_shape_term_to_its_own_digits() {
     }
 }
 
+/// **A face turned inside out reads its shape term's negative and the
+/// same area**: its loops reversed and its sense bit flipped, as `revert`
+/// writes it.
+#[test]
+fn a_reversed_face_reads_its_negative() {
+    for (face, ([_, area, _], miss, _)) in faces().into_iter().zip(REFERENCES) {
+        let (outline, r, placed) = face;
+        let (surface, loops) = Ball::new(r, placed).record(outline);
+        let forward = curved_face_loops(&surface, &slices(&loops), FaceSense::ALONG, band());
+        let reversed: Vec<Vec<LoopEdge<f64>>> = loops
+            .iter()
+            .map(|lp| {
+                lp.iter()
+                    .rev()
+                    .map(|e| LoopEdge {
+                        forward: !e.forward,
+                        start: e.end,
+                        end: e.start,
+                        ..e.clone()
+                    })
+                    .collect()
+            })
+            .collect();
+        let back = curved_face_loops(&surface, &slices(&reversed), FaceSense::AGAINST, band());
+        let (f, b) = (forward.unwrap(), back.unwrap());
+        // The loops' order alone moves a rounding of the flux's own terms.
+        let distance = if placed { 600.0 } else { r.min(1.0) };
+        assert!(
+            (f.flux + b.flux).abs() <= 8.0 * f64::EPSILON * (f.flux.abs() + distance * area)
+                && (f.area - b.area).abs() <= (2.0 * miss[1]).max(8.0 * f64::EPSILON) * area,
+            "{}: flux {:e} and {:e}, area {:e} and {:e}",
+            what(face),
+            f.flux,
+            b.flux,
+            f.area,
+            b.area
+        );
+    }
+}
+
 /// **A rim stored off its sphere is read where it stands on it**
 /// (`[geom-brep.face-anchored.shape]`: the sphere's record is the
 /// surface). Two faces of one cap, its rim stored on the sphere and `δ`

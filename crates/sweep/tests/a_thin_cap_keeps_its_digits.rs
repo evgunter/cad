@@ -1,75 +1,79 @@
 //! **A thin cap keeps its volume's digits** — the precision row for the
-//! sphere's solid-angle form.
+//! sphere face's reading at its anchor
+//! (`props::curved::sphere_face`, `[geom-brep.face-anchored.shape]`).
 //!
-//! Gauss–Bonnet reads the region left of a loop as `2π − turning`, whose
-//! rounding is a few ulps of `2π` however small the region: a cap of
-//! height `h` off a ball of radius `R` keeps only `h/R` of its area's
-//! digits that way, and the divergence theorem's own cancellation
-//! between the cap and its disc costs another `R/h` of the volume's. The
-//! flux arm reads a small region as a fan of triangles inside it instead
-//! (`props::curved::solid_angle`), so the volume loses only the second.
-//! The cap here is axial, symmetric about the fan's apex, so its area
-//! keeps a few ulps of itself; a cap in a general pose keeps the fan's
-//! absolute floor instead, some `1e-17` sr
-//! (`geom-brep/tests/props_sphere_circle_loop.rs`,
-//! `a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor`).
-//! Measured alongside main's former reading of the cap as a chart
-//! rectangle, the two land within the same few ulps of `R/h`, either
-//! one ahead at a given height. The ball's chart pole is on the slab's normal, so the cap's rim is a
-//! latitude with the pole inside the face.
+//! A cap of height `h` off a ball of radius `R` is `h/R` of the ball's
+//! size, and its volume `h` times its disc's area. Read against the
+//! ball's centre, the cap's flux is `R·Area` less the centre's distance
+//! times its vector area, two terms `R/h` of the volume; read at the cap,
+//! neither is formed, and the volume keeps the digits that the area does.
+//! The ball's chart pole is on the slab's normal, so the cap's rim is a
+//! latitude with the pole inside the face, or across it, so the rim is
+//! tilted a right angle against the chart. A cap in a general pose is
+//! read against 50-digit references in
+//! `geom-brep/tests/a_sphere_face_reads_no_datum_at_a_lever.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Tol, Vec3};
 use sweep::test_support::{ball_poled, brick, finished};
 
-#[test]
-fn a_thin_cap_measures_to_its_closed_form() {
+/// The cap of the ball of radius `r` about the origin, poled along
+/// `pole`, above `z = r − h`, held to `πh²(3r − h)/3` and to its two faces'
+/// areas.
+fn holds(r: f64, pole: Vec3<f64>, h: f64) {
     let tol = Tol::witness();
     let pi = core::f64::consts::PI;
     let ball = finished(
         "the ball",
-        ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), tol),
+        ball_poled(r, Vec3::new(0.0, 0.0, 0.0), pole, tol),
         tol,
     );
-    // A cut within a few hundred ε of the ball's top is a near-tangency
-    // the boolean refuses, not a thin cap: on a coarse ε row the
-    // thinnest heights drop out.
-    for h in [1e-4_f64, 5e-5, 2e-5, 1e-5]
-        .into_iter()
-        .filter(|&h| h >= 1e3 * tol.eps())
-    {
-        let slab = finished(
-            "the slab",
-            brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (1.0 - h, 3.0), tol),
-            tol,
-        );
-        let body = topo::intersect(&slab, &ball, tol)
-            .expect("the slab meets the ball")
-            .body()
-            .expect("a body")
-            .body
-            .clone();
-        let props =
-            topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
-        // The height the slab's stored level leaves, exactly.
-        let h = 1.0 - (1.0 - h);
-        let volume = pi * h * h * (3.0 - h) / 3.0;
-        let area = 2.0 * pi * h + pi * (2.0 * h - h * h);
-        let (dv, da) = (
-            (props.enclosure.volume - volume) / volume,
-            (props.enclosure.surface_area - area) / area,
-        );
-        // The area to a few ulps; the volume to that times the
-        // divergence theorem's own `R/h`, which main's iso-rectangle
-        // reading met too (`R = 1`).
-        println!("THINCAP {h:e} {dv:e} {da:e}");
-        assert!(
-            da.abs() < 4.0 * f64::EPSILON,
-            "h = {h:e}: area off by {da:e}"
-        );
-        assert!(
-            dv.abs() < 4.0 * f64::EPSILON / h,
-            "h = {h:e}: volume off by {dv:e}"
-        );
+    let slab = finished(
+        "the slab",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (r - h, r + 2.0), tol),
+        tol,
+    );
+    let body = topo::intersect(&slab, &ball, tol)
+        .expect("the slab meets the ball")
+        .body()
+        .expect("a body")
+        .body
+        .clone();
+    let props =
+        topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+    // The height the slab's stored level leaves, exactly.
+    let h = r - (r - h);
+    let volume = pi * h * h * (3.0 * r - h) / 3.0;
+    let area = 2.0 * pi * r * h + pi * (2.0 * r * h - h * h);
+    let (dv, da) = (
+        (props.enclosure.volume - volume) / volume,
+        (props.enclosure.surface_area - area) / area,
+    );
+    println!("THINCAP {r} {pole:?} {h:e} {dv:e} {da:e}");
+    assert!(
+        da.abs() < 4.0 * f64::EPSILON,
+        "R = {r}, poled {pole:?}, h = {h:e}: area off by {da:e}"
+    );
+    assert!(
+        dv.abs() < 8.0 * f64::EPSILON,
+        "R = {r}, poled {pole:?}, h = {h:e}: volume off by {dv:e}"
+    );
+}
+
+/// The heights read, short of a cut within a thousand ε of the ball's
+/// top, a near-tangency the boolean refuses, not a thin cap: on a coarse
+/// ε row the thinnest drop out.
+fn each_height(r: f64, pole: Vec3<f64>, heights: &[f64]) {
+    let eps = Tol::witness().eps();
+    for &h in heights.iter().filter(|&&h| h >= 1e3 * eps) {
+        holds(r, pole, h);
     }
+}
+
+#[test]
+fn a_thin_cap_measures_to_its_closed_form() {
+    let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+    each_height(1.0, z, &[1e-4, 2e-5, 1e-5]);
+    each_height(50.0, z, &[1e-3, 1e-5]);
+    each_height(50.0, x, &[1e-2, 1e-4, 1e-5]);
 }

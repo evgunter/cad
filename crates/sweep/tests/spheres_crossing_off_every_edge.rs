@@ -791,7 +791,9 @@ fn a_large_ball_near_external_tangency_is_pinned() {
     // `1.2e-11` passes whatever it reads, so the sliver's volume is held
     // here relative to the exact lens, per order and per gap. Each cap's
     // flux is read at the cap (`props::curved::sphere_face`), so nothing of
-    // the big ball's `R·Area` (`6.2e-4` m³ at a `2e-6` gap) is in it.
+    // the big ball's `R·Area` (`6.2e-4` m³ at a `2e-6` gap) is in it: the
+    // worst of the eight reads `5.7e-15` off, where that product's own
+    // rounding was `8.8e-9` of the lens and one order read `2.5e-3` off.
     for gap in [2e-6, 3e-6, 5e-6, 1e-5] {
         let d = 51.0 - gap;
         let (a, b) = (unit(), ball(50.0, Vec3::new(0.0, 0.0, d)));
@@ -806,10 +808,8 @@ fn a_large_ball_near_external_tangency_is_pinned() {
                 .unwrap_or_else(|| panic!("gap {gap:e}, {op}: the sliver builds"));
             let v = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
             let rel = (v - want).abs() / want;
-            println!("SLIVER {gap:e} {op} {rel:e}");
-            let bound = 1.0;
             assert!(
-                rel <= bound,
+                rel <= 3e-14,
                 "gap {gap:e}, {op}: volume {v:e} against the lens {want:e}, {rel:e} relative"
             );
         }
