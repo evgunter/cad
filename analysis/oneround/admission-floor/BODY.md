@@ -24,7 +24,10 @@ Builds the text Ev approved on this PR (2026-12-18): the geom-core README's
   main's charge, which is not this unit's. `walk.rs`'s `slope_lever`
   reads the floor per metre of the diagonal at the box: 32·u·box where
   main read 16·u·box. Its lever doubles, so a spline slope's sign is read
-  on half main's room. On the suites `spline_composite_posed` reads
+  on half main's room. Main's new `continued_lever` (PR 9771), the side a
+  continuation past a span's end is read on, reads the same budget
+  through the same helper (`budget_at_the_box`), and two of that PR's rows
+  are posed at a height where the halved room still reads. On the suites `spline_composite_posed` reads
   10018 Positive and 624 Negative on both trees, at both ε.
 
 ## 2. The family tests
@@ -193,6 +196,40 @@ its size and shape. In short:
   through (`step-import`'s `generators_through`), and every seamed frustum
   of the sweep that main imports imports.
 
+### For the body, under "What it costs"
+
+At ε = 1 nm nothing in the test suites, the tour or the wild corpus is
+refused except four rows written to try a carrier 1,000 km out. In
+between, an arc of radius 366 km to about 1,000 km is newly refused; past
+that main refuses it too.
+
+At the smallest admitted ε (1.37e-12 m) the scaled box is the session box
+itself, and more is refused. The tour and the wild corpus lose nothing;
+the suites and probes lose these:
+
+| body | read as reaching |
+|---|---|
+| a 20 m part with one side an arc of radius over about 500 m | twice the radius |
+| a ring 1.5 km across, lying level 300 m up | 1,050 m |
+| a hollow pipe ring 2.2 km across, tilted, wholly within 901 m | 1,103 m |
+| a barrel 100 m across, its middle 945 m up or higher | 1,005 m or more |
+| a 100 m ball cut level 960 m up or higher | 1,010 m or more |
+| a funnel 1.2 km across at its mouth, the mouth 911 m up | 1,523 m |
+| slabs whose planes are stated from a point 5 km away | 5 km |
+
+**A body wholly inside the box can be refused there.** The rule adds a
+carrier's radius to its centre along every axis, a circle's own axis
+included, where the circle itself has no extent. It has to: a reading
+adds two carriers' radii to the distance between their centres, so two
+level rings of radius 1 km, one at each end of the box, read 4,000 m
+against a diagonal of 3,464 m. This bites only within a radius of the
+box's face, and only near the smallest ε.
+
+A slightly tapered tank from a STEP file keeps building. The importer
+held a cone's seam line at the far apex, so the refusal met the apex
+through that line. It now holds the line at the wall. Of 30 seamed tanks
+tried at ε = 1 nm, main imports 23 and this branch all 30.
+
 ## 5. The least ε in CI
 
 The least ε is **1.37e-12**, about ε_min at K = 10, the tightest
@@ -276,15 +313,41 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
 
 ## Mutants
 
-Script: `analysis/oneround/admission-floor/mutants.py`. Each mutant was
-built and its test run; each is red.
+Script: `analysis/oneround/admission-floor/mutants4.py`. Each was applied to
+`c11e6f26e8`, built, and run at 1e-9 and the least ε over the door's rows.
+The clean tree passes; each mutant is red at both ε.
 
-| mutant | red in |
+| mutant | red in, at 1e-9 |
 |---|---|
-| the floor back at 16·u·box | `the_floor_is_the_rounding_budget…`, `every_family_holds…` |
-| the reach door refuses nothing | `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` |
-| an arc-held carrier asked its far lengths | `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` |
-| a family reading charged with a slack | `every_family_holds…` |
+| bound x1.4 | `an_extent_not_shown_within_the_bound_is_refused_as_past_it`, `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` and 4 more |
+| bound x1.5 | `an_extent_not_shown_within_the_bound_is_refused_as_past_it`, `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` and 4 more |
+| in-band refused | `the_scaled_box_is_read_at_its_edge_and_in_its_band` |
+| non-finite asked (filter dropped) | `an_extent_not_shown_within_the_bound_is_refused_as_past_it`, `check_1_names_the_analytic_datum_that_describes_no_locus` |
+| straddle admitted | `an_extent_not_shown_within_the_bound_is_refused_as_past_it` |
+| each length alone (the old door) | `every_family_holds_its_reading_within_the_floor_at_the_diagonal`, `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` and 7 more |
+| radii one at a time | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
+| certify asks before the box | `every_certification_door_asks_the_reach_after_the_box`, `a_brick_past_the_session_box_stops_at_the_edge_door_at_every_scalar` |
+| certify never asks | `every_certification_door_asks_the_reach_after_the_box` |
+| spindle minor radius unread | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
+| torus minor radius unread | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
+| spiric plane unread | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
+| ellipse semi_v unread | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
+| cone apex asked | `a_cones_apex_is_not_asked` |
+| arc-held ellipse asked its radii | `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` |
+| eps_admitting_extent wrong | `the_eps_an_extent_names_is_the_one_whose_bound_holds_it` |
+| certify classes it definite | `a_finding_stands_as_its_ending_reads` |
+| validation classes it definite | `a_finding_stands_as_its_ending_reads` |
+| recourse loosens without the last resort | `the_refusal_is_a_kernel_limit_naming_a_looser_eps_last` |
+| topo gate never asks | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| topo move never asks | `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| topo reach before box | `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_extreme_scale_image_is_the_session_boxs_to_refuse` |
+| topo move asks the reach before the box | `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` |
+| move asks the stored surface | `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` |
+| move asks the stored edge | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| edges never asked | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+
+The door that asks each length alone (the approved text's first form) is
+red on the family row `every_family_holds_its_reading_within_the_floor_at_the_diagonal`.
 
 ## Per-decision differential against main
 

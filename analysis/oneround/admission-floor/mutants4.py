@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""The stored-extent door's mutants: apply each, run the door's rows at default and least eps, revert."""
+"""The stored-extent door's mutants: apply each, run the door's rows at default and least eps, revert.
+
+Name prefixes as arguments pick mutants. `WITH_SWEEP=1` adds sweep's rows, whose test binary relinks in
+minutes: run it on what survives without."""
 
 import subprocess
 import os
@@ -215,7 +218,11 @@ M = [
         "    for view in body.edge_views().take(0) {\n        let Some(stored) = view.certified() else {\n            continue;\n        };\n        let moved = curve_of(stored)?;",
     ),
 ]
-FILTER = "test(/session_box|tolerance::tests|review_m4_pr2_transform|tier3_tests|extent|scaled_box|cones_apex|held_about_a_point|holds_its_reading_within_the_floor|round_piece|mirror_cap|slender_tank|seamless_frustum|samples|standing|past_the_reach/)"
+FILTER = (
+    "(default() & test(/session_box|tolerance::tests|review_m4_pr2_transform|tier3_tests|extent|scaled_box|cones_apex|held_about_a_point|holds_its_reading_within_the_floor|round_piece|mirror_cap|slender_tank|seamless_frustum|samples|standing|past_the_reach/))"
+    " | test(holds_its_reading_within_the_floor)"
+    " | test(a_round_piece_near_the_middle_is_asked_its_carriers_extent)"
+)
 only = sys.argv[1:]
 env0 = dict(
     os.environ,
@@ -257,8 +264,7 @@ for name, f, old, new in M:
                     "geom",
                     "-p",
                     "profile",
-                    "-p",
-                    "sweep",
+                    *(["-p", "sweep"] if os.environ.get("WITH_SWEEP") else []),
                     "--features",
                     "test-support",
                     "-P",
