@@ -53,6 +53,74 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
+/// **A label of the edited profile's drawing**: the step numbers `said`
+/// at one place of a loop of `steps` steps. `first_of` names the loop, on
+/// the first label of each loop of a profile that has several.
+///
+/// The word is what tells the two numbers apart: a loop's always has
+/// `loop` before it, as on the loop's header row, and a bare one is a
+/// step's. A loop of one step is said by its name alone, since its step
+/// has nothing to be told from.
+fn step_label(first_of: Option<usize>, steps: usize, said: &[usize]) -> String {
+    let numbers = said
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    match first_of.map(super::profile::loop_name) {
+        Some(name) if steps == 1 => name,
+        Some(name) => format!("{name}: {numbers}"),
+        None => numbers,
+    }
+}
+
+/// **Where a label of `size` for the point `at` stands**, over the picture
+/// in `pane`, none of it on one of the labels already `placed`: up and to
+/// the right of its point.
+///
+/// A loop's name (`names`) that would cover one goes to another corner of
+/// its point, or further above or below it, the nearest first: loops drawn
+/// about one centre have their points together. A step's number is left
+/// out instead, `None`, unless it is the lit step's, which always stands.
+fn place_label(
+    at: egui::Pos2,
+    size: egui::Vec2,
+    pane: egui::Rect,
+    placed: &[egui::Rect],
+    names: bool,
+    is_lit: bool,
+) -> Option<egui::Rect> {
+    let right = at.x + 4.0;
+    let left = at.x - 4.0 - size.x;
+    let above = at.y - 6.0 - size.y;
+    let below = at.y + 6.0;
+    let stands = |x: f32, y: f32| egui::Rect::from_min_size(egui::pos2(x, y), size);
+    let clear = |frame: &egui::Rect| {
+        // Touching is not covering.
+        let inner = frame.shrink(0.5);
+        !placed.iter().any(|other| other.intersects(inner))
+    };
+    let first = stands(right, above);
+    if clear(&first) {
+        return Some(first);
+    }
+    if !names {
+        return is_lit.then_some(first);
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let rows = (0..=placed.len()).map(|row| row as f32 * size.y);
+    rows.flat_map(|away| {
+        [
+            stands(right, above - away),
+            stands(right, below + away),
+            stands(left, above - away),
+            stands(left, below + away),
+        ]
+    })
+    .find(|frame| clear(frame) && pane.contains_rect(*frame))
+    .or(Some(first))
+}
+
 /// How near two step numbers' places on the pane are, in points, to be
 /// said as one label.
 const LABEL_MERGE_PX: f32 = 4.0;
@@ -2653,6 +2721,9 @@ impl ViewerBehavior<'_> {
     /// replay's record of which step drew each leg, so the number at a
     /// point is the one its row carries and the refusals use.
     ///
+    /// Of several loops each says which it is, once ([`step_label`]), and
+    /// is placed so that it can be read ([`place_label`]).
+    ///
     /// A refused chain is numbered over the prefix it draws, from that
     /// prefix's own replay. A loop the record does not map — one with a
     /// step that lowers against the pen, whose row is shown as written —
@@ -2690,59 +2761,38 @@ impl ViewerBehavior<'_> {
         };
         let painter = ui.painter_at(rect);
         let lit = self.drafts.step_lit;
+        // Each label, its loop's name first: whether it names its loop,
+        // whether it says the lit step, where it points, and its words.
+        let mut labels: Vec<(bool, bool, egui::Pos2, String)> = Vec::new();
         for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
             let Some(owners) = polyline.legs() else {
                 continue;
             };
             // Numbers sharing a place on the pane are said once, together.
-            let mut labels: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
+            let mut places: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
             for (step, point) in sketch::step_points(steps, polyline) {
                 let Some(at) = on_pane(point) else {
                     continue;
                 };
-                match labels
+                match places
                     .iter_mut()
                     .find(|(place, _)| place.distance(at) < LABEL_MERGE_PX)
                 {
                     Some((_, said)) => said.push(step),
-                    None => labels.push((at, vec![step])),
+                    None => places.push((at, vec![step])),
                 }
             }
-            for (at, steps) in labels {
-                let text = steps
-                    .iter()
-                    .map(usize::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let galley = painter.layout_no_wrap(
-                    text,
-                    egui::FontId::proportional(11.0),
-                    ui.visuals().strong_text_color(),
-                );
-                let at = at + egui::vec2(6.0, -6.0);
-                let frame = egui::Rect::from_min_size(
-                    at - egui::vec2(2.0, galley.size().y),
-                    galley.size() + egui::vec2(4.0, 0.0),
-                );
-                written.push(frame);
-                painter.rect_filled(
-                    frame,
-                    2.0,
-                    ui.visuals().extreme_bg_color.gamma_multiply(0.8),
-                );
-                painter.galley(
-                    frame.min + egui::vec2(2.0, 0.0),
-                    galley,
-                    egui::Color32::PLACEHOLDER,
-                );
+            let lit = lit.filter(|(at, _)| *at == index).map(|(_, step)| step);
+            for (nth, (at, said)) in places.into_iter().enumerate() {
+                let names = loops.len() > 1 && nth == 0;
+                let text = step_label(names.then_some(index), steps.len(), &said);
+                let is_lit = lit.is_some_and(|step| said.contains(&step));
+                labels.push((names, is_lit, at, text));
             }
-            let Some((_, step)) = lit.filter(|(at, _)| *at == index) else {
-                continue;
-            };
             for leg in owners
                 .iter()
                 .enumerate()
-                .filter(|(_, owner)| **owner == step)
+                .filter(|(_, owner)| Some(**owner) == lit)
                 .map(|(leg, _)| leg)
             {
                 let line: Vec<egui::Pos2> = sketch::leg_points(polyline, leg)
@@ -2754,6 +2804,31 @@ impl ViewerBehavior<'_> {
                     egui::Stroke::new(LIT_STEP_WIDTH, ui.visuals().selection.bg_fill),
                 ));
             }
+        }
+        // The loops' names, then the lit step, then the rest: what is
+        // placed first is what can always be read.
+        labels.sort_by_key(|(names, is_lit, ..)| (!names, !is_lit));
+        for (names, is_lit, at, text) in labels {
+            let galley = painter.layout_no_wrap(
+                text,
+                egui::FontId::proportional(11.0),
+                ui.visuals().strong_text_color(),
+            );
+            let size = galley.size() + egui::vec2(4.0, 0.0);
+            let Some(frame) = place_label(at, size, rect, &written, names, is_lit) else {
+                continue;
+            };
+            written.push(frame);
+            painter.rect_filled(
+                frame,
+                2.0,
+                ui.visuals().extreme_bg_color.gamma_multiply(0.8),
+            );
+            painter.galley(
+                frame.min + egui::vec2(2.0, 0.0),
+                galley,
+                egui::Color32::PLACEHOLDER,
+            );
         }
         written
     }
@@ -5745,6 +5820,7 @@ mod tests {
                 crate::theme::Theme::DEFAULT,
                 crate::props::Notation::DEFAULT,
                 Some(&preview),
+                &|_| false,
             );
         });
         assert!(

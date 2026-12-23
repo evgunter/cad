@@ -55,6 +55,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+pub(crate) mod arrival;
 pub(crate) mod escape;
 pub(crate) mod typing;
 
@@ -2252,6 +2253,10 @@ pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
 pub(crate) trait ArgDoors {
     /// The units a number placed in a row is round in.
     fn notation(&self) -> props::Notation;
+    /// The units that a row added after the last is placed and written in.
+    fn next_notation(&self) -> props::Notation {
+        self.notation()
+    }
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical. Answers the field's id, where a
     /// field was drawn (a marker can stand in its place).
@@ -3195,22 +3200,65 @@ fn gated(
     }
 }
 
-/// **Draw a control that loses something under an id of its own**:
-/// `what` it is and `of` what, which no other control has. egui gives a
-/// click to an id, and names a control that has none by its place among
-/// its neighbours, so one that took the place of a button pressed a
-/// moment ago would hear a press aimed at that button. A delete, a
-/// removal and a discard never do.
+/// What a button that waits for the pointer to leave it says on hover.
+pub(crate) const WAITS_FOR_THE_POINTER: &str =
+    "it came to stand under the pointer: move the pointer off it and back to press it";
+
+/// **Draw a button that loses something**, the one `add` draws, and
+/// answer whether it was pressed. No press aimed at something else
+/// reaches it, by two rules:
+///
+/// - **It has an id of its own**: `what` it is and `of` what, which no
+///   other control has. egui gives a click to an id, and names a control
+///   that has none by its place among its neighbours, so one that took
+///   the place of a button pressed a moment ago would hear a press aimed
+///   at that button.
+/// - **Come to stand under a pointer that was there already, it waits**
+///   until the pointer has left it and come back ([`arrival`]): under a
+///   pointer that rested where it was drawn, or uncovered, by a menu or a
+///   window that closed, under one that rested or moved on it. It is drawn
+///   faded, and the pointer's presses there are taken by what is laid over
+///   it. Why is said on its hover, and at the pointer from the first press
+///   ([`WAITS_FOR_THE_POINTER`]). The keyboard's presses still reach it.
 ///
 /// Not for a line that wraps, which it would not wrap with.
-pub(crate) fn losing<R>(
+pub(crate) fn losing(
     ui: &mut egui::Ui,
     what: &'static str,
     of: impl std::hash::Hash + core::fmt::Debug,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
-    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
+    ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
+        let button = add(ui);
+        let told = id.with("told why it waits");
+        if arrival::waits(ui, id, button.rect) && button.enabled() {
+            let faded = ui.visuals().panel_fill.gamma_multiply(0.6);
+            ui.painter().rect_filled(button.rect, 0.0, faded);
+            let over = ui.interact(button.rect, id.with("waits"), egui::Sense::CLICK);
+            if over.is_pointer_button_down_on() || over.clicked() {
+                ui.data_mut(|data| data.insert_temp(told, true));
+            }
+            if ui.data(|data| data.get_temp(told)).unwrap_or(false) {
+                // egui says nothing on hover after a press, until the
+                // pointer moves.
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    over.id,
+                    egui::PopupAnchor::Pointer,
+                )
+                .gap(12.0)
+                .show(|ui| ui.label(WAITS_FOR_THE_POINTER));
+            } else {
+                over.on_hover_text_at_pointer(WAITS_FOR_THE_POINTER);
+            }
+        } else {
+            ui.data_mut(|data| data.remove_temp::<bool>(told));
+        }
+        button.clicked()
+    })
+    .inner
 }
 
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
@@ -3235,7 +3283,7 @@ pub(crate) fn delete_button(
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
     losing(ui, "delete", (node, drawn), |ui| {
-        gated_button(
+        gated(
             ui,
             egui::Button::new(label),
             refusal.as_deref(),
