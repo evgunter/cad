@@ -84,7 +84,7 @@ use geom_brep::curve_face::stretch::Stretch;
 use geom_brep::curve_face::{BoundaryMeeting, BoundaryRefusal, ascending};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, compare};
 use geom_brep::roots::Unsettled;
-use geom_core::ladder::Refusal;
+use geom_core::ladder::{Evidence, Refusal};
 use geom_core::{Band, Decide, Margin, Sign};
 
 use super::BooleanError;
@@ -448,8 +448,9 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
 /// **A run placed once** (module docs): the foot of one of its pieces'
 /// middles placed by the face's placement, the longest piece first, `In`
 /// or `Out`; a foot read on the trim or in band moves to the next piece.
-/// Where none places, the run is `Unplaced` by the first refusal's why: its
-/// margin where the placement read one in band.
+/// Where none places, the run is `Unplaced` by the refusal that
+/// [`Evidence`] ranks first of all its pieces': a limit, else a margin in
+/// band, else an unsettled reading, a foot read on the trim among them.
 ///
 /// # Errors
 ///
@@ -465,46 +466,45 @@ fn run_side<T: geom_brep::ScalarLanes>(
 ) -> Result<Side, BooleanError> {
     // The longest first: ordered by the negated length.
     let run = proved_order(run, |p| -(p.1 - p.0).abs());
-    let mut why = None;
+    let mut kept = Evidence::default();
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
         let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
-            return Ok(Side::Unplaced(NO_NEAREST_POINT));
+            kept.keep(Refusal::Limit, NO_NEAREST_POINT);
+            continue;
         };
         let held = crate::held::Held::constructed(foot, "the foot of a run within the band");
-        match crate::contain::placement_on_carrier(y, face, held, band).map(|(at, _, _)| at) {
-            Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => return Ok(Side::Out),
-            Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => return Ok(Side::In),
+        let refusal = match crate::contain::placement_on_carrier(y, face, held, band) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => return Ok(Side::Out),
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Side::In),
             Err(crate::contain::ContainError::StaleFace(face)) => {
                 crate::contain::driver_face_stale(face)
             }
-            Err(e) if e.refusal().is_err() => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: "a run's foot read by a placement that aborts",
-                });
+            // The foot read on the trim: no side, and no margin.
+            Ok(_) => Ok(Refusal::Unsettled),
+            Err(e) => e.refusal(),
+        };
+        // Each refusal moves to the next piece of the run, which reads the
+        // same side.
+        let why = match refusal {
+            Ok(Refusal::Margin(diag)) => MeetFault::Escalated(diag),
+            Ok(Refusal::Limit) => MeetFault::Unsupported {
+                pose: "a run whose foot the face's placement has no reading for",
+            },
+            // A `MeetFault` has no kind in band without a margin: such a
+            // refusal is ranked in band and said as unsettled.
+            Ok(Refusal::InBand | Refusal::Unsettled) | Err(_) => {
+                MeetFault::Unsettled(Unsettled::Reach)
             }
-            // A placement that reads the foot on the trim or in band (a refusal of the
-            // placement's, never an abort, which fails loud) moves to the next piece of the same
-            // run, which reads the same side; where no piece places, the first one's why is the
-            // run's.
-            Ok(_) => {
-                why.get_or_insert(MeetFault::Unsettled(Unsettled::Reach));
-            }
-            Err(e) => {
-                why.get_or_insert(match e.refusal() {
-                    Ok(Refusal::Margin(diag)) => MeetFault::Escalated(diag),
-                    Ok(Refusal::Limit) => MeetFault::Unsupported {
-                        pose: "a run whose foot the face's placement has no reading for",
-                    },
-                    Ok(Refusal::InBand | Refusal::Unsettled) | Err(_) => {
-                        MeetFault::Unsettled(Unsettled::Reach)
-                    }
-                });
-            }
-        }
+        };
+        kept.keep_or_abort(refusal, why)
+            .map_err(|_| BooleanError::ClassificationInvariant {
+                what: "a run's foot read by a placement that aborts",
+            })?;
     }
-    Ok(Side::Unplaced(
-        why.unwrap_or(MeetFault::Unsettled(Unsettled::Reach)),
-    ))
+    let Some(why) = kept.refusal() else {
+        unreachable!("a run holds a piece, which placed or was kept")
+    };
+    Ok(Side::Unplaced(why))
 }
 
 /// **The pass's meetings as the reading cuts the span by them**: each
