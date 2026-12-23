@@ -211,6 +211,36 @@ mod driven {
         assert_eq!(depth(true), depth(false));
     }
 
+    /// **A second press on a loop's remove takes no other loop**, where
+    /// the draft was refused and so no loop has a committed step: the next
+    /// loop moves up under the pointer, on the frame the press lands on.
+    /// Red where such a loop is known by its place.
+    #[test]
+    fn a_second_press_on_remove_loop_takes_no_other_loop() {
+        let mut d = profile("r9997-remove-twice");
+        for _ in 0..3 {
+            click(&mut d, "Add path loop");
+        }
+        assert!(d.shows("loop 3"), "four loops: {}", d.dump());
+        let at = d.find("Remove loop", 1).expect("loop 1's");
+        d.rest_at(at);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for _ in 0..2 {
+            d.step(vec![press(true), press(false)]);
+        }
+        d.settle().expect("settles");
+        let dump = d.dump();
+        assert!(
+            d.shows("loop 2") && !d.shows("loop 3"),
+            "three are left: {dump}"
+        );
+    }
+
     fn distance_dragged(d: &mut Driver, value: &str, path: &[(f32, bool)]) -> (f64, f64, usize) {
         let node = selected(d);
         let read = |d: &Driver| {

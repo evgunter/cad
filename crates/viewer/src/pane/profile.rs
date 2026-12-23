@@ -619,8 +619,9 @@ pub(crate) fn edit_door_ui(
                 ui.label(format!("loop {index}"));
             }
             // The loop's own, not its place's: the next loop moves up
-            // to the place of the one removed.
-            let own = loop_keys[index].ok_or(index);
+            // to the place of the one removed. A loop with no committed
+            // step goes by its number in the draft.
+            let own = loop_keys[index].ok_or(edit.loop_number(index));
             let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
                 ui.button(REMOVE_LOOP).clicked()
             });
