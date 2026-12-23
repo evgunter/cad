@@ -2844,7 +2844,8 @@ is not an escape hatch from ill-conditioned geometry. An edge whose
 stations read definitely transverse at some and definitely smooth at
 others is such a locus: the dihedral is continuous along it, so the two
 readings bracket an in-band point the schedule did not sample, and it
-refuses typed, naming the two stations.
+refuses typed, naming the two stations. Beside an end toward which the
+faces close, that point is the end's own approach, which C7 reads.
 
 **Prefer-intrinsic rule, tier-3-enforced.** Every two-surface edge is
 intrinsic, and its selector is decided by the geometry alone: a closed
