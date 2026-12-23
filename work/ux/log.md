@@ -3443,3 +3443,10 @@ rows it answers are closed. **Main was red on clippy from 9789's merge until
 this one**: the merge left `DocumentId` imported and unused in
 `pane/create.rs`, and I had run that merged tree's tests and not clippy. From
 here every merge I resolve runs both.
+
+**01:02Z. 9804 (files in the browser) read again: merge after four small fixes.**
+The reviewer drove the browser table in Chromium and found no new way to lose
+work. The README will name the doors that don't ask yet (New…, the part
+chooser, Reopen), which `ux/ask-before-replacing` closes. Three questions asked
+when nothing would be lost go away: a name typed back, a document undone to its
+start after a download, and a cancelled tool's label. I read the last delta.
