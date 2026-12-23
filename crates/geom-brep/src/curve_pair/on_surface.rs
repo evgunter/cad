@@ -840,9 +840,8 @@ impl<T: Decide> SurfaceCurve<T> {
         let start = surface.eval(uv.x, uv.y);
         let (dir, opening) = match chart.arm() {
             ChartArm::Cylinder { .. } => (f.axis_unit(), None),
-            ChartArm::Cone { .. } => {
-                let g = start - f.origin();
-                (UnitVec3::squared(g), Some(opening))
+            ChartArm::Cone { half_angle } => {
+                (Self::slope(&f, half_angle, uv.x, opening), Some(opening))
             }
             _ => return Err(Self::refused("ruling", surface).into()),
         };
@@ -854,6 +853,17 @@ impl<T: Decide> SurfaceCurve<T> {
             uv.x,
             opening,
         ))
+    }
+
+    /// **The direction of a cone's ruling at the azimuth `u`**, away from
+    /// the apex on the nappe `opening`: the chart's own `∂v`, off the frame
+    /// and the half-angle. It is not read as a point of the ruling less the
+    /// apex: near the apex that difference is short, and the point's
+    /// rounding turns it out of the ruling's plane.
+    fn slope(f: &Frame<T>, half_angle: T, u: T, opening: bool) -> UnitVec3<T> {
+        let (sin, cos) = half_angle.sin_cos();
+        let out = UnitVec3::squared(f.axis() * cos + f.radial(u) * sin);
+        if opening { out } else { -out }
     }
 
     /// **A cone's generator from its apex** through the point `toward`
@@ -869,18 +879,15 @@ impl<T: Decide> SurfaceCurve<T> {
     ) -> Result<Self, FamilyRefusal> {
         let surface = &on.surface;
         let chart = Self::chart(on, "generator from the apex")?;
-        if !matches!(chart.arm(), ChartArm::Cone { .. }) {
+        let ChartArm::Cone { half_angle } = chart.arm() else {
             return Err(Self::refused("generator from the apex", surface).into());
-        }
+        };
         let apex = surface.eval(toward.x, T::zero());
-        let g = surface.eval(toward.x, toward.y) - chart.frame().origin();
+        let dir = Self::slope(chart.frame(), half_angle, toward.x, opening);
         Ok(Self::line(
             chart,
             Family::Generator,
-            geom::Line {
-                origin: apex,
-                dir: UnitVec3::squared(g),
-            },
+            geom::Line { origin: apex, dir },
             toward.x,
             Some(opening),
         ))
@@ -2826,6 +2833,51 @@ mod tests {
             "mirror nappe, same side"
         );
         assert_eq!(read(Point3::origin()), Sign::Positive, "the apex");
+    }
+
+    /// **A cone's ruling lies in its plane from however near the apex it
+    /// starts**: on a cone turned and off the origin, at slants from `1`
+    /// down to `1e-14` on either nappe, run out and back, and from the
+    /// apex, its direction is the slant's own and square to its plane to
+    /// rounding, and its plane is a surface. Red where the direction is a
+    /// point of the ruling less the apex: from a slant of about `1e-7` down
+    /// it leaves its plane by more than any construction's rounding.
+    #[test]
+    fn a_ruling_started_near_the_apex_lies_in_its_plane() {
+        let axis = Vec3::new(2.0, 3.0, 6.0) * (1.0 / 7.0);
+        let seam = Vec3::new(6.0, 2.0, -3.0) * (1.0 / 7.0);
+        let surface = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::new(1.3, -2.1, 0.7), axis, seam),
+            half_angle: geom::HalfAngle::fixture(0.5),
+        };
+        for u in [-2.0, 0.3, 1.1] {
+            for opening in [true, false] {
+                let nappe = if opening { 1.0 } else { -1.0 };
+                let far = surface.eval(u, 1.5 * nappe) - surface.eval(u, 0.5 * nappe);
+                let ruled = |curve: SurfaceCurve<f64>, along: f64, what: &str| {
+                    let (_, normal) = curve.plane();
+                    let Shape::Line(line) = curve.shape() else {
+                        unreachable!("a ruling is a line")
+                    };
+                    let dir = line.dir.get();
+                    assert!(dir.dot(normal).abs() < 1e-15, "{what}: out of its plane");
+                    assert!((dir - far * along).norm() < 1e-14, "{what}: {dir:?}");
+                    curve.plane_surface();
+                };
+                for k in 0..=14 {
+                    let uv = Point2::new(u, nappe * 10_f64.powi(-k));
+                    for outward in [true, false] {
+                        let what = format!("azimuth {u}, slant {}, out {outward}", uv.y);
+                        let curve =
+                            SurfaceCurve::ruling(&on(&surface), uv, opening, outward).unwrap();
+                        ruled(curve, if outward { 1.0 } else { -1.0 }, &what);
+                    }
+                    let what = format!("azimuth {u}, from the apex toward {}", uv.y);
+                    let curve = SurfaceCurve::from_apex(&on(&surface), uv, opening).unwrap();
+                    ruled(curve, 1.0, &what);
+                }
+            }
+        }
     }
 
     /// **A torus's parallel crosses a meridian's plane twice**: a parallel
