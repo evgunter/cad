@@ -4391,7 +4391,11 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 /// their coefficients, which no joint's rounding is in.
 fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     let ((ce, se), (co, so)) = (e.arc.as_ref()?, o.arc.as_ref()?);
-    let same = |a: Interval, b: Interval| a.lo() == b.lo() && a.hi() == b.hi();
+    let same = |a: Interval, b: Interval| {
+        a.ends()
+            .zip(b.ends())
+            .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
+    };
     if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same)) {
         return None;
     }
@@ -4409,23 +4413,20 @@ fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
         return None;
     }
     let t = (iv(range) - c) / l;
-    if !(t.is_certified() && t.lo().is_finite() && t.hi().is_finite()) {
-        return None;
-    }
+    t.ends()
+        .filter(|t| t.lo().is_finite() && t.hi().is_finite())?;
     // On `e`'s lap, where its piece is found: a row's phase may stand any
     // number of turns off the face's sheet, and [`Params::nearest`] tries one.
-    let t = t + turns(turns_toward(t, mid(hull(se.0, se.1))));
+    let t = (t + turns(turns_toward(t, mid(hull(se.0, se.1))))).ends()?;
     Some((t.lo(), t.hi()))
 }
 
 /// The one whole number of turns `x` holds; `None` where it holds none,
 /// or is so wide that it could hold another.
 fn whole_turns(x: Interval) -> Option<f64> {
-    if !(x.is_certified() && x.hi() - x.lo() < 1.0) {
-        return None;
-    }
     let k = (mid(x) / TURN).round();
-    let whole = turns(k);
+    let x = x.ends().filter(|x| x.hi() - x.lo() < 1.0)?;
+    let whole = turns(k).ends()?;
     (x.lo() <= whole.hi() && whole.lo() <= x.hi()).then_some(k)
 }
 
