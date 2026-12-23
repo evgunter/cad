@@ -432,6 +432,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "",
     ),
     (
+        "crates/geom-brep/src/pair_section/spline_implicit/faces/patch.rs",
+        10,
+        10,
+        "",
+    ),
+    (
         "crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs",
         15,
         2,
