@@ -987,7 +987,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: decide_faces: items", NOT_A_NAME),
     ("props.rs: mass_properties_one_point: &faces", NOT_A_NAME),
     ("props.rs: one_verdict_as: name", FORWARDS),
-    ("props.rs: read_sign: name", FORWARDS),
+    ("props.rs: read_sign: name", CLOSURE_FORWARDS),
     ("props.rs: walked: &faces", NOT_A_NAME),
     ("props.rs: walked_runs: &faces", NOT_A_NAME),
     ("props.rs: drum_runs: &faces", NOT_A_NAME),
