@@ -2,9 +2,10 @@
 id: a-curve-cloned-before-its-speed-meters-first-read-computes-them-again
 kind: issue
 title: A spline cloned before its speed meter's first read computes the meter again in every clone
-status: open
+status: dispatched
+branch: sect/projected-certificate-cost
 opened: 2026-11-20
-priority: P3
+priority: P1
 cost: C
 ---
 
@@ -33,3 +34,13 @@ About 0.13 s, 5 % of the operation.
 Clones share one cell (`Arc<OnceLock<_>>`: a clone is the same value,
 and every door that changes the fields builds a new curve with fresh
 cells), with the session rule of `memo::session_memo` unchanged.
+
+## 2026-12-23: re-banded P1
+
+A blocker of
+`work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md`
+(P1), which is parked on it. The first computes of every meter are a
+fifth of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
+section). This row is the part of them that repeats a value, and that
+part is to be counted again: its figure above is from 11-20. Built by
+SECT's lane with the projected certificate. (SECT orchestrator)
