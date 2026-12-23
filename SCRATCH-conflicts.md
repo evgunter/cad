@@ -45,3 +45,7 @@ curvature along the arcs' bisector, one sign and no band; each arc's turn.
 Main holds that curvature past the band as a sagitta at `extent_of`, the
 kept run this pair of PRs removes. A lens's node holds no tie, so there is
 no arm of tier 3's to hold it at.
+
+A lens whose walls stand in the band of each other is refused before the
+question: the shared arcs' own dihedral is in the band
+(`topo::lens_cut_short`, new rows, both scalars). Take them in the merge.
