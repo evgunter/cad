@@ -229,21 +229,19 @@ measure the cone's split lane levers the same section at
 (`chord_join::section_reach`). It is the only extent the arm takes; any
 other is a desync (Q4).
 
-**The open-conic refusal.** Measured, the commonest pose of all — an
-axis-aligned brick across a cone wall (B1, the brick
-`[0.6, 2] × [0.3, 0.8] × [−0.2, 0.2]`) — cuts hyperbolas and stops
-here, in every op and member order. So does any plane parallel to the
-axis (C2). A brick one of whose edges grazes the wall stops earlier, at
-the sweep's tangency refusal: `[0.6, 2] × [0.2, 0.8] × [−0.2, 0.2]`,
-whose edge along `z` at `(0.6, 0.2)` touches the wall's circle of
-radius `0.6` at `z = 0`, refuses
-`CurvedPierceUnsupported { edge: EdgeKey(5v1) }` in every op, and
-moving that face to `y = 0.25` or `x = 0.7` brings back the conic
-refusal. The
-table serves the conic (`crates/geom-brep/README.md` C1: its arcs are
-minted per window as rational-quadratic NURBS), and the Boolean has no
-crossing layer for a NURBS carrier, so the refusal names the conic:
-`BooleanError::GermSectionOpenConic`, not `JoinDesync` (Q3).
+**The open conic.** Measured, the commonest pose of all, an axis-aligned
+brick across a cone wall (B1, the brick
+`[0.6, 2] × [0.3, 0.8] × [−0.2, 0.2]`), cuts hyperbolas, and so does any
+plane parallel to the axis (C2). The section value lists each branch that
+enters the region as a component carried by its arc over it, minted in
+closed form (`crates/geom-brep/README.md` C1), and the join's chord is a
+piece of that arc, as it is of any carried component. Where the arc
+cannot be written the refusal names the conic:
+`BooleanError::GermSectionOpenConic`, not `JoinDesync` (Q3). A brick one
+of whose edges grazes the wall stops earlier, at the sweep's tangency
+refusal: `[0.6, 2] × [0.2, 0.8] × [−0.2, 0.2]`, whose edge along `z` at
+`(0.6, 0.2)` touches the wall's circle of radius `0.6` at `z = 0`,
+refuses `CurvedPierceUnsupported { edge: EdgeKey(5v1) }` in every op.
 
 **Cone × cylinder** (R3, R4, B3) stays `NoArm`. Its frame is
 `cone-pairs-in-general-pose-have-no-section-arm`, whose spec it is.
@@ -502,9 +500,9 @@ production pipeline after the join (`sweep/tests/cone_join_lane.rs`):
 - **Q3 The conic refusal's type.** A new arm,
   `BooleanError::GermSectionOpenConic`, carrying the conic.
   `CurvedBooleanUnsupported` says "not supported yet", and its recourse
-  names other kinds of face; the open conic is refused because its arc
-  is a NURBS carrier the Boolean has no crossing layer for, and its
-  recourse is to cut the cone all the way round.
+  names other kinds of face; the open conic is refused only where its
+  arc over the pair's region cannot be written, and its recourse is to
+  cut the cone all the way round.
 - **Q4 The frame's extent** for `plane_cone_section`'s aperture and
   conic-type margins: the face's reach (`FrameExtent::Reach`), and
   nothing else. The levered margin is `L·sin θ` (C3's plane turned by

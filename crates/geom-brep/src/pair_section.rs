@@ -1057,11 +1057,13 @@ pub enum NoCarrier {
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
-    /// A plane cuts a cone parallel to a generator, in a parabola, which
-    /// no curve kind holds (C1).
+    /// A plane cuts a cone parallel to a generator, in a parabola, whose
+    /// exact arc over the region ([`crate::ConicBranch::arc_over`]) did
+    /// not mint.
     Parabola,
-    /// A plane cuts both nappes of a cone, in a hyperbola, which no curve
-    /// kind holds (C1).
+    /// A plane cuts both nappes of a cone, in a hyperbola, whose exact
+    /// arc over the region ([`crate::ConicBranch::arc_over`]) did not
+    /// mint.
     Hyperbola,
 }
 
@@ -1103,12 +1105,12 @@ impl NoCarrier {
                  section, and no carrier is minted for it"
             }
             Self::Parabola => {
-                "a plane cuts a cone in a parabola, which no curve kind holds, and no carrier is \
-                 minted for it"
+                "a plane cuts a cone in a parabola, whose arc through the parts' region could \
+                 not be written as a curve"
             }
             Self::Hyperbola => {
-                "a plane cuts a cone in a hyperbola, which no curve kind holds, and no carrier is \
-                 minted for it"
+                "a plane cuts a cone in a hyperbola, whose arc through the parts' region could \
+                 not be written as a curve"
             }
         }
     }
@@ -1138,7 +1140,8 @@ impl NoCarrier {
     /// A loop on a chart and a spline pair's section are components the
     /// kernel does not carry yet, and a section leaving a wall at its
     /// corner or along a handed-in row, or a plane × cone parabola or
-    /// hyperbola, is one it mints no carrier for yet.
+    /// hyperbola whose arc did not mint, is one it has no carrier for
+    /// yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
@@ -4321,7 +4324,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_between_creases, curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi_over, speed_range};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4339,14 +4342,8 @@ impl<T: Decide> CarriedComponent<T> {
         // straight carrier's `κ = 0` is a radius past any reach, where
         // `1 / [0, 0]` (or `1 / [0, k]`) is no enclosure at `Interval`. A
         // refused bound stays refused.
-        // A closed form's spline is one smooth conic cut into spans
-        // ([`Self::certificate`]), its direction continuous at every knot.
-        let bend = if self.certificate.is_none() {
-            curvature_hi_between_creases
-        } else {
-            curvature_hi_over
-        };
-        let kappa = bend(&self.carrier, (t - w, t + w)).max(T::from_f64(f64::MIN_POSITIVE));
+        let kappa =
+            curvature_hi_over(&self.carrier, (t - w, t + w)).max(T::from_f64(f64::MIN_POSITIVE));
         let r = off.norm() + arc;
         let (decided, record) = detached(|| {
             // The curvature radius less the site's reach, a length.

@@ -52,3 +52,26 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   an ordinary cut, a plane parallel to a cone's axis, refuses in the
   Boolean, the split and two offset doors.
+
+- 2026-12-23 (`shell/open-conic`): the Boolean carries it. What was
+  learned:
+  - **It needed no crossing layer.** Once the value lists each branch
+    with its arc over the region (`pair_section/plane_cone.rs`,
+    `ConicBranch::arc_over`), the carried lane chords it as it does any
+    spline component. The earlier reading here, that the Boolean lacked
+    one for a NURBS carrier, was wrong.
+  - **An arc of more than one span does not rest as an edge.** Two spans
+    meet at a double knot, and tier 3 reads an edge's `C¹` off its knots
+    (`[topology]`, `CreasedCurve`). No quadratic spline with simple knots
+    holds a hyperbola in pieces. So the span weight's bound moved from
+    `√2` to `2¹⁰` (`SPAN_WEIGHT_MAX`): one span is the arc at any length,
+    and what a heavy one costs is its parameter's resolution. Any
+    door minting a longer arc by the old bound would have met it. Past the bound:
+    `a-cone-arc-past-the-span-weight-holds-a-break-an-edge-may-not`.
+  - **A second bite through one cone wall refused `RingHomingAmbiguous`.**
+    The first bite's run borders the piece it leaves on every side, so no
+    path had an end off the run. A ring no path places is now read by its
+    vertices through the point-in-face door
+    (`chord_join::ring_in_run`), on every curved wall.
+  - A split beside such an edge is
+    `split-beside-a-nurbs-edge-refuses-run-edge-carrier`.
