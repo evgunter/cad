@@ -184,21 +184,18 @@ your own change; that argument goes in the PR description.
 
 ## 5. Sweeps
 
-If your unit fixes an instance of a class, say what pattern you swept with and
-**what that pattern could not match** — then try to check that blind spot,
-with a second pass shaped at the gap you just named, and report that one too.
-A sweep whose blind spot is unstated is an unverified claim, not a negative
-result; one stated and never looked into is where the next instance tends to
-be. Where a gap genuinely cannot be searched, say that and say why. Note also
-that a sweep is accurate as of your merge base, not your merge: a long-running
-lane owes a re-sweep before it lands.
+**When you fix a defect, look for its siblings.** Always do a quick search for
+the **shape**, not the symbol. How much more you do depends on what turns up:
 
-**Assume it is a class.** The trigger above is your own judgement that the
-defect has siblings, and that judgement is where this rule misses. Before you
-write the scope sentence, grep for the **shape** — not the symbol — and put
-**the hit list and its disposition** in the PR description, one line per hit:
-fixed, or not-this-unit and why. A pattern with no hits recorded is a claim; a
-hit list is a receipt.
+- **No hits, and the fix changes no shared rule**: one line in the PR
+  description saying what you searched for.
+- **Hits, or a fix that changes a rule or invariant other code relies on**: put
+  the hit list in the PR description, one line per hit (fixed, or not this unit
+  and why). Say what the pattern **could not match**, and search that gap with a
+  second pass where it can be searched.
+
+A sweep is accurate as of your merge base, not your merge: a long-running lane
+whose sweep had hits re-runs it before it lands.
 
 Scope sentences read as completeness even when the claim above them does not
 share their scope. One euler-operator header asserts the universal — *"a
