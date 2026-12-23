@@ -1,0 +1,24 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 096241e1c2..20a2624565 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -23815,7 +23815,18 @@ fn banded_on(mut on: On, banded: &[&Rim]) -> On {
+ fn stated_parallel(r: &Rim, s: &Rim) -> bool {
+     match (r.stated.as_ref(), s.stated.as_ref()) {
+         (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
+-            a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir)
++            let same = a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir);
++            // DIRPROBE (design/what-a-moved-direction-holds, round 4): scratch only.
++            if let Ok(path) = std::env::var("DIRPROBE_LOG") {
++                use std::io::Write;
++                let (x, y) = (a.dir.get(), b.dir.get());
++                let c = x.cross(y);
++                let sine = (c.x * c.x + c.y * c.y + c.z * c.z).sqrt();
++                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++                    let _ = writeln!(f, "stated_parallel same={same} sine_over_u={:.2}", sine / 1.1102230246251565e-16);
++                }
++            }
++            same
+         }
+         _ => false,
+     }
