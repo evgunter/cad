@@ -46,6 +46,9 @@ const CARRIERS: &[NameCarrier] = &[
     // (`curve_pair/on_surface.rs`, `SurfaceCurve::square`).
     NameCarrier::Const("SQUARE_ARM"),
     NameCarrier::Const("WEIGHT"),
+    // Where two outlines' edges stand to each other (`outline_apart.rs`).
+    NameCarrier::Const("OUTLINE_SIDE"),
+    NameCarrier::Const("OUTLINE_ALONG"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),

@@ -21,14 +21,12 @@
 //!   tree-wide test walks this roster with every other crate's.
 //!
 //! **Not here, and why.** A carrier of a name minted elsewhere is a
-//! plain site in a wrapper, not a bundle: [`RoleNames::one`] (one caller's
-//! name at both ends), `props::SignNames` (two `RoleNames`, each a const
-//! of its reader's), and `geom_core::period::TurnRows::exact` /
-//! `::bounded` called with a passed-in name. Their uniqueness is the
-//! plain-site census's question
+//! plain site in a wrapper, not a bundle: `geom_core::period::TurnRows::exact`
+//! or `::bounded` called with a name its caller passes in, and the volume's
+//! sign (`props::role_walk`) under check 7's name or point containment's.
+//! That no two readers share such a name is the plain-site census's question
 //! (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
-//! A reader minting its own two role names (check 7's [`PLUS_V`]) or its
-//! own conic rows ([`ConicRows`]) is a bundle here.
+//! A reader minting its own conic rows ([`ConicRows`]) is a bundle here.
 
 /// **A loop boundary's conic rows**: the turn row a conic arc's span is
 /// read against a period under, and the straddle row an ellipse's span
@@ -54,50 +52,6 @@ impl ConicRows {
     #[must_use]
     pub(crate) const fn names(&self) -> [&'static str; 2] {
         [self.0.turn(), self.0.straddle()]
-    }
-}
-
-/// **The names a role read decides under**: the bracket's high end (and
-/// an exact volume) under `high`, its low end under `low`. Its fields are
-/// private here. A reader with two names of its own (check 7's) is a
-/// const below; [`Self::one`] is the door for one name at both ends,
-/// which a caller's own name passes through (a plain site, not a bundle:
-/// its uniqueness is the plain-site census's).
-#[derive(Clone, Copy, Debug)]
-pub struct RoleNames {
-    /// The name the high end, and an exact volume, are decided under.
-    high: &'static str,
-    /// The name the low end is decided under.
-    low: &'static str,
-}
-
-impl RoleNames {
-    /// One name for both ends: every decision but check 7's, which keeps
-    /// its two historical names ([`PLUS_V`]).
-    #[must_use]
-    pub const fn one(name: &'static str) -> Self {
-        Self {
-            high: name,
-            low: name,
-        }
-    }
-
-    /// The high end's name.
-    #[must_use]
-    pub const fn high(&self) -> &'static str {
-        self.high
-    }
-
-    /// The low end's name.
-    #[must_use]
-    pub const fn low(&self) -> &'static str {
-        self.low
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 2] {
-        [self.high, self.low]
     }
 }
 
@@ -727,16 +681,6 @@ geom_core::row_registry! {
         winding: "side_at_infinity_winding",
         represents: "side_at_infinity_met_edge_represents",
         reaches: "side_at_infinity_met_edge_reaches",
-    };
-
-    // ------------------------------------------------- role reads
-
-    /// Check 7's names (`validate`): the bracket's high end under
-    /// `positive_volume`, the refusal this check has always made, and its
-    /// low end under `positive_volume_enclosure`.
-    pub const PLUS_V: RoleNames = RoleNames {
-        high: "positive_volume",
-        low: "positive_volume_enclosure",
     };
 }
 
