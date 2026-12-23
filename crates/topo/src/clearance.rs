@@ -193,7 +193,7 @@ use geom_core::{
 use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
-    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted,
+    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted, path_on_face,
     station_region,
 };
 use crate::census::depth_gap;
@@ -290,6 +290,9 @@ enum RegionAsk {
     /// A set of the carrier read about a piece, and the station of the
     /// face's chart that places it ([`crate::cell_region::Near`]).
     Near(Box<crate::cell_region::Near>, (f64, f64)),
+    /// Whether a path of the face's chart lies in the face
+    /// ([`crate::cell_region::path_on_face`]).
+    Path(Box<crate::cell_region::FacePath>),
 }
 
 /// The answer to a [`RegionAsk`], of the same arm.
@@ -297,6 +300,7 @@ enum RegionAnswer {
     Cell(CellRegion),
     Station(Option<FaceContainment>),
     Part(PartGap),
+    Path(bool),
 }
 
 /// **How far a box stands from a plane face's part of a cell**
@@ -359,6 +363,14 @@ impl Regions<'_> {
         }
     }
 
+    /// Whether `path` lies in the face `of` ([`RegionMemo::path`]).
+    fn path(&mut self, of: &FaceRead<'_>, path: crate::cell_region::FacePath) -> bool {
+        matches!(
+            (self.read)(of, RegionAsk::Path(Box::new(path))),
+            RegionAnswer::Path(true)
+        )
+    }
+
     /// Where the face `of`'s point door places its station `uv`
     /// ([`RegionMemo::station`]).
     fn station(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> Option<FaceContainment> {
@@ -408,6 +420,9 @@ macro_rules! asks_of_at {
                         }
                         RegionAsk::Near(near, uv) => {
                             RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv))
+                        }
+                        RegionAsk::Path(path) => {
+                            RegionAnswer::Path(memo.path(of.side_b, 0, w, &path))
                         }
                         RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
                             &mut locals,
@@ -506,6 +521,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
             RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
             RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
             RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv)),
+            RegionAsk::Path(path) => RegionAnswer::Path(memo.path(of.side_b, 0, w, &path)),
             RegionAsk::Part(cell, enc, band) => {
                 RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), w, cell, enc, band))
             }
@@ -580,6 +596,7 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
         RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
         RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
+        RegionAsk::Path(path) => RegionAnswer::Path(memo.path(of.side_b, 0, &w, &path)),
         RegionAsk::Part(cell, enc, band) => {
             RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
         }
@@ -592,7 +609,6 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         &crate::injective::near_run::Keyed::of(&w.boundary),
         &mut Regions { read: &mut read },
         head_level(band),
-        band,
     ))
 }
 
@@ -2967,6 +2983,9 @@ impl Sweep {
                             }
                             RegionAsk::Near(near, uv) => {
                                 RegionAnswer::Cell(memo.near(of.side_b, index, w, &near, uv))
+                            }
+                            RegionAsk::Path(path) => {
+                                RegionAnswer::Path(memo.path(of.side_b, index, w, &path))
                             }
                             RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
                                 locals,
@@ -5663,6 +5682,35 @@ impl RegionMemo {
                     )
                 }
             },
+        }
+    }
+
+    /// **Whether `path` of window `index`'s chart lies in the face**
+    /// ([`path_on_face`]): a path of a whole carrier's window does; a
+    /// window read through a motion is not read here, as [`Self::near`]'s
+    /// is not.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn path<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        path: &crate::cell_region::FacePath,
+    ) -> bool {
+        if w.placed.is_some() {
+            return false;
+        }
+        match (w.region, w.body.face(w.face).map(|f| f.surface())) {
+            (Region::Whole, _) => true,
+            (Region::Trimmed, Some(Ok(stored))) => {
+                let boundary = self
+                    .lifted
+                    .entry((side_b, index))
+                    .or_insert_with(|| lift_boundary(w.body, w.face));
+                path_on_face(w.body, w.face, (stored, boundary), path, self.band)
+            }
+            (Region::Trimmed, _) => false,
         }
     }
 

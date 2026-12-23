@@ -729,6 +729,57 @@ pub(crate) enum NearPiece {
     Point(Point3<Interval>),
 }
 
+impl NearPiece {
+    /// **The segment between two points, and its middle**; the hull of the
+    /// two where its length is not decided within a factor of two (two
+    /// points about as near each other as their enclosures are wide).
+    ///
+    /// **Why the hull reaches past a length decided above zero.** A line's
+    /// direction is its chord over its length, so it is enclosed no better
+    /// than the length is: where the length's low end is a small part of
+    /// its high end, the line reads far past the segment and its placement
+    /// is undecided. Were the hull taken only where the low end reads zero,
+    /// a piece would fail as a line while its halves, their low ends zero,
+    /// pass as hulls, and a head would advance one such half at a time, a
+    /// few roundings each, to its budget.
+    ///
+    /// The factor is a choice. A line whose length is decided within it has
+    /// its direction within that factor, and the hull of a shorter one is
+    /// no longer than its ends' enclosures are wide, to that factor. On the
+    /// slotted pyramid's heads any factor from 1.01 to 10 makes as many
+    /// cuts to about a hundredth, a hundred makes an eighth more, and at a
+    /// million eight heads spend their budgets.
+    pub(crate) fn chord(ends: [Point3<Interval>; 2]) -> (Self, Point3<Interval>) {
+        use geom_core::spline::SpanLocate as _;
+        let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
+        let decided = length
+            .structure_bracket()
+            .is_some_and(|(lo, hi)| lo > 0.5 * hi);
+        if decided {
+            let half = length * Interval::from_bounds(0.5, 0.5);
+            let line = geom::Curve3::line(ends[0], dir);
+            let middle = line.eval(half);
+            let span = (Interval::from_bounds(0.0, 0.0), length);
+            (Self::Span(Box::new((line, span))), middle)
+        } else {
+            let hull = Point3::new(
+                ends[0].x.enclosure_hull(ends[1].x),
+                ends[0].y.enclosure_hull(ends[1].y),
+                ends[0].z.enclosure_hull(ends[1].z),
+            );
+            (Self::Point(hull), hull)
+        }
+    }
+
+    /// The piece a near run is read from.
+    fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
+        match self {
+            Self::Span(arc) => geom_brep::RunFrom::Span(&arc.0, arc.1),
+            Self::Point(p) => geom_brep::RunFrom::Point(*p),
+        }
+    }
+}
+
 /// **A connected set of a face's carrier, read about a piece**: every
 /// point of the carrier within `within` metres of `piece`.
 ///
@@ -830,17 +881,13 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> CellRegion {
-    use geom_brep::{NearRun, RunFrom, RunPart};
+    use geom_brep::{NearRun, RunPart};
     if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
         return CellRegion::Undecided;
     }
-    let from = match &near.piece {
-        NearPiece::Span(arc) => RunFrom::Span(&arc.0, arc.1),
-        NearPiece::Point(p) => RunFrom::Point(*p),
-    };
     // The station's distance to the piece, from above: the set read is
     // every carrier point within the greater of it and `within`.
-    let Some(off) = NearRun::of(from, &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
+    let Some(off) = NearRun::of(near.piece.run_from(), &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
         .and_then(|run| run.high())
         .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
         .map(|(_, hi)| hi)
@@ -851,9 +898,23 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if !cuts_in_one_piece(surface, &near.piece, within, band) {
         return CellRegion::Undecided;
     }
-    let reach = Interval::from_bounds(within, within);
+    if !clear_of_trim(boundary, &near.piece, within, band) {
+        return CellRegion::Undecided;
+    }
+    witness(body, face, (stored, boundary), uv, band)
+}
+
+/// **Whether every point within `reach` metres of `piece` is clear of the
+/// face's trim**: each stop's distance to the piece from below (a near
+/// run, [`geom_brep::NearRun`], refined under [`NEAR_CUTS`]), less
+/// `reach`, is past the stop's certified error ([`stop_clear`]). It says
+/// nothing of which side of the trim they lie on, nor that they lie on
+/// one side: that is the caller's, from what makes its set connected.
+fn clear_of_trim(boundary: &[BoundaryStop], piece: &NearPiece, reach: f64, band: Band) -> bool {
+    use geom_brep::{NearRun, RunPart};
+    let reach = Interval::from_bounds(reach, reach);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
-        let Some(mut run) = NearRun::of(from, &[target]) else {
+        let Some(mut run) = NearRun::of(piece.run_from(), &[target]) else {
             return false;
         };
         loop {
@@ -865,15 +926,97 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
             }
         }
     };
-    let boundary_free = boundary.iter().all(|stop| match stop {
+    boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
         BoundaryStop::Unreadable => false,
-    });
-    if !boundary_free {
-        return CellRegion::Undecided;
+    })
+}
+
+/// **A path of a face's chart**: the image `S ∘ q` of the segment `q`
+/// between two chart places, read as the chord between its ends and how
+/// far it bows from it. Every point of the path lies within `bow` of the
+/// chord, and both places are points of `q`.
+#[derive(Clone, Debug)]
+pub(crate) struct FacePath {
+    chord: NearPiece,
+    bow: f64,
+    places: [(f64, f64); 2],
+}
+
+impl FacePath {
+    /// The path that stays at one chart place.
+    pub(crate) fn at(surface: &Surface<Interval>, place: (f64, f64)) -> Self {
+        Self {
+            chord: NearPiece::Point(surface.point_eval(place.0, place.1)),
+            bow: 0.0,
+            places: [place; 2],
+        }
     }
-    witness(body, face, (stored, boundary), uv, band)
+
+    /// The path between two chart places of `surface`, which the caller
+    /// has shown to stay within `bow` of its chord. A chord whose length
+    /// is not decided within a factor of two is its two ends' hull, as a
+    /// projection's is (`clearance::part_distance::plane_feet`).
+    pub(crate) fn between(
+        surface: &Surface<Interval>,
+        places: [(f64, f64); 2],
+        bow: f64,
+    ) -> Self {
+        let ends = places.map(|(u, v)| surface.point_eval(u, v));
+        Self {
+            chord: NearPiece::chord(ends).0,
+            bow,
+            places,
+        }
+    }
+}
+
+/// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
+/// the cell reading's two steps with the path in place of a cell's patch.
+///
+/// 1. **It misses the trim.** Every point within `bow` of the chord, so
+///    every point of the path, is clear of every stop past its error
+///    ([`clear_of_trim`]).
+/// 2. **One of its points is in the face**, read by its chart point: an
+///    end of the path, either.
+///
+/// **Why clearing the stops in space is enough.** The face is the image
+/// of a region of the chart (of its cover, where an axis is periodic),
+/// and every frontier point of that region maps to a point of the trim: a
+/// seam is no frontier, the region goes on across it. The path's segment
+/// `q` is connected in the chart, so if it left the region it would meet
+/// the frontier, and the path would meet the trim in space, which step 1
+/// excludes. The other way round is not used: a carrier that meets itself
+/// in space (a spline; a cone at its apex) may bring another sheet's
+/// path to the trim, which leaves it undecided. What must be read in the
+/// chart is the point of step 2: a point in space may lie in the face by
+/// another sheet than the path's. An analytic chart is one-to-one off its
+/// singular points, up to its turns, a spindle's sheet among them, so
+/// there the point in space names the chart point; a spline's is not, and
+/// is placed by its chart point
+/// ([`crate::spline_region::spline_chart_placement`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (stored, boundary): (&Surface<T>, &[BoundaryStop]),
+    path: &FacePath,
+    band: Band,
+) -> bool {
+    let holds = |uv: (f64, f64)| match stored.spline_chart() {
+        Some(_) => {
+            let at = placement_band(stored, boundary, band);
+            matches!(
+                crate::spline_region::spline_chart_placement(body, face, uv, at),
+                Ok(Some(FaceContainment::In))
+            )
+        }
+        None => witness(body, face, (stored, boundary), uv, band) == CellRegion::Inside,
+    };
+    let [from, to] = path.places;
+    clear_of_trim(boundary, &path.chord, path.bow, band) && (holds(to) || from != to && holds(from))
 }
 
 /// **Placement's margin is the trim's certified error** ([`StopError`]):

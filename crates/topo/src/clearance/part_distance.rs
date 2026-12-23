@@ -66,7 +66,7 @@ use super::{
     NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
     StrangerPart, Which, separation,
 };
-use crate::cell_region::centre;
+use crate::cell_region::{FacePath, centre};
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
@@ -276,16 +276,30 @@ fn past_the_band(d: f64, band: Band) -> bool {
         )
 }
 
-/// **A point of `cell` near `p`**, in its chart: a guess, three
-/// Gauss-Newton steps toward the foot of `p` from the cell's centre, each
-/// clamped to the cell. Every point of a cell decided inside is a point
-/// of the face, so the distance to whatever this returns is a distance
-/// to the face; nothing rests on its being the nearest.
+/// **A point of `cell` near `p`**, in its chart: a guess, three steps
+/// toward the foot of `p` from the cell's centre ([`settle`]). Every
+/// point of a cell decided inside is a point of the face, so the distance
+/// to whatever this returns is a distance to the face; nothing rests on
+/// its being the nearest.
 fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval>) -> (f64, f64) {
+    settle(surface, (cell.u, cell.v), centre(cell.u, cell.v), p, 3)
+}
+
+/// **Where a search toward the foot of `p` comes to** from `from`: at
+/// most `steps` Gauss–Newton steps, each clamped to the chart rectangle
+/// `within`, ending where one no longer moves the place. A place, and
+/// nothing is certified of it.
+fn settle(
+    surface: &geom::Surface<Interval>,
+    within: ((f64, f64), (f64, f64)),
+    from: (f64, f64),
+    p: &Point3<Interval>,
+    steps: u32,
+) -> (f64, f64) {
     let mid = place_mid;
     let target = p.map(mid);
-    let (mut u, mut v) = centre(cell.u, cell.v);
-    for _ in 0..3 {
+    let (mut u, mut v) = from;
+    for _ in 0..steps {
         let jet = surface.point_jet(u, v);
         let (s, su, sv) = (jet.point.map(mid), jet.du.map(mid), jet.dv.map(mid));
         let r = s - target;
@@ -298,10 +312,10 @@ fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval
         let du = (c * g - b * h) / det;
         let dv = (a * h - b * g) / det;
         let next = (
-            (u - du).clamp(cell.u.0, cell.u.1),
-            (v - dv).clamp(cell.v.0, cell.v.1),
+            (u - du).clamp(within.0.0, within.0.1),
+            (v - dv).clamp(within.1.0, within.1.1),
         );
-        if !(next.0.is_finite() && next.1.is_finite()) {
+        if !(next.0.is_finite() && next.1.is_finite()) || next == (u, v) {
             break;
         }
         (u, v) = next;
@@ -592,26 +606,9 @@ fn by_projection(
 }
 
 /// **The feet on a plane face's carrier of the segment between `ends`**:
-/// its projection, a segment of the plane, and its middle; the hull of
-/// its two ends where its length is not decided within a factor of two (a
-/// segment square to the plane, or one about as short as its ends'
-/// enclosures are wide). `None` on a carrier with no frame.
-///
-/// **Why the hull reaches past a length decided above zero.** A line's
-/// direction is its chord over its length, so it is enclosed no better
-/// than the length is: where the length's low end is a small part of its
-/// high end, the line reads far past the segment and its placement is
-/// undecided. Were the hull taken only where the low end reads zero, a
-/// piece would fail as a line while its halves, their low ends zero, pass
-/// as hulls, and a head would advance one such half at a time, a few
-/// roundings each, to its budget.
-///
-/// The factor is a choice. A line whose length is decided within it has
-/// its direction within that factor, and the hull of a shorter one is no
-/// longer than its ends' enclosures are wide, to that factor. On the
-/// slotted pyramid's heads any factor from 1.01 to 10 makes as many cuts
-/// to about a hundredth, a hundred makes an eighth more, and at a million
-/// eight heads spend their budgets.
+/// its projection, a segment of the plane, and its middle
+/// ([`crate::cell_region::NearPiece::chord`]). `None` on a carrier with
+/// no frame.
 fn plane_feet(
     w: &FaceRead<'_>,
     ends: [Point3<Interval>; 2],
@@ -619,27 +616,7 @@ fn plane_feet(
     let frame = w.surface.frame()?;
     let (origin, normal) = (frame.origin(), frame.axis_unit().get());
     let project = |p: Point3<Interval>| p - normal * (p - origin).dot(normal);
-    let ends = ends.map(project);
-    let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
-    // `lo` is never NaN: it reads zero where nothing is certified.
-    Some(if lo(length) <= 0.5 * hi(length) {
-        use geom_core::spline::SpanLocate as _;
-        let hull = Point3::new(
-            ends[0].x.enclosure_hull(ends[1].x),
-            ends[0].y.enclosure_hull(ends[1].y),
-            ends[0].z.enclosure_hull(ends[1].z),
-        );
-        (crate::cell_region::NearPiece::Point(hull), hull)
-    } else {
-        let line = geom::Curve3::line(ends[0], dir);
-        // from_f64: concrete — half the chord's length, the projection's middle
-        let mid = line.eval(Interval::from_f64(0.5 * place_mid(length)));
-        let span = (Interval::from_f64(0.0), length);
-        (
-            crate::cell_region::NearPiece::Span(Box::new((line, span))),
-            mid,
-        )
-    })
+    Some(crate::cell_region::NearPiece::chord(ends.map(project)))
 }
 
 /// **A stretch's distance to the whole carrier from below, by the mean
@@ -1065,7 +1042,7 @@ pub(super) fn split(
     let level = head_level(band);
     let heads = [false, true].map(|from_end| {
         on[usize::from(from_end)]
-            .then(|| within_band_from(carrier, span, from_end, w, boundary, region, level, band))
+            .then(|| within_band_from(carrier, span, from_end, w, boundary, region, level))
     });
     let start = heads[0].map_or(span.0, |h| h.reached);
     let end = heads[1].map_or(span.1, |h| h.reached);
@@ -1105,15 +1082,10 @@ pub(crate) struct Within {
 /// cutter's floor or to [`RUN_CUTS`] cuts.
 ///
 /// A piece is within the level where one stratum of the face's closure
-/// decides it ([`piece_within`]): a vertex, a boundary edge's curve, or
-/// the face's surface. Each is a carrier: the piece is within the level
-/// of the stratum where its feet on the carrier are decided on the
-/// stratum (a vertex trivially, an edge's within its span past its end
-/// vertices' brackets, the surface's [`CellRegion::Inside`] its trim by
-/// the placement) and its distance to the carrier, enclosed over the
-/// piece, is within the level. Last, about the piece's middle: the
-/// middle's distance to a point decided on the face plus the piece's
-/// reach about it.
+/// decides it ([`piece_within`]): a vertex, a boundary edge's curve, or a
+/// path of the face's chart beside the piece ([`within_by_path`]). Last,
+/// about the piece's middle: the middle's distance to a point decided on
+/// the face plus the piece's reach about it.
 #[cfg_attr(
     not(test),
     expect(
@@ -1133,7 +1105,6 @@ pub(super) fn within_band_from(
     boundary: &Keyed<Interval>,
     region: &mut Regions<'_>,
     level: f64,
-    band: Band,
 ) -> Within {
     let near_end = |(t0, t1): (f64, f64)| if from_end { t1 } else { t0 };
     let far_end = |(t0, t1): (f64, f64)| if from_end { t0 } else { t1 };
@@ -1141,8 +1112,9 @@ pub(super) fn within_band_from(
     let mut stack = vec![span];
     let mut reached = near_end(span);
     let mut cuts = 0u32;
+    let mut feet = Feet::on(carrier, w.surface, level);
     while let Some(piece) = stack.pop() {
-        if piece_within(carrier, piece, w, boundary, region, level, band) {
+        if piece_within(&mut feet, piece, from_end, w, boundary, region) {
             reached = far_end(piece);
             continue;
         }
@@ -1177,10 +1149,12 @@ pub(super) fn within_band_from(
     }
 }
 
-/// **Whether every point of `carrier` over `t` is within `level` of the
-/// face**: one stratum of the face's closure decides it, each read as a
-/// distance from above to points decided on the face ([`within_band_from`]).
-/// The cheap strata first, the placement after them, the middle last.
+/// **Whether every point of the edge over `t` is within the level of the
+/// face** (the edge and the level [`Feet`]'s): one stratum of the face's
+/// closure decides it, each read as a distance from above to points
+/// decided on the face ([`within_band_from`]). The cheap strata first,
+/// the path after them, the middle last. `from_end` says which end of the
+/// piece the reading came from.
 #[cfg_attr(
     not(test),
     expect(
@@ -1189,15 +1163,15 @@ pub(super) fn within_band_from(
     )
 )]
 fn piece_within(
-    carrier: &geom::Curve3<Interval>,
+    feet: &mut Feet<'_>,
     t: (f64, f64),
+    from_end: bool,
     w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
     region: &mut Regions<'_>,
-    level: f64,
-    band: Band,
 ) -> bool {
-    let Some(s) = Stretch::of(carrier, t) else {
+    let level = feet.level;
+    let Some(s) = Stretch::of(feet.carrier, t) else {
         return false;
     };
     let within = |d: f64| d <= level;
@@ -1212,7 +1186,8 @@ fn piece_within(
     if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
-    if within_by_surface(&s, w, region, level, band) {
+    let ends = feet.of_piece(t, from_end);
+    if within_by_path(&s, ends, w, region, level) {
         return true;
     }
     // About the middle: the distance to a set moves no faster than the
@@ -1220,15 +1195,139 @@ fn piece_within(
     // the piece's reach about its middle bounds every point's.
     let mid = Stretch::point(s.mid);
     let reach = hi(separation(&s.enc, &s.mid));
+    // from_f64: concrete — two bounds from above, summed outward
+    let about = |near: f64| within(hi(Interval::from_f64(near) + Interval::from_f64(reach)));
+    if reach > level {
+        return false;
+    }
     let near = boundary
         .vertices
         .values()
         .map(|v| farthest_from_vertex(v, &mid))
         .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid, level)))
-        .chain(station_near(w, &s.mid, region, band).map(|x| hi(separation(&s.mid, &x))))
         .fold(f64::INFINITY, f64::min);
-    // from_f64: concrete — two bounds from above, summed outward
-    hi(Interval::from_f64(near) + Interval::from_f64(reach)) <= level
+    about(near)
+        || feet
+            .at_middle(t, from_end)
+            .is_some_and(|foot| about(foot.off) && region.path(w, FacePath::at(w.surface, foot.at)))
+}
+
+/// **A place of a face's chart near a point of an edge**, and the
+/// distance from that point to the carrier's point there, from above. A
+/// guess and not a foot: the place is whatever a search came to, and only
+/// `off`, read at the place itself, is certified.
+#[derive(Clone, Copy, Debug)]
+struct Foot {
+    at: (f64, f64),
+    off: f64,
+}
+
+/// **The feet of an edge's points on a face's carrier**, each found once
+/// for a head: consecutive pieces share an end, and a halved piece's
+/// middle is its halves' end.
+struct Feet<'a> {
+    carrier: &'a geom::Curve3<Interval>,
+    surface: &'a geom::Surface<Interval>,
+    level: f64,
+    seen: std::collections::BTreeMap<u64, Option<Foot>>,
+}
+
+impl<'a> Feet<'a> {
+    fn on(
+        carrier: &'a geom::Curve3<Interval>,
+        surface: &'a geom::Surface<Interval>,
+        level: f64,
+    ) -> Self {
+        Self {
+            carrier,
+            surface,
+            level,
+            seen: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// The feet of a piece's two ends; `None` where one is past the
+    /// level, or has no foot.
+    fn of_piece(&mut self, (t0, t1): (f64, f64), from_end: bool) -> Option<[Foot; 2]> {
+        let (near, far) = if from_end { (t1, t0) } else { (t0, t1) };
+        let level = self.level;
+        let held = |foot: Option<Foot>| foot.filter(|f| f.off <= level);
+        let near = held(self.at(near, &[]))?;
+        let far = held(self.at(far, &[near.at]))?;
+        Some(if from_end { [far, near] } else { [near, far] })
+    }
+
+    /// The foot of a piece's middle, searched from its ends' feet.
+    fn at_middle(&mut self, (t0, t1): (f64, f64), from_end: bool) -> Option<Foot> {
+        let ends = if from_end { [t1, t0] } else { [t0, t1] };
+        let seen = |t: f64| self.seen.get(&t.to_bits()).copied().flatten();
+        let from: Vec<_> = ends.into_iter().filter_map(seen).map(|f| f.at).collect();
+        self.at(geom::mid_param(t0, t1), &from)
+    }
+
+    /// The foot of the edge's point at `t`: the first found within the
+    /// level, searched from each place of `from` in turn; the nearest
+    /// found where none is.
+    fn at(&mut self, t: f64, from: &[(f64, f64)]) -> Option<Foot> {
+        if let Some(foot) = self.seen.get(&t.to_bits()) {
+            return *foot;
+        }
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        let p = self.carrier.eval(Interval::from_f64(t));
+        let mut best: Option<Foot> = None;
+        let guesses = from.iter().copied().map(Some).chain([None]);
+        for guess in guesses {
+            let Some(at) = chart_place(self.surface, &p, guess) else {
+                continue;
+            };
+            let off = hi(separation(&p, &self.surface.point_eval(at.0, at.1)));
+            if best.is_none_or(|b| off < b.off) {
+                best = Some(Foot { at, off });
+            }
+            if off <= self.level || self.surface.spline_chart().is_none() {
+                break;
+            }
+        }
+        self.seen.insert(t.to_bits(), best);
+        best
+    }
+}
+
+/// **A place of a carrier's chart near `p`'s foot**: the closed form's
+/// where the carrier has one ([`geom::Surface::chart_point`]), each
+/// angle on the lift within half a turn of `near`'s; on a spline a search
+/// from `near`, or from the chart's nearest seed where none is given, held
+/// to the chart's domain. Nothing is certified of it, so a closed form
+/// read where its angle is loose (beside a pole, an axis or an apex) is
+/// a place like any other.
+fn chart_place(
+    surface: &geom::Surface<Interval>,
+    p: &Point3<Interval>,
+    near: Option<(f64, f64)>,
+) -> Option<(f64, f64)> {
+    let at = if let Some(net) = surface.spline_chart() {
+        let domain = (
+            net.knots_u_f64_interim().domain(),
+            net.knots_v_f64_interim().domain(),
+        );
+        let from = near.unwrap_or_else(|| net.project_seed(*p));
+        settle(surface, domain, from, p, FOOT_STEPS)
+    } else {
+        // Each decision picks between names of one place, so it is taken
+        // at the least band.
+        let foot = surface.chart_point(*p, Band::least()).ok()?;
+        let at = (place_mid(foot.uv.x), place_mid(foot.uv.y));
+        let turned = |angle: f64, near: f64| {
+            let turn = core::f64::consts::TAU;
+            angle + turn * ((near - angle) / turn).round()
+        };
+        match (near, surface.kind()) {
+            (None, _) | (_, geom::SurfaceKind::Plane) => at,
+            (Some(near), geom::SurfaceKind::Torus) => (turned(at.0, near.0), turned(at.1, near.1)),
+            (Some(near), _) => (turned(at.0, near.0), at.1),
+        }
+    };
+    (at.0.is_finite() && at.1.is_finite()).then_some(at)
 }
 
 /// The middle of a parameter range, as a place.
@@ -1589,15 +1688,40 @@ fn farthest_from_edge(
     Some(hi(at(far) + turned.norm() * length * at(0.5)))
 }
 
-/// **Whether a stretch is within `level` of the face's surface stratum**:
-/// its greatest distance to the carrier, from above, within the level
-/// ([`farthest_from_carrier`]), and its feet on the carrier decided
-/// [`CellRegion::Inside`] the trim by the placement of a set of the
-/// carrier about a piece ([`crate::cell_region::Near`]). A straight
-/// stretch over a plane is placed by its feet, its projection; any other
-/// by the stretch itself. Either is read at its own distance to the
-/// carrier, which holds the feet. Not read through a motion, nor on a
-/// carrier with no foot in closed form.
+/// **Whether every point of a stretch is within `level` of a point of the
+/// face, by a path of the face's chart beside it.**
+///
+/// Let `c` be the stretch over `[t₀, t₁]`, `S` the face's chart, `q` the
+/// affine map that takes `t₀` and `t₁` to the chart places of `feet`, and
+/// `p = S ∘ q`. What is claimed, for every `t` in the range:
+/// - **`|c(t) − p(t)| ≤ level`.** `D = c − p` differs from the segment
+///   between its two ends by at most `½(t₁ − t₀) · sup|D′ − k|` for any
+///   constant `k` (the argument is [`farthest_from_edge`]'s), so `|D|` is
+///   at most the greater of its lengths at the ends plus that. `D′` is
+///   enclosed over the whole range: `c′` over it, less the chart's
+///   partials over the rectangle between the two places
+///   ([`rect_jet`](crate::injective::rect_jet), a hull over every knot
+///   cell the rectangle meets) along `q`'s constant slope. `c` and `p`
+///   are continuous and piecewise smooth, which is all the argument asks,
+///   so a crease of either is no exception.
+/// - **`p(t)` is a point of the face.** `p` is the image of a connected
+///   set of the chart that comes no nearer any stop of the trim than the
+///   trim's error, and one of its points is decided in the face by its
+///   chart point ([`crate::cell_region::path_on_face`]).
+///
+/// So it asks nothing of the carrier's shape: a path is connected on any
+/// of them.
+///
+/// **Nothing rests on `feet`.** They are guesses, exact `f64`s, and `q` is
+/// defined by them; how near they lie to the true feet costs length and a
+/// cut. Two an angle's turn apart make a path the whole way round, whose
+/// partials turn as far, and which the bound does not pass; the caller
+/// picks the lift within half a turn ([`chart_place`]). A spline's path
+/// lies in its domain, which is convex, so it never crosses a seam: a
+/// stretch across one is read about its middle. All else is interval
+/// arithmetic on the carrier's own brackets.
+///
+/// Not read through a motion.
 #[cfg_attr(
     not(test),
     expect(
@@ -1605,36 +1729,65 @@ fn farthest_from_edge(
         reason = "read by the rest ask, wired beside the part ask in a follow-up"
     )
 )]
-fn within_by_surface(
+fn within_by_path(
     s: &Stretch<'_>,
+    feet: Option<[Foot; 2]>,
     w: &FaceRead<'_>,
     region: &mut Regions<'_>,
     level: f64,
-    band: Band,
 ) -> bool {
-    use crate::cell_region::{Near, NearPiece};
-    if w.posed || farthest_from_carrier(w.surface, s).is_none_or(|d| d > level) {
+    let (Some([from, to]), Some((carrier, (t0, t1)))) = (feet, s.over) else {
+        return false;
+    };
+    let far = from.off.max(to.off);
+    if far > level {
         return false;
     }
-    let feet = match (is_plane(w.surface), s.straight_ends(), s.over) {
-        (true, Some(ends), _) => plane_feet(w, *ends),
-        (_, _, Some((carrier, (t0, t1)))) => {
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-            Some((NearPiece::Span(Box::new((carrier.clone(), span))), s.mid))
-        }
-        (_, _, None) => Some((NearPiece::Point(s.mid), s.mid)),
-    };
-    let Some((piece, mid)) = feet else {
+    let ((u0, v0), (u1, v1)) = (from.at, to.at);
+    // from_f64: concrete — parameter and chart places the reading chose, exact f64s
+    let at = Interval::from_f64;
+    let length = at(t1) - at(t0);
+    let (along_u, along_v) = ((at(u1) - at(u0)) / length, (at(v1) - at(v0)) / length);
+    let (du, dv, _) = crate::injective::rect_jet(
+        w.surface,
+        open_range(w.surface, 0, (u0.min(u1), u0.max(u1))),
+        open_range(w.surface, 1, (v0.min(v1), v0.max(v1))),
+    );
+    let Some(rate) = s.rate() else {
         return false;
     };
-    let (Some(uv), Some(within)) = (
-        foot_station(w.surface, mid, band),
-        piece_farthest_from_carrier(w.surface, &piece),
-    ) else {
+    // Each rate less its own at the middle, so that what is left is how
+    // far it turns over the range and not its rounding.
+    let still = w
+        .surface
+        .point_jet(geom::mid_param(u0, u1), geom::mid_param(v0, v1));
+    let path_turns = (du - still.du) * along_u + (dv - still.dv) * along_v;
+    let turns = (rate - carrier.deriv(middle((t0, t1)))) - path_turns;
+    let half = length * at(0.5);
+    if hi(at(far) + turns.norm() * half) > level {
         return false;
+    }
+    let bow = hi(path_turns.norm() * half);
+    region.path(w, FacePath::between(w.surface, [from.at, to.at], bow))
+}
+
+/// A range of a chart's axis with some extent, as a spline's partials are
+/// read over one ([`geom::NurbsSurface::rect_jet`]): a range of one place
+/// takes the next place beside it in the domain.
+fn open_range(
+    surface: &geom::Surface<Interval>,
+    axis: usize,
+    (lo, hi): (f64, f64),
+) -> (f64, f64) {
+    let Some(net) = surface.spline_chart().filter(|_| lo >= hi) else {
+        return (lo, hi);
     };
-    region.near(w, Near { piece, within }, uv) == CellRegion::Inside
+    let knots = [net.knots_u_f64_interim(), net.knots_v_f64_interim()][axis];
+    if hi < knots.domain().1 {
+        (lo, hi.next_up())
+    } else {
+        (lo.next_down(), hi)
+    }
 }
 
 /// Whether a carrier is a plane.
@@ -1707,30 +1860,6 @@ pub(crate) fn piece_off_plane(
             off(Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
     }
-}
-
-/// **A point of the face near `p`, where the face's point door places it
-/// inside**: the foot of `p` on the face's carrier where it has one in
-/// closed form, else a point of the root cell near it
-/// ([`nearest_in`]); `None` where the door does not place it in.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "read by the rest ask, wired beside the part ask in a follow-up"
-    )
-)]
-fn station_near(
-    w: &FaceRead<'_>,
-    p: &Point3<Interval>,
-    region: &mut Regions<'_>,
-    band: Band,
-) -> Option<Point3<Interval>> {
-    let (u, v) =
-        foot_station(w.surface, *p, band).unwrap_or_else(|| nearest_in(w.surface, w.root, p));
-    let inside = (w.root.u.0..=w.root.u.1).contains(&u) && (w.root.v.0..=w.root.v.1).contains(&v);
-    (inside && region.station(w, (u, v)) == Some(FaceContainment::In))
-        .then(|| w.surface.point_jet(u, v).point)
 }
 
 /// **How many idle cuts in a row stop a part's reading at the band**
@@ -2561,6 +2690,7 @@ pub(super) mod rows {
             // A torus is no plane, so no set is asked of it; were one, it
             // would be left to the stations, as every cell is.
             RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
         // A trim half a unit off, and two units off: past a quarter of
@@ -2803,6 +2933,7 @@ pub(super) mod rows {
                     CellRegion::Outside
                 })
             }
+            RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
         };
         // A millionth of a band, but never under a few hundred roundings
@@ -2882,6 +3013,7 @@ pub(super) mod rows {
             RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
             RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
             RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
+            RegionAsk::Path(path) => RegionAnswer::Path(memo.path(of.side_b, 0, &w, &path)),
             RegionAsk::Part(cell, enc, band) => {
                 RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
             }
@@ -2901,7 +3033,7 @@ pub(super) mod rows {
     ) -> super::Within {
         on_body(body, face, None, band, |w, boundary, regions| {
             let level = super::head_level(band);
-            super::within_band_from(carrier, span, false, w, boundary, regions, level, band)
+            super::within_band_from(carrier, span, false, w, boundary, regions, level)
         })
     }
 
@@ -3177,6 +3309,7 @@ pub(super) mod rows {
                         RegionAsk::Cell(_) | RegionAsk::Near(..) => {
                             RegionAnswer::Cell(CellRegion::Inside)
                         }
+                        RegionAsk::Path(_) => RegionAnswer::Path(true),
                         RegionAsk::Station(_) => {
                             RegionAnswer::Station(Some(crate::FaceContainment::In))
                         }
@@ -3209,6 +3342,7 @@ pub(super) mod rows {
                     // The fixture knows its hole for cells and stations, not
                     // for a set about a piece: the set is left to the cells.
                     RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
+                    RegionAsk::Path(_) => RegionAnswer::Path(false),
                     RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
                 }
             };
@@ -3429,6 +3563,7 @@ pub(super) mod rows {
             // The tied frontier the row works through is the cells'; a set
             // about the point is left to them, as every cell is.
             RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::Out)),
             RegionAsk::Part(cell, ..) => {
                 let (wu, wv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
@@ -3541,6 +3676,7 @@ pub(super) mod rows {
         // Both faces are their whole windows.
         let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
             RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Inside),
+            RegionAsk::Path(_) => RegionAnswer::Path(true),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
@@ -4133,7 +4269,8 @@ pub(super) mod rows {
         let within = |(body, face): &(crate::Body<f64>, crate::FaceKey),
                       (c, t): &(Curve3<Interval>, (f64, f64))| {
             on_body(body, *face, None, band, |w, boundary, regions| {
-                super::piece_within(c, *t, w, boundary, regions, level, band)
+                let mut feet = super::Feet::on(c, w.surface, level);
+                super::piece_within(&mut feet, *t, false, w, boundary, regions)
             })
         };
         let cube = cube_top(tol);
