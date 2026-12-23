@@ -37,3 +37,16 @@ Every finding is accepted, 1 and 2 as MAJOR. On severity:
 - **2** is MAJOR: `f64` and `Interval` give different answers to one question, and the one that answers has picked between two equal edges.
 
 **18** stands as the code has it. The crossing is one meeting with the edge the curve comes within the band of; the fragments left by that split are read again, and the second edge is theirs to answer. The code is to say so.
+
+## The re-read of the fixes (2026-12-23 09:20Z)
+
+Verdict APPROVE-WITH-FIXES on `faefbf0f6a7`. Findings 1 and 2 are closed. New:
+
+| # | finding | severity | adjudication |
+|---|---|---|---|
+| N1 | that `Stays` is a certificate has no row: two mutants green | MINOR, demonstrated, rows supplied | accepted, lands before the merge |
+| N2 | an undecided stretch dropped in the fallback loop only: the mutant is green | MINOR, demonstrated | accepted, a row in the same pass |
+| N3 | on a surface with no distance, a crossing whose edge meets the trim elsewhere refuses where main read `In` | NOTE, by inspection | accepted: named in the body and filed. It takes a second coincidence, and the refusal is typed |
+| N4 | `between`'s speed and curvature are computed and not certified for a rational spline | NOTE, by inspection | accepted: added to the filed row |
+
+The tally does not move: a re-read is the same arm, and none of these is a MAJOR.
