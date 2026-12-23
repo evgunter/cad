@@ -16,7 +16,9 @@ use pncad::document::{
     VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::placement::{PlacementChoice, PlacementEditor, PlacementEvent, ValueFrom};
+use viewer::placement::{
+    PlacementChoice, PlacementEditor, PlacementError, PlacementEvent, ValueFrom,
+};
 use viewer::session::{DocSession, Refusal, SessionOp};
 
 /// post_b's bundle as authored.
@@ -214,9 +216,9 @@ fn the_door_names_a_repeated_equation_before_it_lands() {
 }
 
 /// **A copy that would not stand is not committed**: a point mate read
-/// off two flat faces does not evaluate (`SideUnevaluated`), so the door
-/// refuses with the placement's fault, and the op with it, nothing
-/// recorded.
+/// off two flat faces, which the editor proposes no bundle of, does not
+/// evaluate (`SideUnevaluated`), so the door refuses with the placement's
+/// fault, and the op with it, nothing recorded.
 #[test]
 fn a_bundle_whose_copy_would_not_stand_is_refused() {
     let tol = Tol::witness();
@@ -228,15 +230,26 @@ fn a_bundle_whose_copy_would_not_stand_is_refused() {
         flip: false,
         values: Vec::new(),
     };
-    let proposal = common::proposed(&session, &tool, point).expect("two faces propose as points");
-    let verdict = session.bundle_door(&proposal.op());
+    let unread = common::proposed(&session, &tool, point);
+    assert!(
+        matches!(
+            unread,
+            Err(PlacementError::KindDoesNotRead {
+                kind: VarKind::Point,
+                ..
+            })
+        ),
+        "the editor proposes no point off a flat face: {unread:?}"
+    );
+    let op = common::points_off_flat_faces(&session, &tool);
+    let verdict = session.bundle_door(&op);
     assert!(
         matches!(&verdict, Err(Refusal::PlacementFails { fault: Some(fault) })
             if matches!(**fault, pncad::document::MateFault::SideUnevaluated { .. })),
         "a point read off a flat face does not evaluate: {verdict:?}"
     );
     let states = session.history().len();
-    let outcome = session.perform(proposal.op());
+    let outcome = session.perform(op);
     assert!(
         matches!(&outcome.refusal, Some(Refusal::PlacementFails { fault: Some(fault) })
             if matches!(**fault, pncad::document::MateFault::SideUnevaluated { .. })),

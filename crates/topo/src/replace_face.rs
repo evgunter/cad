@@ -616,7 +616,7 @@ pub enum ReplaceFaceError<T: Real> {
     MixedEdge {
         /// The moved edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
     /// **A moved vertex ran past the end of a spline carrier.** Newton's
@@ -1271,7 +1271,8 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::MixedEdge { stations, .. } => {
                 write!(
                     f,
-                    "along an edge the offset moves, {stations}. {MOVE_RECOURSE}"
+                    "along an edge the offset moves, {stations}. {}",
+                    stations.ending(MOVE_RECOURSE, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
                 )
             }
             Self::ReanchorPastCarrierEnd { gap, .. } => write!(
