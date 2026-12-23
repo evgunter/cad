@@ -15,8 +15,9 @@
 //! and the mated copy's pose before and after ([`Edits::gesture`]). The
 //! third holds because a mate is tried only on a copy that no proven row
 //! reads ([`Edits::resting`]): a row changes only with what its cells are
-//! read in. Where one does, the finding says that the mate was not tried,
-//! and why ([`Untried`]). That withholds sound mates and offers no
+//! read in. Where one does, and the edit door takes a mate that would
+//! establish the first, the finding says that it was not tried, and why
+//! ([`Untried`]). That withholds sound mates and offers no
 //! unsound one. To ask those rows again instead costs a replay of the
 //! copy for each mate tried, some 0.3 s where it was measured: over 16
 //! pairs of blocks standing on one named level, each copy read by one
@@ -232,8 +233,8 @@ impl<'a> Edits<'a> {
     /// first the one no axis mate reaches yet, then the one placed later,
     /// since what stood first is what the later was placed against.
     /// `None` where no copy can carry one, or none passes ([`Self::made`]);
-    /// `untried` takes each copy a proven row reads, on which none is
-    /// tried.
+    /// `untried` takes each copy a proven row reads, where a mate the edit
+    /// door takes would answer `row` and is not tried further.
     fn mate(
         &mut self,
         row: &NamedCoincidence,
@@ -284,25 +285,7 @@ impl<'a> Edits<'a> {
             _ => &[MateSense::Same, MateSense::Opposed],
         };
         for (mated, onto) in sides {
-            let candidates = self.candidates(kind, mated, onto);
-            let Some(MateEdit {
-                placement, copy, ..
-            }) = candidates.first()
-            else {
-                continue;
-            };
-            let proven = self.resting(*placement);
-            if proven > 0 {
-                let copy = Untried {
-                    copy: *copy,
-                    proven,
-                };
-                if !untried.contains(&copy) {
-                    untried.push(copy);
-                }
-                continue;
-            }
-            for edit in candidates {
+            for edit in self.candidates(kind, mated, onto) {
                 for &sense in senses {
                     let edit = MateEdit {
                         sense,
@@ -311,10 +294,19 @@ impl<'a> Edits<'a> {
                     let Some(tried) = tried(self.doc, &edit, self.tol) else {
                         continue;
                     };
-                    if establishes(&tried, row, kind, self.tol)
-                        && let Some(edit) = self.made(edit, &tried)?
-                    {
-                        return Ok(Some(edit));
+                    if !establishes(&tried, row, kind, self.tol) {
+                        continue;
+                    }
+                    let proven = self.resting(edit.placement);
+                    if proven == 0 {
+                        if let Some(edit) = self.made(edit, &tried)? {
+                            return Ok(Some(edit));
+                        }
+                    } else if untried.iter().all(|u| u.copy != edit.copy) {
+                        untried.push(Untried {
+                            copy: edit.copy,
+                            proven,
+                        });
                     }
                 }
             }
