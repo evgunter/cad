@@ -435,14 +435,25 @@ charges it.
 
 A quantity a formula would divide by that can vanish (a sine, a radius,
 a determinant) is a pose decided first (coaxial, parallel, tangent), and
-the formula divides only on the pose's definite arm. Where what is
-decided is singular at that pose and no re-posing removes it (the least
-turn's pole), the pose's band also reaches as far as the quotient's
-lever passes the run's *rounding reach*, `R = box · (K − 1)·ε /
-ADMISSION_FLOOR`: the admission rule read as a length, the longest lever
-over which a short chain's rounding still fits the headroom (a run is
-admitted exactly where `R` is at least the box). `R` is read through one
-`Tolerance` door, never a site's own constant.
+the formula divides only on the pose's definite arm.
+
+**An arm of a pose** is owed what its reader acts on it as. An arm read
+as where geometry stands (parallel, so nothing meets inside; tangent; in
+the plane; crossing) is a claim over the extent it is used over and is
+decided as one. An arm that only lets the formula divide is the band's
+verdict on the divisor, and what the quotient yields is proved by its
+own reading where it is used. Today the divisor is held at the
+quotient's budget, read from below; a loss of digits in it is re-posed
+away, and an arm that fails the budget is refused in band and names no
+pose.
+
+**Where what is decided is singular at that pose** and no re-posing
+removes it (the least turn's pole), the pose's band also reaches as far
+as the quotient's lever passes the run's *rounding reach*, `R = box ·
+(K − 1)·ε / ADMISSION_FLOOR`: the admission rule read as a length, the
+longest lever over which a short chain's rounding still fits the
+headroom (a run is admitted exactly where `R` is at least the box). `R`
+is read through one `Tolerance` door, never a site's own constant.
 
 **A crossing's root's place along its curve**, searched or closed form,
 is a quotient of this kind, its residual over its crossing's sine, but a
@@ -540,18 +551,19 @@ reading it needs.
 
 The read runs one way: a length that places or sizes geometry is a read
 of that geometry, not of a lever. Rates are not levers: they go through
-`levered_inv` and the metric doors. A length that is the reading itself
-(a residual, an offset, a stand-off) is the margin, and a tolerance is
-the band's: neither is an arm. A dimensionless factor belongs to the
+`levered_inv` and the metric doors. A length a quotient's result must
+stay within is its budget, read from below off the geometry consumed; it
+is no arm of a width, and proves nothing about a point. A length that is
+the reading itself (a residual, an offset, a stand-off) is the margin,
+and a tolerance is the band's: neither is an arm. A dimensionless factor belongs to the
 reading, not the arm. The point-level reads (two points' distance, a
 point set's reach from a pivot) live beside `Lever` in `geom-core`;
 covers and `Reach` stay in `geom_brep`.
 
 A lever is never shorter than the region its verdict governs and no
-longer than the site's own measure of it: a verdict that claims a
-definite sign reads the extent from below, one that acts on its Zero
-reads it from above, and one that acts on every sign reads both and acts
-only where they agree.
+longer than the site's own measure of it. A tilt times a lever is a
+width, and a value at a point only where the consumed extent says: what
+it proves is said there.
 
 ### The consumed extent
 
@@ -559,20 +571,65 @@ The consumed extent (`geom_brep::Reach`) is the region a verdict is used
 over. It is one type, built only from the geometry consumed (an edge
 over its span, a face's region, two faces' meet, a bounded carrier, each
 read as its cover), never from a length a caller vouches for.
-`ExtentBall` is its ball payload. A reach holds its region as a cover
-and no carrier.
+`ExtentBall` is its ball payload. A reach holds its region as a cover,
+and the points known on it, and no carrier.
+
+**A point is known on it** only where what places it shows it lies there
+(a vertex, a point of an edge's carrier inside its span, a point of the
+whole carrier of a face with no boundary, or a point of a face's carrier
+decided to lie in the face), never on a caller's word.
 
 **Where a verdict reads its datum** is derived from the extent, never
 chosen: a datum fixed by a carrier's form (an apex, a centre) is read
 there, and a datum free along an axis is read at the middle of the
-extent's window along it. Its lever is the extent's far distance from
-that point; the least over all points is not owed. That point is the
-origin of a tilt bound, not a claim about the entity: any point is sound
-provided the datum and its lever are read at the same one, so a record
-whose verdicts all read from one point over one extent may hold that
-extent's lever, read from below and from above, and a record whose
-verdicts read from different points, or are used over different extents,
-holds its region, not a lever.
+extent's window along it.
+
+**A verdict over the extent** is a claim about a function on it, a
+point's stand-off: its distance from the other carrier, the plane,
+surface or line the extent is held against. A claim about every point is
+proved on a set that holds the extent, its cover, by any bound that
+holds there, and stands over any part of the extent. A claim about some
+point is proved at a point the extent is known to hold, as the stand-off
+there, and stands over any extent that holds that point. Zero and a
+definite sign are what one number decides. A verdict over an extent is
+quantified over its points, and its name says how.
+
+- `AllZero`: every point's stand-off is Zero, proved by a bound from
+  above over the cover, decided Zero.
+- `AllNonzero`: every point's is past the band on one side, proved by a
+  bound from below over the cover, decided past it.
+- `SomeNonzero`: a known point's is past the band.
+
+Each is a type that holds what proves it: an All claim its cover,
+`SomeNonzero` its point and a bound from below on that point's
+stand-off. `AllNonzero` proves `SomeNonzero` at any known point;
+`SomeNonzero` proves neither All claim and refutes `AllZero`.
+`SomeZero`: a known point's is Zero. It proves neither All claim,
+refutes `AllNonzero`, and is no type of its own. A number decided past
+the band that is neither a bound from below over the cover nor a known
+point's stand-off proves none of them. At one point the claims are the
+band's Zero and definite sign. Where none of the claims a verdict acts
+on is proved, the reading is refused, and its refusal says which: in
+band where a number it read lies in the band, unread where no point it
+needs is known.
+
+**What a tilt proves.** A tilt moves a point by the tilt times its
+distance from the line it turns about, which passes through the site the
+datum is read at, and only the part of that motion across the other
+carrier is stand-off. Two bounds hold over the cover, and either proves
+a claim about every point. One is the cover's own range of the stand-off
+against the other carrier, read without the tilt. The other, coarser, is
+the tilt times the cover's far distance from that site, whichever it is:
+the half-width of an interval about what the datum reads there. A
+point's own stand-off is what the datum reads at the line plus the tilt
+times a length only where the point is known to stand at that length
+from the line and to move squarely across the other carrier (straight
+out of a corner, against another direction out of it; in a plane face,
+against a plane through a line edge of it). A record holds a lever, read
+from below and from above, in place of its region only where its
+verdicts all read from one site over one extent; a record whose verdicts
+read from different sites, or are used over different extents, holds its
+region.
 
 A lever read from one point is known from another only to within the
 distance between the two, and a datum read at the first has their offset
@@ -949,4 +1006,11 @@ determinism, Q1 on the comparison-free `Real`); `crates/geom-brep/README.md`
 
 ## Open
 
-- Nothing on this page.
+- What a dihedral along a curved edge holds each face against (the other
+  face's tangent plane at a station, or its carrier), and the site and
+  region of the joint turn at a pole. Both are levered from the span's
+  middle, which proves only claims about every point.
+- What a section's class holds its reach against, where a tilt's
+  definite arm decides the class (a plane and a cylinder's rulings or
+  conic, two cylinders' parallel or crossing axes, a plane through a
+  cone's apex), and which points of it are known.

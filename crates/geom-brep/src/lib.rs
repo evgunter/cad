@@ -63,6 +63,7 @@ pub mod carrier_resolution;
 pub mod certify;
 pub mod chart_image;
 pub mod chart_singularity;
+pub mod claim;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
 pub mod contact;
@@ -220,18 +221,18 @@ pub use enters::{
     OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
     WallBendError, bends_into_material, departure_arm, departure_side_reported, enters_material,
     enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
-    parting, parting_arm, parting_side, rise, tied_germ_turn,
+    parallel_sense, parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use extent::with_near_run_start;
 pub use extent::{
-    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
-    Spread, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
-    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
-    span_pieces, span_reach_bounds, surface_anchored_at,
+    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, KnownPoint,
+    LeverBounds, LeverSide, NearRun, NotAPoint, PlacedReach, Reach, RunFrom, RunPart, SideLength,
+    SpanGap, SpanPiece, Spread, anchored_at, box_reach, centre_line, cover_diameter,
+    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
+    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
+    points_diameter, points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below,
+    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
