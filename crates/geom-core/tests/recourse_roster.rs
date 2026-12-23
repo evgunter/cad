@@ -150,7 +150,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("linalg/rigid_motion.rs: least_turn: a", NOT_FIRST),
     ("linalg/rigid_motion.rs: least_turn_minted: site", FORWARDS),
     ("linalg/rigid_motion.rs: least_turn_selected: a", NOT_FIRST),
-    ("linalg/rigid_motion.rs: turned_onto: self.w", CARRIER_CALL),
+    (
+        "linalg/rigid_motion.rs: turned_onto: self.w()",
+        CARRIER_CALL,
+    ),
     ("linalg/unit_vec.rs: decide_direction_by: site", FORWARDS),
     ("linalg/unit_vec.rs: decide_unit_direction: v", NOT_FIRST),
     ("linalg/unit_vec.rs: levered: v", NOT_FIRST),

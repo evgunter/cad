@@ -356,7 +356,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // stage reads it; at `Interval` neither reads its outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE]],
             [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
@@ -364,11 +364,13 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
-        // At `Interval` the plane's circle stalls alone too: the carrier
-        // net's interval expansion about each node is wider there.
+        // At `Interval` the plane's circle answers by its enclosure alone,
+        // here and at three and twenty kilometres out: the plane's chart
+        // is read on its stored frame as the rotation it holds, not on a
+        // re-squared twin (PR 9031).
         (
             (origin, 450.0, 1e-4),
-            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE]],
             [&[], &[]],
         ),
         (
@@ -389,7 +391,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // carrier net expanded a circle from the polynomial along it.
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[SPHERE], &[SPHERE, PLANE]],
+            [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
     ];
