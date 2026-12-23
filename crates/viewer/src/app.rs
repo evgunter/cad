@@ -6178,6 +6178,8 @@ mod properties_pane_tests {
     use super::{DocumentDerived, OFFER_OUTRUN, ViewerApp};
     use crate::session::{Selection, SessionOp};
 
+    mod review_10006;
+
     /// The window every whole-app row here is drawn in unless it needs
     /// a taller one.
     pub(super) const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1200.0);
