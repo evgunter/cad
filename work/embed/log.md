@@ -2421,3 +2421,13 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **The near stops' unit may not be needed.** One stop with no error puts its whole face at the band; with the unit above few such stops should be left. Its lane has a design (one band per edge, handed to the point door) and measures first whether any curved face still needs it.
 - **Two rests nothing under way reads**, to be filed: an edge on a revolved face's own axis, and a circle beside a spline face (`lily_leaf_a`).
 - **PR 9867's wider run**, finished after its merge on the same tree: 17,385 of 17,385 over six crates.
+- 2026-12-23, 08:05Z to 10:10Z (EMBED orchestrator):
+  - **Merged.** PR 9978: no further pair is asked once a refusal is held. PR 9983: the near stops' unit was not needed. PR 9996: the topology page marks the rest ask *Not yet*. PR 10009: a P1, below.
+  - **In review.** PR 9992 (a trim's error without a stated locus): its one review raised no MAJOR, and the fix pass is running. PR 9999 (a head on any carrier): a concurrent pair, one report in.
+  - **The rest ask, wired and measured** on the unmerged units together. The tour's 84 bodies take 413 s against 172 s without it, over the bar of twice. Heads are 204 s of that, rests 78 s. Two bodies that hold today are refused: `lily_leaf_a` (a circle edge beside a spline face) and `twisted_loft` (a short head). With PR 9992's change in, 8 of the first 11 red rows are green. The rest of the red rows are being sorted.
+  - **Found.** A torus region reads some edges by the plane that they lie in, and names a wrong side where the edge stands off the torus and that plane grazes it (`a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus`). PR 9992 does not wait for it, since main has it already for certified edges and no door is known to build such a body.
+  - **Dispatched, with the review tier set before any draw:**
+    - `embed/leg-over-edge`, that defect: dual, letter M.
+    - `embed/head-by-a-guess`, a head's end found by plain values and then certified in one piece, for the heads' cost: dual, letter M. A mistake here refuses valid bodies or lets a rest start too late, and the argument is short.
+    - `embed/rest-beside-a-spline`, for `lily_leaf_a` and the teapot vessel's spline edge: dual, letter H. It is a new bound from below on a spline, where a mistake clears a real contact.
+  - **Order under the wiring**: the feet's run, PR 9992, PR 9999, the cone's door, the heads' cost, the spline's rest. Then the rest ask lands (single, full, letter M).
