@@ -198,6 +198,7 @@ failure-output = "immediate-final"
 #    2.25 s  viewer app::drive::drive_review_unclosed::review_the_first_minute_of_an_outline_says_only_what_is_missing
 #    46.7 s  profile::all unclosed_chain_review::review_growing_an_outline_never_jumps
 #    6.69 s  profile::all unclosed_chain_review::review_what_a_live_chain_does_not_draw
+#    6.15 s  profile::all unclosed_chain_review::review_a_reason_to_stop_is_true_and_stays (alone)
 # The failure callouts drawn still, over windows and failures (local
 # debug run alone):
 #    17.8 s  viewer app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest
@@ -2155,7 +2156,7 @@ not (
   (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_rounded_outline_is_drawn_while_its_rows_are_added)) |
   (binary_id(viewer) & (test(=app::drive::drive_review_unclosed::review_every_leg_of_a_growing_outline_opens_its_row) | test(=app::drive::drive_review_unclosed::review_the_first_minute_of_an_outline_says_only_what_is_missing))) |
-  (binary_id(profile::all) & (test(=unclosed_chain_review::review_growing_an_outline_never_jumps) | test(=unclosed_chain_review::review_what_a_live_chain_does_not_draw))) |
+  (binary_id(profile::all) & (test(=unclosed_chain_review::review_growing_an_outline_never_jumps) | test(=unclosed_chain_review::review_what_a_live_chain_does_not_draw) | test(=unclosed_chain_review::review_a_reason_to_stop_is_true_and_stays))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::every_tool_opens_from_its_activation_button)) |
   (binary_id(viewer::all) & test(=combine_ops::a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::the_picture_stands_before_the_node_a_re_pick_is_open_on)) |
