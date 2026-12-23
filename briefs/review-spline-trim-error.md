@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/spline-trim-error`, at the frozen head `@@HEAD@@`. It is stacked: read `git diff @@BASE@@...@@HEAD@@`. The change gives a stop of a spline face's trim a certified error (`EdgeErrors`, `StopError` in `crates/topo/src/cell_region.rs`), read in `geom_brep` off the face's own pcurve row of the edge.
+**PR 10153**, `embed/spline-trim-error`, at the frozen head `488790f40600774bbc18b21a1119e7ed7a6401e5`. It is stacked on PR 9992 (`37ba59136cb8b50f6b055413495a98906a993d36`) and holds main at `b5a96470621cafe9c16b26c3d6f2281976d3c3fe`: its own change is `git diff $(git merge-tree --write-tree 37ba59136c b5a9647062 | head -1) 488790f40600774bbc18b21a1119e7ed7a6401e5`, twelve files. The change gives a stop of a spline face's trim a certified error (`EdgeErrors`, `StopError` in `crates/topo/src/cell_region.rs`), read in `geom_brep` off the face's own pcurve row of the edge.
 
 Read the PR body; every tracker row it carries; `cell_region.rs` down to its tests; the spline face's point door (`spline_region`, `spline_trim`: which curves its parity counts, and what closes a joint); the pcurve cache's envelopes and `PcurveCertificate::envelope`'s doc in `crates/geom-brep/src/pcurve_cache.rs`; `[topology.tiers]` in `docs/DESIGN.md`.
 
