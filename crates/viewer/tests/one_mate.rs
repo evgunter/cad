@@ -1138,7 +1138,6 @@ fn rv_widening_the_target_keeps_a_turned_copys_turn() {
     let mut off = Vec::new();
     for turned in [0.2, 0.3, 0.5, 0.7, 1.0, 1.2] {
         let [without, with] = widened(turned);
-        eprintln!("turned {turned}: without {without:.4} deg, with {with:.4} deg");
         if (with - without).abs() > 1e-6 {
             off.push((turned, without, with));
         }
@@ -1154,14 +1153,17 @@ fn rv_the_rows_are_numbered_past_a_struck_one() {
     let mut tool = scene.editor();
     let axes = scene.axes(EVEN);
     let ends = scene.ends();
-    scene.mated(&mut tool, VarKind::Axis, false, axes);
-    assert!(scene.offered(&mut tool));
     scene.mated(&mut tool, VarKind::Direction, true, ends.clone());
-    tool.strike(1, true);
+    assert!(scene.offered(&mut tool), "a mate lands");
+    tool.strike(0, true);
+    scene.mated(&mut tool, VarKind::Axis, false, axes);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     assert!(!scene.offered(&mut tool));
     let one = scene.session.one_mate(&tool).expect("offered");
-    assert_eq!(one.label(), "replace mates 1 and 3 with one frame mate");
+    assert_eq!(one.label(), "replace mates 2 and 3 with one frame mate");
+    // Neither has landed, so each row goes as it is struck.
+    taken(&mut scene, &mut tool, &one);
+    assert_eq!(scene.holds().0, [VarKind::Frame]);
 }
 
 /// **The offset's variable goes on driving the copy** through the frame.
@@ -1350,14 +1352,6 @@ fn rv_a_driven_slide_is_said_dropped_before_the_offer() {
     assert!(!scene.offered(&mut tool));
     let dropped = rows(&scene, &tool).dropped.len();
     let one = scene.session.one_mate(&tool);
-    let held = rows(&scene, &tool);
-    eprintln!(
-        "values {:?}\ndropped {:?}\nretired {:?}\noffered {}",
-        held.values,
-        held.dropped,
-        held.retired,
-        one.is_some()
-    );
     if let Some(one) = one {
         taken(&mut scene, &mut tool, &one);
         assert_eq!(scene.holds(), (vec![VarKind::Frame], 0), "the slide went");
@@ -1432,7 +1426,6 @@ fn rv_small_and_far_bodies_are_offered_the_frame() {
             .stands()
             .transform_point(Point3::new(centres[RIGHT] - c, -c, 0.0));
         let off = (foot - Point3::new(centres[LEFT] - c, -c, heights[LEFT])).norm();
-        eprintln!("scale {scale} at {at}: off by {off:e}");
         assert!(off < 1e-9, "scale {scale} at {at}: {off}");
     }
 }
@@ -1523,7 +1516,6 @@ fn rv_a_turned_frames_row_shows_its_offset_and_its_turn() {
         pncad::document::Speaker::of(scene.session.committed_doc()),
     );
     let said = format!("{said:?}");
-    eprintln!("{said}");
     assert!(
         said.contains("turn") || said.contains("spun") || said.contains("deg"),
         "the turn is said: {said}"

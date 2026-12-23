@@ -12116,6 +12116,8 @@ mod properties_pane_tests {
         driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.select(copy_end.clone());
         driven.click("add a mate");
+        // The row grows above the button while the pointer rests on it.
+        driven.hovered(Driven::ELSEWHERE);
         driven.click("axis");
         driven.click_through(rims);
         assert_eq!(kinds(&driven), [VarKind::Axis], "the axis mate lands");
@@ -12126,6 +12128,8 @@ mod properties_pane_tests {
         let states = driven.app.session.history().len();
 
         driven.click("add a mate");
+        // The row grows above the button while the pointer rests on it.
+        driven.hovered(Driven::ELSEWHERE);
         let plane = driven.each("plane")[1];
         driven.click_at(plane);
         driven.click_through(vec![copy_end, target_end]);
@@ -12236,9 +12240,13 @@ mod properties_pane_tests {
         driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.select(on_end);
         driven.click("add a mate");
+        // The row grows above the button while the pointer rests on it.
+        driven.hovered(Driven::ELSEWHERE);
         driven.click("axis");
         driven.click_through(rims);
         driven.click("add a mate");
+        // The row grows above the button while the pointer rests on it.
+        driven.hovered(Driven::ELSEWHERE);
         let plane = driven.each("plane")[1];
         driven.click_at(plane);
         driven.click_through(ends);
@@ -12246,14 +12254,6 @@ mod properties_pane_tests {
     }
 
     const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
-
-    /// The runs under the Properties pane's editor, top to bottom.
-    fn rv_said(painted: &[(String, egui::Rect)]) -> Vec<String> {
-        painted
-            .iter()
-            .map(|(run, rect)| format!("{:>6.1} {:>6.1}  {run}", rect.left(), rect.top()))
-            .collect()
-    }
 
     /// **The button is drawn only where one press lands**: on a
     /// pattern's member the offer is pressed, and the placement holds
@@ -12263,16 +12263,11 @@ mod properties_pane_tests {
         use pncad::document::VarKind;
         let (mut driven, copy) = rv_refused_tubes(true);
         let drawn = !driven.each(RV_BUTTON).is_empty();
-        eprintln!("drawn: {drawn}");
         if !drawn {
             return;
         }
-        let states = driven.app.session.history().len();
         driven.click(RV_BUTTON);
-        let painted = driven.quiet();
-        for line in rv_said(&painted) {
-            eprintln!("{line}");
-        }
+        driven.quiet();
         let kinds: Vec<VarKind> =
             crate::placement::PlacementEditor::edit(driven.app.session.committed_doc(), copy)
                 .expect("a placement")
@@ -12280,45 +12275,23 @@ mod properties_pane_tests {
                 .iter()
                 .map(crate::placement::MateRow::kind)
                 .collect();
-        let tool = driven.app.tools.placement().expect("open");
-        eprintln!(
-            "document {kinds:?}, history +{}, draft rows {:?}, pending {:?}",
-            driven.app.session.history().len() - states,
-            tool.rows()
-                .iter()
-                .map(|row| (row.kind(), row.struck()))
-                .collect::<Vec<_>>(),
-            tool.pending()
-        );
         assert_eq!(kinds, [VarKind::Frame], "one press lands");
     }
 
-    /// **A press that does not land says why, and is not tried again
-    /// every frame**: the pattern's member, pressed.
+    /// **A change the history would refuse gets no button, and is held
+    /// with its reason, not tried again every frame**: the pattern's
+    /// member (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`).
     #[test]
     fn rv_a_press_refused_where_it_lands_says_why_and_stops() {
         let (mut driven, _) = rv_refused_tubes(true);
-        if driven.each(RV_BUTTON).is_empty() {
-            return;
-        }
-        driven.click(RV_BUTTON);
+        assert!(driven.each(RV_BUTTON).is_empty(), "no press would land");
+        // The landed mate taken off, which the history refuses.
+        let remove = driven.each(crate::pane::properties::REMOVE_CONSTRAINT)[0];
+        driven.click_at(remove);
         let mut frames = Vec::new();
         for _ in 0..6 {
-            let at = std::time::Instant::now();
-            let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
-            let said: Vec<String> = painted
-                .iter()
-                .map(|(run, _)| run.clone())
-                .filter(|run| run.contains("refused") || run.contains("pending:"))
-                .collect();
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
             let tool = driven.app.tools.placement().expect("open");
-            eprintln!(
-                "frame {:?}: landing {}, pending {}, notices {}, said {said:?}",
-                at.elapsed(),
-                tool.landing().is_some(),
-                tool.pending().is_some(),
-                driven.app.notices.len(),
-            );
             frames.push(tool.landing().is_some());
         }
         let _ = driven.quiet();
@@ -12413,27 +12386,11 @@ mod properties_pane_tests {
                 driven.settled(quiescent, Some(at));
             }
             driven.click_at(at);
-            let state = |driven: &Driven| {
-                let tool = driven.app.tools.placement().expect("open");
-                format!(
-                    "rows {:?} landing {} pending {:?} notices {}",
-                    tool.rows()
-                        .iter()
-                        .map(|row| (row.kind(), row.struck()))
-                        .collect::<Vec<_>>(),
-                    tool.landing().is_some(),
-                    tool.pending().map(|_| "held"),
-                    driven.app.notices.len(),
-                )
-            };
-            eprintln!("settle {settle}, pressed mid-drag: {}", state(&driven));
             let _ = driven.quiet();
-            eprintln!("settled mid-drag: {}", state(&driven));
             driven
                 .app
                 .perform_batch(vec![SessionOp::CommitGesture { node, slot }]);
             let _ = driven.quiet();
-            eprintln!("after the drag: {}", state(&driven));
             let (doc, ev) = driven.app.session.landed_pair().expect("landed");
             let kinds: Vec<pncad::document::VarKind> =
                 crate::placement::PlacementEditor::edit(doc, copy)
@@ -12447,7 +12404,6 @@ mod properties_pane_tests {
                 .expect("stands")
                 .translation
                 .z;
-            eprintln!("holds {kinds:?}, stands {up} up");
             assert_eq!(kinds, [pncad::document::VarKind::Frame]);
             assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
         }
@@ -12483,24 +12439,9 @@ mod properties_pane_tests {
             .app
             .session
             .perform(SessionOp::CommitGesture { node, slot });
-        let busy = driven.app.session.busy();
-        let tool = driven.app.tools.placement().expect("open").clone();
-        eprintln!(
-            "busy {busy}, offered {}",
-            driven.app.session.one_mate(&tool).is_some()
-        );
-        let states = driven.app.session.history().len();
         driven.click_at(at);
         let _ = driven.settled(quiescent, Some(at));
         let tool = driven.app.tools.placement().expect("the editor stays open");
-        eprintln!(
-            "rows {:?}, history +{}",
-            tool.rows()
-                .iter()
-                .map(|r| (r.kind(), r.struck()))
-                .collect::<Vec<_>>(),
-            driven.app.session.history().len() - states
-        );
         let live = tool.rows().iter().filter(|r| !r.struck()).count();
         let there = driven
             .hovered(at)
@@ -12521,7 +12462,7 @@ mod properties_pane_tests {
         driven.hovered(at);
         let before = driven.hovered(at);
         driven.click_at(at);
-        for step in 0..4 {
+        for _ in 0..4 {
             driven.settled(quiescent, Some(at));
             let painted = driven.hovered(at);
             let under: Vec<_> = painted
@@ -12529,13 +12470,12 @@ mod properties_pane_tests {
                 .filter(|(_, rect)| rect.expand2(egui::vec2(4.0, 3.0)).contains(at))
                 .map(|(run, _)| run.clone())
                 .collect();
-            eprintln!("after {step}: under the pointer {under:?}");
             assert!(
                 !under.iter().any(|run| run == crate::widgets::CLOSE
                     || run == "discard"
                     || run == "add a mate"),
                 "{under:?}, before: {:#?}",
-                rv_said(&before)
+                before
             );
         }
         // A second click, as a double click's.

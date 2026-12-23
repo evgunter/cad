@@ -114,7 +114,9 @@ impl OneMate {
     /// mate put in, one draft state, so the editor's next offer commits
     /// it as one step.
     pub fn put(&self, doc: &Doc<ProfileProgram>, tool: &mut PlacementEditor) {
-        for row in self.pair {
+        // Last first: striking a row that never landed removes it, and the
+        // rows after it move up.
+        for row in self.pair.into_iter().rev() {
             if self.says != Says::Row(row) {
                 tool.strike(row, true);
             }
