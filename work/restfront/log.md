@@ -573,3 +573,12 @@ reading. An arm that asks every planar face of every body has its slow
 set run before its review and not after, since the gate does not run it.
 The corner's reading, new in the fix pass, is re-reviewed by the same
 reviewer. SECTARMS' PR 10188 (rings) lands without waiting for 9830.
+
+**The re-review of PR 9830 (2026-12-23), on `7802c674926`:**
+APPROVE-WITH-FIXES, no MAJOR, 4 MINOR, 5 NOTE. No decided crossing
+passed. Rulings: a stretch belongs to a shared end only if it ends where
+the edges are shown past the escalation, so a whole edge in band refuses;
+a clearance past the escalation passes, where today it takes two; the
+walk's cuts keep their enclosures' width. The author fixes these with the
+steep ellipse. Rows, not another review, decide whether they hold, unless
+the reading changes shape.
