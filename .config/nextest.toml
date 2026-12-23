@@ -2075,8 +2075,9 @@ failure-output = "immediate-final"
 # 0.59 s  geom-brep pair_section::spline_implicit::rim_rows::a_turned_walls_loose_bound_ends_in_the_kernels_limit
 #  1.4 s  geom-brep ssi::node::side_rows::a_node_past_where_the_wall_speeds_up_is_not_its_ends
 #  4.2 s  geom-brep ssi::node::side_rows::a_trace_refuses_a_node_past_where_the_wall_speeds_up
-# A rim shallow to its wall (this box, opt 1, ε 1e-9, alone; 1.6 s at 1e-12):
-#  0.27 s  geom-brep pair_section::spline_implicit::rim_rows::a_shallow_rim_reads_few_rungs_whole
+# A rim shallow to its wall (this box, opt 1, ε 1e-9, beside one other;
+# 2.4 s at 1e-12):
+#  1.8 s  geom-brep pair_section::spline_implicit::rim_rows::a_shallow_rim_reads_few_rungs_whole
 # The four footballs revolved by `±π` at both scalars, each finished and
 # measured (this box, dev, alone, ε 1e-9; a shared 4-core box):
 #    3.12 s  sweep::all the_football_revolves::a_football_revolved_half_a_turn_finishes_at_both_scalars

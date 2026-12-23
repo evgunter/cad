@@ -354,22 +354,24 @@ fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
     }
 }
 
-/// The wall [`leaning`] by a tenth of [`LEAN`], tangent at the rim's
-/// start, the whole of it `off` metres out of the partner.
-fn shallow(rim: &Rim, off: f64) -> NurbsSurface<f64> {
-    let lean = [0.0, 0.05 * LEAN, 0.1 * LEAN].map(|l| l + off);
-    standing_off(rim, lean, [off; 3])
-}
-
 /// **A rim whose ladder refuses reads few of its rungs whole.** A shallow
-/// wall's rim half of ε inside its partner refuses beside the node, the
-/// same window refusing at rung after rung; each later rung is asked that
-/// window first ([`crate::ssi::certify`]'s chart ladder). Red at every
-/// band against reading every rung whole.
+/// wall's rim refuses beside the node, the same window refusing at rung
+/// after rung; each later rung is asked that window first
+/// ([`crate::ssi::certify`]'s chart ladder). Which wall refuses there
+/// goes with the band: the tangent rim itself at 1e-12, and at a coarser
+/// band a shallower wall, half of ε inside the partner. Red at every band
+/// against reading every rung whole.
 #[test]
 fn a_shallow_rim_reads_few_rungs_whole() {
     let c = cylinder();
-    let wall = shallow(&c, -0.5 * band().zero());
+    let eps = band().zero();
+    let (far, off) = if eps < 1e-10 {
+        (0.1 * LEAN, 0.0)
+    } else {
+        (0.01 * LEAN, -0.5 * eps)
+    };
+    let lean = [0.0, 0.5 * far, far].map(|l| l + off);
+    let wall = standing_off(&c, lean, [off; 3]);
     let mut got = Ok(());
     let probes = crate::ssi::certify::chart_probes(|| {
         got = read_wall(&c, &wall, &RigidMotion::identity());
