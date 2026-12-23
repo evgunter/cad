@@ -334,9 +334,16 @@ arcs meet.
   escalates.
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
-  it asks that first, and where the answer is no, a graze or a tangency
-  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
-  whole section, with its refusals.
+  a graze or a tangency of the two surfaces that is not on both faces
+  never makes it refuse. Today's means are a reading of the two faces
+  and one of the whole section, with its refusals, and either one clears
+  the pair. Their order is for cost alone: with a spline face the two
+  faces are asked first, and of two implicit faces the section is read
+  first, and the faces are asked before it is marched and where it
+  refuses.
+  *Not yet*: the reading of the faces does not see every end of a face
+  ([the row](../../work/sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread.md)),
+  and a graze past one that it does not see can still refuse.
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
@@ -351,6 +358,12 @@ arcs meet.
     for it.
   - Surfaces that coincide are clear only where all of the wall is set
     aside.
+  - A cylinder, cone, sphere or torus face is read as a wall too, over
+    the rectangle of its surface's chart that holds it, against the other
+    face's ends. Two such faces are read with nothing set aside at an
+    end, only past one, so no loop is left to an edge's reading. A side
+    of the rectangle that is a seam, a pole or an apex is no edge of the
+    face, and a loop may cross it.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical

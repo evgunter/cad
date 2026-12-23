@@ -24,6 +24,12 @@ The ends it does not read:
 - **a cylinder's, cone's or sphere's sides about the axis**
   (`FaceEnds::Axial` holds the heights alone). A quarter of a cylinder and
   a wall that grazes the other three quarters;
+- **the sides of a wall of two implicit faces, where they are not known**
+  (`crates/topo/src/cover.rs`, `implicit_face`): a cone's face is held a
+  whole turn, having no chart window, and so is a sphere's that reaches a
+  pole. A loop could then cross the seam, and the reading declines where
+  the section comes to it. Two implicit faces with a plane among them are
+  not asked at all, their section being closed form;
 - **a plane face's outline**, beyond its extent along the plane's two axes
   (`FaceEnds::Plane`): a graze in the notch of an L, or beside a slanted
   side;
