@@ -604,7 +604,6 @@ impl ViewerBehavior<'_> {
                 value_gesture(ValueGestureName::Variable(var)),
                 variable_doors(var),
                 self.ops,
-                self.notices,
             );
             if let Some(dimension) = pickers.dimension {
                 self.dimension_picker_ui(ui, var, dimension);
@@ -1720,7 +1719,6 @@ impl ViewerBehavior<'_> {
             }),
             slot_doors(node, row.slot),
             self.ops,
-            self.notices,
         );
         // Escape at a field holding refused text gives it back the
         // value the document holds: in the field, or with nothing
@@ -1950,13 +1948,16 @@ impl ViewerBehavior<'_> {
                 node,
                 slot: row.slot,
             })
-            .map(
-                |text| match crate::session::parse_text(self.session.committed_doc(), text) {
+            .map(|text| {
+                if let Some(fault) = props::number_fault(row.dimension, text) {
+                    return Some(standing_words(&Refusal::Dimension(fault), row.dimension));
+                }
+                match crate::session::parse_text(self.session.committed_doc(), text) {
                     Err(refused) => Some(refused_words(&refused, row.dimension)),
                     Ok(formula) => (formula.dim() != row.dimension && !formula.is_zero())
                         .then(|| wrong_kind_words(formula.dim(), row.dimension)),
-                },
-            );
+                }
+            });
         super::hold::block(ui, ("refused", node, row.slot), |ui| {
             if let Some(refused) = standing {
                 standing_note(ui, &self.theme, refused);
@@ -3448,6 +3449,9 @@ pub(crate) fn standing_words(refused: &Refusal, dimension: Dimension) -> String 
             }
             _ => crate::shown(refused),
         },
+        Refusal::Dimension(_) => {
+            format!("{}. Escape puts back the value held", crate::shown(refused))
+        }
         _ => crate::shown(refused),
     }
 }
@@ -4054,7 +4058,6 @@ mod layout_tests {
         };
         let draw = |ui: &mut egui::Ui| {
             let mut ops = Vec::new();
-            let mut notices = Vec::new();
             ui.horizontal(|ui| {
                 super::value_field_ops(
                     ui,
@@ -4066,7 +4069,6 @@ mod layout_tests {
                     }),
                     super::slot_doors(pncad::document::RecipeNodeId::new(0, 1), SlotId::Distance),
                     &mut ops,
-                    &mut notices,
                 );
             });
         };

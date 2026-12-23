@@ -5992,3 +5992,11 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   10191), where the run admits any K over 1. The lane is reading every such
   fault in `curve_pair` for the K that its argument needs.
 - 2026-12-23 20:50Z: **PR 10117 merged** (fca9c6c7b4; a part beside a shared run is asked whether it leaves its cut). **PR 10113 is REQUEST-CHANGES on its second read, and PR 10183 on its second review.** Two reviewers, one on each PR, found the same defect: a line is kept because both ends lie near it, and its own certificate then can't decide where it ends, since the pick reads across the line and the certificate reads the whole gap (`part_select`'s split, 1 leaf on main, 128). Cured once, in 10113. **Class:** a pick meant to guarantee a later check asks that check's own reading. PR 10183's second finding: the planes' line divides by the sine between them, and nothing decides that sine first, so shallow cuts are refused over a box of no width. `[simple.conditioned]` answers it: the sine is a pose decided first, with its threshold where few cuts are. **Harder, and open:** over a box where a cut turns, with full-mantissa coordinates, 21 of 134 splits that chords certify are lost and none gained, while the corpus shows no difference. **Class:** a corpus of round coordinates hides what the algebra cancels only for round numbers. The bar set: nothing that chords certify is lost, but for boxes that hold the threshold. If no form reaches it, the choice of line goes to a design pass.
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
