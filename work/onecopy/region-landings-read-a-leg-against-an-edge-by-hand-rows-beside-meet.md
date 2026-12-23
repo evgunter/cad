@@ -11,7 +11,7 @@ closed: 2026-11-06
 pr: 6491
 ---
 
-Found by the full review of PR 6451, which moved `boolean::boundary_cuts` onto the boundary pass.
+Found by the full review of PR 6451, which moved `line_runs::boundary_cuts` onto the boundary pass.
 
 The region walks' `landings` answer where a walk's leg meets a boundary edge with their own rows:
 - `ruled_region.rs` `landings`;
