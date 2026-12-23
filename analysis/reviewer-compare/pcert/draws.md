@@ -18,3 +18,10 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 
 - Reviewer session created 09:12:58Z on the drawn arm, not started: refused for the account's session limit. The review's wall-clock runs from the start, not from here.
 - Implementation dispatched 05:00:54Z, report 09:12:15Z; the lane carried the plates' unit as well, so its figures cover both.
+- Started 09:32:33Z on a second ask, report 10:19:48Z. APPROVE-WITH-FIXES, 0 MAJOR / 4 MINOR / 3 NOTE, 12 style. Ratings 4 / 4 / 3. Kept probes: `934bc53fc4` on `pcert/review-10002`.
+- MINOR 1 (the weight widens eccentric sections at `Interval`; two poses lost against main), 2 (one `f64` certificate lost), 3 (the rounding study does not reproduce), 4 (a moved fixture undisclosed): all TAKEN, all DEMONSTRATED. NOTE 1, 2, 3 TAKEN. Style: S1, S2, S3, S4, S8, S9, S12 TAKEN; S5, S6, S7, S10, S11 ARGUED DOWN.
+- Fix pass to the implementer's session at 10:20Z, beside its plates' unit.
+
+## PR 10026, for the row
+
+- Pair created 10:14:53Z (R1) and 10:14:55Z (R2), identical briefs, frozen head `d0b1c60587`. Implementation dispatched 05:00:51Z.
