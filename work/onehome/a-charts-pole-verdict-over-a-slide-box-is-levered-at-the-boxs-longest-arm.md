@@ -38,11 +38,14 @@ It takes parts well under a millimetre. At an arm of metres the
 conditioning's own edge (`2·arm/R`) is far outside the pole's, and it
 refuses the longer arm sooner, not the shorter one.
 
-## What it does not reach today (read, not run)
+## What it does not reach today (measured)
 
-A driven document with a mate chart is refused `Parted` at every leaf
-(`a-carried-frames-renormalization-is-logged-at-f64-and-not-run-at-the-box-scalar`),
-so no certificate rests on this yet. Mending that row would expose it.
+The same document driven over its slide, `5 mm ± 5 mm`, `± 4.9 mm` and
+`± 1 µm`, certifies nothing: one leaf, refused `Parted` at the placement.
+The reason read for it is
+`a-carried-frames-renormalization-is-logged-at-f64-and-not-run-at-the-box-scalar`,
+so no certificate was found resting on this. Mending that row would
+expose it.
 
 ## Owed
 
