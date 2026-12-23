@@ -1063,9 +1063,14 @@ fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Ce
 
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
-    if high.is_none_or(|best| hi(h) < hi(best)) {
+    if is_less(h, *high) {
         *high = Some(h);
     }
+}
+
+/// Whether `h` is less than the least distance found yet.
+fn is_less(h: Interval, high: Option<Interval>) -> bool {
+    high.is_none_or(|best| hi(h) < hi(best))
 }
 
 /// **The piece of `carrier` over `t`, enclosed, with its floor**: its
@@ -1311,9 +1316,11 @@ pub(super) fn read_to_face<'a>(
                 let toward = w.surface.point_jet(cu, cv).point;
                 let on = point_on(&piece.stretch, &toward);
                 let (u, v) = nearest_in(w.surface, cell, &on);
-                if region.station(w, (u, v)) == Some(FaceContainment::In) {
-                    let station = w.surface.point_jet(u, v).point;
-                    keep_least(separation(&on, &station), high);
+                let off = separation(&on, &w.surface.point_jet(u, v).point);
+                // Asked only where its answer can lower the high end: on a
+                // spline face the point door is the dearest question here.
+                if is_less(off, *high) && region.station(w, (u, v)) == Some(FaceContainment::In) {
+                    *high = Some(off);
                 }
                 true
             }
@@ -5441,14 +5448,31 @@ pub(super) mod rows {
         );
     }
 
+    /// What a stand-in region says of a wall's cells and stations
+    /// ([`beside_a_quarter_wall`]).
+    #[derive(Clone, Copy, Debug)]
+    enum Placed {
+        /// Every cell and every station inside.
+        Cells,
+        /// No cell, and every station inside.
+        Stations,
+        /// None of either.
+        Nothing,
+    }
+
     /// **What a concentric arc reads against a wall**, as the part of an
     /// edge ([`super::read_to_face`]), at the stall's constant: the wall a
     /// quarter of a cylinder of radius and height `r` about `z`, its carrier
     /// or the same quarter as a rational spline; the arc of radius `r + off`
     /// at half its height, clear of the wall's ends, so `|off|` is the
-    /// distance. `decided` is whether the region decides the wall's cells
-    /// and stations inside, or none of them.
-    fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, decided: bool) -> super::Read {
+    /// distance. `placed` is what the region says of the wall's cells and
+    /// stations. With the reading, how many cells and stations it asked of.
+    fn asks_beside_a_quarter_wall(
+        r: f64,
+        spline: bool,
+        off: f64,
+        placed: Placed,
+    ) -> (super::Read, [u32; 2]) {
         use super::super::{CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions};
         use crate::injective::near_run::{Keyed, PartAt};
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -5503,29 +5527,63 @@ pub(super) mod rows {
         };
         let arc = circle(0.5 * r, r + off).fixture_at(geom_core::lift::Certified);
         let span = [0.1, 1.4].map(|t| Interval::from_bounds(t, t));
+        let (mut cells, mut stations) = (0, 0);
         let mut region = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(if decided {
-                CellRegion::Inside
-            } else {
-                CellRegion::Undecided
-            }),
+            RegionAsk::Cell(_) | RegionAsk::Side(_) => {
+                cells += 1;
+                RegionAnswer::Cell(match placed {
+                    Placed::Cells => CellRegion::Inside,
+                    Placed::Stations | Placed::Nothing => CellRegion::Undecided,
+                })
+            }
             // The wall has no trim, so its feet are never asked.
             RegionAsk::Free(_) => RegionAnswer::Free(false),
             // A head's alone.
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Station(_) => {
-                RegionAnswer::Station(decided.then_some(crate::FaceContainment::In))
+                stations += 1;
+                RegionAnswer::Station(match placed {
+                    Placed::Cells | Placed::Stations => Some(crate::FaceContainment::In),
+                    Placed::Nothing => None,
+                })
             }
             RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
         };
-        super::read_to_face(
+        let got = super::read_to_face(
             &PartAt::Edge(&arc, (span[0], span[1])),
             &face,
             &Keyed::of(&boundary),
             &mut Regions { read: &mut region },
             band,
             super::STALL_CUTS,
-        )
+        );
+        (got, [cells, stations])
+    }
+
+    /// [`asks_beside_a_quarter_wall`]'s reading alone.
+    fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, placed: Placed) -> super::Read {
+        asks_beside_a_quarter_wall(r, spline, off, placed).0
+    }
+
+    /// **A station is asked for only where its distance is under the least
+    /// one held** ([`beside_a_quarter_wall`]): an arc seven bands off a wall
+    /// whose cells the region leaves undecided and whose every station it
+    /// places inside. Each cell offers a station, and few of them stand
+    /// nearer the arc than all before it. Red where a station is asked for
+    /// before its distance is read.
+    #[test]
+    fn a_station_no_nearer_than_one_held_is_not_asked_for() {
+        use super::Read;
+        let tol = Tol::witness();
+        let b = geom_core::Band::linear(tol).unwrap().escalate();
+        let (got, [cells, stations]) =
+            asks_beside_a_quarter_wall(1.0e6 * tol.eps(), true, 7.0 * b, Placed::Stations);
+        assert!(matches!(got, Read::Clear), "{got:?}");
+        println!("{cells} cells, {stations} stations");
+        assert!(
+            0 < stations && 8 * stations < cells,
+            "{stations} stations asked for in {cells} cells"
+        );
     }
 
     /// **An arc beside a spline wall never clears inside the band, and
@@ -5541,7 +5599,8 @@ pub(super) mod rows {
         use super::Read;
         let tol = Tol::witness();
         let k = geom_core::Band::linear(tol).unwrap().escalate();
-        let read = |bands: f64| beside_a_quarter_wall(1.0e6 * tol.eps(), true, bands * k, true);
+        let read =
+            |bands: f64| beside_a_quarter_wall(1.0e6 * tol.eps(), true, bands * k, Placed::Cells);
         for bands in [-0.9, -0.5, 0.0, 0.5, 0.9] {
             let got = read(bands);
             assert!(matches!(got, Read::InBand(_)), "{bands} bands: {got:?}");
@@ -5569,7 +5628,7 @@ pub(super) mod rows {
     #[test]
     fn an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget() {
         use super::{Read, RunStop};
-        let on_the_wall = |r| beside_a_quarter_wall(r, false, 0.0, false);
+        let on_the_wall = |r| beside_a_quarter_wall(r, false, 0.0, Placed::Nothing);
         let got = on_the_wall(1.0);
         assert!(
             matches!(got, Read::AtBand((0.0, h)) if h == f64::INFINITY),
