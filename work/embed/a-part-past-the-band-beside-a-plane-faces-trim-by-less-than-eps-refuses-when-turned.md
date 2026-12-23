@@ -46,7 +46,7 @@ slab `1.002·K·ε` wide:
    low end above holds.
 2. **The projection** (`by_projection`) has the trim's distance past the
    band (`1.00404e-8`) and then declines, in every pose where it is asked,
-   moved or not. `cell_region::near_region_lifted` needs the foot clear of
+   moved or not. `cell_region::near_is_free` needs the foot clear of
    each stop past the stop's error, and the foot is `0.9ε` off:
    - on the extruded bodies the stops met carry `StopError::Certified(ε)`;
      on the turned and mirrored ones, `Band`;
