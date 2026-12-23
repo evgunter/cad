@@ -61,3 +61,11 @@ The 36 are a straight-sided cubic whose two crossings stand 0.6 mm apart, over
 boxes of 1e-5 and 1e-4 on its place, and 2 mm apart over 1e-4. Why they refuse
 is not traced. One guess: the stepped point is written `from + (to - from)*f`,
 which widens over a box as `f` grows, where a midpoint does not.
+
+**A form that was not run.** `reach / run` is a `T`, so over a box the
+fraction itself is wide. Hold the step as an `f64` instead: the largest power
+of two in the parameter that is within the band over the span's greatest
+speed, doubled as an `f64`. The points `from ± 2^k·step` are then as wide as
+`from` and no wider, the edge's far end does not enter, and the witness and
+the box take the same steps unless their speeds stand on two sides of a power
+of two. The 36 poses and the parted counts above are its test.
