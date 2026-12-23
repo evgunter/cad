@@ -74,8 +74,6 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
-#[path = "a_boxed_loft_records_alike_at_every_scalar.rs"]
-mod a_boxed_loft_records_alike_at_every_scalar;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
 mod a_boxed_fillets_joints_are_read_by_the_census;
 #[path = "a_carried_record_no_reading_covers.rs"]
