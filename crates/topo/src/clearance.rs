@@ -6567,8 +6567,45 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 if role.is_outer() {
                     let (periodic, meet) = chart?;
                     let hull = extent_of(periodic, meet, lifted());
+                    let trimmed = trimmed(meet, lifted().collect(), |i, end, axis, line| {
+                        let row = rows.iter().nth(i)?;
+                        let v = starts.get(
+                            &rows
+                                .iter()
+                                .nth(match end {
+                                    0 => i,
+                                    _ => (i + 1) % rows.iter().count(),
+                                })?
+                                .half_edge,
+                        )?;
+                        let (ek, _) = halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
+                        let curve = body.proven_edge(*ek).certified()?;
+                        let (t0, t1) = row.params();
+                        let (image, span) =
+                            row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
+                        let (entry, exit) = row.entry_exit();
+                        let t = lift.of(if end == 0 { entry } else { exit });
+                        let high = t.hi() >= span.1;
+                        past_line(
+                            &image,
+                            &lift.brackets(curve.carrier()),
+                            (span, high),
+                            (axis, line),
+                            *v,
+                        )
+                    })
+                    .and_then(|(rows, dropped)| {
+                        let h = extent_of(periodic, meet, rows.into_iter())?;
+                        Some(injective::Trimmed {
+                            extent: h.met,
+                            dropped,
+                        })
+                    });
                     out.extent = hull.as_ref().map(|h| h.met);
-                    out.unmet = hull.as_ref().map(|h| h.unmet);
+                    out.unmet = hull.as_ref().map(|h| injective::Hulls {
+                        unmet: h.unmet,
+                        trimmed,
+                    });
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                     out.closes = rows.closes_in_chart();
                 }
@@ -7040,6 +7077,144 @@ fn extent_of(
         unmet,
         corners,
     })
+}
+
+/// **What [`trimmed`] reads of a row past a line** ([`past_line`]).
+struct Past {
+    /// The row's box on the axis, the piece past the line left out.
+    rest: Interval,
+    /// How far the farthest point of the piece left out lies from the
+    /// vertex's stored point, in metres.
+    far: Interval,
+}
+
+/// The share of a row's span its rate is read over at an end that lies past
+/// its next edge's line ([`past_line`]).
+const END_SHARE: f64 = 1.0 / 1024.0;
+
+/// **A row that ends past the line `line` on `axis`, read up to it**: `row`
+/// over `span`, its end the high one where `high`, on `carrier`, the end's
+/// vertex `v`. The piece left out runs from `4` times the overrun inside the
+/// end, by the least rate there, to the end.
+///
+/// `None` unless
+///
+/// - the row's rate on the axis has one decided sign over the last
+///   [`END_SHARE`] of the span, the end included, so it crosses the line
+///   once there: a row that comes back past it is not read;
+/// - the end is off the line on the side the row comes from it to, and the
+///   piece left out lies in that stretch;
+/// - the rest of the row, by its box, lies wholly on the line's other side.
+///
+/// That the piece is at the vertex is not decided here: [`Past::far`] is, by
+/// [`injective::Boundary::chart_extent`], at the question's band.
+fn past_line(
+    row: &Pcurve<Interval>,
+    carrier: &geom::Curve3<Interval>,
+    ((t0, t1), high): ((f64, f64), bool),
+    (axis, line): (Axis, Interval),
+    v: Point3<Interval>,
+) -> Option<Past> {
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let on = |w: geom_brep::ChartWindow<Interval>| match axis {
+        Axis::U => injective::bounds(w.u_min, w.u_max),
+        Axis::V => injective::bounds(w.v_min, w.v_max),
+    };
+    let end = if high { t1 } else { t0 };
+    // The parameter `d` inside the end, and the stretch from it to there.
+    let inside = |d: f64| if high { end - d } else { end + d };
+    let to_end = |d: f64| {
+        let t = inside(d);
+        if high { (t, end) } else { (end, t) }
+    };
+    let share = (t1 - t0) * END_SHARE;
+    let (a, b) = to_end(share);
+    let rate = on(row.rate_box(at(a), at(b)).ok()?)?;
+    // Inward from the end: `+` where the row lies above the line.
+    let rate = if high { at(0.0) - rate } else { rate };
+    let stored = on(row.chart_box(at(end), at(end)))?;
+    let (above, least, over) = if rate.lo() > 0.0 && stored.hi() < line.lo() {
+        (true, rate.lo(), (line - stored).hi())
+    } else if rate.hi() < 0.0 && line.hi() < stored.lo() {
+        (false, -rate.hi(), (stored - line).hi())
+    } else {
+        return None;
+    };
+    let d = 4.0 * over / least;
+    if !(d.is_finite() && d < share) {
+        return None;
+    }
+    let cut = inside(d);
+    let (a, b) = if high { (t0, cut) } else { (cut, t1) };
+    let rest = on(row.chart_box(at(a), at(b)))?;
+    if !(if above {
+        line.hi() < rest.lo()
+    } else {
+        rest.hi() < line.lo()
+    }) {
+        return None;
+    }
+    let (a, b) = to_end(d);
+    // cover-reader: refuses — the piece's cover holds it, so its far distance is at least the piece's: a bigger cover keeps the row's own end and the wider extent
+    let piece = crate::cover::arc_cover(carrier, (at(a), at(b))).ok()?;
+    let (_, far) = piece.distance_range(&geom::cover::Site::Point(v));
+    far.is_certified().then_some(Past { rest, far })
+}
+
+/// **A loop's rows with each that runs past its next edge's line read up to
+/// it**, and how far each piece left out reaches from its vertex; `None`
+/// where no row is. At a corner of a row holding an axis and one read by its
+/// box on it, whose ends there are apart, `past` reads the second up to the
+/// first's line ([`past_line`]): its box is then the rest of it and the line.
+/// A corner whose ends overlap is met by [`extent_of`], and a row read at its
+/// ends keeps them.
+///
+/// **Only the extent reads less of the row**: the row's own image, its ends
+/// and its curve are what every other reader has them.
+fn trimmed(
+    meet: Meet,
+    rows: Vec<Option<Row>>,
+    past: impl Fn(usize, usize, Axis, Interval) -> Option<Past>,
+) -> Option<(Vec<Option<Row>>, Vec<Interval>)> {
+    let own = rows.into_iter().collect::<Option<Vec<Row>>>()?;
+    let mut rows = own.clone();
+    let mut dropped = Vec::new();
+    let n = rows.len();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        if i == j || !own[j].meets || meet == Meet::Not {
+            continue;
+        }
+        for axis in [Axis::U, Axis::V] {
+            let k = axis.index();
+            let (a, b) = (own[i], own[j]);
+            let (mover, end, line) = if a.held == Some(axis) && b.held != Some(axis) {
+                (j, 0, a.ends[1][k])
+            } else if b.held == Some(axis) && a.held != Some(axis) {
+                (i, 1, b.ends[0][k])
+            } else {
+                continue;
+            };
+            let AxisRead::Box(read) = rows[mover].axes[k] else {
+                continue;
+            };
+            if overlap(a.ends[1][k], b.ends[0][k]).is_some() {
+                continue;
+            }
+            let Some(Past { rest, far }) = past(mover, end, axis, line) else {
+                continue;
+            };
+            let Some(rest) = overlap(read, rest) else {
+                continue;
+            };
+            rows[mover].axes[k] = AxisRead::Box(Interval::from_bounds(
+                rest.lo().min(line.lo()),
+                rest.hi().max(line.hi()),
+            ));
+            dropped.push(far);
+        }
+    }
+    (!dropped.is_empty()).then(|| (rows.into_iter().map(Some).collect(), dropped))
 }
 
 /// The overlap of two enclosures; `None` where they do not overlap.
@@ -16128,10 +16303,9 @@ mod pole_part_rows {
             "one sliver, at the south pole: {read:?}"
         );
         let mut wide = x.boundary.clone();
-        for e in [&mut wide.extent, &mut wide.unmet] {
-            if let Some(extent) = e.as_mut() {
-                extent[0].1 = 3.0;
-            }
+        let unmet = wide.unmet.as_mut().map(|h| &mut h.unmet);
+        for extent in [wide.extent.as_mut(), unmet].into_iter().flatten() {
+            extent[0].1 = 3.0;
         }
         let widened = slivers(&x, &wide, pole.u, pole.v);
         assert_eq!(widened, read, "the extent's u is not read");

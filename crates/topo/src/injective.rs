@@ -963,7 +963,9 @@ pub(crate) struct Boundary {
     pub(crate) extent: Option<[(f64, f64); 2]>,
     /// The same hull with no corner met: what [`Boundary::chart_extent`]
     /// reads where a met corner is not decided off the singular set.
-    pub(crate) unmet: Option<[(f64, f64); 2]>,
+    /// Beside it, the hull trimmed at a corner a row runs a little past
+    /// ([`Hulls::trimmed`]).
+    pub(crate) unmet: Option<Hulls>,
     /// **The hull of every loop's lifted rows on each axis with no
     /// period**, `[u, v]`: each loop's met hull (`clearance::extent_of`
     /// on that loop alone, read with no axis periodic, so a loop that
@@ -1310,6 +1312,28 @@ impl Facts {
     }
 }
 
+/// **A face's chart hulls beside [`Boundary::extent`]**, each read instead
+/// of it by [`Boundary::chart_extent`] on what it decides there.
+#[derive(Clone, Debug)]
+pub(crate) struct Hulls {
+    /// The hull of the rows' own ends and boxes, no corner met.
+    pub(crate) unmet: [(f64, f64); 2],
+    /// The hull ended at a line that a row ends a little past, where one
+    /// does.
+    pub(crate) trimmed: Option<Trimmed>,
+}
+
+/// **The hull of a loop whose row ends past the line of its next edge, ended
+/// at that line** (`clearance::past_line`): a spline's stored end may lie past
+/// the seam its vertex is on, within the vertex's tolerance.
+#[derive(Clone, Debug)]
+pub(crate) struct Trimmed {
+    pub(crate) extent: [(f64, f64); 2],
+    /// For each piece of a row the hull leaves out, how far its farthest
+    /// point lies from the stored point of the vertex it ends at, in metres.
+    pub(crate) dropped: Vec<Interval>,
+}
+
 impl Boundary {
     /// **The extent [`face_extent`] reads**: [`Self::extent`], its
     /// corners met, where each corner it was met at is decided off every
@@ -1318,6 +1342,16 @@ impl Boundary {
     /// hull with no corner met ([`Self::unmet`]). On the singular set the
     /// two rows' ends are two chart points of one vertex, and their
     /// overlap may leave out part of a true end.
+    ///
+    /// **Where a row ends past its next edge's line, the hull ended at that
+    /// line** ([`Hulls::trimmed`]), if every piece it leaves out is at its
+    /// vertex: the piece's farthest point from the vertex's stored point,
+    /// one distance in metres, is decided zero at `band`. The lift reads that
+    /// joint on the line already ([`crate::pcurves::Lift::joint_point`]), so
+    /// the extent then says what the lift does. That is the joint concession
+    /// met by the extent (the module docs): it is asked of the piece's own
+    /// points, never of how small the overrun is in the chart, which on a
+    /// large carrier may be metres.
     fn chart_extent(&self, surface: &Surface<Interval>, band: Band) -> Option<[(f64, f64); 2]> {
         use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
         let off = |q: &Option<Point3<Interval>>| {
@@ -1327,11 +1361,14 @@ impl Boundary {
                     .all(|(_, p)| matches!(vertex_at_singular_point(q, p, band), Ok(false)))
             })
         };
-        if self.corners.iter().all(off) {
-            self.extent
-        } else {
-            self.unmet
+        if !self.corners.iter().all(off) {
+            return self.unmet.as_ref().map(|h| h.unmet);
         }
+        self.unmet
+            .as_ref()
+            .and_then(|h| h.trimmed.as_ref())
+            .filter(|t| t.dropped.iter().all(|&far| is_zero(far, band)))
+            .map_or(self.extent, |t| Some(t.extent))
     }
 
     /// A face's lifted edges as the crossing count reads its whole
@@ -26858,7 +26895,10 @@ mod presentation_rows {
         let read = |corner: Option<Point3<Interval>>| {
             Boundary {
                 extent: Some(met),
-                unmet: Some(unmet),
+                unmet: Some(Hulls {
+                    unmet,
+                    trimmed: None,
+                }),
                 corners: vec![corner],
                 ..Boundary::default()
             }
@@ -26890,7 +26930,10 @@ mod presentation_rows {
         assert_eq!(read(None), Some(unmet), "a vertex not known");
         let none = Boundary {
             extent: Some(met),
-            unmet: Some(unmet),
+            unmet: Some(Hulls {
+                unmet,
+                trimmed: None,
+            }),
             ..Boundary::default()
         };
         assert_eq!(
