@@ -13,13 +13,25 @@
 //! there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, CertifiedBounds, Tol};
+use geom_core::{Band, CertifiedBounds, Point3, Tol, Vec3};
 use topo::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell, embedded};
 use topo::test_support::lens::{every_pose, sliver};
-use topo::{AtRestPolicy, Body, FaceKey};
+use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _};
 
 fn tol() -> Tol {
     Tol::witness()
+}
+
+/// The piece of `drum` above the plane through `origin` square to `normal`.
+fn above<T: AtRestPolicy>(
+    drum: &T::Finished,
+    origin: Point3<T>,
+    normal: Vec3<T>,
+) -> Result<Body<T>, String> {
+    let plane = topo::test_support::split_plane(origin, normal, Tol::witness());
+    let cut = topo::split(drum, &plane, Tol::witness()).map_err(|e| format!("{e:?}"))?;
+    let body = cut.above.body().expect("material above");
+    Ok(body.clone().into_body())
 }
 
 /// The verdict on `faces` of `body`.
@@ -60,7 +72,7 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// (`work/embedcorner/the-gated-split-of-a-sliver-refuses-on-its-cap-and-section-tangent-at-their-one-vertex.md`).
 fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, interval: bool) {
     for p in every_pose::<T>(scalar, tol()) {
-        let Some(body) = sliver(&p, interval, tol()) else {
+        let Some(body) = sliver(&p, interval, above) else {
             continue;
         };
         let (walls, planes): (Vec<FaceKey>, Vec<FaceKey>) = body

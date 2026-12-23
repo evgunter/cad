@@ -65,8 +65,8 @@ mod classify;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) mod lens_fixture;
+#[cfg(test)]
+mod lens_rest_rows;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 pub(crate) mod neighborhood;

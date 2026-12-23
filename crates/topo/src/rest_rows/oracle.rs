@@ -14,13 +14,13 @@ use crate::clearance::{Read, RestLine, STALL_CUTS, Split, head_level, rest_censu
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use crate::{Body, FaceKey};
 
-pub(super) type V = [f64; 3];
+pub(crate) type V = [f64; 3];
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-pub(super) fn band() -> Band {
+pub(crate) fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
@@ -34,7 +34,7 @@ fn level() -> f64 {
 /// What rounding may add to a distance rebuilt at `f64` from points of
 /// the body: a head point past the level by more is a point the reading
 /// wrongly claimed.
-pub(super) const ROUNDING: f64 = 1e-14;
+pub(crate) const ROUNDING: f64 = 1e-14;
 
 fn sub(a: V, b: V) -> V {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -128,7 +128,7 @@ fn samples(n: u32) -> Vec<f64> {
 ///   no rest, the heads cover the edge and every point of it is within
 ///   the level.
 /// - A rest read clear has every sampled point past the band.
-pub(super) fn oracle(
+pub(crate) fn oracle(
     name: &str,
     lines: Vec<RestLine>,
     far: &dyn Fn(FaceKey, V) -> f64,

@@ -69,3 +69,37 @@ straight piece leaving an edge at an angle by a box about its middle.
   at `3e-5` that is more than the edge rises over the piece, so two of the
   tongue's heads crept to their budgets.
 
+**PR 9718's bodies, before (`6ec1163e24`) and after**, f64, gate build;
+every head stops at the cutter's floor before and after:
+
+| Body | Rests | Heads' cuts | Heads' time |
+|---|---|---|---|
+| cube | 48 Clear | 3168 → 3168 | TIMES |
+| pyramid s=1e-3 | 144 Clear | 10352 → 10356 | TIMES |
+| pyramid s=1e-6 | 144 Clear | 10322 → 10326 | TIMES |
+| neck 100 band | 48 Clear | 3180 → 3148 | TIMES |
+| neck 0.5 band | 40 Clear, 8 InBand | 3176 → 3172 | TIMES |
+| tongue | 84 Clear | 5698 → 5670 | TIMES |
+| EMBEDCORNER, 48 bodies | 4048 Clear | 261210 → 260688 | |
+
+The sliver, four poses at f64 and two at `Interval`, and its ellipse
+re-carried on a rational spline: every rest clears, 28 of 28, and the rim's
+head reaches parameter `4.52518e-4`, the closed form's leave.
+
+**Sampled**: no head point read as within the level stands past it from a
+point found on the face apart from the reading. The sliver's and the
+planar bodies' heads against closed forms (`rest_rows::oracle`,
+`splitting::lens_rest_rows`); the necks' and the tongue's 180 heads at 20,700
+points (`no_head_of_a_neck_or_a_tongue_…`); EMBEDCORNER's 4048 heads at
+465,520 points (run once, not committed).
+
+**Mutants**, each red on:
+- the span not checked, and `s` allowed to the brackets' near sides:
+  `a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`,
+  `a_piece_is_read_against_an_edge_on_any_carrier_from_above`, the
+  sliver's row;
+- the turn dropped: those first two, the heads' row, the necks' pinch and
+  the necks' sampled row;
+- the middle read alone: those two, the heads' row, the shallow walls',
+  the sliver's, the planar oracle and the sampled row;
+- one end read: the same but the any-carrier row, and the necks' pinch.

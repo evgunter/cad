@@ -2,7 +2,7 @@
 //! seamless drum cut by a plane leaning on its rim's tangent at its one
 //! vertex. Shared by the verdict's rows
 //! (`tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs`, whose
-//! module doc draws it) and the rests' (`rest_rows::lens`).
+//! module doc draws it) and the rests' (`splitting::lens_rest_rows`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::test_support::fixture;
@@ -119,17 +119,20 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str, tol: Tol) -> Vec<Posed<T>> {
 }
 
 /// The piece of the drum on the normal's side of the plane through the
-/// pose's origin: the sliver. `None` where the split refuses at
-/// `Interval` in a pose that turns the drum's axis off `z`, as it does at
-/// its ring path's turn
+/// pose's origin: the sliver, as `above` splits it off (`topo::split`,
+/// handed in: a fixture at the root names no engine's door). `None` where
+/// the split refuses at `Interval` in a pose that turns the drum's axis off
+/// `z`, as it does at its ring path's turn
 /// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
 /// every other pose splits.
-pub fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool, tol: Tol) -> Option<Body<T>> {
-    let plane = crate::test_support::split_plane(p.origin, p.normal, tol);
-    let cut = match crate::split(&p.drum, &plane, tol) {
-        Ok(cut) => cut,
-        Err(e) => {
-            let read = format!("{e:?}");
+pub fn sliver<T: AtRestPolicy>(
+    p: &Posed<T>,
+    interval: bool,
+    above: impl Fn(&T::Finished, Point3<T>, Vec3<T>) -> Result<Body<T>, String>,
+) -> Option<Body<T>> {
+    let body = match above(&p.drum, p.origin, p.normal) {
+        Ok(body) => body,
+        Err(read) => {
             assert!(
                 interval
                     && (p.what.contains("turned") || p.what.contains("mirrored"))
@@ -141,12 +144,6 @@ pub fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool, tol: Tol) -> Option
             return None;
         }
     };
-    let body = cut
-        .above
-        .body()
-        .unwrap_or_else(|| panic!("{}: material above", p.what))
-        .clone()
-        .into_body();
     assert_eq!(
         (
             body.vertices().count(),

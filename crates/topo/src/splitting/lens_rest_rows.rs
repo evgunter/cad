@@ -1,7 +1,7 @@
 //! **The rests of a sliver bounded by a circle, an ellipse and, re-carried,
 //! a spline**, against their closed-form distances
-//! ([`super::oracle::oracle`]): the sliver whose wall closes a lens at one
-//! vertex ([`crate::splitting::lens_fixture`]). Its rim circle leaves the section
+//! ([`crate::rest_rows::oracle::oracle`]): the sliver whose wall closes a lens at one
+//! vertex ([`crate::lens_fixture`]). Its rim circle leaves the section
 //! plane at the vertex, tangent to the section's own edge, an ellipse, and
 //! its feet on that plane fall outside it: past the vertex's reach the
 //! ellipse is the only stratum of the section near the rim.
@@ -9,12 +9,24 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::{Interval, Point3, Tol};
+use geom_core::{Interval, Point3, Tol, Vec3};
 
-use super::oracle::{ROUNDING, V, band, oracle};
 use crate::clearance::{RestLine, STALL_CUTS, rest_census};
-use crate::splitting::lens_fixture::{HEIGHT, LEAN, Posed, RADIUS, every_pose, sliver};
-use crate::{Body, FaceKey};
+use crate::lens_fixture::{HEIGHT, LEAN, Posed, RADIUS, every_pose, sliver};
+use crate::rest_rows::oracle::{ROUNDING, V, band, oracle};
+use crate::{AtRestPolicy, Body, FaceKey, FinishedBody as _};
+
+/// The piece of `drum` above the plane through `origin` square to `normal`.
+fn above<T: AtRestPolicy>(
+    drum: &T::Finished,
+    origin: Point3<T>,
+    normal: Vec3<T>,
+) -> Result<Body<T>, String> {
+    let plane = crate::test_support::split_plane(origin, normal, Tol::witness());
+    let cut = super::split(drum, &plane, Tol::witness()).map_err(|e| format!("{e:?}"))?;
+    let body = cut.above.body().expect("material above");
+    Ok(body.clone().into_body())
+}
 
 /// The sliver's three faces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +95,7 @@ fn far(side: Side, [x, y, z]: V) -> f64 {
 /// normal, as built, is the drum's axis.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a fixture's reading of its own
 // planes' places; no bracket is branched on past which of two planes a face is
-fn sides<T: crate::AtRestPolicy + geom_core::CertifiedBounds>(
+fn sides<T: AtRestPolicy + geom_core::CertifiedBounds>(
     p: &Posed<T>,
     body: &Body<T>,
 ) -> BTreeMap<FaceKey, Side> {
@@ -110,7 +122,7 @@ fn sides<T: crate::AtRestPolicy + geom_core::CertifiedBounds>(
 
 /// `lines` against the closed forms in the pose `p`.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: carries `sides`' bound alone
-fn holds<T: crate::AtRestPolicy + geom_core::CertifiedBounds>(
+fn holds<T: AtRestPolicy + geom_core::CertifiedBounds>(
     p: &Posed<T>,
     body: &Body<T>,
     lines: Vec<RestLine>,
@@ -168,9 +180,10 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
 /// and as built with the section's ellipse re-carried on a spline; at
 /// `Interval` as built and a hundred units out, the split refusing the
 /// drum turned off its axis
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`). By the oracle's assertions no
-/// sampled point of a head is past the level, and each head reaches `0.99`
-/// of its leave: the rim's, against the section, near a chord of `2.4e-4`.
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`).
+/// By the oracle's assertions no sampled point of a head is past the
+/// level, and each head reaches `0.99` of its leave: the rim's, against
+/// the section, near a chord of `2.4e-4`.
 /// Red where the edge stratum does not read an ellipse or a spline (that
 /// head stops at the vertex's reach, `1.1e-8`), and where it reads one
 /// from below.
@@ -180,7 +193,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
     let tol = Tol::witness();
     let mut read = 0;
     for p in every_pose::<f64>("f64", tol) {
-        let body = sliver(&p, false, tol).expect("every f64 pose builds");
+        let body = sliver(&p, false, above).expect("every f64 pose builds");
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
         if p.what.contains("as built") {
@@ -194,7 +207,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
         if p.what.contains("turned") || p.what.contains("mirrored") {
             continue;
         }
-        let body = sliver(&p, false, tol).expect("this pose builds");
+        let body = sliver(&p, false, above).expect("this pose builds");
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
         read += 1;
