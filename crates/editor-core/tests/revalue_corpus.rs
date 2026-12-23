@@ -123,6 +123,26 @@ struct Found {
     /// align apart from the choices, and their launderings count in
     /// `laundered` with the rest.
     checks: usize,
+    /// The embedding question's decisions compared ([`compare_question`]),
+    /// each ask up to its first parting. A laundering among them counts
+    /// in `laundered` with the rest.
+    asked: usize,
+    /// Where each of its asks parted, for [`ties`].
+    asks_parted: Vec<AskParted>,
+}
+
+/// Where the two builds' walks of one ask of the embedding question stop
+/// being comparable.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct AskParted {
+    /// The decision, from 1 along the ask, and how many `p0` took in it.
+    at: (usize, usize),
+    /// The `p0` build's predicate there.
+    predicate: &'static str,
+    /// The margins at `p0` and `p1` of a decision answered with two
+    /// signs; `None` where the builds took different decisions with no
+    /// such answer before them.
+    margins: Option<(f64, f64)>,
 }
 
 fn continuous_vars(doc: &ProfileDoc) -> Vec<(VarId, f64)> {
@@ -222,6 +242,155 @@ fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
         .partition(|d| d.role == geom_core::scope::Role::Choice)
 }
 
+/// The ledger row the embedding question's walk is unlogged under
+/// (`docs/predicate-dimension-audit.md`), which the recorder tags its
+/// decisions with.
+const QUESTION: &str = "F41";
+
+/// `decisions` split into the build's and the embedding question's, one
+/// stream for each ask, with where along the record the ask began. The
+/// question is asked of a body already built and can only refuse it, so
+/// its decisions are checks ([`geom_core::scope::Role::Check`]); one
+/// recorded as a choice stays with the build's, and parts them.
+fn asks(decisions: &[Decision]) -> (Vec<Decision>, Vec<(usize, Vec<Decision>)>) {
+    let mut build = Vec::new();
+    let mut asks: Vec<(usize, Vec<Decision>)> = Vec::new();
+    let mut open = None;
+    for (at, d) in decisions.iter().enumerate() {
+        match d.unlogged {
+            Some(run) if run.row == QUESTION && d.role == geom_core::scope::Role::Check => {
+                if open != Some(run.run) {
+                    asks.push((at, Vec::new()));
+                    open = Some(run.run);
+                }
+                asks.last_mut().expect("an ask is open").1.push(d.clone());
+            }
+            _ => build.push(d.clone()),
+        }
+    }
+    (build, asks)
+}
+
+/// The asks of the embedding question the two builds put to one body:
+/// those before the choice the builds part at, every ask where they do
+/// not. `common` is how many choices they took alike.
+///
+/// **Each ask is read up to its first parting**: the first decision the
+/// builds answer with different signs, or take by another predicate. The
+/// walk picks its next cell off such an answer, so past it the two walks
+/// read different cells and no later pair is known to be one decision. A
+/// constant that should have moved, first read past that point, goes
+/// uncounted: the loss of not reading a walk's cells by name. The parting
+/// itself is held to be a tie ([`ties`]).
+fn compare_question(
+    found: &mut Found,
+    [p0, p1]: [&[Decision]; 2],
+    common: usize,
+    env0: &dyn Fn(ParamSymbol) -> Option<f64>,
+    env: &dyn Fn(ParamSymbol) -> Option<f64>,
+) {
+    let before = |all: &[Decision]| -> Vec<Vec<Decision>> {
+        let parting = (all.iter().enumerate())
+            .filter(|(_, d)| d.role == geom_core::scope::Role::Choice)
+            .nth(common)
+            .map_or(all.len(), |(at, _)| at);
+        (asks(all).1.into_iter())
+            .filter(|(at, _)| *at < parting)
+            .map(|(_, ask)| ask)
+            .collect()
+    };
+    let (a0, a1) = (before(p0), before(p1));
+    if found.parted.is_none() {
+        assert_eq!(
+            a0.len(),
+            a1.len(),
+            "builds in step asked the embedding question a different number of times"
+        );
+    }
+    for (a, b) in a0.iter().zip(&a1) {
+        let alike = in_step(a, b);
+        let turned = (a.iter().zip(b).take(alike)).position(|(x, y)| x.sign != y.sign);
+        let read = turned.map_or(alike, |k| k + 1);
+        let mut ask = Found::default();
+        tally(&mut ask, a, b, read, env0, env);
+        found.asked += ask.compared;
+        found.drifted += ask.drifted;
+        found.escalated += ask.escalated;
+        found.laundered.extend(ask.laundered);
+        if let Some(k) = turned {
+            found.asks_parted.push(AskParted {
+                at: (k + 1, a.len()),
+                predicate: a[k].predicate,
+                margins: a[k].value.zip(b[k].value),
+            });
+        } else if alike < a.len().max(b.len()) {
+            found.asks_parted.push(AskParted {
+                at: (alike + 1, a.len()),
+                predicate: a.get(alike).map_or("<end>", |d| d.predicate),
+                margins: None,
+            });
+        }
+    }
+}
+
+/// The rows' documents whose build takes no decision inside the
+/// embedding question, held exactly by [`question_holds`]: a pair of
+/// plane faces is often cleared with none, and a document may finish no
+/// body.
+const NOTHING_ASKED: [&str; 5] = [
+    "declared_tangency",
+    "die_chamfer",
+    "heat_sink_fins",
+    "loft_prism",
+    "measured_web",
+];
+
+/// [`ties`] over a row's document, or no decision compared where the
+/// document is one of [`NOTHING_ASKED`].
+fn question_holds(name: &str, doc: &ProfileDoc, found: &Found) {
+    if NOTHING_ASKED.contains(&name) {
+        assert_eq!(
+            found.asked, 0,
+            "{name}: the build now decides inside the embedding question: take the document off \
+             the list ({found:?})"
+        );
+        return;
+    }
+    let moved = found.mode.expect("a comparison names its move");
+    if let Err(why) = ties(found, reach(doc, moved)) {
+        panic!("{name}: {why} ({found:?})");
+    }
+}
+
+/// **The embedding question was compared, and each ask parted at a tie
+/// alone**: a decision whose margin is within `reach` of zero at both
+/// builds, `reach` being how far the variables moved all together. A
+/// margin past it answered with another sign was not turned by the move,
+/// and walks that part with no answer turned took a branch the record
+/// does not hold.
+fn ties(found: &Found, reach: f64) -> Result<(), String> {
+    if found.asked == 0 {
+        return Err("no decision of the embedding question was compared".into());
+    }
+    let tie =
+        |p: &&AskParted| (p.margins).is_some_and(|(v0, v1)| v0.abs() <= reach && v1.abs() <= reach);
+    match found.asks_parted.iter().find(|p| !tie(p)) {
+        None => Ok(()),
+        Some(p) => Err(format!(
+            "the embedding question parted at no tie, past a reach of {reach:e}: {p:?}"
+        )),
+    }
+}
+
+/// How far the variables of `doc` moved all together under `mode`: the
+/// tie bound of [`ties`].
+fn reach(doc: &ProfileDoc, mode: Move) -> f64 {
+    offsets(&continuous_vars(doc), mode)
+        .values()
+        .map(|d| d.abs())
+        .sum()
+}
+
 /// The two builds' decisions compared: the choices aligned
 /// ([`in_step`]) and read ([`tally`]); `None` where they part, unless
 /// `prefix`. The checks are paired among themselves, up to their own
@@ -232,6 +401,9 @@ fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
 /// and nothing on the record says which reading a decision belongs to,
 /// so no later pair is known to be one decision
 /// (`work/honejoin/revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference.md`).
+/// The embedding question's are checks too, each ask compared as a
+/// stream of its own ([`compare_question`]), so a tie inside its walk
+/// ends the reading of that ask and of no other check.
 fn compare_decisions(
     p0: &[Decision],
     p1: &[Decision],
@@ -239,7 +411,7 @@ fn compare_decisions(
     env0: &dyn Fn(ParamSymbol) -> Option<f64>,
     env: &dyn Fn(ParamSymbol) -> Option<f64>,
 ) -> Option<Found> {
-    let ((d0, f0), (d1, f1)) = (streams(p0), streams(p1));
+    let ((d0, f0), (d1, f1)) = (streams(&asks(p0).0), streams(&asks(p1).0));
     let common = in_step(&d0, &d1);
     let parts = common < d0.len().max(d1.len());
     if parts && !prefix {
@@ -262,6 +434,7 @@ fn compare_decisions(
     // holds them too.
     found.escalated += reader.escalated;
     found.laundered.extend(reader.laundered);
+    compare_question(&mut found, [p0, p1], common, env0, env);
     Some(found)
 }
 
@@ -391,6 +564,7 @@ fn holds(
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
     let found = compare(name, &cd.doc);
+    question_holds(name, &cd.doc, &found);
     assert_eq!(
         found.drifted, 0,
         "{name}: a decision's DAG re-valued at p0 is not the p0 build's own bits — revalue no \
@@ -504,6 +678,7 @@ fn holds_until_parting(
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
     let found = compare_moved(&cd.doc, Move::Apart, true).expect("a prefix comparison answers");
+    question_holds(name, &cd.doc, &found);
     for item in owed.iter().map(|(_, i)| *i).chain([item]) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -817,11 +992,13 @@ fn revalue_census() {
             seen,
             parted,
             checks,
+            asked,
+            asks_parted,
         } = &found;
         eprintln!(
             "{} ({:.1?}) {mode:?}: compared {compared}, moved {moved}, drifted {drifted}, opaque {opaque}, escalated {escalated}, \
              laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, parted {parted:?}, \
-             checks {checks}",
+             checks {checks}, asked {asked}, asks parted {asks_parted:?}",
             cd.name,
             t.elapsed()
         );
@@ -940,6 +1117,76 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
         found.laundered,
         BTreeSet::from(["revalue_reader_laundered"]),
         "the checks' laundering is caught"
+    );
+}
+
+/// **The embedding question is read as its own stream, up to a tie.**
+/// Each build decides a document's predicate, asks a question that turns
+/// at `turn(x)` and then decides another number of things, and decides
+/// the document's next. A tie at the nominal ends the ask and nothing
+/// else; a sign turned over a margin the move does not reach is refused,
+/// a constant that should have moved is laundered, and an ask that
+/// decided nothing is refused.
+#[test]
+fn an_ask_parts_at_a_tie_alone_and_parts_nothing_else() {
+    use geom_core::Real;
+    use geom_core::predicate::{Band, Margin};
+    use geom_core::scope::{checking, unlogged};
+    let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+    let w = ParamSymbol::new(12);
+    let decide =
+        |name: &'static str, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
+    let compared = |turn: Option<&dyn Fn(Sym<f64>, f64) -> Sym<f64>>| {
+        let build = |d: f64| {
+            let x = Sym::param(w, d);
+            record(|| {
+                let _ = decide("revalue_first", Sym::from_f64(1.0) + x);
+                checking(|| {
+                    unlogged(QUESTION, || {
+                        let Some(turn) = turn else { return };
+                        let _ = decide("revalue_walk", Sym::from_f64(2.0) + x);
+                        let _ = decide("revalue_turn", turn(x, d));
+                        if d != 0.0 {
+                            let _ = decide("revalue_walk", Sym::from_f64(3.0) + x);
+                        }
+                    });
+                    let _ = decide("revalue_check", Sym::from_f64(5.0) + x);
+                });
+                let _ = decide("revalue_next", Sym::from_f64(4.0) + x);
+            })
+            .1
+        };
+        let p1 = session(|| build(1.0e-6));
+        session(|| {
+            let p0 = build(0.0);
+            let at = |d: f64| move |s: ParamSymbol| (s == w).then_some(d);
+            compare_decisions(&p0, &p1, false, &at(0.0), &at(1.0e-6))
+        })
+        .expect("the choices align: an ask parts nothing of the build")
+    };
+    let tie = compared(Some(&|x, _| x));
+    assert_eq!(
+        (tie.compared, tie.checks, tie.asked, tie.asks_parted.len()),
+        (2, 1, 2, 1),
+        "the document's two, the check after the ask, and the ask to its tie: {tie:?}"
+    );
+    assert!(tie.flips.is_empty() && tie.laundered.is_empty(), "{tie:?}");
+    assert_eq!(ties(&tie, 1.0e-6), Ok(()), "{tie:?}");
+
+    let real = compared(Some(&|x, _| x * Sym::from_f64(2.0e6) - Sym::from_f64(1.0)));
+    assert!(ties(&real, 1.0e-6).is_err(), "a real margin: {real:?}");
+
+    let constant = compared(Some(&|_, d| Sym::from_f64(d)));
+    assert_eq!(
+        constant.laundered,
+        BTreeSet::from(["revalue_turn"]),
+        "a constant that should have moved: {constant:?}"
+    );
+
+    let nothing = compared(None);
+    assert!(
+        ties(&nothing, 1.0e-6).is_err(),
+        "nothing asked: {nothing:?}"
     );
 }
 

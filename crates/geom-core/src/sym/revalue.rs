@@ -26,7 +26,7 @@
 //! Test-only (`sym-revalue-testing`): with the feature off nothing here
 //! compiles, and the hook in `Sym::sign_within` is absent.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use super::{ParamSymbol, SESSION, SymId};
 use crate::Real;
@@ -56,10 +56,48 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::scope::Role,
+    /// The outermost [`unlogged`](crate::scope::unlogged) run the
+    /// decision was taken in, `None` outside one.
+    pub unlogged: Option<UnloggedRun>,
+}
+
+/// One outermost run of [`unlogged`](crate::scope::unlogged): a question
+/// asked beside the build, whose decisions a reader of the record may
+/// align apart from the build's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnloggedRun {
+    /// The audit row the run cites (`docs/predicate-dimension-audit.md`).
+    pub row: &'static str,
+    /// Its place among the thread's outermost runs: another number is
+    /// another run, and nothing else is read off it.
+    pub run: u64,
 }
 
 thread_local! {
     static RECORDER: RefCell<Option<Vec<Decision>>> = const { RefCell::new(None) };
+    /// The outermost unlogged run open on this thread.
+    static UNLOGGED: Cell<Option<UnloggedRun>> = const { Cell::new(None) };
+    /// The number the next outermost unlogged run takes.
+    static NEXT_RUN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// `work` as an unlogged run citing `row`: a run inside another keeps the
+/// outer one's tag. The tag is taken off on exit and on unwind.
+pub(crate) fn unlogged_as<R>(row: &'static str, work: impl FnOnce() -> R) -> R {
+    struct Close;
+    impl Drop for Close {
+        fn drop(&mut self) {
+            UNLOGGED.set(None);
+        }
+    }
+    if UNLOGGED.get().is_some() {
+        return work();
+    }
+    let run = NEXT_RUN.get();
+    NEXT_RUN.set(run + 1);
+    UNLOGGED.set(Some(UnloggedRun { row, run }));
+    let _close = Close;
+    work()
 }
 
 /// Runs `f`, keeping every decision a `Sym` lane takes inside it.
@@ -115,6 +153,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                 sign: None,
                 proven: false,
                 role: crate::scope::current_role(),
+                unlogged: UNLOGGED.get(),
             });
             v.len() - 1
         })
