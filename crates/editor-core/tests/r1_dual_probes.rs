@@ -77,6 +77,7 @@ use editor_core::{
 };
 use editor_core::{BooleanValue, Evaluation, NodeStanding, SplitSide, Stand};
 use fixture::len;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Dual64, Tol};
 use topo::Body;
 

@@ -1642,7 +1642,9 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
     let band = band();
     let (eps, esc) = (band.zero(), band.escalate());
     let iv = <Interval as Real>::from_f64;
-    let imid = |x: Interval| 0.5 * (geom_core::Bounds::lo(x) + geom_core::Bounds::hi(x));
+    let imid = |x: Interval| {
+        0.5 * (geom_core::test_support::RawEnds::lo(x) + geom_core::test_support::RawEnds::hi(x))
+    };
     let (mut failed, mut met, mut read) = (Vec::new(), Vec::new(), 0);
     for target in [1e4, 1e6, 1e9] {
         for fat in [true, false] {
