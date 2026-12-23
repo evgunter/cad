@@ -2272,7 +2272,6 @@ fn node_error_tags_are_the_published_words() {
         Expr => "expr",
         Profile => "profile",
         RepeatedProfile => "repeated_profile",
-        ProfileEmpty => "profile_empty",
         ProfileReplay => "profile_replay",
         Trace => "trace",
         ProfileLaneReplay => "profile_lane_replay",

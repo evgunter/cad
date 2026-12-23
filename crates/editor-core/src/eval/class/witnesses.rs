@@ -32,7 +32,6 @@ all_classes! {
     Expr,
     Profile,
     RepeatedProfile,
-    ProfileEmpty,
     ProfileReplay,
     ProfileLaneReplay,
     Trace,
@@ -218,7 +217,6 @@ fn witness(class: C, tol: Tol) -> K {
             error: Box::new(profile::ProfileError::SliverLoop { loop_index: 1 }),
             at: vec![(1, 1, vec![(crate::VarId::new(1, 1), 0)])],
         },
-        C::ProfileEmpty => K::ProfileEmpty,
         C::ProfileReplay => K::ProfileReplay {
             loop_: 0,
             member: Box::default(),

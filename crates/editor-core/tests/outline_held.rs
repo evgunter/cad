@@ -83,24 +83,48 @@ fn an_unfinished_outline_is_quiet_until_something_reads_it() {
     ));
 }
 
-/// **A profile with no loops yet is unfinished**, quiet unread, and no
-/// value for what reads it.
+/// **A profile with no loops yet is unfinished**, quiet unread, though it
+/// has a value, the empty region; and what reads it refuses it.
 #[test]
 fn a_profile_with_no_loops_is_unfinished() {
     let (doc, id) = profile(Vec::new());
     let ev = eval::<f64>(&doc);
-    assert!(matches!(
-        fixture::own_failure(&ev, id).map(|e| &e.kind),
-        Some(NodeErrorKind::ProfileEmpty)
-    ));
+    assert!(ev.usable(id).is_ok(), "{:?}", ev.stand(id));
     assert!(ev.unfinished(id));
     let (doc, reader) = extruded(doc, id);
     let ev = eval::<f64>(&doc);
+    assert!(!ev.unfinished(id), "the extrude reads it");
+    assert!(
+        fixture::own_failure(&ev, reader).is_some(),
+        "{:?}",
+        ev.stand(reader)
+    );
+}
+
+/// **A block that draws no member is no unfinished outline**: its loop is
+/// written, and a count of none is an answer. Red if the status asks how
+/// many loops are drawn.
+#[test]
+fn a_block_of_no_members_is_finished() {
+    let (doc, k) = fixture::index(
+        ProfileDoc::empty_derived("outline-held", Tol::witness()),
+        "k",
+        0,
+    );
+    let (doc, id) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Each {
+                index: Formula::var(k, editor_core::Dimension::Count),
+                body: Box::new(LoopProgram::circle(0.0, 0.0, 1.0).unwrap()),
+            }],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let ev = eval::<f64>(&doc);
+    assert!(ev.usable(id).is_ok(), "{:?}", ev.stand(id));
     assert!(!ev.unfinished(id));
-    assert!(matches!(
-        ev.usable(reader),
-        Err(NodeStanding::Poisoned { .. })
-    ));
 }
 
 /// **A wrong loop is said before an unfinished one**, whichever is written

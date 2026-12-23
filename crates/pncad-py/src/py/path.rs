@@ -347,7 +347,6 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::Profile(_)
         | K::ProfileReplay { .. }
         | K::RepeatedProfile { .. }
-        | K::ProfileEmpty
         | K::ProfileLaneReplay { .. }
         | K::Trace(_)
         | K::Extrude(_)

@@ -963,7 +963,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Expr => "expr",
         C::Profile => "profile",
         C::RepeatedProfile => "repeated_profile",
-        C::ProfileEmpty => "profile_empty",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -1140,7 +1139,6 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
         NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
         NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
-        NodeErrorKind::ProfileEmpty => None,
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing

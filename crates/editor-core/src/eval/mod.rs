@@ -613,11 +613,12 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// **Whether `id` is an outline that is only unfinished, and that
     /// nothing reads**: a node with no value because its steps have not
-    /// made a loop, or a path, yet ([`NodeErrorKind::is_unfinished`]).
-    /// It is a failure of the node like any other to a reader of values
-    /// ([`Self::usable`]), and is the failure to say, at this node, once
-    /// something in the document reads it. Until then nothing is wrong,
-    /// and a surface says it quietly.
+    /// made a loop, or a path, yet ([`NodeErrorKind::is_unfinished`]),
+    /// or a profile with no loop written, whose value is the empty
+    /// region. Nothing is wrong, and a surface says it quietly. Once
+    /// something in the document reads it, it is a failure: this node's,
+    /// where it has no value, and the reader's, where the region it reads
+    /// is empty.
     #[must_use]
     pub fn unfinished(&self, id: RecipeNodeId) -> bool {
         self.unfinished.contains(&id)
@@ -2402,10 +2403,6 @@ pub enum NodeErrorKind {
         /// written loop it draws, and the member it draws.
         at: Vec<(u32, u32, crate::names::MemberAt)>,
     },
-    /// **A profile with no loops written yet**: an outline that is not
-    /// started. A profile whose one block draws no member is no such
-    /// thing: it is the empty region, a value.
-    ProfileEmpty,
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
     /// coordinate ([`profile::ReplayError`] carries the step): a step
@@ -3101,14 +3098,13 @@ impl NodeErrorKind {
     }
 
     /// **Whether the node is an outline that is only unfinished**: a
-    /// profile with no loops, or a profile or path whose steps all
-    /// follow one another and end before they make the loop or the path.
+    /// profile or path whose steps all follow one another and end before
+    /// they make the loop or the path.
     /// Nothing written in it is wrong. Whether it is said as a failure
     /// is [`Evaluation::unfinished`]'s.
     #[must_use]
     pub fn is_unfinished(&self) -> bool {
         match self {
-            Self::ProfileEmpty => true,
             Self::ProfileReplay { error, .. } => error.is_unfinished(),
             Self::MemberRefused { source, .. } => source.is_unfinished(),
             _ => false,
@@ -3213,11 +3209,6 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 ),
             },
-            Self::ProfileEmpty => write!(
-                f,
-                "the profile has no loops yet. {}",
-                crate::sentence::Recourse("add a loop to it")
-            ),
             Self::ProfileReplay {
                 loop_,
                 member,
@@ -6482,7 +6473,14 @@ where
     // the rest as typed losses carrying their standing.
     let resolved_appearance = resolve_appearance(doc, &order, &nodes);
     let unfinished = (nodes.iter())
-        .filter(|(_, result)| result.error().is_some_and(|e| e.kind.is_unfinished()))
+        .filter(|(_, result)| match (result.value(), result.error()) {
+            // No loop is written: the region the document holds is empty.
+            (Some(value), _) => matches!(
+                &value.payload,
+                ValuePayload::Profile(profile) if profile.written.written_steps().is_empty()
+            ),
+            (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
+        })
         .map(|(&id, _)| id)
         .filter(|&id| doc.read_by(id).is_empty())
         .collect();

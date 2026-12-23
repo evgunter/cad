@@ -6590,8 +6590,9 @@ class Evaluation:
         nothing reads: a profile or a path whose steps all follow one
         another and have not made a loop, or a path, yet. It has no
         value (`value` raises, and `succeeded` answers `False`), and
-        nothing in it is wrong. Once a node reads it, it answers `False`
-        and the profile's refusal is that node's reason."""
+        nothing in it is wrong. A profile with no loops is one as well,
+        though it has a value, the empty region. Once a node reads it,
+        it answers `False`, and the reader refuses."""
     def order(self) -> list[NodeId]:
         """The evaluation order: every node the evaluation ran or would
         run, the world (`Doc.world`) among them."""

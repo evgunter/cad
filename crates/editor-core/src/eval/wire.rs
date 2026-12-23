@@ -1950,9 +1950,6 @@ pub(crate) fn prepare_profile(
         let mut replay_records = Vec::with_capacity(resolved.loops.len());
         // The kernel's loops are numbered as names number loops.
         loop_coordinates(resolved.loops.len())?;
-        if resolved.written.written_steps().is_empty() {
-            return Err(NodeErrorKind::ProfileEmpty);
-        }
         // A loop that is only unfinished is said where no other is wrong.
         let mut unfinished = None;
         for (steps, at) in resolved.loops.iter().zip(resolved.written.loops()) {

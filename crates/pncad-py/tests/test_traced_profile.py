@@ -192,6 +192,38 @@ class TracedProfileTest(unittest.TestCase):
                 self.assertEqual(named, [at], str(refusal))
                 self.assertEqual(doc.node_count, before)
 
+    def test_a_chain_that_has_not_closed_is_held_as_unfinished(self):
+        """The document holds a chain as far as it is written. One that
+        has only not closed is unfinished until something reads it, and
+        a step that cannot follow the one before it is wrong at once."""
+        doc = Doc()
+        cyl = cylinder(doc)
+        frame, wall = frame_and_wall(doc, cyl)
+        half = Chain.at(0 * m, 0 * m).line_to((1 * m, 0 * m)).line_to((1 * m, 1 * m))
+        sketch = doc.insert(Node.drawn_profile(frame, [(cyl, wall)], half))
+        ev = evaluate(doc)
+        self.assertTrue(ev.unfinished(sketch))
+        self.assertFalse(ev.succeeded(sketch))
+        with self.assertRaises(EvaluationError) as caught:
+            ev.value(sketch)
+        self.assertEqual(
+            (caught.exception.kind, caught.exception.inner_kind), ("profile_replay", "transition")
+        )
+        self.assertIn("is not finished", str(caught.exception))
+
+        boss = doc.insert(Node.extrude(sketch, 0.5 * m))
+        ev = evaluate(doc)
+        self.assertFalse(ev.unfinished(sketch), "the extrude reads it")
+        with self.assertRaises(EvaluationError) as caught:
+            ev.value(boss)
+        self.assertEqual((caught.exception.reason, caught.exception.through), ("poisoned", sketch))
+
+        wrong = Chain.at(0 * m, 0 * m).line(1 * m)
+        sketch = doc.insert(Node.drawn_profile(frame, [(cyl, wall)], wrong))
+        ev = evaluate(doc)
+        self.assertFalse(ev.unfinished(sketch), "a length needs a heading first")
+        self.assertFalse(ev.succeeded(sketch))
+
     def test_an_outline_item_that_is_neither_kind_names_both(self):
         doc = Doc()
         cyl = cylinder(doc)

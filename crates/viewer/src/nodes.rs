@@ -2794,7 +2794,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::PoseScalar { .. }
         | NodeErrorKind::Profile(_)
         | NodeErrorKind::RepeatedProfile { .. }
-        | NodeErrorKind::ProfileEmpty
         | NodeErrorKind::ProfileReplay { .. }
         | NodeErrorKind::ProfileLaneReplay { .. }
         | NodeErrorKind::Trace(_)
