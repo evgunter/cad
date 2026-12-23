@@ -2,8 +2,9 @@
 id: a-runs-stop-is-covered-again-for-every-set-and-every-piece
 kind: issue
 title: A trim edge is covered again for every set a face's placement runs to it, which is most of a rest's time beside a spline
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P0
 cost: E
 branch: embed/a-stops-start-is-kept
@@ -39,3 +40,21 @@ off the edge alone. `LiftedArc` holds it beside the carrier and the span it is
 of, made at the first run that asks, for a stop's edge and for a set's piece
 alike. There is no key and no lookup, and nothing changes the edge under it,
 so it cannot go stale.
+
+**It is made at the first run and not where the boundary is lifted**: a
+spline's start costs 30 to 40 ms at opt level 1, and a boundary is lifted for
+every question its face is asked, runs or not. Row:
+`cell_region::…::a_stops_edge_is_started_at_the_first_set_run_to_it`. That a
+kept start's run is the edge's own, state for state over 40 cuts, is
+`near_run::…::a_run_from_a_kept_start_is_the_one_its_edge_starts`.
+
+**After** (the two builds side by side, in the table's rows): the circles on
+cylinders 0.5 to 1.2 s, median 0.9 (before, in the same run, 2.8 to 6.5,
+median 5.0); the splines 0.9 to 2.8 s, median 1.4 (3.4 to 6.9, 5.6); the
+circle on the torus 1.3 s (4.2). The tour's 84 bodies with the rests asked,
+release: 267 s from 314, 131 s of it heads (162) and 42 s rests (54), 118 s
+with no rest asked. Bodies with no spline in any trim, three paired runs each,
+are no dearer: a heat sink 7.4 s from 9.8, a cross lap 0.10 from 0.16.
+
+**Every verdict and receipt is the same**: the tour's 84 lines, and the 1,480
+verdicts and refusals of 74 `sweep::all` rows.
