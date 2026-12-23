@@ -922,6 +922,7 @@ pub(crate) struct Boundary {
     pub(crate) facts: Option<Facts>,
 }
 
+pub(crate) mod kept;
 pub(crate) mod near_run;
 
 mod one_run;
@@ -2062,6 +2063,19 @@ pub(crate) fn certify_pair_in(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     departure(x, y, near, band, true, faces)
+}
+
+/// **[`certify_pair_in`] for two cells of the walk's**, each window's
+/// presentations kept in its store ([`kept::KeptCells`]): the same answer.
+pub(crate) fn certify_cells(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    kept: [&kept::KeptCells; 2],
+) -> Outcome {
+    departure_of(x, y, near, band, true, faces, Some(kept))
 }
 
 /// **The strip**: a pair of two faces that share an edge, whose two
@@ -4202,9 +4216,21 @@ struct Origin {
     pin: Option<(VertexKey, geom_brep::Recorded<Interval>)>,
 }
 
-/// What a presentation reads of its whole rectangle, once.
+/// What a presentation reads of its whole rectangle, once: one for the
+/// presentation and every copy of it the walk keeps ([`kept::KeptCells`]).
+#[derive(Clone, Default)]
+struct Cache(std::rc::Rc<CacheCells>);
+
+impl core::ops::Deref for Cache {
+    type Target = CacheCells;
+
+    fn deref(&self) -> &CacheCells {
+        &self.0
+    }
+}
+
 #[derive(Default)]
-struct Cache {
+struct CacheCells {
     jet: std::cell::OnceCell<RectJet>,
     image: std::cell::OnceCell<Point3<Interval>>,
     /// [`Presented::dotted`]'s last few readings, by direction,
@@ -8380,6 +8406,21 @@ struct FacePose {
 }
 
 impl FacePoses {
+    /// The place of the pose whose surface `surface` is, itself and no
+    /// copy, in the list.
+    fn place_of(&self, surface: &Surface<Interval>) -> Option<usize> {
+        let of = self.of.get()?;
+        of.iter().position(|f| core::ptr::eq(&f.surface, surface))
+    }
+
+    /// The surface of the pose at `place`, one [`Self::place_of`] gave.
+    fn surface_at(&self, place: usize) -> &Surface<Interval> {
+        let pose = self.of.get().and_then(|of| of.get(place));
+        &pose
+            .unwrap_or_else(|| unreachable!("the poses, once built, stay for the question"))
+            .surface
+    }
+
     /// The face's poses, each built once.
     fn get(&self, surface: &Surface<Interval>, b: &Boundary, band: Band) -> &[FacePose] {
         self.of.get_or_init(|| {
@@ -21923,7 +21964,21 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    let got = first_order(x, y, near, band, two, faces);
+    departure_of(x, y, near, band, two, faces, None)
+}
+
+/// [`departure`], the two pieces presented through `kept` where the walk
+/// hands its stores ([`certify_cells`]).
+fn departure_of(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    two: bool,
+    faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
+) -> Outcome {
+    let got = first_order(x, y, near, band, two, faces, kept);
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -22259,6 +22314,7 @@ fn first_order(
     band: Band,
     two: bool,
     faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
 ) -> Outcome {
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
@@ -22294,8 +22350,16 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
-    let px = present(x, &ex, &near.vertices, band, &sx);
-    let py = present(y, &ey, &near.vertices, band, &sy);
+    let (px, py) = match kept {
+        Some([kx, ky]) => (
+            kx.present(x, &ex, &near.vertices, band, &sx),
+            ky.present(y, &ey, &near.vertices, band, &sy),
+        ),
+        None => (
+            present(x, &ex, &near.vertices, band, &sx),
+            present(y, &ey, &near.vertices, band, &sy),
+        ),
+    };
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -30416,7 +30480,7 @@ mod presentation_rows {
                 cell_keyed(1, &floor, &local, about, about),
                 cell_keyed(2, &mirror, &local, about, about),
             );
-            let got = first_order(&x, &y, &near, band(), true, (&none, &none));
+            let got = first_order(&x, &y, &near, band(), true, (&none, &none), None);
             if walk {
                 assert!(
                     matches!(
