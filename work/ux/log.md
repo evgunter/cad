@@ -3496,3 +3496,20 @@ it runs again.
 - *9153* is with its reviewer again at 0f9f0e4304.
 - *9792 and 9804*: I read both last deltas and there is nothing to fix. Each
   merges when its lane's gate on that head is in its body.
+
+**01:28Z. 9783's full review is in, and 9782 is out for review.**
+
+- *9783*: no MAJOR beyond the eight already ruled. New rulings: a datum joins
+  nobody (two bodies mated only to one datum are not mated together, as the
+  README already says), and one function answers a door and its words, which
+  also ends a memo of one entry being evicted for every finding (80 unused
+  boxes cost 599 ms on every frame). Its report is on `ux/briefs` as
+  `reviews/9783.md`.
+- *9782 (the Properties pane edits one thing)* is built at 32482c54d5 and with
+  the reviewer who read 9815. Two rulings beside what Ev approved. An entry
+  that opens a tool says on hover that an unfinished outline will be let go.
+  "Draw on…" and "Draw free" are greyed while their own outline is
+  unfinished, since a button about an outline should not throw it away;
+  the alternative, letting it go and saying so, is what the other tools do.
+  The lane also stopped a double click on Close from deleting the selected
+  body.
