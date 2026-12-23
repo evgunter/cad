@@ -1,7 +1,18 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
-Ratified (Ev, PR 908). *Not yet built*; it is registered in
-`docs/KERNEL-VERBS.md`.
+Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
+(`crates/topo/src/draft.rs`), which drafts plane walls among plane
+neighbours (DR1, DR2, DR4, DR5). What the page asks for beyond it:
+
+| *Not yet* | row |
+|---|---|
+| a drafted cylinder (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
+| any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
+| a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
+| a recorded touch, or a point two vertices share, that the draft moves (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
+| the selector (DR3) | [a selector picks walls by their lean](../work/newverbs/a-selector-picks-walls-by-which-way-they-lean.md) |
+| the checker (DR6) | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
+| draft in a document and in Python | [a document and Python draft walls](../work/newverbs/a-document-and-python-draft-a-parts-walls.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots

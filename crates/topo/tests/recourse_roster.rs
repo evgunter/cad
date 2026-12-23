@@ -128,6 +128,11 @@ const SHELL: Door = Door {
     prefixes: &["shell_"],
     error: std::any::type_name::<topo::ShellError<f64>>,
 };
+/// The draft of plane walls.
+const DRAFT: Door = Door {
+    prefixes: &["draft_"],
+    error: std::any::type_name::<topo::DraftError<f64>>,
+};
 const PCURVES: Door = Door {
     prefixes: &["pcurve_"],
     error: std::any::type_name::<topo::PcurveMintError>,
@@ -159,6 +164,7 @@ const DOORS: &[&Door] = &[
     &CLEARANCE,
     &CHART_REGION,
     &SHELL,
+    &DRAFT,
     &PCURVES,
     &RING_PLACE,
     &UNIT_TEST,

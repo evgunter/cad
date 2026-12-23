@@ -948,6 +948,16 @@ which is what actually moves the number.
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_beside_joint | the length of one piece of an overlap as a joint (a moved common edge or a widened shared vertex) is taken out of it, metres. Negative drops the piece; anything else keeps it for `shell_moved_walls_overlap` to decide | m | OK (new in SHELL tilted-read-gaps) |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_order | the difference of two crossing positions along `L`'s unit direction, metres: orders a face's crossings before they pair into intervals (a selection, so a tie never breaks an ordering invariant). Only Positive reorders; Zero and an escalation are a tie that keeps walk order, moving an interval end by less than the escalation width, which the overlap row then decides with the same band | m | OK |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_arc_split | a conic edge's parameter gap (radians) between a side extreme and an end of the edge, levered at the larger semi-axis — an arc length in metres at least. Positive makes the extreme an interior split of the edge; anything else leaves it out, so a split within the band of an end is that end | m | OK |
+| draft.rs (`turned`) | draft_wall_rise | the spread of the wall's vertices' heights over the neutral plane (metre vectors on its unit normal). Positive goes on; anything else is a wall parallel to the plane | m | OK |
+| draft.rs (`turned`) | draft_pivot_gap | the wall's lowest height over the neutral plane, and its highest negated. Positive is the gap the plane misses the wall by; zero is a plane through the wall's end, which serves | m | OK |
+| draft.rs (`turned`) | draft_angle_range | `π/2 − \|α\|`, radians, levered at how far the wall reaches from its pivot line, read from below | rad·m → m | OK |
+| draft.rs (`turned`) | draft_angle_reach | `ρ − \|sin α\|`, `ρ` the sine of the pivot line's angle with the pull, levered as above | sine·m → m | OK |
+| draft.rs (`turned`) | draft_wall_facing | the wall normal's part square to the pull and the pivot line, a sine, levered as above | sine·m → m | OK |
+| draft.rs (`turned`) | draft_wall_turn | the chord between the wall's two unit normals, levered as above. Zero at every arm holds the wall; anything else turns it | sine·m → m | OK |
+| draft.rs (`turned`) | draft_wall_clear_of_neutral | the sine from the drafted wall to the neutral plane, signed about the pivot line, levered as above | sine·m → m | OK |
+| draft.rs (`runs_forward`) | draft_edge_climb | the height an edge climbs from the neutral plane between its ends, before and after. It picks which way the length is signed; undecided or zero reads the length along the old chord | m | OK |
+| draft.rs (`runs_forward`) | draft_edge_length | the edge's length after the draft, signed by whether it still runs the way it ran | m | OK |
+| draft.rs (`passed_features`) | draft_feature_side | a feature vertex's offset from a wall's plane. It picks which wall a refusal names, and decides nothing else | m | OK |
 | stands.rs (`across_edges`) | stands_across_meeting | `s`, where the inward line `m + s·w` from an edge's midpoint meets a line or conic carrier of the face's loops; `w` is a unit vector, so `s` is the distance along the line | m | OK (JOIN, `join/annular-tube-roles`) |
 
 Funnel bypasses found: **boolean/ops.rs:634/649** (`sign_within`

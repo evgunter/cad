@@ -2446,7 +2446,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `docs/LIBRARY-DESIGN.md` | L1–L7, usable as a library | #229 |
 | `docs/RECIPE-DOORS-DESIGN.md` | D2–D5, recipe doors for the surgery verbs | yes |
 | `docs/MIRROR-DESIGN.md` | P1–P6, patterns and mirror | #909 |
-| `docs/DRAFT-DESIGN.md` | DR1–DR6, draft; unbuilt | #908 |
+| `docs/DRAFT-DESIGN.md` | DR1–DR6, draft; its table says what is not built yet | #908 |
 | `docs/SELECT-DESIGN.md` | Selection | yes |
 | `scripts/gates/README.md` | The CI gate directory | 2026-09-06 |
 | `tools/README.md` | CC1–CC5, the instrument crates' shared rule | 2026-09-08 |
