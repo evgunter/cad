@@ -1086,12 +1086,12 @@ impl Refusal {
     /// its field keeps it and says why under it: the one rule for a
     /// slot's field and a variable's row. It is text that did not parse
     /// ([`Self::parse_error`]), that reads as another kind of value than
-    /// its field takes, that names no number, or that no definition can
-    /// be.
+    /// its field takes, that names no number or none a count is
+    /// ([`Self::Dimension`]), or that no definition can be.
     pub fn keeps_text(&self) -> bool {
         use pncad::document::EditError;
         match self {
-            Self::Parse(_) | Self::ConstantRefused { .. } => true,
+            Self::Parse(_) | Self::ConstantRefused { .. } | Self::Dimension(_) => true,
             Self::Edit(error) => matches!(
                 **error,
                 EditError::SlotDimensionMismatch { .. }
