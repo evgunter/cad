@@ -292,11 +292,10 @@ fn a_split_between_the_lumps_clears_their_sphere_patches() {
 }
 
 /// The two lumps a ring torus (`R = 8`, `r = 2`, about `z`) leaves of the
-/// bar `[5, 11] × [−0.2, 0.25] × [0.1, 0.4]`, each holding a patch of the
-/// torus bounded by spiric arcs, whose cover is the whole tube
-/// (`x ∈ [−10, 10]`). The outer lump's patch lies in `x ∈ [9.95, 10]`, the
-/// inner's in `[6, 6.05]`.
-fn ring_lumps() -> AtRestBody<f64> {
+/// bar `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
+/// bounded by spiric arcs, whose cover is the whole tube
+/// (`x ∈ [−10, 10]`).
+fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
     let ring = sweep::test_support::revolved_about_y(
         vec![(Point2::new(6.0, 0.0), 1.0), (Point2::new(10.0, 0.0), 1.0)],
         sweep::Revolution::Full,
@@ -307,7 +306,7 @@ fn ring_lumps() -> AtRestBody<f64> {
         Some((Vec3::unit_x(), FRAC_PI_2)),
         Vec3::new(0.0, 0.0, 0.0),
     );
-    let bar = sweep::test_support::brick::<f64>((5.0, 11.0), (-0.2, 0.25), (0.1, 0.4), tol());
+    let bar = sweep::test_support::brick::<f64>((5.0, 11.0), (-0.2, 0.25), zs, tol());
     let Ok(BooleanResult::Body(lumps)) = topo::subtract(
         &finished("the bar", bar, tol()),
         &finished("the ring", stood, tol()),
@@ -319,24 +318,35 @@ fn ring_lumps() -> AtRestBody<f64> {
 }
 
 /// **A torus patch reads no further than its boundary where it does not
-/// hold its carrier's crest**, though its cover is the whole tube. An
-/// `Approx` cap stood between the [`ring_lumps`] at `x = 9.9`, inside the
-/// tube and short of the outer patch, parts from both: the union is the
-/// three solids. The split by `x = 8`, between the lumps, clears both
-/// patches. At `x = 9.97` the plane cuts the outer patch and the split
-/// refuses the torus. Red where a pair door or the split's gate reads a
-/// torus face by its cover alone, and where it parts a plane that cuts
-/// the patch.
+/// hold its carrier's crest, and to the crest where it does**, though its
+/// cover is the whole tube.
+///
+/// The [`ring_lumps`] over `z ∈ [0.1, 0.4]` hold neither crest along `x`:
+/// their patches lie in `x ∈ [6, 6.05]` and `[9.95, 10]`. An `Approx` cap
+/// stood between them at `x = 7.5` and `9.9`, inside the tube, parts from
+/// both, and the union is the three solids; splits by planes clear of both
+/// patches, inside the lumps and between them, build.
+///
+/// Over `z ∈ [−0.1, 0.4]` the outer patch holds the crest `(10, 0, 0)`,
+/// and its boundary stays under `x = 9.9985`. The plane `x = 9.9995` meets
+/// no edge of the patch and cuts it near the crest, so only the patch's
+/// reach refuses the split. Red where a pair door or the split's gate reads
+/// a torus face by its cover alone, and where a held crest is dropped.
 #[test]
 fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
-    let lumps = ring_lumps();
+    let lumps = ring_lumps((0.1, 0.4));
     let [_, (name, cap)] = caps();
-    let built = union_of(&lumps, &stood_at(name, &cap, 9.9));
     let apart = volume("the lumps", &lumps) + 4.0;
-    assert!(side_by_side(&built, 3, apart), "{name}: {built:?}");
-    let split = topo::split(&lumps, &plane_at(8.0, Vec3::unit_x()), tol());
-    assert!(split.is_ok(), "the plane x = 8: {:?}", split.err());
-    let split = topo::split(&lumps, &plane_at(9.97, Vec3::unit_x()), tol());
+    for x in [7.5, 9.9] {
+        let built = union_of(&lumps, &stood_at(name, &cap, x));
+        assert!(side_by_side(&built, 3, apart), "{name} at {x}: {built:?}");
+    }
+    for c in [5.9, 6.5, 8.0, 9.9] {
+        let split = topo::split(&lumps, &plane_at(c, Vec3::unit_x()), tol());
+        assert!(split.is_ok(), "the plane x = {c}: {:?}", split.err());
+    }
+    let holding = ring_lumps((-0.1, 0.4));
+    let split = topo::split(&holding, &plane_at(9.9995, Vec3::unit_x()), tol());
     assert!(
         matches!(
             split,
@@ -347,7 +357,7 @@ fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
                 }
             ))
         ),
-        "the plane x = 9.97 cuts the patch: {:?}",
+        "the plane x = 9.9995 cuts the patch: {:?}",
         split.err()
     );
 }
