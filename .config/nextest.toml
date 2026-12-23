@@ -2385,13 +2385,14 @@ failure-output = "immediate-final"
 #    0.68 s  topo clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave
 #    0.26 s  topo clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe
 #    1.6 s   topo surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet
-# Parts beside a spline face, each at rest and turned (a 4-core box, opt 1, ε 1e-9, alone, beside a release build):
-#    0.58 s  topo clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides
-#    0.90 s  topo clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance
-#    1.0  s  topo clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance
-#    2.7  s  topo clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet
-#    2.9  s  topo clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance
-#    3.6  s  topo clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears
+# Parts beside a spline face, each at rest and turned (a 4-core box, opt 1, ε 1e-9, alone, beside a build):
+#    0.22 s  topo clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance
+#    0.24 s  topo clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides
+#    0.25 s  topo clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance
+#    0.27 s  topo clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance
+#    0.48 s  topo clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance
+#    0.63 s  topo clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears
+#    0.94 s  topo clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet
 # The notched plate over a family at Sym<Interval>, asked whole: at two
 # tips, each with the crossing proof over every pair of its faces, and with
 # its tip moving three ways (this box, opt 1, ε 1e-9, each alone):
@@ -2581,7 +2582,7 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
 default-filter = """
 not (
-  (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears))) |
+  (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |

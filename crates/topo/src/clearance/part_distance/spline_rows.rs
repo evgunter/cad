@@ -623,7 +623,8 @@ fn gap_of(
 /// enough from the origin that a support's rounding is more than the last
 /// bit of the gap.
 ///
-/// Red where a support's rounding is taken back.
+/// Red where a support's rounding is taken back, and where the direction's
+/// length is not divided out.
 #[test]
 fn the_gap_over_a_plane_is_its_height_from_below() {
     for at in [2.0, 3.7, 1.0e3] {
