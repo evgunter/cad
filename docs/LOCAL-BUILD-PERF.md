@@ -238,6 +238,28 @@ test build. A topo PR spent 28 to 47 s there, on sweep.
 Local builds keep line tables (`.cargo/config.toml`), because
 a local failure can be read by its backtrace.
 
+### Unit-test harnesses at opt 0 (2026-12-23)
+
+topo's unit-test harness recompiles topo and starts only when the library is
+done, so it is the last thing a topo PR's test job waits for. At opt 1 it
+took 327 s. `scripts/rustc-test-crates-opt0.sh` now builds topo's and
+geom-brep's harnesses at opt 0, with every library still at opt 1:
+
+| | topo, opt 1 | topo, opt 0 | geom-brep, opt 1 | geom-brep, opt 0 |
+|---|---|---|---|---|
+| harness compile | 327 s | about 120 s | 118 s | 46 s |
+| fast set, tests | 4,584 | the same, all pass | 2,208 | the same, all pass |
+| fast set, wall | 13.0 s | 20.5 s | 6.8 s | 10.2 s |
+| slowest test | under 0.25 s | 0.54 s | 0.26 s | 0.66 s |
+| tests at 0.25 s or over | 0 | 26 | 1 | 18 |
+
+The times are one 4-vCPU container's, with the tests run in parallel. The 2026-11-02 trial
+(`work/green/kernel-shard-long-pole-is-one-test-binary.md`) put every crate's
+harness at opt 0, saw 14 tests cross 1 s, and was not taken; neither of these
+two harnesses has one over 0.7 s. Editing one of the 44 tests at 0.25 s or
+over now meets the 0.25 s bar. sweep's harness compiles in 12 s at opt 1 and
+is left there.
+
 ## 4. Operational traps found along the way
 
 * **Killing a slot-wrapped build does NOT free the mutex.** Children
