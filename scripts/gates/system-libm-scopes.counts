@@ -76,6 +76,7 @@ crates/topo/src/boolean/mod.rs 1
 crates/topo/src/boolean/ops.rs 1
 crates/topo/src/boolean/point_touch.rs 1
 crates/topo/src/boolean/reduce.rs 1
+crates/topo/src/cell_region.rs 1
 crates/topo/src/census.rs 1
 crates/topo/src/census/curved.rs 1
 crates/topo/src/census/depth_gap.rs 1
