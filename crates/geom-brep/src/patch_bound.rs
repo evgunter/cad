@@ -105,6 +105,7 @@ use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, cross, max_bound, norm_sup};
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{
@@ -471,6 +472,15 @@ pub(crate) fn unit_scaled_weights(n: &NurbsSurface<f64>) -> Cow<'_, NurbsSurface
 /// illegal rational description, a rational direction of degree above
 /// 18 ([`PatchBoundError::DegreeAboveCeiling`], module docs "Refusal").
 pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundError> {
+    cells(&n.included())
+}
+
+/// **[`patch_cells`] of a patch over a box**: every coordinate of `n` a
+/// bracket (a patch at `f64` read as points). The cells are formed from
+/// the net in interval arithmetic, which is inclusion isotone, so each
+/// cell's enclosure and bound holds of that cell of every patch whose net
+/// lies in the brackets.
+fn cells(n: &NurbsSurface<Interval>) -> Result<Vec<PatchCell>, PatchBoundError> {
     gate(n, false)?;
     if n.constant_weight().is_none() {
         rational_cells(n, RATIONAL_CERT_SPLITS)
@@ -511,8 +521,15 @@ pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundEr
 pub fn patch_cells_across_creases(
     n: &NurbsSurface<f64>,
 ) -> Result<Vec<PatchCell>, PatchBoundError> {
+    cells_across_creases(&n.included())
+}
+
+/// [`patch_cells_across_creases`] of a patch over a box ([`cells`]).
+pub(crate) fn cells_across_creases(
+    n: &NurbsSurface<Interval>,
+) -> Result<Vec<PatchCell>, PatchBoundError> {
     if n.constant_weight().is_some() {
-        return patch_cells(n);
+        return cells(n);
     }
     gate(n, true)?;
     rational_cells(n, RATIONAL_CERT_SPLITS)
@@ -520,7 +537,7 @@ pub fn patch_cells_across_creases(
 
 /// [`check_direction`] on both directions, with a degree-≥ 2 crease
 /// let through when `admit_crease`.
-fn gate(n: &NurbsSurface<f64>, admit_crease: bool) -> Result<(), PatchBoundError> {
+fn gate(n: &NurbsSurface<Interval>, admit_crease: bool) -> Result<(), PatchBoundError> {
     for kv in [n.knots_u_f64_interim(), n.knots_v_f64_interim()] {
         match check_direction(kv) {
             Err(PatchBoundError::Crease) if admit_crease => {}
@@ -560,6 +577,14 @@ fn gate(n: &NurbsSurface<f64>, admit_crease: bool) -> Result<(), PatchBoundError
 /// vector).
 pub fn patch_cells_refined(
     n: &NurbsSurface<f64>,
+    splits: usize,
+) -> Result<Vec<PatchCell>, PatchBoundError> {
+    cells_refined(&n.included(), splits)
+}
+
+/// [`patch_cells_refined`] of a patch over a box ([`cells`]).
+pub(crate) fn cells_refined(
+    n: &NurbsSurface<Interval>,
     splits: usize,
 ) -> Result<Vec<PatchCell>, PatchBoundError> {
     check_direction(n.knots_u_f64_interim())?;
@@ -652,12 +677,12 @@ fn span_extent(kv: &KnotVector, span: usize) -> (f64, f64) {
 /// choice: [`rational_cells`] reads each span window in the frame of
 /// its first point, `offset_fit` its whole patch about the control
 /// net's bbox midpoint.
-fn comp_nets(n: &NurbsSurface<f64>) -> TensorChannels<'_, 3> {
+fn comp_nets(n: &NurbsSurface<Interval>) -> TensorChannels<'_, 3> {
     let nv = n.knots_v_f64_interim().control_count();
     TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
         // Row-major layout: control[iu·nv + iv] — the net's own.
         let p = n.control()[i * nv + j];
-        [p.x, p.y, p.z].map(Interval::point)
+        p.to_array()
     })
 }
 
@@ -860,7 +885,7 @@ fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
 /// [`NurbsSurface::constant_weight`]): the plain hull assembly on the
 /// spatial nets — no quotient rule intervenes, so the enclosure IS the
 /// coefficient hull.
-fn integral_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundError> {
+fn integral_cells(n: &NurbsSurface<Interval>) -> Result<Vec<PatchCell>, PatchBoundError> {
     integral_cells_on(&comp_nets(n))
 }
 
@@ -876,7 +901,7 @@ fn integral_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundErr
 /// As [`integral_cells`], plus [`PatchBoundError::RefinementFailed`];
 /// [`PatchBoundError::DerivedKnots`] is reachable only here.
 fn integral_cells_refined(
-    n: &NurbsSurface<f64>,
+    n: &NurbsSurface<Interval>,
     splits: usize,
 ) -> Result<Vec<PatchCell>, PatchBoundError> {
     integral_cells_on(&refine_split(&comp_nets(n), splits)?)
@@ -1010,26 +1035,34 @@ fn integral_cells_on(base_nets: &TensorChannels<'_, 3>) -> Result<Vec<PatchCell>
 
 /// The RATIONAL arm: the quotient statement on each nonempty cell's
 /// exact dyadic pieces, `splits` per direction (module docs).
-fn rational_cells(n: &NurbsSurface<f64>, splits: usize) -> Result<Vec<PatchCell>, PatchBoundError> {
+fn rational_cells(
+    n: &NurbsSurface<Interval>,
+    splits: usize,
+) -> Result<Vec<PatchCell>, PatchBoundError> {
     Ok(quotient_cells_where(n, splits, |_| true)?
         .into_iter()
         .flat_map(|(_, cells)| cells)
         .collect())
 }
 
-/// The net the quotient statement reads: the weights at unit scale (the
+/// The weights the quotient statement reads `n` with: at unit scale (the
 /// same surface, with range for the weight powers, `W³` here, at either
-/// end of the `f64` range), its licence checked.
+/// end of the `f64` range), its licence checked. A carrier's weights are
+/// points whatever its control points stand for.
 ///
 /// # Errors
 ///
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
-fn quotient_net(n: &NurbsSurface<f64>) -> Result<Cow<'_, NurbsSurface<f64>>, PatchBoundError> {
+fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
-    if !n
-        .weights()
+    // A weight that is no point reads NaN, which the regime refuses.
+    let point = |w: &Interval| {
+        if w.lo() == w.hi() { w.lo() } else { f64::NAN }
+    };
+    let weights: Vec<f64> = n.weights().iter().map(point).collect();
+    if !weights
         .iter()
         .all(|w| geom_core::spline::weight_in_regime(*w))
     {
@@ -1040,7 +1073,7 @@ fn quotient_net(n: &NurbsSurface<f64>) -> Result<Cow<'_, NurbsSurface<f64>>, Pat
     if 3 * degree > QUOTIENT_MAX_DEGREE {
         return Err(PatchBoundError::DegreeAboveCeiling);
     }
-    Ok(unit_scaled_weights(n))
+    Ok(unit_scale_exact(&weights).map_or(weights, |(_, scaled)| scaled))
 }
 
 /// A span cell of a chart: its knot spans' indices, and its `u` and `v`
@@ -1058,11 +1091,11 @@ pub(crate) type SpanCell = ((usize, usize), (f64, f64), (f64, f64));
 ///
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
 fn quotient_cells_where(
-    n: &NurbsSurface<f64>,
+    n: &NurbsSurface<Interval>,
     splits: usize,
     mut keep: impl FnMut(&SpanCell) -> bool,
 ) -> Result<Vec<(SpanCell, Vec<PatchCell>)>, PatchBoundError> {
-    let n = &*quotient_net(n)?;
+    let scaled = quotient_weights(n)?;
     let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
     let (held_u, held_v) = (held(kv_u), held(kv_v));
     let nv = kv_v.control_count();
@@ -1075,12 +1108,17 @@ fn quotient_cells_where(
                 out.push((at, Vec::new()));
                 continue;
             }
-            let coords = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
-            let points: Vec<[Interval; 3]> =
-                coords.iter().map(|p| p.map(Interval::point)).collect();
-            // The span window's first point: an exact point on the data.
-            let frame = coords[0];
-            let weights = on_window(su, sv, |iu, iv| Interval::point(n.weights()[iu * nv + iv]));
+            let points = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
+            // The span window's first point, or a point in its bracket: an
+            // exact point near the data.
+            let frame = points[0].map(|x| {
+                if x.lo() == x.hi() {
+                    x.lo()
+                } else {
+                    geom::bracket_mid((x.lo(), x.hi()))
+                }
+            });
+            let weights = on_window(su, sv, |iu, iv| Interval::point(scaled[iu * nv + iv]));
             let (counts, pieces) = cell_second_quotients(
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
                 CellBlock::points_about(&points, &weights, frame),
@@ -1137,7 +1175,9 @@ fn quotient_cells_where(
 /// # Errors
 ///
 /// As [`patch_cells_across_creases`].
-pub(crate) fn quotient_span_cells(n: &NurbsSurface<f64>) -> Result<Vec<SpanCell>, PatchBoundError> {
+pub(crate) fn quotient_span_cells(
+    n: &NurbsSurface<Interval>,
+) -> Result<Vec<SpanCell>, PatchBoundError> {
     gate(n, true)?;
     Ok(quotient_cells_where(n, 1, |_| false)?
         .into_iter()
@@ -1154,7 +1194,7 @@ pub(crate) fn quotient_span_cells(n: &NurbsSurface<f64>) -> Result<Vec<SpanCell>
 ///
 /// As [`patch_cells_across_creases`].
 pub(crate) fn span_cell_quotients_of(
-    n: &NurbsSurface<f64>,
+    n: &NurbsSurface<Interval>,
     splits: usize,
     cell: (usize, usize),
 ) -> Result<Vec<PatchCell>, PatchBoundError> {
@@ -1272,10 +1312,12 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 }
 
 #[cfg(test)]
+mod moving_rows;
+
+#[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
-    use geom_core::scalar_map::Included as _;
     use geom_core::spline::weight_scale::pow2_scaled;
 
     /// **The rational arm reads a crease as the end of one span and the
