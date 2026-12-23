@@ -2154,6 +2154,43 @@ shared material at a boundary touch certify the interiors apart, which
 is a flush row. A meeting is no row, and a reading it cannot take is the
 pair's `CensusUndecidable`.
 
+## What a split reads of a face at a vertex on its plane `[topo.split-face]`
+
+Where a face meets a split's plane at a vertex, the split acts on it
+only on a claim about the face's own points
+(`crates/geom-core/README.md`, "The consumed extent"), or on the wedge
+of an edge: one that lies on the plane, or the one the cut would leave.
+How the plane stands to the face's tangent plane at the vertex licenses
+no act by itself. The acts, in order:
+
+- **The face lies in the plane** where its region is `AllZero` against
+  the plane, whatever its kind. It goes whole with its material.
+- **The cut leaves a knife edge** where the material between the plane
+  and the face has a wedge of angle zero at the vertex. This is the
+  reading tier 3 makes of an edge (a crease or a tangency, above), taken
+  across the edge the cut leaves, over the face's own run from the
+  vertex. Where the plane does not lean across the face, it is a
+  tangency. At a cone's apex it is taken along each ruling on the plane
+  that bounds a sector of the face there. A split leaves on a tangent
+  line what any op does (C7): one cusp edge per crescent of material,
+  legal where tier 3 decides it. It refuses in band where neither a
+  crease nor a tangency is decided. No split builds the cusp edges yet
+  (Open, below), so a tangency refuses as unbuilt. Today only a
+  cylinder's or cone's face with its material outside can leave one. The
+  rest of that edge is tier 3's to read, on the result.
+- **An edge on the plane with a corner goes by its own wedge.**
+- **An edge on the plane without one goes to the side its neighbours
+  about the vertex both lie on** where every face beside it is
+  `AllOnSideOrZero` there over its region; so does a direction drawn in
+  a face whose own side is not decided. Otherwise the split refuses: as
+  two readings that disagree where a known point of the face stands on
+  the other side, and else in band or unread.
+
+Two acts that give one thing two sides are a disagreement, and refuse;
+so is a face `AllOnSideOrZero` of one side with an edge at the vertex
+read on the other. Nothing else is asked of a face, so one that only
+crosses the plane owes no claim.
+
 ## One record per coincidence verdict `[topo.one-record]`
 
 A verdict that faces lie on one carrier ends with them on one surface
@@ -2369,7 +2406,8 @@ reads no extent.
 - Inside one body the `EdgeFacePierce` arm (issue 973) refuses typed;
   nothing admits it (C6).
 - A tangent line whose crescents are material, inside one result, owes
-  two coincident cusp edges, which no op builds yet
+  two coincident cusp edges, which no op builds yet, a split tangent to
+  a hole's wall included
   (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
   `ChartDivergence`.
