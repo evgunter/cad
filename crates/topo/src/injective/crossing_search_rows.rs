@@ -198,7 +198,7 @@ fn a_path_at_a_shallow_slope_is_read_in_a_few_pieces() {
     let (met, read) = searched(&|s| segment(s).expect("a plane's value"));
     let (low, high) = met.expect("the path crosses the plane");
     assert!(
-        0.47 <= low && low < 0.5 && 0.5 < high && high <= 0.53,
+        (0.47..0.5).contains(&low) && 0.5 < high && high <= 0.53,
         "about the crossing at ½: {met:?}"
     );
     assert!(read <= 40, "{read} pieces read");
