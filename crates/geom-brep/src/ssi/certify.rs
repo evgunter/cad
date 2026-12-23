@@ -6553,7 +6553,7 @@ mod tests {
     fn the_chart_tube_records_its_per_axis_pad_and_accounting_banks_its_windows() {
         use geom::{NurbsSurface, Surface};
         use geom_core::spline::KnotVector;
-        use geom_core::{Band, Bounds, Point3, Vec3};
+        use geom_core::{Band, Point3, Vec3};
 
         use super::{Box3, ChainRead, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};

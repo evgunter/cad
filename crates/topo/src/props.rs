@@ -10796,7 +10796,7 @@ mod face_list_door_tests {
     /// How far `volume` lies outside `exact`, in m³: NaN where the walk
     /// read NaN, which is inside no bound.
     fn miss_of(volume: f64, exact: Interval) -> f64 {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let (above, below) = (volume - exact.lo(), exact.hi() - volume);
         // `f64::max` drops a NaN.
         if above.is_nan() || below.is_nan() {
