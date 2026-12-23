@@ -34,3 +34,5 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 - B reported 09:28Z: `scalar-a-reached-cap/round-3/B.md`. Moved to A on the argument, withdrawing the scope, and part-way on the token. New: limb 3's cover is a fifth site where a spent bound picks the answer.
 
 **After round 3: agreed.** The factor is an argument. Limb 2's and limb 3's bounds are settings, and the first unit is the offset fit alone. Any spent counter leaves its token in the refusal, and only a loop with a floor or a stall rule can make the standing. For the constructions each wrote one sentence, and the two say the same: whether a cap was spent never picks an answer, and a bound that does is a setting. No split is left. The orchestrator takes the words from both.
+
+**`[ev]` PR 10010**, opened 2026-12-23 09:35Z; the row's first commit rides it. The designers stay idle until Ev answers.
