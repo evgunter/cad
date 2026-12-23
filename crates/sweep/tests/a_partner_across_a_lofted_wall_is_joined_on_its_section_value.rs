@@ -5,9 +5,7 @@
 //! lists, its chords cut from the reading's own certified carrier on
 //! both operands. Each run passes the join's lanes and the inside/outside
 //! test, which crosses the spline walls (`geom_brep::curve_face::line_patch`),
-//! and builds, or stops past both: at the result's own checks, or at the
-//! at-rest certificate of the chord the join mints (a plane's arc across a
-//! curved wall stops at the plane × spline lane's own image). A ball
+//! and builds, or stops past both, at the result's own checks. A ball
 //! across either wall builds its unions and the prism less the ball, at
 //! the volumes an independent quadrature gives. Two arcs of one pair a
 //! rung apart pass the carry and the join too. A brick wholly inside
@@ -22,41 +20,15 @@
 
 use geom_core::{Tol, Vec3};
 use sweep::test_support::{ball_poled_z, finished, loft_prism};
-use topo::{BooleanError, EulerOpError, JoinError};
-
-/// The run's refusal as the chord edge's certification, if it is one.
-fn chord_certificate(e: &BooleanError) -> Option<&geom_brep::CertifyError> {
-    let BooleanError::Join(join) = e else {
-        return None;
-    };
-    match join.error() {
-        JoinError::Euler(EulerOpError::DescriptionUncertified { error, .. }) => Some(error),
-        _ => None,
-    }
-}
+use topo::{BooleanError, JoinError};
 
 /// Whether the run passed the join's lanes and the inside/outside test
-/// and stopped past both: at the result's checks, or, at `ε = 1e-12`, at
-/// the chord's certificate, the lane's image of the arc missing its foot
-/// path.
-fn stops_past_the_join(refusal: &BooleanError, t: Tol) -> bool {
-    match chord_certificate(refusal) {
-        Some(
-            geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
-                limb: geom_brep::SsiLimb::ImageMiss,
-                ..
-            })
-            | geom_brep::CertifyError::Escalated {
-                check: geom_brep::CertCheck::PlaneNurbsHullValue,
-                ..
-            },
-        ) => t.eps() == 1e-12,
-        Some(_) => false,
-        None => !matches!(
-            refusal,
-            BooleanError::Join(_) | BooleanError::Containment(_)
-        ),
-    }
+/// and stopped past both, at the result's checks.
+fn stops_past_the_join(refusal: &BooleanError) -> bool {
+    !matches!(
+        refusal,
+        BooleanError::Join(_) | BooleanError::Containment(_)
+    )
 }
 
 /// **The run builds a valid body, or stops past the join and the
@@ -75,7 +47,7 @@ fn builds_or_stops_past_the_join(
             assert_eq!(topo::validate_geometric(body, t), Ok(()), "{what}: tier 3");
         }
         Err(refusal) => assert!(
-            stops_past_the_join(&refusal, t),
+            stops_past_the_join(&refusal),
             "{what}: the join and the inside/outside test pass, the run stopping past \
              both: {refusal:?}"
         ),
