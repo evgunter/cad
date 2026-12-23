@@ -664,15 +664,14 @@ fn a_long_armed_bar_builds() {
     assert_bar_through_the_pipe((-3.0, 3.0), (-0.3, 0.3), (-0.3, 0.3));
 }
 
-/// **A cone wall cut along its axis refuses, naming the conic.** The
+/// **A cone wall cut along its axis builds on its hyperbolas.** The
 /// bar's side planes `z = 0.25` and `z = 0.35` run parallel to the
-/// frustum's axis, so each meets the cone wall in a HYPERBOLA, whose
-/// arcs are rational-quadratic NURBS carriers (`geom_brep`'s C1) the
-/// Boolean has no crossing layer for. The cone is on the operand roster, so the pair passes the gate
-/// and the crossing layer, and the join's section frame names the conic:
-/// `GermSectionOpenConic`, never a missing arm and never a body.
+/// frustum's axis, so each meets the cone wall in a hyperbola, and its
+/// face `y = 0.05` in a circle; the bar stands through the frustum's flat
+/// base. Over each point of its section in the frustum the overlap is the
+/// chord `2·√(R² − z²)`, `R = 0.6 − y/3`: `z` clears the bore.
 #[test]
-fn a_cone_wall_cut_along_its_axis_names_the_hyperbola() {
+fn a_cone_wall_cut_along_its_axis_builds_on_its_hyperbolas() {
     let tol = Tol::witness();
     let frustum = {
         let lp = bulge_loop(
@@ -696,26 +695,39 @@ fn a_cone_wall_cut_along_its_axis_names_the_hyperbola() {
         .unwrap()
         .body
     };
-    let err = union_err(
-        &finished("the frustum", frustum, tol),
-        &finished(
-            "the bar",
-            brick::<f64>((-1.0, 1.0), (-0.05, 0.05), (0.25, 0.35), tol),
-            tol,
-        ),
+    let frustum = finished("the frustum", frustum, tol);
+    let bar = finished(
+        "the bar",
+        brick::<f64>((-1.0, 1.0), (-0.05, 0.05), (0.25, 0.35), tol),
+        tol,
     );
-    assert!(
-        matches!(
-            err,
-            BooleanError::GermSectionOpenConic {
-                conic: geom_brep::OpenConic::Hyperbola,
-                a_kind: geom::SurfaceKind::Cone,
-                b_kind: geom::SurfaceKind::Plane,
-                ..
-            }
-        ),
-        "the hyperbola's refusal: {err:?}"
+    let (v_frustum, v_bar) = (0.128 * PI, 0.02);
+    let overlap = gauss_2d(
+        |y, z| 2.0 * ((0.6 - y / 3.0).powi(2) - z * z).sqrt(),
+        (0.0, 0.05),
+        (0.25, 0.35),
     );
+    for (op, got, want) in [
+        (
+            "∪",
+            topo::union(&frustum, &bar, tol),
+            v_frustum + v_bar - overlap,
+        ),
+        ("∩", topo::intersect(&frustum, &bar, tol), overlap),
+        (
+            "frustum ∖ bar",
+            topo::subtract(&frustum, &bar, tol),
+            v_frustum - overlap,
+        ),
+        (
+            "bar ∖ frustum",
+            topo::subtract(&bar, &frustum, tol),
+            v_bar - overlap,
+        ),
+    ] {
+        let line = crate::common::differential::outcome(got, want, tol);
+        assert!(line.starts_with("OK SOUND"), "{op}: {line}");
+    }
 }
 
 /// `∫∫ f(a, b) da db` over `[a0, a1] × [b0, b1]` by a 20-point

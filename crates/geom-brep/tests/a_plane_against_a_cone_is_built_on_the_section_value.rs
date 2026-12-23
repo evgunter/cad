@@ -7,7 +7,7 @@
 //! not; a plane through the apex tangent to the cone lists its generator
 //! with no carrier under `pn_apex_section`'s tangency, and one clearing
 //! the cone the apex alone; a parabola or a hyperbola lists each branch
-//! with no carrier, so the carry refuses naming the conic. Every pose is
+//! the region holds a part of as its arc over the region. Every pose is
 //! read with the cone about `z` through the origin and again moved to an
 //! oblique axis and a moved apex, in both member orders.
 
@@ -18,6 +18,7 @@ use geom::{Curve3, Surface};
 use geom_brep::{
     CarryError, CarryRefusal, ClassCarrier, ComponentShape, ExtentBall, NoCarrier, OpenConic,
     PairPose, PairSection, PairSide, SectionComponent, SectionNode, SectionRead, SiteReading,
+    SiteRefusal,
 };
 use geom_core::test_support::Placed;
 use geom_core::{NoLane, Point3, Vec3};
@@ -88,7 +89,7 @@ enum Listed {
     Tangent,
     /// The apex alone, no carrier.
     Apex,
-    /// The open conic's branches, no carrier.
+    /// The open conic's branches the region holds a part of, each its arc.
     Open(OpenConic, usize),
     /// Nothing: the region holds none of the loop, or not the apex the
     /// plane touches the cone at (`apex`, its row decided).
@@ -181,6 +182,34 @@ fn poses() -> Vec<Pose> {
             near,
             Listed::Open(OpenConic::Hyperbola, 2),
         ),
+        (
+            "hyperbola, one branch in the region",
+            [0.3, 0.0, 0.0],
+            Vec3::unit_x(),
+            ([0.0, 0.0, 2.0], 1.5),
+            Listed::Open(OpenConic::Hyperbola, 1),
+        ),
+        (
+            "hyperbola, its vertex clear of the region",
+            [0.3, 0.0, 0.0],
+            Vec3::unit_x(),
+            ([0.3, 1.0, 2.0], 0.5),
+            Listed::Open(OpenConic::Hyperbola, 1),
+        ),
+        (
+            "hyperbola, the region between its branches",
+            [0.3, 0.0, 0.0],
+            Vec3::unit_x(),
+            ([0.3, 0.0, 0.0], 0.5),
+            Listed::Open(OpenConic::Hyperbola, 0),
+        ),
+        (
+            "parabola clear of the region",
+            [0.3, 0.0, 0.0],
+            Vec3::new(c, 0.0, s),
+            ([0.0, 0.0, -2.0], 1.0),
+            Listed::Open(OpenConic::Parabola, 0),
+        ),
     ]
 }
 
@@ -211,15 +240,15 @@ fn span_of(c: &SectionComponent<f64>) -> (&Curve3<f64>, (f64, f64)) {
 /// cone alone, in the order asked; the line pair is the apex's node
 /// with one ray per node ray, or two cut generators where the region
 /// stands clear of the apex; the tangent generator and the apex touch
-/// carry nothing, under the decided rows; each open-conic branch carries
-/// nothing, its witness on both surfaces. A pose that reads elsewhere,
+/// carry nothing, under the decided rows. A pose that reads elsewhere,
 /// lists another count, shape, carrier or winding, names a ray twice, or
-/// decides another row: red. A loop the region holds none of, and an
+/// decides another row: red. An open conic lists each branch the region
+/// holds a part of ([`open_rows`]). A loop the region holds none of, and an
 /// apex touch the region does not hold, list nothing. The section is
 /// levered from the apex across the region, which the poses hold off
 /// their region's centre. Red against an arm that lists the rays with
-/// no node (the apex then names no node), against one that lists the
-/// open conic as nothing (its branches then vanish), against one that
+/// no node (the apex then names no node), against one that lists both of
+/// a hyperbola's branches whatever the region, against one that
 /// reverses the winding's order, against one that lists the loop and the
 /// apex point whatever the region, and against one that levers the
 /// section from the region's centre.
@@ -354,18 +383,8 @@ fn every_plane_cone_pose_lists_its_components() {
                         );
                     }
                     Listed::Open(conic, n) => {
-                        let why = match conic {
-                            OpenConic::Parabola => NoCarrier::Parabola,
-                            OpenConic::Hyperbola => NoCarrier::Hyperbola,
-                        };
-                        assert!(
-                            components.len() == n
-                                && components.iter().all(|c| matches!(c.carrier, ClassCarrier::Unminted(w) if w == why)
-                                    && c.witness.is_some()
-                                    && matches!(c.shape, ComponentShape::Open { ends } if ends.cut)),
-                            "{what}: {n} branches with no carrier, got {components:?}"
-                        );
-                        assert_eq!(why.open_conic(), Some(conic), "{what}: the conic named");
+                        assert_eq!(components.len(), n, "{what}: {n} branches");
+                        open_rows(&what, components, conic, (&p, at, region));
                     }
                     Listed::Clear { .. } => {
                         assert!(
@@ -377,6 +396,90 @@ fn every_plane_cone_pose_lists_its_components() {
             }
         }
     }
+}
+
+/// An open conic's rows: each component an arc cut at both ends, no
+/// node, its carrier on both surfaces over its whole span and its ends
+/// outside the region; and every point of the section in the region on
+/// one of them. Those points are read off the cone's rulings, with no
+/// conic formula: the ruling at azimuth `u` from the apex, on either
+/// nappe, meets the plane at one point. Red against an arc cut short of
+/// the region (a point in it then lies on no arc).
+fn open_rows(
+    what: &str,
+    components: &[SectionComponent<f64>],
+    conic: OpenConic,
+    (p, at, region): (&Surface<f64>, Placed, ExtentBall<f64>),
+) {
+    let arcs: Vec<_> = components
+        .iter()
+        .map(|c| {
+            assert!(
+                matches!(c.shape, ComponentShape::Open { ends }
+                    if ends.cut && ends.nodes.nodes() == [None, None]),
+                "{what}: an arc cut at both ends, got {:?}",
+                c.shape
+            );
+            let (curve, (lo, hi)) = span_of(c);
+            assert!(matches!(curve, Curve3::Nurbs(_)), "{what}: {curve:?}");
+            for k in 0..=64 {
+                let q = curve.eval(lo + (hi - lo) * f64::from(k) / 64.0);
+                assert!(
+                    off_plane(p, q) < 1e-12 && off_cone(at, q) < 1e-12,
+                    "{what}: the arc on both surfaces, got {q:?}"
+                );
+            }
+            for t in [lo, hi] {
+                assert!(
+                    region.stand_off(curve.eval(t)) > 0.0,
+                    "{what}: the arc runs out of the region, conic {conic:?}"
+                );
+            }
+            // Seeds for a foot, by the nearest.
+            let seeds: Vec<_> = (0..=256)
+                .map(|k| lo + (hi - lo) * f64::from(k) / 256.0)
+                .map(|t| (t, curve.eval(t)))
+                .collect();
+            (curve, seeds)
+        })
+        .collect();
+    let Surface::Plane { frame } = p else {
+        panic!("a plane")
+    };
+    let apex = at.point(Point3::origin());
+    let (s, c) = ALPHA.sin_cos();
+    let mut held = vec![0; arcs.len()];
+    for k in 0..720 {
+        let (sin, cos) = (f64::from(k) * core::f64::consts::PI / 360.0).sin_cos();
+        let ruling = at.vec(Vec3::new(s * cos, s * sin, c));
+        let q =
+            apex + ruling * ((frame.origin() - apex).dot(frame.axis()) / ruling.dot(frame.axis()));
+        if !(region.stand_off(q) < 0.0) {
+            continue;
+        }
+        let on: Vec<usize> = arcs
+            .iter()
+            .enumerate()
+            .filter(|(_, (curve, seeds))| {
+                let near = seeds
+                    .iter()
+                    .min_by(|a, b| (a.1 - q).norm().total_cmp(&(b.1 - q).norm()))
+                    .unwrap()
+                    .0;
+                let t = curve.foot(q, near, band()).seed();
+                (curve.eval(t) - q).norm() < 1e-9
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let [i] = on[..] else {
+            panic!("{what}: a section point in the region on one arc, {q:?} on {on:?}")
+        };
+        held[i] += 1;
+    }
+    assert!(
+        held.iter().all(|&n| n > 0),
+        "{what}: each arc listed holds a section point in the region: {held:?}"
+    );
 }
 
 /// The node's rows: one node at the apex, its normal the plane's (red
@@ -458,14 +561,16 @@ fn node_rows(
 }
 
 /// **Each pose carries as its components say, and a site reads where it
-/// lies**: the loops and the line pair carry exactly; the tangent
-/// generator, the apex touch and each open conic refuse the carry naming
-/// what carries nothing, the open conic by its conic. On the apex's node
+/// lies**: the loops, the line pair and each open conic's branches carry
+/// exactly; the tangent generator and the apex touch refuse the carry
+/// naming what carries nothing. A point of an open conic's branch reads
+/// its foot on that branch, and one a hundredth off the plane lies on no
+/// component. On the apex's node
 /// the apex reads `AtNode`, and a point a third of the way along each ray
 /// reads its foot on that ray. A cut generator, a line component with no
 /// node end, reads no span: a site a thousandth past either of its cut
-/// ends reads its foot on it. Red against a carry that drops the open
-/// conic's branches (it then carries empty), against rays that name
+/// ends reads its foot on it. Red against a carry that refuses the open
+/// conic's branches or drops one, against rays that name
 /// one another's components, and against a span read on every open line
 /// component (the past site then reads off it).
 #[test]
@@ -537,11 +642,27 @@ fn each_pose_carries_as_its_components_say() {
                     Listed::Apex => {
                         assert!(refused(NoCarrier::ApexTouch), "{what}: got {carried:?}")
                     }
-                    Listed::Open(conic, _) => {
-                        let Err(CarryError::Refused(CarryRefusal::Unminted(why))) = &carried else {
-                            panic!("{what}: the open conic refuses the carry, got {carried:?}");
-                        };
-                        assert_eq!(why.open_conic(), Some(conic), "{what}: naming the conic");
+                    Listed::Open(_, n) => {
+                        let carried =
+                            carried.unwrap_or_else(|e| panic!("{what}: carried, got {e:?}"));
+                        assert_eq!(carried.components().len(), n, "{what}: each branch");
+                        let normal = at.vec(normal.normalize());
+                        for (j, c) in carried.components().iter().enumerate() {
+                            let (lo, hi) = c.span;
+                            for k in 1..8 {
+                                let q = c.carrier.eval(lo + (hi - lo) * f64::from(k) / 8.0);
+                                let got = carried.site(q, band());
+                                assert!(
+                                    matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
+                                    "{what}: a site on branch {j} reads its foot there, got {got:?}"
+                                );
+                                let got = carried.site(q + normal * 0.01, band());
+                                assert!(
+                                    matches!(got, Err(SiteRefusal::Desync(_))),
+                                    "{what}: a site off branch {j} is on no component, got {got:?}"
+                                );
+                            }
+                        }
                     }
                 }
             }

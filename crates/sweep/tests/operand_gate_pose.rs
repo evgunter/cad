@@ -11,9 +11,9 @@
 //! verdict read off world-axis box overlap alone flips with the pose.
 //!
 //! The twin that must NOT clear: the same cone with the bar through
-//! its wall refuses at every pose, under every op, naming the
-//! hyperbola the bar's axis-parallel faces cut. A pair cleared that
-//! touches would be a wrong body.
+//! its wall builds at every pose, under every op, on the hyperbolas the
+//! bar's axis-parallel faces cut. A pair cleared that touches would be a
+//! wrong body.
 //!
 //! The ball rows hold the extent scan's section circle to its own
 //! extent: a brick beside a ball whose face carriers cut the sphere in
@@ -30,6 +30,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult};
 
 use crate::common::approx::box_with_approx_cap;
+use crate::common::oracles::simpson;
 
 /// The rigid poses every pair is turned through, together: the
 /// identity and three turns about each world axis and about a skew
@@ -104,38 +105,41 @@ fn posed(what: &str, body: &Body<f64>, map: &Affine3<f64>, tol: Tol) -> AtRestBo
     topo::test_support::finished(what, b, tol)
 }
 
+/// One op's body held to every validation tier, to being a legal operand
+/// of the next boolean, and to the volume `truth`.
+fn assert_builds(label: &str, out: Result<BooleanResult<f64>, BooleanError>, truth: f64) {
+    let tol = Tol::witness();
+    let out = out.unwrap_or_else(|e| panic!("{label}: refused {e:?}"));
+    let BooleanResult::Body(out) = out else {
+        panic!("{label}: came back empty");
+    };
+    assert_eq!(topo::validate(&out.body), Ok(()), "{label}: validate");
+    assert_eq!(topo::validate_closed(&out.body), Ok(()), "{label}: closed");
+    assert_eq!(
+        topo::validate_geometric(&out.body, tol),
+        Ok(()),
+        "{label}: tier 3"
+    );
+    sweep::test_support::assert_legal_operand(label, &out.body, tol);
+    let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{label}: mass properties {e:?}"));
+    assert!(
+        (m.enclosure.volume - truth).abs() <= m.enclosure.volume_pad + 1e-9 * truth,
+        "{label}: volume {} ± {} against the closed form {truth}",
+        m.enclosure.volume,
+        m.enclosure.volume_pad
+    );
+}
+
 /// `a` and `b`, disjoint, under ∪, ∩ and both ∖: each body held to
-/// every validation tier, to being a legal operand of the next boolean,
-/// and to the closed form, `∩` empty.
+/// [`assert_builds`]' checks at the closed form, `∩` empty.
 fn assert_apart_every_op(
     label: &str,
     (a, v_a): (&AtRestBody<f64>, f64),
     (b, v_b): (&AtRestBody<f64>, f64),
 ) {
     let tol = Tol::witness();
-    let run = |op: &str, out: Result<BooleanResult<f64>, BooleanError>, truth: f64| {
-        let label = format!("{label}, {op}");
-        let out = out.unwrap_or_else(|e| panic!("{label}: refused {e:?}"));
-        let BooleanResult::Body(out) = out else {
-            panic!("{label}: came back empty");
-        };
-        assert_eq!(topo::validate(&out.body), Ok(()), "{label}: validate");
-        assert_eq!(topo::validate_closed(&out.body), Ok(()), "{label}: closed");
-        assert_eq!(
-            topo::validate_geometric(&out.body, tol),
-            Ok(()),
-            "{label}: tier 3"
-        );
-        sweep::test_support::assert_legal_operand(&label, &out.body, tol);
-        let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
-            .unwrap_or_else(|e| panic!("{label}: mass properties {e:?}"));
-        assert!(
-            (m.enclosure.volume - truth).abs() <= m.enclosure.volume_pad + 1e-9 * truth,
-            "{label}: volume {} ± {} against the closed form {truth}",
-            m.enclosure.volume,
-            m.enclosure.volume_pad
-        );
-    };
+    let run = |op: &str, out, truth| assert_builds(&format!("{label}, {op}"), out, truth);
     run("∪", topo::union(a, b, tol), v_a + v_b);
     run("a ∖ b", topo::subtract(a, b, tol), v_a);
     run("b ∖ a", topo::subtract(b, a, tol), v_b);
@@ -265,38 +269,36 @@ fn an_approx_cap_clear_of_a_bar_reads_alike_at_every_pose() {
     }
 }
 
+/// The bar `y ∈ [0.25, 0.35]`, `|z| ≤ 0.05` runs through both sides of
+/// the frustum's wall and its bore: over each point of its section the
+/// overlap is the two chords between the bore and the cone,
+/// `2·(√(R² − z²) − √(0.2² − z²))` at `R = 0.6 − y/3`. The first bite's
+/// run borders the piece it leaves on every side, so the second bite's
+/// ring is homed by the point-in-face door (`chord_join::ring_in_run`).
+///
+/// The thirteen poses take the three scales and the four ops in turn,
+/// which meets every scale with every op.
 #[test]
-fn a_bar_through_the_cone_wall_refuses_at_every_pose() {
+fn a_bar_through_the_cone_wall_builds_at_every_pose() {
     let tol = Tol::witness();
-    for s in SCALES {
-        let cone = frustum(s, tol);
+    let chords =
+        |y: f64, z: f64| 2.0 * (((0.6 - y / 3.0).powi(2) - z * z).sqrt() - (0.04 - z * z).sqrt());
+    let overlap = simpson(&|y| simpson(&|z| chords(y, z), -0.05, 0.05), 0.25, 0.35);
+    for (i, (pose, map)) in poses().into_iter().enumerate() {
+        let s = SCALES[i % SCALES.len()];
+        let cube = s.powi(3);
         let bar = brick::<f64>((-s, s), (0.25 * s, 0.35 * s), (-0.05 * s, 0.05 * s), tol);
-        for (pose, map) in poses() {
-            let label = format!("ε {:e}, scale {s}, {pose}", tol.eps());
-            let (a, b) = (
-                posed("the frustum", &cone, &map, tol),
-                posed("the bar", &bar, &map, tol),
-            );
-            for (op, out) in [
-                ("∪", topo::union(&a, &b, tol)),
-                ("∩", topo::intersect(&a, &b, tol)),
-                ("a ∖ b", topo::subtract(&a, &b, tol)),
-                ("b ∖ a", topo::subtract(&b, &a, tol)),
-            ] {
-                assert!(
-                    matches!(
-                        out,
-                        Err(BooleanError::GermSectionOpenConic {
-                            conic: geom_brep::OpenConic::Hyperbola,
-                            ..
-                        })
-                    ),
-                    "{label}, {op}: the bar's faces parallel to the axis cut the cone wall \
-                     in hyperbolas, refused at the frame: {:?}",
-                    out.map(|r| r.body().is_some())
-                );
-            }
-        }
+        let a = posed("the frustum", &frustum(s, tol), &map, tol);
+        let b = posed("the bar", &bar, &map, tol);
+        let (v_a, v_b, v_ab) = (frustum_volume(s), 0.02 * cube, overlap * cube);
+        let (op, out, truth) = match i % 4 {
+            0 => ("∪", topo::union(&a, &b, tol), v_a + v_b - v_ab),
+            1 => ("∩", topo::intersect(&a, &b, tol), v_ab),
+            2 => ("a ∖ b", topo::subtract(&a, &b, tol), v_a - v_ab),
+            _ => ("b ∖ a", topo::subtract(&b, &a, tol), v_b - v_ab),
+        };
+        let label = format!("ε {:e}, scale {s}, {pose}, {op}", tol.eps());
+        assert_builds(&label, out, truth);
     }
 }
 

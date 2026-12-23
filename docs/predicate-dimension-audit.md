@@ -1850,8 +1850,8 @@ Flagged, NOT fixed here (dispositions):
 
 - **F36** (added by ONECOPY's choose-door unit) `pn_conic_span_weight`
   — `geom-brep/src/intersect/conic_arc.rs` `halvings_to_settle`: whether
-  a hyperbola's span, halved `k` times, weighs at most `√2`, the least
-  `k` whose `2^k` equal spans each weigh at most that (`cosh(h/2) =
+  a hyperbola's span, halved `k` times, weighs at most
+  `SPAN_WEIGHT_MAX`, the least `k` whose `2^k` equal spans each weigh at most that (`cosh(h/2) =
   √((cosh h + 1)/2)`). What keeps it off the logged doors is that **no
   outcome is a reading, only a span count**:
   - The spans are each read exactly at any count, so a halving more
@@ -1863,9 +1863,10 @@ Flagged, NOT fixed here (dispositions):
     changes which count is sound.
   - Measured as F35's was: no weight tied in the `geom-brep`, `topo` or
     `editor-core` suites at either scalar.
-    `intersect::conic_arc::tests::a_span_weighing_root_two_or_astride_it_halves_once_more`
-    pins the tie: a weight of exactly `√2` at `f64` and an enclosure
-    astride it each halve once, the float below `√2` settles at none,
+    `intersect::conic_arc::tests::a_span_weighing_the_maximum_or_astride_it_halves_once_more`
+    pins the tie: a weight of exactly the maximum at `f64` and an
+    enclosure astride it each halve once, the float below it settles at
+    none,
     and none of it reaches the verdict log.
 
   **Carried as `k_stats::choose(.., "F36")`**, its tie (a decided zero

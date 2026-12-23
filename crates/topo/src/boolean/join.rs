@@ -2714,9 +2714,9 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
             Some(geom_brep::PlaneConeSection::ApexPoint(_)) => {
                 Err(unminted(geom_brep::NoCarrier::ApexTouch))
             }
-            // A circle or an ellipse at the face, where the region read
-            // an open conic or refused: the join holds no locus for it
-            // here, and refuses as the pair's carry does.
+            // A circle or an ellipse at the face, where the region
+            // reading refused: the join holds no locus for it here, and
+            // refuses as the pair's carry does.
             Some(
                 geom_brep::PlaneConeSection::AxisNormalCircle(_)
                 | geom_brep::PlaneConeSection::TiltedEllipse(_),
@@ -3353,10 +3353,8 @@ pub(super) fn section_unbuilt(
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
-            // A plane×cone section's parabola or hyperbola branch: its
-            // arcs are no exact carriers and no march fits them, so the
-            // carry refuses naming the conic, the Boolean's refusal of
-            // an open conic it has no crossing layer for.
+            // A plane×cone section's parabola or hyperbola branch whose
+            // arc over the region did not mint.
             if let geom_brep::CarryRefusal::Unminted(why) = refusal
                 && let Some(conic) = why.open_conic()
             {

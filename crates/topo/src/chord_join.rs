@@ -533,9 +533,9 @@ pub enum JoinError {
     /// plane, a run with an edge read by its enclosure alone (a spiric,
     /// a rational spline, a non-rational one past the exact rule's
     /// degrees) at a scalar that does not certify
-    /// (`crate::loop_winding::Unwound::Uncertified`); and a strut ring's
-    /// pierce point the point-in-face door reads as a limit
-    /// (`strut_in_run`). Valid input whose lane is not yet built (D2
+    /// (`crate::loop_winding::Unwound::Uncertified`); and a ring's
+    /// vertex the point-in-face door reads as a limit
+    /// (`ring_in_run`). Valid input whose lane is not yet built (D2
     /// addendum row 2), refused typed.
     RingIslandUnread {
         /// The face carrying the ring.
@@ -6086,11 +6086,10 @@ impl ChordJoiner {
     /// division of that face reads it on the run again or out, and never
     /// moves it; a reading inside is a kernel defect and refuses as one.
     ///
-    /// A pierce ring on a curved face no path decides
-    /// ([`RingSide::Undecided`]) is placed by its point in `newf`, through
-    /// the point-in-face door ([`strut_in_run`]), the reading
-    /// `boolean::fate::rehome` re-homes its rings by. Any other ring no
-    /// reading places refuses.
+    /// A ring on a curved face no path decides ([`RingSide::Undecided`])
+    /// is placed by its points in `newf`, through the point-in-face door
+    /// ([`ring_in_run`]), the reading `boolean::fate::rehome` re-homes its
+    /// rings by. A ring no reading places refuses.
     ///
     /// A ring moves through `ring_move_minting`, which mints the rows
     /// `newf` owes where the ring's own rows do not stand on it.
@@ -6159,14 +6158,12 @@ impl ChordJoiner {
                 RingSide::OnRun if is_pierce_ring(body, ring)? => {
                     self.pending.insert(ring, ());
                 }
-                RingSide::Undecided if is_pierce_ring(body, ring)? => {
-                    match strut_in_run(body, ring, newf, self.band)? {
-                        Some(true) => body.ring_move_minting(ring, newf, tol)?,
-                        Some(false) => {}
-                        None => return Err(JoinError::RingHomingAmbiguous { ring }),
-                    }
-                }
-                RingSide::OnRun | RingSide::Undecided => {
+                RingSide::Undecided => match ring_in_run(body, ring, newf, self.band)? {
+                    Some(true) => body.ring_move_minting(ring, newf, tol)?,
+                    Some(false) => {}
+                    None => return Err(JoinError::RingHomingAmbiguous { ring }),
+                },
+                RingSide::OnRun => {
                     return Err(JoinError::RingHomingAmbiguous { ring });
                 }
             }
@@ -6229,21 +6226,26 @@ impl ChordJoiner {
     }
 }
 
-/// **Whether a pierce ring's point lies inside `newf`**, the face a run
-/// just walled off the face holding it, read by the point-in-face door
-/// ([`crate::contain::placement_on_carrier`]), the reading
-/// `boolean::fate::rehome` re-homes its rings by: `Some(true)` decided
-/// inside, `Some(false)` decided outside, and `None` where the reading is
-/// genuinely undecided: on `newf`'s boundary, in band, or a curved region
-/// with no verdict.
+/// **Whether `ring` lies inside `newf`**, the face a run just walled off
+/// the face holding it, read by the point-in-face door
+/// ([`crate::contain::placement_on_carrier`]) at the ring's vertices, the
+/// reading `boolean::fate::rehome` re-homes its rings by: `Some(true)`
+/// decided inside, `Some(false)` decided outside, and `None` where every
+/// vertex's reading is genuinely undecided: on `newf`'s boundary, in
+/// band, or a curved region with no verdict.
 ///
-/// The premise: the ring is a strut, every vertex of it a copy of its
-/// pierce point ([`is_pierce_ring`]), which lies on the carrier of the
-/// face holding it, the carrier `newf` shares. So the ring's anchor is
-/// the ring's one point, and the door places it on that carrier. A point
-/// the door reads off that carrier contradicts the premise, so it is a
-/// defect, not an outside (`fate::rehome` reads it as `Out`; this reads
-/// it as a kernel fault, which is the louder choice).
+/// It answers where [`path_ring_side`]'s paths have no end to run to: a
+/// run that walls off all but a piece it borders on every side leaves no
+/// point of the old face's outer loop off the run.
+///
+/// The premise: the ring does not cross the run, so its vertices off the
+/// run lie on one side of it and the first one decided speaks for the
+/// ring. Each lies on the carrier of the face holding the ring, the
+/// carrier `newf` shares: a strut's are copies of its pierce point, and a
+/// joined chord's are its section's ends. So the door places it on that
+/// carrier. A point the door reads off that carrier contradicts the
+/// premise, so it is a defect, not an outside (`fate::rehome` reads it as
+/// `Out`; this reads it as a kernel fault, which is the louder choice).
 ///
 /// A spline `newf` reads `None`: the door's in-trim foot speaks for one
 /// sheet only, and a second in-trim sheet within the band is not ruled
@@ -6252,16 +6254,16 @@ impl ChordJoiner {
 ///
 /// # Errors
 ///
-/// - [`JoinError::Corrupt`] where `newf` or the ring's anchor does not
-///   resolve.
+/// - [`JoinError::Corrupt`] where `newf` or the ring does not resolve.
 /// - The door's own refusal, by its class
 ///   ([`crate::contain::ContainError::refusal`]): an escalation is
-///   [`JoinError::Escalated`] on `newf`; a lane not built is
+///   [`JoinError::Escalated`] on `newf`, the first one, and only where no
+///   other vertex decides; a lane not built is
 ///   [`JoinError::RingIslandUnread`]; an abort, or a point off the
 ///   carrier, is [`JoinError::SectionInvariant`]. A face the door finds
 ///   stale panics ([`crate::contain::driver_face_stale`]): the joiner read
 ///   `newf` out of the body.
-fn strut_in_run<T: geom_brep::ScalarLanes>(
+fn ring_in_run<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ring: LoopKey,
     newf: FaceKey,
@@ -6277,28 +6279,42 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
     if surface.spline_chart().is_some() {
         return Ok(None);
     }
-    let p = ring_representative(body, ring).map_err(JoinError::Corrupt)?;
-    let held = crate::held::Held::constructed(p, "the pierce point of a strut ring of this face");
-    match crate::contain::placement_on_carrier(body, newf, held, band) {
-        Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => Ok(Some(true)),
-        Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => Ok(Some(false)),
-        Ok((CurvedPlacement::OffCarrier, _, _)) => Err(JoinError::SectionInvariant {
-            face: newf,
-            what: "a strut ring's pierce point reads off the carrier of the face it is re-homed \
-                   against",
-        }),
-        // On the boundary, or a curved region with no verdict.
-        Ok(_) => Ok(None),
-        Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
-        Err(e) => match e.refusal() {
-            Ok(Refusal::Margin(diag)) => Err(JoinError::Escalated { face: newf, diag }),
-            Ok(Refusal::InBand | Refusal::Unsettled) => Ok(None),
-            Ok(Refusal::Limit) => Err(ring_island_unread(newf, &surface)),
-            Err(_) => Err(JoinError::SectionInvariant {
-                face: newf,
-                what: "the point-in-face door aborts at a strut ring's pierce point",
-            }),
-        },
+    let mut escalated = None;
+    for p in loop_points(body, ring)? {
+        let held = crate::held::Held::constructed(p, "a vertex of a ring of this face");
+        match crate::contain::placement_on_carrier(body, newf, held, band) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Some(true)),
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => {
+                return Ok(Some(false));
+            }
+            Ok((CurvedPlacement::OffCarrier, _, _)) => {
+                return Err(JoinError::SectionInvariant {
+                    face: newf,
+                    what: "a ring's vertex reads off the carrier of the face it is re-homed \
+                           against",
+                });
+            }
+            // On the boundary, or a curved region with no verdict.
+            Ok(_) => {}
+            Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
+            Err(e) => match e.refusal() {
+                Ok(Refusal::Margin(diag)) => {
+                    escalated.get_or_insert(diag);
+                }
+                Ok(Refusal::InBand | Refusal::Unsettled) => {}
+                Ok(Refusal::Limit) => return Err(ring_island_unread(newf, &surface)),
+                Err(_) => {
+                    return Err(JoinError::SectionInvariant {
+                        face: newf,
+                        what: "the point-in-face door aborts at a ring's vertex",
+                    });
+                }
+            },
+        }
+    }
+    match escalated {
+        Some(diag) => Err(JoinError::Escalated { face: newf, diag }),
+        None => Ok(None),
     }
 }
 
@@ -7901,7 +7917,7 @@ mod pending_ring_tests {
     }
 
     /// **A strut ring on a curved face no path places is read by its
-    /// point in the new face** ([`super::strut_in_run`], the
+    /// point in the new face** ([`super::ring_in_run`], the
     /// point-in-face door `boolean::fate::rehome` trusts): on a cylinder
     /// sheet over azimuths `[0.2, 1.4]`, a strut at azimuth 0.8 is inside,
     /// one at 2.5 on the carrier is outside, and one on the sheet's edge at
@@ -7943,14 +7959,14 @@ mod pending_ring_tests {
             (0.2, None, "on the sheet's edge"),
         ] {
             let (ring, _) = pierce_ring(&mut body, holder, at(u), 1);
-            let got = super::strut_in_run(&body, ring, sheet, band);
+            let got = super::ring_in_run(&body, ring, sheet, band);
             assert!(matches!(got, Ok(g) if g == want), "a strut {what}: {got:?}");
         }
         let (mut dome, top) = crate::test_support_fixtures::domed_cube();
         let p = crate::test_support_fixtures::dome().eval(0.5, 0.5);
         let side = dome.faces().map(|(k, _)| k).find(|&k| k != top).unwrap();
         let (ring, _) = pierce_ring(&mut dome, side, p, 1);
-        let got = super::strut_in_run(&dome, ring, top, band);
+        let got = super::ring_in_run(&dome, ring, top, band);
         assert!(
             matches!(got, Ok(None)),
             "a strut on a spline face reads nothing: {got:?}"
