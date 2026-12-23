@@ -389,6 +389,8 @@ mod a_boxed_rectangle_certifies_over_its_box;
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval.rs"]
 mod a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval;
+#[path = "a_point_past_a_span_over_a_box_interval.rs"]
+mod a_point_past_a_span_over_a_box_interval;
 #[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]

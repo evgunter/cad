@@ -985,12 +985,11 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 /// **A point on a circle's axis is read at a chosen parameter, alike at
 /// every scalar**: its angle is undefined, so the foot's parameter is
 /// chosen and its gap `|q − C(t)|` read there. At the centre, `f64` and a
-/// zero-width `Interval` box log the same `curve_carrier_gap` and
-/// `curve_carrier_clear`, and neither claims the parameter nearest. Over
+/// zero-width `Interval` box record the same answer, and neither claims
+/// the parameter nearest. Over
 /// a wide box about the axis, the gap holds `|q − C(t)|` for each member
 /// at the chosen `t`. Red where the chosen foot keeps the nearest claim,
-/// and where the enclosure's whole turn is read as the parameter (its gap
-/// then holds zero and goes unlogged at the box lane).
+/// and where the enclosure's whole turn is read as the parameter.
 #[test]
 fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
     use geom_core::{Bounds, Interval, Real, k_stats::detached};
@@ -1013,14 +1012,9 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
         "off",
         "the centre is off the circle at Interval"
     );
-    assert_eq!(logged(&at_f64), logged(&at_box), "the two lanes log alike");
-    assert!(
-        logged(&at_f64)
-            .iter()
-            .any(|(p, _)| *p == "curve_carrier_gap"),
-        "the gap is logged: {:?}",
-        logged(&at_f64)
-    );
+    let off = vec![("curve_carrier_on", geom_core::Sign::Positive)];
+    assert_eq!(logged(&at_f64), off, "the answer, once, at f64");
+    assert_eq!(logged(&at_box), off, "the answer, once, over a box");
     assert!(
         c.foot(centre, 0.3, band()).nearest().is_none(),
         "no nearest claim at f64"
@@ -1216,4 +1210,183 @@ fn a_direction_whose_squares_underflow_still_has_an_angle() {
         clearance.lo() <= 5.0 && 5.0 <= clearance.hi(),
         "5e-324: {clearance:?}"
     );
+}
+
+/// What a reading of a point on a carrier records: its verdicts, then its
+/// escalations' names.
+fn recorded<R>(
+    work: impl FnOnce() -> R,
+) -> (R, Vec<(&'static str, geom_core::Sign)>, Vec<&'static str>) {
+    let (got, run) = geom_core::k_stats::detached(work);
+    let log = run.recorded();
+    (
+        got,
+        log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+        log.escalations.iter().map(|e| e.predicate()).collect(),
+    )
+}
+
+/// **A point's place on its carrier is recorded once, whichever reading
+/// answered** ([`super::Foot::on_carrier`]): on, off, and undecided,
+/// where the record is one escalation under the question's name. Over a
+/// box about a point eleven zeros off a slanted line the gap is undecided
+/// and the clearance decides: the point is off, and the gap's escalation
+/// is not left on the record. Red where a reading of the
+/// question stays on it.
+#[test]
+fn a_points_place_on_its_carrier_is_recorded_once() {
+    use geom_core::{Interval, Sign};
+    let line = Curve3::line(
+        Point3::new(0.0, 0.0, 0.0),
+        crate::stated_direction(Vec3::unit_x()),
+    );
+    let on = vec![("curve_carrier_on", Sign::Zero)];
+    let off = vec![("curve_carrier_on", Sign::Positive)];
+    for (bands, answer, escalates) in [(0.5, on, 0), (30.0, off, 0), (5.0, vec![], 1)] {
+        let q = Point3::new(2.0, bands * ZERO, 0.0);
+        let (_, verdicts, escalations) = recorded(|| line.on_carrier(q, 0.0, band()));
+        assert_eq!(verdicts, answer, "{bands} zeros off");
+        assert_eq!(
+            escalations,
+            vec!["curve_carrier_on"; escalates],
+            "{bands} zeros off"
+        );
+    }
+    let slant = Curve3::line(
+        Point3::new(0.0, 0.0, 0.0),
+        crate::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+    );
+    let boxed_slant: Curve3<Interval> = slant.fixture_at(geom_core::lift::Embed);
+    let q = slant.eval(2.0) + Vec3::new(-0.8, 0.6, 0.0) * (11.0 * ZERO);
+    let zero = Interval::from_bounds(0.0, 0.0);
+    let foot = boxed_slant.foot(boxed(q, 0.5 * ZERO), zero, band());
+    let gap = geom_core::Margin::of(foot.gap());
+    assert!(
+        geom_core::k_stats::decide("test_gap", gap, band()).is_err(),
+        "the gap is undecided over the box: {:?}",
+        foot.gap()
+    );
+    let (got, verdicts, escalations) = recorded(|| foot.on_carrier(band()));
+    assert_eq!(name(got), "off");
+    assert_eq!(verdicts, vec![("curve_carrier_on", Sign::Positive)]);
+    assert_eq!(escalations, Vec::<&str>::new(), "no reading's escalation");
+}
+
+/// **Two restarts of one question answer at one place, whatever pieces
+/// their walks keep** ([`super::Foot::restart`]). The hairpin's branches
+/// lie about `11.5` zeros apart, so the walk clears the near one at `f64`
+/// and, over a wide enough box, keeps a piece of it. Points of the far
+/// branch are read from a seed on the near one, whose foot is past the
+/// band: a restart alone answers. Over every point and box width, a
+/// restart that answers in both lanes answers at one place and records
+/// alike; and a box that keeps the near branch's piece never answers
+/// there. The sweep holds both cases: walks that keep different pieces of
+/// one branch, and walks that keep pieces of different branches.
+#[test]
+fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
+    use geom_core::{Bounds, Interval};
+    let (c, _) = hairpin(12.0 * ZERO);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let (mut apart, mut across, mut both) = (0, 0, 0);
+    for step in 0..12 {
+        let q = c.eval(0.915 + 1e-9 * f64::from(step));
+        let kept = c
+            .walk_kept(q, c.domain(), super::Clear::Point, band(), |m| m)
+            .unwrap()
+            .1
+            .expect("the point is on the carrier");
+        assert!(kept > 0.5, "f64 clears the near branch: {kept}");
+        let (at_f64, f64_log, _) = recorded(|| c.on_carrier(q, 0.08, band()));
+        let Ok(OnCarrier::On {
+            t, restarted: true, ..
+        }) = at_f64
+        else {
+            panic!("a restart answers at f64: {at_f64:?}");
+        };
+        assert_eq!(
+            f64_log,
+            [
+                ("curve_carrier_on", geom_core::Sign::Zero),
+                ("curve_carrier_on_restarted", geom_core::Sign::Positive),
+            ],
+            "the record says a restart answered"
+        );
+        for width in [0.05, 0.2, 0.4, 0.9] {
+            let over = boxed(q, width * ZERO);
+            let boxed_kept = ci
+                .walk_kept(over, ci.domain(), super::Clear::Point, band(), |m| m)
+                .unwrap()
+                .1
+                .expect("the point is on the carrier");
+            let (got, log, _) =
+                recorded(|| ci.on_carrier(over, Interval::from_bounds(0.08, 0.08), band()));
+            let near = boxed_kept.hi() < 0.5;
+            across += usize::from(near);
+            if let Ok(OnCarrier::On {
+                t: boxed_t,
+                restarted,
+                ..
+            }) = got
+            {
+                assert!(restarted, "the seed's own foot is on the near branch");
+                assert!(!near, "answered from the near branch's piece");
+                let arc = crate::carrier_speed::length_hi(&c, t, boxed_t.lo())
+                    .max(crate::carrier_speed::length_hi(&c, t, boxed_t.hi()));
+                assert!(
+                    arc < 2.0 * super::RESTART_ARC * band().escalate(),
+                    "one place: {t} against {boxed_t:?}"
+                );
+                assert_eq!(log, f64_log, "one record");
+                both += 1;
+                apart += usize::from(boxed_kept.lo() > kept || boxed_kept.hi() < kept);
+            }
+        }
+    }
+    assert!(
+        apart > 0 && across > 0 && both > 0,
+        "the sweep holds each case: {apart} on different pieces, {across} across branches, \
+         {both} answered in both lanes"
+    );
+}
+
+/// **A restart that leaves its piece is no answer**
+/// ([`super::Foot::restart`]): the hairpin's point on the near branch,
+/// settled from a middle a tenth of the domain along from it, is found
+/// and is on, and is not taken. Red without
+/// `curve_carrier_restart_along`.
+#[test]
+fn a_restart_that_leaves_its_piece_is_no_answer() {
+    let (c, p) = hairpin(0.2);
+    let foot = c.foot(p, 0.08, band());
+    let settled = c.foot(p, 0.18, band());
+    assert!(
+        settled.gap() < ZERO,
+        "the search from there finds the point"
+    );
+    assert!(foot.restart(0.18, band()).is_none(), "it left the piece");
+    assert!(foot.restart(0.08, band()).is_some(), "it stands by it");
+}
+
+/// **The search for a point's foot is part of the question**
+/// ([`Curve3::on_carrier`]): on an ellipse, a spiric oval and a spline,
+/// whose foot is searched and admitted by a logged decision, a point on
+/// and a point off each record the answer alone, and alike over a box of
+/// no width. Red where the foot is found before the question is asked:
+/// `curve_foot_on` is on the record.
+#[test]
+fn the_search_for_a_foot_leaves_nothing_on_the_record() {
+    use geom_core::{Interval, Sign};
+    let on = [("curve_carrier_on", Sign::Zero)];
+    let off = [("curve_carrier_on", Sign::Positive)];
+    for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for (bands, want) in [(0.2, on), (30.0, off)] {
+            let q = c.eval(t) + normal(&c, t) * (bands * ZERO);
+            let (_, at_f64, _) = recorded(|| c.on_carrier(q, t + 0.01, band()));
+            assert_eq!(at_f64, want, "{:?}, {bands} zeros, f64", c.kind());
+            let seed = Interval::from_bounds(t + 0.01, t + 0.01);
+            let (_, boxed, _) = recorded(|| ci.on_carrier(boxed(q, 0.0), seed, band()));
+            assert_eq!(boxed, want, "{:?}, {bands} zeros, a box", c.kind());
+        }
+    }
 }

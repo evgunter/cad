@@ -80,3 +80,27 @@ verdicts cannot differ between a box and its witness. The census's
 register lowers as each goes. (BOXFINISH reader-door lane)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+## Findings from the point-on-span reader's move (BOXFINISH, 2026-12-23)
+
+- **`splice_superseded` keeping nothing does not cure this.** The door
+  sees the run that lost. The parting comes from the other lane, where
+  the same reading decided and was spliced whole. Measured on
+  `kitchen_sink`'s variable 163: with every superseded verdict dropped,
+  the two records still part, by the ten decided gaps `f64` keeps.
+- **At three sites a superseded run's verdict is the answer's only
+  trace**, so keeping nothing there would let a box answer differently
+  from its witness and still certify (read, not reproduced):
+  `cover::holds_points` (always superseded), `geom_brep::locus`'s
+  section reading, and the Zero arm of `boolean/join.rs`'s nearest-sign
+  check. Each says so at its site. They need an answer recorded under a
+  name of their own before that door can change.
+- **The ladders' fix is `ladder`'s `Held`**, which holds every rung's
+  run, the answering one's included. It could drop them all and record
+  the ladder's answer once, given a question's name and an answer that
+  states its verdicts (`k_stats::Answer`, which
+  `k_stats::read_in_turn_with` records). The held runs move site by
+  site.
+- Moved: `curve_pair::span`'s `read` and `place`, `Foot::on_carrier`,
+  and `containment`'s `hit`. Left in that module: `place_root` and
+  `clear_by`, and `curve_pair.rs`'s `PlaceRead`.
