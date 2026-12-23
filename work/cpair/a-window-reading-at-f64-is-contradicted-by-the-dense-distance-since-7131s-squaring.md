@@ -164,3 +164,5 @@ Another PR 9750 slow set (run 51098971175) drew
 `CAD_FUZZ_SEED=0x9226327b9414a0dc CAD_FUZZ_EFFORT=1`: draw 42, an `f64`
 `Recedes` on (-3.0449e-10, -3.0433e-10) of a circle centred about 333 m out.
 The same seed gives the same draw and interval on main `126147c7d6`.
+
+**Another seed (2026-12-23, `boxfinish/an-undecided-ring-is-no-ring`).** `CAD_FUZZ_SEED=0x616d25da63f53ee3` (`CAD_FUZZ_EFFORT=1`) contradicts one `f64` `Recedes` reading in ε 1e-12's column, draw 50: a circle of radius 573.455 about (−52.74, 570.62, 4.1e-8), its axis 7e-11 off `z`, on (−5.5778e-9, −4.8287e-9). Red twice on that seed, with `pose/window` and `polish.rs` the same as `origin/main`'s (`4ec07272f0`), so it is not that unit's change.
