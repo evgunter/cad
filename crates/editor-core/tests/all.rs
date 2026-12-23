@@ -345,8 +345,6 @@ mod placement_values_direction;
 mod reach_slab_cut_sector_side;
 #[path = "read_door_cost_interval.rs"]
 mod read_door_cost_interval;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "refactor_pose_definitions.rs"]
 mod refactor_pose_definitions;
 #[path = "refusal_concision.rs"]

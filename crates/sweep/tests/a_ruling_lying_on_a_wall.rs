@@ -798,7 +798,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// and 5 a seam ruling's crossing with the other rim's plane lies `k·ε`
 /// from the ruling's end, and every op refuses `CurvedPierceEscalated`
 /// on the meeting (`CurveMeeting`): the ruling's end, read against the
-/// rim first, lies in the band's gap of its carrier (`curve_carrier_gap`). At 30 and 80 the band decides the two
+/// rim first, lies in the band's gap of its carrier (`geom::CarrierRead::Gap`). At 30 and 80 the band decides the two
 /// cut planes one carrier and the rims two curves, which touch in the
 /// planes' common plane at `(0, ±0.01, 0)` and stay within the band's
 /// escalation of each other over `|cos θ| < 10/k` of their angle: the
@@ -868,7 +868,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 assert_eq!(*decision, BooleanDecision::CurveMeeting, "{label}");
                 assert_eq!(
                     diag.predicate,
-                    Some("curve_carrier_gap"),
+                    Some(geom::CarrierRead::Gap.key()),
                     "{label}: on the end's reading"
                 );
             } else if meter_refuses {

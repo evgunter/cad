@@ -3467,7 +3467,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
                 crescent: sweep::blend::Crescent::First,
             },
-            decision,
+            decision: *decision,
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
