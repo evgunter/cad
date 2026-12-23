@@ -1529,21 +1529,6 @@ macro_rules! nurbs_curve {
                 if table.creases.iter().any(|&c| !(clear(c, t0) || clear(t1, c))) {
                     return T::from_f64(f64::INFINITY);
                 }
-                self.accel_upper_bound_between_creases((t0, t1))
-            }
-
-            /// [`Self::accel_upper_bound_over`] read on each side of any
-            /// crease the run holds: the greatest of the bounds of the
-            /// nonempty spans the run is not proved clear of, `C″` at a
-            /// crease being its one-sided limits. It bounds nothing of
-            /// what `C′` does across a crease, which its caller owes from
-            /// elsewhere (`carrier_speed::curvature_hi_between_creases`).
-            pub fn accel_upper_bound_between_creases(&self, (t0, t1): (T, T)) -> T {
-                let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
-                    (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
-                    _ => false,
-                };
                 table
                     .spans
                     .iter()
