@@ -521,7 +521,7 @@ pub(crate) struct RestLine {
 
 #[cfg(test)]
 pub(crate) use part_distance::{
-    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
+    HeadStop, Read, STALL_CUTS, Split, Within, head_least, head_level, probe::head_pieces_of,
 };
 pub(crate) use part_distance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
 
@@ -649,7 +649,7 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         &w.face_read(false),
         &crate::injective::near_run::Keyed::of(&w.boundary),
         &mut Regions { read: &mut read },
-        head_level(band),
+        band,
     ))
 }
 
