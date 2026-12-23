@@ -5957,10 +5957,22 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 }
 
+/// **What a margin is, and so when the identity test is asked of it**.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asks {
+    /// A value of the construction: asked wherever its number reads no
+    /// definite sign, a `Zero` included, which it may prove.
+    Value,
+    /// A bound over a stretch ([`Decide::bound_within`]): asked only
+    /// where its number does not decide.
+    Bound,
+}
+
 impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
-    /// can read the outcome it returns.
-    fn decide_sign(self, band: Band) -> Result<Decided, Indeterminate> {
+    /// can read the outcome it returns; and [`Decide::bound_within`]'s,
+    /// at [`Asks::Bound`].
+    fn decide_sign(self, asks: Asks, band: Band) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -5974,13 +5986,12 @@ impl<T: Decide> Sym<T> {
             count_decision(false);
             return deferred;
         }
-        if matches!(
-            &numeric,
-            Ok(Decided {
-                sign: Sign::Positive | Sign::Negative,
-                ..
-            })
-        ) {
+        let stands = match (&numeric, asks) {
+            (Err(_), _) => false,
+            (Ok(_), Asks::Bound) => true,
+            (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
+        };
+        if stands {
             count_decision(false);
             report::record(&numeric, false, None, self.own_number().enclosure_probe());
             return numeric;

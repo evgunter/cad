@@ -28,7 +28,7 @@
 
 use std::cell::RefCell;
 
-use super::{ParamSymbol, SESSION, SymId};
+use super::{Asks, ParamSymbol, SESSION, SymId};
 use crate::Real;
 use crate::predicate::{Decided, Indeterminate, Sign};
 
@@ -56,6 +56,10 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::k_stats::Role,
+    /// Whether the margin is a bound over a stretch
+    /// ([`crate::Decide::bound_within`]), which the contradiction
+    /// instrument counts and does not walk.
+    pub bound: bool,
 }
 
 thread_local! {
@@ -100,7 +104,7 @@ pub(super) fn truncate(mark: Option<usize>) {
 /// The hook `Sym::sign_within` calls before it decides: one
 /// thread-local read when no recorder is installed. Returns the
 /// decision's index for [`settle`].
-pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
+pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> {
     debug_assert!(
         !SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.instrumented)),
         "a decision after `contradiction::check` in its session: the instrument is asked last, \
@@ -115,6 +119,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                 sign: None,
                 proven: false,
                 role: crate::k_stats::current_role(),
+                bound: asks == Asks::Bound,
             });
             v.len() - 1
         })

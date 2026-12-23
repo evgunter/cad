@@ -262,6 +262,8 @@ pub enum Order {
 pub struct Levered<T> {
     coefficient: T,
     order: Order,
+    /// Whether the coefficient is a bound over a stretch.
+    hull: bool,
 }
 
 impl<T: Real> Levered<T> {
@@ -271,6 +273,17 @@ impl<T: Real> Levered<T> {
         Self {
             coefficient,
             order: Order::First,
+            hull: false,
+        }
+    }
+
+    /// `x · l`, `x` a bound over a stretch: each decision on it is a hull
+    /// bound's ([`Margin::hull_bound`]).
+    #[must_use]
+    pub fn first_bound(coefficient: T) -> Self {
+        Self {
+            hull: true,
+            ..Self::first(coefficient)
         }
     }
 
@@ -280,6 +293,7 @@ impl<T: Real> Levered<T> {
         Self {
             coefficient,
             order: Order::Second,
+            hull: false,
         }
     }
 
@@ -289,6 +303,23 @@ impl<T: Real> Levered<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
+        }
+    }
+}
+
+impl<T: Decide> Levered<T> {
+    /// The reading decided at `lever` under `name`.
+    fn decide(
+        self,
+        name: &'static str,
+        lever: Lever<T>,
+        band: Band,
+    ) -> Result<Decided, Indeterminate> {
+        let margin = self.at(lever);
+        if self.hull {
+            geom_core::k_stats::decide_reported(name, margin.hull_bound(), band)
+        } else {
+            geom_core::k_stats::decide_reported(name, margin, band)
         }
     }
 }
@@ -377,7 +408,7 @@ pub fn decide_at_reach<T: Decide, A: Acts>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<A::Answer, Indeterminate> {
-    let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
+    let lower = reading.decide(rows.name, reach.below(), band)?;
     if lower.sign != Sign::Zero {
         return Ok(A::answer(lower));
     }
@@ -421,7 +452,7 @@ pub fn decide_past_a_zero<T: Decide, A: Acts>(
             SizedPass::NonZero,
         ));
     };
-    let upper = geom_core::k_stats::decide_reported(rows.name, reading.at(above), band)?;
+    let upper = reading.decide(rows.name, above, band)?;
     match upper.sign {
         Sign::Zero => Ok(A::answer(lower)),
         sign if A::alike(sign) => Ok(A::answer(lower)),

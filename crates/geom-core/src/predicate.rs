@@ -1104,6 +1104,10 @@ impl<T: crate::real::Real> Lever<T> {
 /// lifted spelling used, so it decides and proves what that spelling
 /// did; the `T` it forms is the decision's and reaches no caller. A
 /// margin carrying a bound has no [`Margin::value`] exit.
+///
+/// **A bound formed in `T`** (the hull of a form's coefficients over a
+/// stretch) is a margin whose second parameter is [`HullBound`]
+/// ([`Margin::hull_bound`]), decided on its number wherever that decides.
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
@@ -1150,8 +1154,13 @@ impl Allowance {
     }
 }
 
+/// **The mark of a margin whose reading is a bound over a stretch**, and
+/// not a quantity a construction makes ([`Margin::hull_bound`]).
+#[derive(Debug, Clone, Copy)]
+pub struct HullBound(());
+
 mod sealed {
-    use super::{Allowance, Band, Decide, Decided, Indeterminate};
+    use super::{Allowance, Band, Decide, Decided, HullBound, Indeterminate};
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
@@ -1169,15 +1178,23 @@ mod sealed {
             self.apply(reading).sign_within(band)
         }
     }
+
+    impl Sealed for HullBound {
+        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
+            reading.bound_within(band)
+        }
+    }
 }
 
 /// What a [`Margin`]'s second parameter may be: `()`, a margin read in
-/// `T` alone, or an [`Allowance`]. Sealed.
+/// `T` alone, an [`Allowance`], or a [`HullBound`]. Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
 impl MarginTerms for () {}
 
 impl MarginTerms for Allowance {}
+
+impl MarginTerms for HullBound {}
 
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
@@ -1365,6 +1382,18 @@ impl<T: crate::real::Real> Margin<T> {
     /// construct a `Margin`, so it cannot launder a dimension.
     pub fn value(self) -> T {
         self.reading
+    }
+
+    /// **This margin, whose reading is a bound over a stretch** (the
+    /// hull of a form's coefficients, over norms bounded the same way):
+    /// decided on its number wherever that decides, and through its
+    /// expression only where it does not ([`Decide::bound_within`]). The
+    /// verdict is the plain margin's at every scalar.
+    pub fn hull_bound(self) -> Margin<T, HullBound> {
+        Margin {
+            reading: self.reading,
+            allowance: HullBound(()),
+        }
     }
 
     /// **This margin less an `f64` bound**: `self − less`, the bound
@@ -3942,6 +3971,27 @@ pub trait Decide: SpanLocate {
     /// band; callers attach their predicate name via
     /// [`Indeterminate::with_predicate`].
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate>;
+
+    /// **The sign of a value that is a bound over a stretch**
+    /// ([`Margin::hull_bound`]): [`Decide::sign_within`]'s verdict, with
+    /// the value's number answering wherever it decides.
+    ///
+    /// The two differ at [`crate::Sym`] alone, and only in what is asked.
+    /// `sign_within` asks the identity test about a `Zero` its number
+    /// already read, to record whether it is proven. A bound's
+    /// expression is a hull over every coefficient of a form, too large
+    /// to ask for a record: here a `Zero` read by the number stands
+    /// unasked, as measured, and the contradiction instrument counts the
+    /// decision and does not walk it (`sym::contradiction`). A number
+    /// that does not decide is taken on through the identity test and
+    /// the read door as any margin's is.
+    ///
+    /// # Errors
+    ///
+    /// [`Decide::sign_within`]'s.
+    fn bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        self.sign_within(band)
+    }
 
     /// **The certified enclosure this value would be classified on**,
     /// for the shape report's use only ([`crate::sym::report`]'s

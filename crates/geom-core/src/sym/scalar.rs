@@ -559,6 +559,19 @@ impl<T: Real> Sym<T> {
     }
 }
 
+impl<T: Decide> Sym<T> {
+    /// The decision, kept by the re-valuation recorder where one is
+    /// installed.
+    fn decide_noted(self, asks: super::Asks, band: Band) -> Result<Decided, Indeterminate> {
+        #[cfg(feature = "sym-revalue-testing")]
+        let noted = super::revalue::note(self.node(), self.own_number(), asks);
+        let decided = self.decide_sign(asks, band);
+        #[cfg(feature = "sym-revalue-testing")]
+        super::revalue::settle(noted, &decided);
+        decided
+    }
+}
+
 /// **The whole of the tier's effect on decision-making** (E12): the
 /// symbolic step happens INSIDE the scalar, so `k_stats::decide`, its
 /// private `classify` and every funnel site are untouched by
@@ -644,12 +657,11 @@ impl<T: Real> Sym<T> {
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        #[cfg(feature = "sym-revalue-testing")]
-        let noted = super::revalue::note(self.node(), self.own_number());
-        let decided = self.decide_sign(band);
-        #[cfg(feature = "sym-revalue-testing")]
-        super::revalue::settle(noted, &decided);
-        decided
+        self.decide_noted(super::Asks::Value, band)
+    }
+
+    fn bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::Bound, band)
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.

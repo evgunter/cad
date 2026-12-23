@@ -36,6 +36,8 @@
 //!   is a frozen walk of the first kind;
 //! - a decision a [`aside`](crate::sym::aside) discarded, which the record no longer
 //!   holds;
+//! - a margin that is a bound over a stretch
+//!   ([`Report::bounds`](crate::sym::contradiction::Report::bounds));
 //! - a retry attempt the cap withheld
 //!   ([`Report::withheld`](crate::sym::contradiction::Report::withheld));
 //! - and what no test hands it. The corpus lane (`editor-core`'s
@@ -107,6 +109,14 @@ pub struct Report {
     /// Definite decisions whose node this session's table does not hold
     /// (taken in another session): nothing can be asked of them here.
     pub absent: usize,
+    /// Definite decisions left unasked because the margin is a bound over
+    /// a stretch ([`Decide::bound_within`](crate::Decide::bound_within)):
+    /// a hull over every coefficient of a form and of its norms, whose
+    /// normal form costs seconds to minutes a margin. What a false
+    /// identity would make zero there it makes zero in the values the
+    /// form is built from, and the decisions on those at a point are
+    /// asked: a contact's are its stations' dihedral margins.
+    pub bounds: usize,
     /// Times a retry attempt was not offered because its memo was at
     /// the cap ([`INSTRUMENT_RETRY_FORMS`]): each is a question the
     /// report does not speak for.
@@ -152,6 +162,10 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
             let Some(sign @ (Sign::Positive | Sign::Negative)) = d.sign else {
                 continue;
             };
+            if d.bound {
+                report.bounds += 1;
+                continue;
+            }
             if sess.node_of(d.node).is_none() {
                 report.absent += 1;
                 continue;
