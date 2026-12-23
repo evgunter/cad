@@ -2013,8 +2013,8 @@ Counted on the tests both ran, the kernel tests at default eps are 192
 test-minutes against 8. The runners differ: the gate's kernel runner was
 1.090 times the median time and main's 0.850, so on equal runners the
 gate's figures would be about a fifth lower against main's. The app job at the
-two tight eps ran more tests on the gate (5,502 against 3,644). Some gate
-tests fail early, so the cost once they pass is not in these numbers. The
+two tight eps ran more tests on the gate (5,502 against 3,644). Most of the
+gate's time is in tests that fail (next section). The
 demo, mesh-budget and slow-set jobs fail or cover other tests on the
 gate, so they are not compared.
 
@@ -2034,3 +2034,42 @@ of the kernel's 442 are `sweep::all`. The ten slowest are a fifth of the
 total, so no short list of tests accounts for it. Every test is in
 `probes/landing-census/time-bar.tsv` on `embedgate/landing-census`.
 
+## Where the CI time goes (2026-12-23)
+
+**Failing tests hold most of the kernel job's test time.** Test-minutes in
+the parallel pass of PR 9894's kernel job, by how each test ended:
+
+| tolerance | failing tests | slow tests that pass | every other test | main, all tests |
+|---|---:|---:|---:|---:|
+| default | 122 (57 tests) | 55 (442) | 21 | 8 |
+| 1e-6 or 1e-12, first leg | 174 (49) | 52 | 25 | 8 |
+| 1e-6 or 1e-12, second leg | 204 (66) | 58 | 25 | 9 |
+
+One failing test alone, `a_turned_sliver_validates_and_measures_i…`, runs
+35 minutes at default. So the 220 minutes is not what a landed gate would
+cost: a body the gate learns to certify may cost far less than one it
+gives up on, or may not, and only a rerun says. The passing tests alone
+are 76, 77 and 83 test-minutes against main's 8 or 9, about nine times
+main's.
+
+**What the passing slow tests spend it on.** Counted on the gate at
+`300744510a` over 60 of the 512: the ten slowest, and 50 drawn at random
+across the four cost bands (`time-sample.tsv`). Weighted back to the 512:
+
+- **The question is 94% of these tests' time.**
+- **It is a minority of slow asks.** About 16 asks a test, 0.24 s each on
+  average. The 11% of asks that take 0.5 s or more hold 74% of the time.
+- **Repeats are a third of it.** Asking a body the same test already asked,
+  bit for bit, is 34% of the question's time. Counting repeated face pairs
+  instead gives about 38%, sharing each ask's time evenly over its pairs.
+- **Asks of a body that a later op takes as its operand are 14%.** This is
+  a floor: an op that does not name its operand hides one.
+- **The carry skips 5% of the face pairs.**
+- By the door that asks: Booleans 28%, blends 21%, splits 21%, bodies a
+  test finishes itself 9%, extrudes 3% though they are a third of the asks.
+
+So a perfect cache of exact repeats makes these tests about 1.5 times
+faster. The rest has to come from the asks themselves.
+
+Every sampled test is in `ask-counts-300744510a.tsv`. The timings before
+and after PR 9880 are not in yet.

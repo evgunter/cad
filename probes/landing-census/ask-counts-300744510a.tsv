@@ -1,0 +1,61 @@
+test	stratum	cpu	asks	ask_s	mean	mx	inter	inter_s	rep	rep_s	pairs	asked	again	again_s	splits	refused
+sweep::all a_cylinder_split_just_off_its_rim_vertex::a_sliver_just_off_the_rim_vertex_builds_and_the_halves_hold_the_volume	ten slowest	99.195	12	100.096	8.341	73.313	6	0.125	5	0.100	123	120	50	0.100	13846	0
+sweep::all tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean	ten slowest	56.768	72	57.644	0.801	1.500	4	0.001	59	50.494	200	200	173	51.102	11200	0
+sweep::all a_ring_on_a_sphere_face::a_pierce_ring_beside_a_sphere_island_stays_outside	ten slowest	43.349	14	43.113	3.079	6.702	4	0.425	2	5.928	51	51	9	7.961	4287	0
+sweep::all split_tangent_edge_curved::a_near_graze_of_a_cylinder_never_answers_wrongly	ten slowest	37.007	29	36.885	1.272	14.509	8	0.079	16	0.170	290	200	79	8.793	157835	2
+sweep::all fillet_h5_r2_probes::two_hostless_rims_on_a_shared_mate_wall_compose_in_one_call	ten slowest	29.171	14	28.907	2.065	4.086	8	8.031	9	18.483	154	146	108	21.174	21458	0
+mesh::all review_m2_pr6_walk_shapes::survives_near_full_wedge_pole_junction_unwrap	ten slowest	30.348	10	30.310	3.031	27.840	0	0	0	0.000	125	125	13	3.056	25126	0
+sweep::all split_through_a_ruling::a_near_tangent_cut_along_a_cylinder_ruling_never_answers_wrongly	ten slowest	27.151	11	27.257	2.478	7.081	3	0.010	2	0.000	98	86	21	6.157	85832	0
+sweep::all verbs_shell::the_hand_built_klein_wall_hollows_past_ring_nesting_to_its_measured_volume	ten slowest	26.411	4	25.358	6.339	12.553	2	0.271	2	12.666	198	177	99	12.666	31744	0
+sweep::all a_mirrored_body_is_its_image::a_spiric_capped_torus_mirrors_to_its_image	ten slowest	25.960	15	26.186	1.746	2.965	3	0.488	6	10.894	147	147	53	10.894	5870	0
+sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling	ten slowest	24.832	7	25.515	3.645	4.963	6	23.112	4	18.146	24	19	8	18.146	5383	0
+mesh::all reach_probes::a_ball_less_a_half_space_under_its_pole_meshes_manifold	to 2x	2.152	8	2.013	0.252	0.672	3	0.003	3	1.342	54	54	7	1.342	429	0
+stl::all a_mesh_that_bounds_no_region_is_not_written::a_bored_ball_is_written_only_at_a_delta_that_parts_its_faces	to 2x	1.799	4	1.767	0.442	1.728	3	0.038	1	0.000	18	18	1	0.000	666	0
+step-import::all wild::the_band_re_mint_reports_its_normalizations	to 2x	1.937	5	1.866	0.373	1.822	0	0	1	0.002	75	75	27	0.012	812	0
+sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it	to 2x	1.447	10	1.378	0.138	0.194	4	0.587	2	0.242	348	300	60	0.242	453	0
+sweep::all band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth	to 2x	1.444	21	1.181	0.056	0.122	12	0.462	15	0.929	358	358	279	0.955	175	0
+sweep::all ladder_split_key::the_boss_dome_rims_meridians_run_pole_to_rim_and_the_carve_is_naming_total	to 2x	2.107	10	1.948	0.195	0.324	6	1.215	6	1.194	120	114	79	1.385	1042	0
+editor-core::all emit_curved_rim_chord::the_edge_check_refuses_a_name_for_the_other_piece	to 2x	1.616	11	1.574	0.143	0.417	5	1.146	6	0.581	360	320	132	0.581	661	0
+sweep::all reach_continuation::a_tangent_beside_a_fillet_builds_every_op_in_either_order	to 2x	1.404	20	1.202	0.060	0.173	4	0.210	15	0.962	760	608	494	0.995	572	0
+editor-core::all m10_4_stackup_interval::a_drift_on_every_parameter_refuses_the_same_in_either_schedule	to 2x	2.352	111	1.619	0.015	0.038	0	0	108	1.569	1517	1517	1476	1.569	814	0
+sweep::all m6_5_fillet_naming::the_records_have_the_shape_the_surgery_built	to 2x	1.190	6	0.995	0.166	0.769	4	0.226	1	0.117	485	470	28	0.117	1237	0
+editor-core::all intent_literals_d_constants::a_constant_is_its_exact_value	to 2x	1.805	6	1.396	0.233	0.513	3	0.007	0	0.000	1116	1116	0	0.000	2260	0
+mesh::all review_m2_pr6_walk_shapes::survives_sphere_wedges_pole_to_pole_bands	to 2x	1.834	6	1.796	0.299	0.366	0	0	0	0.000	33	33	4	0.208	510	0
+sweep::all wedge_end_doors::a_split_tangent_to_a_thin_shoulder_describes_its_ruling_by_the_rule	to 2x	1.674	33	1.544	0.047	0.119	11	0.946	0	0.000	770	748	52	0.060	693	0
+editor-core::all emit_union_borders::a_slot_along_x_across_a_sunk_boss_names	to 2x	1.884	20	1.637	0.082	0.520	8	0.111	13	0.597	689	626	361	0.808	850	0
+sweep::all lamina_annulus::a_ruled_band_whose_caps_are_unslit_annuli_carves_at_the_closed_form	2-5x	2.439	45	2.357	0.052	0.154	30	1.285	29	1.599	815	805	487	1.601	561	0
+sweep::all reach_continuation::the_tangent_edge_cover_holds_with_the_fillet_on_either_operand	2-5x	3.079	22	2.870	0.130	0.235	14	1.393	16	2.001	1272	1262	957	2.088	1104	0
+step-import::all probe_review::a4_wrong_outer_designation_refuses	2-5x	2.320	1	2.237	2.237	2.237	0	0	0	0.000	378	378	0	0.000	1296	0
+sweep::all band_open_mixed_chain_shapes::the_top_and_bottom_runs_on_one_curved_mate_build	2-5x	2.478	9	2.330	0.259	0.667	5	0.212	6	1.143	705	699	420	1.143	2758	0
+sweep::all curved_trims_build_at_their_volumes::a_tilted_boss_unions_onto_a_box	2-5x	4.138	24	3.783	0.158	0.907	18	1.135	11	0.575	639	544	199	0.646	690	0
+sweep::all ring_clearance_forms::a_hostless_annulus_ring_in_the_excised_strip_refuses	2-5x	3.061	5	2.915	0.583	2.337	2	0.329	2	0.295	55	52	23	0.344	662	0
+sweep::all m5_s12_curved_ops::finding_row_flipped_containment_fallback_now_sees_the_curved_extent	2-5x	3.877	7	3.728	0.533	1.266	3	0.005	3	2.490	152	132	83	2.490	1294	0
+sweep::all torax_axial::torax_the_sphere_lune_lifts_its_rims_onto_the_caps	2-5x	2.726	4	2.023	0.506	1.048	3	0.974	2	0.578	33	30	12	0.578	813	0
+editor-core::all intent_literals_d_constants::two_typed_values_in_formulas_are_two_variables	2-5x	2.489	8	1.851	0.231	0.467	4	0.009	0	0.000	1488	1488	0	0.000	3344	0
+sweep::all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta::a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta	2-5x	4.407	4	4.413	1.103	4.000	2	0.233	0	0.000	190	190	10	0.333	602	0
+sweep::all split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step	2-5x	2.513	42	2.348	0.056	0.159	2	0.020	1	0.010	650	630	122	0.416	909	0
+sweep::all shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3	2-5x	2.416	5	2.035	0.407	0.902	3	0.318	3	1.073	195	180	108	1.073	240	0
+editor-core resolve::pick::tests::a_patch_split_where_the_patches_join_is_built_every_picture	2-5x	0.781	5	0.643	0.129	0.284	3	0.077	2	0.305	53	53	16	0.305	126	0
+editor-core::all blend5_r1_probes::the_host_role_moves_when_a_parameter_edit_makes_a_support_planar	5-10x	6.164	6	6.042	1.007	2.955	3	0.173	0	0.000	192	147	30	0.052	3000	0
+sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid	5-10x	7.461	10	7.250	0.725	1.895	8	5.337	6	5.464	168	149	94	5.464	3692	0
+sweep::all a_plane_moved_to_a_cone_apex::a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts	5-10x	9.232	3	9.232	3.077	4.694	1	0.010	0	0.000	18	16	0	0.000	2248	0
+sweep::all fillet_h5_r2_probes::the_hostless_closed_forms_match_an_independent_derivation	5-10x	7.876	15	7.780	0.519	1.820	9	0.298	9	3.936	141	135	83	3.957	4071	0
+sweep::all band_closed_mixed_chain::a_rounded_pockets_mouth_fillets_whole_removing_pappuss_volume	5-10x	8.020	12	7.662	0.639	2.044	8	1.079	7	4.055	1835	1778	1087	4.055	4416	0
+sweep::all review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims	5-10x	6.169	7	5.995	0.856	2.221	5	2.536	4	3.491	68	64	37	3.491	4375	0
+sweep::all blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call	5-10x	8.482	14	8.097	0.578	1.058	8	2.154	10	5.981	226	207	163	6.427	5569	0
+sweep::all spiric_rim::the_elbow_hollows_to_its_measured_volume	5-10x	9.295	7	8.113	1.159	2.984	3	0.142	4	4.110	174	154	92	4.110	10031	0
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::each_shell_is_read_about_the_first_face_its_walk_measures_by_quadrature	5-10x	9.575	10	9.531	0.953	5.463	8	0.646	4	0.130	205	175	66	0.130	2836	0
+sweep::all session_box_reach::a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region	5-10x	5.642	13	5.457	0.420	2.260	6	0.087	4	2.256	126	124	43	2.256	822	0
+sweep::all pi_seam_and_kiss_through_the_boolean::a_puck_and_its_rounding_ring_build_as_a_seam	5-10x	6.430	7	6.281	0.897	1.260	2	1.276	2	2.029	46	46	12	2.029	2629	0
+sweep::all a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps	5-10x	6.092	10	5.889	0.589	1.214	2	0.001	0	0.000	22	22	1	0.372	1189	0
+sweep::all a_ring_on_a_sphere_face::a_slab_edge_through_a_ball_face_winds_its_island	over 10x	13.196	27	12.821	0.475	1.422	6	0.012	4	0.009	375	285	80	1.715	2012	0
+sweep::all tilted_sphere_pair::a_tip_on_the_partners_seam_joins_under_every_op	over 10x	15.637	16	15.702	0.981	1.792	2	0.001	6	7.798	40	40	20	8.953	2128	0
+mesh::all reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound	over 10x	16.552	14	16.326	1.166	4.651	2	0.005	4	2.519	194	172	52	6.365	2752	0
+mesh::all reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row	over 10x	13.520	23	13.447	0.585	0.851	1	0.003	20	12.263	102	101	90	12.263	2497	0
+sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	over 10x	24.180	28	24.146	0.862	2.028	8	2.138	16	12.655	192	187	108	12.655	4476	0
+sweep::all blend_tworims::a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call	over 10x	12.857	16	12.404	0.775	1.796	10	3.564	11	8.837	246	227	177	9.571	6461	0
+step-import::all a_wide_hole_reaches_each_pole_however_its_edges_split::a_crescent_round_both_poles_imports_alike_however_its_arcs_split	over 10x	14.075	8	13.938	1.742	1.814	0	0	4	6.990	48	48	26	7.570	1592	0
+sweep::all four_crossings_on_one_section_circle::four_crossings_above_the_centre_wind_the_sphere_ring	over 10x	10.825	13	10.626	0.817	2.194	5	0.004	2	0.000	209	185	46	1.869	860	0
+topo record_ties::a_slit_reads_as_its_records_say	over 10x	5.329	0	0	0	0	0	0	0	0.000	0	0	0	0	0	0
+sweep::all a_ring_on_a_sphere_face::an_outer_point_on_the_runs_side_of_the_section_winds_the_island	over 10x	16.310	27	16.066	0.595	1.341	6	0.008	4	0.005	375	285	142	7.191	1956	0
+sweep::all fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side	over 10x	13.364	28	12.997	0.464	1.857	16	0.456	18	6.566	301	286	190	6.592	7369	0

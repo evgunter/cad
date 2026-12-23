@@ -22,6 +22,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   Clauses are quoted from main at `f838576a79`. "Pin strength" names each pin that
   checks less than it did. The rows with none noted on `injective.rs`,
   `tongue_rows` and `clearance.rs` were judged by the diff reader alone.
+- `ask-counts-300744510a.tsv`: what the question is asked in 60 sampled slow
+  tests (`time-sample.tsv`): asks, repeats, pairs, splits, seconds.
 - `time-bar.tsv`: the fast-set tests over their CI time bar on the merged gate.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
