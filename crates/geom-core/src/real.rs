@@ -841,7 +841,8 @@ pub trait Real:
     /// value `second` builds enclose the same real by independent
     /// spellings, and neither bounds the other where each widens in its
     /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
-    /// Decides nothing.
+    /// Decides nothing. Kept for the values no read door encloses: a bare
+    /// `Interval`, and at `Sym` a value nothing in the leaf moves.
     ///
     /// - A plain enclosure (`Interval`): their intersection, the tighter
     ///   enclosure, sound because whatever lies outside either is not the
@@ -1601,6 +1602,10 @@ pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
 /// nothing known of the radius's sign. `radius` is positive in value
 /// and passed as its construction spelled it; the doors that admit one
 /// decide it positive first.
+///
+/// Kept over `norm − radius` for the identity test alone, which proves
+/// that zero form a theorem: every scalar's enclosure of the plain
+/// difference is as narrow or narrower.
 ///
 /// - `f64`: the difference to two roundings of itself, exactly zero
 ///   where `norm` is `radius`; no rounding of the squares enters.

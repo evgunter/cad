@@ -419,16 +419,9 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 /// volume). Every member is a solid whose side at infinity is `Out`
 /// (three are read at `f64`).
 ///
-/// **Red, each under one reading put back as it was** in `topo`:
-/// - the loops' turn read on all three components
-///   (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
-///   no ray reads at either width;
-/// - the aim's step reading `solid_contain::edge_clearance` with no
-///   normal (`None` for `Some(normal)` in `loop_aim`): at `± 0.3`
-///   the top cap's ray is set aside on the turn of its own loop;
-/// - (in `geom-core`) the read door's first-order form's remainder not
-///   bounded by its range: at `± 0.25` the walls' rays stop at the top
-///   cap's turn.
+/// **Red where** (in `geom-core`) the read door's first-order form's
+/// remainder is not bounded by its range: at `± 0.25` the walls' rays
+/// stop at the top cap's turn.
 ///
 /// At `± 0.3` a wall's ray stops at the top cap's turn about the
 /// crossing, whose margin is invalid
@@ -553,8 +546,8 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
 /// reading taken on that frame is as wide as the two are apart.
 ///
 /// **Red where the loops' turn is read on the normal's frame** (the
-/// components of `u` and `w` along `normal.orthonormal_basis()` in
-/// `solid_contain::planar_cross_dot`): every ray is set aside on the turn of a
+/// components of the arms along `normal.orthonormal_basis()` in
+/// `solid_contain::loop_turn`): every ray is set aside on the turn of a
 /// seam wall, and the reader falls to the volume.
 #[test]
 fn a_prism_with_walls_on_the_frame_seam_reads_by_its_rays_at_interval() {
