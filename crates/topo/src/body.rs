@@ -286,6 +286,13 @@ pub struct Body<T: Real> {
 }
 
 impl<T: Real> Body<T> {
+    /// **Whether two surface keys name one stored record**: one key, in
+    /// one body. A key names a record of its own body alone, so equal
+    /// keys of two bodies, a clone's included, name two.
+    pub(crate) fn one_surface_record(a: (&Self, SurfaceKey), b: (&Self, SurfaceKey)) -> bool {
+        core::ptr::eq(a.0, b.0) && a.1 == b.1
+    }
+
     /// An empty body: every arena empty.
     pub fn new() -> Self {
         Self {
