@@ -155,8 +155,8 @@ thing it is about.
   ([tolerance.margins]). A quantity that is not such a distance decides
   nothing against ε: a shape's own average (a mean width 2A/P, a mean
   thickness V/A) is the distance of no point. ε reaches a derived
-  quantity through the points alone, so an answer about one is in doubt
-  only where moving every point by at most ε could change it.
+  quantity through the points alone: the model fixes one only as finely
+  as moving every point by at most ε leaves it.
 - **Determinism and equivariance** `[intrinsic.invariance]` are
   `[intrinsic.contingent]` applied to the run and to space: the same
   inputs give the same bits ([determinism]); a designed rule commutes
@@ -472,15 +472,16 @@ decided wherever it holds.
   arise: a ray within the band of an edge meets the edge, half a
   crossing for each face the edge bounds, and within the band of a
   vertex it reads nothing.
-- **A claim that bounds a value (`≤`, `≥`, `=`) is in doubt only where
-  the band could change its answer.** `[verdicts.bound]` `≤` holds where
-  the value is no more than ε past the bound, fails where it is more than
-  K·ε past, and is indeterminate between. Short of the bound it holds,
-  however near, since Zero and definite both say so there. `≥` is the
-  mirror, and `=` is both at once. A question that Zero answers
-  differently, as whether there is a gap at all, keeps the whole band.
-  *Not yet:* a length or a clearance in the sliver band short of its
-  bound gets no verdict
+- **A claim that a length keeps to a stated bound (`≤`, `≥`, `=`) is in
+  doubt only where the band could change its answer.** `[verdicts.bound]`
+  `≤` holds where the length is no more than ε past the bound, fails
+  where it is more than K·ε past, and is indeterminate between. Short of
+  the bound it holds, however near, since Zero and definite both say so
+  there. `≥` is the mirror, and `=` is both at once. Where anything that
+  reads the answer tells Zero from definite, as whether there is a gap
+  at all or whether a straight run is left, the whole band stands. The
+  tolerance itself is no such bound. *Not yet:* a length or a clearance
+  in the sliver band short of its bound gets no verdict
   (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
