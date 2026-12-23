@@ -398,12 +398,11 @@ impl<T: Decide> Stored<T> {
     pub fn part_about(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
         let (t0, t1) = super::ascending(span.params());
         let toward = |end: T| {
-            (1..=PART_HALVINGS)
+            let halves = std::iter::successors(Some(end), |&s| Some(geom::mid_param(self.t, s)));
+            let asked: Vec<T> = halves.take(PART_HALVINGS).collect();
+            asked
+                .into_iter()
                 .rev()
-                .map(|k| {
-                    let along = 0.5f64.powi(k);
-                    self.t * T::from_f64(1.0 - along) + end * T::from_f64(along)
-                })
                 .find(|&s| super::carrier_distance::off(surface, span.carrier().eval(s), band))
                 .unwrap_or(end)
         };
@@ -411,9 +410,9 @@ impl<T: Decide> Stored<T> {
     }
 }
 
-/// How many times [`Stored::part_about`] halves the way to an end for the
-/// first point it asks: a kilometre halved so often is a nanometre.
-const PART_HALVINGS: i32 = 40;
+/// How many points [`Stored::part_about`] asks at most each way: the first
+/// of them on a span a kilometre long is two nanometres from the crossing.
+const PART_HALVINGS: usize = 40;
 
 impl<T: StoresCrossing> Place<T> {
     /// **The place as a body stores it**: a solved root as it is, and a

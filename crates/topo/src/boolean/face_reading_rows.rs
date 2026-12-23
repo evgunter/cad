@@ -2011,6 +2011,8 @@ fn each_of_two_crossings_is_read_against_the_edge_beside_it() {
 #[test]
 fn an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first() {
     use geom_core::{Interval, Real};
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which
+    // carries the bound; reads no bracket of its own
     fn read<T>(over: f64, x: T) -> (String, usize)
     where
         T: geom_core::Certifies
