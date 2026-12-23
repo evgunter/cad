@@ -910,6 +910,16 @@ failure-output = "immediate-final"
 #    0.55 s  sweep::all session_box_reach::a_spindle_faces_crest_decides_the_box_to_a_millimetre
 #    0.44 s  sweep::all session_box_reach::a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out
 #    6.5 s  topo cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it
+# The tests past a quarter second whose files a comment edit of `boxes.rs` and
+# `census.rs` counts as edited (PR 10001's gate, each alone):
+#    0.402 s  topo boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction
+#    0.459 s  topo census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap
+#    0.461 s  topo census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap
+#    0.450 s  topo census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap
+#    0.464 s  topo census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin
+#    0.462 s  topo census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap
+#    0.456 s  topo census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band
+#    0.253 s  topo census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates
 # The arc-held cover's three seeded sweeps (6,000, 3,000 and 4,000
 # ellipses and windows each, against points of the stored curve):
 #    3.2 s  geom cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64
@@ -2170,6 +2180,7 @@ not (
   (binary_id(topo) & (test(=chord_join::cone_ring_rows::a_path_escalating_by_a_corner_hands_the_winding_to_the_next) | test(=chord_join::cone_ring_rows::a_ring_on_a_cone_face_is_re_homed_by_a_path))) |
   (binary_id(topo) & test(=census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census)) |
   (binary_id(topo) & test(=cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it)) |
+  (binary_id(topo) & (test(=boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction) | test(=census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap) | test(=census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap) | test(=census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin) | test(=census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band) | test(=census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates))) |
   (binary_id(sweep::all) & test(=four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean)) |
   (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval) | test(=spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width) | test(=spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width))) |
   (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
