@@ -74,6 +74,16 @@ So this is not
 unmoved body refuses, and a trim error carried through the move (ε) would
 still be past the foot's `0.9ε`.
 
+## The slab is mended, the prism is not (2026-12-23, `embed/thin-slab-spends`)
+
+`part_gap` reads a straight piece as the hull of its two ends' enclosures.
+The slab's pairs are `Embedded` in every pose, at both scalars and the three
+ε, and its test pins them so. The prism, extruded turned at `f64`, still
+refuses `3v1`/`4v1`: `RunCuts` at `δ = 0.9ε` at the three ε, and at
+`δ = 0.5ε` `RunCuts` at 1e-9 and 1e-6 and `BandGap` at 1e-12.
+(A part's spent cuts are an `EngineRefusal::BracketBudget` since PR 9959.) What is left of
+this row is the prism.
+
 ## What a mend needs
 
 A reading of a straight part against a plane face that does not first
@@ -81,8 +91,7 @@ place the foot. The part's distance to the face is at least the least of
 its distance to the trim and, over the feet on the face, its height: where
 the feet are not decided outside, both ends could be bounded beside the
 trim without cutting the edge down to the gap. Reading the piece as its
-segment in `part_gap` is a smaller step that answers the slab alone.
+segment in `part_gap` is a smaller step that answers the slab alone (built, above).
 
-**Done when** both bodies above read `Embedded` on these pairs turned as
-they do as built, and the loose pairs of the thin slab's test are re-pinned
-so.
+**Done when** the prism above reads `Embedded` on its pair turned as it does
+as built.

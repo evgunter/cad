@@ -1419,3 +1419,8 @@ E1c waits on the answer.
   - **Which copy is placed** is `chart_cover`'s own rule (the one whose span's midpoint is in the knot domain). C4 does not say it, and its text is unchanged.
   - **Accepted cost:** the volume lane refuses by name every face past its chart's seam, one shape included that main measured rightly by coincidence. No constructor was found that makes it.
   - Review: dual. Every finding was taken but five on style or cost: rows in the slow set, the `LazyCell` reading, the `InfSpeed` arm, the `Inventory` label, the re-exports' visibility.
+- 2026-12-23 — **PRs 10026 and 10073 merged, and the track handed back `ready`.** No P0 or P1 row is open.
+  - The nine unbanded rows are banded beside their siblings, four at P2, four at P3 and one at P4. The four readings of a harmonic's range got P2, the other two duplications P3.
+  - `plan.md` is rewritten: it still listed the slate of 2026-09-20 and the E units, all closed.
+  - Friction: a fast test over 0.25 s in any file that a PR edits reds the kernel shard, whether or not the PR changed the test. Six rows did that on each of the two PRs. Main was red three times over the same day for reasons of its own (the endpoint census, a slow viewer row, 13 slow-set names listed twice), so both merged on local runs of the merged tree.
+  - Filed on GREEN: `a-spline-lofts-mirror-row-takes-half-an-hour-at-1e-12`. (PCERT orchestrator)
