@@ -318,6 +318,12 @@ fn one_narrow_rise(h: f64, width: f64) -> Edge {
     }
 }
 
+/// Two arches `h` high end to end, `16h·u(1 − u)(1 − 2u)²`: no circle fits
+/// them within ε, as one fits a single low arch.
+fn two_arches(h: f64) -> Edge {
+    polynomial([1.0, -5.0, 8.0, -4.0].map(|c| 16.0 * h * c))
+}
+
 /// A file's faces, each a loop of named points run counterclockwise from
 /// outside the solid.
 struct Solid<'a> {
@@ -683,13 +689,13 @@ fn a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse() {
 }
 
 /// **A lune between the edge and the floor narrower than the band is refused
-/// at both its ends.** The edge arches 5 ε over the floor from the origin to
-/// a vertex of the floor's far side, and leaves each at an angle decided
-/// over its 4 m, so it is along the floor at neither. Red if an edge off the
+/// at both its ends.** The edge runs from the origin to a vertex of the
+/// floor's far side in two arches 8 ε high, and leaves each end at an angle
+/// decided over its 4 m, so it is along the floor at neither. Red if an edge off the
 /// face at its vertex is read no further.
 #[test]
 fn a_lune_between_an_edge_and_a_face_within_the_band_is_refused_by_tier_3() {
-    let errors = findings(&closed(arch(5.0 * Tol::witness().eps())));
+    let errors = findings(&closed(two_arches(8.0 * Tol::witness().eps())));
     let lunes = errors.iter().filter(|e| {
         matches!(
             e,
