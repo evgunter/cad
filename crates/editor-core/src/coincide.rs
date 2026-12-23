@@ -732,33 +732,26 @@ impl MateEdit {
         headed: Option<&[(&NamedCell, crate::Sentence)]>,
     ) -> crate::Sentence {
         let axis = self.kind == crate::VarKind::Axis;
-        let said = |body: crate::VarId, face: &StableName| {
-            headed?.iter().find_map(|(cell, said)| match cell {
-                NamedCell::Entity { input, name } if *input == body && *name == *face => {
-                    Some(said.clone())
-                }
-                _ => None,
+        // The copy's face is read before placement, and its cell in the
+        // copy.
+        let said = |body: crate::VarId| {
+            headed.filter(|_| !axis)?.iter().find_map(|(cell, said)| {
+                matches!(cell, NamedCell::Entity { input, .. } if *input == body)
+                    .then(|| said.clone())
             })
         };
         let on = match &self.on {
-            MatePose::Face { body, face } if !axis && said(*body, face).is_some() => {
-                said(*body, face).unwrap_or_default()
-            }
-            MatePose::Face { face, .. } if !axis => {
-                crate::sentence!(by.name(face), " of ", by.read(self.copy))
-            }
+            MatePose::Face { face, .. } if !axis => said(self.copy)
+                .unwrap_or_else(|| crate::sentence!(by.name(face), " of ", by.read(self.copy))),
             MatePose::Face { .. } | MatePose::Read(_) => {
                 crate::sentence!(by.read(self.copy), "'s axis")
             }
         };
         let to = match &self.to {
-            MatePose::Face { body, face } if !axis && said(*body, face).is_some() => {
-                said(*body, face).unwrap_or_default()
-            }
-            MatePose::Face { body, face } => {
+            MatePose::Face { body, face } => said(*body).unwrap_or_else(|| {
                 let of = if axis { "the axis of " } else { "" };
                 crate::sentence!(of, by.name(face), " of ", by.read(*body))
-            }
+            }),
             MatePose::Read(pose) => by.read(*pose),
         };
         let sense = self.sense.said_of(self.kind);
