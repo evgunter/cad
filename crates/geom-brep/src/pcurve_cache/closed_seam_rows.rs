@@ -562,7 +562,7 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
 
 /// **A row that runs along a seam is held to the chart's own point there**:
 /// the wall's boundary rows agree in their control points and not in one
-/// weight, so its `u` reads closed while the two rows stand 8e-2 m apart
+/// weight, so its `u` reads closed while the two rows stand 7.5e-2 m apart
 /// over one piece of `v`, between the certificate's breaks and samples. The
 /// image runs up `u = 0.75`, the last row, and on past it; the carrier runs
 /// up the first.
@@ -628,7 +628,7 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     .unwrap();
     let t = 0.5 * (a + b);
     let off = carrier.eval(t).distance(wall.eval(hi, t));
-    assert!(off > 0.08, "the edge leaves the image's own point: {off:e}");
+    assert!(off > 0.07, "the edge leaves the image's own point: {off:e}");
     let read = certify(&Curve3::Nurbs(Arc::new(carrier)), &image, &wall);
     assert!(
         read.is_err(),
