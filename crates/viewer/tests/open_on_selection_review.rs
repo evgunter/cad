@@ -493,14 +493,7 @@ mod driven {
 
     /// Where the box `label` stands in the strip.
     fn box_at(d: &Driver, label: &str) -> Option<egui::Pos2> {
-        let header = d.find("Find a node", 0).expect("the header").y;
-        d.screen()
-            .iter()
-            .find(|landed| {
-                landed.text == label
-                    && (header + 10.0..header + 125.0).contains(&landed.allocated.center().y)
-            })
-            .map(|landed| landed.allocated.center())
+        common::box_in_strip(d, label).map(|landed| landed.allocated.center())
     }
 
     fn commit_under_a_resting_pointer(label: &str, around: bool) -> (Driver, egui::Pos2) {
