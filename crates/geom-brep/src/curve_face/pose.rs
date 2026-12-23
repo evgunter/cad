@@ -40,6 +40,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
 
+use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
 use crate::curve_pair::Span;
@@ -939,8 +940,9 @@ fn plane<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let on: OnRun<'_, T> =
-        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
+    let on: OnRun<'_, T> = &|run| {
+        super::carrier_distance::run_reading(surface, span.carrier(), Run::from_root(run), band)
+    };
     let geom::Surface::Plane { frame, .. } = *surface else {
         return Err(
             PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
@@ -1339,8 +1341,9 @@ fn line<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let on: OnRun<'_, T> =
-        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
+    let on: OnRun<'_, T> = &|run| {
+        super::carrier_distance::run_reading(surface, span.carrier(), Run::from_root(run), band)
+    };
     let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(
             PoseRefusal::Fault("the line arm was handed a carrier that is not a line").into(),
@@ -1968,8 +1971,9 @@ fn conic_quadric<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let on: OnRun<'_, T> =
-        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
+    let on: OnRun<'_, T> = &|run| {
+        super::carrier_distance::run_reading(surface, span.carrier(), Run::from_root(run), band)
+    };
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;

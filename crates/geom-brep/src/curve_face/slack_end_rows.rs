@@ -437,7 +437,7 @@ fn a_root_inside_with_both_runs_uncertified_is_refused() {
 /// roots, within the zero, and the middle is in the gap.
 #[test]
 fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
-    use super::carrier_distance::{RunReading, run_reading};
+    use super::carrier_distance::{Run, RunReading, run_reading};
     let (carrier, surface) = (near_villarceau(1.0, 0.25, -1e-7), torus(1.0, 0.25));
     let band = Band::new(3e-8, 3e-7).unwrap();
     let exact = truth(&carrier, &surface);
@@ -449,7 +449,7 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
         middle > band.zero() && middle < band.escalate(),
         "the middle stands in the gap, {middle:e} m off"
     );
-    let read = run_reading(&surface, &carrier, (r0, r1), band);
+    let read = run_reading(&surface, &carrier, Run::from_root((r0, r1)), band);
     assert!(
         matches!(read, RunReading::Uncertified(Some(_))),
         "the run reads uncertified by the gap, got {read:?}"
