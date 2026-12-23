@@ -2,12 +2,11 @@
 id: probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes
 kind: issue
 title: Probe dispatches from two programs hold the runners, and PR gates queue for forty minutes
-status: closed
+status: open
 opened: 2026-12-15
 priority: P0
 cost: M
 refs: [9312, 9329]
-closed: 2026-12-22
 branch: ciw/probe-slots
 ---
 
@@ -63,18 +62,16 @@ queue seen from the cap's side.
 - Whether a PR's gate should outrank a dispatched probe, and what GitHub offers for that on one account-wide pool (a concurrency group across probe runs, a cap on probes in flight, a separate runner pool).
 - How often this happens: one reading, on one night with two programs measuring at once.
 
-## Closed (PERF's daily speed job, 2026-12-22)
+## The cap (PERF's daily speed job, 2026-12-22)
 
-`probe.yml`'s job takes one of ten slots shared by every branch, so at most
-ten probes hold or wait for a runner at once and the rest wait on the slots.
-`queue: max` keeps every waiting probe (GitHub's default keeps one per group
-and cancels the others). The cost: a slot can sit idle while another has a
-queue, a burst of probes finishes later, and a branch gets the cap only once
-it has merged a main that holds it, because a dispatch reads the ref's own
-copy of the workflow.
+`probe.yml`'s job takes one of fifteen slots shared by every branch: five
+for probes with the slow set, ten for the rest. The others wait on their
+slot. `queue: max` keeps every waiting probe, up to 100 a slot (GitHub's
+default keeps one per group and cancels the others; past 100 it cancels
+too).
 
 Measured from the Actions jobs API, runs created 2026-12-22 20:04Z to
-23:08Z (720 jobs that got a runner):
+23:08Z (720 jobs that got a runner; the window is the newest 1,000 runs):
 
 | workflow | runner-minutes | share | jobs | wait for a runner, median / p90 (min) |
 |---|---|---|---|---|
@@ -83,24 +80,44 @@ Measured from the Actions jobs API, runs created 2026-12-22 20:04Z to
 | closure | 935 | 15% | 78 | 18 / 44 |
 | work-status, merge ref | 54 | 1% | 274 | |
 
-Jobs executing at once, sampled every ten minutes from 20:30Z to 23:00Z: 28
-to 40, and 38 to 40 from 21:40Z on, so the account's ceiling reads 40.
-Probes held 11 to 23 of them.
+Jobs executing at once, sampled every ten minutes from 20:30Z to 23:00Z,
+earlier runs' jobs included: 37 to 40, so the account's ceiling reads 40.
+Probes held 14 to 24 of them.
+
+**Why two pools, and what it costs.** Replayed over the 781 probe jobs that
+got a runner from 12-20 to 12-22 (their dispatch times and durations as they
+were; a job is called slow here when it ran over 45 minutes, since the API
+does not give a run's inputs). The wait columns are the busy six hours,
+12-22 17:00Z to 23:00Z, with a runner always free for an admitted probe:
+
+| slots | most at once, all three days | mean at once, busy hours | quick probes' wait, median / p90 (min) | slow probes' wait, median / p90 (min) |
+|---|---|---|---|---|
+| none (before) | 35 | 12.0 | 0 | 0 |
+| ten, shared | 10 | 6.9 | all probes: 92 / 296 | |
+| five slow, ten quick | 15 | 7.8 | 0 / 25 | 248 / 503 |
+| ten slow, ten quick | 20 | 9.6 | 0 / 25 | 41 / 176 |
+
+So the slow set's probes pay: on an evening like that one, four hours at the
+median if nobody dispatches fewer. That is the choice made here, a PR's gate
+before a slow-set measurement, and the numbers of slots are the two things to
+change if it proves wrong. A slot can also sit idle while another has a
+queue, and a branch gets the cap only once it has merged a main that holds
+it, because a dispatch reads the ref's own copy of the workflow.
 
 The unknowns above:
 
-- **Slow or stuck.** Mostly slow. Of the 107 probes, 17 ran an hour or
-  more; 9 of those had finished by themselves, in 65 to 97 minutes. The
-  other 8 were still running at the read, the longest at 174 minutes
-  against the job's 180-minute timeout; whether any of those was stuck was
-  not read.
+- **Slow or stuck.** Slow, and often for nothing: of those 781 jobs, 24 ran
+  into the 180-minute timeout, every one with the slow set of `sweep` or of
+  crates beside it, and gave no summary. They were 19% of all probe
+  runner-minutes. Its own row:
+  `a-probe-that-hits-its-timeout-reports-nothing`.
 - **Whether a gate outranks a probe.** GitHub offers no priority inside one
   runner pool; a concurrency group shared by the probe runs is the cap it
   does offer, and this is that.
 - **How often.** Not known beyond the readings on this row and the alarm's
   five red nights.
 
-Whether this alone brings the median PR run back under the alarm's 20
-minutes is not known: `closure` and `CI` itself share the same pool. The next
-nightly's alarm reads it, and GREEN's
-`pr-runs-queue-behind-the-twenty-job-cap` holds the queue.
+**What closes this row:** the nightly's `PR CI latency (alarm)` green, read
+once most open branches carry the cap. `closure` and `CI` share the same
+pool, so the cap alone may not do it; GREEN's
+`pr-runs-queue-behind-the-twenty-job-cap` holds the rest of the queue.

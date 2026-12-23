@@ -3285,15 +3285,18 @@ new-test tokens leave out what it carries in from main; closed the P0
 `a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
 `CLEAR`: a test at twice its bar is not re-timed).
 
-## 2026-12-22 — probes are capped at ten runners, across every branch
+## 2026-12-22 — probes are capped, across every branch
 
 From PERF's daily speed job (outside CIW's lanes): `probe.yml`'s job takes
-one of ten shared slots, chosen by the run number's last digit, and `queue:
-max` keeps every waiting probe. Probes were 46% of the runner-minutes of
-runs created 20:04Z to 23:08Z and held 11 to 23 of the account's 40 jobs,
-while a CI job's median wait for a runner was 34 minutes. No actionlint
-release up to 1.7.12 knows `queue`, so `ci.yml`'s workflow lint ignores that
-one message until one does. Closes
-`probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`.
-Letter **S**. Tier **single review, FULL**: a workflow key nobody here has
-used, and a wrong one cancels other programs' probes. (PERF orchestrator)
+one of fifteen shared slots, five for slow-set probes and ten for the rest,
+chosen by the run number's last digit, and `queue: max` keeps every waiting
+probe. Probes were 46% of the runner-minutes of runs created 20:04Z to
+23:08Z and held 14 to 24 of the account's 40 jobs, while a CI job's median
+wait for a runner was 34 minutes. The alternative weighed was ten shared
+slots, under which quick probes queued behind three-hour ones; the replay is
+on the row. No actionlint release up to 1.7.12 knows `queue`, so `ci.yml`'s
+workflow lint ignores that one message until one does. The P0
+`probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`
+stays open until the latency alarm reads green. Letter **S**. Tier **single
+review, FULL**: a workflow key nobody here has used, and a wrong one cancels
+other programs' probes. (PERF orchestrator)
