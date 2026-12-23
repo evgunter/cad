@@ -1771,7 +1771,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     } else {
         pncad::document::VarKind::Plane
     };
-    tool.choose_kind(0, other);
+    tool.choose_kind(0, other, session.landed_pair());
     assert!(
         tool.rows()[0].loaded().is_some() && !tool.incomplete(0),
         "a loaded row is never incomplete: {:?}",
@@ -1779,9 +1779,10 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let refused = tool.proposal(doc, ev, tol);
-    let Err(PlacementError::SeatEmpty { row: 0, side, seat }) = refused else {
+    let Err(PlacementError::KindDoesNotRead { row: 0, side, .. }) = refused else {
         panic!("its empty seat holds the draft: {refused:?}")
     };
+    let seat = viewer::placement::MateSeat::One;
     // Said as every seated tool says a pick still to make.
     let role = match seat.name() {
         Some(word) => format!("{} {word}", side.name()),
@@ -1855,7 +1856,7 @@ fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
         .unwrap_or_else(|| panic!("the mate commits: {:?}", tool.pending()));
-    tool.choose_kind(0, pncad::document::VarKind::Axis);
+    tool.choose_kind(0, pncad::document::VarKind::Axis, Some((doc, ev)));
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
@@ -2110,7 +2111,7 @@ fn a_change_made_while_a_strike_lands_follows_its_row() {
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
         .unwrap_or_else(|| panic!("the strike commits: {:?}", tool.pending()));
-    tool.choose_kind(1, other);
+    tool.choose_kind(1, other, Some((doc, ev)));
     tool.strike(0, false);
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

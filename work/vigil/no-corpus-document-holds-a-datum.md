@@ -4,6 +4,8 @@ kind: issue
 title: No corpus document holds a datum
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 
