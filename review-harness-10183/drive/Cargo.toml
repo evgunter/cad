@@ -1,0 +1,17 @@
+[package]
+name = "fzdoc"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "/home/user/lab/crates/topo", features = ["test-support"] }
+geom-core = { path = "/home/user/lab/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/home/user/lab/crates/geom-brep", features = ["test-support"] }
+geom = { path = "/home/user/lab/crates/geom", features = ["test-support"] }
+editor-core = { path = "/home/user/lab/crates/editor-core", features = ["test-support"] }
+[profile.dev]
+opt-level = 1
+debug = 0
+[profile.dev.package."*"]
+opt-level = 1
+debug = 0

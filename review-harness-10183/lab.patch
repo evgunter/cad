@@ -1,0 +1,137 @@
+diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
+index 7b19605e7..6a075d17b 100644
+--- a/crates/geom-brep/src/certify.rs
++++ b/crates/geom-brep/src/certify.rs
+@@ -5039,9 +5039,10 @@ pub fn planes_segment<T: Decide>(
+     let [Some(one), Some(other)] = planes.map(|p| p.site()) else {
+         return Ok(None);
+     };
++    lab::sine(format!("{:?}", one.normal().cross(other.normal()).norm()));
+     let line = geom::Line {
+         origin: ends.0,
+-        dir: geom_core::UnitVec3::squared(one.normal().cross(other.normal())),
++        dir: if lab::mode() == 9 { geom_core::UnitVec3::squared(one.normal().cross(other.normal()) + one.normal() * T::from_f64(1e-10)) } else { geom_core::UnitVec3::squared(one.normal().cross(other.normal())) },
+     };
+     segment_on(line, ends, planes, band)
+ }
+@@ -5083,7 +5084,15 @@ fn segment_on<T: Decide>(
+     surfaces: [&Surface<T>; 2],
+     band: Band,
+ ) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
+-    let EdgeLine { line, length } = edge_line([line], ends, surfaces, band)?;
++    let offered = line;
++    let picked = match (lab::mode(), edge_line([line], ends, surfaces, band)) {
++        (6, _) => Ok(anchored(&offered, ends)),
++        (7, Err(_)) => edge_line([], ends, surfaces, band),
++        (8, _) => edge_line([], ends, surfaces, band),
++        (_, picked) => picked,
++    };
++    lab::note(&offered, &picked, ends);
++    let EdgeLine { line, length } = picked?;
+     Ok(EdgeCurveSpec::segment_of_line(
+         Curve3::Line(line),
+         T::zero(),
+@@ -12949,3 +12958,33 @@ mod edge_contact_tests {
+         assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+     }
+ }
++
++/// Scratch switches and a log.
++#[allow(missing_docs)]
++pub mod lab {
++    use super::*;
++    use std::cell::{Cell, RefCell};
++    thread_local! {
++        pub static MODE: Cell<u8> = const { Cell::new(0) };
++        pub static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
++    }
++    pub fn mode() -> u8 {
++        static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
++        let env = *ENV.get_or_init(|| option_env_mode());
++        if env != 0 { env } else { MODE.with(Cell::get) }
++    }
++    fn option_env_mode() -> u8 { std::env::var("LAB_MODE").ok().and_then(|s| s.parse().ok()).unwrap_or(0) }
++    pub fn sine(s: String) { LOG.with(|l| l.borrow_mut().push(format!("sine {s}"))); }
++    pub fn note<T: Real>(offered: &geom::Line<T>, picked: &Result<EdgeLine<T>, Indeterminate>, ends: (Point3<T>, Point3<T>)) {
++        let what = match picked {
++            Ok(e) => {
++                let same = format!("{:?}", e.line.dir.get().cross(offered.dir.get()).norm());
++                let chord = (ends.1 - ends.0).normalize();
++                format!("ok turn-from-offered {same} turn-from-chord {:?} length {:?} last {:?}", e.line.dir.get().cross(chord).norm(), e.length, e.line.at(e.length).distance(ends.1))
++            }
++            Err(e) => format!("ESCALATED {e:?} length {:?}", (ends.1 - ends.0).norm()),
++        };
++        LOG.with(|l| l.borrow_mut().push(what));
++    }
++    pub fn take() -> Vec<String> { LOG.with(|l| core::mem::take(&mut *l.borrow_mut())) }
++}
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 2238378fd..5cdac04d0 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -172,6 +172,7 @@ pub use carrier_pose::{
+     POSE_PLANES_FACING, POSE_PLANES_PARALLEL, POSE_ROUND_LARGER, POSE_ROUND_SIDE, PlanePair,
+     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
+ };
++pub use certify::lab;
+ pub use certify::{
+     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
+     EdgeCurve, EdgeCurveSpec, EdgeLine, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index e8ca4b787..d0ace0838 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -1600,13 +1600,13 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
+                 sa.curve(
+                     &mut red.a,
+                     &plan_a,
+-                    JoinLane::Planar(Some(gb.clone())),
++                    JoinLane::Planar((geom_brep::lab::mode() != 2).then(|| gb.clone())),
+                     leave_a,
+                 )?,
+                 sb.curve(
+                     &mut red.b,
+                     &plan_b,
+-                    JoinLane::Planar(Some(ga.clone())),
++                    JoinLane::Planar((geom_brep::lab::mode() != 3).then(|| ga.clone())),
+                     leave_b,
+                 )?,
+             ),
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 8fb1bac36..83638239d 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -2576,7 +2576,7 @@ fn planes_chord<T: Decide>(
+     (u1, u2): (VertexKey, VertexKey),
+     band: Band,
+ ) -> Result<Option<SectionChord<T>>, JoinError> {
+-    if u1 == u2 {
++    if u1 == u2 || geom_brep::lab::mode() == 1 {
+         return Ok(None);
+     }
+     let at = |u| body.resolve_vertex_point(u, Proven);
+@@ -2599,7 +2599,7 @@ fn ruling_chord<T: Decide>(
+     (u1, u2): (VertexKey, VertexKey),
+     band: Band,
+ ) -> Result<Option<SectionChord<T>>, JoinError> {
+-    if u1 == u2 {
++    if u1 == u2 || geom_brep::lab::mode() == 1 {
+         return Ok(None);
+     }
+     let at = |u| body.resolve_vertex_point(u, Proven);
+@@ -2719,6 +2719,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
+         });
+     };
+     let conic = match case {
++        SectionCase::Straight(_) if geom_brep::lab::mode() == 4 => return Ok(None),
+         SectionCase::Straight(_) => {
+             let Some(axis) = wall.axis_line() else {
+                 return Ok(None);
+@@ -3256,6 +3257,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
+         section_reach(body, u1, face, (wall, partner_window), band)?,
+     )? {
+         // The wall side's line, read off the same pair.
++        SectionCase::Straight(_) if geom_brep::lab::mode() == 5 => return Ok(None),
+         SectionCase::Straight(_) => {
+             return ruling_chord(body, face, (&plane_s, wall), (u1, u2), band);
+         }
