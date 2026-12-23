@@ -58,10 +58,11 @@ parts the first reading (`across_the_line`).
 columns hold a sliver of the section at the vertex. Its rate box is a
 difference quotient of rounding ([-1.2, 14.3] where the rate at the vertex
 is 5.872), so the seam's leave was undecided. The rate is now read off a
-longer stretch of the same piece too (`Pieces::rate_over`).
+longer stretch of the same piece too (`Pieces::rate_near`).
 
 **What stays.** A corner whose other edge is held on neither axis has no
-such second reading. No body is known to stop there.
+such second reading; it has a row of its own,
+`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`.
 
 ## Bodies that reach it (2026-12-23)
 
