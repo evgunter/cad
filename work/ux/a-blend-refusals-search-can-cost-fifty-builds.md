@@ -42,3 +42,19 @@ reads, without the carve), which the surgery's interleaving does not
 allow today; or fewer, better-placed tries, from where the screen's
 pairs and the rings sit rather than from fixed fractions.
 
+## Measured again (2026-12-23)
+
+The search now runs for every clearance refusal, a hole's whole rim and
+two chains on one face included, which had none, and takes one more step
+down (0.1 of the size tried first): at most 9 tries. Release, on the
+plates above and with pairs of edges as well as single ones, 719
+refusals:
+
+| | before | after |
+|---|---|---|
+| state a size | 217, median 11 ms, worst 374 ms (8 tries) | 391, median 13 ms, worst 416 ms (8 tries) |
+| state none | 502, median 0.13 ms, worst 329 ms | 328, median 1.1 ms, worst 10 ms (6 tries) |
+
+The worst is still tens of builds of the size stated: a failing try runs
+until the decision that refuses it, so the count of tries does not bound
+the cost.

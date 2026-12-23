@@ -70,6 +70,9 @@ mod assembly_walk;
 mod assertion_tool;
 #[path = "blend_authoring.rs"]
 mod blend_authoring;
+#[cfg(feature = "app")]
+#[path = "blend_remedy.rs"]
+mod blend_remedy;
 #[path = "bundle_editor.rs"]
 mod bundle_editor;
 #[path = "camera_ops.rs"]
