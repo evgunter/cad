@@ -49,7 +49,10 @@
 //!
 //! The move is a length that changes by about a metre per metre the pose
 //! moves, whatever `D` is and however nearly two critical points merge, so
-//! it is decided on its value as read. The slope `D′ = G′/2D` is not such a
+//! it is decided on its value as read. Within a few ε of the partner's axis
+//! a move turns the foot by a finite angle, which the first order does not
+//! see, so there the lean may be more than the move that undoes it; what
+//! decides, below, does not rest on it. The slope `D′ = G′/2D` is not such a
 //! length: where the cores nearly cross, a small move turns the offset right
 //! round.
 //!
@@ -62,7 +65,8 @@
 //! # What decides
 //!
 //! At a critical point of `D` the lean is nothing and the move is `|D − L|`,
-//! first order or not. So a turn whose every cell clears the band has no
+//! first order or not: a cell that holds one reads no lean and clears on
+//! `|D − L|` alone. So a turn whose every cell clears the band has no
 //! critical value within it: [`Gap::Transverse`].
 //!
 //! [`Gap::Tangent`] is a critical value within the zero band of a level,
@@ -522,27 +526,43 @@ impl<T: Decide> Sweep<'_, T> {
         slope / (T::from_f64(2.0) * pull)
     }
 
+    /// **The move that makes the pair tangent** (module docs) at an offset
+    /// `[lo, hi]` long that leans at least `lean`: the lean undone, and what
+    /// is left of the offset brought to the nearer level.
+    fn moved(&self, r: &Reading<T>, (lo, hi): (T, T), lean: T) -> T {
+        let left = |d: T| match r.along {
+            Some(_) => (d.max(T::zero()).powi(2) - lean.powi(2))
+                .max(T::zero())
+                .sqrt(),
+            None => d,
+        };
+        let (lo, hi) = (left(lo), left(hi));
+        let from = |level: T| (level - hi).max(lo - level);
+        let miss = from(self.levels[0])
+            .min(from(self.levels[1]))
+            .max(T::zero());
+        (miss.powi(2) + lean.powi(2)).sqrt()
+    }
+
+    /// One branch over a cell.
     fn cell(&self, far: bool, arc: Arc) -> Cell<T> {
         let w: T = arc.half_width();
         let reach = self.core.circle.radius() * w;
         let r = self.read(far, arc.middle());
-        let [sum, difference] = self.levels;
-        // How far `D`, somewhere in `[lo, hi]`, stands from a level.
-        let miss = |(lo, hi): (T, T)| {
-            let from = |level: T| (level - hi).max(lo - level);
-            from(sum).min(from(difference)).max(T::zero())
+        let clears = |spread, lean| {
+            self.positive_as(self.rows.clear(), Margin::of(self.moved(&r, spread, lean)))
         };
         let around = (r.d - reach, r.d + reach);
-        if self.positive_as(self.rows.clear(), Margin::of(miss(around))) {
+        if clears(around, T::zero()) {
             return Cell::Clear;
         }
-        if let Some(gap) = self.within(r.d.max(difference)) {
+        if let Some(gap) = self.within(r.d.max(self.levels[1])) {
             return Cell::Tangent(gap);
         }
         let free = r
             .round
             .map_or(T::zero(), |round| round.free - T::from_f64(2.0) * reach);
-        let (lean, (lo, hi)) = match self.third(&r, reach) {
+        let (lean, spread) = match self.third(&r, reach) {
             Some(third) => {
                 let over = Self::taylor(&r, third, w);
                 let lean = self.lean(&r, over.least_slope, w).max(free);
@@ -550,16 +570,7 @@ impl<T: Decide> Sweep<'_, T> {
             }
             None => (free, around),
         };
-        let lean = lean.max(T::zero());
-        // What is left of the offset once the lean is undone.
-        let square = |d: T| match r.along {
-            Some(_) => (d.max(T::zero()).powi(2) - lean.powi(2))
-                .max(T::zero())
-                .sqrt(),
-            None => d,
-        };
-        let moved = (miss((square(lo), square(hi))).powi(2) + lean.powi(2)).sqrt();
-        if self.positive_as(self.rows.clear(), Margin::of(moved)) {
+        if clears(spread, lean.max(T::zero())) {
             return Cell::Clear;
         }
         self.turn_in(far, arc.padded())
@@ -716,4 +727,210 @@ pub(crate) fn critical_gap<T: Decide>(
         Err(_) => geom_core::k_stats::splice(recorded),
     }
     answer
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A core of radius 2 about `(0.7, -0.4, 0.3)`, square to z, read from
+    /// an anchor at the origin.
+    fn core() -> Core<f64> {
+        let centre = Point3::new(0.7, -0.4, 0.3);
+        let frame = geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x());
+        let ring = geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness());
+        Core::of(&frame, ring.major())
+    }
+
+    fn axis(dir: Vec3<f64>) -> geom::Line<f64> {
+        let frame = geom::Frame::new(Point3::origin(), dir, dir.orthonormal_basis().0);
+        geom::Line {
+            origin: Point3::origin(),
+            dir: frame.axis_unit(),
+        }
+    }
+
+    /// Each kind of spine about two axes, the second passing `1e-3` from the
+    /// core's own point at angle 0.
+    fn spines() -> Vec<Spine<f64>> {
+        let (sin, cos) = 0.6f64.sin_cos();
+        [Vec3::new(0.3, 0.5, 0.8), Vec3::new(2.7, -0.4 + 1e-3, 0.3)]
+            .into_iter()
+            .flat_map(|dir| {
+                let axis = axis(dir);
+                [
+                    Spine::Line(axis),
+                    Spine::Circle { axis, radius: 1.3 },
+                    Spine::Cone { axis, cos, sin },
+                ]
+            })
+            .collect()
+    }
+
+    fn sweep(spine: Spine<f64>) -> Sweep<'static, f64> {
+        Sweep {
+            core: core(),
+            spine,
+            levels: [1.0, 1.0],
+            rows: &crate::rows::TT_GAP,
+            band: Band::new(1e-9, 1e-8).unwrap(),
+        }
+    }
+
+    /// The lean at one angle.
+    fn lean_at(sweep: &Sweep<'_, f64>, r: &Reading<f64>) -> f64 {
+        sweep.lean(r, r.g1.abs(), 0.0)
+    }
+
+    /// **`G′` and `G″` are the derivatives of `D²`**, on each branch of each
+    /// spine.
+    #[test]
+    fn the_slopes_are_the_squared_distances() {
+        for spine in spines() {
+            for far in [false, true] {
+                for k in 0..17 {
+                    let phi = 0.2 + 0.35 * f64::from(k);
+                    let at = |phi: f64| read(core(), spine, far, phi);
+                    let h = 1e-4;
+                    let (a, r, b) = (at(phi - h), at(phi), at(phi + h));
+                    let slope = (b.d * b.d - a.d * a.d) / (2.0 * h);
+                    let bend = (b.g1 - a.g1) / (2.0 * h);
+                    assert!(
+                        (slope - r.g1).abs() < 1e-5,
+                        "{spine:?} {phi}: {slope} {r:?}"
+                    );
+                    assert!((bend - r.g2).abs() < 1e-4, "{spine:?} {phi}: {bend} {r:?}");
+                }
+            }
+        }
+    }
+
+    /// **A cell's bounds hold at every angle in it**: the lean it reads, and
+    /// the lean whatever the azimuth, are no more than the lean at any angle
+    /// of the cell, and `D` there is within the spread it reads. Cells of
+    /// `1/32` of a turn down to `10⁻⁵` of one, about each spine, one core
+    /// passing `1e-3` from its axis. Mutant: the core's velocity taken as
+    /// its middle's over the whole cell (`bent` dropped).
+    #[test]
+    fn a_cells_bounds_hold_at_every_angle_in_it() {
+        let mut read_smooth = 0;
+        for spine in spines() {
+            let sweep = sweep(spine);
+            for (far, k) in [false, true]
+                .into_iter()
+                .flat_map(|far| (0..400).map(move |k| (far, k)))
+            {
+                let w = core::f64::consts::TAU / 64.0 * 0.5f64.powi(k % 11);
+                // Half the cells about the core's nearest approach.
+                let m = if k % 2 == 0 {
+                    0.0157 * f64::from(k)
+                } else {
+                    5e-4 + w * 0.3 * f64::from(k - 200)
+                };
+                let r = sweep.read(far, m);
+                let reach = 2.0 * w;
+                let free = r.round.map_or(0.0, |round| round.free - 2.0 * reach);
+                let smooth = sweep.third(&r, reach).map(|third| {
+                    let over = Sweep::taylor(&r, third, w);
+                    let lean = sweep.lean(&r, over.least_slope, w);
+                    (lean, Sweep::<f64>::spread(&over))
+                });
+                read_smooth += usize::from(smooth.is_some_and(|(lean, _)| lean > 0.0));
+                for i in -20..=20 {
+                    let phi = m + w * f64::from(i) / 20.0;
+                    let here = sweep.read(far, phi);
+                    let lean = lean_at(&sweep, &here);
+                    let said = || format!("{spine:?} far {far}, {phi} in {m} ± {w}: {here:?}");
+                    assert!(free <= lean + 1e-12, "free {free} past {lean}: {}", said());
+                    if let Some((least, (lo, hi))) = smooth {
+                        assert!(least <= lean + 1e-12, "{least} past {lean}: {}", said());
+                        assert!(
+                            lo <= here.d + 1e-12 && here.d <= hi + 1e-12,
+                            "{lo} to {hi}: {}",
+                            said()
+                        );
+                    }
+                }
+            }
+        }
+        assert!(read_smooth > 500, "few cells read a lean: {read_smooth}");
+    }
+
+    /// **The move undoes the lean and brings the rest to a level**: an offset
+    /// 10 long that leans 8 is 6 long once squared up, which is a level, so
+    /// the move is the lean. A cone's does not shorten: 4 off the level and
+    /// a lean of 8, `√80`.
+    #[test]
+    fn a_move_is_the_lean_and_what_is_left_of_the_offset() {
+        for spine in spines() {
+            let sweep = Sweep {
+                levels: [100.0, 6.0],
+                ..sweep(spine)
+            };
+            let r = sweep.read(false, 0.4);
+            let want = match spine {
+                Spine::Cone { .. } => 80f64.sqrt(),
+                _ => 8.0,
+            };
+            let got = sweep.moved(&r, (10.0, 10.0), 8.0);
+            assert!((got - want).abs() < 1e-12, "{spine:?}: {got}");
+        }
+    }
+
+    /// **The lean moves by no more than about what the partner does**: each
+    /// spine shifted, or turned about the core point at the lever `R`, by
+    /// `1e-6` moves it by at most twice that. The line that crosses the core
+    /// within `1e-7` is among them, where `D′` moves by metres. The spines
+    /// about an axis are read away from it, where the foot turns by little.
+    #[test]
+    fn a_lean_moves_as_far_as_its_partner() {
+        let step = 1e-6;
+        let near = Spine::Line(axis(Vec3::new(2.7, -0.4 + 1e-7, 0.3)));
+        // The first three stand clear of the core.
+        for spine in spines().into_iter().take(3).chain([near]) {
+            for k in 0..60 {
+                let phi = 0.11 * f64::from(k % 10);
+                let p = core().circle.point_at(phi);
+                let way = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][k as usize % 3];
+                let half = step / 2.0;
+                let turn = |v: Vec3<f64>| {
+                    v * half.cos()
+                        + way.cross(v) * half.sin()
+                        + way * (way.dot(v) * (1.0 - half.cos()))
+                };
+                // The partner moved about a core held still, its anchor
+                // brought back to the origin by the core's own move.
+                let (Spine::Line(line)
+                | Spine::Circle { axis: line, .. }
+                | Spine::Cone { axis: line, .. }) = spine;
+                let (dir, anchor) = if k % 2 == 0 {
+                    (line.dir.get(), Point3::origin() + way * step)
+                } else {
+                    (turn(line.dir.get()), p + turn(Point3::origin() - p))
+                };
+                let moved = axis(dir);
+                let to = match spine {
+                    Spine::Line(_) => Spine::Line(moved),
+                    Spine::Circle { radius, .. } => Spine::Circle {
+                        axis: moved,
+                        radius,
+                    },
+                    Spine::Cone { cos, sin, .. } => Spine::Cone {
+                        axis: moved,
+                        cos,
+                        sin,
+                    },
+                };
+                let mut there = core();
+                there.circle = there.circle.placed(|frame| {
+                    frame.with_origin(frame.origin() - (anchor - Point3::origin()))
+                });
+                let sweep = sweep(spine);
+                let from = lean_at(&sweep, &read(core(), spine, false, phi));
+                let by = (lean_at(&sweep, &read(there, to, false, phi)) - from).abs();
+                assert!(by < 2.0 * step, "{spine:?} at {phi}, way {k}: moved {by:e}");
+            }
+        }
+    }
 }

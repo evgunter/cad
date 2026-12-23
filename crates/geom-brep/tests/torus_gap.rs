@@ -1222,6 +1222,47 @@ fn a_box_logs_what_the_f64_build_logs() {
     assert!(parted.is_empty(), "{}", parted.join("\n"));
 }
 
+/// **A pipe joint reads tangent over a box a tenth of ε wide**, in the
+/// pipe's radius or its place: over the box the slope at the joint has no
+/// proved sign, and the least distance decides it. Mutant: that rule
+/// (`Sweep::cell`'s reading of `D` against `|ρ₁ − ρ₂|`) dropped.
+#[test]
+fn a_pipe_joint_reads_tangent_over_a_box_inside_the_band() {
+    use geom_core::Interval;
+    let n = Interval::from_f64;
+    let half = 0.1 * band().zero();
+    let about = |x: f64, by: f64| Interval::from_bounds(x - by, x + by);
+    let v = |x: f64, y: f64, z: f64| Vec3::new(n(x), n(y), n(z));
+    let tol = geom_core::Tol::witness();
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(
+            Point3::new(n(0.0), n(0.0), n(0.0)),
+            v(0.0, 0.0, 1.0),
+            v(1.0, 0.0, 0.0),
+        ),
+        ring: geom::RingTorus::fixture(n(2.0), n(0.5), tol),
+    };
+    for (what, sized, moved) in [("radius", half, 0.0), ("place", 0.0, half)] {
+        let pipe = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(about(2.0, moved), n(0.0), n(0.0)),
+                v(0.0, 1.0, 0.0),
+                v(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(about(0.5, sized), tol),
+        };
+        let pose = CylinderTorusPose::decide(&pipe, &torus, band()).expect("a pipe and a torus");
+        assert!(
+            matches!(
+                pose.as_ref().map(CylinderTorusPose::gap),
+                Ok(TorusGap::Tangent { .. })
+            ),
+            "a box in its {what}: {:?}",
+            pose.map(|p| p.gap())
+        );
+    }
+}
+
 /// **A gap inside the ambiguity band is left undecided** (the square-wall
 /// search's seed 2 at ε 1e-12): two equal tubes whose true gap is `4.638`
 /// ε, which plain `f64` with each cell's slope read as a quotient by the
