@@ -64,23 +64,25 @@ page.
 - **A vertex's** is the farthest the chart reaches from it over its joints'
   boxes (`crates/topo/src/spline_stops.rs`), since a joint is closed by a
   segment, or read at the meet of a row and a column.
-- **An edge the face uses twice** (a seam, a strut) is no stop, but the
-  door reads it in two rows, and a cell between two images that part would
-  read as outside the face. Its error, the worst of its rows', is carried
-  (`BoundaryStop::Twice`) and bounds the door's band from below.
-- **The door is placed at `(m, 2m)`** (`placement_band`): `m` is the
-  greatest error of the trim or the `ADMISSION_FLOOR` (1.8e-12 m), whichever
-  is more, plus the station's distance from its own lift. At `(ε, 2ε)` the
-  teapot's `18v5` beside `20v1` still refused, in a scratch tree with the
-  rest ask wired; it cleared with `m` at ε/4.
-- **What moves both ways.** Where a chart lies within the band of its edges,
-  cells go only from undecided to decided. Where it lies past the band, as a
-  chart moved off its edges can, some go the other way: the error certified
-  there is past the band, and the stop was cleared at the band before. The
-  review of PR 10153 counted 95 such cells, all on charts 12 to 15 ε off
-  their edges, and no cell decided wrongly.
+- **The station is placed by its chart point** (`chart_clearance`,
+  `crates/topo/src/cell_region.rs`), and not by a foot in space, which can
+  lie on another sheet of the chart. Step 1 has cleared the cell of every
+  point of the trim as read, so what the station must keep off the trim is
+  the door's rounding alone, the `ADMISSION_FLOOR` (1.8e-12 m). The chart
+  itself, its closures and its rings, is read at the body's band.
+- **A face that uses an edge twice** (a seam, a strut) is placed at the whole
+  band, as on main: its trim holds two rows of the edge, and nothing says
+  how far they part. So is a face with a stop at the band, or with a
+  collapsed side.
+- **What moves both ways.** A cell goes from undecided to decided where it
+  lies past its nearest edge's error and was within the band of it. One goes
+  the other way where an error is past the band, as on a chart moved 12 to
+  15 ε off its edges: the stop was cleared at the band before, without
+  knowing how far off the trim lay. The first review of PR 10153 counted 95
+  of those, and no cell decided wrongly.
 - **The tour** (`demos/tour/examples/embed_walk.rs`, `ci-tour` profile, ε
-  1e-9, 2026-12-23, at `a971cab78c`, whose kernel is this change's; the old
+  1e-9, 2026-12-23, at `a971cab78c`, before the station was placed by its
+  chart point, so its verdicts are of that build; the old
   reading, every stop of a spline face at the band, and the new one from one
   binary with a local switch and a print of each stop, not kept): the same
   verdict and counts on each of the 84 bodies, 78 of which hold. Its 80
@@ -98,4 +100,6 @@ page.
   of a 36 s ask, nearly all of it the fitted rows, 35 to 90 ms each. It has
   not been taken apart again; the vessel's whole ask takes the same time on
   both readings (46.0 and 46.2 s, one run each).
-- **Left**: `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
+- **Left**: `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`,
+  and `a-gap-between-a-struts-two-rows-wider-than-the-band-reads-out-across-a-crease`,
+  which main has too.

@@ -32,7 +32,8 @@
 //!    which, at the band its trim's certified error sets
 //!    ([`placement_band`]); a
 //!    station the curved door reads off its own carrier is the kernel's
-//!    defect, and panics.
+//!    defect, and panics. A spline face's station is placed by its chart
+//!    point where its stops' errors are certified ([`chart_clearance`]).
 //!
 //! Anything else is [`CellRegion::Undecided`]: an edge not decided
 //! clear (in the band, poisoned, or genuinely crossing), a station the
@@ -179,7 +180,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), ((mu, mv), station), band)
+    witness(body, face, (stored, boundary), (mu, mv), band)
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
@@ -190,7 +191,10 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// those errors, so where they differ it may still place the station on
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
-/// `lifted` is the station of the carrier's lift.
+///
+/// A spline face's is placed in its chart where every stop's error is
+/// certified ([`chart_clearance`]), and at `band` by its point door where
+/// one is not.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -198,24 +202,87 @@ fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (stored, boundary): (&Surface<T>, &[BoundaryStop]),
-    ((u, v), lifted): ((f64, f64), Point3<Interval>),
+    (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
-    let station = stored.eval_at(u, v);
-    let rounded = (station.map(Interval::from_certified) - lifted).norm();
-    match place(
-        body,
-        face,
-        stored,
-        station,
-        (band, placement_band(stored, boundary, rounded, band)),
-    ) {
+    let placed = match chart_clearance(body, face, (stored, boundary), band) {
+        Some(clear) => {
+            let bands = crate::spline_trim::ChartBands {
+                chart: band,
+                clear: Some(clear),
+            };
+            crate::spline_region::spline_chart_placement(body, face, (u, v), bands)
+                .ok()
+                .flatten()
+        }
+        None => {
+            let at = placement_band(stored, boundary, band);
+            place(body, face, stored, stored.eval_at(u, v), (band, at))
+        }
+    };
+    match placed {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
             CellRegion::Undecided
         }
     }
+}
+
+/// **How far off its trim a spline face's station must lie to be placed by
+/// its chart point** ([`crate::spline_region::spline_chart_placement`]),
+/// where that door may place it. The station is a point of a known sheet of
+/// the chart, so no foot is looked for, and a sheet that passes near it has
+/// no say.
+///
+/// It is the reading's rounding alone. Step 1 has cleared the set past every
+/// stop's certified error ([`StopError`]), and each point of the trim as
+/// read lies within some stop's error of it, so the set meets none of them.
+/// What is left is what the trim's cuts are off by, which
+/// [`geom_core::tolerance::ADMISSION_FLOOR`] is over
+/// (`spline_stops::rows::the_trims_cuts_round_under_the_least_band`).
+///
+/// `None`, and the station is placed at the band by the point door: on any
+/// other carrier, where a stop was cleared at the band, on a chart with a
+/// collapsed side, and on a face that uses an edge twice, a seam or a
+/// strut, which is no stop. The trim holds such an edge's two rows, each
+/// certified for itself, and where they part the parity between them reads
+/// as if the face were not there.
+fn chart_clearance<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (surface, boundary): (&Surface<T>, &[BoundaryStop]),
+    band: Band,
+) -> Option<Band> {
+    let twice = |member| {
+        matches!(member, BoundaryMember::Edge { edge: e, .. }
+            if e.certified().is_some() && used_twice(body, face, e.record()))
+    };
+    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    (surface.spline_chart().is_some()
+        && certified_worst(boundary).is_some()
+        && geom_brep::chart_singularity::singular_points(surface).is_empty()
+        && !body.face(face)?.boundary().any(twice)
+        && floor < band.escalate())
+    .then(|| Band::new(0.5 * floor, floor).ok())
+    .flatten()
+}
+
+/// Whether both of an edge's uses are `face`'s: a seam or a strut.
+fn used_twice<T: geom_core::Real>(body: &Body<T>, face: FaceKey, e: &crate::entity::Edge) -> bool {
+    [e.he_plus, e.he_minus]
+        .into_iter()
+        .all(|he| body.face_of_linked(he) == face)
+}
+
+/// The greatest error of a boundary's stops, where every one carries one
+/// ([`StopError::Certified`]).
+fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
+    boundary.iter().try_fold(0.0_f64, |worst, stop| match stop {
+        BoundaryStop::Vertex(_, StopError::Certified(m))
+        | BoundaryStop::Arc(_, StopError::Certified(m)) => Some(worst.max(*m)),
+        _ => None,
+    })
 }
 
 /// **Where the face's point door places the point `(u, v)` of `face`'s
@@ -310,93 +377,22 @@ fn place<T: geom_brep::ScalarLanes>(
 /// half the `ε` it was certified at. An edge's nappe is read past the
 /// band's top, no less than the edge's own distance from the carrier.
 ///
-/// On a spline face the errors can be under the door's own rounding, so it
-/// is placed at `(m, 2m)`, `m` the greatest error or the
-/// [`geom_core::tolerance::ADMISSION_FLOOR`], whichever is more, plus
-/// `rounded`, the station's distance from its own lift. The floor is over
-/// what the door's cuts are off by
-/// (`spline_stops::rows::the_doors_rounding_is_under_its_least_band`); the
-/// station's rounding grows with how far out the face lies, past any floor.
-/// A centre within `2m` of the trim is undecided, however small the error.
-///
-/// **An edge used twice** ([`BoundaryStop::Twice`]) is cleared by nothing,
-/// so here its error keeps the door out of the gap between its two images
-/// `P` and `Q`. Both lie within `m` of the edge at one parameter `t`, so
-/// `S(P(t))` and `S(Q(t))` are at most `2m` apart. The parity counts one
-/// image without the other only at a chart point on a segment from some
-/// `P(t)` to `Q(t)`, which is then within `m` of the nearer end, by the
-/// chart's inf-side arms the door meters a gap with. The door names a side
-/// only past `2m` of every image. At a joint the same holds of the images'
-/// ends, by the vertex's error. Where a row gives no error the door is
-/// placed at `band`, past every image a row at rest certifies; where one
-/// gives an error past `band`'s top, at that error whatever the other
-/// stops say, since no stop was cleared past it.
-///
-/// The other carriers are [`placed_at_the_band`].
+/// A spindle sheet's is `band` whatever its trim certifies, and so is a
+/// spline face's, whose errors are spent another way ([`chart_clearance`]).
 fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
-    rounded: Interval,
     band: Band,
 ) -> Band {
-    let twice = boundary
-        .iter()
-        .map(|stop| match stop {
-            BoundaryStop::Twice(StopError::Certified(m)) => *m,
-            _ => 0.0,
-        })
-        .fold(0.0_f64, f64::max);
-    let band = if twice > band.escalate() {
-        Band::new(twice, 2.0 * twice).unwrap_or(band)
-    } else {
-        band
-    };
-    if placed_at_the_band(surface) {
-        return band;
-    }
-    let mut worst = 0.0_f64;
-    for stop in boundary {
-        match stop {
-            BoundaryStop::Vertex(_, StopError::Certified(m))
-            | BoundaryStop::Arc(_, StopError::Certified(m))
-            | BoundaryStop::Twice(StopError::Certified(m)) => {
-                worst = worst.max(*m);
-            }
-            _ => return band,
+    let at_the_band = matches!(
+        surface,
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_)
+    );
+    match certified_worst(boundary) {
+        Some(worst) if worst > 0.0 && worst < band.escalate() && !at_the_band => {
+            Band::new(worst / 2.0, worst).unwrap_or(band)
         }
-    }
-    let (zero, top) = match surface.spline_chart() {
-        Some(_) => {
-            let Some((_, rounded)) = geom_core::CertifiedEnclosure::certified_bracket(rounded)
-            else {
-                return band;
-            };
-            let m = worst.max(geom_core::tolerance::ADMISSION_FLOOR) + rounded;
-            (m, 2.0 * m)
-        }
-        None => (worst / 2.0, worst),
-    };
-    if zero > 0.0 && top < band.escalate() {
-        Band::new(zero, top).unwrap_or(band)
-    } else {
-        band
-    }
-}
-
-/// **Whether a face on this carrier is placed at the band whatever its
-/// trim certifies** ([`placement_band`]): a spindle sheet, and a spline
-/// with a collapsed side.
-fn placed_at_the_band<T: geom_core::Real>(surface: &Surface<T>) -> bool {
-    match surface {
-        Surface::Plane { .. }
-        | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. }
-        | Surface::Torus { .. } => false,
-        Surface::Spindle { .. } => true,
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            !geom_brep::chart_singularity::singular_points(surface).is_empty()
-        }
+        _ => band,
     }
 }
 
@@ -530,11 +526,6 @@ pub(crate) enum BoundaryStop {
     /// A non-seam edge's carrier and parameter span, and the trim's
     /// certified error along it ([`StopError`]).
     Arc(Box<LiftedArc>, StopError),
-    /// One of the two uses a spline face makes of an edge, and the error of
-    /// its image: clear of every set, since the face lies on both sides of
-    /// the edge, but it bounds the band the door is placed at from below
-    /// ([`placement_band`]).
-    Twice(StopError),
     /// A face that does not resolve: never clear.
     Unreadable,
 }
@@ -542,12 +533,6 @@ pub(crate) enum BoundaryStop {
 /// Every vertex of `face`, and every edge of it that is not a seam, in
 /// walk order and lifted, each with the trim's certified error there
 /// ([`StopError`]), ending at the first thing the walk could not read. A
-/// spline face's door reads an edge used twice in its two rows, so there
-/// each row's error is kept ([`BoundaryStop::Twice`]). Every other door
-/// reads its one carrier in space: a plane's walk
-/// (`contain::boundary_pre_pass` and the parity after it) crosses that
-/// carrier once for each use, and a curved carrier's region
-/// (`region::boundary`) leaves the edge out. A
 /// sweep lifts a face's boundary once and asks it of every cell. `band` is
 /// the one an edge's error is derived at. A face that does not resolve is
 /// unreadable; past it every hop is a link
@@ -565,7 +550,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         return stops;
     };
     let surface = f.surface().ok();
-    let on_face = |he| body.face_of_linked(he) == face;
+    let twice = |e: &crate::entity::Edge| used_twice(body, face, e);
     // The error of each edge of the face, and of each vertex the
     // greatest of its edges' there with their pinned ends (both edges at
     // a corner, not only the one that starts at it). A spline face's trim
@@ -583,9 +568,12 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         // Null scaffolding has no carrier: its locus is its vertex.
         let arc = e.certified().map(|curve| Box::new(lift_arc(curve)));
         let along = if let Some(surface) = charted {
-            e.certified().map_or(StopError::Band, |curve| {
-                crate::spline_stops::edge_error(body, he, curve, surface, band)
-            })
+            match e.certified() {
+                Some(curve) if !twice(e.record()) => {
+                    crate::spline_stops::edge_error(body, he, curve, surface, band)
+                }
+                _ => StopError::Band,
+            }
         } else {
             let (start, end) = crate::query::edge_ends(body, e.key());
             let errors = match (e.certified(), &arc, surface) {
@@ -624,10 +612,8 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let Some(arc) = arc else {
             continue;
         };
-        if !(on_face(e.record().he_plus) && on_face(e.record().he_minus)) {
+        if !twice(e.record()) {
             stops.push(BoundaryStop::Arc(arc, error));
-        } else if charted.is_some() {
-            stops.push(BoundaryStop::Twice(error));
         }
     }
     stops
@@ -833,7 +819,6 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
                 })
             })
         }
-        BoundaryStop::Twice(_) => true,
         BoundaryStop::Unreadable => false,
     })
 }
@@ -1009,14 +994,12 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let boundary_free = boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
-        BoundaryStop::Twice(_) => true,
         BoundaryStop::Unreadable => false,
     });
     if !boundary_free {
         return CellRegion::Undecided;
     }
-    let station = surface.eval_at(uv.0, uv.1);
-    witness(body, face, (stored, boundary), (uv, station), band)
+    witness(body, face, (stored, boundary), uv, band)
 }
 
 /// **Placement's margin is the trim's certified error** ([`StopError`]),
@@ -1606,12 +1589,7 @@ mod margin_rows {
                 "every {what} stop's error is ε to rounding: {arcs:?} {vertices:?}"
             );
             let surface = body.face(face).unwrap().surface().unwrap().clone();
-            let placed = placement_band(
-                &surface,
-                &lift_boundary(&body, face, band()),
-                Interval::from_bounds(0.0, 0.0),
-                band(),
-            );
+            let placed = placement_band(&surface, &lift_boundary(&body, face, band()), band());
             assert!(
                 (placed.escalate() - eps).abs() < 1e-6 * eps
                     && (placed.zero() - eps / 2.0).abs() < 1e-6 * eps,
@@ -2092,43 +2070,6 @@ mod margin_rows {
             ),
             "past the band"
         );
-    }
-
-    /// **A spline face's station is read past its own rounding.** A net at
-    /// the far corner of the session box, whose station lies farther from
-    /// its own lift than the rounding the box is admitted at
-    /// ([`geom_core::tolerance::ADMISSION_FLOOR`]): a clearance over the
-    /// band it is placed at is one, however the station was rounded, on a
-    /// trim that has no error at all. Red where the station's rounding is
-    /// left out of the band.
-    #[test]
-    fn a_spline_station_far_out_is_read_past_its_own_rounding() {
-        let k = || {
-            let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
-            geom_core::spline::KnotVector::clamped(knots, 3).unwrap()
-        };
-        let at = |i: usize, j: usize| {
-            let bend = ((7 * i + 3 * j) as f64).sin();
-            Point3::new(
-                980.0 + 2.5 * i as f64,
-                980.0 + 0.25 * j as f64,
-                980.0 + 0.1 * bend,
-            )
-        };
-        let control = (0..5).flat_map(|i| (0..5).map(move |j| at(i, j))).collect();
-        let weights = (0..25).map(|k| 1.0 + 0.3 * f64::from(k).sin()).collect();
-        let net = geom::NurbsSurface::new(k(), k(), control, weights).unwrap();
-        let surface = geom::Surface::Nurbs(std::sync::Arc::new(net));
-        let lifted = geom_core::scalar_map::Reads::read_brackets(&surface);
-        let station = surface
-            .eval(0.37, 0.61)
-            .map(|x| Interval::from_bounds(x, x));
-        let rounded = (station - lifted.eval_at(0.37, 0.61)).norm();
-        let off = geom_core::Bounds::hi(rounded);
-        let floor = geom_core::tolerance::ADMISSION_FLOOR;
-        assert!(off > 2.0 * floor, "the station is {off:e} from its lift");
-        let placed = placement_band(&surface, &[], rounded, band());
-        assert!(placed.escalate() > off, "{placed:?} for {off:e}");
     }
 
     /// The described cube with its top front edge restated, its carrier's
@@ -2632,7 +2573,7 @@ mod margin_rows {
         for (what, (body, face)) in caps {
             let surface = body.face(face).unwrap().surface().unwrap().clone();
             let stops = lift_boundary(&body, face, band());
-            let placed = placement_band(&surface, &stops, Interval::from_bounds(0.0, 0.0), band());
+            let placed = placement_band(&surface, &stops, band());
             assert!(
                 (band().zero()..1.01 * band().zero()).contains(&placed.escalate()),
                 "{what}: placed at the trim's error: {placed:?}"
@@ -2642,7 +2583,7 @@ mod margin_rows {
                 sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol()),
             };
             assert_eq!(
-                placement_band(&sheet, &stops, Interval::from_bounds(0.0, 0.0), band()),
+                placement_band(&sheet, &stops, band()),
                 band(),
                 "a sheet on the {what}'s trim"
             );

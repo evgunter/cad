@@ -153,8 +153,9 @@ fn the_error_is_rounded_over_the_distance() {
 
 /// **An arc rim's error, its wall a cylinder grown by `δ`**: the image
 /// lies `δ` outside the circle at every point, and the control-difference
-/// hull reads the middle control point's, `√2·δ` on a quarter turn. A
-/// carrier the class does not take, and a chart that is no spline, give
+/// hull reads the middle control point's, `√2·δ` on a quarter turn. An
+/// edge that runs past the arc within the band is off its image by what it
+/// runs past: red where half the span is read. A carrier the class does not take, and a chart that is no spline, give
 /// none.
 #[test]
 fn an_arc_rims_error_is_its_walls_growth() {
@@ -188,6 +189,18 @@ fn an_arc_rims_error_is_its_walls_growth() {
             "{s}ε: {error:e} for {off:e}"
         );
     }
+    // An edge that runs half a tolerance past its image's arc, where the
+    // image stands still at the arc's end: the miss is at the span's end.
+    let off = 0.5 * zero();
+    let image = crate::pick_arc_rim(&circle(1.0), (0.0, end), &wall(1.0), band())
+        .unwrap()
+        .unwrap();
+    let past = PcurveCache::certify(image, 0.0, end + off, &circle(1.0), &wall(1.0), band());
+    let error = past.unwrap().trim_error(&circle(1.0), &wall(1.0), band());
+    assert!(
+        error.is_some_and(|e| off * (1.0 - 1e-3) <= e && e <= off * (1.0 + 1e-3) + 1e-14),
+        "past the arc's end: {error:?} for {off:e}"
+    );
     assert_eq!(row.trim_error(&side(), &wall(1.0), band()), None, "a line");
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),

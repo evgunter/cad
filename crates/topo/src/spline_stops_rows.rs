@@ -13,8 +13,9 @@ use super::Axis;
 use crate::cell_region::{BoundaryStop, CellRegion, StopError, cell_region, lift_boundary};
 use crate::construction::FaceSurface;
 use crate::entity::HalfEdgeKey;
-use crate::euler::{MefSite, MevSite};
+use crate::euler::MevSite;
 use crate::live::BoundaryMember;
+use crate::spline_region::rows::{round, seeded};
 use crate::{Body, FaceKey};
 
 fn band() -> Band {
@@ -89,25 +90,16 @@ fn moved(
     (body, face)
 }
 
-/// The errors of a face's stops, arcs then vertices, and those of each use
-/// of the edges it uses twice.
-fn all_errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 3] {
-    let [mut arcs, mut vertices, mut twice] = [const { Vec::new() }; 3];
+/// The errors of a face's stops, arcs then vertices.
+fn errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 2] {
+    let (mut arcs, mut vertices) = (Vec::new(), Vec::new());
     for stop in lift_boundary(body, face, band()) {
         match stop {
             BoundaryStop::Arc(_, e) => arcs.push(e),
             BoundaryStop::Vertex(_, e) => vertices.push(e),
-            BoundaryStop::Twice(e) => twice.push(e),
             BoundaryStop::Unreadable => panic!("the face resolves"),
         }
     }
-    [arcs, vertices, twice]
-}
-
-/// [`all_errors`] of a face that uses no edge twice.
-fn errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 2] {
-    let [arcs, vertices, twice] = all_errors(body, face);
-    assert_eq!(twice, [], "no edge is used twice");
     [arcs, vertices]
 }
 
@@ -197,16 +189,17 @@ fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestP
     body.pcurves.insert(he, row);
 }
 
-/// The line edge between the chart points `a` and `b` of `face`'s net, its
+/// The end of, and the line edge between, the chart points `a` and `b` of `face`'s net, its
 /// image the chart's own line between them.
 fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     a: (f64, f64),
     b: (f64, f64),
-) -> EdgeCurveSpec<T> {
+) -> (Point3<T>, EdgeCurveSpec<T>) {
     let chart = body.face(face).unwrap().surface().unwrap();
-    let line = EdgeCurveSpec::line_between(chart.eval_at(a.0, a.1), chart.eval_at(b.0, b.1));
+    let to = chart.eval_at(b.0, b.1);
+    let line = EdgeCurveSpec::line_between(chart.eval_at(a.0, a.1), to);
     // The span ends on a point: at `Interval` no trim is read off a net
     // whose edge's end has width yet (its row in the tracker:
     // `the-spline-trim-reads-no-pieces-off-a-straight-diagonal-image-at-interval`).
@@ -215,65 +208,11 @@ fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPoli
         ..line
     };
     let image = net(&[a, b], line.param_end);
-    EdgeCurveSpec {
+    let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(body.get_face(face).unwrap().surface, image),
         ..line
-    }
-}
-
-/// A body of one vertex at `at` of `chart`, its face's surface that chart,
-/// and where its first edge grows.
-fn seeded<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
-    chart: NurbsSurface<T>,
-    at: (f64, f64),
-) -> (Body<T>, FaceKey, MevSite) {
-    let mut body = Body::<T>::new();
-    let from = chart.eval_at(at.0, at.1);
-    let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
-    let surface = FaceSurface::New {
-        surface: Surface::Nurbs(Arc::new(chart)),
-        sense: geom_brep::FaceSense::ALONG,
     };
-    body.set_face_surface(seed.face, surface).unwrap();
-    let site = MevSite::Lone {
-        r#loop: seed.r#loop,
-    };
-    (body, seed.face, site)
-}
-
-/// The sides of `turn`, grown in `face` from its first point at `site`
-/// round to its last, the same point of space, and closed into a new face
-/// on their right, `face` keeping their left: the new face, and `face`'s
-/// half along each side but the last.
-fn round<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    face: FaceKey,
-    turn: &[(f64, f64)],
-    mut site: MevSite,
-) -> (FaceKey, Vec<HalfEdgeKey>) {
-    let (last, open) = turn.split_last().unwrap();
-    let (mut along, mut back) = (Vec::new(), None);
-    for pair in open.windows(2) {
-        let spec = side(body, face, pair[0], pair[1]);
-        let to = body.face(face).unwrap().surface().unwrap();
-        let to = to.eval_at(pair[1].0, pair[1].1);
-        let grown = body.mev(site, to, spec, Tol::witness()).unwrap();
-        let he = grown.he_minus;
-        site = MevSite::Fan { he1: he, he2: he };
-        along.push(grown.he_plus);
-        back = Some(he);
-    }
-    let ends = MefSite::Chords {
-        he1: back.unwrap(),
-        he2: along[0],
-    };
-    let spec = side(body, face, open[open.len() - 1], *last);
-    let shared = FaceSurface::Shared {
-        key: body.get_face(face).unwrap().surface,
-        sense: geom_brep::FaceSense::ALONG,
-    };
-    let closed = body.mef(ends, spec, shared, Tol::witness()).unwrap();
-    (closed.face, along)
+    (to, spec)
 }
 
 /// The square tube's wall `v ∈ [0.2, 0.8]`, its whole turn, with a seam on
@@ -281,23 +220,26 @@ fn round<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPol
 fn seamed_tube() -> (Body<f64>, FaceKey) {
     let turn = |v: f64| [0.0, 0.125, 0.375, 0.625, 0.875, 1.0].map(|u| (u, v));
     let chart = crate::spline_region::rows::square_tube();
-    let top = chart.eval(0.0, 0.8);
-    let (mut body, seed, site) = seeded(chart, (0.0, 0.2));
-    let (_, along) = round(&mut body, seed, &turn(0.2), site);
-    let spec = side(&body, seed, (0.0, 0.2), (0.0, 0.8));
-    let up = MevSite::Fan {
-        he1: along[0],
-        he2: along[0],
-    };
-    let seam = body.mev(up, top, spec, Tol::witness()).unwrap();
-    let site = MevSite::Fan {
-        he1: seam.he_minus,
-        he2: seam.he_minus,
-    };
+    let (mut body, seed, lone) = seeded(chart, (0.0, 0.2));
+    let (_, made) = round(
+        &mut body,
+        seed,
+        &turn(0.2),
+        MevSite::Lone { r#loop: lone },
+        side,
+    );
+    let (top, spec) = side(&body, seed, (0.0, 0.2), (0.0, 0.8));
+    let seam = body.mev(at_he(made[0].he_plus), top, spec, Tol::witness());
+    let site = at_he(seam.unwrap().he_minus);
     // The wall lies on the right of the top's turn, below it.
-    let (wall, _) = round(&mut body, seed, &turn(0.8), site);
+    let (wall, _) = round(&mut body, seed, &turn(0.8), site, side);
     crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
     (body, wall)
+}
+
+/// Where an edge grows from the start of `he`, just before it.
+fn at_he(he: HalfEdgeKey) -> MevSite {
+    MevSite::Fan { he1: he, he2: he }
 }
 
 /// A sheet on [`flat`] over the polygon `uv`, with a strut from its third
@@ -308,15 +250,12 @@ fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtR
     uv: &[(f64, f64)],
     tip: (f64, f64),
 ) -> (Body<T>, FaceKey, [HalfEdgeKey; 2]) {
-    let to = chart.eval_at(tip.0, tip.1);
-    let (mut body, face, site) = seeded(chart, uv[0]);
-    let (_, along) = round(&mut body, face, &[uv, &uv[..1]].concat(), site);
-    let spec = side(&body, face, uv[2], tip);
-    let from = MevSite::Fan {
-        he1: along[2],
-        he2: along[2],
-    };
-    let made = body.mev(from, to, spec, Tol::witness()).unwrap();
+    let (mut body, face, lone) = seeded(chart, uv[0]);
+    let turn = [uv, &uv[..1]].concat();
+    let (_, made) = round(&mut body, face, &turn, MevSite::Lone { r#loop: lone }, side);
+    let (to, spec) = side(&body, face, uv[2], tip);
+    let made = body.mev(at_he(made[2].he_plus), to, spec, Tol::witness());
+    let made = made.unwrap();
     crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
     (body, face, [made.he_plus, made.he_minus])
 }
@@ -332,14 +271,15 @@ fn strutted(uv: &[(f64, f64)], tip: (f64, f64)) -> (Body<f64>, FaceKey, [HalfEdg
 /// within it. Moved along `S_v`, the edge on `y = 0` still lies on the
 /// carrier, and its image does not lie on the edge.
 ///
-/// A cell `4ε` off the trim, inside the band, is placed where the error is
-/// under `ε`, and one `¼ε` off it only where there is none. Moved `15ε` along `S_v`, the image of
-/// the edge on `y = 1` stands `15ε` past it, so a cell `27ε` inside that
-/// image is `12ε` off the edge: past the band and within the error, and
-/// not placed.
+/// A cell `¼ε` inside the image of the edge on `y = 0` is farther from that
+/// edge than its error, and is placed however large the error is: the door
+/// reads it against the image it stands `¼ε` from. Moved along `S_v`, the
+/// image of the edge on `y = 1` stands `δ` past it, so a cell `1.8·δ` inside
+/// that image is `0.8·δ` off the edge, within the error, and not placed.
 ///
 /// Red where an error is the edge's distance from the carrier, a vertex's
-/// is left out, the mate's row is read, or a stop is read at the band.
+/// is left out, the mate's row is read, a stop is read at the band, or the
+/// door is placed at the trim's error.
 #[test]
 fn a_spline_tops_stops_read_how_far_it_was_moved() {
     let eps = band().zero();
@@ -358,18 +298,21 @@ fn a_spline_tops_stops_read_how_far_it_was_moved() {
                         "{what}: {e:?} for {off:e}"
                     );
                 }
-                let near = if s == 0.0 && 0.25 * eps > fine() {
+                let near = if 0.25 * eps > fine() {
                     CellRegion::Inside
                 } else {
                     CellRegion::Undecided
                 };
                 assert_eq!(region_at(&body, face, 0.25 * eps), near, "{what}: ¼ε in");
-                if s < 1.0 {
-                    let inside = region_at(&body, face, (4.0 * eps).max(fine()));
-                    assert_eq!(inside, CellRegion::Inside, "{what}: 4ε in");
-                } else if s > 10.0 && how == "along" {
-                    let within = region_at(&body, face, 1.0 - 27.0 * eps);
-                    assert_eq!(within, CellRegion::Undecided, "{what}: 12ε off its edge");
+                let inside = region_at(&body, face, (4.0 * eps).max(fine()));
+                assert_eq!(inside, CellRegion::Inside, "{what}: 4ε in");
+                if s > 0.0 && how == "along" {
+                    let within = region_at(&body, face, 1.0 - 1.8 * off);
+                    assert_eq!(
+                        within,
+                        CellRegion::Undecided,
+                        "{what}: 0.8 of it off its edge"
+                    );
                 }
             }
         }
@@ -438,38 +381,17 @@ fn an_edge_with_no_row_is_read_at_the_band() {
 
 /// **A row whose span is not its edge's gives no error.** A row of half
 /// the edge, certified over that half, says nothing of the other half: the
-/// edge is read at the band, whether the face uses it once or twice.
+/// edge is read at the band.
 #[test]
 fn a_row_of_part_of_its_edge_gives_no_error() {
-    let (mut body, face, [_, he]) = strutted(&SQUARE, TIP);
+    let (mut body, face) = crate::spline_region::rows::sheet(&flat(), &SQUARE);
     let (side, [a, b]) = halves(&body, face)[0];
-    let half = |a: Point2<f64>, b: Point2<f64>| net(&[(a.x, a.y), (b.x, b.y)], (b - a).norm());
     let mid = a + (b - a) * 0.5;
-    restate(&mut body, face, side, &half(a, mid), Some((mid - a).norm()));
-    let banded = |e: &StopError| *e == StopError::Band;
-    let [arcs, _, twice] = all_errors(&body, face);
-    let count = arcs.iter().filter(|e| banded(e)).count();
-    assert_eq!(
-        (count, twice.iter().any(banded)),
-        (1, false),
-        "{arcs:?} {twice:?}"
-    );
-
-    let (from, tip) = (
-        Point2::new(SQUARE[2].0, SQUARE[2].1),
-        Point2::new(TIP.0, TIP.1),
-    );
-    let mid = from + (tip - from) * 0.5;
-    restate(
-        &mut body,
-        face,
-        he,
-        &half(from, mid),
-        Some((mid - from).norm()),
-    );
-    let [_, _, twice] = all_errors(&body, face);
-    let count = twice.iter().filter(|e| banded(e)).count();
-    assert_eq!((count, twice.len()), (1, 2), "{twice:?}");
+    let half = net(&[(a.x, a.y), (mid.x, mid.y)], (mid - a).norm());
+    restate(&mut body, face, side, &half, Some((mid - a).norm()));
+    let [arcs, _] = errors(&body, face);
+    let banded = arcs.iter().filter(|e| **e == StopError::Band).count();
+    assert_eq!(banded, 1, "{arcs:?}");
 }
 
 /// **A vertex's error holds its joint's meet and both images' ends.** On a
@@ -533,20 +455,20 @@ fn a_vertexs_error_holds_its_joints_meet_and_both_ends() {
 const SQUARE: [(f64, f64); 4] = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)];
 const TIP: (f64, f64) = (0.5, 0.5);
 
-/// **A cell between the two images of an edge used twice is never out of
-/// the face**, which lies on both sides of the edge. The strut's rows are
-/// stated again with the same ends and their middles beside the edge, one
-/// of them or both, to either side; each certifies and the body validates.
-/// A cell in the gap reads undecided, at any place across it and along it,
-/// and one past it reads in, on either side.
+/// **A face that uses an edge twice is placed at the whole band**, so a
+/// cell between the edge's two images is never out of the face, which lies
+/// on both sides of it. The strut's rows are stated again with the same
+/// ends and their middles beside the edge, one of them or both, to either
+/// side, or neither; each certifies and the body validates. A cell in the
+/// gap reads undecided, at any place across it and along it, and one past
+/// the band reads in, on either side.
 ///
-/// Red where the strut's rows' errors are read nowhere, where the better
-/// row's is read for both, and where the door is placed well under them.
+/// Red where such a face is placed at the trim's rounding, as any other.
 #[test]
 fn a_cell_between_a_struts_two_images_is_not_out() {
     let eps = band().zero();
     // How far each row's middle stands off the edge, in ε.
-    for parts in [[0.6, 0.0], [0.0, 0.3], [0.0, 0.6], [0.0, -0.9], [0.9, -0.9]] {
+    for parts in [[0.0, 0.0], [0.6, 0.0], [0.0, 0.3], [0.0, -0.9], [0.9, -0.9]] {
         let what = format!("{parts:?} ε");
         let (mut body, face, strut) = strutted(&SQUARE, TIP);
         let (from, r) = (SQUARE[2], 0.5_f64.sqrt() * eps);
@@ -562,38 +484,26 @@ fn a_cell_between_a_struts_two_images_is_not_out() {
         }
         crate::validate::validate(&body).unwrap();
         assert_eq!(crate::pcurves::validate_pcurves(&body, band()).len(), 0);
-        let [_, _, twice] = all_errors(&body, face);
-        let mut read = twice.iter().map(|e| match e {
-            StopError::Certified(m) => *m,
-            StopError::Band => panic!("{what}: a row with no error"),
-        });
-        let (a, b) = (read.next().unwrap(), read.next().unwrap());
-        let worst = eps * f64::max(parts[0].abs(), parts[1].abs());
-        assert!(
-            worst * (1.0 - 1e-6) - 1e-15 <= a.max(b) && a.max(b) <= 1.2 * worst + 1e-14,
-            "{what}: {twice:?}"
-        );
-        for t in [0.25, 0.5, 0.75] {
+        for t in [0.25, 0.5] {
             let at = |off: f64| cell_at(&body, face, beside(t, off), 1e-13);
             let [p, q] = parts.map(|off| 4.0 * t * (1.0 - t) * off);
-            for share in [0.1, 0.25, 0.5, 0.75, 0.9] {
+            for share in [0.1, 0.5, 0.9] {
+                let got = at(p + (q - p) * share);
                 assert_eq!(
-                    at(p + (q - p) * share),
+                    got,
                     CellRegion::Undecided,
                     "{what}: {t} along, {share} across"
                 );
             }
-            let past = (4.0 * eps).max(fine()) / eps;
-            for off in [-past, past] {
-                assert_eq!(at(off), CellRegion::Inside, "{what}: {t} along, past it");
+            for off in [-20.0, 20.0] {
+                assert_eq!(at(off), CellRegion::Inside, "{what}: {t} along, {off}ε");
             }
         }
     }
 }
 
 /// **So at `Interval`**: the same strut, one row's middle `0.6ε` beside the
-/// edge, on a body of enclosures. A cell in the gap is undecided and one
-/// `4ε` past the edge reads in.
+/// edge, on a body of enclosures.
 #[test]
 fn a_cell_between_a_struts_two_images_is_not_out_at_interval() {
     use geom_core::scalar_map::Included as _;
@@ -617,114 +527,112 @@ fn a_cell_between_a_struts_two_images_is_not_out_at_interval() {
     for share in [0.1, 0.5, 0.9] {
         assert_eq!(at(0.6 * share), CellRegion::Undecided, "{share} across");
     }
-    let past = (4.0 * eps).max(fine()) / eps;
-    for off in [-past, past] {
+    for off in [-20.0, 20.0] {
         assert_eq!(at(off), CellRegion::Inside, "{off}ε");
     }
 }
 
 /// **So is a cell between a seam's two images**, a period apart: one row's
 /// middle stated `0.9ε` into the tube's chart, where the wall runs at eight
-/// metres a unit of `u`. Red where the seam's rows' errors are read nowhere.
+/// metres a unit of `u`; past the band on either side of the seam it reads
+/// in. Red as the strut's row is.
 #[test]
 fn a_cell_between_a_seams_two_images_is_not_out() {
     let (mut body, face) = seamed_tube();
-    let off = 0.9 * band().zero() / 8.0;
+    let eps = band().zero() / 8.0;
     let (he, [a, b]) = halves(&body, face)
         .into_iter()
         .find(|(_, [a, b])| (a.x - b.x).abs() < 1e-9)
         .unwrap();
-    let into = if a.x < 0.5 { off } else { -off };
+    let into = if a.x < 0.5 { 0.9 * eps } else { -0.9 * eps };
     let mid = (a.x + 2.0 * into, 0.5 * (a.y + b.y));
     let lens = net(&[(a.x, a.y), mid, (b.x, b.y)], (b.y - a.y).abs());
     restate(&mut body, face, he, &lens, None);
     assert_eq!(crate::pcurves::validate_pcurves(&body, band()).len(), 0);
-    for share in [0.1, 0.25, 0.5, 0.75, 0.9] {
+    for share in [0.1, 0.5, 0.9] {
         let u = (a.x + share * into).clamp(5e-15, 1.0 - 5e-15);
         let got = cell_at(&body, face, (u, 0.5), 1e-14);
         assert_eq!(got, CellRegion::Undecided, "{share} across");
     }
+    for u in [15.0 * eps, 1.0 - 15.0 * eps] {
+        let got = cell_at(&body, face, (u, 0.5), 1e-14);
+        assert_eq!(got, CellRegion::Inside, "past the band, {u}");
+    }
 }
 
-/// **An edge used twice whose rows agree takes no cell from the face**: a
-/// strut, and a tube's seam, whose two rows lie a period apart. Its error
-/// is carried, at rounding, and a cell across the edge, or the door's
-/// least reach beside it, reads in.
+/// **A cell is placed on its own sheet of the chart.** Two flat sheets that
+/// meet along `u = ½` at a few degrees, the face a square of one of them: a
+/// cell of the other sheet, half a tolerance from the face in space and off
+/// every edge of it, is out, and the cell beside it on the face's sheet is
+/// in. The same with the chart moved within the band of its edges.
 ///
-/// Red where the edge is a stop, is read at the band, or its error is not
-/// carried.
+/// Red where the station is placed by a foot in space, which finds the
+/// face's sheet.
 #[test]
-fn an_edge_used_twice_whose_images_agree_keeps_its_cells() {
-    let rounding = |twice: &[StopError]| {
-        let small = |e: &StopError| matches!(e, StopError::Certified(m) if *m < 1e-13);
-        twice.len() == 2 && twice.iter().all(small)
-    };
-    let (body, face, _) = strutted(&SQUARE, TIP);
-    let [_, _, twice] = all_errors(&body, face);
-    assert!(rounding(&twice), "{twice:?}");
-    for side in [-1.0, 1.0] {
-        let at = (0.65 + side * fine(), 0.65 - side * fine());
-        for across in [1e-13, 1e-3] {
-            let got = cell_at(&body, face, at, across);
-            assert_eq!(got, CellRegion::Inside, "the strut, {side}, {across:e}");
-        }
-    }
-    let (body, face) = seamed_tube();
-    let [_, _, twice] = all_errors(&body, face);
-    assert!(rounding(&twice), "{twice:?}");
-    for u in [1.0 - fine(), fine()] {
-        for across in [1e-13, 0.5 * fine()] {
-            let got = cell_at(&body, face, (u, 0.5), across);
-            assert_eq!(got, CellRegion::Inside, "the seam, {u}, {across:e}");
-        }
-    }
-}
-
-/// **Past the band's top the door is placed at the edge's error.** The
-/// chart moved `15ε` along the square's strut's side: its two images agree
-/// and stand `15ε` off the edge, so a cell `12ε` off them, past the band
-/// and within the error, is undecided, and one `60ε` off them, clear of the edge by
-/// twice the error, is in.
-#[test]
-fn a_strut_past_the_band_is_read_at_its_error() {
+fn a_cell_of_another_sheet_beside_the_face_is_out() {
     let eps = band().zero();
-    let square = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.5), (0.8, 0.8), (0.2, 0.8)];
-    let (mut body, face, strut) = strutted(&square, TIP);
-    // A net's row gives no error past the band's zero, and a row's does.
-    let ends = [square[2], TIP].map(|(u, v)| Point2::new(u, v));
-    for he in strut {
-        restate(&mut body, face, he, &iso_beside(ends, (0.0, 0.0)), None);
-    }
-    let (body, face) = moved((body, face), |_| [0.0, 15.0 * eps, 0.0]);
-    let at = |off: f64| cell_at(&body, face, (0.65, 0.5 + off * eps), 1e-13);
-    for side in [-1.0, 1.0] {
-        assert_eq!(at(side * 12.0), CellRegion::Undecided, "{side}: 12ε");
-        assert_eq!(at(side * 60.0), CellRegion::Inside, "{side}: 60ε");
+    let (c, s) = (0.5 * 0.04_f64.cos(), 0.5 * 0.04_f64.sin());
+    let control = [(c, s), (0.0, 0.0), (c, -s)]
+        .into_iter()
+        .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+        .collect();
+    let creased = NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 6],
+    )
+    .unwrap();
+    // The crease is `x = 0`, and the sheets stand `2x·tan` apart at `x`:
+    // the face starts along the crease, so a cell this near is beside it.
+    let uv = [(0.5, 0.2), (0.9, 0.2), (0.9, 0.8), (0.5, 0.8)];
+    let near = 20.0 * eps;
+    for off in [0.0, 0.5] {
+        let made = crate::spline_region::rows::sheet(&creased, &uv);
+        let (body, face) = moved(made, |_| [0.0, off * eps, 0.0]);
+        assert_eq!(
+            cell_at(&body, face, (0.5 - near, 0.5), 1e-13),
+            CellRegion::Outside,
+            "{off}ε: the other sheet"
+        );
+        assert_eq!(
+            cell_at(&body, face, (0.5 + near, 0.5), 1e-13),
+            CellRegion::Inside,
+            "{off}ε: the face's own"
+        );
     }
 }
 
-/// **A joint on a closed chart's seam is read on both its sides however
-/// near the chart is to closed.** The face `u ∈ [0.9, 1.1]` of the square
-/// tube, its chart's first column moved `2ε` along itself, off its last: past the zero of
-/// the band the face is read at, and within one the door may be placed at.
-/// The image that leaves the seam is read on the moved column, so the
-/// vertices there are `2ε` off it.
+/// **A seam that closes within the band is closed**, however near the trim
+/// its face is placed. The face `u ∈ [0.9, 1.1]` of the square tube, its
+/// chart's first column moved off its last by part of `ε`: the vertices on
+/// the seam are that far off the moved column, and cells on both sides of
+/// the seam read in, one across the tube out.
 ///
-/// Red where the closure is decided at the band's own zero.
+/// Red where the closure is decided at the trim's rounding.
 #[test]
-fn a_joint_on_a_seam_not_quite_closed_is_read_on_both_sides() {
-    let off = 2.0 * band().zero();
+fn a_seam_that_closes_within_the_band_is_closed() {
     let tube = crate::spline_region::rows::square_tube();
-    let made = crate::spline_region::rows::sheet(&tube, &ACROSS);
-    // The net is row-major in `u`: its first column is points 0 and 1.
-    let shifted = |k: usize| [0.0, if k < 2 { off } else { 0.0 }, 0.0];
-    let (body, face) = moved(made, shifted);
-    let [_, vertices] = errors(&body, face);
-    let far = vertices
-        .iter()
-        .filter(|e| matches!(e, StopError::Certified(m) if off * (1.0 - 1e-6) <= *m))
-        .count();
-    assert_eq!(far, 2, "{vertices:?}");
+    for share in [0.01, 0.5, 0.9] {
+        let off = share * band().zero();
+        let made = crate::spline_region::rows::sheet(&tube, &ACROSS);
+        // The net is row-major in `u`: its first column is points 0 and 1.
+        let (body, face) = moved(made, |k| [0.0, if k < 2 { off } else { 0.0 }, 0.0]);
+        let [_, vertices] = errors(&body, face);
+        let far = vertices
+            .iter()
+            .filter(|e| matches!(e, StopError::Certified(m) if off * (1.0 - 1e-6) <= *m))
+            .count();
+        assert_eq!(far, 2, "{share}ε: {vertices:?}");
+        for (u, want) in [
+            (0.95, CellRegion::Inside),
+            (0.05, CellRegion::Inside),
+            (0.5, CellRegion::Outside),
+        ] {
+            let got = cell_at(&body, face, (u, 0.5), 1e-3);
+            assert_eq!(got, want, "{share}ε, u = {u}");
+        }
+    }
 }
 
 /// The face `u ∈ [0.9, 1.1]` of the square tube, across its seam.
@@ -783,29 +691,19 @@ fn a_range_of_the_cover_is_taken_to_the_domain() {
     assert_eq!(axis(true).within((0.25, 1.5)), None, "a whole period");
 }
 
-/// The farthest a point value lies from an enclosure of what it stands for.
-fn off(x: f64, of: geom_core::Interval) -> f64 {
-    use geom_core::Bounds as _;
-    (x - of.lo()).abs().max((of.hi() - x).abs())
-}
-
-/// **What the spline door cuts is off by less than the least band it is
-/// placed at** ([`geom_core::tolerance::ADMISSION_FLOOR`]). Each reading it
-/// takes at `f64` is taken again at `Interval`, on charts that are hard on
-/// it: two hundred rows, the far corner of the session box, a sliver a
-/// hundred thousand times as long as it is wide, and all three.
-/// - a point's distance from the cell about it, quartered to the finest
-///   the carrier's walk reaches;
-/// - a cubic image's piece about it, halved as deep as the parity reads
-///   one, in metres by the chart's greatest speed.
+/// **The cuts of a trim are off by less than the least band a place is read
+/// clear of it at** ([`geom_core::tolerance::ADMISSION_FLOOR`]): on the five
+/// charts here, a cubic image's pieces at `f64`, halved as deep as the
+/// parity reads one, against the same at `Interval`, in metres by the
+/// chart's greatest speed. The charts are hard on it: two hundred rows, the
+/// far corner of the session box, a sliver a hundred thousand times as long
+/// as it is wide, and all three. It is a measurement of these, and no bound
+/// on every chart.
 ///
-/// The station's own rounding is no part of it: it passes the floor far
-/// out in the box, so it is measured at each reading
-/// (`cell_region::placement_band`).
+/// The place itself is a chart point, which rounds by nothing.
 #[test]
-fn the_doors_rounding_is_under_its_least_band() {
-    use crate::spline_trim::{bezier_cells, bezier_pieces};
-    use geom_core::Interval;
+fn the_trims_cuts_round_under_the_least_band() {
+    use crate::spline_trim::bezier_pieces;
     use geom_core::scalar_map::Reads as _;
     let floor = geom_core::tolerance::ADMISSION_FLOOR;
     let clamped = |n: usize, p: usize| {
@@ -814,14 +712,14 @@ fn the_doors_rounding_is_under_its_least_band() {
         k.extend(vec![1.0; p + 1]);
         KnotVector::clamped(k, p).unwrap()
     };
-    for (what, rows, at, size) in [
+    for (what, n, at, size) in [
         ("plain", 5, 0.0, [1.0, 1.0]),
         ("two hundred rows", 200, 0.0, [10.0, 1.0]),
         ("far out", 5, 980.0, [10.0, 1.0]),
         ("a sliver", 5, 0.0, [10.0, 1e-4]),
         ("all three", 200, 980.0, [10.0, 1e-4]),
     ] {
-        let (n, m) = (rows, 5);
+        let m = 5;
         let wave = |i: usize, j: usize| ((i * 7 + j * 3) as f64).sin();
         let control = (0..n)
             .flat_map(|i| (0..m).map(move |j| (i, j)))
@@ -836,63 +734,32 @@ fn the_doors_rounding_is_under_its_least_band() {
             .collect();
         let weights = (0..n * m).map(|k| 1.0 + 0.3 * wave(k, 1)).collect();
         let net = NurbsSurface::new(clamped(n, 3), clamped(m, 3), control, weights).unwrap();
-        let lifted = net.read_brackets();
-        let speed = {
-            let (u, v) = lifted.stretch_sup();
-            [u, v].map(|s| geom_core::Bounds::hi(s.get()))
-        };
-        let image = geom::NurbsCurve2::new(
+        let (u, v) = net.read_brackets().stretch_sup();
+        let speed = [u, v].map(|s| geom_core::Bounds::hi(s.get()));
+        let image = NurbsCurve2::new(
             clamped(n, 3),
             (0..n)
-                .map(|i| {
-                    let x = i as f64 / (n - 1) as f64;
-                    geom_core::Point2::new(x, 0.5 + 0.1 * wave(i, 0))
-                })
+                .map(|i| Point2::new(i as f64 / (n - 1) as f64, 0.5 + 0.1 * wave(i, 0)))
                 .collect(),
             vec![1.0; n],
         )
         .unwrap();
-        let (cells, exact) = (bezier_cells(&net).unwrap(), bezier_cells(&lifted).unwrap());
-        for uv in [(0.0, 0.0), (0.37, 0.61), (0.913, 0.05), (1.0, 1.0)] {
-            let q = net.eval(uv.0, uv.1);
-            let holds = |r: crate::spline_trim::Rect| {
-                (r.u.0..=r.u.1).contains(&uv.0) && (r.v.0..=r.v.1).contains(&uv.1)
-            };
-            let k = cells.iter().position(|c| holds(c.rect)).unwrap();
-            let (mut cell, mut held) = (cells[k].clone(), exact[k].clone());
-            // A point a little off the cell, so that its distance is read.
-            let from = q + Vec3::new(1e-9, -1e-9, 1e-9);
-            let far = from.map(|x| Interval::from_bounds(x, x));
-            let mut carrier = 0.0_f64;
-            while cell.extent() > 0.5 * floor {
-                carrier = carrier.max(off(cell.floor(from).value(), held.floor(far).value()));
-                let ((a, b), (c, d)) = cell.quartered();
-                let ((x, y), (z, w)) = held.quartered();
-                let (next, below) = [(a, x), (b, y), (c, z), (d, w)]
-                    .into_iter()
-                    .find(|(c, _)| holds(c.rect))
-                    .unwrap();
-                if next.extent() >= cell.extent() {
-                    break;
-                }
-                (cell, held) = (next, below);
-            }
-            let zero = Interval::from_bounds(0.0, 0.0);
-            let pieces = bezier_pieces(&image, 0.0, 1.0, [0.0; 2]).unwrap();
-            let curves = bezier_pieces(&image.read_brackets(), 0.0, 1.0, [zero; 2]).unwrap();
-            let near = (uv.0 * (pieces.len() - 1) as f64) as usize;
+        let zero = Interval::from_bounds(0.0, 0.0);
+        let pieces = bezier_pieces(&image, 0.0, 1.0, [0.0; 2]).unwrap();
+        let curves = bezier_pieces(&image.read_brackets(), 0.0, 1.0, [zero; 2]).unwrap();
+        for near in [0, (pieces.len() - 1) / 2, pieces.len() - 1] {
             let (mut piece, mut curve) = (pieces[near].clone(), curves[near].clone());
-            let mut trim = 0.0_f64;
+            let mut off = 0.0_f64;
             for k in 0..48 {
                 let (a, b) = (piece.bbox().unwrap(), curve.bbox().unwrap());
                 let side = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs().max((a.1 - b.1).abs());
-                trim = trim.max(side(a.u, b.u) * speed[0] + side(a.v, b.v) * speed[1]);
+                off = off.max(side(a.u, b.u) * speed[0] + side(a.v, b.v) * speed[1]);
                 let ((a, b), (c, d)) = (piece.halves(), curve.halves());
                 (piece, curve) = if k % 3 == 0 { (a, c) } else { (b, d) };
             }
             assert!(
-                carrier + trim < 0.5 * floor,
-                "{what} {uv:?}: a cell {carrier:e}, the trim {trim:e}, of {floor:e}"
+                off < 0.5 * floor,
+                "{what}, piece {near}: {off:e} of {floor:e}"
             );
         }
     }

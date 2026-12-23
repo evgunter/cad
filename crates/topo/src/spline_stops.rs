@@ -24,18 +24,12 @@
 //!
 //! The errors are of the very curves the door cuts and reads: each row's
 //! stored image over its span, and the joints the loop's lift gives it.
-//! What is left between the two is the door's rounding of them, which the
-//! band it is placed at covers (`cell_region::placement_band`).
+//! What is left between the two is the door's rounding of them
+//! (`cell_region::chart_clearance`).
 //!
 //! **An edge the face uses twice**, a seam or a strut, is no stop, since
 //! the face lies on both sides of it: a cell across it is a cell of the
-//! face. But the door reads the edge in its two rows, a seam's a period
-//! apart, and each is certified for itself, so the two images can part and
-//! the parity between them reads as if the face were not there. So each
-//! use's error is carried ([`crate::cell_region::BoundaryStop::Twice`]) for
-//! the band the door is placed at to cover that gap
-//! (`cell_region::placement_band` says why the worse of the two is enough). A vertex's error is the worst of every joint there, of
-//! either use.
+//! face. A vertex's error is the worst of every joint there, of either use.
 
 use std::collections::BTreeMap;
 
@@ -91,8 +85,8 @@ pub(crate) fn edge_error<T: CertifiedBounds>(
 // chart through Interval::from_certified for cell_region's stops
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the chart's closures only pick the copies a joint is read at, \
-              and one read closed that the trim reads open only raises an error"
+    reason = "reader door, dropped: the chart's closures, decided as the trim's own reading \
+              decides them, only pick the copies a joint is read at"
 )]
 pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
     body: &Body<T>,
@@ -101,16 +95,8 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
     band: Band,
 ) -> BTreeMap<VertexKey, StopError> {
     let mut errors = BTreeMap::new();
-    // The trim takes a query's copies along each channel it decides closed
-    // at the band the door is placed at, `(m, 2m)` with `2m` under `band`'s
-    // top, or `band`. A channel closed within either's zero is closed
-    // within half that top, so every copy it can read is read here. It can
-    // part from this one way: a channel open there and closed here, whose
-    // one copy more can only raise an error.
-    let Ok(widest) = Band::new(0.5 * band.escalate(), band.escalate()) else {
-        return errors;
-    };
-    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, widest));
+    // Decided as the trim decides them (`TrimChart::of`), at the one band.
+    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, band));
     let lifted = surface.read_brackets();
     let Some(chart) = lifted.spline_chart() else {
         return errors;

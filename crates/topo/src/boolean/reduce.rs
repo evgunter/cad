@@ -4450,7 +4450,11 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             });
         }
         // question-mark: which — spline_interior: which crossing is the event.
-        match crate::spline_region::spline_chart_placement(y, face, m.uv, band).map_err(esc_y)? {
+        let bands = crate::spline_trim::ChartBands {
+            chart: band,
+            clear: None,
+        };
+        match crate::spline_region::spline_chart_placement(y, face, m.uv, bands).map_err(esc_y)? {
             Some(FaceContainment::In) => {
                 return Ok(CurvedEvent::Pierce {
                     t: m.t,
