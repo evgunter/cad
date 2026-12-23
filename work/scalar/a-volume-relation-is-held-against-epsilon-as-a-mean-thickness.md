@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
-design: true
 ---
 
 `topo::props::settle::relation_step` decides `V ≤ b`, `V ≥ b`, and
