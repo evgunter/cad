@@ -12,19 +12,16 @@ REACHTAIL's rows moved in on 2026-10-26 by `mv`, ids and bodies
 unchanged, because both tracks were REACH's leftovers on one ground and
 together they come in under one budget. REACHTAIL's plan is folded in
 below, and `docs/doc-ledger/reachtail-leaves-the-tracker.md` records it.
-Nothing has been dispatched.
 
 ## The slate
 
-**29 budget points** of dispatchable work against a ceiling of 30.
-
 | pri | item | cost | title |
 |---|---|---|---|
-| P2 | `a-settled-declared-coincidence-crosses-a-tight-volume-bound` | H | A Zero glue (formerly a declared in-band pair) moves a correct result past a tight volume bound, and the backstop refuses it |
+| P1 | `covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only` | M | The covered endpoint arms read a torus line or an arc at its ends only |
 | P2 | `maximal-faces-curved-arm-cannot-tell-a-licensed-curved-skip` | M | The maximal-faces gate has no curved arm; the rounded stack no longer ships a skip, so re-measure first |
+| P3 | `a-walls-side-beside-an-edge-in-a-face-has-two-rules` | M | A wall's side beside an edge in a face is read by two rules, one for a plane and one for a cylinder |
 | P3 | `a-box-corner-on-a-declared-tangent-ruling-refuses-curved-boolean-unsupported` | M | A box corner on a fillet's tangent ruling refuses CurvedBooleanUnsupported |
 | P3 | `an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses` | M | A point touch at the curved operand's vertex refuses in both orders |
-| P3 | `covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only` | M | The covered endpoint arms read a torus line or an arc at its ends only |
 | P3 | `a-puck-and-its-rounding-ring-refuse-intersect-and-difference-on-the-tangent-top` | M | A puck and its rounding ring refuse ∩ and ∖ on the torus tangent to the puck's top |
 | P3 | `edge-face-crossing-cut-and-pass-five-decide-one-crossing-twice` | M | A straight crossing is decided twice, and nothing ties the two |
 | P4 | `apply-cut-ins-walks-its-loops-twice-and-overloads-its-predicate-names` | M | apply_cut_ins walks the loops twice and overloads one predicate name |
@@ -45,8 +42,8 @@ to end.
 | order | item | cost | status |
 |---|---|---|---|
 | 1 | `census-cross-solid-curved-pairs-undecidable-on-shell-results` | X (16) | parked on EMBEDGATE's `the-at-rest-gate-certifies-embedding`: the touching half, decided on PR 9881 (the embedding question reads two solids' faces, and each shell is decided outside the other solid) |
-| 1a | `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`, with its producer `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only` | H | dispatched, `reachhold/line-in-a-curved-wall`: beside 1, not after it |
-| 2 | `boolean-door-runs-the-census-over-its-result` | H | parked on 1, on 1a, and on HELDRECORDS' `a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair` |
+| 1a | `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`, with its producer `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only` | H | built, PR 10042 |
+| 2 | `boolean-door-runs-the-census-over-its-result` | H | parked on 1 and on HELDRECORDS' `a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair` |
 | 3 | `a-near-tangent-vertex-lands-within-the-band-of-a-face-and-ships-unrecorded` | M | parked on 2 |
 | 4 | `a-result-that-is-only-a-sliver-shell-passes-the-door` | M | parked on 2: under pairs only (PR 4690), its residue is the door census; 11 needles at ε 1e-9 and 34 `rc_wide` lines at 1e-6 ship (PR 4783) |
 
@@ -69,11 +66,6 @@ body cites the ruling).
   undeclared: the glue door decides the pair itself.
 - `maximal-faces-…` before any curved-arm build. Its witness, the
   rounded stack's recorded skip, no longer ships.
-- `a-settled-…` is a design row (`design: true`). Its forgiveness has to
-  be local to the glued face, and it shares that shape with HONE's
-  `the-subtract-volume-backstop-holds-flush-operands-bit-exact-and-refuses-a-correct-bar`
-  and TALLY's `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`.
-  Weigh the three together.
 - The P4 tail batches into one or two lanes.
 - When a parked row's trigger fires, the row is built here or goes to
   the live program whose charter it fits.
