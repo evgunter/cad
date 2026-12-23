@@ -33,7 +33,7 @@ use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, BlendKind, BlendRefusal};
+use sweep::blend::{BlendDecision, BlendError, BlendKind, BlendRefusal};
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::cube;
 use sweep::{Extrusion, extrude};
@@ -150,9 +150,8 @@ fn a_chamfer_junction_refusal_speaks_as_the_chamfer() {
         },
     };
     let text = refusal.render(geom_brep::recourse::Reading::Build);
-    let without_rosters = text.replace("fillet3_", "");
     assert!(
-        !without_rosters.contains("fillet"),
+        !text.contains("fillet"),
         "a chamfer refusal must not speak as the fillet: {text}"
     );
     assert!(text.starts_with("chamfer: "), "{text}");
@@ -183,11 +182,11 @@ fn no_chamfer_refusal_is_ever_one_of_the_ball_only_arms() {
         if let BlendError::Escalated { ref source, .. } = error {
             assert!(
                 !matches!(
-                    source.predicate,
+                    source.decided::<BlendDecision>(),
                     Some(
-                        "fillet3_radius_headroom"
-                            | "fillet3_spine_regularity"
-                            | "fillet3_support_coaxiality"
+                        BlendDecision::RadiusHeadroom
+                            | BlendDecision::SpineRegularity
+                            | BlendDecision::SupportCoaxiality
                     )
                 ),
                 "the {label} chamfer request metered a ball-only predicate: {error:?}"

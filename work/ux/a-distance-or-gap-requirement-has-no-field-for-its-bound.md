@@ -2,12 +2,14 @@
 id: a-distance-or-gap-requirement-has-no-field-for-its-bound
 kind: issue
 title: a distance or gap requirement is made at 0 mm and shows no field for its bound, so it can only ever be compared with nothing
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-clearance-claim-and-a-zero-gap-value-say-one-thing-two-ways]
 branch: ux/requirement-bound
+closed: 2026-12-23
+pr: 10088
 ---
 
 ## Finding
@@ -107,3 +109,7 @@ slots. Not verified: that no other pane draws the payload.
 Two of the tool's four choices make a requirement that a person cannot use.
 Not P0, because `clearance` can state a wall's least thickness; `exactly`
 and `at most` over a distance have no other way.
+
+## Closed (2026-12-23)
+
+PR 10088. Every requirement has its bound on its own row, typed as any value is: a unit, an expression, a variable, a drag, an undo. The bound is a slot (`SlotId::Bound`).

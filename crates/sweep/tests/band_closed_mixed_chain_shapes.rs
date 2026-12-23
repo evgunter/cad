@@ -1320,7 +1320,7 @@ fn rounded_outlines_drawn_in_arc_pieces_chamfer_whole() {
 /// frustum's plane trim on a plate's top runs inward to `R − s`, so the
 /// top is too narrow for its setback at the arcs once `s ≥ R`: just
 /// below `R` the outline chamfers whole, and at and past it the screen
-/// refuses, its reading `R − s` (`fillet3_face_clearance`).
+/// refuses, its reading `R − s` (`sweep::blend::BlendDecision::FaceClearance`).
 #[test]
 fn a_setback_beside_the_arcs_radius_builds_below_it_and_refuses_past_it() {
     let r = 0.3;

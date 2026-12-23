@@ -170,7 +170,7 @@ fn member_ray(top: f64, radius: f64, aim: [f64; 3], normal: [f64; 3]) -> String 
 /// rim past it, the wall. Over the box the ray's distance from the rim
 /// is an enclosure from zero up to past the band, which no reading
 /// places: the ray is set aside there, on the carrier's gap
-/// (`curve_carrier_gap`), and reads no side.
+/// (`geom::CarrierRead::Gap`), and reads no side.
 ///
 /// **Red under either of two mutants**, at ε 1e-9, 1e-6 and 1e-12.
 /// With the curved arm alone reading a carrier's escalation as the edge
@@ -211,7 +211,8 @@ fn a_ray_beside_a_moving_rim_is_set_aside_at_the_rim() {
                 !boxed.contains("Side(In)"),
                 "{at}: the side no member has: {boxed}"
             );
-            if !(boxed.starts_with("Ok(SetAside(Crossing(") && boxed.contains("curve_carrier_gap"))
+            if !(boxed.starts_with("Ok(SetAside(Crossing(")
+                && boxed.contains(geom::CarrierRead::Gap.key()))
             {
                 elsewhere.push(format!("{at}: {boxed}"));
             }
@@ -336,7 +337,7 @@ fn no_ray_about_a_boxed_cylinder_reads_the_side_no_member_has() {
             );
             let kind = if r.contains("Side(Out)") {
                 "out"
-            } else if r.contains("curve_carrier_gap") {
+            } else if r.contains(geom::CarrierRead::Gap.key()) {
                 "aside at the rim"
             } else {
                 "aside elsewhere"

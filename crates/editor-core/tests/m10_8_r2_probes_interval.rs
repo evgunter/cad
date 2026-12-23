@@ -232,7 +232,7 @@ fn pad_built(
 /// review found `report::record` charging a decision to
 /// `k_stats::current_predicate()`, a thread-local the last named
 /// `classify` set and nothing reset — so each replay's first decisions
-/// were charged to the previous replay's last predicate (`assert_bound`
+/// were charged to the previous replay's last predicate (`AssertionRead::Bound`
 /// read 1 decision on the first replay and 10 on the second, and the
 /// unit's §1 table was cut from that). The name is scoped now
 /// (`k_stats::classify` restores it on the way out), and two identical
@@ -249,7 +249,7 @@ fn r2_the_shape_report_attributes_each_decision_to_its_own_door() {
         let mut n = 0usize;
         let mut unnamed = 0usize;
         for s in &shapes {
-            if s.predicate == "assert_bound" {
+            if s.predicate == editor_core::AssertionRead::Bound.key() {
                 n += 1;
             }
             if s.predicate == geom_core::UNNAMED_PREDICATE {
@@ -257,7 +257,7 @@ fn r2_the_shape_report_attributes_each_decision_to_its_own_door() {
             }
         }
         println!(
-            "   replay {run} under `none`: assert_bound recorded {n} decision(s), {unnamed} outside any named door"
+            "   replay {run} under `none`: AssertionRead::Bound recorded {n} decision(s), {unnamed} outside any named door"
         );
         n
     };
