@@ -95,3 +95,10 @@ still refuses.
 **Mutants**, at ε 1e-9 and 1e-6 (a local build, not committed): the piece
 read as its box, and the plane part read as nothing, each turn both slab
 rows and the extruded one red.
+
+Two rows of `part_distance` hold the reading itself, at the three ε: a line
+alone is read as its ends (an arc and a cornered degree-one spline read as
+their chords are red), and a turned segment 9 and 11 ε from a trim, on both
+sides of the plane and beside two opposite edges, has a gap never past its
+distance and within a hundredth of it (red with the piece read as its box,
+and with the gap read a third too far).
