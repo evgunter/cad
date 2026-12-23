@@ -346,6 +346,13 @@ impl<T: Real> MapScalar<T> for crate::curves::Ellipse<T> {
 }
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
+impl<T: Real> MapScalar<T> for crate::Radius<T> {
+    type At<U: Real> = crate::Radius<U>;
+    fn walked<W: Walk<T>>(&self, walk: &W) -> crate::Radius<W::To> {
+        self.lifted(walk)
+    }
+}
+
 impl<T: Real> MapScalar<T> for Frame<T> {
     type At<U: Real> = Frame<U>;
     fn walked<W: Walk<T>>(&self, walk: &W) -> Frame<W::To> {

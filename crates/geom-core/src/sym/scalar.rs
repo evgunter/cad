@@ -21,8 +21,9 @@
 //! in the node table as [`SymOp::Group`](crate::sym::SymOp::Group)
 //! entries, which no expression walk reads.
 
+use super::resting::Rests;
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Band, Decide, Decided, Indeterminate};
+use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
@@ -59,6 +60,7 @@ use crate::spline::SpanLocate;
 pub struct Sym<T> {
     value: T,
     node: SymId,
+    rests: Rests,
 }
 
 /// **Which posed reading a [`SymOp::Reading`] node is**: its payload.
@@ -300,6 +302,13 @@ impl<T> Sym<T> {
         self.node
     }
 
+    /// **The Zeros this value's form was chosen on** ([`Rests`]): its own
+    /// marks and those of every value it was computed from.
+    #[must_use]
+    pub fn rests(self) -> Rests {
+        self.rests
+    }
+
     /// **A place** ([`crate::Real::from_place`]): `value` is the place
     /// `x` at the lane scalar, and the node carries `x` and a name of its
     /// own, minted as [`Self::opaque`] mints one, so two places are two
@@ -313,6 +322,7 @@ impl<T> Sym<T> {
         Self {
             value,
             node: intern(node),
+            rests: Rests::NONE,
         }
     }
 
@@ -348,6 +358,7 @@ impl<T> Sym<T> {
         Self {
             value,
             node: intern(SymNode::opaque(scope, ordinal)),
+            rests: Rests::NONE,
         }
     }
 
@@ -375,6 +386,7 @@ impl<T> Sym<T> {
                 payload: symbol.0,
                 kids: [SymId::UNRECORDED; 3],
             }),
+            rests: Rests::NONE,
         }
     }
 
@@ -387,6 +399,7 @@ impl<T> Sym<T> {
                 payload: 0,
                 kids: [SymId::UNRECORDED; 3],
             }),
+            rests: Rests::NONE,
         }
     }
 }
@@ -399,16 +412,18 @@ impl<T: Real> Sym<T> {
         Sym {
             value: self.value.without_tangent(),
             node: self.node,
+            rests: self.rests,
         }
     }
 
-    /// Interns `node`, numbered `value`. Private: every caller hands it
-    /// a number [`number`] or `pair` made for that node, but
-    /// [`Sym::hull`], which hands it the hull's.
-    fn minted(node: SymNode, value: T) -> Self {
+    /// Interns `node`, numbered `value`, resting on what `operands` rest
+    /// on. Private: every caller hands it a number [`number`] or `pair`
+    /// made for that node, but [`Sym::hull`], which hands it the hull's.
+    fn minted(node: SymNode, value: T, operands: &[Self]) -> Self {
         Self {
             value,
             node: intern(node),
+            rests: operands.iter().fold(Rests::NONE, |all, x| all.and(x.rests)),
         }
     }
 
@@ -432,7 +447,7 @@ impl<T: Real> Sym<T> {
         let Some(value) = number(op, payload, &value) else {
             unreachable!("{op:?} is an input, numbered by no operands")
         };
-        Self::minted(SymNode { op, payload, kids }, value)
+        Self::minted(SymNode { op, payload, kids }, value, &operands)
     }
 
     /// The literal `x` ([`SymNode::literal`]), numbered `T::from_f64(x)`.
@@ -440,7 +455,7 @@ impl<T: Real> Sym<T> {
         let Some(value) = number(SymOp::Lit, x.to_bits(), &[]) else {
             unreachable!("a literal is numbered")
         };
-        Self::minted(SymNode::literal(x), value)
+        Self::minted(SymNode::literal(x), value, &[])
     }
 
     /// [`Real::difference_dot`]: a reading over the plain formula.
@@ -477,10 +492,12 @@ impl<T: Real> Sym<T> {
             Self::minted(
                 Self::reading_node(Posed::QuarticDisc, plain[0], &operands),
                 disc,
+                &operands,
             ),
             Self::minted(
                 Self::reading_node(Posed::QuarticDepth, plain[1], &operands),
                 depth,
+                &operands,
             ),
         ]
     }
@@ -492,7 +509,7 @@ impl<T: Real> Sym<T> {
         let Some(value) = number(SymOp::Reading, posed as u64, &values) else {
             unreachable!("every posed reading is numbered")
         };
-        Self::minted(Self::reading_node(posed, plain, operands), value)
+        Self::minted(Self::reading_node(posed, plain, operands), value, operands)
     }
 
     fn reading_node(posed: Posed, plain: Self, operands: &[Self]) -> SymNode {
@@ -513,8 +530,8 @@ impl<T: Real> Sym<T> {
             kids: [self.node, SymId::UNRECORDED, SymId::UNRECORDED],
         };
         (
-            Self::minted(node(SymOp::Sin), s),
-            Self::minted(node(SymOp::Cos), c),
+            Self::minted(node(SymOp::Sin), s, &[self]),
+            Self::minted(node(SymOp::Cos), c, &[self]),
         )
     }
 
@@ -540,6 +557,7 @@ impl<T: Real> Sym<T> {
         Self {
             value,
             node: first.node,
+            rests: first.rests,
         }
     }
 
@@ -552,9 +570,11 @@ impl<T: Real> Sym<T> {
     /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
     fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
+        let identity = identity(&free);
         Self {
             value: self.value,
-            node: identity(&free).node,
+            node: identity.node,
+            rests: self.rests.and(identity.rests),
         }
     }
 }
@@ -659,6 +679,14 @@ impl<T: Decide> Decide for Sym<T> {
     {
         self.identity_over_free(identity)
     }
+
+    /// The same value, marked ([`Rests`]).
+    fn resting_on(self, zero: MarginDiag) -> Self {
+        Self {
+            rests: self.rests.and(Rests::on(zero)),
+            ..self
+        }
+    }
 }
 
 impl<T: SpanLocate> Sym<T> {
@@ -674,6 +702,7 @@ impl<T: SpanLocate> Sym<T> {
                 kids: [self.node, other.node, SymId::UNRECORDED],
             },
             self.value.enclosure_hull(other.value),
+            &[self, other],
         )
     }
 }

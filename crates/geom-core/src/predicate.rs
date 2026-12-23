@@ -4002,6 +4002,26 @@ pub trait Decide: SpanLocate {
         let _ = identity;
         self
     }
+
+    /// **This value as a number a form states that was chosen on
+    /// `zero`** (`[coincidence.structural]`): the same number, and at a
+    /// deferring session's [`crate::Sym`] marked with that Zero
+    /// ([`crate::sym::resting`]), which every value computed from it
+    /// inherits, so a reader of a proof over it finds the Zero the form
+    /// holds on whether or not the proof's margin still shows it.
+    ///
+    /// A construction that takes a closed form where a margin read Zero
+    /// marks the numbers that are the form's only while the margin is
+    /// zero ([`crate::scalar_map::resting_on`] marks a record's). It does
+    /// not mark a Zero it hands on as a coincidence the lint reads
+    /// (`topo::Coincidence`), whose own finding speaks for it.
+    ///
+    /// At every scalar but [`crate::Sym`] this is `self`.
+    #[must_use]
+    fn resting_on(self, zero: MarginDiag) -> Self {
+        let _ = zero;
+        self
+    }
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
