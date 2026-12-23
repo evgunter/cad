@@ -356,6 +356,9 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The second body of two is still open, and which seat it goes in is
+    /// not settled ([`crate::tools::Tools::click_turns`]).
+    NoOther,
     /// A list that needs two or more picks holds one: the loft tool's
     /// sections, which skin nothing until there is a second.
     OnlyOne {
@@ -366,6 +369,11 @@ pub enum SeatError {
     /// mirror's, held beside its body seat as a face or as a plane
     /// variable, named by the role the panel line gives it.
     NoPlane {
+        /// The plane's role.
+        role: PlaneRole,
+    },
+    /// The plane held is a curved face, which has no plane.
+    CurvedPlane {
         /// The plane's role.
         role: PlaneRole,
     },
@@ -388,6 +396,9 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The re-pick tool holds what its slot already reads, so its commit
+    /// would write nothing.
+    AsRead,
     /// A seat of the assertion tool holds a pick the form's measure
     /// does not read: a face where it counts a body's solids, a body
     /// where it measures between two faces, or a family of copies, which
@@ -432,6 +443,7 @@ impl core::fmt::Display for SeatError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let (unpicked, how) = match self {
             Self::Empty { seat } => (seat.name(), ""),
+            Self::NoOther => ("other body", ""),
             Self::OnlyOne { seat } => {
                 return write!(f, "one {} picked: pick a second", seat.name());
             }
@@ -440,6 +452,13 @@ impl core::fmt::Display for SeatError {
             } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
+            Self::CurvedPlane { role } => {
+                return write!(
+                    f,
+                    "a curved face has no plane: pick a flat one for the {}",
+                    role.name()
+                );
+            }
             Self::NoEdges { role } => (role.name(), ""),
             Self::HalfUnchosen { seat } => {
                 return write!(
@@ -447,6 +466,9 @@ impl core::fmt::Display for SeatError {
                     "the {} is a split: choose its above or below half",
                     seat.name()
                 );
+            }
+            Self::AsRead => {
+                return f.write_str("this is what it reads already: change what is picked");
             }
             Self::Unread {
                 seat,

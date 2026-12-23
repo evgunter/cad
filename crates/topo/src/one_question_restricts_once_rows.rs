@@ -6,14 +6,17 @@ use geom_core::spline::restrictions;
 use geom_core::{Band, Tol};
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use crate::injective::kept::rows::uncompared;
 use crate::test_support_fixtures::two_cubes_on_one_spline_edge;
 
 /// A unit cube with one vertical edge carried as a spline, asked the
-/// question: embedded, at 13,400 restrictions. Both faces on the edge are
-/// planes, each deriving its image of the edge once
-/// ([`crate::injective::PlaneImage`]): derived again for each presentation
-/// it takes 32,600, and with images that hold nothing 52,768. The edge's
-/// cover is 272 more of any of these when it is taken again for each
+/// question: embedded, at 10,848 restrictions. Both faces on the edge are
+/// planes. Each derives its image of the edge once
+/// ([`crate::injective::PlaneImage`]), and each cell is presented once while
+/// its pairs read it ([`crate::injective::kept::KeptCells`]). With the image
+/// derived for each presentation it takes 25,888, with each cell presented
+/// for each pair 13,528, with both 32,728; the bound stands under each. The
+/// edge's cover is 272 more of any of these when it is taken again for each
 /// point, too few for this bound to see: `cell_region`'s
 /// `a_lifted_boundary_reads_its_spline_edge_once` holds that.
 #[test]
@@ -28,7 +31,8 @@ fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
     };
-    let (taken, report) = restrictions::taken_by(|| embedded(&of, faces, band, budgets));
+    let (taken, report) =
+        restrictions::taken_by(|| uncompared(|| embedded(&of, faces, band, budgets)));
     assert_eq!(report.verdict, Embedding::Embedded);
-    assert!(taken <= 14_000, "{taken} restrictions");
+    assert!(taken <= 12_000, "{taken} restrictions");
 }
