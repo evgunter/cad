@@ -179,7 +179,7 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
 /// their full size, with more than half of the stack left to what is
 /// edited. It is the same whatever the graph holds, so a node made moves
 /// nothing under the pointer. The graph pans and zooms in it.
-const GRAPH_SHARE: f32 = 0.35;
+const GRAPH_SHARE: f32 = 0.28;
 
 /// **The most of the model stack the Variables pane is auto-given**:
 /// sized to its rows up to this; past it the pane scrolls its own rows.
