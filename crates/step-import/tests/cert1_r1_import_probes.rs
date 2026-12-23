@@ -59,11 +59,9 @@ fn certifies_exactly(name: &str, r: f64, b: f64) {
 #[test]
 fn probe_near_polar_half_cap_twins_certify() {
     // ε-three-outcome honesty: at ambient 1e-6 these twins never
-    // reach props — the file is read no finer than the run, and the rim
-    // the build makes from its plane and its sphere lies in that band
-    // of the printed rim (~2.2e-6 m) without reading one with it: the
-    // coarse band honestly cannot tell this near-tangency's rim from the
-    // printed one. That cell is pinned by its reading here and in
+    // reach props — the file is read no finer than the run, and the rim's
+    // plane stands `r·(1 − sin b)` = 2.2e-6 m inside the sphere's pole: in
+    // that band the section cannot tell a circle from a touch. That cell is pinned by its reading here and in
     // `tier_gate.rs`'s EPS_ROWS; the default and fine bands certify the
     // exact closed form.
     if (geom_core::Tol::witness().eps() - 1e-6).abs() < 1e-18 {
@@ -79,13 +77,13 @@ fn probe_near_polar_half_cap_twins_certify() {
                     err,
                     step_import::StepImportError::Interpretation {
                         refusal: step_import::InterpretationRefusal::Ambiguous {
-                            reading: InterpretationReading::EdgeOnDescription,
+                            reading: InterpretationReading::EdgeSection,
                             ..
                         },
                         ..
                     }
                 ),
-                "{f}: the coarse-band refusal must be the rim's reading in band, got: {err:?}"
+                "{f}: the coarse-band refusal must be the section's reading in band, got: {err:?}"
             );
         }
         return;

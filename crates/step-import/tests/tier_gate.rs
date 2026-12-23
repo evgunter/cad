@@ -222,8 +222,8 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
     // twins refuse at interpretation — the file is read no finer than
-    // the run, and the rim the build makes lies in that band of the
-    // printed one (~2.2e-6 m) without reading one with it; at the default
+    // the run, and the rim's plane stands 2.2e-6 m inside the sphere's
+    // pole, where that band cannot tell a circle from a touch; at the default
     // and fine bands both certify with the exact closed-form volume
     // (`cert1_r1_import_probes.rs` holds the value), the split twin
     // with its ordinary vertex joined, so with the no-split census.
@@ -371,11 +371,10 @@ const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) 
 pub(crate) const NEARPOLAR_SPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_split.step";
 const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step";
 /// The nearpolar twins' coarse-band reason: at ambient 1e-6 the file is
-/// read no finer than the run, and the rim the build makes from its plane
-/// and its sphere lies within that band of the printed rim without
-/// reading one with it.
+/// read no finer than the run, and the rim's plane stands within that band
+/// of touching the sphere at its pole, so their section is undecided.
 const NEARPOLAR_RIM_IN_BAND: &str =
-    "(step_import::Reading::EdgeOnDescription) lies in the band the file is read at";
+    "(step_import::Reading::EdgeSection) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's

@@ -1387,10 +1387,9 @@ mod meetings_are_the_kernels {
     use crate::entities::{EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
     use crate::error::{SingularityBand, StepImportError};
 
-    /// One face on `surface`, each of `edges` a loop of its own. These
-    /// single-edge loops pin the meeting reader, not a face the pass is
-    /// handed: `first_hit` reads the face's edges and nothing of its
-    /// loops' structure.
+    /// One face on `surface`, `edges` its one loop. The loop need not
+    /// close: it pins the meeting reader, `first_hit`, which reads the
+    /// face's edges and nothing of its loops' structure.
     fn face(
         surface: Surface<f64>,
         edges: Vec<(u64, EdgeSpec)>,
