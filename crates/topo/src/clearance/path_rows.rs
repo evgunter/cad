@@ -11,7 +11,9 @@ use geom_core::{Band, Interval, Point3, Size, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{carriers, cube_top, on_body};
 use super::{Feet, Foot, Stretch, head_level, hi, path_beside, piece_within, separation};
-use crate::cell_region::{FacePath, lift_boundary, path_on_face};
+use crate::cell_region::{
+    BoundaryStop, FacePath, NearPiece, StopError, lift_boundary, path_on_face,
+};
 use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
 use crate::test_support_fixtures::exact_segment;
 
@@ -141,13 +143,51 @@ fn a_paths_bounds_hold_its_every_point() {
     assert!(bent > 1000, "paths that bow: {bent}; {replay}");
 }
 
-/// **A path is in the face only where its bow clears the trim too**: on
-/// the described cube's top face, a chord along the front edge `5ε`
-/// inside it, whose stop's error is about `ε`: in the face where it is
-/// straight, undecided where it may bow `4.5ε`, and so with its chord as
-/// far outside. Red where the bow is dropped from the clearance.
+/// **A path's bow holds the risers its ends and its middle miss**: over a
+/// staircase of creases, both ends and the middle on treads, where the
+/// chart's rate is one and the same, and along one place of `u` and across
+/// it. Red where the rate is read at the path's two ends alone.
 #[test]
-fn a_path_that_may_bow_to_the_trim_is_not_in_the_face() {
+fn a_staircase_paths_bow_holds_its_risers() {
+    let stairs = ruled(&[
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (2.0, 1.0),
+        (3.0, 1.0),
+        (4.0, 2.0),
+        (5.0, 2.0),
+    ]);
+    let lifted =
+        Surface::Nurbs(std::sync::Arc::new(stairs.clone())).fixture_at(geom_core::lift::Certified);
+    for (u0, u1) in [(0.5, 0.5), (0.25, 0.75), (0.0, 0.0), (1.0, 1.0)] {
+        let path = FacePath::between(&lifted, [(u0, 0.1), (u1, 0.9)]);
+        let at = |f: f64| stairs.eval(u0 + (u1 - u0) * f, 0.1 + 0.8 * f);
+        let (a, b) = (at(0.0), at(1.0));
+        let bows = (0..=200)
+            .map(|k| f64::from(k) / 200.0)
+            .map(|f| (at(f) - (a + (b - a) * f)).norm())
+            .fold(0.0, f64::max);
+        assert!(
+            0.1 < bows && bows <= path.bow + 1e-12,
+            "u from {u0} to {u1}: it bows {bows:e} of {:e}",
+            path.bow
+        );
+    }
+}
+
+/// **A path is in the face only where its bow clears the trim too**, and
+/// every stop of it: on the described cube's top face,
+/// - a chord along the front edge `5ε` inside it, whose stop's error is
+///   about `ε`: in the face where it is straight, undecided where it may
+///   bow `4.5ε`, and so with its chord as far outside;
+/// - a path from the middle out across each of the four sides in turn,
+///   which no other stop is near: not in the face, though it starts there;
+/// - a path in the face's interior through a vertex standing alone.
+///
+/// Red where the bow is dropped from the clearance, where any one edge of
+/// the walk is left out of the stops, and where the vertices are.
+#[test]
+fn a_path_that_may_bow_to_the_trim_or_crosses_a_stop_is_not_in_the_face() {
     let (body, face) = cube_top(Tol::witness());
     let stored = body.face(face).unwrap().surface().unwrap();
     let Surface::Plane { frame } = *stored else {
@@ -170,6 +210,119 @@ fn a_path_that_may_bow_to_the_trim_is_not_in_the_face() {
     assert!(on(5.0 * eps, 0.0), "straight, inside");
     assert!(!on(5.0 * eps, 4.5 * eps), "it may bow to the trim");
     assert!(!on(-5.0 * eps, 0.0), "outside");
+
+    let runs = |stops: &[BoundaryStop], from: (f64, f64), to: (f64, f64)| {
+        let path = FacePath::between(&lifted, [place(from.0, from.1), place(to.0, to.1)]);
+        path_on_face(&body, face, (stored, &lifted, stops), &path, band())
+    };
+    let middle = (0.5, 0.5);
+    for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        let out = |d: f64| (0.5 + d * dx, 0.5 + d * dy);
+        assert!(runs(&boundary, middle, out(0.4)), "short of ({dx}, {dy})");
+        assert!(!runs(&boundary, middle, out(0.6)), "across ({dx}, {dy})");
+    }
+    let alone = Point3::new(at(0.5), at(0.5), at(top));
+    let mut pierced = boundary.clone();
+    pierced.push(BoundaryStop::Vertex(alone, StopError::Certified(eps)));
+    let through = [(0.25, 0.5), (0.625, 0.5)];
+    assert!(runs(&boundary, through[0], through[1]), "nothing there");
+    assert!(!runs(&pierced, through[0], through[1]), "through a vertex");
+}
+
+/// **A path stays on one nappe of a cone**: heads down a ruling of a cone's
+/// cap, as built and a hundred-millionth off it, through an apex that no
+/// vertex of the face marks (tier 3 refuses such a body: it is where the
+/// apex is no stop). Each ends at the level past the apex, the cap's nearest
+/// point from there on, and not on the other nappe, which is the carrier's
+/// and not the face's. Red where a path may cross from one nappe to the
+/// other: the heads take all they are asked, 0.4 past the apex.
+#[test]
+fn a_head_through_an_apex_stays_on_the_faces_nappe() {
+    let (body, face) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    let level = head_level(band());
+    let along = Vec3::new(0.5f64.sin(), 0.0, 0.5f64.cos());
+    for (slant, tilt) in [(0.5, 0.0), (0.5, 1e-8), (0.1, 0.0)] {
+        let from = Point3::origin() + along * slant;
+        let to = Point3::origin() - along * 0.4 + Vec3::unit_y() * tilt;
+        let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [to.x, to.y, to.z]);
+        let span = (0.0, super::place_mid(length));
+        let got = crate::clearance::head_on(&body, face, &line, span, band())
+            .unwrap()
+            .reached;
+        assert!(
+            (0.999 * slant..=slant + 1.001 * level).contains(&got),
+            "from the slant {slant}, {tilt:e} off: {got:e}"
+        );
+    }
+}
+
+/// **A foot on a seam is read from either side of it**: on a square ring of
+/// square section, closed both ways and flat about its chart's corner, a
+/// short segment from the corner's point into each quadrant, read from
+/// either end, has its two feet beside each other in the chart. A segment
+/// that starts just past the seam and runs across it is no exception to
+/// the search: its ends' feet are found, one on either side.
+///
+/// Red where a search held at the domain's end is not taken on from the
+/// other one, or is only where the point across is already within the
+/// level, and where a corner is tried across one axis alone.
+#[test]
+fn a_foot_beside_a_seam_is_found_from_either_side_of_it() {
+    let ring = [
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+    ];
+    let section = [
+        (1.5, 0.0),
+        (1.5, 0.5),
+        (0.5, 0.5),
+        (0.5, -0.5),
+        (1.5, -0.5),
+        (1.5, 0.0),
+    ];
+    let control = ring
+        .iter()
+        .flat_map(|&(x, y)| section.map(|(r, z)| Point3::new(x * r, y * r, z)))
+        .collect();
+    let knots =
+        || KnotVector::clamped(vec![0.0, 0.0, 0.125, 0.375, 0.625, 0.875, 1.0, 1.0], 1).unwrap();
+    let chart = NurbsSurface::new(knots(), knots(), control, vec![1.0; 36]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart)).fixture_at(geom_core::lift::Certified);
+    let level = head_level(band());
+    let feet = |from: [f64; 2], to: [f64; 2], from_end: bool| {
+        let (line, (_, length)) = exact_segment([1.5, from[0], from[1]], [1.5, to[0], to[1]]);
+        let t = (0.0, super::place_mid(length));
+        Feet::on(&line, &surface, level).of_piece(t, from_end)
+    };
+    for (y, z) in [
+        (1.0, 1.0),
+        (1.0, -1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, 0.0),
+        (0.0, -1.0),
+    ] {
+        for from_end in [false, true] {
+            let to = [0.02 * y, 0.03 * z];
+            let Some([a, b]) = feet([0.0; 2], to, from_end) else {
+                panic!("feet toward ({y}, {z}), from its end {from_end}");
+            };
+            let apart = (a.at.0 - b.at.0).abs().max((a.at.1 - b.at.1).abs());
+            assert!(
+                apart < 0.02 && a.off.max(b.off) < 1e-12,
+                "toward ({y}, {z}), from its end {from_end}: {a:?} {b:?}"
+            );
+        }
+    }
+    let across = feet([1e-6, 0.1], [-0.02, 0.1], false);
+    assert!(
+        across.is_some_and(|[a, b]| a.off.max(b.off) < 1e-12),
+        "across the seam: {across:?}"
+    );
 }
 
 /// A head's reach along the unit direction `d` from `p`, up to `len`,
@@ -261,6 +414,82 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     assert!(reached >= 16, "heads held to their leave: {reached}");
 }
 
+/// **A path is led on as far as a slanted chart asks**: a wall whose two
+/// chart directions stand a thirtieth of a radian apart, from each of its
+/// two sharp corners, where the point door's margin is short of the trim's
+/// distance by about that slant: each head reaches its leave. Red where a
+/// path is led on fewer than four times (`cell_region::LEADS`): the heads
+/// stop at 0.03 of it.
+#[test]
+fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
+    let slant = 0.03;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, slant, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(2.0, slant, 0.6 * slant),
+    ];
+    let chart = NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let sine = 1e-3;
+    // The wall is `z = 0.6·y·(x − y/slant)`: a point's distance to it, to
+    // second order in it.
+    let off = |p: Point3<f64>| {
+        let u = p.x - p.y / slant;
+        let slope = (0.6 * p.y).hypot(0.6 * (u - p.y / slant));
+        (p.z - 0.6 * p.y * u).abs() / slope.hypot(1.0)
+    };
+    for (corner, a, b) in [((0.9, 0.1), -1.0, 1.0), ((0.1, 0.9), 1.0, -1.0)] {
+        for (a, b) in [(0.5 * a, b), (a, 0.5 * b)] {
+            let j = chart.ders(corner.0, corner.1);
+            let along = (j.du * a + j.dv * b).normalize();
+            let n = j.du.cross(j.dv).normalize();
+            let d = along * (1.0f64 - sine * sine).sqrt() + n * sine;
+            let from = chart.eval(corner.0, corner.1);
+            let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), from, d, 0.05);
+            // At a wide ε the wall bends off the edge before the sine alone
+            // would bring it to the level.
+            let mut far = head_level(band());
+            while off(from + d * far) <= head_level(band()) {
+                far *= 1.05;
+            }
+            let want = leave(|s| off(from + d * s), far);
+            assert!(
+                (0.99 * want..=1.01 * want).contains(&got),
+                "from {corner:?} along ({a}, {b}): {got:e} of {want:e}"
+            );
+        }
+    }
+}
+
+/// **A segment between two loose points reads no farther than twice its
+/// length off them**: its ends enclosed to a tenth of its length up to
+/// just under the half that leaves the length no low end. Red where the
+/// segment is read as a line though its length is decided to no better than
+/// a factor of three: with ends to a fifth it reads 2.7 lengths past them,
+/// and to 0.499 more than two thousand.
+#[test]
+fn a_chord_of_loose_ends_reads_no_farther_than_twice_its_length() {
+    let end = |x: f64, w: f64| {
+        let about = |x: f64| Interval::from_bounds(x - w, x + w);
+        Point3::new(about(x), about(0.0), about(0.0))
+    };
+    for w in [1e-13, 0.1, 0.15, 0.2, 0.3, 0.4, 0.499] {
+        let read = match NearPiece::chord([end(0.0, w), end(1.0, w)]) {
+            NearPiece::Point(hull) => hull,
+            NearPiece::Span(arc) => {
+                let (a, b) = (super::place(arc.1.0).0, super::place(arc.1.1).1);
+                arc.0.eval(Interval::from_bounds(a, b))
+            }
+        };
+        let far = [hi(read.x) - 1.0, hi(read.y), hi(read.z)];
+        assert!(
+            far.iter().all(|far| *far <= 2.0),
+            "ends to {w}: past them by {far:?}"
+        );
+    }
+}
+
 /// **A head runs no farther than the face, and through what is no edge of
 /// it**:
 /// - past the end of the chart's domain, where the wall's form goes on and
@@ -268,11 +497,23 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 ///   off that side;
 /// - over a crease, the floor of a roof whose other half rises at half a
 ///   right angle: to the level off the rising half;
-/// - across a closed chart's seam, on it and three tenths of the level off it: to
-///   the level past the face's far side.
+/// - across a closed chart's seam, on it and three tenths of the level off
+///   it: to the level past the face's far side;
+/// - eight tenths of the level off it: **to 8 to 10 `ε` before the far
+///   side**, inside the band and short of its leave, six and a half `ε`
+///   past it. A spline's trim carries no error, so the path is cleared of
+///   the side at the band; the reading about a piece's middle goes 2.2 `ε`
+///   on; and the side's own stratum takes the edge up only from
+///   `√(1 − 0.8²)` of the level. (From about 0.45 of the level the two meet
+///   or not by where the halving falls.) The tracker's
+///   `a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band`
+///   is this; with it mended the head ends as the others do;
+/// - from a vertex on the seam and from a side beside it, into the face on
+///   either hand: to the edge's leave.
 ///
 /// Red where a path may leave the domain, where one is read across a crease
-/// by one side's partials, and where a seam stops a head.
+/// by one side's partials, where a seam stops a head, and where a search
+/// held at the seam does not go on from its other side.
 #[test]
 fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     let level = head_level(band());
@@ -332,6 +573,31 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
             1.17,
             past,
         );
+    }
+    let start = Point3::new(1.0 + 0.8 * level, -0.37, 0.5);
+    let got = head(&tube, &across, start, Vec3::unit_y(), 1.5);
+    let before = (1.17 - got) / band().zero();
+    assert!(
+        (7.8 - 1e-3..=10.0 + 1e-3).contains(&before),
+        "a seam, eight tenths of the level off it: {before} ε before the far side"
+    );
+    for y in [0.0, -0.051, 1e-6] {
+        for (hand, sine) in [1.0, -1.0]
+            .into_iter()
+            .flat_map(|hand| [1e-4, 1e-2, 0.1].map(|sine| (hand, sine)))
+        {
+            let flat = ((1.0f64 - sine * sine) / 2.0).sqrt();
+            let d = Vec3::new(sine, hand * flat, flat);
+            // The far side is past the edge's end, and at a wide ε the
+            // shallowest edge ends before it leaves.
+            let len = 0.5;
+            let got = head(&tube, &across, Point3::new(1.0, y, 0.2), d, len);
+            let want = (level / sine).min(len);
+            assert!(
+                (0.999 * want..=1.000_01 * want).contains(&got),
+                "from the side at y = {y}, toward {hand}, sine {sine}: {got:e} of {want:e}"
+            );
+        }
     }
 }
 

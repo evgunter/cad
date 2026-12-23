@@ -30,9 +30,8 @@ use geom::{Curve3, Surface};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
-use crate::cell_region::{
-    CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary, near_region_lifted,
-};
+use crate::cell_region::margin_rows::set_side;
+use crate::cell_region::{CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary};
 use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
@@ -51,6 +50,8 @@ fn band() -> Band {
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Sphere(f64),
+    /// The major radius, then the tube's: a spindle's sheet where the first
+    /// is the less.
     Torus(f64, f64),
     Cone(f64),
     /// Its rulings meet nowhere, where a cone's meet at the apex: only the
@@ -182,6 +183,10 @@ impl Patch {
             Kind::Sphere(r) => Surface::Sphere {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),
+            },
+            Kind::Torus(big, r) if big < r => Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(f(big), f(r), tol()),
             },
             Kind::Torus(big, r) => Surface::Torus {
                 frame,
@@ -587,6 +592,48 @@ fn a_head_reaches_its_leave_on_each_carrier_at_interval() {
     heads_reach::<Interval>();
 }
 
+/// **A head on a spindle's sheet** (an apple's, a lemon's), from two
+/// corners of a rectangle of it, turned: to the edge's leave where its path
+/// is past the band of the sides when their own strata let the edge go, and
+/// past the corner's reach at a half, where it is not. A sheet's stations
+/// are placed at the band whatever its trim certifies
+/// (`cell_region::placed_at_the_band`), so there a head may stop short, by
+/// where the halving falls. Red where a sheet's chart is not read (the head
+/// of the sine 0.1 stops where the corner's sides leave the level).
+#[test]
+fn a_head_reaches_its_leave_on_a_spindles_sheet() {
+    let level = head_level(band());
+    for (big, r) in [(0.4, 1.0), (-0.1, 0.9)] {
+        let patch = Patch {
+            kind: Kind::Torus(big, r),
+            pose: Pose::turned(),
+            u: (-0.5, 0.7),
+            v: (-0.3, 0.6),
+        };
+        let (body, [face, _]) = patch.body::<f64>();
+        for (corner, phi) in [((-0.5, -0.3), FRAC_PI_4), ((0.7, 0.6), -3.0 * FRAC_PI_4)] {
+            for sine in [1e-4, 1e-2, 0.1, 0.5] {
+                let edge = patch.leaving(corner, phi, sine, None);
+                let (curve, per) = edge.curve();
+                let len = 0.05;
+                let head = head_on(&body, face, &curve, (0.0, len * per), band()).unwrap();
+                let got = head.reached / per;
+                let off = patch.off(edge.at(got));
+                let leaves = off >= 0.999 * level || got >= len;
+                assert!(
+                    off <= 1.000_01 * level
+                        && if sine < 0.5 {
+                            leaves
+                        } else {
+                            got > 1.2 * level
+                        },
+                    "{big} {r} from {corner:?} at sine {sine}: {got:e}, {off:e} off there"
+                );
+            }
+        }
+    }
+}
+
 /// Where the set of `face`'s carrier within `within` of `edge` over
 /// `[0, len]` lies, its station at the chart point `uv`.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
@@ -606,7 +653,7 @@ fn placed<
     let piece = edge.piece(len);
     let stored = body.face(face).unwrap().surface().unwrap();
     let surface = geom_core::scalar_map::Reads::read_brackets(stored);
-    near_region_lifted(
+    set_side(
         body,
         face,
         (stored, &surface, &lift_boundary(body, face, band())),

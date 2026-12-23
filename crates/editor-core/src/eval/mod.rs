@@ -42,13 +42,14 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
+pub(crate) use wire::DECISION_WORDS;
+pub use wire::EvalRead;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
-pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{View, reference_body_in, resolve_name};
+pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
 pub(crate) use anchor::{derive_naming, validated_naming};
@@ -3003,7 +3004,7 @@ pub enum NodeErrorKind {
     /// it was asked about (E3's honest v1 scope).
     MeasureUnsupported(measure::MeasureUnsupported),
     /// A node's PAYLOAD expression failed to evaluate — a value
-    /// claim's value ([`crate::node::payload_exprs`]), which has no slot
+    /// claim's value ([`crate::node::payload_expr`]), which has no slot
     /// address. A claim's bound is a slot, and fails as [`Self::Expr`]
     /// at it.
     PayloadExpr {
@@ -3689,16 +3690,21 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MeasureUnsupported(refusal) => write!(f, "{refusal}"),
+            // The predicate is routing, and rides `Debug`.
             Self::MeasureNotParallel {
                 verb,
                 a,
                 b,
-                predicate,
-            } => write!(
-                f,
-                "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
-                 are not — this pair IS in the v1 table, so the tilt is what to fix"
-            ),
+                predicate: _,
+            } => {
+                let [needs, these, pick] = measure::needs_parallel(a, b);
+                write!(
+                    f,
+                    "{} {verb} needs {needs}, {these}. {}",
+                    crate::sentence::article(verb),
+                    crate::sentence::Recourse(pick)
+                )
+            }
             Self::MeasureNonFinite { source } => say!(
                 f,
                 "the measured expression did not evaluate to a finite value: ",

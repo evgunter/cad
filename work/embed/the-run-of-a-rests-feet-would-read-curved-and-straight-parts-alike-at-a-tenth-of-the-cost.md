@@ -46,7 +46,7 @@ with a singular point at the band.
 **The reading proposed.** Cut the rest in order. A piece's feet are the carrier
 points within its own distance of it (`cell_region::Near`), or the box of
 the feet where that set is too thick. Clear them from every stop of the trim
-past its error, by step 1 of `near_region_lifted` alone. Consecutive pieces
+past its error, by `near_is_free` alone. Consecutive pieces
 share an end and so a foot, so a run of cleared pieces is one connected set
 of the carrier off the trim, and one station places it all. Placed off the
 face, every nearest point of the face is on its trim, and the rest stands
@@ -126,6 +126,12 @@ On topo's rest, near-run, notch, tongue, stratum and vertex-alone rows (all
 but two long ones) every one of 51 970 asks is decided: all 51 792 that
 `by_projection` and `by_placement` decide, the same way, and the 178 they do
 not. That takes 8.7 s against 76 s.
+
+No verdict was wrong on 13 548 random parts whose trim is past the band,
+against their distances in closed form. Eight of those `by_projection` or
+`by_placement` decide and this hands on, two lines beside a torus and six
+that meet a face within the band; the cells then decide each the same way.
+The head that was reviewed handed on 16 of 5 376.
 
 On random parts beside thirteen faces (1 396 in the last run) it takes 20 s
 against 81 s. **About one in ten takes over twice main's time**, each at most

@@ -2089,7 +2089,8 @@ mod one_reader {
         assert!(picked, "the premise: an edge is picked: {}", d.dump());
     }
 
-    /// Two blocks side by side, and where on screen each is clicked.
+    /// Two blocks side by side, and where on screen the top of each is
+    /// clicked: two faces that every measure of two faces reads.
     fn two_blocks(label: &str) -> (Driver, [egui::Pos2; 2]) {
         let tol = pncad::tolerance::witness();
         let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
@@ -2098,18 +2099,30 @@ mod one_reader {
         d.resize(egui::vec2(1600.0, 1200.0));
         d.settle().expect("settles");
         let mut found: Vec<(pncad::document::RecipeNodeId, egui::Pos2)> = Vec::new();
-        for i in 2..18 {
-            let at = d.in_viewport(i as f32 / 20.0, 0.5).expect("the viewport");
-            pick(&mut d, at);
-            if let Selection::Face(face) = d.session().selection()
+        for (y, x) in [10, 9, 11, 8, 12, 7, 13]
+            .into_iter()
+            .flat_map(|y| (2..18).map(move |x| (y, x)))
+        {
+            let at = d
+                .in_viewport(x as f32 / 20.0, y as f32 / 20.0)
+                .expect("the viewport");
+            d.move_to(at);
+            d.step(Vec::new());
+            if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
+                && format!("{:?}", face.name).contains("Cap(End)")
                 && found.iter().all(|(body, _)| *body != face.node)
             {
                 found.push((face.node, at));
             }
+            if found.len() == 2 {
+                break;
+            }
         }
+        found.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
         let [left, right] = found[..] else {
-            panic!("the premise: both blocks are clicked: {found:?}")
+            panic!("the premise: both blocks' tops are seen: {found:?}")
         };
+        pick(&mut d, right.1);
         (d, [left.1, right.1])
     }
 
@@ -2354,6 +2367,71 @@ mod one_reader {
             let why = "that is an angle, and this is a length";
             assert!(said(&dump, why), "{at}: {dump}");
         }
+    }
+
+    /// **A name typed as a requirement's bound is joined to it**: the
+    /// form offers the variable at the bound's own dimension and number,
+    /// a length or a count, and Create declares it and enters it there
+    /// as one step.
+    ///
+    /// Red where the form asks for the dimension, or where the variable
+    /// is made and the bound does not read it.
+    #[test]
+    fn a_name_typed_as_a_bound_is_joined_to_it() {
+        use pncad::document::{AssertionRelation, Formula, Operand};
+        use viewer::session::{AssertedSeat, DocSession, SessionOp};
+        for (text, offered, now) in [
+            ("limit", "length, 0.3 cm", 0.003),
+            ("2 * limit", "length, 0.3 cm", 0.006),
+        ] {
+            let (mut d, [left, right]) = two_blocks("bound-offer");
+            click(&mut d, "Require");
+            click(&mut d, "Assertion tool…");
+            pick(&mut d, left);
+            pick(&mut d, right);
+            click(&mut d, "distance");
+            click(&mut d, "Commit assertion");
+            enter(&mut d, "0.3 cm", true);
+            let steps = d.session().history().len();
+            click(&mut d, "0.3 cm");
+            enter(&mut d, text, false);
+            assert!(d.dump().contains(offered), "{text}: {}", d.dump());
+            click(&mut d, "Create variable");
+            assert!((bound_value(&d) - now).abs() < 1e-12, "{}", d.dump());
+            let limit = d.session().committed_doc().var_named("limit");
+            let written = format!("{:?}", bound(&d).0);
+            let read = format!("{:?}", limit.expect("declared"));
+            assert!(written.contains(&read), "{text}: {written}");
+            assert_eq!(d.session().history().len(), steps + 1, "one step");
+            click(&mut d, "Undo");
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+            assert_eq!(d.session().committed_doc().var_named("limit"), None);
+        }
+
+        let tol = pncad::tolerance::witness();
+        let (doc, _, copies) = viewer::test_support::two_blocks_apart(tol);
+        let mut made = DocSession::inline(doc, tol);
+        let asserted = made.perform(SessionOp::AssertSolids {
+            of: AssertedSeat::Body(Operand::Node(copies[0])),
+            relation: AssertionRelation::AtLeast,
+            bound: Formula::count(3),
+        });
+        assert!(asserted.refusal.is_none(), "{:?}", asserted.refusal);
+        let node = asserted.made.expect("made");
+        let prefs = common::tempdir("bound-offer-count").join("prefs.toml");
+        let mut d = Driver::start_on(prefs, tol, Some(made.committed_doc().clone()))
+            .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        click(&mut d, "Assertion");
+        assert_eq!(selected_node(&d), node, "{}", d.dump());
+        click(&mut d, "3");
+        enter(&mut d, "least", false);
+        assert!(d.dump().contains("count, 3"), "{}", d.dump());
+        click(&mut d, "Create variable");
+        assert_eq!(bound_value(&d), 3.0, "{}", d.dump());
+        let least = d.session().committed_doc().var_named("least");
+        assert_eq!(Some(bound(&d).1), least, "{}", d.dump());
     }
 
     /// Whether `dump` says `words`, wherever its lines break.
