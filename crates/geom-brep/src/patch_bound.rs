@@ -441,21 +441,15 @@ impl Ball {
 /// [`crate::offset_fit`]'s composite). Which arm reads a net is decided
 /// on the DESCRIBED weights ([`NurbsSurface::constant_weight`]), before
 /// this runs.
-///
-/// A carrier's weights are points at every scalar, so the scale is read
-/// off them, and the rescaled ones are exact, whatever the control points
-/// stand for.
-pub(crate) fn unit_scaled_weights<T: geom_core::spline::SpanLocate>(
-    n: &NurbsSurface<T>,
-) -> Cow<'_, NurbsSurface<T>> {
-    let Some((_, scaled)) = unit_scale_exact(n.weights_f64_interim()) else {
+pub(crate) fn unit_scaled_weights(n: &NurbsSurface<f64>) -> Cow<'_, NurbsSurface<f64>> {
+    let Some((_, scaled)) = unit_scale_exact(n.weights()) else {
         return Cow::Borrowed(n);
     };
-    match NurbsSurface::<T>::new(
-        n.knot_values_u().clone(),
-        n.knot_values_v().clone(),
+    match NurbsSurface::new(
+        n.knots_u_f64_interim().clone(),
+        n.knots_v_f64_interim().clone(),
         n.control().to_vec(),
-        scaled.into_iter().map(T::from_f64).collect(),
+        scaled,
     ) {
         Ok(rescaled) => Cow::Owned(rescaled),
         Err(e) => unreachable!(
@@ -1051,21 +1045,20 @@ fn rational_cells(
         .collect())
 }
 
-/// The net the quotient statement reads: the weights at unit scale (the
+/// The weights the quotient statement reads `n` with: at unit scale (the
 /// same surface, with range for the weight powers, `W³` here, at either
-/// end of the `f64` range), its licence checked.
+/// end of the `f64` range), its licence checked. A carrier's weights are
+/// points whatever its control points stand for.
 ///
 /// # Errors
 ///
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
-fn quotient_net(
-    n: &NurbsSurface<Interval>,
-) -> Result<Cow<'_, NurbsSurface<Interval>>, PatchBoundError> {
+fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Cow<'_, [f64]>, PatchBoundError> {
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
-    if !n
-        .weights_f64_interim()
+    let weights = n.weights_f64_interim();
+    if !weights
         .iter()
         .all(|w| geom_core::spline::weight_in_regime(*w))
     {
@@ -1076,7 +1069,7 @@ fn quotient_net(
     if 3 * degree > QUOTIENT_MAX_DEGREE {
         return Err(PatchBoundError::DegreeAboveCeiling);
     }
-    Ok(unit_scaled_weights(n))
+    Ok(unit_scale_exact(weights).map_or(Cow::Borrowed(weights), |(_, scaled)| Cow::Owned(scaled)))
 }
 
 /// A span cell of a chart: its knot spans' indices, and its `u` and `v`
@@ -1098,7 +1091,7 @@ fn quotient_cells_where(
     splits: usize,
     mut keep: impl FnMut(&SpanCell) -> bool,
 ) -> Result<Vec<(SpanCell, Vec<PatchCell>)>, PatchBoundError> {
-    let n = &*quotient_net(n)?;
+    let scaled = quotient_weights(n)?;
     let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
     let (held_u, held_v) = (held(kv_u), held(kv_v));
     let nv = kv_v.control_count();
@@ -1118,10 +1111,10 @@ fn quotient_cells_where(
                 if x.lo() == x.hi() {
                     x.lo()
                 } else {
-                    x.lo() + (x.hi() - x.lo()) * 0.5
+                    geom::bracket_mid((x.lo(), x.hi()))
                 }
             });
-            let weights = on_window(su, sv, |iu, iv| n.weights()[iu * nv + iv]);
+            let weights = on_window(su, sv, |iu, iv| Interval::point(scaled[iu * nv + iv]));
             let (counts, pieces) = cell_second_quotients(
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
                 CellBlock::points_about(&points, &weights, frame),

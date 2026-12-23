@@ -2286,6 +2286,7 @@ mod undecided_tests {
     /// pair (`skin::pin_strips` writes one point into both nets), so the
     /// walls are made here.
     #[test]
+    #[allow(clippy::unwrap_used, clippy::panic)] // a fixture's failure mechanism
     fn a_junction_whose_rows_stand_in_band_apart_refuses() {
         use geom_core::spline::KnotVector;
         let band = Band::linear(Tol::witness()).unwrap();

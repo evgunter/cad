@@ -2,11 +2,13 @@
 id: main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary
 kind: issue
 title: main red: a boxed loft's build parts from its f64 witness at pcurve_iso_boundary, so m10_4's loft-section row refuses flip_crossing
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
 branch: boxfinish/a-boxed-loft-certifies
+closed: 2026-12-23
+pr: 9843
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`). It is main's own red:
