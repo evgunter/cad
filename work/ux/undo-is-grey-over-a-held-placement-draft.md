@@ -2,10 +2,11 @@
 id: undo-is-grey-over-a-held-placement-draft
 kind: issue
 title: Undo is greyed while the placement editor holds a change, in a file opened without its history
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: E
+branch: ux/number-fields
 ---
 ## Finding
 

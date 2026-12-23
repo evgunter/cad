@@ -221,6 +221,7 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
                     spent: 0,
                     next_cost: 0,
                     removable: 0.0,
+                    held: None,
                 })
             }
         },

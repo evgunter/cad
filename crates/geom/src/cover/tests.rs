@@ -2462,7 +2462,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
     }
 }
 
-mod gauge_rows;
+pub(crate) mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
 

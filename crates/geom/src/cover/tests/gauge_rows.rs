@@ -29,7 +29,7 @@ fn ivec(v: Vec3<f64>) -> Vec3<Interval> {
 /// The least of `f` over `[lo, hi]`: `n` samples, each sampled local
 /// least (an end among them) refined by golden section within its
 /// neighbours.
-fn least_of(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), n: usize) -> f64 {
+pub(crate) fn least_of(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), n: usize) -> f64 {
     let t = |k: usize| lo + (hi - lo) * (k as f64) / (n as f64);
     let at: Vec<f64> = (0..=n).map(|k| f(t(k))).collect();
     let mut least = at.iter().copied().fold(f64::INFINITY, f64::min);
