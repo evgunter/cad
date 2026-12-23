@@ -1573,6 +1573,54 @@ pub(crate) mod tests {
         }
     }
 
+    /// **A chart laid over two laps is bounded in each by its own cells**: a
+    /// loop bending more on one side than the other has, a lap on, the same
+    /// certificate at every triangle. *Breaks if* a lap has no cells of its
+    /// own, or another part's.
+    #[test]
+    fn a_net_past_its_seam_is_bounded_lap_by_lap() {
+        let ring = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-4.0, 1.0),
+            (-4.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2);
+        let chart = NurbsSurface::new(
+            knots.unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            (ring.iter())
+                .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 12],
+        )
+        .unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let window = [(0.5, 1.75), (0.0, 1.0)];
+        let over = geom_brep::chart_over(&chart, window, band)
+            .unwrap()
+            .unwrap();
+        let fk = FaceKey::default();
+        let own = nurbs_cell_grid(&chart, None, fk).unwrap();
+        let laid = nurbs_cell_grid(over.net(), Some((&chart, &over)), fk).unwrap();
+        let mut bounds = Vec::new();
+        for k in 0..8 {
+            let u = f64::from(k) / 8.0;
+            let at = |u: f64| [[u, 0.0], [u + 0.125, 0.0], [u, 0.5]];
+            let want = own.cert(at(u));
+            assert_eq!(
+                [laid.cert(at(u)), laid.cert(at(u + 1.0))],
+                [want; 2],
+                "at {u}"
+            );
+            bounds.push(want);
+        }
+        assert!(bounds.iter().any(|b| b != &bounds[0]), "{bounds:?}");
+        let across = [[0.9, 0.0], [1.1, 0.0], [1.0, 0.5]];
+        assert!(laid.cert(across).is_infinite(), "the seam is a crease");
+    }
     /// The message is the deliverable, so it is pinned on the case that
     /// needs it most: the SMALLEST escape this row can report, one just
     /// outside the sampler's allowance, in one component of three. At
