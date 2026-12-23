@@ -1302,12 +1302,15 @@ fn a_bored_zone_whose_pole_is_near_a_rim_opens_to_two_bands() {
     is_a_shell_of("the zone", &shelled, (8, 4), opened_zone_volume(a, b, t));
 }
 
-/// **A bored zone about the equator refuses there today**, typed: PROBE
+/// **A bored zone about the equator refuses there today**, typed. Its
+/// chart wraps, but the reduction reads one of the slit's sides as a hole
+/// in the other, so the zone is not handed on as a band between its two
+/// rims. The refusal is what the op answers now and no rule: the zone is a
+/// band like the one above.
 #[test]
 fn a_bored_zone_about_the_equator_with_its_pole_near_a_rim_refuses() {
     for k in [1.0, 2.0] {
         let refused = opened(&bored_zone(-0.5, 0.5, k), 0.01);
-        println!("ZZ {k} {:?}", refused.as_ref().err());
         assert!(
             matches!(refused, Err(ShellError::OpenFaceRimNotExpressible { .. })),
             "direction {k}: {:?}",

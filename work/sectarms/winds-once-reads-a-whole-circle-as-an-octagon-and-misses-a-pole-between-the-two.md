@@ -73,8 +73,13 @@ limit `crates/sweep/tests/shell_curved_mouth.rs` states in its header.
 whose rim passes through the far pole has the same defect: such a rim has
 no turn, and was answered as one that comes back. It is now an answer of
 its own (`Turn::MeetsAxis`). The chart then wraps where the faces hold a
-pole inside them (`holds_a_pole`), as that cap does, and not where the
-pole is only a corner of their boundary, as on a ball's wedge.
+pole inside them (`holds_a_pole`), as that cap does, or where two of their
+boundary's cycles each pass through a pole (`cycles_wrap`). It does not
+where poles are only corners of one cycle, as on a ball's wedge. No verb
+pose was found with two such cycles, so that arm has a row at the function
+alone. With the pole about a micron inside the rim the cap is not meshed,
+shelled or not
+(`a-cap-whose-pole-is-a-micron-inside-its-rim-chords-the-rim-too-finely-to-wind`).
 
 **What was not checked, checked.**
 
