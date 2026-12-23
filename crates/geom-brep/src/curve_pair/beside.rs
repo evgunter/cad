@@ -97,7 +97,7 @@ fn past_ends<T: geom::StoresFoot>(
     let walk = bisect([whole], |((l, r), held): ((T, T), [bool; 2])| {
         let run = (at(l), at(r));
         let piece = Piece::new(a, run);
-        if clear_of(&piece, b, band) {
+        if clear_of(&piece, b, normal, band) {
             return Step::Settled;
         }
         let cut = |s: T| {
@@ -182,6 +182,11 @@ impl<T: geom::StoresFoot> Piece<T> {
         }
     }
 
+    /// The unit to the left of the piece's chord about `up`.
+    fn left(&self, up: Vec3<T>) -> Vec3<T> {
+        up.cross(self.ends[1] - self.ends[0]).normalize()
+    }
+
     /// The least metres `self` stands over `other` along the unit `up`:
     /// between their nearest ends, less what each falls toward the other
     /// from its chord ([`Bend::fall`]).
@@ -195,19 +200,18 @@ impl<T: geom::StoresFoot> Piece<T> {
 
     /// Whether no point of `self` is within the band of one of `other`:
     /// the balls about their middles are clear, or the two lie on either
-    /// side of a slab. The slab's normal is the way between the middles
-    /// square to the one's chord or to the other's, and any normal is
-    /// sound: along it the two are at least as far apart as their nearest
-    /// ends, less what each falls toward the other from its chord
-    /// ([`Bend::fall`]).
-    fn clear_of(&self, other: &Self, band: Band) -> bool {
-        let way = self.middle - other.middle;
-        let balls = || way.norm() - self.reach - other.reach;
-        let slab = |square_to: &Self| {
-            let chord = square_to.ends[1] - square_to.ends[0];
-            let across = way - chord * (way.dot(chord) / chord.norm_squared());
-            let normal = across.normalize();
-            self.over(other, normal)
+    /// side of a slab. The slab runs along the one's chord or the other's in
+    /// the plane of normal `plane`, and any slab is sound: across it the two
+    /// are at least as far apart as their nearest ends, less what each falls
+    /// toward the other from its chord ([`Bend::fall`]). Its normal is read
+    /// off the chord, never off the way between the two: over enclosures a
+    /// way shorter than the pieces are long names a direction too loosely to
+    /// measure along.
+    fn clear_of(&self, other: &Self, plane: Vec3<T>, band: Band) -> bool {
+        let balls = || (self.middle - other.middle).norm() - self.reach - other.reach;
+        let slab = |along: &Self| {
+            let up = along.left(plane);
+            self.over(other, up).max(self.over(other, -up))
         };
         let gaps: [(_, &dyn Fn() -> T); 3] = [
             ("curve_pair_beside_balls", &balls),
@@ -246,9 +250,15 @@ fn halved<T: geom::StoresFoot>((l, r): (T, T)) -> Step<(T, T), ()> {
     Step::Halve([(l, m), (m, r)])
 }
 
-/// **Whether every point of `piece` is past the band from `b`**.
-fn clear_of<T: geom::StoresFoot>(piece: &Piece<T>, b: &Span<'_, T>, band: Band) -> bool {
-    all_along(piece, b, |part| piece.clear_of(part, band))
+/// **Whether every point of `piece` is past the band from `b`**, the two in
+/// one plane of normal `plane`.
+fn clear_of<T: geom::StoresFoot>(
+    piece: &Piece<T>,
+    b: &Span<'_, T>,
+    plane: Vec3<T>,
+    band: Band,
+) -> bool {
+    all_along(piece, b, |part| piece.clear_of(part, plane, band))
 }
 
 /// **Whether the run `run` of `a` keeps to one side of `b`**, the one `b`
@@ -268,10 +278,7 @@ fn keeps_a_side<T: geom::StoresFoot>(
     let kept = |piece: &Piece<T>| {
         all_along(piece, b, |part| {
             let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
-            let side = || {
-                let left = up.cross(part.ends[1] - part.ends[0]).normalize();
-                piece.over(part, left) + e + e
-            };
+            let side = || piece.over(part, part.left(up)) + e + e;
             let gaps: [(_, &dyn Fn() -> T); 2] = [
                 ("curve_pair_beside_far", &far),
                 ("curve_pair_beside_side", &side),

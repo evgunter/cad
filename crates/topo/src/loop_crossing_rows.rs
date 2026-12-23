@@ -648,18 +648,18 @@ fn only_undecided<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> bool {
 /// **Two edges from one corner that near each other again far from it**
 /// are read there as two that share nothing: in band, whether they meet
 /// is undecided and refuses; touching they touch, and past the band they
-/// cross or stand apart. At one of the band's own bounds (the
-/// zero bound from a quarter of it up, the gap the reader decides being up
-/// to four times the rise)
-/// the decided answer or a refusal is right, and at `Interval` on a band as
-/// fine as its enclosures the ones past it may be undecided too; what no
-/// answer may be is silent on a place in band. The corner itself is no such
-/// place: an arc beside its own neighbour stands within the band of it.
+/// cross or stand apart. At one of the band's own bounds (the zero bound
+/// from a quarter of it up, the gap the reader decides being up to four
+/// times the rise) the decided answer or a refusal is right, and at
+/// `Interval` on a band as fine as its enclosures a crossing may be
+/// undecided too; what no answer may be is silent on a place in band. The
+/// corner itself is no such place: an arc beside its own neighbour stands
+/// within the band of it.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
     let eps = tol().eps();
-    let fine = scalar == "Interval" && eps <= 1e-12;
+    let fine = false;
     // A circle, and an ellipse no circle: the two arms that read a pair of
     // coplanar conics.
     for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {

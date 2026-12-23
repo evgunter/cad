@@ -2315,8 +2315,8 @@ failure-output = "immediate-final"
 # The self-meeting arm's own rows, and rows its arm pushed over the bar
 # (PR 9830's gate at 7a54583d3e2, alone):
 #    0.469 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval
-#    2.4 s   topo loop_crossing_rows::a_far_end_in_band_at_interval (local, opt 0, alone)
-#    0.37 s  topo loop_crossing_rows::a_far_end_in_band_at_f64 (as above)
+#    3.0 s   topo loop_crossing_rows::a_far_end_in_band_at_interval (local, topo at opt 0)
+#    0.94 s  topo loop_crossing_rows::a_far_end_in_band_at_f64 (as above)
 #    0.911 s topo share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair
 #    0.264 s sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes
 #    0.256 s sweep::all face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose
