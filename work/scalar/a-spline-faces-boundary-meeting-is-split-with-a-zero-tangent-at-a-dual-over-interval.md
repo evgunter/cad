@@ -38,3 +38,7 @@ gives the model's.
 back from the equation the place solves, and refuses typed where the two
 curves are parallel; the trim side of a crossing takes it. The arm needs
 it for both parameters.
+
+## The other parameter is searched for again (2026-12-23)
+
+From a read of the code by the orchestrator, not run. `stored_beside` (`crates/geom-brep/src/curve_face/store.rs`) takes the member's place from a foot searched from the middle of the member's span, and reads its slope at `Foot::seed`, which certifies nothing: on a spline it can be another branch's stationary point. So where a long spline member comes near the span's point at two places, a dual may get a wrong tangent and no refusal. The meeting that the caller holds has the member's own parameter. That parameter should come in with the member.

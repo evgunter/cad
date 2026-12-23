@@ -81,9 +81,9 @@ pub enum Section<T: Real> {
         toward: Azimuth<T>,
     },
     /// An edge's circle, of its plane's section: the one about `centre`
-    /// at `radius`, where the plane holds another (a torus's meridian
-    /// and its mirror, a Villarceau circle and its mirror, a parallel and
-    /// the one across the tube). Read as a distance from the centre, it
+    /// at `radius`, where the plane holds another (a Villarceau circle and
+    /// its mirror, a parallel and the one across the tube, a spindle
+    /// sheet's meridian and its mirror). Read as a distance from the centre, it
     /// never cannot tell: a point where a Villarceau circle crosses its
     /// mirror is on both, so on this one.
     Circle {
@@ -92,12 +92,13 @@ pub enum Section<T: Real> {
         /// Its radius.
         radius: T,
     },
-    /// An edge's spiric oval: the one on the side `side` (a unit) of the
-    /// axis's projection on its plane, through `foot`.
-    Oval {
+    /// An edge's curve on one side of the axis's projection on its plane:
+    /// the one on the side `side` (a unit) of it, through `foot`. A spiric
+    /// oval, and a ring torus's meridian, whose mirror lies across the axis.
+    AxisSide {
         /// A point of the axis's projection.
         foot: Point3<T>,
-        /// The oval's side of it.
+        /// The curve's side of it.
         side: Vec3<T>,
     },
 }
@@ -107,8 +108,8 @@ impl<T: Decide> Section<T> {
     /// on this section's curve**, read from the section's own data, on
     /// `row`: the whole section always; an edge's circle where `y` is at
     /// its radius from its centre, the plane's other curve definitely off
-    /// it; an edge's oval on its side of the axis's projection. `Zero`
-    /// where an oval's reading cannot tell the two apart.
+    /// it; an edge's oval or ring meridian on its side of the axis's
+    /// projection. `Zero` where that side cannot tell the two apart.
     ///
     /// # Errors
     ///
@@ -132,7 +133,7 @@ impl<T: Decide> Section<T> {
                 Sign::Zero => Sign::Positive,
                 Sign::Positive | Sign::Negative => Sign::Negative,
             }),
-            Self::Oval { foot, side } => decide((y - foot).dot(side)),
+            Self::AxisSide { foot, side } => decide((y - foot).dot(side)),
             Self::HalfPlane { .. } | Self::TubeSide { .. } => {
                 unreachable!("a section read through a chart is its curve's")
             }
@@ -1005,7 +1006,7 @@ impl<T: Decide> SurfaceCurve<T> {
         let (toward, opening) = match self.section {
             Section::HalfPlane { toward, opening } => (toward, opening),
             Section::TubeSide { toward } => (toward, None),
-            Section::Whole | Section::Circle { .. } | Section::Oval { .. } => {
+            Section::Whole | Section::Circle { .. } | Section::AxisSide { .. } => {
                 return self.section.of_its_own(y, reach, row, band);
             }
         };
@@ -1384,14 +1385,16 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         co_surface(&span, &plane, band)
     }
 
-    /// **The edge's own section of its plane** ([`Section`]): a circle's
-    /// own of the plane's curves, a spiric's oval on its side of the
-    /// axis's projection; the whole section for any other edge.
+    /// **The edge's own section of its plane, from its carrier alone**
+    /// ([`Section`]): a circle's own of the plane's curves, a spiric's oval
+    /// on its side of the axis's projection; the whole section for any
+    /// other edge. [`Self::section_on`] is the reading, with the chart a
+    /// ring's meridian is told by.
     #[expect(
         clippy::disallowed_methods,
         reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
-    pub fn section(&self) -> Section<T> {
+    fn section(&self) -> Section<T> {
         match *self.carrier {
             Curve3::Circle(c) => Section::Circle {
                 centre: c.frame().origin(),
@@ -1399,7 +1402,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             },
             Curve3::Spiric { frame, offset, .. } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                Section::Oval {
+                Section::AxisSide {
                     foot: center + u_ref * offset,
                     side: axis.cross(u_ref),
                 }
@@ -1408,6 +1411,59 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 Section::Whole
             }
         }
+    }
+
+    /// **[`Self::section`], a ring torus's meridian by its side of the
+    /// axis**: `y`, on the surface and in the edge's plane, lies on one of
+    /// the two circles that plane cuts, `R` either side of the axis, so
+    /// which one is the side `y` stands on, at least `R − r` from the
+    /// axis. Its distance from the edge's own circle asks the same as a
+    /// zero, which over a box the symbolic tier climbs on to no answer
+    /// (`[simple.conditioned]`: a choice of two is read where they stand
+    /// apart).
+    ///
+    /// The class is read where the classes stand apart too, on `row`. The
+    /// cosine between the circle's axis and the torus's is `0` on a
+    /// meridian, whose plane holds the axis, `√(R² − r²)/R` on a
+    /// Villarceau circle and `1` on a parallel, so a meridian is the one
+    /// under half a Villarceau circle's, at the lever `R`. (Its centre's
+    /// distance from the axis does not tell: `R`, against a Villarceau
+    /// circle's `r`.)
+    ///
+    /// A spindle sheet's two meridians meet on its axis, inside its
+    /// chart's reach, and keep the distance from the circle.
+    ///
+    /// # Errors
+    ///
+    /// The class in band.
+    fn section_on(
+        &self,
+        chart: &Placed<T>,
+        row: &'static str,
+        band: Band,
+    ) -> Result<Section<T>, Indeterminate> {
+        let section = self.section();
+        let (
+            Curve3::Circle(circle),
+            Section::Circle { centre, .. },
+            ChartArm::Torus { major, minor },
+        ) = (self.carrier, section, chart.arm())
+        else {
+            return Ok(section);
+        };
+        let (foot, axis) = (chart.frame().origin(), chart.frame().axis());
+        let lean = geom::Conic::axis_unit(circle).get().dot(axis).abs() * major;
+        let villarceau = ((major - minor) * (major + minor)).sqrt();
+        let class = lean - villarceau * T::from_f64(0.5);
+        Ok(
+            match geom_core::k_stats::decide(row, Margin::of(class), band)? {
+                Sign::Negative => Section::AxisSide {
+                    foot,
+                    side: (centre - foot) / major,
+                },
+                Sign::Zero | Sign::Positive => section,
+            },
+        )
     }
 
     /// **Where the edge meets `curve`**, read in the direction the table
@@ -1480,7 +1536,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         // its reach, and what it hands on is on the value channel. A
         // spline edge's proposed crossing holds no `T`.
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
-            let section = self.section();
+            let section = match read {
+                Read::LegOverEdge if !meetings.is_empty() => self
+                    .section_on(&curve.chart, row, band)
+                    .map_err(MeetRefusal::Section)?,
+                Read::LegOverEdge | Read::EdgeOverLeg => Section::Whole,
+            };
             let mut out = Vec::new();
             for m in meetings {
                 let section_at = |point, reach| match read {
@@ -1915,6 +1976,247 @@ mod tests {
         geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
             ring: geom::RingTorus::fixture(5.0, 1.5, geom_core::Tol::witness()),
+        }
+    }
+
+    /// The meridian of `torus()`'s tube at azimuth `u`, as an edge's circle.
+    fn meridian_edge(u: f64) -> Curve3<f64> {
+        SurfaceCurve::meridian(&on(&torus()), Point2::new(u, 0.0), true)
+            .unwrap()
+            .carrier()
+    }
+
+    /// **Which of a ring torus's two meridians a parallel crosses is read
+    /// by the side of the axis, over a box**: the torus 5 by 1.5, its tube
+    /// radius `± 1e-4`, at `Interval`, the parallel at tube angle 1
+    /// against the whole meridian edge at each of four azimuths. The
+    /// parallel crosses the edge's plane twice, once on the edge and once
+    /// on its mirror; one meeting is kept, on the edge's side, and nothing
+    /// is left undecided. Red with the edge's circle read as a distance
+    /// from its centre: zero on the edge, `1e-4` wide, in band.
+    #[test]
+    fn a_ring_meridians_side_is_decided_over_a_box() {
+        use geom_core::{Bounds, Interval, k_stats};
+        let boxed = |x: f64| {
+            if x == 1.5 {
+                Interval::from_bounds(x - 1e-4, x + 1e-4)
+            } else {
+                Interval::from_bounds(x, x)
+            }
+        };
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let surface = torus().fixture_at(geom_core::lift::Stated(&boxed));
+        let leg = SurfaceCurve::parallel(
+            &Charted::record(key(), &surface),
+            Point2::new(point(0.2), point(1.0)),
+            true,
+        )
+        .unwrap();
+        for u in [0.9, 2.3, -2.0, -0.6] {
+            let edge = meridian_edge(u).fixture_at(geom_core::lift::Stated(&boxed));
+            let span = (point(-3.0), point(3.0));
+            let on = OnSurface::edge(key(), &edge, span);
+            let (met, record) =
+                k_stats::detached(|| on.meet(&leg, || ((point(0.0), point(6.0)), false), ROW, b()));
+            let Ok(Met::Meets(meetings)) = met else {
+                panic!("azimuth {u}: {met:?}")
+            };
+            let [meeting] = &meetings[..] else {
+                panic!("azimuth {u}: one meeting, got {}", meetings.len())
+            };
+            let (at, _) = meeting.at.into_parts();
+            assert!(
+                at.x.lo() * u.cos() + at.y.lo() * u.sin() > 5.0 - 1.5,
+                "azimuth {u}: the meeting is on the edge's side of the axis"
+            );
+            assert!(meeting.sided, "azimuth {u}");
+            assert!(
+                record.recorded().escalations.is_empty(),
+                "azimuth {u}: {:?}",
+                record.recorded().escalations
+            );
+        }
+    }
+
+    /// **A near-horn ring's side is never read wrong.** A ring is minted
+    /// with `R − r` decided positive, so its innermost parallel stands past
+    /// `Kε` from the axis and its side is decided: read here at `1.1·Kε`,
+    /// on the meridian's own side and on its mirror's. A point nearer the
+    /// axis than any ring's is, as a wide box could hold, is undecided in
+    /// the band's gap and cannot be told within the zero. Red where such a
+    /// point is given a side, or a decided one the wrong side.
+    #[test]
+    fn a_near_horn_rings_side_is_never_read_wrong() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let least = 1.1 * band.escalate();
+        let ring = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(1.0, 1.0 - least, geom_core::Tol::witness()),
+        };
+        let charted = on(&ring);
+        let edge = SurfaceCurve::meridian(&charted, Point2::new(0.0, 0.0), true).unwrap();
+        let carrier = edge.carrier();
+        let section = OnSurface::edge(charted.key(), &carrier, (0.0, 1.0))
+            .section_on(&edge.chart, ROW, band)
+            .unwrap();
+        let read = |x: f64| section.of_its_own(Point3::new(x, 0.0, 0.0), None, ROW, band);
+        for (side, sign) in [(1.0, Sign::Positive), (-1.0, Sign::Negative)] {
+            assert_eq!(
+                read(side * least).ok(),
+                Some(sign),
+                "the ring's own, {side}"
+            );
+            let gap = read(side * 0.5 * band.escalate());
+            assert!(
+                matches!(gap, Err(Unreached::InBand(_))),
+                "in the gap: {gap:?}"
+            );
+            assert_eq!(read(side * 0.5 * band.zero()).ok(), Some(Sign::Zero));
+        }
+    }
+
+    /// **Only a ring's meridian is read by its side**: a parallel, a
+    /// Villarceau circle and a spindle sheet's meridian keep the distance
+    /// from their own circle. The Villarceau circle here has its centre
+    /// `1.5` off the axis of a ring about `2`, three quarters of the way
+    /// to a meridian's, so a class read off its centre against half the
+    /// major radius takes it for one. A spindle's meridians meet at its
+    /// apexes.
+    #[test]
+    fn only_a_ring_meridian_is_read_by_its_side() {
+        let ring = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(2.0, 1.5, geom_core::Tol::witness()),
+        };
+        let class = |surface: &geom::Surface<f64>, carrier: &Curve3<f64>| {
+            let charted = on(surface);
+            let chart = SurfaceCurve::parallel(&charted, Point2::new(0.0, 0.3), true)
+                .unwrap()
+                .chart;
+            matches!(
+                OnSurface::edge(charted.key(), carrier, (0.0, 1.0))
+                    .section_on(&chart, ROW, b())
+                    .unwrap(),
+                Section::AxisSide { .. }
+            )
+        };
+        let built = |surface: &geom::Surface<f64>, v: Option<f64>| {
+            match v {
+                Some(v) => SurfaceCurve::parallel(&on(surface), Point2::new(0.0, v), true),
+                None => SurfaceCurve::meridian(&on(surface), Point2::new(0.4, 0.0), true),
+            }
+            .unwrap()
+            .carrier()
+        };
+        assert!(class(&ring, &built(&ring, None)), "a ring's meridian");
+        let high = (1.2_f64 / 1.5).asin();
+        assert!(!class(&ring, &built(&ring, Some(high))), "a parallel");
+        // The plane at `sin α = r/R` cuts the two circles of radius `R`
+        // whose centres stand `r` either side of the ring's, along its
+        // intersection with the ring's own plane.
+        let (sin, cos) = (0.75_f64, (1.0 - 0.75_f64 * 0.75).sqrt());
+        let villarceau = Curve3::Circle(Circle::new(
+            Frame::new(
+                Point3::new(0.0, 1.5, 0.0),
+                Vec3::new(-sin, 0.0, cos),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+            geom_core::Size::fixture(2.0),
+        ));
+        assert!(!class(&ring, &villarceau), "a Villarceau circle");
+        let spindle = sheet(0.5, 1.0);
+        assert!(
+            !class(&spindle, &built(&spindle, None)),
+            "a spindle's meridian"
+        );
+    }
+
+    fn any_unit(rng: &mut test_utils::fuzz::Rng) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            if v.norm() > 0.2 && v.norm() < 1.0 {
+                return v.normalize();
+            }
+        }
+    }
+
+    /// A ring: fat, thin, near-horn or plain, its frame turned and its
+    /// centre up to `1e3` from the origin.
+    fn any_ring(
+        rng: &mut test_utils::fuzz::Rng,
+        band: Band,
+    ) -> (geom::Surface<f64>, Frame<f64>, f64, f64) {
+        let major = rng.log_uniform((4e3 * band.escalate()).max(1e-3), 1e3);
+        let gap = match rng.below(3) {
+            0 => rng.log_uniform(1.01 * band.escalate(), 1e3 * band.escalate()),
+            1 => major * rng.range(0.02, 0.98),
+            _ => major - rng.log_uniform(2.0 * band.escalate(), 0.02 * major),
+        };
+        let minor = major - gap;
+        let axis = any_unit(rng);
+        let seam = axis.cross(any_unit(rng)).normalize();
+        let far = [0.0, 1.0, 1e3][rng.below(3)];
+        let origin = Point3::origin() + any_unit(rng) * far;
+        let frame = Frame::new(origin, axis, seam);
+        (
+            geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+            },
+            frame,
+            major,
+            minor,
+        )
+    }
+
+    /// **The lean tells a meridian from a Villarceau circle on every ring**,
+    /// a thin and a near-horn one included, whichever way the circle runs:
+    /// its axis leans with the ring's or against it. Red with the lean read
+    /// with its sign.
+    #[test]
+    fn the_lean_tells_a_meridian_from_a_villarceau_circle() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+        let key = keys.insert(());
+        let mut rng = test_utils::fuzz::start("on_surface_lean");
+        for i in 0..test_utils::fuzz::scaled(4000) {
+            let (surface, frame, major, minor) = any_ring(&mut rng, band);
+            let charted = Charted::record(key, &surface);
+            let chart = SurfaceCurve::meridian(&charted, Point2::new(0.0, 0.0), true)
+                .unwrap()
+                .chart;
+            let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)));
+            let b = n.cross(a);
+            let sin = minor / major;
+            // Run either way: its axis leans with the ring's or against it.
+            let way = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            let cos = ((major - minor) * (major + minor)).sqrt() / major;
+            let circle = Curve3::Circle(geom::Circle::new(
+                Frame::new(frame.origin() + a * minor, (n * cos - b * sin) * way, a),
+                geom_core::Size::fixture(major),
+            ));
+            let what = format!(
+                "{} #{i}: R {major:e} r {minor:e}",
+                test_utils::fuzz::replay()
+            );
+            for t in [0.3, 1.9, 4.0] {
+                let off = crate::curve_face::carrier_distance::distance(&surface, circle.eval(t))
+                    .unwrap()
+                    .0;
+                assert!(
+                    off.abs() < 1e-9 * major.max(1.0),
+                    "{what}: a Villarceau circle, {off:e}"
+                );
+            }
+            let section = OnSurface::edge(key, &circle, (-PI, PI)).section_on(&chart, ROW, band);
+            assert!(
+                matches!(section, Ok(Section::Circle { .. })),
+                "{what}: {section:?}"
+            );
         }
     }
 

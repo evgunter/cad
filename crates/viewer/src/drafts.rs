@@ -290,6 +290,11 @@ pub(crate) struct ProfileEdit {
     /// held step, and a [`Row::Blank`] where the person added a row and
     /// has not picked its verb. The document never sees a blank row.
     rows: Vec<Vec<Row>>,
+    /// Per held loop, its number in this draft ([`Self::loop_number`]).
+    numbers: Vec<usize>,
+    /// The number the next loop added takes: past every one the draft
+    /// has given, so a removed loop's is not given again.
+    next_number: usize,
     /// **Where the draft stands with the document** ([`Offer`]).
     offer: Offer,
     /// The draft as it was offered last ([`Self::offer`]): what the
@@ -324,6 +329,14 @@ struct Mark {
     loops: Vec<Vec<HeldStep>>,
     loaded_as: Vec<Vec<Option<StepId>>>,
     rows: Vec<Vec<Row>>,
+    numbers: Vec<usize>,
+}
+
+impl Mark {
+    /// A number past every one its loops have.
+    fn past_numbers(&self) -> usize {
+        self.numbers.iter().max().map_or(0, |most| most + 1)
+    }
 }
 
 /// **Why the document did not take a draft the profile editor
@@ -402,6 +415,7 @@ impl ProfileEdit {
                 .map(|steps| vec![Row::Step; steps.len()])
                 .collect(),
             loaded_as: program.kept_in_place(),
+            numbers: (0..loops.len()).collect(),
             loops,
             base: program,
         };
@@ -416,6 +430,8 @@ impl ProfileEdit {
             loops: mark.loops.clone(),
             loaded_as: mark.loaded_as.clone(),
             rows: mark.rows.clone(),
+            numbers: mark.numbers.clone(),
+            next_number: mark.past_numbers(),
             offer: Offer::Quiet,
             mark,
             past,
@@ -430,6 +446,7 @@ impl ProfileEdit {
             loops: self.loops.clone(),
             loaded_as: self.loaded_as.clone(),
             rows: self.rows.clone(),
+            numbers: self.numbers.clone(),
         }
     }
 
@@ -476,6 +493,8 @@ impl ProfileEdit {
         self.loops = mark.loops.clone();
         self.loaded_as = mark.loaded_as.clone();
         self.rows = mark.rows.clone();
+        self.numbers = mark.numbers.clone();
+        self.next_number = self.next_number.max(mark.past_numbers());
         self.mark = mark;
         self.offer = Offer::Unsettled(None);
     }
@@ -513,6 +532,12 @@ impl ProfileEdit {
     /// Whether a row has no verb yet.
     fn has_blank(&self) -> bool {
         self.rows.iter().flatten().any(|row| *row == Row::Blank)
+    }
+
+    /// **Held loop `loop_`'s number in this draft**: given when it is
+    /// loaded or added, and its own wherever the loops before it go.
+    pub(crate) fn loop_number(&self, loop_: usize) -> usize {
+        self.numbers[loop_]
     }
 
     /// Held loop `loop_`'s rows, in order.
@@ -711,7 +736,12 @@ impl ProfileEdit {
     ) -> Result<Formula, Refusal> {
         let formula = crate::session::parse_text(doc, text)?;
         Self::admit(at, arg, &formula)?;
-        Ok(formula)
+        // As the door writes it: a lone `0` at the slot's dimension.
+        Ok(if formula.is_zero() {
+            Formula::zero(arg.dimension())
+        } else {
+            formula
+        })
     }
 
     /// Whether argument `arg` of held row `at` takes `formula`: the
@@ -776,7 +806,7 @@ impl ProfileEdit {
         for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
             // A zero reads the same in every unit, and says nothing
             // of the one its author writes in.
-            if each.dimension() != dimension || formula.literal_value() == Some(0.0) {
+            if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
                 continue;
             }
             let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
@@ -911,6 +941,8 @@ impl ProfileEdit {
         });
         self.loaded_as.push(vec![None; held.len()]);
         self.loops.push(held);
+        self.numbers.push(self.next_number);
+        self.next_number += 1;
         Ok(())
     }
 
@@ -921,6 +953,7 @@ impl ProfileEdit {
         self.rows.remove(loop_);
         self.loaded_as.remove(loop_);
         self.loops.remove(loop_);
+        self.numbers.remove(loop_);
     }
 
     /// **Which committed step each held step is** — `SetProgram`'s
@@ -997,7 +1030,7 @@ impl ProfileEdit {
                     was.args()
                         .into_iter()
                         .filter(|(arg, formula)| {
-                            formula.literal_value().is_none() && !has.contains(arg)
+                            formula.literal_or_zero().is_none() && !has.contains(arg)
                         })
                         .map(|(arg, _)| Self::held_slot((loop_, row), arg)),
                 );
@@ -1019,7 +1052,7 @@ impl ProfileEdit {
         for (loop_, steps) in self.loops.iter().enumerate() {
             for (row, held) in steps.iter().enumerate() {
                 for (arg, formula) in held.args() {
-                    if formula.literal_value().is_some() {
+                    if formula.literal_or_zero().is_some() {
                         continue;
                     }
                     let Some(found) = self.held_row(landed, (loop_, row), arg) else {
@@ -1093,10 +1126,20 @@ impl ProfileEdit {
         self.offer.holds_changes(self.differs_from_base())
     }
 
+    /// [`Self::holds_changes`], less an op landing with nothing waiting
+    /// on it.
+    fn leaving_loses(&self) -> bool {
+        match &self.offer {
+            Offer::Landing { deferred, .. } => !deferred.is_empty(),
+            _ => self.holds_changes(),
+        }
+    }
+
     /// **Whether "Discard pending changes" has anything to discard**:
-    /// a held program the document does not hold, or a blank row.
+    /// a held program the document does not hold and that is not landing,
+    /// or a blank row.
     pub(crate) fn discardable(&self) -> bool {
-        self.differs_from_base() || self.has_blank()
+        self.differs_from_base() && self.offer.landing().is_none() || self.has_blank()
     }
 
     /// **A change was made to the draft**: it waits to be offered.
@@ -1721,10 +1764,12 @@ impl Drafts {
     /// **The profile whose changes, which the document does not hold,
     /// selecting `selected` would drop** — what
     /// [`Self::abandon_profile_edit_off`] would say was discarded — as
-    /// the viewer names it.
+    /// the viewer names it. A change landing lands whatever is selected,
+    /// so it alone is no loss: the number typed before the click that
+    /// leaves is one.
     pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> Option<&str> {
         self.left_by(selected)
-            .filter(|held| held.holds_changes())
+            .filter(|held| held.leaving_loses())
             .map(|held| held.said.as_str())
     }
 
@@ -1936,6 +1981,9 @@ impl Drafts {
     /// landed change ([`ProfileEdit::resume`]). Answers whether the
     /// draft took the undo.
     pub(crate) fn undo_pending(&mut self) -> bool {
+        if !self.takes_undo() {
+            return false;
+        }
         let Some(edit) = self.profile_edit.as_mut() else {
             return false;
         };
@@ -1947,11 +1995,17 @@ impl Drafts {
             }
             return true;
         }
-        if !edit.holds_changes() {
-            return false;
-        }
         self.let_go(DropWhy::Undo);
         true
+    }
+
+    /// **Whether the draft takes an undo now** ([`Self::undo_pending`],
+    /// which asks this): the Undo button is live over it, whatever the
+    /// history holds.
+    pub(crate) fn takes_undo(&self) -> bool {
+        self.profile_edit
+            .as_ref()
+            .is_some_and(|edit| edit.taken_back().is_some() || edit.holds_changes())
     }
 
     /// **What an undo now lets go of** ([`Self::undo_pending`]), for its
@@ -2259,7 +2313,11 @@ impl Drafts {
         })?;
         let (traced, chains) = match tool.trace() {
             Some(face) => {
-                let (steps, after) = traced_template();
+                let shown = self
+                    .trace_shown
+                    .as_ref()
+                    .and_then(|shown| shown.read.as_ref().ok());
+                let (steps, after) = traced_template(shown, notation.length);
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
                     .map_err(CommitFault::Traced)?;
                 (vec![face.face().clone()], vec![chain])
@@ -2284,9 +2342,9 @@ pub(crate) struct TemplateRoom<'d> {
     pub(crate) drawn: &'d [Vec<[f64; 2]>],
     /// The radius of the last circle loop, where there is one.
     pub(crate) like: Option<f64>,
-    /// The author's length unit, in metres: what the place and the size
-    /// are round numbers of.
-    pub(crate) unit: f64,
+    /// The author's length unit: what the place and the size are round
+    /// numbers of.
+    pub(crate) unit: pncad::quantity::UnitDef,
 }
 
 /// **The steps a loop added in the profile editor starts as**, and
@@ -2342,15 +2400,18 @@ pub(crate) fn template_steps(
         unreachable!("an outline of three points spans a box")
     };
     let [w, h] = [hi[0] - lo[0], hi[1] - lo[1]];
-    let step = round_step(w.min(h) / 16.0, room.unit);
+    let metres = room.unit.factor();
+    let step = round_step(w.min(h) / 16.0, metres);
     let (spot, clear) = free_spot(outer, room.drawn, [lo, hi], step)?;
+    let counted = |length: f64| crate::props::counted(length, room.unit);
+    let spot = Point2::new(counted(spot.x), counted(spot.y));
     // What fits at the spot, a round number of `step` where one does.
-    let within = |room_for: f64| round_within(room_for, step, room.unit);
+    let within = |room_for: f64| round_within(room_for, step, metres).map(counted);
     match kind {
         ShapeKind::Circle => {
             let wanted = room
                 .like
-                .unwrap_or_else(|| round_down(0.25 * w.min(h), step));
+                .unwrap_or_else(|| counted(round_down(0.25 * w.min(h), step)));
             let fits = clear >= 1.5 * wanted;
             let radius = if fits { wanted } else { within(clear / 1.5)? };
             Some((
@@ -2369,7 +2430,7 @@ pub(crate) fn template_steps(
                 if scale < 1.0 {
                     within(scale * side)
                 } else {
-                    Some(side)
+                    Some(counted(side))
                 }
             };
             Some((
@@ -2532,15 +2593,33 @@ fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
 
 /// **The chain a traced profile starts as**, and the row the trace's
 /// steps follow: from the frame's origin heading `+y` onto the trace,
-/// on along it 10 mm, and home — a triangle whichever way the trace
-/// heads. Every number is the editor's to change once the profile is
-/// in.
-pub(crate) fn traced_template() -> (Vec<Step<f64>>, usize) {
+/// on along it a leg, and home — a triangle whichever way the trace
+/// heads. The leg is a quarter ([`sketch::SCALED_SHARE`]) of the longer
+/// side of the box around the trace as the form shows it (`shown`), at
+/// one figure of `unit`, and [`sketch::NOTHING_DRAWN`] where it shows
+/// none. Every number is the editor's to change once the profile is in.
+pub(crate) fn traced_template(
+    shown: Option<&SketchTrace>,
+    unit: pncad::quantity::LengthUnit,
+) -> (Vec<Step<f64>>, usize) {
+    let leg = shown
+        .and_then(|trace| {
+            sketch::span(trace.marks.marks.iter().map(|mark| {
+                let at = [mark.at.x, mark.at.y];
+                [at, at]
+            }))
+        })
+        .and_then(sketch::longer_side)
+        .map_or(sketch::NOTHING_DRAWN, |side| sketch::SCALED_SHARE * side);
     (
         vec![
             Step::At(Point2::origin()),
             Step::Toward { dx: 0.0, dy: 1.0 },
-            Step::Line(0.01),
+            Step::Line(crate::props::one_figure(
+                leg,
+                unit,
+                crate::props::Rounding::Nearest,
+            )),
             Step::LineTo(Target::Start),
         ],
         1,
@@ -2668,7 +2747,8 @@ mod tests {
     #![allow(clippy::panic)]
 
     use pncad::document::{
-        CancelToken, Doc, DocEdit, EvalOptions, Node, ProfileProgram, RecipeNodeId, evaluate,
+        CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
+        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg, evaluate,
     };
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -2935,7 +3015,7 @@ mod tests {
             super::TemplateRoom {
                 drawn,
                 like,
-                unit: 0.001,
+                unit: pncad::quantity::MM.def(),
             },
         )?;
         let [Step::Circle { centre, radius }] = steps.as_slice() else {
@@ -2950,7 +3030,7 @@ mod tests {
             super::TemplateRoom {
                 drawn,
                 like,
-                unit: 0.001,
+                unit: pncad::quantity::MM.def(),
             },
         )
         .expect("room for a circle");
@@ -3109,7 +3189,7 @@ mod tests {
                 super::TemplateRoom {
                     drawn: &drawn,
                     like,
-                    unit: 0.001,
+                    unit: pncad::quantity::MM.def(),
                 },
             )
             .expect("room in the plate");
@@ -3165,7 +3245,7 @@ mod tests {
                 super::TemplateRoom {
                     drawn: &[],
                     like: None,
-                    unit: 1.0,
+                    unit: pncad::quantity::M.def(),
                 },
             )
             .expect("nothing drawn: room everywhere");
@@ -3191,6 +3271,34 @@ mod tests {
                 }),
                 "the hole at {centre:?} is drawn on its own circle: {:?}",
                 drawn.points
+            );
+        }
+    }
+
+    /// **A traced profile's leg is a quarter of the trace shown**, at one
+    /// figure, and a centimetre with none shown.
+    #[test]
+    fn a_traced_profiles_leg_is_read_off_the_trace() {
+        use pncad::geom_core::Vec2;
+        use pncad::trace::{TraceMark, TraceMarks};
+        let trace = |side: f64| crate::session::SketchTrace {
+            marks: TraceMarks {
+                marks: [[-0.5 * side, 0.0], [0.5 * side, 0.1 * side]]
+                    .map(|at| TraceMark {
+                        at: Point2::from_array(at),
+                        tangent: Vec2::new(1.0, 0.0),
+                    })
+                    .to_vec(),
+                refused: 0,
+            },
+            plane: None,
+        };
+        for (shown, want) in [(None, 0.01), (Some(0.08), 0.02), (Some(0.003), 0.0008)] {
+            let shown = shown.map(trace);
+            let (steps, _) = super::traced_template(shown.as_ref(), pncad::quantity::MM);
+            assert!(
+                matches!(steps[2], Step::Line(leg) if (leg - want).abs() < 1e-15),
+                "{want}: {steps:?}"
             );
         }
     }
@@ -3560,6 +3668,47 @@ mod tests {
         (doc, Drafts::default(), profile)
     }
 
+    /// **A constant zero in a profile is a number to its editor.** On a
+    /// triangle whose zeros are the constant and whose other lengths are
+    /// in `mm`: a new loop's radius is written in `mm`, the zeros
+    /// counting for no unit; a corner re-aimed at the start drops its
+    /// zero without being told an expression drives it; and `(0)` typed
+    /// at an argument is held as the zero the slot will hold.
+    #[test]
+    fn a_constant_zero_is_a_number_to_the_profile_editor() {
+        let tol = Tol::witness();
+        let doc = Doc::empty_derived("drafts-zeros", tol);
+        let zero = || Formula::zero(Dimension::Length);
+        let mm = pncad::quantity::unit_by_symbol("mm").expect("a unit");
+        let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
+        let node = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([zero(), zero()]),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (doc, profile) = try_inserted(&doc, node, tol).expect("a profile");
+        let mut drafts = Drafts::default();
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        assert_eq!(
+            edit.authored_unit(StepArg::Radius, Notation::CANONICAL),
+            Some(mm),
+            "the unit its author writes lengths in"
+        );
+        let entry = super::HeldEntry::Text("(0)".to_owned());
+        edit.write_entry((0, 2), StepArg::TargetY, &entry, &doc)
+            .expect("a zero is admitted at a length");
+        let drawn = &edit.steps(&doc, tol)[0][2];
+        assert!(drawn.is_ok(), "its row still draws fields: {drawn:?}");
+        edit.revert();
+        edit.set_step(&doc, (0, 1), Step::LineTo(Target::Start));
+        assert_eq!(edit.dropped_drivers(), Vec::new(), "no expression is lost");
+    }
+
     /// The held loop 0 of `edit` at plain numbers, as `doc` reads it.
     fn drawn_steps(edit: &ProfileEdit, doc: &Doc<ProfileProgram>) -> Vec<Step<f64>> {
         edit.shapes(doc, Tol::witness())
@@ -3597,8 +3746,14 @@ mod tests {
             assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
             assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
-            let placed =
-                sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, tol);
+            let placed = sketch::placed_step(
+                Verb::LineTo,
+                None,
+                (&steps[..at], &steps[at..]),
+                None,
+                Notation::CANONICAL,
+                tol,
+            );
             edit.edit_row(
                 0,
                 RowEdit::Replace {
@@ -3677,7 +3832,14 @@ mod tests {
             "a blank row offers nothing"
         );
         let steps = drawn_steps(edit, &before);
-        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, tol);
+        let placed = sketch::placed_step(
+            Verb::LineTo,
+            None,
+            (&steps[..4], &steps[4..]),
+            None,
+            Notation::CANONICAL,
+            tol,
+        );
         edit.edit_row(
             0,
             RowEdit::Replace {

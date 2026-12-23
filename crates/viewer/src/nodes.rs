@@ -1002,6 +1002,21 @@ pub fn listed(said: &[String]) -> String {
     }
 }
 
+/// [`listed`], of sentences.
+pub fn listed_sentences(mut said: Vec<pncad::document::Sentence>) -> pncad::document::Sentence {
+    use pncad::document::Sentence;
+    let last = said.pop();
+    let rest = !said.is_empty();
+    let mut list = Sentence::joined(said, ", ");
+    if let Some(last) = last {
+        if rest {
+            list.append(" and ".into());
+        }
+        list.append(last);
+    }
+    list
+}
+
 /// **A body of `node` as the viewer names it**, `body` its index: a
 /// split's by its half, any other as the node ([`called`]).
 pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
@@ -1256,7 +1271,8 @@ impl DrawnBody {
     /// node and names no body at all; answering `body: 0` for it would
     /// be a guess, and precisely on the multi-body nodes where the
     /// narrowing matters it would be the wrong one. So it answers
-    /// `None` and the affordance that needs a body says what it wants.
+    /// `None`; an affordance that needs a body asks the pick index
+    /// whether the node draws only one, or says what it wants.
     pub fn of_selection(selection: &Selection) -> Option<Self> {
         match selection {
             Selection::Edge(EdgeSelection { node, body, .. })
