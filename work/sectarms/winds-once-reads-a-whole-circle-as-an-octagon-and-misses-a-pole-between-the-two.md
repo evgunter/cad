@@ -1,0 +1,76 @@
+---
+id: winds-once-reads-a-whole-circle-as-an-octagon-and-misses-a-pole-between-the-two
+kind: issue
+title: "`shell::winds_once` sums a whole circle's azimuth over nine stations, and reads no turn where the chart's axis passes between the arc and the octagon"
+status: closed
+opened: 2026-12-23
+priority: P1
+cost: E
+closed: 2026-12-23
+branch: sectarms/winds-once-reads-the-circle
+---
+
+Found by the reviewer of PR 10130, 2026-12-23, at ε 1e-6, 1e-9 and 1e-12.
+
+`winds_once` (`crates/topo/src/shell.rs`, 2985 on that PR's head, which
+does not touch the file) unwraps the azimuth of an edge over nine
+stations. For a whole circle they are an octagon. Where the chart's axis
+passes between the arc and a side of it (more than cos 22.5° = 0.924 of
+the radius from the centre, near a side's middle) it reads a winding of
+about 1e-16, and the truth is 2π. The sign is definite, so nothing
+escalates.
+
+**The smallest pose.** A unit ball from `ball_poled`, its pole tilted so
+that the axis pierces the plane z = 0.5 at 0.96 of the circle's radius,
+at φ = 180°. Cut to z ≥ 0.5, then `shell_open` with thickness 0.01 and
+the sphere face open.
+
+**What comes of it.** `wraps_its_period` answers no, and the rim is built
+as a ring face with no seam (F3 L4 E2 V2), where the right reading builds
+a seamed band (F3 L3 E3 V2). The comment at `shell.rs:2190` says that
+such a face should not exist: its domain closes with no wrap edge. No
+wrong answer was found: the volume is the closed form's, the body
+validates, and its half by x ≥ 0 has half the volume (at 1e-9). At
+thickness 0.05 the verb refuses either way.
+
+**The body can't be meshed.** `mesh::tessellate` (ε 1e-9, chordal 1e-4)
+refuses `DomainUnread { OuterOpen { winding: Deck { u: 1, v: 0 } } }` on
+the sphere's zone at the 8 of 18 directions that are misread. The other
+10 mesh closed, with the closed form's area and volume. So a plain verb
+on a plain ball returns a body that validates and can't be drawn.
+
+**Not checked:** `band_seam`'s call, cones and cylinders, and an export
+of the face without a seam.
+
+## Done when
+
+The turn is read off the circle itself, exactly or enclosed, and not off
+its stations, with the pose above as a row.
+
+## Closed
+
+`winds_once` adds up what each edge turns about the axis, and an edge's
+turn is read off its image in the chart (`shell::edge_turn`), one
+continuous branch of the azimuth over the edge's whole interval. No
+station is read. An edge the image cannot follow refuses as the finish
+would refuse its row (`ShellError::NotValid`), and a turn or a lever in
+band escalates.
+
+**The pose.** Over 18 directions at thickness 0.01, the stations misread
+none at 0.92 of the radius, 4 at 0.93, and 8 at 0.95 and at 0.96. Now none
+is misread, and every body that is built meshes closed with the closed
+form's volume. Past 0.974 the pole lies between the two rims, and every
+direction refuses typed, before and after.
+
+**What was not checked, checked.**
+
+- `band_seam` asks the same reader. No pose was found where a verb brings
+  it a tilted circle: the offset door refuses the bored ball that has one
+  (`a-rims-nesting-unwraps-its-azimuth-over-stations-that-can-miss-the-axis`,
+  the nesting read beside it, which still stands on stations).
+- A circle on a cylinder or a cone is coaxial, or a section the image
+  reads. An ellipse on a cone had the defect: the axis passes its middle
+  at any part of its long radius. It and a spline are read by the same
+  image, each with a row.
+- The export of the face without a seam: no such face is built from these
+  poses any more.

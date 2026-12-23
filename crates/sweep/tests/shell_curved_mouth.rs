@@ -16,8 +16,8 @@ use crate::common::shell_operands::{
     hollow_capped_vessel, nearly_domed_vessel, vessel,
 };
 use core::f64::consts::PI;
-use geom_core::Tol;
-use sweep::test_support::finished;
+use geom_core::{Tol, Vec3};
+use sweep::test_support::{ball_poled, finished};
 use topo::construction::Construct;
 use topo::{Body, FaceKey, ShellError};
 
@@ -1137,68 +1137,46 @@ fn a_band_of_two_branches_refuses_typed() {
     }
 }
 
+/// **A cap opens to a seamed band wherever its pole lies in its disc.**
+/// The unit ball cut to `z ≥ ½`, its pole tilted so that the axis
+/// pierces that plane at `d` of the rim's radius, `k` eighteenths of a
+/// turn round: the rim winds the sphere's chart at each, however near the
+/// axis passes to it. Each body is one seamed band between two discs,
+/// holds the closed form's volume, and meshes closed.
 #[test]
-fn zz_probe() {
-    let tol = Tol::witness();
-    let v = geom_core::Vec3::new;
+fn a_cap_whose_pole_is_near_its_rim_opens_to_a_seamed_band() {
+    let (tol, t) = (Tol::witness(), 0.01);
     let rho = 0.75f64.sqrt();
-    let two = std::env::var("ZZ_TWO").is_ok();
-    let t: f64 = std::env::var("ZZ_T").map_or(0.01, |s| s.parse().unwrap());
-    for d in [0.0, 0.5, 0.9, 0.93, 0.96, 0.97, 0.98, 0.99, 1.2] {
-        let mut line = String::new();
-        for k in 0..18 {
-            let a = f64::from(k) * PI / 9.0;
-            let ball = sweep::test_support::ball_poled(
-                1.0,
-                v(0.0, 0.0, 0.0),
-                v(d * rho * a.cos(), d * rho * a.sin(), 0.5),
-                tol,
-            );
-            let zlo = if two { -0.5 } else { 0.5 };
-            let zhi = if two { 0.5 } else { 2.0 };
-            let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (zlo, zhi), tol);
-            let cut =
-                match topo::intersect(&finished("b", ball, tol), &finished("s", slab, tol), tol) {
-                    Ok(c) => c,
-                    Err(e) => {
-                        line += &format!(" cut:{:.60}", format!("{e:?}"));
-                        continue;
-                    }
-                };
-            let body: Body<f64> = topo::Body::clone(&cut.body().unwrap().body);
-            let body = if two {
-                let rod = finished("rod", crate::common::cavity::rod(geom_core::Point2::new(0.0, 0.0), 0.3, -1.0, 1.0), tol);
-                match topo::subtract(&finished("c", body, tol), &rod, tol) {
-                    Ok(c) => topo::Body::clone(&c.body().unwrap().body),
-                    Err(e) => { line += &format!(" cut:{:.80}", format!("{e:?}")); continue }
-                }
-            } else { body };
-            let want = if two {
-                let i = |r: f64, z: f64| 2.0 * PI * ((1.0 - r * r) * z - z.powi(3) / 3.0);
-                i(0.3, 0.5) - i(0.3 + t, 0.5 - t)
-            } else { cap_volume(1.0, 0.5) - cap_volume(1.0, 0.5 - t) };
-            let sph = faces_on(&body, geom::SurfaceKind::Sphere);
-            let r = open(&body, &sph, t);
-            match r {
-                Err(e) => line += &format!(" [{}]R:{:.90}", sph.len(), format!("{e:?}")),
-                Ok(s) => {
-                    let b: Body<f64> = topo::Body::clone(&s.body);
-                    let c = (
-                        b.faces().count(),
-                        b.loops().count(),
-                        b.edges().count(),
-                        b.vertices().count(),
-                    );
-                    let m = match mesh::tessellate(&finished("x", b.clone(), tol), 1e-2, tol) {
-                        Ok(m) => format!("{}", mesh::validate::check_mesh(&m).is_ok()),
-                        Err(e) => format!("{:.70}", format!("{e:?}")),
-                    };
-                    let v = match topo::mass_properties(&finished("x", b.clone(), tol), tol, topo::test_support::pinned_resolution(tol)) {
-                        Ok(p) => (p.enclosure.volume - want).abs() <= 1e-9 + p.enclosure.volume_pad, Err(_) => false };
-                    line += &format!(" [{}]{c:?}{m} vol:{v}", sph.len());
-                }
-            }
-        }
-        println!("d={d}:{line}");
+    let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (0.5, 2.0), tol);
+    let slab = finished("the slab", slab, tol);
+    let volume = cap_volume(1.0, 0.5) - cap_volume(1.0, 0.5 - t);
+    for (d, k) in [
+        (0.92, 4),
+        (0.92, 9),
+        (0.93, 4),
+        (0.96, 0),
+        (0.96, 9),
+        (0.96, 13),
+    ] {
+        let at = format!("d = {d}, direction {k}");
+        let (s, c) = (f64::from(k) * PI / 9.0).sin_cos();
+        let pole = Vec3::new(d * rho * c, d * rho * s, 0.5).normalize();
+        let ball = ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), pole, tol);
+        let cap = topo::intersect(&finished("the ball", ball, tol), &slab, tol).expect(&at);
+        let cap = &cap.body().expect(&at).body;
+        let shelled = open(cap, &faces_on(cap, geom::SurfaceKind::Sphere), t).expect(&at);
+        let body = finished("the rim", Body::clone(&shelled.body), tol);
+        assert_eq!((body.faces().count(), rings_of(&body)), (3, 0), "{at}");
+        let props = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+            .expect(&at)
+            .enclosure;
+        assert!(
+            (props.volume - volume).abs() <= 1e-12 + props.volume_pad,
+            "{at}: volume {} (pad {}), not {volume}",
+            props.volume,
+            props.volume_pad
+        );
+        let mesh = mesh::tessellate(&body, 1e-2, tol).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+        mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{at}: {e:?}"));
     }
 }

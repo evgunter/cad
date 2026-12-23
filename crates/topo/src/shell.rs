@@ -2996,16 +2996,32 @@ impl<T: Real> From<TurnUnread> for ShellError<T> {
     }
 }
 
+/// The angle `carrier` turns about `surface`'s axis over `[t0, t1]`, the
+/// way its parameter runs. Its image in the chart
+/// ([`geom_brep::chart_pcurve_over`]) is one continuous branch of the
+/// azimuth over the whole interval, so its two ends' `u` differ by that
+/// angle, however many turns it is and however near the axis it passes.
+///
+/// # Errors
+///
+/// The image's refusal: a carrier off the chart, or one whose branch
+/// passes too near the axis to follow.
+fn edge_turn<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<T, geom_brep::PcurveCertifyError> {
+    let image = geom_brep::chart_pcurve_over(carrier, t0, t1, surface, band)?;
+    Ok(image.eval(t1).x - image.eval(t0).x)
+}
+
 /// Whether the closed run of half-edges `cycle` winds `chart`'s `u` once.
 /// A cycle with a vertex on the axis (no lever to read an angle by) does
 /// not.
 ///
-/// **The turn is the sum of what each edge turns.** An edge's image in
-/// the chart ([`geom_brep::chart_pcurve_over`]) is one continuous branch
-/// of the azimuth over the edge's whole interval, so its two ends' `u`
-/// differ by the angle the edge turns about the axis, however many turns
-/// that is and however near the axis it passes; an edge whose branch the
-/// image cannot follow refuses. Consecutive edges meet at a point off the
+/// **The turn is the sum of what each edge turns** ([`edge_turn`]).
+/// Consecutive edges meet at a point off the
 /// axis, where their branches differ by whole periods, so round a closed
 /// cycle the turns alone add up to a whole number of periods.
 ///
@@ -3036,16 +3052,12 @@ fn winds_once<T: Decide>(
         let Some(geom) = edge.certified() else {
             continue;
         };
-        let (t0, t1) = geom.params();
-        let image = geom_brep::chart_pcurve_over(geom.carrier(), t0, t1, surface, band).map_err(
-            |error| {
-                TurnUnread::NoImage(crate::pcurves::PcurveMintError::Certify {
-                    half_edge: he,
-                    error,
-                })
-            },
-        )?;
-        let along = image.eval(t1).x - image.eval(t0).x;
+        let along = edge_turn(geom.carrier(), geom.params(), surface, band).map_err(|error| {
+            TurnUnread::NoImage(crate::pcurves::PcurveMintError::Certify {
+                half_edge: he,
+                error,
+            })
+        })?;
         turn = if proven(&body.edges, half.edge, EntityId::Edge).he_plus == he {
             turn + along
         } else {
@@ -4018,6 +4030,10 @@ mod rim_seam_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "shell_edge_turn_rows.rs"]
+mod edge_turn_rows;
 
 #[cfg(test)]
 mod pcurve_finding_endings {
