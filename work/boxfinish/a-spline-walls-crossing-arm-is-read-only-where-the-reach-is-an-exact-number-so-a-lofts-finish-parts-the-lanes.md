@@ -2,10 +2,11 @@
 id: a-spline-walls-crossing-arm-is-read-only-where-the-reach-is-an-exact-number-so-a-lofts-finish-parts-the-lanes
 kind: issue
 title: A spline wall's crossing arm is read only where the reach and the edge's middle are exact numbers, so an unmoved loft's finish parts the box lane from the witness
-status: open
+status: review
 opened: 2026-12-22
 priority: P1
 cost: E
+branch: boxfinish/contact-crossing-splits-the-lanes
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`), which it blocks. Measured at
@@ -30,9 +31,22 @@ Positive at `f64`, `contact_touch` Positive in the box lane, 12 of the loft's 20
 through `certified_chart_arm_cells`' `point` (`geom-brep/src/certify.rs`): the number where the bracket is
 one number, NaN otherwise. A reach one rounding wide is therefore poison, and no arm is read.
 
-**Fix, not built.** The arm is a bound from below, so both can be read outward: the reach at its
-bracket's lower end, and the middle at its bracket's middle with the half-width added to the slack,
-which `arm_within` already takes. `f64` does not move. A net that has width itself is the other row,
-`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`.
+**Built.** `ChartArmCells::arm_outward` reads a point and a reach from their brackets: the point's
+box at its middle, its half-diagonal added to the slack, and the reach at its lower end. The arm is
+the largest radius within the reach that the curvature bound allows, so it only grows with the
+reach, and the lower end bounds every member's. The edge's reader (`chart_arm_over`) and the lane's
+arm at a point (`NurbsLane::chart_arm`: a seam's lower arm, a pierce's lever, a bound's side) both go
+through it. One number's bracket is that number, so `f64` reads what it read.
 
-**Red with it:** a drive over each of the two documents above, asserting one certified leaf.
+- **A crease or an unbounded cell past the reach's lower end.** The box answers where a member with a
+  longer reach refuses. The answer is still a bound, and the lanes part there only where the
+  witness itself is left undecided, which certifies nothing whatever the box says. The other way, the
+  box refuses a crease its slack reaches and the witness does not: an escalation, which bisects.
+- **It also closes** ENCL's
+  `an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point`, whose text had the
+  direction the other way (the reach's upper end): a flat chart's arm is its reach, so the upper end
+  would answer longer than a member's.
+- **Not here:** a net that has width itself
+  (`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`). What the
+  arm owes `lever-arms-read-as-f64-bounds-still-enter-lever-t` is unchanged: it still enters `T` as an
+  `f64` bound.

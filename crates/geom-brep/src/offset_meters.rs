@@ -798,20 +798,18 @@ pub(crate) fn patch_curvature(cells: &[PatchCell]) -> (f64, f64) {
 ///
 /// The bound is a lower end only ([`crate::classify_seam`] brackets the
 /// arm between it and the reach), so its slack can cost an escalation and
-/// never decide a class.
+/// never decide a class. `p` and `reach` are each the brackets a caller's
+/// scalar holds them in, read outward ([`ChartArmCells::arm_outward`]).
 ///
 /// # Errors
 ///
 /// [`ChartArmRefusal`], where no bound is read, naming why.
 pub(crate) fn chart_arm(
     net: &geom::surfaces::NurbsSurface<f64>,
-    p: geom_core::Point3<f64>,
-    reach: f64,
+    p: [(f64, f64); 3],
+    reach: (f64, f64),
 ) -> Result<f64, ChartArmRefusal> {
-    if reach.is_nan() || !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
-        return Err(ChartArmRefusal::Poisoned);
-    }
-    ChartArmCells::of(net)?.arm(p, reach)
+    ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
 }
 
 /// **A chart's cells as [`chart_arm`] reads them, built once**, so the
@@ -885,6 +883,56 @@ impl ChartArmCells {
     /// As [`chart_arm`].
     pub fn arm(&self, p: geom_core::Point3<f64>, reach: f64) -> Result<f64, ChartArmRefusal> {
         self.arm_within(p, 0.0, reach)
+    }
+
+    /// **[`Self::arm_within`] read outward from brackets**: a lower bound on
+    /// the arm at every point within `slack` of any point of the box `p`,
+    /// over every reach in `reach`'s bracket.
+    ///
+    /// The box is read at its middle, the farthest any point of it lies
+    /// from there added to the slack, rounded up. The reach is read at its
+    /// lower end: a radius that holds within a shorter reach holds within a
+    /// longer one, and what only the longer one takes in (a crease, a cell
+    /// with no bound) lies past the radius answered. A bracket of one
+    /// number is read as that number, so at a point scalar this is
+    /// [`Self::arm_within`] itself.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::arm_within`], at the point and reach read; a box that is
+    /// poison or not finite is [`ChartArmRefusal::Poisoned`].
+    pub fn arm_outward(
+        &self,
+        p: [(f64, f64); 3],
+        slack: f64,
+        reach: (f64, f64),
+    ) -> Result<f64, ChartArmRefusal> {
+        if p.iter()
+            .any(|&(lo, hi)| !(lo.is_finite() && hi.is_finite()))
+        {
+            return Err(ChartArmRefusal::Poisoned);
+        }
+        // Between the two ends whatever the halves round to.
+        let middle = p.map(|(lo, hi)| {
+            if lo == hi {
+                lo
+            } else {
+                (0.5 * lo + 0.5 * hi).clamp(lo, hi)
+            }
+        });
+        let slack = if p.iter().all(|(lo, hi)| lo == hi) {
+            slack
+        } else {
+            let point = |x: f64| Interval::from_bounds(x, x);
+            let square = middle
+                .iter()
+                .zip(&p)
+                .map(|(&m, &(lo, hi))| Interval::from_bounds(lo, hi) - point(m))
+                .fold(point(0.0), |sum, d| sum + d * d);
+            certified_hi(point(slack) + point(certified_hi(square)).sqrt())
+        };
+        let [x, y, z] = middle;
+        self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.0)
     }
 
     /// **[`chart_arm`] at once for every point within `slack` of `p`**:
