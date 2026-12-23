@@ -6746,7 +6746,11 @@ fn present_chart_in<'a>(
             || std::env::var_os("P24_MUT_NOWHOLE").is_some();
         // Only a side the cell already stands on: a cell whose span on
         // the edge's held axis holds its line strictly inside splits.
-        // The cell as the sheet clips it (the rectangle before any clip).
+        // Read on the cell as the sheet clips it (the rectangle before
+        // any clip): that is the cell the reader makes its claim about.
+        // The raw cell runs a window's slack past the sheet's copy of
+        // the line, so read there every side would seem to straddle and
+        // nothing would ever be named.
         let (hlo, hhi) = side.axis().of((x, y));
         let straddles =
             hlo < line.lo() && line.hi() < hhi && std::env::var_os("P24_MUT_STRADDLE").is_none();
