@@ -2,8 +2,9 @@
 id: an-admitted-fit-is-a-pcurve-arm-of-its-own
 kind: unit
 title: An admitted fit is a pcurve arm of its own: Pcurve::Fitted holds T::Admits of the fit, General holds only what the description states
-status: dispatched
+status: closed
 opened: 2026-12-13
+closed: 2026-12-23
 priority: P1
 cost: H
 refs: [9208, 9223, 9209, a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for]
@@ -154,3 +155,14 @@ The sweep's blind spot held these. Each is now sorted, with its row:
 - `admit_fit` is the one maker of a fit and the one caller of `admit_net`. `scripts/gates/from-computed-sites.sh` holds that census.
 - The rows (`fitted_arm_rows` in geom-brep and topo) pin each reader's arm.
 - The one reader that builds a `General` from a fit's net, clearance's certificate chart curve (`row_at_interval`), says at its site why that is a reading no body stores.
+
+## Closed by PR 9245 (2026-12-23)
+
+`Pcurve::Fitted` holds `T::Admits` of the fit, and its one maker is `PcurveCache::admit_fit`. `General` holds a stated net alone. Nothing maps a fit: a motion keeps it, a split checks it again over its own span, a stretch and a crossing to another scalar drop it and fit again, and a lifted loop reads it beside its deck element. Every reader that decides from one charges `FitAllowance`, the band's whole zero threshold, and a decision two fits can move charges both (`FitAllowance::together`).
+
+What it leaves:
+- `a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric` (P2): the pad at a joint is right on an isometric chart alone.
+- `every-smooth-seam-at-a-fit-refuses` (P2): the pad is the whole threshold, so no smooth seam reads at a fit.
+- `a-lifted-rows-shift-rounding-is-charged-by-no-reader` (P2): open still, as that row now says.
+- `mint::computed_foot`'s marker is owed to `from-computed-claims-a-zero-tangent-at-a-dual`: it builds a candidate iso line, which is no fit.
+- `work/ciw/stable-rustdoc-does-not-check-a-compile-fail-doctests-error-code.md` (P3), found beside it.
