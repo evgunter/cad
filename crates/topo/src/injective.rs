@@ -14678,8 +14678,10 @@ fn in_columns<'a>(
     if !(x.1 > 0.0 && (far - t0).is_finite() && past(far)) {
         return None;
     }
+    // Any one past it does, so it is found only to a 64th of the stretch it
+    // ends: each step reads the curve, which restricts a spline's net.
     let (mut short, mut long) = (t0, far);
-    loop {
+    while (long - short).abs() * 64.0 > (long - t0).abs() {
         let m = geom::mid_param(short, long);
         if m == short || m == long {
             break;
