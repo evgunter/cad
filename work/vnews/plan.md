@@ -470,19 +470,9 @@ the unit lands on — not a register.
 
 **The review tiers are `memories/orchestration-model.md`'s** (Ev,
 2026-09-19, dual tier 2026-09-23), and this program applies them as
-written rather than restating them here: orchestrator's read for a
-mechanical change; a single Opus review, style or full, as the default;
-a **dual** Opus review for logic that is especially tricky or a design
-decision that is broad or hard to reverse, recorded as a row per
-`docs/DUAL-REVIEW-PROTOCOL.md`. The dispatch names the tier and its
-reason, and `log.md` or the item file records it.
-
-This replaces a posture inherited from VIEW that ran "no A/B duals" and
-leaned on the model A/B protocol's v7 tiers. That experiment was
-suspended on 2026-09-23, and the dual tier that replaced its purpose is
-a different thing — two Opus reviewers measuring concordance, not an
-Opus/Fable contrast — so the old "no duals" ruling does not reach it.
-The band 5200–5299 stays claimed and empty in `docs/MODEL-AB-LOG.md`.
+written rather than restating them here. The dispatch names the tier and
+its reason, and `log.md` or the item file records it. VIEW's old "no A/B
+duals" posture concerned the concluded model A/B and does not apply.
 
 ## Exit shape
 
