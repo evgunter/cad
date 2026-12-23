@@ -19,8 +19,8 @@ use editor_core::UnitSym;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
-    NodeResult, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef,
-    SlotId, SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, SlotId,
+    SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
 };
 use fixture::{ang, len};
 use geom_core::{Point3, Tol};
@@ -332,8 +332,8 @@ fn last(doc: &ProfileDoc) -> RecipeNodeId {
 }
 
 fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, dim } => (*value, *dim),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -342,8 +342,8 @@ fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
 }
 
 fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => verdict.clone(),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -355,9 +355,9 @@ fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
 /// kind is not `Clone`, so rows match on it through a borrow and this
 /// helper only asserts that the node failed at all.
 fn failed_kind(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        other => panic!("node {id:?} was expected to fail, got {other:?}"),
+    match crate::fixture::own_failure(ev, id) {
+        Some(e) => &e.kind,
+        None => panic!("node {id:?} was expected to fail, got {:?}", ev.stand(id)),
     }
 }
 
@@ -482,12 +482,9 @@ fn a_violated_assertion_changes_no_downstream_outcome() {
     // Every node the two documents share evaluates identically, keys
     // included — the memo currency is what a gate would have to move.
     for id in [with_assertion.ids()[0], with_assertion.ids()[1], measure] {
-        let (x, y) = (
-            a.nodes.get(&id).expect("live"),
-            b.nodes.get(&id).expect("live"),
-        );
+        let (x, y) = (a.usable(id), b.usable(id));
         match (x, y) {
-            (NodeResult::Ok(x), NodeResult::Ok(y)) => {
+            (Ok(x), Ok(y)) => {
                 assert_eq!(
                     x.content_key, y.content_key,
                     "node {id:?} content key moved"
@@ -518,8 +515,8 @@ fn a_document_without_measures_is_untouched() {
     let (measured_doc, _, _) = plate_with_web();
     let (a, b) = (eval(&plain), eval(&measured_doc));
     for id in [plain.ids()[0], body, holes[0], holes[1]] {
-        match (a.nodes.get(&id), b.nodes.get(&id)) {
-            (Some(NodeResult::Ok(x)), Some(NodeResult::Ok(y))) => {
+        match (a.usable(id), b.usable(id)) {
+            (Ok(x), Ok(y)) => {
                 assert_eq!(x.content_key, y.content_key);
                 assert_eq!(x.naming_key, y.naming_key);
             }
@@ -745,7 +742,6 @@ fn a_non_finite_measure_refuses_and_asserts_nothing() {
         matches!(
             err,
             NodeErrorKind::PayloadExpr {
-                index: 0,
                 source: editor_core::EvalError::NonFiniteResult,
                 ..
             }
@@ -1072,31 +1068,33 @@ fn an_assertion_over_a_failed_measure_is_poisoned() {
     let assertion = last(&doc);
     let ev = eval(&doc);
     assert!(
-        matches!(ev.nodes.get(&measure), Some(NodeResult::Failed(_))),
+        matches!(
+            ev.usable(measure),
+            Err(editor_core::NodeStanding::Failed { .. })
+        ),
         "the measure must fail for this probe to mean anything"
     );
     assert!(
-        matches!(ev.nodes.get(&assertion), Some(NodeResult::Poisoned { .. })),
+        matches!(
+            ev.usable(assertion),
+            Err(editor_core::NodeStanding::Poisoned { .. })
+        ),
         "the assertion must be poisoned, got {:?}",
-        ev.nodes.get(&assertion)
+        ev.stand(assertion)
     );
 }
 
 // ---- The slot vocabulary is untouched ----
 
-/// A measure carries no SLOT, and an assertion's value and bound are
-/// not addressable by a slot id, which is exactly why they are payload.
+/// A measure carries no SLOT, and an assertion over a value one, its
+/// bound: the value is payload, which no slot id addresses.
 /// Pinned so a later unit does not quietly grow one.
 #[test]
-fn the_measurement_nodes_carry_no_slots() {
+fn a_measure_carries_no_slot_and_an_assertion_its_bound() {
     let (doc, measure, assertion) = plate_with_web();
-    for id in [measure, assertion] {
+    for (id, slots) in [(measure, vec![]), (assertion, vec![SlotId::Bound])] {
         let node = doc.node(id).expect("live");
-        assert!(
-            node.slots().is_empty(),
-            "node {id:?} grew a slot: {:?}",
-            node.slots()
-        );
+        assert_eq!(node.slots(), slots, "node {id:?}");
         assert!(node.expr(SlotId::Distance).is_none());
     }
 }
@@ -1152,12 +1150,9 @@ fn gathers_placing(
     let doc = &fixture::place_all(doc.clone(), bodies);
     let ev = eval(doc);
     assert!(
-        matches!(
-            ev.result(node),
-            Some(NodeResult::Ok(_) | NodeResult::Members(_))
-        ),
+        ev.stand(node).is_ok(),
         "{node:?} evaluates: {:?}",
-        ev.result(node)
+        ev.stand(node)
     );
     editor_core::product(doc, &ev, Tol::witness())
         .unwrap_or_else(|e| panic!("the product gathers: {e:?}"))
@@ -1413,9 +1408,9 @@ fn a_split_half_of_a_cusp_extrude_gathers() {
     );
     let ev = eval(&doc);
     assert!(
-        matches!(ev.result(split), Some(NodeResult::Ok(_))),
+        ev.usable(split).is_ok(),
         "the split evaluates: {:?}",
-        ev.result(split)
+        ev.stand(split)
     );
     let body = editor_core::product(&doc, &ev, Tol::witness())
         .unwrap_or_else(|e| panic!("the product gathers: {e:?}"));

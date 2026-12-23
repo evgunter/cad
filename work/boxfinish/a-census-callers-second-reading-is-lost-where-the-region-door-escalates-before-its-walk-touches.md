@@ -38,3 +38,12 @@ Two ways out were turned down in PR 9751:
 question, behind the reader door, so it is tried whatever the readings
 before it ended in; and a row reads the case above as an overlap from every
 corner.
+
+**2026-12-23 (PR 10004).** The same loss, for the same pair, by one more
+way. The region door now reads the two outlines whole, and a pair of edges
+that no reading places leaves it undecided, though the two share a run
+walked the same way. So the case above, whose three starts had answered
+`Ok(true)` again on main, is `Escalated` from all four
+(`a_match_decided_apart_hides_no_reading_after_it`). A run walked alike is
+no proof that answers past the undecided pair: a needle has one, and hides
+an overlap elsewhere (`lane_rows::a_needle_hides_no_lap_of_some_member`).

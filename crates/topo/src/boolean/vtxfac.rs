@@ -300,8 +300,9 @@ pub(crate) struct PierceDatum<T: geom_core::Real> {
 /// its value, and what comes back is a selection.
 impl<V: Decide> PierceDatum<V> {
     /// **A bound's side of the face** on the reading `rd`: the run band
-    /// alone, or a cone's over its tie where the side is handed to that
-    /// cone ([`crate::link::Cone::reading`]); its lever the face's within
+    /// alone, or over the distance between two vertices, where the side is
+    /// handed to a cone ([`crate::link::Cone::given_reading`]) or read of a
+    /// partner off the touch ([`partner_side`]); its lever the face's within
     /// the bound's own reach ([`super::sectors::pierce_side`]).
     pub(super) fn side<T: geom_core::Real<Value = V>>(
         self,
@@ -317,7 +318,9 @@ impl<V: Decide> PierceDatum<V> {
 
     /// [`Self::side`] as a cone is handed it on the reading `rd`
     /// ([`super::sectors::given_side`]): a held face at an edge-edge
-    /// site, on its line cone's reading, a bound unparted from it on it.
+    /// site, over the distance its line cone gives it
+    /// ([`crate::link::Cone::given_reading`]), a bound unparted from it on
+    /// it.
     pub(super) fn given<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
@@ -330,7 +333,7 @@ impl<V: Decide> PierceDatum<V> {
     /// **The touched face's side, as [`cone_classes`] hands it**: on the
     /// band alone, as the pierce reads it — the face's plane and the edge
     /// both stand at the vertex's own point, which no partner's offset
-    /// moves, so the cone's tie is no slack of this reading. A bound
+    /// moves, so this reading has no slack. A bound
     /// unparted from it is handed nothing: it tied at first order on the
     /// band, so the cone's own reading of its point is that Zero and holds
     /// it on the face, as the pierce does.
@@ -412,7 +415,7 @@ pub(super) enum PartnerRead {
 ///
 /// Each bound departs from the partner's own point, `partner.at`, which
 /// stands off the touch point `own_at` by up to the pair's tie, so each
-/// is read over that offset ([`crate::link::metric::Reading::tied`]): a
+/// is read over that offset ([`crate::link::metric::Reading::apart`]): a
 /// side the band decides but the offset could move is the slack's tie,
 /// read to the order that clears it ([`crate::bound_side::read`]).
 ///
@@ -435,7 +438,7 @@ pub(super) fn partner_side<T: Decide>(
     flush: bool,
     band: Band,
 ) -> Result<PartnerRead, BooleanError> {
-    let rd = crate::link::metric::Reading::tied(band, (partner.at - own_at).norm());
+    let rd = crate::link::metric::Reading::apart(band, (partner.at - own_at).norm());
     // Two decided bounds on opposite sides answer `Across`, a theorem
     // whatever the other bounds read, so they answer past a bound kept
     // in band (`climb_differing`). Only an agreement of every bound reads
@@ -513,11 +516,12 @@ pub(crate) type Touched<'a, T> = (
 /// side of every face of the cone is the edge's bound's, read through
 /// the one bound-side reading ([`super::sectors::given_side`]) and handed
 /// to the cone ([`crate::link::Cone::reads_given`]), which reads crossing
-/// parity over it: a partner's face on the cone's reading, over the
-/// partners' tie ([`crate::link::Cone::reading`]); the touched face on the
-/// band alone, as the pierce reads it. Where some edge reads in band, no edge is
-/// classed: the inner `Err` names the first such edge and why the cone
-/// read nothing of it ([`EdgeInBand`]). Refuses as an invariant where an
+/// parity over it: a partner's face over the distance between the vertex
+/// and that partner ([`crate::link::Cone::given_reading`]), as the cone
+/// reads it; the touched face on the band alone, as the pierce reads it.
+/// Where some edge reads in band, no edge is classed: the inner `Err`
+/// names the first such edge and why the cone read nothing of it
+/// ([`EdgeInBand`]). Refuses as an invariant where an
 /// edge of `edges` is no edge of the vertex's own sectors (`own`), or a
 /// touched face carries no datum for one.
 pub(crate) fn cone_classes<T: Decide>(
@@ -588,7 +592,6 @@ pub(crate) fn cone_classes<T: Decide>(
         touched.map(|(_, normal, _)| normal.vec()),
     )
     .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
-    let rd = cone.reading(band);
     let disc = cone.inside(0);
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {
@@ -596,6 +599,7 @@ pub(crate) fn cone_classes<T: Decide>(
         let (dir, reach) = (dir.map(v), reach.projected());
         for (k, s) in heads.iter().enumerate() {
             let datum = s.datum().projected();
+            let rd = cone.given_reading(k, band);
             let side = super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing);
             given.extend(side.map(|side| (k, side)));
         }
@@ -4834,7 +4838,7 @@ mod tests {
             bend: FaceBend::ball(z, radius),
             lever: PierceLever::Everywhere(radius),
         };
-        let (plain, offset) = (Reading::plain(band), Reading::tied(band, 0.9 * zero));
+        let (plain, offset) = (Reading::plain(band), Reading::apart(band, 0.9 * zero));
         let edge = |rd| {
             super::super::sectors::pierce_side(
                 partner[0].end,
@@ -5064,11 +5068,169 @@ mod tests {
             .collect()
     }
 
+    /// An edge's sector at the origin, its end bound the edge, and the
+    /// class [`cone_classes`] reads of that edge against `partners`.
+    fn class_of_an_edge(
+        dir: Vec3<f64>,
+        reach: super::super::sectors::BoundSupport<f64>,
+        partners: &[Partner<f64>],
+        band: Band,
+    ) -> Result<SideCode, EdgeInBand> {
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let own = [BoolSector {
+            carried: None,
+            he: HalfEdgeKey::from(slotmap::KeyData::from_ffi((1 << 32) | 1)),
+            start: Vec3::new(0.0, 0.0, -1.0),
+            end: dir.normalize(),
+            start_reach: super::super::sectors::BoundSupport::straight_bisector(lever),
+            end_reach: reach,
+            face: crate::entity::FaceKey::default(),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                Vec3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: lever,
+            bend: crate::bound_side::FaceBend::Plane,
+        }];
+        let o = Point3::new(0.0, 0.0, 0.0);
+        cone_classes(o, &own, &[own[0].he], (Operand::B, partners), None, band)
+            .unwrap()
+            .map(|classes| classes[0].1)
+    }
+
+    /// **An edge a curved partner bends away from is read by the partner's
+    /// tangent plane, and the class is false.** A partner's corner, one of
+    /// its faces on a convex ball of radius 1 m, and a straight edge 1 m
+    /// long leaving `K·zero + 1.5·g` under that face's tangent plane: the
+    /// ball falls away under it, so the edge's far end stands half a metre
+    /// outside, and the class is `In`. It is false with the two vertices
+    /// `g = 0.9·zero` apart and at one point alike: a sector's datum takes
+    /// no curvature charge (`BoolSector::datum`), so a first-order side is
+    /// the tangent's.
+    /// `work/lever/the-bound-side-reading-takes-the-departure-record.md`
+    /// turns both to `Out`, or to no class.
+    #[test]
+    fn an_edge_a_curved_partner_bends_away_from_is_read_by_its_tangent() {
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let g = 0.9 * band.zero();
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let mut corner = corner_about(1.0, 10);
+        let n = corner[0].tangent().vec();
+        corner[0].bend = crate::bound_side::FaceBend::ball(n, 1.0);
+        let mid = corner[0].middle().normalize();
+        let d = mid - n * (band.escalate() + 1.5 * g);
+        let ball = o - n;
+        let edge = super::super::sectors::BoundSupport::Chord {
+            base: o,
+            far: o + d,
+        };
+        for apart in [g, 0.0] {
+            let at = o + mid * apart;
+            assert!(
+                (o + d - ball).norm() > 1.4,
+                "its far end is outside the ball"
+            );
+            let partner = Partner {
+                at,
+                ..at_the_point(&corner)
+            };
+            let got = class_of_an_edge(d, edge, &[partner], band);
+            assert_eq!(got.ok(), Some(In), "the vertices {apart:e} apart");
+        }
+    }
+
+    /// **An arc bending under a plane face is read by its tangent, and the
+    /// class is false.** The same corner with plane faces, and an arc of
+    /// radius 1 m leaving at a rise of `K·zero + 1.5·g` over one of them at
+    /// its extent, bending under it: its far end stands more than 40 mm
+    /// inside the corner, and the class is `Out`, with the two vertices
+    /// apart and at one point alike, for the same reason and turned by the
+    /// same item as the row above.
+    #[test]
+    fn an_arc_bending_under_a_plane_face_is_read_by_its_tangent() {
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let g = 0.9 * band.zero();
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let corner = corner_about(1.0, 10);
+        let n = corner[0].tangent().vec();
+        let mid = corner[0].middle().normalize();
+        let span = 0.3;
+        let rise = (band.escalate() + 1.5 * g) / span;
+        let dir = (mid + n * rise).normalize();
+        let down = (mid * rise - n).normalize();
+        let size = geom_core::Size::fixture(1.0);
+        let arc = geom::Curve3::circle(o + down, dir.cross(down), size, -down);
+        assert!(
+            (arc.deriv(0.0) - dir).norm() < 1e-12,
+            "it leaves along `dir`"
+        );
+        let far = arc.eval(span) - o;
+        assert!(
+            corner.iter().all(|s| s.tangent().vec().dot(far) < -0.04),
+            "its far end is inside the corner: {far:?}"
+        );
+        let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
+        let edge = super::super::sectors::BoundSupport::Conic {
+            extent,
+            reach: geom_brep::LeverBounds::Exact(extent),
+            bend: geom_brep::ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span),
+            arc: crate::bound_side::ConicArc::on(&arc, 0.0, span),
+        };
+        for apart in [g, 0.0] {
+            let partner = Partner {
+                at: o + mid * apart,
+                ..at_the_point(&corner)
+            };
+            let got = class_of_an_edge(dir, edge, &[partner], band);
+            assert_eq!(got.ok(), Some(Out), "the vertices {apart:e} apart");
+        }
+    }
+
+    /// **Each partner's faces are handed a side over its own distance.** Two
+    /// partners' corners, one at the edge's vertex and one `g = 0.9·zero`
+    /// off it, on a band with `K = 1.4`, and an edge half a unit long that
+    /// stands off a face of the second by `K·zero` and half of `g`: the band
+    /// decides that side and the distance does not hold it, so the edge
+    /// reads in band of that face, whichever partner is named first. A `g`
+    /// farther off it reads `Out`. Red where every face is handed its side
+    /// over the first partner's distance.
+    #[test]
+    fn each_partners_faces_are_handed_a_side_over_its_own_distance() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let band = Band::new(zero, 1.4 * zero).unwrap();
+        let g = 0.9 * zero;
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let near = corner_about(1.0, 10);
+        let (n, mid) = (near[0].tangent().vec(), near[0].middle().normalize());
+        let off = Partner {
+            at: o + mid * g,
+            ..at_the_point(&near)
+        };
+        let across = at_the_point(&corner_about(-1.0, 20));
+        let read = |rise: f64, partners: &[Partner<f64>]| {
+            let d = mid * 0.5 + n * rise;
+            let edge = super::super::sectors::BoundSupport::Chord {
+                base: o,
+                far: o + d,
+            };
+            class_of_an_edge(d, edge, partners, band)
+        };
+        let short = 1.4 * zero + 0.5 * g;
+        for partners in [[across.clone(), off.clone()], [off, across]] {
+            let in_band = read(short, &partners);
+            assert!(
+                matches!(&in_band, Err(e) if e.face == Some(near[0].face)),
+                "{in_band:?}"
+            );
+            assert_eq!(read(short + g, &partners).ok(), Some(Out));
+        }
+    }
+
     /// **A partner's face hands no side for an edge its slack hides**: a
     /// partner's convex corner `0.9·zero` off the vertex's point, and an
     /// edge inside one of its faces `1.5·zero` off that face's plane, on a
     /// band with `K = 1.4`. The band decides the edge's side and the slack
-    /// (`1.8·zero`) does not: its descent is unparted from the face, so
+    /// (`0.9·zero`) does not: its descent is unparted from the face, so
     /// the cone is handed nothing and reads the edge in band of the face
     /// inside it: no class, not an edge published on the face. With the
     /// partner at the point the edge reads off the face.
@@ -5139,7 +5301,7 @@ mod tests {
     /// `K = 1.4`. The face's plane and the edge both stand at the vertex's
     /// own point, which the partner's offset does not move: the edge reads
     /// `Out` with the partner at the point and `0.9·zero` off it alike.
-    /// Read over the tie's slack (`1.8·zero`), the band's side would be
+    /// Read over the partner's distance, the band's side would be
     /// the slack's tie, and the edge would read nothing.
     #[test]
     fn the_touched_faces_side_is_read_on_the_band_alone() {
@@ -5379,25 +5541,26 @@ mod tests {
         );
     }
 
-    /// **Twice the tie over-charges a gathered cone's reading, never
-    /// under.** The negative octant's corner stands `d` off the vertex
-    /// (1e-8 or 3e-8) along `x` or along `z`, on the vertex's keys: behind
+    /// **A gathered cone decides an edge's side where its far end's true
+    /// side clears the band, and that side**, charged the distance between
+    /// the vertex and the partner once ([`crate::link::metric::ConeReading`]).
+    /// The negative octant's corner stands `d` off the vertex (1e-8 or
+    /// 3e-8) along `x` or along `z`, on the vertex's keys: behind
     /// its face through that axis or in front of it. The vertex's edge, a
     /// unit long, leaves across that face by a tilt `s` and along `−1` in
     /// the other two axes. The cone reads directions, not points, so its
     /// reading of the face is the edge's tilt alone, while where the
     /// edge's far end truly stands off the face is that tilt less the
-    /// offset. Charged twice the tie (`metric::Reading::tied`), each
-    /// verdict the cone decides has the far end's true side, past the
-    /// offset by more than the band's zero; and some tilt whose true side
-    /// already clears the offset is still refused: the slack covers the
-    /// offset with room to spare.
+    /// offset. A side decided is the far end's true one, past the band's
+    /// zero; and a far end truly past the escalation is decided, which
+    /// charged twice the distance it would not be until `d` further.
     #[test]
-    fn twice_the_tie_over_charges_a_gathered_cones_reading_never_under() {
-        let zero = Band::linear_at(Tol::witness(), 1e-9).unwrap().zero();
+    fn a_gathered_cones_verdict_is_the_far_ends_true_side() {
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let (zero, escalate) = (band.zero(), band.escalate());
         for d in [1e-8, 3e-8] {
             for axis in [0, 2] {
-                let mut over = 0;
+                let mut once = 0;
                 for behind in [true, false] {
                     // The face through the corner across `axis`, at `∓d`
                     // from the vertex: behind it the vertex stands outside,
@@ -5424,24 +5587,25 @@ mod tests {
                         .unwrap()
                         .map(|v| v[0].1);
                         // The far end's depth into the partner past its face.
-                        let depth = face - u.to_array()[axis];
+                        let rise = u.to_array()[axis];
+                        let depth = face - rise;
+                        let across = rise.abs() > d;
                         let at = format!("d = {d:e}, axis {axis}, s = {s:e}, depth {depth:e}");
                         match got {
-                            Ok(In) => assert!(depth > d + zero, "In at {at}"),
-                            Ok(Out) => assert!(-depth > d + zero, "Out at {at}"),
+                            Ok(In) => assert!(depth > zero, "In at {at}"),
+                            Ok(Out) => assert!(-depth > zero, "Out at {at}"),
                             Ok(code) => assert!(depth.abs() <= d, "{code:?} at {at}"),
-                            Err(_) => {
-                                if depth.abs() > d + zero {
-                                    over += 1;
-                                }
-                            }
+                            Err(_) => assert!(
+                                !across || depth.abs() <= escalate * (1.0 + 1e-6),
+                                "refused at {at}"
+                            ),
                         }
+                        once += usize::from(
+                            across && depth.abs() > escalate && depth.abs() < escalate + d,
+                        );
                     }
                 }
-                assert!(
-                    over > 0,
-                    "the slack refuses a tilt whose true side clears the offset {d:e}"
-                );
+                assert!(once > 0, "tilts twice the distance {d:e} would refuse");
             }
         }
     }
