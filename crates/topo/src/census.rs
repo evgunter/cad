@@ -9859,6 +9859,8 @@ mod same_side_review_rows;
 #[cfg(test)]
 mod same_side_undecided;
 #[cfg(test)]
+mod rv_probe; // NEVER-MERGE: review probe of PR 10137
+#[cfg(test)]
 mod segment_fuzz;
 #[cfg(test)]
 mod self_touch;
