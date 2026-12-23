@@ -287,8 +287,10 @@ pub enum SessionOp {
     /// slot's `name…` door names it, and `value` is not read: the number,
     /// its unit and its tolerance are already the variable's.
     ///
-    /// Refused as the declaration or the entry would be by itself, and a
-    /// refusal of either writes neither.
+    /// Refused as the declaration or the entry would be by itself, and
+    /// where a variable's text reads no variable at all
+    /// ([`Refusal::EntryReadsNoVariable`]), as it is then not the entry
+    /// this one is declared for. A refusal writes nothing.
     DeclareInto {
         /// The new variable's name.
         name: VarName,
