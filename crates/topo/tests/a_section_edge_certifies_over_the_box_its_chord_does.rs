@@ -54,28 +54,46 @@ fn on<T: Decide>(from: Vec3<f64>, edges: [Vec3<f64>; 3]) -> impl Fn(f64, f64, f6
     move |u, v, w| Point3::origin() + up(from + edges[0] * u + edges[1] * v + edges[2] * w)
 }
 
-/// **A shallow cut builds at a box of no width as it does at `f64`.** A box
-/// five metres long, 42 m out, cut through its top at a slope of `3e-5`:
-/// the planes' direction is enclosed as widely as the slope is small, so
-/// such an edge takes its chord. Red with the sine between the planes left
-/// unasked.
+/// **A shallow cut builds at a box of no width as it does at `f64`.** Boxes
+/// 5 to 10 m long, 26 to 42 m out, cut through their tops at a slope of
+/// `3e-5` or `1e-5`. The first is red with the sine between the planes left
+/// unasked: their direction is enclosed as widely as the slope is small, so
+/// such an edge takes its chord. The other two are red with the foot of a
+/// line described again read one way (`geom_brep::edge_line`), which stands
+/// the edge's midpoint off its witness by more than the band.
 #[test]
 fn a_shallow_cut_builds_at_a_zero_width_box() {
-    let v = Vec3::new;
-    let from = v(-31.6, 27.4, 0.0);
-    let edges = [v(4.8, -0.3, -0.4), v(0.5, 2.8, -0.4), v(0.0, 0.0, 0.9)];
-    let normal = edges[0].cross(edges[1]).normalize() + edges[0].normalize() * 3e-5;
-    let at = from + edges[2] + edges[0] * 0.3 + edges[1] * 0.3;
-    fn built<T>(from: Vec3<f64>, edges: [Vec3<f64>; 3], [at, normal]: [Vec3<f64>; 2])
+    fn built<T>(from: Vec3<f64>, edges: [Vec3<f64>; 3], slope: f64)
     where
         T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>> + Decide + Bounds,
     {
+        let normal = edges[0].cross(edges[1]).normalize() + edges[0].normalize() * slope;
+        let at = from + edges[2] + edges[0] * 0.3 + edges[1] * 0.3;
         let got = cut::<T>(on(from, edges), Point3::origin() + up(at), up(normal));
-        assert_eq!(got, Ok(()), "at {}", T::NAME);
+        assert_eq!(got, Ok(()), "from {from:?} at {}", T::NAME);
     }
-    built::<f64>(from, edges, [at, normal]);
-    built::<Interval>(from, edges, [at, normal]);
-    over(0.0, |_| built::<Boxed>(from, edges, [at, normal]));
+    let v = Vec3::new;
+    for (from, edges, slope) in [
+        (
+            v(-31.6, 27.4, 0.0),
+            [v(4.8, -0.3, -0.4), v(0.5, 2.8, -0.4), v(0.0, 0.0, 0.9)],
+            3e-5,
+        ),
+        (
+            v(28.7, -0.5, 0.0),
+            [v(7.9, -0.8, 0.9), v(0.5, 2.8, -0.2), v(0.0, 0.0, 4.6)],
+            3e-5,
+        ),
+        (
+            v(-16.0, -20.0, 0.0),
+            [v(9.6, -0.5, -0.4), v(-0.5, 2.6, 0.1), v(0.0, 0.0, 1.5)],
+            1e-5,
+        ),
+    ] {
+        built::<f64>(from, edges, slope);
+        built::<Interval>(from, edges, slope);
+        over(0.0, |_| built::<Boxed>(from, edges, slope));
+    }
 }
 
 /// **A cut whose slope moves**: a unit box turned in plan, cut at a slope of
