@@ -1233,7 +1233,7 @@ mod tests {
             geom_core::Interval::from_bounds(x - spread, x + spread)
         };
         let lifted: geom::Surface<geom_core::Interval> =
-            sphere.map_scalar(geom_core::lift::Stated(wide));
+            sphere.fixture_at(geom_core::lift::Stated(wide));
         assert_eq!(
             stored_past_reach(lifted.stored_lengths(), band()).map(|p| p.what),
             Some(geom::StoredLength::Radius),

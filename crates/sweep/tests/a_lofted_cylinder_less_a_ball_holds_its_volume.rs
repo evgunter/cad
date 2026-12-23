@@ -64,7 +64,7 @@ fn a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form() {
     let cylinder = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
     let ball = finished("the ball", ball_poled_z(R, Vec3::new(0.0, 0.0, 2.0), t), t);
     let cut = topo::subtract(&cylinder, &ball, t);
-    if t.eps() == 1e-12 {
+    if t.eps() == test_utils::least_eps() {
         assert!(
             matches!(&cut, Err(BooleanError::ResultInvalid { findings })
                 if format!("{findings:?}").contains(SPAN_LIMIT)),

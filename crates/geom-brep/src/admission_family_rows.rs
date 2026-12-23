@@ -185,7 +185,7 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
 fn circle_torus_meridian<T: geom_core::Decide>(circle: &geom::Circle<T>, d: &Draw) -> Vec<T> {
     use crate::curve_face::circle_torus::{axes, meridian_deviation};
     // The torus's stored axis, lifted as its frame lifts it.
-    let t_axis = UnitVec3::checked(Vec3::new(d.a[0], d.a[1], d.a[2])).map_scalar(T::from_f64);
+    let t_axis = UnitVec3::checked(Vec3::new(d.a[0], d.a[1], d.a[2])).fixture_at(T::from_f64);
     let (major, minor) = (T::from_f64(d.lengths[0]), T::from_f64(d.lengths[1]));
     let x = axes(circle, (point::<T>(d.p), t_axis));
     let dev = meridian_deviation(
@@ -228,8 +228,8 @@ fn ruled_cylinders(d: &Draw) -> Vec<Reading> {
     };
     let (a, b) = (wall(d.p, d.a, d.lengths[0]), wall(d.q, d.b, d.lengths[1]));
     let (ai, bi) = (
-        a.map_scalar(geom_core::lift::Stated(iv)),
-        b.map_scalar(geom_core::lift::Stated(iv)),
+        a.fixture_at(geom_core::lift::Stated(iv)),
+        b.fixture_at(geom_core::lift::Stated(iv)),
     );
     let region = crate::ExtentBall::fixture(Point3::origin(), SESSION_BOX_DIAGONAL);
     let region_i = crate::ExtentBall::fixture(Point3::origin(), iv(SESSION_BOX_DIAGONAL));
@@ -312,7 +312,7 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         |d| circle_torus_meridian(&circle_at(d), d),
         |d| {
             let c = circle_at(d);
-            let ci = c.map_scalar(|f| f.map_scalar(iv), &geom_core::lift::Stated(iv));
+            let ci = c.fixture_at(|f| f.fixture_at(iv), &geom_core::lift::Stated(iv));
             circle_torus_meridian(&ci, d)
         },
     );

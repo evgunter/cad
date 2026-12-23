@@ -56,7 +56,7 @@ fn sphere_reach<T: Decide>(d: &Draw) -> Vec<T> {
         frame: geom::Frame::new(p - b * l1, b, b.orthonormal_basis().0),
         radius: geom::Radius::fixture(l1, geom_core::Tol::witness()),
     };
-    let surface: Surface<T> = sphere.map_scalar(geom_core::lift::Stated(T::from_f64));
+    let surface: Surface<T> = sphere.fixture_at(geom_core::lift::Stated(T::from_f64));
     let q = p - a * l0;
     let (q, dir) = (point::<T>([q.x, q.y, q.z]), vector::<T>(d.a));
     let root = T::from_f64(l0);

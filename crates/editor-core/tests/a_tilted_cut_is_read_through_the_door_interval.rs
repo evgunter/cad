@@ -189,7 +189,7 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     let eps = Tol::witness().eps();
     let (mut before, mut change) = if eps.to_bits() == 1e-6f64.to_bits() {
         (0.3865, 0.3866)
-    } else if eps.to_bits() == 1e-12f64.to_bits() {
+    } else if eps.to_bits() == test_utils::least_eps().to_bits() {
         (0.3999, 0.4)
     } else {
         (0.399_574, 0.399_576)
