@@ -13,3 +13,5 @@ Round 1, A: confirms B's claim on check 4; holds on reading the curvature at the
 Round 1, B: moves to the general sector reading (its own composition is that reading's special case), holding that check 4's decision is taken for a shared rim, not made again; moves to A's edits, placed under the body's tangency. The reports crossed: B kept the legality clause A withdrew as wrong (a plane tangent to a cylinder along a shared line is a legal end).
 Round 2: the merged text (round2-text.md) put to both.
 Round 2, B: yes, with "; otherwise tier 3 reads that number at the vertex itself" added to the last paragraph.
+Round 2, A: yes to the text; on the implementer note, a crease that closes past order one refuses at the vertex, and a shared rim that is an end is read by the form. Converged on the text; the two notes differ only on a crease closing past order one (A refuses, B reads the form), left to the build.
+Tokens (harness): A 174,488 first report, 229,174 total; B 132,645 first report, 156,117 total.
