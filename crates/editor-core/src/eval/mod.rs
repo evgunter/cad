@@ -49,7 +49,7 @@ pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_
 pub(crate) use wire::projected_table;
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{View, reference_body_in, resolve_name};
+pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
 pub(crate) use anchor::{derive_naming, validated_naming};
@@ -3690,16 +3690,21 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MeasureUnsupported(refusal) => write!(f, "{refusal}"),
+            // The predicate is routing, and rides `Debug`.
             Self::MeasureNotParallel {
                 verb,
                 a,
                 b,
-                predicate,
-            } => write!(
-                f,
-                "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
-                 are not — this pair IS in the v1 table, so the tilt is what to fix"
-            ),
+                predicate: _,
+            } => {
+                let [needs, these, pick] = measure::needs_parallel(a, b);
+                write!(
+                    f,
+                    "{} {verb} needs {needs}, {these}. {}",
+                    crate::sentence::article(verb),
+                    crate::sentence::Recourse(pick)
+                )
+            }
             Self::MeasureNonFinite { source } => say!(
                 f,
                 "the measured expression did not evaluate to a finite value: ",
@@ -4120,9 +4125,6 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The measure node's STORED bracket, for a report that tabulates
-        /// enclosures rather than certifying them.
-        pub measure_bracket: Option<(f64, f64)>,
         /// The assertion node's verdict, projected onto the numeric channel.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
         /// How the replay stopped short, where it did: what it read is
@@ -4228,10 +4230,10 @@ pub(crate) mod leaf {
                 .collect();
         }
         if let Some(var) = want.measure {
-            out.measure = Some(ev.reading_spoken(doc, var).map(|value| {
-                out.measure_bracket = Some((value.lo(), value.hi()));
-                geom_core::CertifiedEnclosure::certified_bracket(value)
-            }));
+            out.measure = Some(
+                ev.reading_spoken(doc, var)
+                    .map(|value| geom_core::Bounds::ends(value).map(geom_core::Ends::pair)),
+            );
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
@@ -4762,12 +4764,11 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 /// certified enclosure.
 impl crate::mate::SolveScalar for geom_core::Interval {
     fn quoted(self) -> f64 {
-        use geom_core::Bounds;
-        geom::mid_param(self.lo(), self.hi())
+        geom_core::SpanLocate::middle(self).unwrap_or(f64::NAN)
     }
 
     fn upper(self) -> f64 {
-        geom_core::Bounds::hi(self)
+        geom_core::interval::certified_hi(self)
     }
 
     fn spins_by_frames() -> bool {
@@ -4775,8 +4776,7 @@ impl crate::mate::SolveScalar for geom_core::Interval {
     }
 
     fn exactly_zero(self) -> bool {
-        use geom_core::Bounds;
-        self.lo() == 0.0 && self.hi() == 0.0
+        geom_core::Bounds::ends(self).and_then(geom_core::Ends::point) == Some(0.0)
     }
 
     /// The point enclosure `[0, 0]`, as `exactly_zero` reads it: an

@@ -30,7 +30,8 @@
 
 use crate::band_planar_consume::poly;
 use crate::common::interval::iv;
-use geom_core::{Bounds, Decide, Interval, Point2, Real, Sign, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Interval, Point2, Real, Sign, Tol};
 use profile::{ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, Convexity, fillet_edges};
 use sweep::test_support::{
@@ -42,9 +43,9 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

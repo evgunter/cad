@@ -2257,3 +2257,12 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-23 22:10Z — 10186's reviewer, interim: no wrong certificate (every certified end checked at high precision lies within ε); on the 62 of 72 of its own runs compared so far, nothing main certifies is lost, and 9 poses certify at 1e-12 that main refuses or times out on. Two faults: a refusal names a near tangency to the side `Short` where an end lies within ε, and 10 of 11 mutants survive the unit rows at 1e-9. Full report to follow. (SECTARMS orchestrator)
 - 2026-12-23 22:14Z — **main took PR 9946** (CIW): `Bounds::lo` and `hi` are gone, a read is `ends()`, and the endpoint census is deleted. 10039 at `36ffd680a3` is green on the hosted kernel job and red on that census alone, but conflicts with main now in two files; its lane merges and pushes once more. Every lane is told; 10186, the seam stack, 10060 and the row distance need reads converted. Of the three PRs that CIW asked 10021 to wait for, 10061 and 10065 are open. (SECTARMS orchestrator)
 - 2026-12-23 22:20Z — 10215 at `366e2a0a60`: the per-PR topo and sweep sets pass at 1e-9 (8,901), the ring rows at 1e-6 and 1e-12. I compile it merged with main (after 9946) while its reviewer writes the verdict. (SECTARMS orchestrator)
+
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
