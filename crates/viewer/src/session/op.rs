@@ -1068,8 +1068,8 @@ pub enum SessionOp {
     },
     /// **Author the assertion a check's finding carries**
     /// ([`pncad::document::Quieting`]): the kernel's own edits for it
-    /// (`Quieting::record`), the measure and the assertion `= 0` over
-    /// it, as one action and one undo — a check's Commit offer
+    /// (`Quieting::record`), the measure and the assertion holding it to
+    /// the claim's bound, as one action and one undo — a check's Commit offer
     /// ([`crate::recourse::Offer::Commit`]).
     ///
     /// **It takes the kernel's value, not seats.** A finding names its
@@ -1080,6 +1080,14 @@ pub enum SessionOp {
     AssertQuieting {
         /// The assertion, as the finding carries it.
         quieting: pncad::document::Quieting,
+    },
+    /// **Write the number a check's finding offers in an assertion that
+    /// counts a body and fails** ([`pncad::document::Recount`]):
+    /// `solids(x) = 2` to say 3, one edit and one undo, the assertion
+    /// the same node with its label kept.
+    Recount {
+        /// The change, as the finding carries it.
+        recount: pncad::document::Recount,
     },
     /// **Assert how many solids a body is** — the assertion tool's
     /// commit for its one-seat measure: `solids(of)`, the measure node
@@ -1349,9 +1357,9 @@ pub enum SessionOp {
     /// product set to the one body of `bodies`, or to a `⊔` of them in
     /// the order given, inserted in the same action; to nothing where
     /// `bodies` is empty. One action, one undo. The door refuses a read
-    /// whose body is not in the world. The properties pane offers it on a
-    /// copy the product reads, to take it out; a body joins the product
-    /// through [`SessionOp::AddToProduct`].
+    /// whose body is not in the world. A body joins the product through
+    /// [`SessionOp::AddToProduct`] and leaves it through
+    /// [`SessionOp::TakeFromProduct`].
     SetProduct {
         /// The bodies the document makes.
         bodies: Vec<Operand>,
@@ -1361,11 +1369,10 @@ pub enum SessionOp {
     /// pick, on a selected body's Properties, and as the action of the
     /// product's recourses and the `unused` finding's. A copy in the
     /// world is added to the slot; a placement's copy nothing reads has
-    /// its placement re-targeted into the world, a `new_space()` it
-    /// leaves empty deleted, and is added — where its own constraints read
-    /// the space it leaves, the move is held instead
-    /// ([`super::Refusal::TargetHeld`]), the chrome opening its placement
-    /// editor with the target set to the world; any other body is placed into
+    /// its placement re-targeted into the world, a `new_space()` a
+    /// gesture made for it and it leaves empty deleted, and is added;
+    /// bodies mated together in another space are added together, as one
+    /// `⊔` placed once ([`crate::group`]); any other body is placed into
     /// the world by the identity bundle and that copy added. One action,
     /// one undo. A copy the product reads already is refused
     /// ([`super::Refusal::InTheProduct`]), and so is a node the landed
@@ -1376,6 +1383,25 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The output body a viewport pick hit, for a node with several
         /// outputs (a split's halves); `None` for a graph box.
+        body: Option<u32>,
+    },
+    /// **Bring into the world every body the product reads from outside
+    /// it**, each by the branch of the product door it takes
+    /// ([`SessionOp::AddToProduct`]), the product reading what is brought
+    /// in the body's place: the one act that answers a product that reads
+    /// a body outside the world. One action, one undo. It writes nothing
+    /// where the product reads no such body.
+    ProductIntoWorld,
+    /// **Take a body out of the product**: the product stops reading it,
+    /// or, where it is a member of a group the product holds, the group's
+    /// `⊔` stops listing it and the others stay. One action, one undo. A
+    /// body the product does not hold is refused
+    /// ([`super::Refusal::NotInTheProduct`]), and so is a member a pick
+    /// names a piece of ([`super::Refusal::PieceRead`]).
+    TakeFromProduct {
+        /// The node whose body is taken out.
+        node: RecipeNodeId,
+        /// The output body, for a node with several.
         body: Option<u32>,
     },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353
@@ -1679,6 +1705,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -1719,6 +1746,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => false,
         }
@@ -1768,6 +1797,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -1824,6 +1854,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => None,
         }
@@ -2027,6 +2059,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2074,6 +2107,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => false,
             // A labelled creation is its creation, labelled.
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_value_gesture(),
@@ -2183,6 +2218,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2227,6 +2263,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => true,
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_free_move(),
         }
@@ -2296,6 +2334,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2340,6 +2379,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => false,
             Self::CreateLabelled { creation, .. } => creation.op().replaces_the_document(),
         }
@@ -2582,11 +2623,26 @@ pub enum Kept {
     Untouched,
     /// The file it was read from or written to.
     File,
+    /// Its folder's history: opening its file again, and Undo or Redo
+    /// from there, brings it back.
+    Folder,
     /// Only a file handed to the browser, which does not say whether
     /// the person has it.
     Handed,
     /// Nobody: it holds changes no file does.
     Nowhere,
+}
+
+/// **What a save at the document's own file meets there**
+/// ([`super::DocSession::file_stands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileStands {
+    /// The version this session last read or wrote: the save replaces it.
+    AsRead,
+    /// Another writer's version: the save is refused, with this choice.
+    Moved(super::HeadChoice),
+    /// No version of the document that can be read.
+    Unread,
 }
 
 impl OpOutcome {
