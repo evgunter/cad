@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section, a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12, point-in-solid-refuses-a-ruled-face-a-spline-bounds, a-trimmed-faces-round-cost-does-not-count-its-images-own-knots, a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6]
+blocked_on: [a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section, point-in-solid-refuses-a-ruled-face-a-spline-bounds, a-trimmed-faces-round-cost-does-not-count-its-images-own-knots, a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6]
 ---
 
 
