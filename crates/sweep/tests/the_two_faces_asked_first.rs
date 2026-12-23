@@ -164,10 +164,10 @@ fn a_graze_counts_only_in_the_face(kind: Partner) {
     );
 }
 
-/// **A graze past the end of the partner's face clears, and one in it is
-/// refused**, the end read off the body. Red with the ends not read (the
-/// first refuses at its tangency), and with an end read 0.4 short (the
-/// second clears).
+/// **A graze past the end of the partner's face clears by the two faces'
+/// reading, and one in it is refused**, the end read off the body. Red with
+/// the stage saying nothing (the older reading lists the first as a touch off
+/// the face), and with an end read 0.4 short (the second clears).
 #[test]
 fn a_graze_past_the_end_of_a_planes_face_clears() {
     a_graze_counts_only_in_the_face(Partner::Plane);

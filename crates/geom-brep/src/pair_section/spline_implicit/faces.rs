@@ -151,7 +151,7 @@ const WORK: usize = 100_000;
 /// that a narrower one, the wall past the end between them, does not; and a
 /// narrow one costs cells. A run follows a decline a finer one may mend, all
 /// of them within the one budget.
-const AT_MOST: [f64; 3] = [1.0, 1.0 / 8.0, 1.0 / 64.0];
+const AT_MOST: [f64; 2] = [1.0, 1.0 / 8.0];
 
 /// The decision of a cell against an end of the partner's face: how far
 /// past the end the wall over the cell stands at least, in metres.
