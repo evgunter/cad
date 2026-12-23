@@ -28,7 +28,7 @@ from collections import Counter, defaultdict
 # parallelism.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-import numpy as np  # noqa: E402  (after the thread count it reads)
+import numpy as np
 
 TOUCH = 1e-8  # two faces this near meet: the default run's escalation band
 EDGE = 1e-7  # how near a face's boundary counts as on it (relative)
@@ -57,6 +57,10 @@ def unit(v):
     return v / np.linalg.norm(v, axis=-1, keepdims=True)
 
 
+def harmonics(t):
+    return np.stack([np.ones_like(t), np.cos(t), np.sin(t)], 1)
+
+
 class Edge:
     def __init__(self, raw):
         self.key = raw["key"]
@@ -69,9 +73,8 @@ class Edge:
             self.pts = s[0] + (s[-1] - s[0]) * k[:, None]
         elif self.kind in ("Circle", "Ellipse"):
             t0, t1 = raw["params"]
-            basis = lambda t: np.stack([np.ones_like(t), np.cos(t), np.sin(t)], 1)
-            fit, *_ = np.linalg.lstsq(basis(t0 + (t1 - t0) * old), s, rcond=None)
-            self.pts = basis(t0 + (t1 - t0) * k) @ fit
+            fit, *_ = np.linalg.lstsq(harmonics(t0 + (t1 - t0) * old), s, rcond=None)
+            self.pts = harmonics(t0 + (t1 - t0) * k) @ fit
         else:
             self.pts = np.stack([np.interp(k, old, s[:, i]) for i in range(3)], 1)
 
@@ -100,6 +103,7 @@ class Face:
         self.along = "true" in raw["sense"]
         text = BRACKET.sub(lambda m: str((float(m[1]) + float(m[2])) / 2), raw["surface"])
         self.readable = self.kind in ("Plane", "Cylinder", "Cone", "Sphere", "Torus")
+        self.r = None
         if self.readable:
             self.o, self.a, self.u = (nums(text, n) for n in ("origin", "axis", "u_ref"))
             if self.o is None or self.a is None or self.u is None:
@@ -680,7 +684,7 @@ def main():
     names = sorted({k[-1] for k in refused} - {"panicked"})
     with multiprocessing.Pool(args.jobs) as pool:
         paths = [os.path.join(bodies, f"{n}.json") for n in names]
-        seen = dict(zip(names, pool.imap(read_file, paths)))
+        seen = dict(zip(names, pool.imap(read_file, paths), strict=True))
     with (
         open(os.path.join(args.out, f"{crate}.results.tsv"), "w", encoding="utf-8") as results,
         open(os.path.join(args.out, f"{crate}.face-pairs.tsv"), "w", encoding="utf-8") as pairs,
