@@ -209,7 +209,7 @@ class TracedProfileTest(unittest.TestCase):
         self.assertEqual(
             (caught.exception.kind, caught.exception.inner_kind), ("profile_replay", "transition")
         )
-        self.assertIn("is not finished", str(caught.exception))
+        self.assertIn("is not closed yet: it stops after step 2", str(caught.exception))
 
         boss = doc.insert(Node.extrude(sketch, 0.5 * m))
         ev = evaluate(doc)
