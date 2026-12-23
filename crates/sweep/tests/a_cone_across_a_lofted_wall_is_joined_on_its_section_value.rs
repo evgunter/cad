@@ -146,17 +146,17 @@ fn every_operation_builds(
             measured.stop
         );
         topo::test_support::assert_volume_near(&what, volume, pad, want, 1e-9);
-        // The kernel's constant can run out at 1e-12, on a certified width.
-        let widest = match t.eps() {
-            1e-12 => 1.5e-7,
-            1e-6 => 7e-3,
-            _ => 2e-5,
+        // Met is the target: `1024·ε` of mean displacement over the
+        // body's boundary. The kernel's constant can run out first at
+        // 1e-12, on a certified width of its own.
+        let widest = match measured.stop {
+            topo::Stop::Met => 1024.0 * t.eps() * measured.enclosure.surface_area,
+            topo::Stop::Wall if t.eps() == 1e-12 => 1.5e-7,
+            stop => panic!("{what}: stops at {stop:?}"),
         };
-        assert!(pad <= widest, "{what}: the volume's half-width {pad:e}");
         assert!(
-            measured.stop == topo::Stop::Met || t.eps() == 1e-12,
-            "{what}: stops at {:?}",
-            measured.stop
+            pad <= widest,
+            "{what}: the volume's half-width {pad:e} is past {widest:e}"
         );
     }
 }
