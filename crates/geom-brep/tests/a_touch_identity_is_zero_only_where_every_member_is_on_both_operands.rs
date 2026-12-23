@@ -19,9 +19,7 @@
 use crate::shared::tol::band;
 use geom::{Curve3, Surface};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{
-    Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules, Vec3,
-};
+use geom_core::{Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules, Vec3};
 
 /// What a row writes in `p`: the line's foot `(x0, y0)`, the plane's
 /// height `yp`, and the cylinder's centre `(cx, cy)`; its radius is one.

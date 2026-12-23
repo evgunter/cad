@@ -5689,9 +5689,9 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn the_refine_grid_box_axes_have_no_cliff_at_any_knot_offset() {
+        use geom_core::Point3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::Point3;
         let bend = [0.9, 0.1, 0.3];
         let unit = |d: [f64; 3]| {
             let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -5983,9 +5983,9 @@ mod tests {
     #[allow(clippy::unwrap_used)]
     fn a_links_halves_enclose_the_carrier_over_their_spans() {
         use geom::NurbsCurve3;
+        use geom_core::Point3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::Point3;
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -7377,8 +7377,8 @@ mod tests {
     #[test]
     fn the_tube_margin_tells_a_refusal_from_a_straddle() {
         use super::{Clearance, tube_margin};
-        use geom_core::interval::certification::Certification;
         use geom_core::Interval;
+        use geom_core::interval::certification::Certification;
         assert!(tube_margin(Interval::refused()).is_none(), "refused");
         let straddle = tube_margin(Interval::from_bounds(-1.0, 2.0));
         assert!(

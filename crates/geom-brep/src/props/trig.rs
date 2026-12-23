@@ -164,7 +164,7 @@ pub(in crate::props) fn spread_sin(h: f64) -> Interval {
 mod tests {
     use super::*;
     use crate::props::bracket::mid;
-    
+
     use geom_core::test_support::RawEnds as _;
 
     /// Whether the enclosure `enc` can hold what the certified `truth`

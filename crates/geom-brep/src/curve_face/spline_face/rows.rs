@@ -966,8 +966,8 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
 /// windows across a non-crease knot, polynomial and rational.
 #[test]
 fn review_r1_the_sheets_enclosures_hold_the_span() {
-    use geom_core::test_support::RawEnds as _;
     use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let cubic = spline(
         3,
         vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0],
@@ -1131,7 +1131,6 @@ fn settled_at(
 /// typed and named, a family whose meeting spreads past the band.
 #[test]
 fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
-    
     use geom_core::test_support::RawEnds as _;
     let point = settled_at(&flat_family(0.0), 1.0);
     assert!(
@@ -1338,8 +1337,8 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
 /// 8.6× its range along `x` over `[0.2, 0.9]`.
 #[test]
 fn a_tilted_arcs_path_over_a_window_reads_about_its_range() {
-    use geom_core::test_support::RawEnds as _;
     use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let size = geom_core::Size::fixture;
     let (normal, toward) = (
         Vec3::new(1.0, 1.0, 1.0).normalize(),

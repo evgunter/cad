@@ -638,7 +638,6 @@ pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
 /// not, each read exactly ([`unit_gram_sign`]).
 #[must_use]
 pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
-    
     let near = |i: crate::Interval| {
         if i.lo() <= 0.0 && 0.0 <= i.hi() {
             0.0

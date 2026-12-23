@@ -226,7 +226,7 @@ mod tests {
     use geom_core::exact::Dyadic;
 
     use super::{ErrorBounded, PointCell, nurbs_point};
-    
+
     use geom_core::test_support::RawEnds as _;
 
     /// **The double-word blocks enclose the exact results.** Sums,

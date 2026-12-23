@@ -3074,7 +3074,7 @@ mod tests {
     use crate::props::quad::test_target::{
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
     };
-    
+
     use geom_core::Tol;
     use geom_core::test_support::RawEnds as _;
 

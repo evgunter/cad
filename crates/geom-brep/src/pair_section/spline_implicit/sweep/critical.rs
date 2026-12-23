@@ -290,7 +290,10 @@ fn region(
     let mut half = REGION_SHARE * (piece.u.1 - piece.u.0).min(piece.v.1 - piece.v.0);
     for _ in 0..REGION_ROUNDS {
         // Not below: a box that does not certify has no width to stop at.
-        if matches!(half.partial_cmp(&narrowest), None | Some(core::cmp::Ordering::Less)) {
+        if matches!(
+            half.partial_cmp(&narrowest),
+            None | Some(core::cmp::Ordering::Less)
+        ) {
             break;
         }
         let (u, v) = ((at.0 - half, at.0 + half), (at.1 - half, at.1 + half));

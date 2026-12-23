@@ -29,8 +29,8 @@ test_utils::gated_to![
     "crates/geom-core/src/interval.rs",
 ];
 
-use geom_core::test_support::RawEnds as _;
 use core::f64::consts::{PI, TAU};
+use geom_core::test_support::RawEnds as _;
 
 use super::*;
 use crate::curve_face::conic_oracle::{exact, unit};

@@ -292,7 +292,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 // (`geom_brep::curve_face::pose`'s `Touch`), so the clamp
                 // below is the arc's part inside the span.
                 debug_assert!(
-                    certified_hi(arc.0).partial_cmp(&certified_hi(arc.1)) != Some(core::cmp::Ordering::Greater),
+                    certified_hi(arc.0).partial_cmp(&certified_hi(arc.1))
+                        != Some(core::cmp::Ordering::Greater),
                     "a touch's arc is ascending: {arc:?}"
                 );
                 let (a, b) = span.params();
@@ -300,8 +301,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 // question-mark: which — a touch's arc inside the span: which meeting the face
                 // holds first is the event.
                 // One that does not certify is not certified empty.
-                if matches!(certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)), None | Some(core::cmp::Ordering::Less))
-                    && !window_off_face(y, face, surface, span, inside, band)?
+                if matches!(
+                    certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)),
+                    None | Some(core::cmp::Ordering::Less)
+                ) && !window_off_face(y, face, surface, span, inside, band)?
                 {
                     out.push(FaceMeeting::TouchOnFace(None));
                     break;
