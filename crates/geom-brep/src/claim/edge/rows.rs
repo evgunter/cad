@@ -791,7 +791,15 @@ fn a_bump_of_either_edge_is_not_stepped_over() {
         let control: Vec<_> = y
             .iter()
             .enumerate()
-            .map(|(k, y)| Point3::new(k as f64 / 10.0, up * 1e-4 * y, 0.0))
+            .map(|(k, y)| {
+                // At even speed along: the bend is the bump's alone.
+                let x = match k {
+                    0 => 0.0,
+                    10 => 1.0,
+                    k => (2 * k - 1) as f64 / 18.0,
+                };
+                Point3::new(x, up * 1e-4 * y, 0.0)
+            })
             .collect();
         let mut knots = vec![0.0; 3];
         knots.extend((1..9).map(|k| f64::from(k) / 9.0));
