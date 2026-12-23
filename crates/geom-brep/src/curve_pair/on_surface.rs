@@ -73,10 +73,18 @@ const SQUARE_ARM: &str = "on_surface_square_arm";
 
 /// A parallel's own plane stands for the surface's normals along it where
 /// they climb out of it by no more than one in this many
-/// ([`SurfaceCurve::square`]), and what it leaves of an edge's stand is in
-/// the meeting's reach ([`SurfaceCurve::left`]). It picks a method: a
-/// larger one reads across a larger sphere, whose radius an enclosure
-/// widens by, and a smaller one leaves a longer reach.
+/// ([`SurfaceCurve::square`]). It picks a method, and no crossing is read
+/// wrong at any value: what the plane leaves of an edge's stand is in the
+/// meeting's reach ([`SurfaceCurve::left`]).
+///
+/// The sphere the plane gives way to is up to this many of the parallel's
+/// radii large, and its radius is a length the crossing reading rounds at.
+/// At 64 an enclosure of a unit sphere's circle near a great one no longer
+/// decides at a tolerance of `1e-12`, and the lever of a spline crossing
+/// passes the session box from a parallel of about 16 m, where at 8 it is
+/// about 125 m. A smaller one leaves the plane where it holds the normals
+/// worse, so the reach grows with it, and a leg gives no reading of a
+/// station nearer an edge's foot than that.
 const LEVEL: geom_core::Lit = geom_core::lit!(8.0);
 
 /// How far, relative to a radius of at least 1, [`SurfaceCurve::starting_at`]'s
@@ -1103,11 +1111,11 @@ impl<T: Decide> SurfaceCurve<T> {
     ///   plane leaves them by `m·|rise/run|`, which the meeting's reach
     ///   holds ([`Self::left`]).
     ///
-    /// The sphere's remainder is no length the band can read. The plane cuts the
-    /// face in the parallel as [`Self::section`] says. The sphere cuts a
-    /// sphere in it alone, a cone in it and its mirror on the other nappe,
-    /// and a tube in it and one other, mirrored in the line from the tube's
-    /// centre to the sphere's ([`Section`]).
+    /// The sphere's remainder is no length the band can read. The plane cuts
+    /// the face in the parallel as [`Self::section`] says. The sphere cuts
+    /// a sphere in it alone, a cone in it and its mirror on the other
+    /// nappe, and a tube in it and one other, mirrored in the line from the
+    /// tube's centre to the sphere's ([`Section`]).
     ///
     /// The third is the share of a plane's offset from the parallel that it
     /// leaves, where it stands for normals it does not hold.
