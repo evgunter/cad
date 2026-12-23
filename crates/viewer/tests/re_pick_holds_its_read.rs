@@ -3,6 +3,9 @@
 //! operand slot"): over every node of the corpus, and through the app as a
 //! person meets it.
 
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
 use std::collections::BTreeMap;
 
 use pncad::document::{Doc, OperandSlot, ProfileProgram, RecipeNodeId};

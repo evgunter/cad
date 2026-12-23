@@ -8,6 +8,8 @@
 //! Properties pane's slot rows, the profile editor, the placement editor
 //! and the variables list.
 
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
 #![cfg(feature = "app")]
 
 use crate::common;
