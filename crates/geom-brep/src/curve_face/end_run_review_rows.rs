@@ -140,17 +140,25 @@ fn agree<T: Decide>(
         if nested {
             // The two parameters' enclosures nest, so their `min` and `max`
             // are neither: the old reading read those, the new reads the
-            // ends. An answer that moves is one the narrower end decides.
+            // ends. Its answer moves two ways only: off by the narrower
+            // end, decided; or a refusal read as not joined, the wider end
+            // open, with the question's escalation left on the record.
             *tally.entry((lane, "nested", "all")).or_default() += 1;
             if old != new {
-                *tally.entry((lane, "nested", "moved")).or_default() += 1;
-                println!("moved {ends:?}: {old:?} -> {new:?}");
-                assert!(new == RunReading::Off, "{what} {ends:?}: {old:?} {new:?}");
+                assert_eq!(new, RunReading::Off, "{what} {ends:?}: was {old:?}");
+                assert!(off || (open && !got.is_empty()), "{what} {ends:?}");
+                let was = match old {
+                    RunReading::On => "On",
+                    RunReading::Uncertified(_) => "Uncertified",
+                    RunReading::Off | RunReading::Unread => "other",
+                };
+                let by = if off {
+                    "moved, an end off"
+                } else {
+                    "moved, an end open"
+                };
+                *tally.entry((lane, was, by)).or_default() += 1;
             }
-            assert!(
-                got.len() <= old_got,
-                "{what} {ends:?}: {got:?} was {old_got}"
-            );
         } else {
             assert_eq!(old, new, "{what} {ends:?}");
             if off {
@@ -297,7 +305,16 @@ fn a_run_reads_as_the_ascending_order_read_it() {
                 _ => Interval::from_bounds(t - w, t + w),
             }
         };
-        let run = (width(t0), width(t1));
+        let mut run = (width(t0), width(t1));
+        // One case in four, one end's enclosure about the other's whole.
+        if i % 16 < 4 {
+            let past = (t1 - t0) * rng.log_uniform(1e-3, 1.0);
+            let (lo, hi) = (run.1.lo() - past, run.1.hi() + past);
+            run.0 = match curve {
+                Curve3::Nurbs(_) => Interval::from_bounds(lo.max(0.0), hi.min(1.0)),
+                _ => Interval::from_bounds(lo, hi),
+            };
+        }
         let holds = |a: Interval, b: Interval| a.lo() <= b.lo() && b.hi() <= a.hi();
         let nested = holds(run.0, run.1) || holds(run.1, run.0);
         let (boxed, boxed_verdicts, boxed_open) =
