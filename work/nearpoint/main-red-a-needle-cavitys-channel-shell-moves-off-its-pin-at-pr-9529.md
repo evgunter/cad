@@ -2,7 +2,8 @@
 id: main-red-a-needle-cavitys-channel-shell-moves-off-its-pin-at-pr-9529
 kind: issue
 title: Main red (slow set, default ε): a_needle_cavity_builds_at_every_definite_width reads its channel's shell off its pin since PR 9529
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-20
 priority: P2
 ---
@@ -43,3 +44,32 @@ every later merge probed and on main `984fda1259` (run 50615719682).
 cargo nextest run --profile ci -p topo --ignore-default-filter \
   -E 'binary_id(topo::all) & test(a_needle_cavity_builds_at_every_definite_width)'
 ```
+
+## Closed: the new reading is nearer the truth, and the pin is gone (2026-12-23)
+
+Still red on main `08d1119f6`. The build did not change; the rounding
+of the `f64` sum did. PR 9529 adds each vertex's closure segments to a
+face's vector area, takes the anchor over stored vertex points and reads
+the shell about a stored vertex, so the same terms round in another
+order.
+
+The reference is the channel's stored boundary summed in exact rational
+arithmetic (a one-off Python `Fraction` script over the bits of every
+vertex point, plane origin and normal), once through the vertices alone
+and once through each face's record at its anchor. Over all 70 built
+runs of the row at ε 1e-9 both hold `w²` to `1e-8` of itself, so the
+body is right and the whole error is the sum's:
+
+| `Moved`, 10.5ε | pinned before 9529 | now | off the exact value now |
+|---|---|---|---|
+| `brick ∖ slab ∪ fill` | −6.50% | −2.79% | 0.028·2⁻⁵³ m³ |
+| `slab ∖ fill`, `slab ∩ (brick ∖ fill)` | −7.46% | −1.89% | 0.019·2⁻⁵³ |
+| `(brick ∖ fill) ∩ slab` | −8.56% | −2.02% | 0.020·2⁻⁵³ |
+
+The largest of any run is 3.43% (`Moved`, 12ε) and `0.074·2⁻⁵³ m³`
+(`Moved`, 21ε). So all four pinned runs are inside the 5% that every
+other run is held to, and `MOVED_THIN_READS` is deleted: the row now
+asserts the role, the corners and `w²` within 5% for every run, and pins
+no last digits. The sum still states no bound of its own, which stays
+with
+`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`.

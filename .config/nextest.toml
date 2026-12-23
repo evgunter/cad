@@ -2438,6 +2438,9 @@ failure-output = "immediate-final"
 # again here:
 #   1.162 s  editor-core::all binder_split_halves::a_leafs_keys_read_a_family_of_splits
 #   0.900 s  editor-core::all intent_literals_c_slots::two_typed_values_are_two_variables
+# The feet run's row that reads a cubic by every stop of the trim, over each
+# edge of a face, in two poses (this box, dev at opt level 1, alone, ε 1e-9):
+#    5.36 s  topo clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began
 # Three region rows of a cone face between splines (PR 9891; local, opt 1,
 # beside other runs), and the rows that PR's run read over 0.25 s in files
 # it edits (hosted):
@@ -2510,6 +2513,8 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
 default-filter = """
 not (
+  (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
+  (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness))) |
   (binary_id(sweep::all) & (test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers))) |
   (binary_id(editor-core::all) & test(=emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls)) |
