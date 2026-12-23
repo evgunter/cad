@@ -40,6 +40,17 @@ off the torus has its foot down the torus's normal, so such a surface is
 met where the edge's foot meets the leg, however far off the edge stands.
 No reach is owed, and the edge's certified error is not asked.
 
+- By the crests it is the coaxial sphere through the leg, square to the
+  torus there. It leaves `m²/2P` at `m` off, `P` its radius.
+- By the equators it is the cone of the torus's normals, exact. Within 8
+  bands of an equator the cone's nappes merge and the leg's plane stands
+  for both, `m·|sin v|` from them.
+- Between that plane and about `√band` from the equator the crossing
+  reading cannot tell the cone's nappes apart (its past-the-band reading
+  divides by the edge's greatest distance from the apex), so a parallel
+  leg there gives no reading. The meridians and the aimed paths place
+  every station of the rows all the same.
+
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before
 any draw): a wrong side is a silent wrong verdict, on a short argument
 about a near tangency that two reviews have now had to look at twice.
