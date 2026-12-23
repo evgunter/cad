@@ -2,7 +2,10 @@
 id: the-question-refuses-a-slit-whose-edge-runs-on-through-a-rim-vertex
 kind: issue
 title: The injectivity question refuses a slit whose edge runs on past a vertex of the face's rim (Uncertified, Departure)
-status: open
+status: closed
+closed: 2026-12-23
+pr: 10023
+branch: embedgate/plane-slit-end
 opened: 2026-12-08
 priority: P1
 cost: H
@@ -30,6 +33,9 @@ Dumped on `embedgate/merge-main` `eb80d42a8`: `three_solids_on_one_line`'s `the_
 
 The record rows' "through a corner" cases were not run.
 
-## What is left (2026-12-23)
+## Closed
 
-The two `three_solids_on_one_line` tests above are read on `embedgate/plane-slit-end`: the tied pair as the face's rim on both sides, each half held to its own edge's turn. This row stays open for a slit the pair **shares** that ends at a rim vertex the edge runs on through. `record_ties`' "partly over, out through a corner" and "through two corners" still refuse, since no loop's visit reads the slit's end there.
+- A slit the pair shares that ends at a rim vertex cuts the loops' one visit there in two, each part a two-line corner with the slit for a side. `record_ties`' "partly over, out through a corner" and "through two corners" are embedded, and the same bodies with a block through the edge past the face, or through the face, still cross.
+- Two edges of one face tied into one name are the face's rim on both sides, each half held to its own edge's turn. The two `three_solids_on_one_line` tests pass.
+
+A slit ending where the loops make more than one visit is not read, and refuses. No body is known to need it.

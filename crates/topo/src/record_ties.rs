@@ -1860,17 +1860,16 @@ fn cube_floor(body: &Body<f64>, parts: &[VertexKey]) -> crate::FaceKey {
 /// edge, or an end tied to a corner). Asked of the question:
 ///
 /// - **Embedded**: wholly inside the face; ending at its corner at
-///   `(1, 1, 0)`; and from rim to rim, the face's diagonal, its ends tied
-///   to the corners at the origin and `(1, 1, 0)`;
+///   `(1, 1, 0)`; from rim to rim, the face's diagonal, its ends tied
+///   to the corners at the origin and `(1, 1, 0)`; and running on outside
+///   the cube through one corner of the face or through two, where the
+///   part, wholly below `z = 0`, meets the cube along the slit alone;
 /// - **Crosses**: a tied slit with a block through the face elsewhere, or
 ///   through the part's edge past the face; and the rim-to-rim slit with a
 ///   block through the face on either side of it, which the question still
 ///   reads as the face's;
 /// - **refused, never told it crosses**: the slit untied (its ends still
-///   tied);
-/// - **refused, typed**: an edge running on through a corner of the face
-///   (partly over, or through two corners), which the question's
-///   departure arm does not part at the corner.
+///   tied).
 ///
 /// The untied slit is pinned refused and never told it crosses: at the
 /// question a refusal, neither embedded nor crossing; at the refinish every
@@ -1953,7 +1952,7 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
             [1.3, 1.3, 0.0],
             "in-corner",
             true,
-            false,
+            true,
         ),
         row(
             "partly over, and a block through the edge past the face",
@@ -1985,7 +1984,7 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
             [1.2, 1.2, 0.0],
             "corner-corner",
             true,
-            false,
+            true,
         ),
         row(
             "rim to rim, and a block through the face on one side",
@@ -2064,21 +2063,16 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
             }];
         }
         let got = verdict_tied(&body, ties);
-        match (r.embeds, r.ends) {
-            (true, _) => assert!(matches!(got, Embedding::Embedded), "{}: {got:?}", r.what),
-            // An edge running on past a corner of the face: refused typed
-            // (`the-question-refuses-a-slit-whose-edge-runs-on-through-a-rim-vertex`).
-            (false, "in-corner" | "corner-corner") if r.parts.len() == 1 => {
-                assert!(matches!(got, Embedding::Refused(_)), "{}: {got:?}", r.what)
-            }
-            (false, _) if !r.tied => {
+        match r.embeds {
+            true => assert!(matches!(got, Embedding::Embedded), "{}: {got:?}", r.what),
+            false if !r.tied => {
                 assert!(
                     matches!(got, Embedding::Refused(_)),
                     "{}: refused, never told it crosses: {got:?}",
                     r.what
                 )
             }
-            (false, _) => assert!(matches!(got, Embedding::Crosses(_)), "{}: {got:?}", r.what),
+            false => assert!(matches!(got, Embedding::Crosses(_)), "{}: {got:?}", r.what),
         }
     }
 }
