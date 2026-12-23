@@ -1,0 +1,511 @@
+//! **The critical gap beside its tangencies** (`geom_brep::pair_section`'s
+//! `gap`): a cylinder, a torus or a cone laid so that one critical value
+//! of its spine distance stands a drawn distance from tangency, from well
+//! inside the zero band to a few times past the band, at three tolerances
+//! and as far as 100 m from the world origin. The pipe laid nearly along
+//! the core's tangent is among them: there the slope of the squared
+//! distance is smallest beside the lengths it is read from.
+//!
+//! The truth is each pose's own, worked on the numbers it stores in
+//! double-double arithmetic (`crate::shared::spine_gap`).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/pair_section/gap.rs",
+    "crates/geom-brep/src/pair_section/torus.rs",
+    "crates/geom-brep/src/pair_section/cone_torus.rs",
+    "crates/geom-brep/tests/shared/"
+];
+
+use crate::shared::spine_gap::Truth;
+use core::f64::consts::TAU;
+use geom::Surface;
+use geom_brep::{
+    ConeTorusPose, ConeTorusRefusal, CylinderTorusPose, KtStance, TorusGap, TorusPoseRefusal,
+    TorusQuestion, TorusTorusPose,
+};
+use geom_core::{Band, Point3, Tol, Vec3};
+use test_utils::fuzz;
+
+/// How far past the band's outer edge every gap is decided, as a multiple
+/// of it.
+const DECIDED_PAST: f64 = 1.01;
+
+// ---------------------------------------------------------------------
+// The poses
+// ---------------------------------------------------------------------
+
+fn unit_vector(g: &mut fuzz::Rng) -> Vec3<f64> {
+    loop {
+        let v = Vec3::new(g.range(-1.0, 1.0), g.range(-1.0, 1.0), g.range(-1.0, 1.0));
+        let n = v.norm();
+        if n > 0.1 && n < 1.0 {
+            break v * (1.0 / n);
+        }
+    }
+}
+
+/// A unit vector square to `n`, otherwise random.
+fn square_to(g: &mut fuzz::Rng, n: Vec3<f64>) -> Vec3<f64> {
+    loop {
+        let v = unit_vector(g);
+        let w = v - n * v.dot(n);
+        if w.norm() > 0.3 {
+            break w.normalize();
+        }
+    }
+}
+
+/// `x` turned about the unit `axis` it is square to.
+fn turned(x: Vec3<f64>, axis: Vec3<f64>, angle: f64) -> Vec3<f64> {
+    x * angle.cos() + axis.cross(x) * angle.sin()
+}
+
+struct Pose {
+    torus: Surface<f64>,
+    partner: Surface<f64>,
+    /// The core angle the pose is laid about.
+    near: f64,
+    what: String,
+}
+
+/// **A pose whose spine distance has a critical value `off` from a
+/// level**, before its numbers round. At a drawn core point the offset to
+/// the partner's spine is laid square to both spines, which makes it
+/// critical, and the partner's radius (the torus's own, against a cone) is
+/// set `off` from the level it would be tangent at. `None` where the drawn
+/// sizes leave no radius.
+fn pose(g: &mut fuzz::Rng, kind: usize, far: f64, off: f64) -> Option<Pose> {
+    let tol = Tol::witness();
+    let big = g.log_uniform(0.1, 30.0);
+    let r = big * g.log_uniform(0.02, 0.6);
+    let axis = unit_vector(g);
+    let u_ref = square_to(g, axis);
+    let center = Point3::new(0.0, 0.0, 0.0) + unit_vector(g) * far;
+    let near = g.range(0.0, TAU);
+    let v = axis.cross(u_ref);
+    let radial = u_ref * near.cos() + v * near.sin();
+    let tangent = v * near.cos() - u_ref * near.sin();
+    let q = center + radial * big;
+    let offset = turned(radial, tangent, g.range(0.0, TAU));
+    // A partner nearly along the core's tangent, as often as any other.
+    let tilt = if g.unit() < 0.5 {
+        g.log_uniform(1e-7, 0.1)
+    } else {
+        g.range(0.1, 1.5)
+    };
+    let along = turned(tangent, offset, if g.unit() < 0.5 { tilt } else { -tilt });
+    // The offset's length: as a tube on a tube leaves it, or any.
+    let d = if g.unit() < 0.5 {
+        r * g.log_uniform(1e-4, 1.0)
+    } else {
+        big * g.log_uniform(0.02, 1.5)
+    };
+    let foot = q + offset * d;
+    let level = d + off;
+    let ring = |big: f64, r: f64| geom::RingTorus::fixture(big, r, tol);
+    let seat = |g: &mut fuzz::Rng, o, a| geom::Frame::new(o, a, square_to(g, a));
+    // The partner's radius that puts one level there.
+    let outer = |g: &mut fuzz::Rng| [level - r, r - level, r + level][g.below(3)];
+    let (minor, partner) = match kind {
+        0 => {
+            let rc = outer(g);
+            if rc < 1e-3 * big {
+                return None;
+            }
+            let o = foot + along * g.range(-1.0, 1.0) * big;
+            let partner = Surface::Cylinder {
+                frame: seat(g, o, along),
+                radius: geom::Radius::fixture(rc, tol),
+            };
+            (r, partner)
+        }
+        1 => {
+            let rc = outer(g);
+            let big2 = big * g.log_uniform(0.2, 5.0);
+            if rc < 1e-3 * big || rc > 0.9 * big2 {
+                return None;
+            }
+            let inward = turned(offset, along, g.range(0.0, TAU));
+            let partner = Surface::Torus {
+                frame: seat(g, foot + inward * big2, inward.cross(along)),
+                ring: ring(big2, rc),
+            };
+            (r, partner)
+        }
+        _ => {
+            if level < 1e-3 * big || level > 0.9 * big {
+                return None;
+            }
+            let half_angle = g.range(0.15, 1.4);
+            let (s, c) = half_angle.sin_cos();
+            let slant = big * g.log_uniform(0.05, 3.0);
+            // The offset is the cone's normal at the foot, out of either
+            // side of the wall.
+            let out = if g.unit() < 0.5 { offset } else { -offset };
+            let partner = Surface::Cone {
+                frame: seat(g, foot - along * slant, along * c - out * s),
+                half_angle: geom::HalfAngle::fixture(half_angle),
+            };
+            (level, partner)
+        }
+    };
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(center, axis, u_ref),
+        ring: ring(big, minor),
+    };
+    let what = format!("kind {kind}, {far} m out, tilt {tilt:e}: {torus:?}, {partner:?}");
+    Some(Pose {
+        torus,
+        partner,
+        near,
+        what,
+    })
+}
+
+/// `Some(true)` tangent, `Some(false)` transverse, `None` undecided or
+/// not a sweep's to read.
+fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
+    let of = |gap: TorusGap<f64>| Some(Some(matches!(gap, TorusGap::Tangent { .. })));
+    let refused = |e: TorusPoseRefusal| match e {
+        TorusPoseRefusal::Undecided {
+            question: TorusQuestion::Gap,
+            ..
+        } => Some(None),
+        // Refused before the gap is asked.
+        _ => None,
+    };
+    let (t, p) = (&pose.torus, &pose.partner);
+    match p {
+        Surface::Cylinder { .. } => CylinderTorusPose::decide(p, t, band)
+            .unwrap()
+            .map_or_else(refused, |x| of(x.gap())),
+        Surface::Torus { .. } => TorusTorusPose::decide(t, p, band)
+            .unwrap()
+            .map_or_else(refused, |x| of(x.gap())),
+        _ => ConeTorusPose::decide(p, t, band).unwrap().map_or_else(
+            |e| match e {
+                ConeTorusRefusal::Undecided { diag, .. }
+                    if diag
+                        .predicate
+                        .is_some_and(|p| p.starts_with("kt_critical_gap")) =>
+                {
+                    Some(None)
+                }
+                _ => None,
+            },
+            |x| match x.stance() {
+                KtStance::Apart(gap) => of(gap),
+                _ => None,
+            },
+        ),
+    }
+}
+
+/// **No pose is decided on a side its true gap contradicts, and none is
+/// left undecided clear of the band.** A tangent reading's gap is within
+/// the zero band, and a transverse one's past the band's outer edge, each
+/// to the last digit: the sweep reads enclosures, so rounding buys it no
+/// allowance. A gap past [`DECIDED_PAST`] of the outer edge is decided. One
+/// inside the zero band may be undecided: a turn is read only where the
+/// slope clears the band on both sides of it.
+///
+/// Mutants: a line's bound on the third derivative dropped, and a circle's
+/// or a cone's far foot not swept (each a wrong side).
+#[test]
+fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
+    let mut g = fuzz::start("torus_gap_near_tangent");
+    let mut tally = [[0usize; 3]; 3];
+    let mut worst = 0.0f64;
+    for k in 0..fuzz::scaled(90) {
+        let kind = k % 3;
+        let eps = [1e-6, 1e-9, 1e-12][(k / 3) % 3];
+        let band = Band::linear_at(Tol::witness(), eps).unwrap();
+        let far = if g.unit() < 0.5 { 0.0 } else { 100.0 };
+        let off = g.log_uniform(1e-2 * band.zero(), 30.0 * band.escalate())
+            * if g.unit() < 0.5 { 1.0 } else { -1.0 };
+        let Some(pose) = pose(&mut g, kind, far, off) else {
+            continue;
+        };
+        let Some(got) = read(&pose, band) else {
+            continue;
+        };
+        let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        let said = || {
+            format!(
+                "pose {k} at ε {eps:e}, laid {off:e} off, its true gap {gap:e}, read {got:?}: {}; {}",
+                pose.what,
+                fuzz::replay()
+            )
+        };
+        match got {
+            Some(true) => assert!(gap <= band.zero(), "{}", said()),
+            Some(false) => assert!(gap >= band.escalate(), "{}", said()),
+            None => {
+                worst = worst.max(gap / band.escalate());
+                assert!(gap < DECIDED_PAST * band.escalate(), "{}", said());
+            }
+        }
+        tally[kind][match got {
+            Some(true) => 0,
+            Some(false) => 1,
+            None => 2,
+        }] += 1;
+    }
+    println!(
+        "[beside a tangency] tangent, transverse, undecided, by kind: {tally:?}; the farthest \
+         undecided gap {worst:.4} of the band's outer edge"
+    );
+}
+
+/// **A gap of twenty zeros of the band is decided, whatever the partner.**
+/// Each partner is laid twenty ε from tangency, on both sides of it, as the
+/// search lays its own, and a pose whose true gap comes out twice the
+/// band's outer edge or more reads transverse.
+#[test]
+fn a_gap_of_twenty_zeros_reads_transverse_for_each_partner() {
+    let mut g = fuzz::start("torus_gap_near_tangent::twenty_zeros");
+    let mut read_clear = [0usize; 3];
+    for k in 0..fuzz::scaled(54) {
+        let (kind, eps) = (k % 3, [1e-6, 1e-9, 1e-12][(k / 3) % 3]);
+        let band = Band::linear_at(Tol::witness(), eps).unwrap();
+        let far = if g.unit() < 0.5 { 0.0 } else { 100.0 };
+        let off = if g.unit() < 0.5 { 20.0 } else { -20.0 } * eps;
+        // Past twice the edge by more than the laying rounds.
+        let Some(pose) = pose(&mut g, kind, far, 1.02 * off) else {
+            continue;
+        };
+        let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        if gap < 20.0 * eps {
+            continue;
+        }
+        let Some(got) = read(&pose, band) else {
+            continue;
+        };
+        assert_eq!(
+            got,
+            Some(false),
+            "pose {k} at ε {eps:e}, its true gap {gap:e}: {}; {}",
+            pose.what,
+            fuzz::replay()
+        );
+        read_clear[kind] += 1;
+    }
+    println!("[twenty zeros] read transverse, by kind: {read_clear:?}");
+    assert!(
+        read_clear.iter().all(|&n| n > 0),
+        "a partner kind was never read: {read_clear:?}"
+    );
+}
+
+/// `(R, r, e, z₀, r_c)`: a cylinder of radius `r_c` along the tangent of a
+/// torus's core `(R, r)`, its axis `e` out along the radius square to it
+/// and `z₀` up the torus's axis. The square-wall search's own draws at ε
+/// 1e-12, of nearly equal tubes, whose true gaps are 164 ε to 5,464 ε.
+const PIPES: [[f64; 5]; 21] = [
+    [
+        2.211058760076054,
+        1.9096486023116124,
+        -2.2110587600731093,
+        -2.500294092654153e-14,
+        1.9096486029702835,
+    ],
+    [
+        10.539039827718321,
+        1.9271933537075072,
+        10.539039827794731,
+        8.459142150685245e-11,
+        1.9271933504182446,
+    ],
+    [
+        21.801762271944813,
+        20.2102234795306,
+        -21.801762271946707,
+        -7.43513550679599e-12,
+        20.210223477764085,
+    ],
+    [
+        10.031627717976722,
+        8.203039922198604,
+        -10.03162771797068,
+        5.984821959434118e-12,
+        8.203039925144983,
+    ],
+    [
+        35.89413996606456,
+        18.87873063463546,
+        35.89413996593998,
+        -9.80420559677639e-11,
+        18.878730634133785,
+    ],
+    [
+        4.637347047154025,
+        2.3596463425345844,
+        4.637347046918878,
+        2.458877987512386e-10,
+        2.3596463413519726,
+    ],
+    [
+        14.237962941370878,
+        12.199786972106002,
+        14.237962941393686,
+        -2.6465469594680245e-11,
+        12.199786967790583,
+    ],
+    [
+        0.80151473419597,
+        0.4693978056222822,
+        0.8015147341967298,
+        1.0793528230993529e-12,
+        0.4693978053098008,
+    ],
+    [
+        91.5636001440689,
+        64.08456894788551,
+        91.56360014284311,
+        -1.9045913330291952e-09,
+        64.08456895561393,
+    ],
+    [
+        9.712721697270515,
+        2.7136143402741104,
+        -9.712721697265803,
+        4.040694616770613e-12,
+        2.7136143380901543,
+    ],
+    [
+        19.899228738770972,
+        10.752229994316007,
+        -19.899228738769793,
+        -2.314948716289485e-11,
+        10.752229993721778,
+    ],
+    [
+        27.42098148315183,
+        24.992587413651663,
+        27.420981483171257,
+        -5.2765497704467314e-12,
+        24.992587413892537,
+    ],
+    [
+        1.2084940877945323,
+        0.3367604594362222,
+        -1.2084940875004524,
+        -1.8533552823980592e-10,
+        0.33676045891995565,
+    ],
+    [
+        96.90126598991414,
+        50.27217225808024,
+        96.90126599013563,
+        2.793133001509167e-10,
+        50.27217225808024,
+    ],
+    [
+        0.7641822379364772,
+        0.724511195355914,
+        -0.7641822379689366,
+        4.359819325840974e-12,
+        0.724511195017665,
+    ],
+    [
+        17.567435450155273,
+        14.967113873219432,
+        17.56743544964788,
+        9.433927781709485e-10,
+        14.967113871098723,
+    ],
+    [
+        35.274281813905176,
+        32.49553272973495,
+        35.27428181429764,
+        9.323501265900507e-10,
+        32.49553272341134,
+    ],
+    [
+        24.519847318207702,
+        7.955398559437205,
+        -24.519847334237415,
+        2.0712776472060352e-08,
+        7.9553985872538915,
+    ],
+    [
+        12.90189472949562,
+        11.65334436881214,
+        -12.901894730495744,
+        -1.792610384721183e-09,
+        11.653344362963372,
+    ],
+    [
+        1.2614369537875167,
+        0.7476113439424368,
+        1.2614369538210537,
+        -7.472213449010576e-11,
+        0.7476113441882664,
+    ],
+    [
+        4.582556450142988,
+        4.199711301298093,
+        4.582556450143356,
+        5.764823703114694e-13,
+        4.199711301837694,
+    ],
+];
+
+/// **Every recorded pipe laid along the core's tangent reads transverse at
+/// ε 1e-12**, in three placements of the torus's seam and axis and as far
+/// as 100 m from the world origin.
+#[test]
+fn the_recorded_pipes_along_the_tangent_read_transverse() {
+    let eps = 1e-12;
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+    let mut wrong = Vec::new();
+    for shift in [0.0, 100.0] {
+        for (seat, axis, u_ref, along) in [
+            (0, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], None),
+            (1, [0.0, 0.0, 1.0], [0.51, 0.86, 0.0], Some([0.0, 1.0, 0.0])),
+            (2, [0.3, -0.5, 0.7], [0.2, 0.9, 0.1], None),
+        ] {
+            let [axis, u_ref] = [axis, u_ref].map(|x: [f64; 3]| Vec3::new(x[0], x[1], x[2]));
+            let axis = axis.normalize();
+            let seam = (u_ref - axis * u_ref.dot(axis)).normalize();
+            let along = along.map_or(axis.cross(seam), |x: [f64; 3]| Vec3::new(x[0], x[1], x[2]));
+            let out = along.cross(axis);
+            let o = Point3::new(shift, -shift, shift);
+            for (i, &[big, r, e, z, rc]) in PIPES.iter().enumerate() {
+                let torus = Surface::Torus {
+                    frame: geom::Frame::new(o, axis, seam),
+                    ring: geom::RingTorus::fixture(big, r, Tol::witness()),
+                };
+                let partner = Surface::Cylinder {
+                    frame: geom::Frame::new(o + out * e + axis * z, along, out),
+                    radius: geom::Radius::fixture(rc, Tol::witness()),
+                };
+                // The near tangent point, by the seam the sweep reads.
+                let at = out * e.signum();
+                let near = at.dot(axis.cross(seam)).atan2(at.dot(seam));
+                let gap = Truth::of(&torus, &partner).gap(near);
+                assert!(gap > 100.0 * eps, "pipe {i}: its true gap {gap:e}");
+                let pose = Pose {
+                    torus,
+                    partner,
+                    near,
+                    what: String::new(),
+                };
+                let got = read(&pose, band);
+                if got != Some(Some(false)) {
+                    wrong.push(format!(
+                        "pipe {i}, seat {seat}, {shift} m out, gap {gap:e}: {got:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of 126 not read transverse:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}

@@ -9,6 +9,8 @@
 //! extremum refined by golden section; two tori's core circles are read
 //! as the two-angle squared distance, whose critical points Newton's
 //! method finds from a grid of starts.
+//! Off a sphere it reads [`Truth`] beside them, which does make that
+//! reduction, in 32 digits, and misses no extremum they can miss.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -18,6 +20,7 @@ test_utils::gated_to![
     "crates/geom-brep/tests/shared/"
 ];
 
+use crate::shared::spine_gap::Truth;
 use crate::shared::tol::{band, eps};
 use core::f64::consts::TAU;
 use geom::Surface;
@@ -58,6 +61,11 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 /// What a pose's gap read: `Some(true)` tangent, `Some(false)`
 /// transverse, `None` escalated.
 fn gap_of(a: &Surface<f64>, b: &Surface<f64>) -> Option<bool> {
+    gap_at(a, b, band())
+}
+
+/// [`gap_of`] at a band of the caller's.
+fn gap_at(a: &Surface<f64>, b: &Surface<f64>, band: geom_core::Band) -> Option<bool> {
     let read = |gap: TorusGap<f64>| Some(matches!(gap, TorusGap::Tangent { .. }));
     let refused = |e: TorusPoseRefusal| match e {
         TorusPoseRefusal::Undecided {
@@ -67,15 +75,15 @@ fn gap_of(a: &Surface<f64>, b: &Surface<f64>) -> Option<bool> {
         other => panic!("refused before the gap: {other:?}"),
     };
     match (a, b) {
-        (Surface::Torus { .. }, Surface::Torus { .. }) => TorusTorusPose::decide(a, b, band())
+        (Surface::Torus { .. }, Surface::Torus { .. }) => TorusTorusPose::decide(a, b, band)
             .expect("two tori")
             .map_or_else(refused, |pose| read(pose.gap())),
         (Surface::Cylinder { .. }, _) | (_, Surface::Cylinder { .. }) => {
-            CylinderTorusPose::decide(a, b, band())
+            CylinderTorusPose::decide(a, b, band)
                 .expect("a cylinder and a torus")
                 .map_or_else(refused, |pose| read(pose.gap()))
         }
-        _ => SphereTorusPose::decide(a, b, band())
+        _ => SphereTorusPose::decide(a, b, band)
             .expect("a sphere and a torus")
             .map_or_else(refused, |pose| read(pose.gap())),
     }
@@ -171,6 +179,9 @@ fn line_values(a: Core, o: Point3<f64>, d: Vec3<f64>) -> Vec<f64> {
 /// a grid of starts, and its least value over every iterate, the global
 /// minimum (always a critical value), which Newton reaches only linearly
 /// where two cores run side by side and its step then never settles.
+///
+/// It can miss a maximum between two minima close together, so what judges
+/// a verdict is [`gap_between`], which reads [`Truth`] as well.
 fn circle_values(a: Core, b: Core) -> Vec<f64> {
     const N: usize = 48;
     let mut out: Vec<f64> = Vec::new();
@@ -218,6 +229,19 @@ fn oracle_gap(values: &[f64], [ra, rb]: [f64; 2]) -> f64 {
         .iter()
         .flat_map(|&c| [(c - (ra + rb)).abs(), (c - (ra - rb).abs()).abs()])
         .fold(f64::INFINITY, f64::min)
+}
+
+/// **How far a pose stands from tangency**, the torus `t` first: the least
+/// gap of the critical values found over both angles and, off a sphere, of
+/// [`Truth`]'s, which misses none on the partner's nearest or farthest
+/// foot. Each value either finds is a critical value, so the least of the
+/// two is never too small.
+fn gap_between(t: &Surface<f64>, partner: &Surface<f64>, levels: [f64; 2]) -> f64 {
+    let found = oracle_gap(&values_of(t, partner), levels);
+    match partner {
+        Surface::Sphere { .. } => found,
+        _ => found.min(Truth::of(t, partner).gap(0.0)),
+    }
 }
 
 /// The oracle's reading of a pose's spine distance, the torus `t` first.
@@ -390,7 +414,7 @@ fn a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band() {
     let center2 = q + axis2.cross(along) * big2;
     let b = |r2| torus(center2, axis2, big2, r2);
     for d in [3.0 * z, 5.0 * z] {
-        let gap = oracle_gap(&values_of(&a, &b(r1 - d)), [r1, r1 - d]);
+        let gap = gap_between(&a, &b(r1 - d), [r1, r1 - d]);
         assert!((gap - d).abs() < 1e-11, "the joint's gap is δ: {gap:e}");
         assert_ne!(gap_of(&a, &b(r1 - d)), Some(false), "in band at δ = {d:e}");
         assert_ne!(gap_of(&b(r1 - d), &a), Some(false), "swapped, δ = {d:e}");
@@ -413,7 +437,7 @@ fn a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band() {
         600.0,
         150.0 - 2.0 * band().escalate(),
     );
-    let gap = oracle_gap(&values_of(&a, &b), [150.0, 150.0 - 2.0 * band().escalate()]);
+    let gap = gap_between(&a, &b, [150.0, 150.0 - 2.0 * band().escalate()]);
     assert!(
         gap >= band().escalate(),
         "the far joint is transverse: {gap:e}"
@@ -617,7 +641,7 @@ fn no_tangent_pose_reads_transverse_and_no_transverse_pose_reads_tangent() {
             continue;
         }
         let partner = shell(rho);
-        let gap = oracle_gap(&values, [r, rho]);
+        let gap = gap_between(&t, &partner, [r, rho]);
         for (x, y) in [(&t, &partner), (&partner, &t)] {
             let read = gap_of(x, y);
             match read {
@@ -669,17 +693,44 @@ fn square_to(g: &mut fuzz::Rng, n: Vec3<f64>) -> Vec3<f64> {
 /// its rounding (a joint in the band reads transverse).
 #[test]
 fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
-    let mut g = fuzz::start("torus_gap::tube_circles_at_scale");
-    let b = band();
+    let mut g = fuzz::start(AT_SCALE);
+    tube_circles_at_scale(&mut g, band(), fuzz::scaled(120));
+}
+
+/// The search at scale's stream.
+const AT_SCALE: &str = "torus_gap::tube_circles_at_scale";
+
+/// **The draws of the search at scale that a form of the gap has got
+/// wrong**, each the 120 poses of one seed at one ε. Plain `f64` with no
+/// account of its rounding read a 49 ε gap tangent on the first and a
+/// 9.33 ε gap transverse on the second. On the rest an `f64` search for the
+/// critical values missed a maximum between two minima, and called a right
+/// tangent wrong.
+#[test]
+fn the_searchs_hard_draws_read_no_wrong_verdict() {
+    for (seed, eps) in [
+        (0x07fd_b146_8eb6_fe55, 1e-12),
+        (0xadbc_b394_5753_342f, 1e-6),
+        (0xb8c5_6b2a_c780_6cae, 1e-6),
+        (0xee4f_d632_c70c_5a14, 1e-6),
+        (0x5d7a_5685_124e_ff83, 1e-6),
+    ] {
+        let mut g = fuzz::pinned_sweep(AT_SCALE, seed);
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+        tube_circles_at_scale(&mut g, band, 120);
+    }
+}
+
+fn tube_circles_at_scale(g: &mut fuzz::Rng, b: geom_core::Band, poses: usize) {
     let mut tally = [0usize; 3];
-    for k in 0..fuzz::scaled(120) {
+    for k in 0..poses {
         let scale = (g.range(0.0, 1.0) * 500f64.ln()).exp();
         let big = scale * g.range(1.0, 2.0);
         let r = big * g.range(0.1, 0.6);
         let far = scale * g.range(0.0, 2.0);
-        let axis = unit_vector(&mut g);
-        let u_ref = square_to(&mut g, axis);
-        let center = p(0.0, 0.0, 0.0) + unit_vector(&mut g) * far;
+        let axis = unit_vector(g);
+        let u_ref = square_to(g, axis);
+        let center = p(0.0, 0.0, 0.0) + unit_vector(g) * far;
         let t = Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
             ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
@@ -699,7 +750,7 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
             1 => g.range(0.0, 3.0) * b.zero(),
             _ => g.range(0.0, 3.0) * b.escalate(),
         };
-        let q = q + unit_vector(&mut g) * off;
+        let q = q + unit_vector(g) * off;
         let delta = match g.below(5) {
             0 => g.range(-0.5, 0.5) * b.zero(),
             1 => g.range(1.0, 10.0) * b.zero(),
@@ -710,28 +761,28 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         let kind = k % 4;
         let partner = match kind {
             0 => sphere(q, r + delta),
-            1 => cylinder(q, unit_vector(&mut g), r + delta),
+            1 => cylinder(q, unit_vector(g), r + delta),
             _ => {
                 let big2 = scale * g.range(0.8, 2.0);
                 // A joint runs along the core (one tangent), a crossing
                 // meets it at a generic angle.
                 let along = kind == 2;
                 let axis2 = if along {
-                    square_to(&mut g, tangent)
+                    square_to(g, tangent)
                 } else {
-                    unit_vector(&mut g)
+                    unit_vector(g)
                 };
                 let radial = if along {
                     axis2.cross(tangent)
                 } else {
-                    square_to(&mut g, axis2)
+                    square_to(g, axis2)
                 };
                 let rho = r - delta;
                 if !(rho > 0.02 * big2 && rho < 0.9 * big2) {
                     continue;
                 }
                 Surface::Torus {
-                    frame: geom::Frame::new(q + radial * big2, axis2, square_to(&mut g, axis2)),
+                    frame: geom::Frame::new(q + radial * big2, axis2, square_to(g, axis2)),
                     ring: geom::RingTorus::fixture(big2, rho, geom_core::Tol::witness()),
                 }
             }
@@ -746,11 +797,18 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         if rho <= 0.0 {
             continue;
         }
-        let gap = oracle_gap(&values_of(&t, &partner), [r, rho]);
-        let slack = 1e-11 + 1e-14 * (scale + far);
+        // A sphere's spine is a point, whose critical values against the
+        // core never crowd; a line's and a circle's do where the pose is
+        // laid, so those are read to double-double.
+        let (gap, slack) = if kind == 0 {
+            let gap = gap_between(&t, &partner, [r, rho]);
+            (gap, 1e-11 + 1e-14 * (scale + far))
+        } else {
+            (Truth::of(&t, &partner).gap(phi), 0.0)
+        };
         let mut reads = Vec::new();
         for (x, y) in [(&t, &partner), (&partner, &t)] {
-            let read = gap_of(x, y);
+            let read = gap_at(x, y, b);
             let what = format!(
                 "pose {k} (kind {kind}, scale {scale:.1}, gap {gap:e}): {t:?}, {partner:?}"
             );
@@ -784,6 +842,94 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         }
     }
     println!("[torus gap at scale] tangent, transverse, escalated: {tally:?}");
+}
+
+/// **A maximum between two near touches is a tangency of its own.** Two
+/// pipe joints whose cores pass twice within `3e-4` to `5e-4` of a radian:
+/// the least distances stand past the zero band from the level `|r₁ − r₂|`,
+/// and the greatest one between them stands in it (`0.290` and `0.708` of
+/// ε = 1e-6, worked at 50 digits), so the pair is tangent. The search at
+/// scale's own draws.
+#[test]
+fn a_maximum_between_two_near_touches_reads_tangent() {
+    let ring = |[c, a, u]: [[f64; 3]; 3], big: f64, r: f64| {
+        let [a, u] = [a, u].map(|x| Vec3::new(x[0], x[1], x[2]));
+        Surface::Torus {
+            frame: geom::Frame::new(p(c[0], c[1], c[2]), a, u),
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        }
+    };
+    let pairs = [
+        (
+            ring(
+                [
+                    [38.17197181967583, 10.056321593885029, -31.208949113658875],
+                    [
+                        -0.402443326271867,
+                        -0.48814565896365075,
+                        -0.7744373343106457,
+                    ],
+                    [0.1713943862751446, -0.8711868333874042, 0.4600624584616679],
+                ],
+                56.43974327398882,
+                9.432464673028122,
+            ),
+            ring(
+                [
+                    [78.03361005607567, 74.11676396521096, -42.45317815004576],
+                    [-0.2645580880218121, -0.552960909277862, 0.7900906599073574],
+                    [0.8680240122388615, -0.49349665808275, -0.054729906247921914],
+                ],
+                39.72194767215002,
+                9.432458708044427,
+            ),
+            3.74567488782511,
+            2.8984432e-7,
+        ),
+        (
+            ring(
+                [
+                    [1.2846719254203642, 2.6188008146123467, -2.4320878020829366],
+                    [-0.0823227517080517, 0.5058975726411608, -0.858656281958617],
+                    [-0.9452221695289775, 0.2334459278988549, 0.2281623303228988],
+                ],
+                10.053486378376457,
+                1.0137180887594586,
+            ),
+            ring(
+                [
+                    [9.84433330242448, -4.518560403464287, 4.590402333867419],
+                    [
+                        -0.9445538954928828,
+                        0.32093747560318014,
+                        0.06940515299801804,
+                    ],
+                    [
+                        -0.060349942220353586,
+                        0.0380897125025308,
+                        -0.9974502785981237,
+                    ],
+                ],
+                10.518143008255684,
+                1.0137201972560053,
+            ),
+            3.141592652397078,
+            7.0834759e-7,
+        ),
+    ];
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
+    for (i, (a, b, near, want)) in pairs.iter().enumerate() {
+        let gap = Truth::of(a, b).gap(*near);
+        assert!((gap - want).abs() < 1e-12, "pose {i}: its gap {gap:e}");
+        for (x, y) in [(a, b), (b, a)] {
+            let pose = TorusTorusPose::decide(x, y, band).unwrap().unwrap();
+            assert!(
+                matches!(pose.gap(), TorusGap::Tangent { .. }),
+                "pose {i}: {:?}",
+                pose.gap()
+            );
+        }
+    }
 }
 
 /// **Two tori read alike in either order** (review): a general pose
@@ -903,7 +1049,7 @@ fn two_tori_read_alike_in_either_order() {
         let (Surface::Torus { ring: r1, .. }, Surface::Torus { ring: r2, .. }) = (x, y) else {
             unreachable!()
         };
-        let gap = oracle_gap(&values_of(x, y), [r1.minor_radius(), r2.minor_radius()]);
+        let gap = gap_between(x, y, [r1.minor_radius(), r2.minor_radius()]);
         match read {
             Some(true) => assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}"),
             Some(false) => assert!(

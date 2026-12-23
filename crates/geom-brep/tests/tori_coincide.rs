@@ -15,8 +15,8 @@ use crate::shared::tol::band;
 use core::f64::consts::TAU;
 use geom::Surface;
 use geom_brep::{
-    TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusPoseRefusal, TorusQuestion,
-    TorusTorusPose, tori_coincide,
+    TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
+    TorusQuestion, TorusTorusPose, tori_coincide,
 };
 use geom_core::Band;
 use geom_core::{Point3, Vec3};
@@ -258,10 +258,10 @@ fn a_pair_decided_one_or_apart_stands_where_the_decision_says() {
 /// **A small torus tangent inside the first's tube along a whole tube
 /// circle**: centred on the first's core at `(2, 0, 0)`, its axis the
 /// core's tangent there, with `R + r = 0.5`, so its outer equator is the
-/// first's tube circle there. The pose refuses on the gap in both orders,
-/// never on a coincidence.
+/// first's tube circle there. The pose reads tangent in both orders,
+/// never a coincidence.
 #[test]
-fn a_torus_tangent_inside_the_tube_along_a_tube_circle_refuses_at_the_gap() {
+fn a_torus_tangent_inside_the_tube_along_a_tube_circle_reads_tangent() {
     let b = band();
     let first = surface(data(Point3::origin(), Vec3::unit_z(), 2.0, 0.5));
     let small = surface(data(
@@ -271,13 +271,12 @@ fn a_torus_tangent_inside_the_tube_along_a_tube_circle_refuses_at_the_gap() {
         0.2,
     ));
     for (x, y) in [(&first, &small), (&small, &first)] {
-        assert!(matches!(
-            TorusTorusPose::decide(x, y, b).expect("tori"),
-            Err(TorusPoseRefusal::Undecided {
-                question: TorusQuestion::Gap,
-                ..
-            })
-        ));
+        let pose = TorusTorusPose::decide(x, y, b).expect("tori");
+        assert!(
+            pose.as_ref()
+                .is_ok_and(|p| matches!(p.gap(), TorusGap::Tangent { .. })),
+            "{pose:?}"
+        );
     }
 }
 

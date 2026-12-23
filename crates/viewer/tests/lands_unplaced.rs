@@ -478,6 +478,10 @@ fn a_takeover_through_a_union_operand_refuses_to_strand_a_pick() {
             "a combine",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![union.into(), b.into()]),
+                relates: vec![viewer::session::Relation::Place {
+                    body: b.into(),
+                    into: with_b.node_space(union).expect("u stands in a space"),
+                }],
             },
         ),
     ] {

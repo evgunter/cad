@@ -2,8 +2,11 @@
 id: main-red-the-square-wall-arm-search-mismatches-the-traced-section-at-a-seed
 kind: issue
 title: main red at a seed: topo's square_search::the_square_wall_arm_agrees_with_the_traced_section reports two mismatches at CAD_FUZZ_SEED=0x76580296e6dc2407
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-23
+pr: 9872
+branch: sectarms/graze-row-reference
 ---
 
 
@@ -117,3 +120,7 @@ PR 9730's slow set drew `CAD_FUZZ_SEED=0x341bd62af119a3d1 CAD_FUZZ_EFFORT=1` (CI
 And `CAD_FUZZ_SEED=0x6381b32d48a339c9 CAD_FUZZ_EFFORT=1` (2026-12-21, the same PR's slow set, CI run 50777262882 on `561076c6de`): two mismatches, each a strip crossing at a tube circle's top read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`): R 0.5715, r 0.4294, tilt 0 (`tangent: 0.00317, top: 1.42e-9`), and R 0.2231, r 0.01227, tilt 1.5e-15 (`tangent: 0.00181, top: 6.81e-9`).
 
 And `CAD_FUZZ_SEED=0xad6d5e272826cb10 CAD_FUZZ_EFFORT=1` (2026-12-21, the same PR's slow set, CI run 50802341624 on `8b7603fe14`): one mismatch, a strip crossing at a tube circle's top read `R-tan` at `Degeneracy { tangent: 0.00223, top: 7.81e-10 }` (`Tangent("section_torus_square_wall_fold_half")`; R 0.3634, r 0.2658, tilt 0).
+
+## Closed as a copy (2026-12-23)
+
+The same red as `work/germ/the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent.md`, which holds the cause and the fix: an undecided side at the tube circle's top was read as a tangency. The seeds above were replayed on the fix. All pass at ε 1e-9 and 1e-6; at 1e-12 none shows this red, and those that still fail do so on `work/germ/the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12.md`.

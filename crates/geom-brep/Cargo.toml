@@ -74,7 +74,3 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
-
-[[test]]
-name = "zz_probe"
-path = "tests/zz_probe.rs"

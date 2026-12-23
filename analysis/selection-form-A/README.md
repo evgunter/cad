@@ -1,16 +1,18 @@
 # Form A: how far a torus pair is from tangent
 
-A probe, not a change to land. `GAP_MODE=wp` (or mode 3) selects the
-form in `crates/geom-brep/src/pair_section/gap.rs` (`cell_wp`, `pull`);
-unset is today's sweep, `raw` today's without its charges, `iv` today's
-at `Interval` on exact points.
+The form is `crates/geom-brep/src/pair_section/gap.rs` here, over
+`sectarms/graze-row-reference`'s harness. The ratified clause it serves
+(C5, the critical gap) is unchanged. The commit `b74507d13` holds the
+earlier probe, whose tangent was a wider question.
 
-- `crates/geom-brep/tests/zz_probe.rs`: pose families 0-9 (`make`), run
-  by the test `probe` (`KIND`, `SEED`, `N`; `FAM`, `EPS`, `WP=1`,
-  `PAR=1` narrow it); `hard` the three known poses; `near` 1200 poses
-  about one that broke an earlier version; `scalars`, `probe_scalar`.
-  Run each alone (`--exact`): the mode is one global.
-- `run.sh SEED N`: copy these scripts to `/tmp/selection-form-A`, build
-  the test target, and run from the repo root. `ref.py` is the
-  180-digit reference (needs `python-flint`); `agg.py`, `zs.py`
-  tabulate; `cond.py`, `amp.py` move the inputs and re-solve.
+To rerun the hostile poses, put `gap_probe.rs.txt` in place of `gap.rs`
+(the same form with a public entry; modes 4 and 5 add a "one turn" rule,
+its bend bounded over the cell or read at the point) with main's
+`rows.rs`, and `zz_probe.rs.txt` as a test target `zz_probe`. Its tests,
+each run alone (`--exact`): `probe` (`KIND`, `SEED`, `N`, `FAM`, `EPS`),
+`door` (what the march makes of a transverse), `scalars`.
+
+`run.sh SEED N` expects these scripts in `/tmp/selection-form-A`.
+`ref.py` is the 180-digit reference (needs `python-flint`); `two.py`
+tabulates; `door.py` reads `door`; `zfold.py` finds how much rounding
+separates a tangent answer from a tangent pose.
