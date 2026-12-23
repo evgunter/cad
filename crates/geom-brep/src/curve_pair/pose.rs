@@ -650,12 +650,18 @@
 //! ("A found meeting that is all of them", below).
 //!
 //! **A reflection in the zero and decided past a span's end is not owed**
-//! either, for a pair read flat. It is as far from the other carrier as the
-//! found meeting is, so it lies in the stretch about the other root, and a
-//! part of that stretch on both spans is parted from it by a span's end,
-//! whose own reading answers for the part (below, "On the spans"). Two
-//! circles' reflection carries no window, and one read off a span is no
-//! meeting on the same argument.
+//! either. The squared distance between a conic's point and a line is a
+//! trigonometric polynomial of degree two in the angle, with four turns at
+//! most, so at any level it has at most two stretches. Where the found meeting
+//! and its reflection lie in two, there is no third, and what the spans hold
+//! of the reflection's is parted from it by a span's end, whose own reading
+//! answers for it (below, "On the spans"). Where they lie in one, the other
+//! could only be one that a ripple parts from it. On past either of them `R`
+//! runs from within the zero to its root, and `H` keeps one course or is at
+//! its turn, where it hardly moves. So the ripple stands less than the zero
+//! above what lies past it, and nothing there is decided apart from the found
+//! meeting's stretch. Two circles' reflection carries
+//! no window, and one read off a span is no meeting on the same argument.
 //!
 //! **A found meeting need not be a root.** A meeting the ends find is a
 //! span's end within the zero band of the other span, which need not lie
@@ -1819,7 +1825,7 @@ fn line_conic<T: geom::StoresFoot>(
         Owed::Other(j) if reflected(&k, &range, j, e, band) => {
             let mirror = range.mirror(j.tb);
             let on_a = line.param(k.point_at(mirror));
-            if flat && touch(mirror) && (past(a, on_a) || past(b, mirror)) {
+            if touch(mirror) && (past(a, on_a) || past(b, mirror)) {
                 return Ok(Pose::Generic(Vec::new()));
             }
             Harmonic::Cross(vec![mirror])

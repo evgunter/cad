@@ -2,8 +2,10 @@
 id: two-meetings-the-ends-find-at-one-root-are-taken-for-both-roots
 kind: issue
 title: Two meetings the ends find at one root are taken for both roots: a line through an arc's narrow gap crosses the arc again and the crossing goes unsaid
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: boxfinish/a-found-meeting-accounts-for-one-root
 priority: P0
 cost: M
 ---
@@ -72,19 +74,26 @@ driven to it.
 Whether a Boolean can leave such an arc. A sketch refuses it
 (`NearFullArc`).
 
-## Owed
+## Closed
 
-Two found meetings leave nothing owed only where they are told apart *as
-roots*, as `reflected` asks of one. Where the two lie at one root, the other
-is still owed.
+`pose.rs` `owed`: a found meeting accounts for one root, the one on its side of
+the residual's extremes, and a root is owed unless some meeting accounts for
+it. A side that a box leaves open accounts for none, so its root is offered.
 
-What the cure would take, read and not tried: `owed` offers the mirror of a
-found root unless another found angle is nearer that mirror than the root. A
-found end stands up to the zero off its root, which a shallow crossing makes
-many `ε` along the conic, so the angles are compared with each other and not
-with a ring. An offer that is a found meeting already is ringed or joined, so
-one too many costs a reading. Both callers, `line_conic` and
-`coplanar_circles`, go through `owed`.
+Two offers would refuse where the pair is decided, and are not made: at a touch,
+where the distance at an extreme is within the zero and every found meeting is
+on its one stretch; and a reflection in the zero and decided past a span's end,
+which that end's own reading answers for.
 
-**Closes when** the row above is in `found_meeting_rows.rs` and green, with
-its circle pair and the line that starts inside the arc.
+Of the 17,000 draws of PR 10191's review, 78 answered in one order or both with
+a crossing unsaid, all of this kind. None does now.
+
+Rows, in `found_meeting_rows.rs`:
+`two_ends_at_one_root_leave_the_other_crossing_owed`,
+`a_line_from_inside_an_arcs_start_meets_it_again_past_its_gap`,
+`two_circles_through_a_gap_leave_their_other_crossing_owed`,
+`a_root_of_an_open_side_is_offered_over_a_box`,
+`a_touch_beside_two_found_ends_leaves_nothing_owed`,
+`a_reflection_past_a_lines_end_is_not_owed`,
+`two_ends_at_two_roots_leave_none_owed` and
+`two_roots_with_the_gap_between_them_refuse`.

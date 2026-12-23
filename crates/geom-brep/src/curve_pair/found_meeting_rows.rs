@@ -933,20 +933,68 @@ fn a_touch_beside_two_found_ends_leaves_nothing_owed() {
 
 /// **A reflection past a span's end is not owed**: a line that crosses an arc
 /// at the arc's start and stops a little inside it, short of where it would
-/// cross again. What the pair has about that root shows at the line's end. Red
-/// where the reflection's window is read there: it reaches the line's end, and
-/// refuses.
+/// cross again, in the arc's plane or leaning out of it past the zero over the
+/// circle's radius. What the pair has about that root shows at the line's end.
+/// Red where the reflection's window is read there: it reaches the line's end,
+/// and refuses.
 #[test]
 fn a_reflection_past_a_lines_end_is_not_owed() {
     let r = 0.5;
     let c = circle(0.0, 0.0, r);
-    let arc = Span::new(&c, (0.0, 1.0));
-    for sag in [2.0, 5.0, 100.0] {
+    for sag in [2.0, 5.0, 9.0] {
+        let turn = (2.0 * sag * band().zero() / r).sqrt();
+        let arc = Span::new(&c, (0.0, 1.0));
+        for lean in [0.0, 0.2 * band().zero() / (r * turn)] {
+            let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), lean]);
+            let own = Span::new(&l, (-2.0 * r * turn, 22e-9));
+            for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+                let points = met.unwrap().points.len();
+                assert_eq!(points, 1, "{sag} ε deep, leaning {lean:e}");
+            }
+        }
+    }
+}
+
+/// **Two crossings with the band's gap between them refuse**: an arc whose two
+/// ends lie at one root of a line, and the line's other root, the arc nowhere
+/// farther from it between than `2 ε` to `9 ε`. The band leaves open whether
+/// that is one meeting or two. Red where the other root goes unoffered, which
+/// answers with the ends alone.
+#[test]
+fn two_roots_with_the_gap_between_them_refuse() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let half = 15e-9 / r;
+    let arc = Span::new(&c, (half, TAU - half));
+    for sag in [2.0, 5.0, 9.0] {
         let turn = (2.0 * sag * band().zero() / r).sqrt();
         let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
-        let own = Span::new(&l, (-0.2, 22e-9));
+        let own = Span::new(&l, (-0.2, 0.2));
         for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
-            assert_eq!(met.unwrap().points.len(), 1, "{sag} ε deep");
+            let fault = met.unwrap_err().fault;
+            assert!(
+                matches!(fault, super::MeetFault::Escalated(_)),
+                "{sag}: {fault:?}"
+            );
         }
+    }
+}
+
+/// **Two found ends, one at each root, leave none owed**: an arc over a chord
+/// far past the zero, that starts `0.8 ε` inside the line and stops `0.8 ε`
+/// outside it. Red where a reflection is offered all the same: a shallow
+/// crossing sets it thousands of `ε` from the arc's other end, and the pair
+/// refuses.
+#[test]
+fn two_ends_at_two_roots_leave_none_owed() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let sag = 100.0 * band().zero();
+    let l = line(Point3::new(r - sag, 0.0, 0.0), [0.0, 1.0, 0.0]);
+    let at = |out: f64| ((r - sag + out * band().zero()) / r).acos();
+    let arc = Span::new(&c, (-at(0.8), at(-0.8)));
+    let own = Span::new(&l, (-0.2, 0.2));
+    for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+        assert_eq!(met.unwrap().points.len(), 2);
     }
 }
