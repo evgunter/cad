@@ -2018,7 +2018,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
             up(length.hi()),
         ))
     };
-    match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band, false)? {
+    match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band)? {
         Ok(decided) => match decided.sign {
             Sign::Zero => Err(ChartSideUnread::Thin),
             side => Ok(side),

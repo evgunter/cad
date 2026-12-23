@@ -8226,16 +8226,12 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         held: &[Point3<T>],
         band: Band,
     ) -> Result<geom_brep::props::MaterialSign, PropsError>;
-    /// `crate::loop_winding::enclosed_winding_with`.
-    fn enclosed_winding(
+    /// `crate::loop_winding::turn::EnclosedSum::of`.
+    fn enclosed_sum(
         self,
-        walked: &[crate::loop_winding::Step<'_, T>],
-        end: Point3<T>,
-        closing: Option<crate::loop_winding::Traversed<'_, T>>,
-        gapped: bool,
+        sides: &[crate::loop_winding::turn::Side<'_, T>],
         normal: geom_core::Vec3<T>,
-        band: Band,
-    ) -> crate::loop_winding::Winding;
+    ) -> Result<crate::loop_winding::turn::EnclosedSum, crate::loop_winding::Unwound>;
 }
 
 #[allow(clippy::too_many_arguments, private_interfaces)]
@@ -8306,16 +8302,12 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
     ) -> Result<geom_brep::props::MaterialSign, PropsError> {
         (self.material_sign)(body, surface, loops, held, band)
     }
-    fn enclosed_winding(
+    fn enclosed_sum(
         self,
-        walked: &[crate::loop_winding::Step<'_, T>],
-        end: Point3<T>,
-        closing: Option<crate::loop_winding::Traversed<'_, T>>,
-        gapped: bool,
+        sides: &[crate::loop_winding::turn::Side<'_, T>],
         normal: geom_core::Vec3<T>,
-        band: Band,
-    ) -> crate::loop_winding::Winding {
-        crate::loop_winding::enclosed_winding_with(self, walked, end, closing, gapped, normal, band)
+    ) -> Result<crate::loop_winding::turn::EnclosedSum, crate::loop_winding::Unwound> {
+        crate::loop_winding::turn::EnclosedSum::of(self, sides, normal)
     }
 }
 
@@ -8385,15 +8377,11 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
     ) -> Result<geom_brep::props::MaterialSign, PropsError> {
         match self {}
     }
-    fn enclosed_winding(
+    fn enclosed_sum(
         self,
-        _walked: &[crate::loop_winding::Step<'_, T>],
-        _end: Point3<T>,
-        _closing: Option<crate::loop_winding::Traversed<'_, T>>,
-        _gapped: bool,
+        _sides: &[crate::loop_winding::turn::Side<'_, T>],
         _normal: geom_core::Vec3<T>,
-        _band: Band,
-    ) -> crate::loop_winding::Winding {
+    ) -> Result<crate::loop_winding::turn::EnclosedSum, crate::loop_winding::Unwound> {
         match self {}
     }
 }
