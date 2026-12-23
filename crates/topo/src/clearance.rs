@@ -490,7 +490,6 @@ macro_rules! asks_of_at {
 /// make ([`part_distance::Split`], which carries how each head ended),
 /// the rest's reading where it has one, and the seconds of the heads and
 /// of the rest.
-#[cfg(test)]
 #[derive(Clone, Debug)]
 pub(crate) struct RestLine {
     pub(crate) faces: (FaceKey, FaceKey),
@@ -504,9 +503,8 @@ pub(crate) struct RestLine {
 }
 
 #[cfg(test)]
-pub(crate) use part_distance::{
-    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
-};
+pub(crate) use part_distance::probe::head_cuts_of;
+pub(crate) use part_distance::{Read, RunStop, STALL_CUTS, Split, Within, head_level};
 pub(crate) use part_distance::{piece_farthest_from_carrier, piece_off_plane};
 
 /// The door of [`rest_reads`], one per scalar.
@@ -543,7 +541,6 @@ macro_rules! rests_of_at {
 /// the band after `stall` idle cuts in a row.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the windows to the region memo, which reads them
-#[cfg(test)]
 fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
@@ -644,7 +641,6 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
 /// not built is skipped.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the body to window_of and the region memo, which read it
-#[cfg(test)]
 pub(crate) fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
@@ -17889,6 +17885,18 @@ pub(crate) mod vertex_alone_rows {
                 matches!(whole, Embedding::Embedded),
                 "the pyramid at s = {s}: {whole:?}"
             );
+        }
+    }
+}
+
+/// scratch
+pub fn ssc_census(body: &Body<f64>, band: Band) {
+    let all = rest_census(body, band, part_distance::STALL_CUTS);
+    println!("CENSUS rests {} clear {} on cones {}", all.len(), all.iter().filter(|r| matches!(r.rest, Some(part_distance::Read::Clear))).count(), all.iter().filter(|r| matches!(body.face(r.faces.1).and_then(|f| f.surface().ok()), Some(geom::Surface::Cone { .. }))).count());
+    for r in all {
+        if !matches!(r.rest, Some(part_distance::Read::Clear)) {
+            let k = |f| body.face(f).and_then(|f| f.surface().ok()).map(|s| s.kind());
+            println!("REST {:?} {:?} of {:?} on {:?} {:?} span {:?}\n   heads {:?}\n   rest {:?} secs {:?}", r.edge, r.carrier.kind(), r.faces.0, r.faces.1, k(r.faces.1), r.span, r.heads, r.rest, r.secs);
         }
     }
 }

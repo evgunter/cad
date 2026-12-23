@@ -424,7 +424,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     use geom_brep::curve_pair::MeetFault;
     use geom_brep::curve_pair::on_surface::OnEdge;
     use geom_brep::roots::Unsettled;
-    if stands_beside(edge, leg, D::COMPONENT, band) {
+    if !std::env::var("SSC_MUT").is_ok_and(|v| v.contains("nodoor")) && stands_beside(edge, leg, D::COMPONENT, band) {
         return Ok(Vec::new());
     }
     let curve = leg.course.curve();

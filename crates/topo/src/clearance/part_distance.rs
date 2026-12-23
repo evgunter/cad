@@ -423,6 +423,7 @@ fn by_feet(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<Read> {
+    if std::env::var("SSC_MUT").is_ok_and(|v| v.contains("nofeet")) { return None; }
     if w.posed || !past_the_band(trim_low, band) {
         return None;
     }
