@@ -1448,8 +1448,9 @@ pub(crate) fn carrier_loop<T: Decide>(
 /// circle arc's cover holds the arc alone, so no piece can clear what it
 /// does not, and none is walked. `None` for a carrier with no cover over
 /// the span. The one home, over every carrier, of the question "is this
-/// edge clear of that point by more than a radius", which the clearance
-/// cell door and the boolean's touch gate both ask.
+/// edge clear of that point by more than a radius", which the boolean's
+/// touch gate asks here and the clearance cell door asks through
+/// [`held_arc_floor`].
 pub(crate) fn arc_distance_floor<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -1458,7 +1459,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // The carrier's half of an edge's cover: the callers read carrier
     // spans, some with no edge record behind them, and read their ends
     // as vertices of their own.
-    // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door and touch gate clear on: a looser cover lowers the floor and clears less, never a wrong clear
+    // cover-reader: refuses — the arc's cover's nearest distance is the floor the touch gate clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::arc_cover(carrier, (t0, t1))
         .ok()?
         .distance_range(&Site::Point(q))
@@ -1467,13 +1468,14 @@ pub(crate) fn arc_distance_floor<T: Decide>(
 }
 
 /// **[`arc_distance_floor`] for an arc asked from many points**: the same
-/// reading, the arc's cover taken once where its carrier keeps what it
-/// reads ([`geom::Curve3::nearest_over`]).
+/// reading, off the cover the carrier keeps where it keeps what it reads
+/// ([`geom::Curve3::with_span_memo`]).
 pub(crate) fn held_arc_floor(
     carrier: &geom::Curve3<Interval>,
     span: (Interval, Interval),
     q: Point3<Interval>,
 ) -> Option<ArcFloor<'_, Interval>> {
+    // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = carrier.nearest_over(geom::cover::ParamWindow::new(span.0, span.1), q)?;
     Some(arc_floor(carrier, span, q, near))
 }

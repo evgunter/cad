@@ -625,9 +625,8 @@ pub(crate) struct Wall {
 /// is exact.
 #[derive(Clone, Debug)]
 pub(crate) struct ChartCurve {
+    /// The row, over the edge's span.
     row: std::sync::Arc<geom_brep::HeldRow>,
-    /// The edge's span the row is over.
-    span: (f64, f64),
     /// The edge is closed: its row's two ends are one vertex, a deck
     /// element apart.
     closed: bool,
@@ -12115,7 +12114,6 @@ impl ChartCurve {
                 },
                 (0.0, TURN),
             ),
-            span: (0.0, TURN),
             closed: false,
             frame: None,
         }
@@ -12143,7 +12141,6 @@ impl ChartCurve {
                 },
                 (0.0, TURN),
             ),
-            span: (0.0, TURN),
             closed: false,
             frame: None,
         }
@@ -24590,15 +24587,8 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     // The last piece ends at the span's own end, not at `t0 + span_width`,
     // which rounds off it (on the ring's span, a step short): the hull is
     // the edge's parameters.
-    #[allow(clippy::cast_precision_loss)]
-    let at_k = |k: usize| {
-        if k == PIECES {
-            t1
-        } else {
-            t0 + span_width * (k as f64) / (PIECES as f64)
-        }
-    };
-    let hit: Vec<bool> = (0..PIECES).map(|k| meets(at_k(k), at_k(k + 1))).collect();
+    let cuts = cuts_of(laps.span, PIECES);
+    let hit: Vec<bool> = cuts.iter().map(|&(a, b)| meets(a, b)).collect();
     let first = hit.iter().position(|&h| h)?;
     let last = hit.iter().rposition(|&h| h)?;
     // The run of pieces, in order, the hull spans: `(start, count)`,
@@ -24628,7 +24618,7 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     let width = lap_width(laps.span);
     let piece = |k: usize| {
         let i = start + k;
-        let (a, b) = (at_k(i % PIECES), at_k(i % PIECES + 1));
+        let (a, b) = cuts[i % PIECES];
         if i >= PIECES {
             ((at(a) + width).lo(), (at(b) + width).hi())
         } else {
@@ -73939,13 +73929,12 @@ mod lap_review_rows {
     /// alone**: an open net's runs on each axis with every member's image
     /// and advance, and its pieces told against a rectangle, as each cell
     /// beside the edge asks them. Asked for one cell and then for another,
-    /// the second restricts nothing. (A closed edge's join is read at its
-    /// two ends besides, by each reader of its deck: [`ChartCurve::deck`].)
-    /// Red where the chart curve holds no
-    /// readings ([`ChartCurve::holding`]), or holds other pieces than the
-    /// scans cut.
+    /// the second restricts nothing. (A closed edge's two ends are read
+    /// afresh besides, by each reader of its deck: [`ChartCurve::deck`].)
+    /// Red where the chart curve holds no readings
+    /// ([`ChartCurve::holding`]), or holds other pieces than the scans cut.
     #[test]
-    fn a_second_cell_beside_an_edge_restricts_its_net_no_more() {
+    fn a_second_cell_beside_an_edge_restricts_nothing() {
         use geom_core::spline::restrictions;
         let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)];
         let h = ChartCurve::of(super::general_net(&pts, RING).0, RING, false).expect("a curve");
@@ -73973,7 +73962,7 @@ mod lap_review_rows {
     /// no readings, or the reach cuts the span into other pieces than the
     /// ones held.
     #[test]
-    fn a_reach_under_a_turn_restricts_an_edges_net_once() {
+    fn a_second_ask_of_a_reach_under_a_turn_restricts_nothing() {
         use geom_core::spline::restrictions;
         let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)];
         let rim = Rim {
