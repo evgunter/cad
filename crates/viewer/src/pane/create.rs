@@ -3259,8 +3259,8 @@ impl ViewerBehavior<'_> {
                 clear
             }
         };
-        if clear && let Some(open) = self.tools.boolean_mut() {
-            open.clear();
+        if clear {
+            self.tools.clear_picks();
         }
         self.stands_on_row(ui);
     }
@@ -3271,15 +3271,18 @@ impl ViewerBehavior<'_> {
     /// above it moves as it arrives and leaves.
     fn stands_on_row(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.committed_doc();
-        let under = self.tools.stands_on(doc);
+        let under = self.tools.stands_on(doc, &self.session.run_standing());
         let taken = super::hold::block(ui, "combine stands on", |ui| {
             let (under, over) = (under?, self.tools.boolean()?.picks().first().copied()?);
             let said = crate::tree::said_in(doc, &Said(&under, Speaker::of(doc)).sentence());
             ui.button(format!("Pick {said} too"))
-                .on_hover_text(format!(
-                    "{} is drawn on its face; it is picked first, so a subtraction keeps it",
-                    crate::tree::name_of(doc, over)
-                ))
+                .on_hover_text({
+                    let over = crate::tree::name_of(doc, over);
+                    format!(
+                        "{over} stands on {said}. {said} goes first: a subtraction keeps {said} \
+                         and cuts {over} from it"
+                    )
+                })
                 .clicked()
                 .then_some(under)
         });
@@ -3388,10 +3391,8 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Loft, held, work)
-            && let Some(open) = self.tools.loft_mut()
-        {
-            open.clear();
+        if self.tool_commit_row(ui, ToolKind::Loft, held, work) {
+            self.tools.clear_picks();
         }
     }
 
@@ -3419,10 +3420,8 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
-            && let Some(tool) = self.tools.shell_mut()
-        {
-            tool.clear();
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work) {
+            self.tools.clear_picks();
         }
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
@@ -3692,10 +3691,8 @@ impl ViewerBehavior<'_> {
         // needs a way to start the PICKS over without closing the form
         // beside them, which is what `BlendTool::clear` is and what
         // Cancel is not.
-        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work)
-            && let Some(tool) = self.tools.blend_mut()
-        {
-            tool.clear();
+        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work) {
+            self.tools.clear_picks();
         }
         after_a_later_edit(ui, FREEZE_NOTE);
     }

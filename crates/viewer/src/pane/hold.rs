@@ -253,7 +253,10 @@ fn in_ids_of_its_own<R>(
         ui.advance_cursor_after_rect(child.min_rect());
         // What `add` ended on may be room and no widget, which no
         // spacing follows.
-        ui.add_space(bottom - ui.cursor().top());
+        let room = bottom - ui.cursor().top();
+        if room != 0.0 {
+            ui.add_space(room);
+        }
     }
     answer
 }

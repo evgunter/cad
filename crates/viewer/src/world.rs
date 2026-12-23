@@ -904,29 +904,43 @@ pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
     doc.repeats_source(placement)
 }
 
-/// **The body `node` stands on**, as the picture draws it: the body
+/// **The body `node` stands on, where the picture draws it**: the body
 /// whose face the profile it is swept from is drawn on
 /// ([`pncad::document::DrawnOn`]), or, where something with one body has
 /// been made of that body since (a fillet, a union), what was made of it
-/// last. A copy placed of a body is another body, and is not what was
-/// made of it.
+/// last. What was cut with it holds none of it ([`seatclass::keeps_matter`]),
+/// and a copy placed of it is another body, so neither is what was made of it.
 ///
-/// `None` for a node swept from no profile on a face, for one member of a
-/// family (the read does not say which drawn body it is), where the body
+/// `None` wherever that body is not itself drawn ([`Picture::of`]): it is
+/// drawn as its copies, or went into something through a copy, or was cut
+/// away, or `standing` leaves it without a value. The picture asked is the
+/// document's, whatever the person shows or hides over it: a body hidden to
+/// see behind it is still there to be joined, and one shown inside a union
+/// is still in that union.
+///
+/// `None` too for a node swept from no profile on a face, for one member of
+/// a family (the read does not say which drawn body it is), where the body
 /// went into several things or into one that leaves several, and where it
 /// is in `node` or in something made of `node` already.
-pub fn stands_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<crate::tree::DrawnBody> {
-    let rows = |at: RecipeNodeId, class: SeatClass| {
+pub fn stands_on(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+) -> Option<crate::tree::DrawnBody> {
+    let rows = |at: RecipeNodeId, of: fn(pncad::document::OperandSlot) -> bool| {
         doc.node(at)
             .into_iter()
             .flat_map(Node::operand_rows)
-            .filter(move |&(seat, _)| seatclass::class(seat) == class)
+            .filter(move |&(seat, _)| of(seat))
             .flat_map(|(_, var)| doc.read_ports(var))
     };
-    let on = rows(node, SeatClass::Shape).find_map(|(shape, _)| match doc.node(shape) {
-        Some(Node::Profile(profile)) => profile.on.as_ref(),
-        _ => None,
-    })?;
+    let on =
+        rows(node, |seat| seatclass::class(seat) == SeatClass::Shape).find_map(|(shape, _)| {
+            match doc.node(shape) {
+                Some(Node::Profile(profile)) => profile.on.as_ref(),
+                _ => None,
+            }
+        })?;
     let VarDef::Pose(pncad::document::pose::PoseDef::FaceChart { face, .. }) =
         doc.var(on.frame)?.def()
     else {
@@ -947,7 +961,7 @@ pub fn stands_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<crate:
             .ids()
             .into_iter()
             .filter(|&id| doc.node(id).is_some_and(|at| !at.makes_a_copy()))
-            .filter(|&id| rows(id, SeatClass::Material).any(|read| read == under))
+            .filter(|&id| rows(id, seatclass::keeps_matter).any(|read| read == under))
             .collect();
         match made.into_iter().collect::<Vec<_>>()[..] {
             [] => break,
@@ -962,8 +976,14 @@ pub fn stands_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<crate:
         }
     }
     let (at, port) = under;
-    (!at_and_after(doc, [&node]).contains(&at))
-        .then(|| crate::tree::DrawnBody::new(at, u32::from(port)))
+    let body = u32::from(port);
+    let drawn = !standing.lacks(at)
+        && Picture::of(doc, standing)
+            .drawn
+            .iter()
+            .any(|drawn| drawn.draws(at, body));
+    (drawn && !at_and_after(doc, [&node]).contains(&at))
+        .then(|| crate::tree::DrawnBody::new(at, body))
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any

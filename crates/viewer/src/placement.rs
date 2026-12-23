@@ -3919,16 +3919,6 @@ impl PlacementEditor {
         self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
     }
 
-    /// **Whether a pick of `selection` opens the editor on something**,
-    /// with nothing open: [`door_on`]'s rule, by the pick each kind of
-    /// selection is ([`Self::pick`], [`Self::pick_node`]).
-    pub(crate) fn opens_on(
-        doc: &Doc<ProfileProgram>,
-        selection: &crate::session::Selection,
-    ) -> bool {
-        Self::opening_of(doc, selection).is_some()
-    }
-
     /// What a pick of `selection` opens with nothing open, if anything.
     fn opening_of(
         doc: &Doc<ProfileProgram>,

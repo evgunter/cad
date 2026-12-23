@@ -373,24 +373,28 @@ impl BooleanTool {
         self.set_operation(op);
     }
 
-    /// Drop the first pick where it is `node`, the picks after it closing
-    /// up. Answers whether it was.
-    pub(crate) fn drop_first(&mut self, node: RecipeNodeId) -> bool {
-        let first = self.held.at(0).is_some_and(|(held, _)| held.id() == node);
-        if first {
+    /// Drop the first pick that is `node`, the picks after it closing up.
+    /// Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.picks().iter().position(|&held| held == node);
+        if let Some(at) = at {
             self.relist(|members| {
-                members.remove(0);
+                members.remove(at);
             });
         }
-        first
+        at.is_some()
     }
 
     /// **The body the tool's one pick stands on** ([`crate::world::stands_on`]),
     /// which the panel offers as the other pick; `None` while it holds no
     /// pick or several.
-    pub fn stands_on(&self, doc: &Doc<ProfileProgram>) -> Option<crate::tree::DrawnBody> {
+    pub fn stands_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> Option<crate::tree::DrawnBody> {
         match self.picks()[..] {
-            [only] => crate::world::stands_on(doc, only),
+            [only] => crate::world::stands_on(doc, standing, only),
             _ => None,
         }
     }
@@ -2072,15 +2076,19 @@ impl AssertionTool {
         self.picks[i] = Some(AssertedPick::Face(HeldPick::new(doc, face)));
     }
 
-    /// Drop the first seat's pick where it is on `node`, the second taking
-    /// its seat. Answers whether it was.
-    pub(crate) fn drop_first(&mut self, node: RecipeNodeId) -> bool {
-        let first =
-            self.body(0) == Some(node) || self.face(0).is_some_and(|face| face.node == node);
-        if first {
-            self.picks = [self.picks[1].take(), None];
+    /// Drop the first pick on `node`, a second taking its seat. Answers
+    /// whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = (0..self.picks.len()).find(|&i| {
+            self.body(i) == Some(node) || self.face(i).is_some_and(|face| face.node == node)
+        });
+        if let Some(at) = at {
+            self.picks[at] = None;
+            if at == 0 {
+                self.picks.swap(0, 1);
+            }
         }
-        first
+        at.is_some()
     }
 
     /// The face seat `i` holds, if it holds one.
@@ -3197,13 +3205,13 @@ impl LoftTool {
         self.sections.push(doc.spoken(node));
     }
 
-    /// Drop the first section where it is `node`. Answers whether it was.
-    pub(crate) fn drop_first(&mut self, node: RecipeNodeId) -> bool {
-        let first = self.sections.first().is_some_and(|held| held.id() == node);
-        if first {
-            self.sections.remove(0);
+    /// Drop the first section that is `node`. Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.sections.iter().position(|held| held.id() == node);
+        if let Some(at) = at {
+            self.sections.remove(at);
         }
-        first
+        at.is_some()
     }
 
     /// The held sections' nodes, in skin order.

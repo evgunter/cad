@@ -978,7 +978,8 @@ never widens it. So a changed value moves nothing. The pane fits the
 graph until the user moves it or drags its divider, and then leaves it
 alone. A selection made elsewhere brings its box into view by the least
 pan, once it has a box to bring: a node just made gets its when the
-document that holds it is evaluated. One made here does not pan, and one
+document that holds it is evaluated, and moving the strip by hand
+first calls that pan off. One made here does not pan, and one
 made elsewhere waits while the pointer is on the pane, so no box moves
 from under it.
 

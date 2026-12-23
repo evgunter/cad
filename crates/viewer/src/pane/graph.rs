@@ -535,7 +535,9 @@ pub(crate) fn draw_graph(
         *owed = selection.node().filter(|_| !inside);
     }
     let boxed = |id: RecipeNodeId| graph.boxes().iter().any(|held| held.id() == id);
-    let arrived = owed.is_some_and(boxed);
+    // So no box moves from under the pointer.
+    let pointed = ui.rect_contains_pointer(ui.available_rect_before_wrap());
+    let arrived = !pointed && owed.is_some_and(boxed);
     let refit = refit || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
@@ -553,7 +555,6 @@ pub(crate) fn draw_graph(
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
     let centre_of =
         |id: RecipeNodeId| laid_at(id).map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0);
-    let pointed = ui.rect_contains_pointer(canvas);
     if refit {
         owed.take_if(|id| boxed(*id));
     } else if let Some(rect) = owed.filter(|_| !pointed).and_then(laid_at) {
@@ -579,6 +580,8 @@ pub(crate) fn draw_graph(
     }
     if response.dragged() {
         cam.pan += response.drag_delta();
+        // Where the person puts the strip is the last word.
+        *owed = None;
     }
     // Layer-aware: a window or popup over the pane takes its own wheel.
     if let Some(pointer) = ui
@@ -597,6 +600,7 @@ pub(crate) fn draw_graph(
                 .unwrap_or(1.0);
         if factor != 1.0 {
             cam = cam.zoomed(factor, pointer - canvas.min);
+            *owed = None;
         }
     }
     if cam != fitted {
