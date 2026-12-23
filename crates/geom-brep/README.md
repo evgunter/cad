@@ -828,7 +828,10 @@ chart tube read against the partner's form, `∇f·S⊥` over an upper bound
 on `‖∇f‖` (`ChartPhi`), and its seeding and accounting exclude a cell
 where the form there is clear of zero. Each of the two is read on the
 wall's boxes; where that holds zero, against a curved partner it is met
-with a reading about the window's middle to second order.
+with a reading about the window's middle to second order. Against a
+curved partner the wall is written along the partner's own axes before
+it is boxed (`ChartPhi::seat`), so a rigid map of the pair moves what is
+read by its rounding alone.
 Hoffmann §6.5's tracing through singular points is deliberately not
 adopted. Subdivision is recursive bisection with a linear scan over
 tubes; the C10 tree is not wired in.

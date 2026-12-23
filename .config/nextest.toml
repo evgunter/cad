@@ -29,7 +29,7 @@ fail-fast = false
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
 # A nearly osculating sphere read, carried and certified at rest at its node
-# (this box, opt 1, alone; at ε 1e-12 its refusal takes 110 s), and the same
+# (this box, opt 1, alone; at ε 1e-12 its refusal takes 75 s), and the same
 # node a millimetre from the wall's side, refused:
 #    1.6 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest
 #    8.8 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost

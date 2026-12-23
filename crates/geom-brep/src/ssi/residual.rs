@@ -224,25 +224,26 @@ impl ImplicitForm {
     }
 
     /// **The frame a wall is read against this partner in**: a curved
-    /// partner's own. `None` for a plane, whose readings are the world's.
-    pub(crate) fn seat(&self) -> Option<super::enclose::Seat> {
-        self.constant_gradient().is_none().then(|| {
-            let v = |v: Vec3<Interval>| [v.x, v.y, v.z];
-            super::enclose::Seat {
-                origin: v(self.origin),
-                axes: self.frame.map(v),
-            }
-        })
+    /// partner's own axes, about the wall's point `pivot`. `None` for a
+    /// plane, whose readings are the world's.
+    pub(crate) fn seat(&self, pivot: [f64; 3]) -> Option<super::enclose::Seat> {
+        self.constant_gradient()
+            .is_none()
+            .then(|| super::enclose::Seat {
+                pivot: pivot.map(Interval::point),
+                axes: self.frame.map(|v| [v.x, v.y, v.z]),
+            })
     }
 
-    /// **This partner written in its own frame**: the canonical form at
-    /// the origin on the coordinate axes, which a wall written in
-    /// [`Self::seat`] is read against.
-    pub(crate) fn in_its_frame(&self) -> Self {
+    /// **This partner written in `seat`**, its own [`Self::seat`]: the
+    /// canonical form on the coordinate axes, which a wall written there
+    /// is read against.
+    pub(crate) fn in_seat(&self, seat: &super::enclose::Seat) -> Self {
         let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+        let [x, y, z] = seat.point([self.origin.x, self.origin.y, self.origin.z]);
         Self {
             surface: self.surface.clone(),
-            origin: Vec3::new(o, o, o),
+            origin: Vec3::new(x, y, z),
             frame: [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)],
             form: self.form,
             lift: self.lift,

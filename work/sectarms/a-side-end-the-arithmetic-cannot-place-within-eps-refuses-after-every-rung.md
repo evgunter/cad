@@ -16,11 +16,10 @@ nearly osculating row's arm at ε 1e-12
 ## What
 
 A 1 m sphere on `z = 0.505x² + 0.495y²` over `[−0.1, 0.1]²` is read and
-carried, and its chords certify at rest, from ε 1e-7 down to 7e-12, in 1
-to 2 s (opt-level 1). At 6e-12, 3e-12 and 1e-12 the pair refuses
-`Unaccounted`, naming the end no reading places
-(`OneArcRefusal::EndUndecided`), after about 100 s. (At 5e-12, 4e-12 and
-2e-12 it refuses at the node's box, in 1 s.)
+carried, and its chords certify at rest, from ε 1e-7 down to 7e-12 and
+at 5e-12 and 4e-12, in 1 to 2 s (opt-level 1). At 6e-12, 3e-12, 2e-12
+and 1e-12 the pair refuses `Unaccounted`, naming the end no reading
+places (`OneArcRefusal::EndUndecided`), after about 70 s.
 
 Limb 3's tube is a graph there at every rung. Its one-arc proof is what
 is not decided: `one_arc::reaches_end` asks whether the arc's solution

@@ -1158,20 +1158,18 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 /// sphere's, so along its arcs the surfaces cross at a sine of about a
 /// hundredth of the distance from the node in metres.
 ///
-/// - Down to ε 1e-11 the node is listed at the origin with its four arcs,
+/// - Down to ε 7e-12 the node is listed at the origin with its four arcs,
 ///   each carried to it, and each arc's whole chord certifies at rest.
 /// - At ε 1e-6 the arcs' transversality over the last window before the
 ///   node's box is in the band, and the pair escalates on it.
-/// - From about ε 6.5e-12 down it refuses, at one of two places. Where
-///   the node's box still certifies (6e-12, 3e-12, 1e-12), limb 3 proves
-///   each arc's boxes and links and does not place its end on the wall's
-///   side within ε: `φ`'s certified width at a point there, about 1e-15,
-///   over its slope of about 2e-3 per metre across the arc, is half of ε
-///   at 1e-12, and the reading needs a certified sign on either side of
-///   the end within ε
+/// - Below 7e-12 it is read (5e-12, 4e-12) or refuses at one place
+///   (6e-12, 3e-12, 2e-12, 1e-12): limb 3 proves an arc's boxes and links
+///   and does not place its end on the wall's side within ε. `φ`'s
+///   certified width at a point there, about 1e-15, over its slope of
+///   about 2e-3 per metre across the arc, is half of ε at 1e-12, and the
+///   reading needs a certified sign on either side of the end within ε,
+///   so which of them reads turns on where the arc's end rounds
 ///   (`work/sectarms/a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung.md`).
-///   Between those (5e-12, 4e-12, 2e-12) no box about the node decides
-///   its clearance, and the pair is refused as pinched there.
 ///
 /// Red at the default ε against limb 3's transverse slope read at first
 /// order alone (every window of the tube straddles, at every rung, and
@@ -1199,13 +1197,11 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         );
         return;
     }
-    if eps < 6.5e-12 {
-        match &read {
-            Err(SectionError::Unaccounted { cause })
-                if cause.contains("within the tolerance of the carrier's") => {}
-            Err(SectionError::Pinched { predicate }) if *predicate == "spline_node_box" => {}
-            other => panic!("at {eps:e} neither the side end nor the node's box: {other:?}"),
-        }
+    if let (true, Err(SectionError::Unaccounted { cause })) = (eps < 7e-12, &read) {
+        assert!(
+            cause.contains("comes within the tolerance of the carrier's"),
+            "at {eps:e} what is not read is an arc's end: {cause}"
+        );
         return;
     }
     let read = read.unwrap_or_else(|e| panic!("the pair is read: {e:?}"));

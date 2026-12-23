@@ -1065,9 +1065,9 @@ impl ChartPhi<'_> {
         &'b self,
         boxes: &'b NurbsBoxes<'a, T>,
     ) -> Seated<'b, 'a, T> {
-        match self.0.seat() {
+        match self.0.seat(boxes.pivot()) {
             Some(seat) => Seated {
-                form: Cow::Owned(self.0.in_its_frame()),
+                form: Cow::Owned(self.0.in_seat(&seat)),
                 boxes: boxes.seated(&seat),
             },
             None => Seated {
@@ -1715,12 +1715,16 @@ impl Held {
     }
 }
 
-/// **A partner's own frame, which a wall is written in before it is
-/// boxed** ([`NurbsBoxes::seated`]): the frame's origin and its three
-/// orthonormal axes, enclosed.
+/// **A partner's own axes about a point of the wall, the frame a wall is
+/// written in before it is boxed** ([`NurbsBoxes::seated`]). The point is
+/// the wall's and not the partner's centre, which can stand many times
+/// the wall's size off it: written about the wall, a control point rounds
+/// at the wall's scale, and so does every derivative read off the net.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Seat {
-    pub(crate) origin: [Interval; 3],
+    /// The wall's point ([`NurbsBoxes::pivot`]).
+    pub(crate) pivot: [Interval; 3],
+    /// The partner's three orthonormal axes, enclosed.
     pub(crate) axes: [[Interval; 3]; 3],
 }
 
@@ -1729,7 +1733,7 @@ impl Seat {
     fn is(&self, other: &Self) -> bool {
         let ends = |s: &Self| {
             let [a, b, c] = s.axes;
-            [s.origin, a, b, c].map(|v| v.map(|x| (x.lo(), x.hi())))
+            [s.pivot, a, b, c].map(|v| v.map(|x| (x.lo(), x.hi())))
         };
         ends(self) == ends(other)
     }
@@ -1740,13 +1744,13 @@ impl Seat {
     }
 
     /// The world point `p` in the frame.
-    fn point(&self, p: [Interval; 3]) -> [Interval; 3] {
-        self.turn(&core::array::from_fn(|k| p[k] - self.origin[k]))
+    pub(crate) fn point(&self, p: [Interval; 3]) -> [Interval; 3] {
+        self.turn(&core::array::from_fn(|k| p[k] - self.pivot[k]))
     }
 
     /// The homogeneous world point `(w·p, w)` in the frame.
     fn homogeneous(&self, [x, y, z, w]: [Interval; 4]) -> [Interval; 4] {
-        let [o0, o1, o2] = self.origin;
+        let [o0, o1, o2] = self.pivot;
         let [x, y, z] = self.turn(&[x - w * o0, y - w * o1, z - w * o2]);
         [x, y, z, w]
     }
@@ -1810,6 +1814,15 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             held: Rc::new(Held::over(knots)),
             seated: Rc::default(),
         }
+    }
+
+    /// The point of the wall its frames stand at ([`Seat`]): its first
+    /// control point, which a rigid map carries with it.
+    pub(crate) fn pivot(&self) -> [f64; 3] {
+        self.surface
+            .control()
+            .first()
+            .map_or([0.0; 3], |p| [p.x, p.y, p.z].map(Bounds::lo))
     }
 
     /// **The wall boxed in the frame `seat`**, its readings held for each

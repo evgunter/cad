@@ -37,6 +37,9 @@ pub(crate) trait JetSource {
     /// [`NurbsBoxes::jet`].
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
 
+    /// The wall's point a seat stands at ([`NurbsBoxes::pivot`]).
+    fn pivot(&self) -> [f64; 3];
+
     /// [`Self::jet`] of the wall written in the frame `seat`
     /// ([`NurbsBoxes::seated`]).
     fn seated_jet(&self, seat: &Seat, w: UvWindow, order: JetOrder)
@@ -46,6 +49,10 @@ pub(crate) trait JetSource {
 impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
         NurbsBoxes::jet(self, w, order)
+    }
+
+    fn pivot(&self) -> [f64; 3] {
+        NurbsBoxes::pivot(self)
     }
 
     fn seated_jet(
@@ -85,10 +92,10 @@ pub(crate) fn seated_jet<'p>(
     (u, v): (Interval, Interval),
     order: JetOrder,
 ) -> (SurfaceJet<Interval>, Cow<'p, ImplicitForm>) {
-    match phi.seat() {
+    match phi.seat(jets.pivot()) {
         Some(seat) => (
             held(u, v, |w| jets.seated_jet(&seat, w, order)),
-            Cow::Owned(phi.in_its_frame()),
+            Cow::Owned(phi.in_seat(&seat)),
         ),
         None => (jet(jets, u, v, order), Cow::Borrowed(phi)),
     }
