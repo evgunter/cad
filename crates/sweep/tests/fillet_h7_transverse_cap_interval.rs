@@ -165,12 +165,8 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     }
     assert_naming_totality(&source, &out, &creases, "the rod at Interval");
 
-    let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("interval props");
+    let p1 = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("interval props");
     assert_eq!(
         p1.enclosure.volume_pad, 0.0,
         "closed-form inventory at the certified scalar too"
