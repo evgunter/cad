@@ -432,10 +432,9 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
 }
 
 /// **Over a box of width the filleted box builds, and its top reads the
-/// eight stored tangents it reads at `f64`.** The fillet's finish reads a
-/// blend face's chart junction, whose gap is zero at every member. Red
-/// where a moving value's ends are its own number's: the gap then reads
-/// as wide as the box and the fillet refuses at its volume.
+/// eight stored tangents it reads at `f64`.** Measured at opt-level 1;
+/// the reading has differed between builds
+/// (`work/green/a-filleted-boxs-verdict-over-its-box-depends-on-the-machine.md`).
 #[test]
 fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
     let f = a_filleted_box();
