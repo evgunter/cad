@@ -93,6 +93,7 @@
 //! as decided, as they read any funnel's
 //! (`test_utils::source::predicate_census`).
 
+use crate::decision::Names;
 use crate::predicate::{Band, BandError, Decide, Decided, Indeterminate, Margin, Sign};
 use crate::real::Certifies;
 
@@ -181,21 +182,25 @@ impl Reach {
 /// # Errors
 ///
 /// The band's escalation where the reading is not every candidate's.
-pub fn decide_reaching<T: Decide>(
-    row: &'static str,
+pub fn decide_reaching<T: Decide, N: Names>(
+    row: N,
     length: Margin<T>,
     reach: f64,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    let nearest = crate::k_stats::decide_reported(row, length.less_floored(reach), band)?;
+    let nearest =
+        crate::k_stats::decide_reported(row, length.less_floored(reach), band).map_err(N::erase)?;
     if nearest.sign == Sign::Positive {
         return Ok(Sign::Positive);
     }
-    let farthest = crate::k_stats::decide_reported(row, length.less(-reach), band)?;
+    let farthest =
+        crate::k_stats::decide_reported(row, length.less(-reach), band).map_err(N::erase)?;
     if farthest.sign == nearest.sign {
         return Ok(nearest.sign);
     }
-    Err(crate::k_stats::straddle(row, nearest, farthest, band))
+    Err(N::erase(crate::k_stats::straddle(
+        row, nearest, farthest, band,
+    )))
 }
 
 /// **Why [`decide_reaching_signed`] gave no sign**: one bound's reading
@@ -237,16 +242,18 @@ impl Unreached {
 /// # Errors
 ///
 /// [`Unreached`], as its variants say.
-pub fn decide_reaching_signed<T: Decide>(
-    row: &'static str,
+pub fn decide_reaching_signed<T: Decide, N: Names>(
+    row: N,
     value: T,
     reach: Option<T>,
     band: Band,
 ) -> Result<Sign, Unreached> {
     let Some(reach) = reach else {
-        return crate::k_stats::decide(row, Margin::of(value), band).map_err(Unreached::InBand);
+        return crate::k_stats::decide(row, Margin::of(value), band)
+            .map_err(|e| Unreached::InBand(N::erase(e)));
     };
-    let lower = crate::k_stats::decide_reported(row, Margin::of(value - reach), band);
+    let lower =
+        crate::k_stats::decide_reported(row, Margin::of(value - reach), band).map_err(N::erase);
     if matches!(
         lower,
         Ok(Decided {
@@ -256,12 +263,13 @@ pub fn decide_reaching_signed<T: Decide>(
     ) {
         return Ok(Sign::Positive);
     }
-    let upper = crate::k_stats::decide_reported(row, Margin::of(value + reach), band);
+    let upper =
+        crate::k_stats::decide_reported(row, Margin::of(value + reach), band).map_err(N::erase);
     match (lower, upper) {
         (Ok(lower), Ok(upper)) if lower.sign == upper.sign => Ok(lower.sign),
-        (Ok(lower), Ok(upper)) => Err(Unreached::Straddle(crate::k_stats::straddle(
+        (Ok(lower), Ok(upper)) => Err(Unreached::Straddle(N::erase(crate::k_stats::straddle(
             row, lower, upper, band,
-        ))),
+        )))),
         // A bound in band: a tighter tolerance decides the two alike only
         // where their hull keeps to one side of zero. One that holds zero
         // is the straddle, whichever bound is in band, its margin the hull.
@@ -378,22 +386,26 @@ pub enum Unadmitted {
 /// [`Unadmitted::Off`] where the residual reads definitely past the
 /// band, [`Unadmitted::Undecided`] where it is in its escalation.
 pub fn decide_admit<T: Certifies, W>(
-    row: &'static str,
+    row: impl Names,
     candidate: f64,
     enclosure: &(impl Encloses + ?Sized),
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W>,
 ) -> Result<(Admitted<T>, W), Unadmitted> {
+    let key = row.predicate().name();
     let over = enclosure.over();
     let along = enclosure.length();
     // NaN ends or length, ends out of order, or a negative length bound
     // nothing.
     if !(over.0 <= over.1 && along.is_finite() && along >= 0.0) {
-        return Err(Unadmitted::Unbounded { row, candidate });
+        return Err(Unadmitted::Unbounded {
+            row: key,
+            candidate,
+        });
     }
     if !(over.0 <= candidate && candidate <= over.1) {
         return Err(Unadmitted::Outside {
-            row,
+            row: key,
             candidate,
             over,
         });
@@ -413,8 +425,11 @@ pub fn decide_admit<T: Certifies, W>(
             },
             witness,
         )),
-        Ok(Sign::Positive | Sign::Negative) => Err(Unadmitted::Off { row, candidate }),
-        Err(why) => Err(Unadmitted::Undecided(why)),
+        Ok(Sign::Positive | Sign::Negative) => Err(Unadmitted::Off {
+            row: key,
+            candidate,
+        }),
+        Err(why) => Err(Unadmitted::Undecided(crate::decision::erased_as(row, why))),
     }
 }
 
@@ -518,10 +533,12 @@ impl<T: crate::Real> NetLift<'_, T> {
 /// `f64` `candidate`, every computed number of it (a fit's knots and
 /// poles) through the [`NetLift`] it is handed, which only this entry
 /// constructs; `check` runs the certificate that admits the net on what
-/// was built, and its `Ok` is what that certificate bounded
-/// ([`NetCertificate`]: for a chart image, the envelope of the wall
-/// composed with it about its carrier). The built net leaves only beside
-/// that bound ([`Admitted`]), and never without the check having run.
+/// was built, held as an admitted value is held ([`crate::Real::Admits`]),
+/// and its `Ok` is what that certificate bounded ([`NetCertificate`]: for
+/// a chart image, the envelope of the wall composed with it about its
+/// carrier). The held net leaves only beside that bound ([`Admitted`]),
+/// and never without the check having run. It is the only maker of a
+/// held value (DL5.3), so a variant that holds one holds this entry's.
 ///
 /// The entry takes no enclosure, unlike [`decide_admit`]: a net is one of
 /// many that would serve, admitted by its certificate, not a number
@@ -558,14 +575,17 @@ impl<T: crate::Real> NetLift<'_, T> {
 pub fn admit_net<T: Certifies, C: ?Sized, N, B: NetCertificate, E>(
     candidate: &C,
     enter: impl FnOnce(&C, &NetLift<'_, T>) -> Result<N, E>,
-    check: impl FnOnce(&N) -> Result<B, E>,
-) -> Result<Admitted<N, B>, E> {
+    check: impl FnOnce(&T::Admits<N>) -> Result<B, E>,
+) -> Result<Admitted<T::Admits<N>, B>, E>
+where
+    N: Clone + core::fmt::Debug + Send + Sync + 'static,
+{
     let lift = NetLift {
         // from_computed: door — geom_core::solved::admit_net: a fitted net is built at T inside
         //   it, and its certificate runs there
         enter: &|x: f64| T::from_computed(x),
     };
-    let value = enter(candidate, &lift)?;
+    let value = T::admit_entered(enter(candidate, &lift)?, crate::real::door::NET_ENTRY);
     let bound = check(&value)?;
     Ok(Admitted { value, bound })
 }

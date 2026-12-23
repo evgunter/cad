@@ -2,12 +2,13 @@
 id: a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung
 kind: issue
 title: A sphere or torus arc on a spline wall refuses at rest at 1e-12 and on a ten-metre wall: the lane's image of the arc is the pcurve mint's finest rung, which misses its foot path by about 5e-10 of the wall's size
-status: review
 opened: 2026-11-12
 priority: P0
 cost: M
 branch: sectarms/one-image-function
 pr: 7537
+status: closed
+closed: 2026-12-22
 ---
 
 
@@ -137,3 +138,21 @@ union builds and the joined pot meshes, and the teapot's
 pinned shape (`Escalated { check: PlaneNurbsHullValue }` on the leaf
 wall's image of the torus arc), and this row stays in lily wall 8's
 `CURVED_JOIN_STOPS` entry and the umbrella's `blocked_on`.
+
+## Closed (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+PR 7537's one image function is what this row's "Decided" asked for, and
+no witness stops on the image on main `cef6ddf28e`:
+
+- `rest_rows`' arcs hold at every ε row, the sphere's at `s = 0.01`, 1, 10
+  and 100 (`a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it`,
+  as PR 7537 rewrote it; not re-run here);
+- `a_partner_across_a_lofted_wall_is_joined_on_its_section_value`'s seven
+  rows pass at 1e-6, 1e-9 and 1e-12 with the arm that accepted an image
+  miss at 1e-12 deleted;
+- teapot walls 3 and 4 build at 1e-12, and lily wall 8 is built there and
+  stops at its result's volume;
+- the lofted cylinder less a ball, whose 1e-12 arm still expected this
+  refusal and was red for it, gets to the same volume stop
+  (`a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`) and is
+  pinned there.

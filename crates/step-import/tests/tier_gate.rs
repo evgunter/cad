@@ -386,9 +386,10 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
-const CYL_DECLINED_LOOSE_IN_BAND: &str = "(step_edge_on_description), in the band it is read at";
+const CYL_DECLINED_LOOSE_IN_BAND: &str =
+    "(step_import::Reading::EdgeOnDescription), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
-const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_band_seam_vertex) lies in the";
+const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
 pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
 /// TAIL_TURBINE's refusal at every band, pinned red at main's reading:
 /// its two records of one cylinder are one, and the cylinder × sphere
@@ -408,7 +409,7 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 /// and its sphere lies within that band of the printed rim without
 /// reading one with it.
 const NEARPOLAR_RIM_IN_BAND: &str =
-    "(step_edge_on_description) lies in the band the file is read at";
+    "(step_import::Reading::EdgeOnDescription) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
@@ -475,7 +476,7 @@ const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or
 /// at the snap (`snap.rs`'s
 /// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
 const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance ⟨1e-5..1e-4⟩ m \
-     (step_snap_relation) lies in the band the file is read at";
+     (step_import::Reading::SnapRelation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
 /// Paths are relative to this crate's manifest directory (the `../`
@@ -829,7 +830,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("the distance NaN m (step_built_sense)"),
+        Refused("the distance NaN m (step_import::Reading::BuiltSense)"),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
@@ -923,7 +924,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/occ-oss/b123d_nema17_bracket.step",
-        Refused("(SURFACE_CURVE) is outside the imported subset"),
+        Pass(1, 1, 42, 120, 80),
     ),
     (
         "tests/fixtures/wild/occ-oss/cq_red_cube_blue_cylinder.step",
@@ -964,6 +965,46 @@ const CORPUS: &[(&str, Disposition)] = &[
         // ambient sweep — the axis it MOVES on — is untouched.
         DM1,
         EpsSensitive,
+    ),
+    (
+        "tests/fixtures/wild/openbot/Name_Back.step",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    (
+        "tests/fixtures/wild/zoo/helix_defaults_negative_extrude_output.step",
+        Pass(1, 1, 3, 3, 2),
+    ),
+    (
+        "tests/fixtures/wild/partcad/Arm.step",
+        Pass(5, 5, 21, 33, 22),
+    ),
+    (
+        "tests/fixtures/wild/openbot/glue_connector_bottom.step",
+        Refused("a tangency of its plane and its cone with no closed-form locus"),
+    ),
+    (
+        "tests/fixtures/wild/openbot/glue_connector_top_A.step",
+        Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
+    ),
+    (
+        "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
+        Refused("internal: a built carrier that does not reverse"),
+    ),
+    (
+        "tests/fixtures/wild/zoo/cube.step",
+        Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
+    ),
+    (
+        "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step",
+        Refused("a curved ADVANCED_FACE with more than one bound"),
+    ),
+    (
+        "tests/fixtures/wild/cad_to_dagmc/extrude_rectangle.stp",
+        Refused("an assembly placement no component's placement chain reaches"),
+    ),
+    (
+        "tests/fixtures/wild/foxtrot/abstract_pca.step",
+        Refused("is an unrecorded contact"),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",

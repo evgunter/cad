@@ -2264,6 +2264,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
         | M::NetStretchUndecided { .. }
         | M::SingularTurn { .. }
         | M::JointWithoutRoom { .. }
+        | M::FitGap { .. }
         | M::Band(_) => WalkRefusal::Unread,
         M::Unminted { .. } => WalkRefusal::NotRaised,
         M::Certify { error, .. } => walk_certify_refusal(error),
@@ -3973,6 +3974,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
+                crate::pcurves::SeamUnread::SmoothAtAFit => {
+                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
+                }
             }
         })? {
             geom_brep::DihedralClass::Transverse => {
@@ -4116,7 +4120,7 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
         .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-            crate::pcurves::SeamUnread::Crease(_) => {
+            crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
                 unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
             }
         })
@@ -9745,6 +9749,34 @@ mod gate_finding_set_rows;
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+    /// **∖ refuses a part holding two spline edges along one curve**, the
+    /// check whole: a brick less two cubes inside it that meet along one
+    /// vertical edge, each one's edge there one degree-1 spline. Red where
+    /// the meeting reader reads no run of the two.
+    #[test]
+    fn a_part_with_two_spline_edges_along_one_curve_is_not_subtracted() {
+        use crate::test_support_fixtures::{brick, two_cubes_on_one_spline_edge};
+        let tol = geom_core::Tol::witness();
+        let (cubes, _) = two_cubes_on_one_spline_edge(tol);
+        let around = brick::<f64>((-1.0, 3.0), (-1.0, 3.0), (-1.0, 2.0), tol);
+        let said = crate::subtract(
+            &finished("the brick", around, tol),
+            &finished("the cubes", cubes, tol),
+            tol,
+        )
+        .map(drop);
+        assert!(
+            matches!(
+                said,
+                Err(crate::BooleanError::Revert {
+                    source: crate::RevertError::CoincidentArcs { .. },
+                    ..
+                })
+            ),
+            "∖ whole: {said:?}"
+        );
+    }
+
     /// **The loop walk reads a carrier decided off its chart as torn, and
     /// one read in band at a pose as unread** (D3): only a definite miss
     /// is a contradiction the kernel holds; a read in band is never a
@@ -11800,6 +11832,78 @@ mod tests {
             ),
             "a lone-vertex loop past the gate is a kernel bug"
         );
+    }
+
+    /// **A seam whose two readings disagree aborts the Boolean as a
+    /// kernel defect, through the seam's own reading.** A sphere and a
+    /// cylinder of one radius about one axis, read along a meridian
+    /// circle that lies on the sphere and leaves the cylinder past its
+    /// equator: the stations read a corner where the contact reader reads
+    /// a touch over the carrier ([`geom_brep::MixedStations::Contrary`]).
+    /// The must-carry reading the describe pass takes refuses it, and the
+    /// Boolean's wording of that refusal ([`super::of_describe`]) is a
+    /// kernel fault that ends with no recourse. Red where a decided
+    /// disagreement reads as a seam the kernel cannot span, or offers the
+    /// mixed seam's move of the operands.
+    #[test]
+    fn a_seam_off_its_carrier_aborts_as_two_readings_that_disagree() {
+        let frame = || {
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let sphere = geom::Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let cylinder = geom::Surface::Cylinder {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let meridian = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let extent = (2.0 * in_band()).sqrt();
+        let got = super::seam_must_carry(
+            &sphere,
+            &cylinder,
+            &meridian,
+            core::f64::consts::FRAC_PI_2,
+            0.0,
+            extent,
+            band(),
+        );
+        let Err(super::SeamRefusal::Mixed(Some(stations))) = got else {
+            panic!("the seam's two readings disagree, got {got:?}");
+        };
+        assert_eq!(
+            stations,
+            geom_brep::MixedStations::Contrary { crossing: false },
+            "the stations' corner against the reader's touch"
+        );
+        let error = super::of_describe(crate::merge_faces::DescribeRefusal::Mixed {
+            edge: crate::entity::EdgeKey::default(),
+            stations: Some(stations),
+        });
+        assert!(
+            matches!(error, BooleanError::MixedSeam { .. }),
+            "a mixed seam, not one the kernel cannot span: {error:?}"
+        );
+        assert_eq!(error.refusal(), Err(geom_core::ladder::Aborts));
+        let message = error.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            message.contains("the two readings disagree")
+                && message.ends_with(geom_core::KERNEL_DEFECT_ENDING),
+            "{message}"
+        );
+        for word in ["undecided", "could not be read", "Recourse", "move"] {
+            assert!(!message.contains(word), "{word}: {message}");
+        }
     }
 }
 

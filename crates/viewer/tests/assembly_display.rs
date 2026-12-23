@@ -142,10 +142,12 @@ fn the_directory_rule_a_document_never_resolves_against_another_directory() {
 fn a_directory_that_will_not_scan_refuses_each_resolution_typed() {
     let tol = Tol::witness();
     let bench = asm::bench("corrupt", tol);
-    std::fs::write(bench.dir.join("junk.pncad"), "not a document").expect("the junk file writes");
-    // The OPEN succeeds — a corrupt sibling must not hold an
-    // unrelated document hostage; the store is only required to be
-    // healthy when something resolves through it.
+    // Two heads of one id: a store that will not scan (a sibling whose
+    // header does not read is set aside instead, and resolves past).
+    std::fs::copy(&bench.asm_path, bench.dir.join("junk.pncad")).expect("the copy writes");
+    // The OPEN succeeds — a messy sibling must not hold an unrelated
+    // document hostage; the store is only required to be healthy when
+    // something resolves through it.
     let session = asm::open_bench(&bench, tol);
     // …and every resolution then refuses typed, carrying the store's
     // own refusal about the offending file.
@@ -244,7 +246,8 @@ fn a_held_face_on_a_hidden_instance_is_not_marked() {
     let held = marks::Held {
         faces: [Some(&face), None, None],
         edges: None,
-        entities: [None, None],
+        pairs: &[],
+        candidates: &[],
     };
     let read = |session: &DocSession| {
         let view = session.display_view();
@@ -469,7 +472,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(&measured, measure),
         Err(AdmissionFault::DrawsNothing {
-            node: measured.spoken(measure)
+            node: viewer::tree::Named::of(&measured, measure)
         }),
         "a node that IS in the document and draws nothing names itself"
     );
@@ -477,7 +480,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(doc, absent),
         Err(AdmissionFault::NoSuchNode {
-            node: doc.spoken(absent)
+            node: viewer::tree::Named::of(doc, absent)
         }),
         "an id the document does not hold is the ABSENT refusal"
     );

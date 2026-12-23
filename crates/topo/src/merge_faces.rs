@@ -645,6 +645,10 @@ pub enum EdgeDescribeFailure {
     /// the face's normal at: [`crate::pcurves::pcurve_of`] derives none, or
     /// it is a null edge, which has no carrier.
     Unplaced,
+    /// Its faces read as meeting smoothly where a spline face's point was
+    /// read off a fit, which no smooth reading is every admitted fit's
+    /// ([`geom_brep::SeamEscalation::SmoothAtAFit`]): the lane's frontier.
+    SmoothAtAFit,
 }
 
 impl EdgeDescribeFailure {
@@ -666,6 +670,10 @@ impl EdgeDescribeFailure {
             Self::Unplaced => {
                 "it has no image in the parameterization of a spline face it bounds to read \
                  that face's direction at"
+            }
+            Self::SmoothAtAFit => {
+                "its faces read as meeting smoothly at a point a fitted boundary placed, and \
+                 another fit the boundary's certificate admits could read otherwise"
             }
         }
     }
@@ -1497,7 +1505,8 @@ impl MergeCoplanarError {
                 ..
             } => write!(
                 f,
-                "along an edge of a face the merge keeps, {stations}. {CROSS_OR_SMOOTH}"
+                "along an edge of a face the merge keeps, {stations}. {}",
+                stations.ending(CROSS_OR_SMOOTH, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             ),
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,
@@ -3311,7 +3320,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
     /// run killed, where no slot or more than one places every ring: the
-    /// run is left unmerged. A sphere zone whose last meridian the
+    /// run is left unmerged, and a slot that did not settle leaves its
+    /// undecided reading on the log beside the skip, at every scalar
+    /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the
     /// absorption killed is one: neither rim closes in the chart
     /// ([`crate::pcurves::RingPlacementError::OuterOpen`]), so no slot
     /// places the other, and the meridian stays.
@@ -5841,6 +5852,43 @@ pub(crate) mod winding_arm_tests {
                 tol,
             )
             .unwrap();
+    }
+
+    /// Two triangles on `z = 0`, each a shell of its own with one side a
+    /// span of one cubic, which crosses itself at about `0.067` and `0.933`:
+    /// the body, the two sides, and the face each triangle's loop bounds.
+    pub(crate) fn two_sides_on_a_looped_cubic(
+        spans: [(f64, f64); 2],
+        tol: Tol,
+    ) -> (Body<f64>, [crate::entity::EdgeKey; 2], [FaceKey; 2]) {
+        let knots = || {
+            let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            geom_core::spline::KnotVector::clamped(ends, 3).unwrap()
+        };
+        let control = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        let net = control.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let cubic = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots(), net, vec![1.0; 4]).unwrap(),
+        ));
+        let net = control.map(|[x, y]| geom_core::Point2::new(x, y)).to_vec();
+        let image =
+            std::sync::Arc::new(geom::NurbsCurve2::new(knots(), net, vec![1.0; 4]).unwrap());
+        let mut body = Body::<f64>::new();
+        let made = spans.map(|(t0, t1)| {
+            let (a, b) = (cubic.eval(t0), cubic.eval(t1));
+            let apex = Point3::new(0.5, -2.0, 0.0);
+            let (l, surface, side) = tri_into(&mut body, [a, b, apex], tol);
+            let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart_image(surface, image),
+                carrier: cubic.clone(),
+                param_start: t0,
+                param_end: t1,
+            };
+            body.set_edge_curve(side, spec, tol).unwrap();
+            (side, body.get_loop(l).unwrap().face)
+        });
+        (body, made.map(|m| m.0), made.map(|m| m.1))
     }
 
     /// Two shells on `z = 0`: the crescent `(2,0) → (0,2) → (1.2,1.2)`

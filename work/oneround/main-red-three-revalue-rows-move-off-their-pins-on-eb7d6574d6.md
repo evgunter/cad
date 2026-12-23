@@ -2,11 +2,12 @@
 id: main-red-three-revalue-rows-move-off-their-pins-on-eb7d6574d6
 kind: issue
 title: Main red: revalue_corpus's boss_union and plate_param apart-to-parting rows and cut_cylinder read off their pins on eb7d6574d6
-status: open
+status: dispatched
 opened: 2026-12-19
 priority: P2
 cost: M
 refs: [8457]
+branch: oneround/main-reds
 ---
 
 
@@ -55,3 +56,4 @@ own the partings, not these numbers.
 
   Reproduce:
   `cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'binary_id(editor-core::all) & test(revalue_corpus::) & (test(=revalue_corpus::revalue_boss_union_apart_to_its_parting) | test(=revalue_corpus::revalue_plate_param_apart_to_its_parting) | test(=revalue_corpus::revalue_cut_cylinder))'`
+- 2026-12-23 — **re-pinned in PR 9850**, which moves two of the three; read in one binary with the old ray walk and the new, on main `6fbcbd9eca` merged: `boss_union` (2969, 4779) → (2948, 2540), same parting; `plate_param` (3861, 4061) at `point_in_loop_arm` → (4415, 4061), parting at `enters_material`; `cut_cylinder` 3093 in step under both, main's own move, pinned with them. Each at 1e-6, 1e-9 and 1e-12. (BOXFINISH solid-rays lane)

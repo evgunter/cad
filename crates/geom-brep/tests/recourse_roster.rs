@@ -62,6 +62,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("NODE_RAY_SENSE"),
     NameCarrier::Const("ON_PARTNER"),
     NameCarrier::Const("OFF_PARTNER"),
+    // A cone pair's crossing tangency's turn and side
+    // (`pair_section/cones.rs`), each a `const` its `decide` call names.
+    NameCarrier::Const("CROSSING_TURN"),
+    NameCarrier::Const("CROSSING_SIDE"),
     // The closed decision types' name tables (`fn name/floor/straddle/
     // row/predicate`), read as the census reads them. A type whose
     // `fn name` spells a label (`PcurveKind`, `SsiLimb`, `FloorKind`) is
@@ -72,6 +76,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Table("Row"),
     NameCarrier::Table("TorusDatum"),
     NameCarrier::Table("Meter"),
+    // A piece of a spline wall decided off its partner, by the sweep and
+    // the sides alike.
+    NameCarrier::Const("EXCLUDED"),
     NameCarrier::Const("SQUARE_ORDER"),
     NameCarrier::Const("RADII"),
     // The cone × torus pose's apex rows (`pair_section/cone_torus.rs`).
@@ -93,7 +100,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_TOUCH_STRADDLE"),
     NameCarrier::Const("CONTACT_END_ORDER"),
     NameCarrier::Const("CONTACT_ROW_ON_PLANE"),
-    NameCarrier::Const("WEDGE_CONTACT_STATIONS"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
@@ -154,6 +160,19 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("foot_on"),
     NameCarrier::Call("reads"),
     NameCarrier::Call("stationary"),
+    // `certify`'s pin of one end and `pcurve_cache`'s incidence read,
+    // each deciding under its caller's name.
+    NameCarrier::Call("end_residual"),
+    NameCarrier::Call("incidence_read_at"),
+    // `pcurve_cache::projected`'s positive reads, `stopped_foot`'s
+    // pressed and plain row readings and `curve_pair::pose::window`'s
+    // `same_way`, each deciding under its caller's name.
+    NameCarrier::Call("positive"),
+    NameCarrier::Call("positive_bound"),
+    NameCarrier::Call("pressed"),
+    NameCarrier::Call("reading"),
+    NameCarrier::Call("require_positive_read"),
+    NameCarrier::Call("same_way"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
@@ -277,6 +296,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWING"),
     NameCarrier::Const("TILT"),
     NameCarrier::Const("TOUCH_SPREAD"),
+    NameCarrier::Const("FOUND_RUN"),
+    NameCarrier::Const("FOUND_ONE"),
     NameCarrier::Const("TT_COINCIDENT"),
     NameCarrier::Const("WALL_ROUND_AXIS"),
     NameCarrier::Const("NET"),

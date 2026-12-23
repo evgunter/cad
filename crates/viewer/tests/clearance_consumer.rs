@@ -110,6 +110,8 @@ impl CertifyService for Recording {
         self.ready.borrow_mut().pop()
     }
 
+    fn forget(&mut self) {}
+
     fn busy(&self) -> bool {
         !self.ready.borrow().is_empty()
     }
@@ -128,6 +130,7 @@ impl Recording {
             generation: request.generation,
             answers: clearances_at_nominal(
                 &request.doc,
+                &mut pncad::analysis::ClearanceMemo::new(),
                 request.resolver,
                 &pncad::document::Stop::default(),
                 request.tol,

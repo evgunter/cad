@@ -903,7 +903,7 @@ impl Band {
 /// **A verdict's lever arm**: the length at which a dimensionless
 /// reading (a sine, a cosine, an angle between directions) displaces the
 /// geometry it governs, the arm of [`Margin::levered`]
-/// (`crates/geom-core/README.md`, "Float rounding").
+/// (`crates/geom-core/README.md`, "Levers and extents").
 ///
 /// It is built from its sources, each named at construction:
 ///
@@ -3577,6 +3577,14 @@ impl Indeterminate {
             predicate: Some(name),
             ..self
         }
+    }
+
+    /// The decision this escalation was decided under, as the family `D`
+    /// declares it: `None` where another family decided it, or where it
+    /// names none ([`crate::decision::Predicate::decided`]).
+    #[must_use]
+    pub fn decided<D: crate::decision::Decision>(&self) -> Option<D> {
+        self.predicate.and_then(D::of_key)
     }
 
     /// The margin-payload view (name + margin data + band, no recourse

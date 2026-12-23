@@ -2,11 +2,14 @@
 id: a-vertex-cannot-be-found
 kind: issue
 title: a frame mate's point seat fills only from a vertex pick, and vertices are not drawn and are hit only within a few pixels of an edge's end
-status: open
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
 refs: [edge-picking-is-unforgiving]
+branch: ux/mate-marks
+pr: 9789
+closed: 2026-12-23
 ---
 
 

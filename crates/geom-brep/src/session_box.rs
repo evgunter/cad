@@ -1,5 +1,5 @@
-//! **The session box's decision** (`crates/geom-core/README.md`, "Float
-//! rounding", "The session box"): the one core every ask of the box
+//! **The session box's decision** (`crates/geom-core/README.md`,
+//! "The session box"): the one core every ask of the box
 //! reaches, whatever region it is asked of. A region is read from
 //! outside as its cover and from inside off points known to lie on it.
 //! It is in the box only where its cover is; one with a point past it is
@@ -144,10 +144,10 @@ pub fn region_in_box<R: BoxReach, U>(
 }
 
 /// The largest `|coordinate|` of a cover: of its box along the world
-/// axes ([`crate::box_reach`]).
+/// axes ([`geom::cover::box_reach`]).
 #[must_use]
 pub fn cover_reach<T: Decide>(cover: &Cover<T>) -> T {
-    crate::box_reach(cover.box_in(&BoxAxes::World))
+    geom::cover::box_reach(cover.box_in(&BoxAxes::World))
 }
 
 /// **Why an edge's region has no cover** ([`edge_cover`]).

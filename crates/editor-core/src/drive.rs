@@ -29,11 +29,15 @@
 //!
 //! **What a certified leaf has not had** (Ev on PR 6371, the box
 //! scalars' switch at `topo::AtRestPolicy::leaf`): at the box scalars a
-//! sweep door's body is tier 2 alone, and tier 3 runs only where a
-//! consumer takes it as a finished body (a Boolean's, a split's, a
-//! shell's or a blend's operand, the product). So a leaf whose document
-//! is sweeps alone has had tier 2, not tier 3, over its box, until the
-//! switch's rows land (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
+//! sweep door's body, and the body a `⊔` gathers its parts into, are
+//! tier 2 alone, and tier 3 runs only where a consumer takes one as a
+//! finished body (a Boolean's, a split's, a shell's or a blend's
+//! operand). So a leaf whose document is sweeps alone has had tier 2,
+//! not tier 3, over its box, and a leaf whose product is several parts
+//! has not been asked how they stand to each other: parts that touch at
+//! the witness may part or interfere elsewhere in a certified leaf. This
+//! holds until the switch's rows land
+//! (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
 //!
 //! **What the wrapper adds, and what it does not** (ERROR-DESIGN E12).
 //! The numeric channel is `Interval`'s — `Sym<T>` computes every
@@ -3705,6 +3709,51 @@ mod tests {
             "an unsettled failure bisects at the block: {}",
             printed(&verdict)
         );
+    }
+
+    /// **A node refused outright behind a set-aside ray bisects**: the
+    /// ray walk's door records nothing of a ray set aside ahead of a
+    /// refusal of the whole query (`topo::ray_walk::walk`), so the failed
+    /// node holds no escalation and its record is the witness's up to the
+    /// walk. A narrower box may let the set-aside ray answer, so the leaf
+    /// is split, whatever stretch of the witness's record the failure
+    /// follows, and is never refused as decided.
+    #[test]
+    fn a_refusal_that_holds_no_escalation_bisects() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let held = block_record(&mut leaf, slab.block).clone();
+        for upto in [0, held.verdicts.len() / 2, held.verdicts.len()] {
+            leaf.nodes.insert(
+                slab.block,
+                NodeResult::Failed(crate::eval::NodeError {
+                    node: slab.block,
+                    kind: NodeErrorKind::EmptyOperand {
+                        input: slab.profile,
+                    },
+                    escalations: Arc::new(Vec::new()),
+                    keys: None,
+                    verdicts: Arc::new(held.verdicts[..upto].to_vec()),
+                    marks: Arc::new(
+                        held.marks
+                            .iter()
+                            .filter(|m| m.before <= upto)
+                            .copied()
+                            .collect(),
+                    ),
+                    sym: Arc::default(),
+                }),
+            );
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            assert!(
+                matches!(
+                    verdict,
+                    LeafVerdict::Bisect(Deciding { node, unsettled: Unsettled::Failed { .. } })
+                        if node == slab.block
+                ),
+                "failed after {upto} of the witness's decisions: {}",
+                printed(&verdict)
+            );
+        }
     }
 
     /// **A parted node both runs built, or none: the loud stop**: a node

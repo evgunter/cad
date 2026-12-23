@@ -182,6 +182,7 @@ use geom_core::spline::{
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::sync::{Arc, OnceLock};
 
+use crate::cover::{ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
@@ -212,7 +213,13 @@ const SPEED_PIECE_SPLITS: usize = 32;
 pub(crate) struct SpanMemo {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
+    /// The cover over a window, as its nearest from a point is read.
+    covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
 }
+
+/// A window's end as [`SpanMemo`]'s covers are keyed by it: its bounds'
+/// bits, and whether it is certified.
+type EndKey = (u64, u64, bool);
 
 /// A curve and a plan chain to apply to its net
 /// (`apply_plans`, at either half of [`spline::ProjectiveSplit`]).
@@ -220,6 +227,21 @@ struct PlanChain<'a, C, T> {
     curve: &'a C,
     plans: &'a [spline::CurvePlan],
     fresh: &'a dyn Fn(f64) -> T,
+}
+
+/// Whether two bases are one: one knot structure, and every knot value and
+/// weight one value by `same`.
+fn all_same<T: Real>(
+    knots: &Knots<T>,
+    other_knots: &Knots<T>,
+    weights: &[T],
+    other_weights: &[T],
+    same: &impl Fn(T, T) -> bool,
+) -> bool {
+    let all = |a: &[T], b: &[T]| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y));
+    knots.structure() == other_knots.structure()
+        && all(knots.values(), other_knots.values())
+        && all(weights, other_weights)
 }
 
 macro_rules! nurbs_curve {
@@ -354,6 +376,9 @@ macro_rules! nurbs_curve {
             /// read, on the same terms as `speed`.
             accel_spans: OnceLock<Arc<AccelSpans<T>>>,
             $(
+                /// [`NurbsCurve3::held_scale`], filled on first read, on
+                /// the same terms as `speed`.
+                scale: OnceLock<f64>,
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
@@ -365,7 +390,7 @@ macro_rules! nurbs_curve {
         /// been read yet is not part of what the curve is.
         impl<T: Real> core::fmt::Debug for $Curve<T> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, $spans: _,)? } = self;
                 f.debug_struct(stringify!($Curve))
                     .field("knots", knots)
                     .field("control", control)
@@ -526,7 +551,7 @@ macro_rules! nurbs_curve {
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
                 let weights = Weights::points(weights)?;
-                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
+                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), $spans: None,)? })
             }
 
             /// **The same curve on its parameter times `k`**: every
@@ -663,7 +688,7 @@ macro_rules! nurbs_curve {
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
             pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, $spans: _,)? } = self;
                 let Self {
                     knots: other_knots,
                     control: other_control,
@@ -672,19 +697,24 @@ macro_rules! nurbs_curve {
                     speed_sup: _,
                     accel: _,
                     accel_spans: _,
-                    $($spans: _,)?
+                    $(scale: _, $spans: _,)?
                 } = other;
-                let all = |a: &[T], b: &[T]| {
-                    a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y))
-                };
-                knots.structure() == other_knots.structure()
-                    && all(knots.values(), other_knots.values())
+                all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
                     && control.len() == other_control.len()
                     && control
                         .iter()
                         .zip(other_control)
                         .all(|(p, q)| true $(&& same(p.$c, q.$c))+)
-                    && all(weights.values(), other_weights.values())
+            }
+
+            /// **Whether `other` is on this curve's basis**: one knot
+            /// structure, and every knot value and weight one value by
+            /// `same`; the control points are not read. Two curves on one
+            /// basis differ by the same rational combination of their
+            /// control points' differences at every parameter.
+            pub fn same_basis(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+                let weights = (self.weights.values(), other.weights.values());
+                all_same(&self.knots, &other.knots, weights.0, weights.1, &same)
             }
 
             /// The parameter domain (first knot at multiplicity
@@ -724,7 +754,7 @@ macro_rules! nurbs_curve {
                     knots.structure().control_count(),
                     weights.len()
                 );
-                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? }
+                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), $spans: None,)? }
             }
 
             /// **A test's fixture built at `U`**, every number through `f`, by
@@ -2154,6 +2184,17 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
     c
 }
 
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The curve's rounding scale, held with it**: `read`'s answer,
+    /// asked once per curve value outside a symbolic session. The caller
+    /// owes a `read` that is a function of this curve alone: the one
+    /// caller reads its cover over its whole domain
+    /// ([`crate::one_foot::with_reads`]).
+    pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
+        session_memo(&self.scale, read)
+    }
+}
+
 impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
     /// The control coordinates lifted to enclosure points — the data-in
     /// shape of `geom_core::spline::compose`: channel `d`, point `i`,
@@ -2168,8 +2209,9 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
 
 impl NurbsCurve3<Interval> {
     /// **The same edge, remembering what it restricts**: each range's
-    /// [`Self::span_enclosure`] and [`Self::span_deriv`] is computed on
-    /// its first read and served from then on, to this value and its
+    /// [`Self::span_enclosure`] and [`Self::span_deriv`], and its cover's
+    /// nearest ([`crate::Curve3::nearest_over`]), is computed on its first
+    /// read and served from then on, to this value and its
     /// clones, keyed by the range's exact bits.
     ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
@@ -2188,7 +2230,7 @@ impl NurbsCurve3<Interval> {
     pub fn memo_entries(&self) -> Option<usize> {
         self.spans
             .as_deref()
-            .map(|m| m.enclosures.len() + m.derivs.len())
+            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len())
     }
 
     /// **The curve over the parameter range `lo..hi`**, enclosed: the
@@ -2204,6 +2246,27 @@ impl NurbsCurve3<Interval> {
             |m| &m.enclosures,
             [lo.to_bits(), hi.to_bits()],
             || self.read_span_enclosure(lo, hi),
+        )
+    }
+
+    /// `read`'s cover of this edge over `window`, through the memo where
+    /// the edge keeps one ([`Self::with_span_memo`]).
+    pub(crate) fn held_cover(
+        &self,
+        window: ParamWindow<Interval>,
+        read: impl FnOnce() -> Pieced<Interval>,
+    ) -> Arc<Pieced<Interval>> {
+        use geom_core::real::Bounds as _;
+        // Certification is in the key, so an uncertified window is never
+        // served a certified one's cover. The certified levels are not: a
+        // cover's reading asks no level.
+        let key =
+            |x: Interval| -> EndKey { (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()) };
+        kept(
+            self.spans.as_deref(),
+            |m| &m.covers,
+            [window.lo, window.hi].map(key),
+            || Arc::new(read()),
         )
     }
 

@@ -537,9 +537,9 @@ fn a_64th_of_a_hyperbolas_span_decides_its_azimuth_on_a_cone() {
 }
 
 /// **A general image's rate box holds its chords**, polynomial and
-/// rational, and a fitted image on the same net reads the same box.
+/// rational, and a stated net read again reads the same box.
 #[test]
-fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
+fn a_general_images_rate_box_holds_its_chords_and_a_stated_one_reads_it_again() {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
     let pts = vec![
         Point2::new(0.0, 0.0),
@@ -571,9 +571,10 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
                     .map(|w| [w.u_min, w.u_max, w.v_min, w.v_max])
             };
             assert_eq!(
-                read(&Pcurve::Fitted(Arc::clone(&net))),
+                // A stated net: a fit is made only by the fitted lane's door.
+                read(&Pcurve::General(Arc::clone(&net))),
                 read(&image),
-                "{what}: a fitted image's rate box over ({lo}, {hi}) is its net's"
+                "{what}: a stated net's rate box over ({lo}, {hi}) is its net's"
             );
         }
     }
@@ -1205,8 +1206,9 @@ fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
             "projected",
             projected(ProjectedChart::Plane, FramedCarrier::Net(net), d0, d1),
         ),
-        ("general", Pcurve::General(Arc::clone(&flat))),
-        ("fitted", Pcurve::Fitted(flat)),
+        // A fit reads the same arm; it is made only by its lane's door
+        // (`fitted_arm_rows`).
+        ("general", Pcurve::General(flat)),
     ] {
         assert_eq!(
             image.second_rate_box(0.2, 0.4).unwrap_err(),
@@ -1321,5 +1323,89 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
                 }
             }
         }
+    }
+}
+
+/// **A row that holds its pieces' readings answers every range as the row
+/// does, bit for bit, and restricts a net once a piece** ([`HeldRow`]):
+/// a cubic's and a hyperbola's image on every chart, a general net's, and
+/// a harmonic row's, over a span of seven pieces (its bounds are no
+/// dyadic). Asked twice each: every piece, its middle point, the piece a
+/// ulp short at either end, halves of a piece, two pieces run together,
+/// and the whole span. Red where a neighbour or a near miss is served a
+/// piece's reading, where a middle is served a piece's, and, by the
+/// count, where a piece is restricted again.
+#[test]
+#[allow(clippy::type_complexity)] // a fixture list, each entry named as it is pushed
+fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
+    use geom_core::spline::restrictions;
+    const PIECES: usize = 7;
+    let bits = |w: ChartWindow<Interval>| {
+        [w.u_min, w.u_max, w.v_min, w.v_max]
+            .map(|x| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()))
+    };
+    let mut rows: Vec<(String, Pcurve<Interval>, (f64, f64), bool)> = Vec::new();
+    for (name, chart, _) in charts::<Interval>() {
+        for (net_name, net) in [("cubic", cubic()), ("hyperbola", hyperbola())] {
+            let (d0, d1) = net.domain();
+            let net = Arc::new(net.included::<Interval>());
+            let row = projected(chart, FramedCarrier::Net(net), d0, d1);
+            rows.push((format!("{name} {net_name}"), row, (d0, d1), true));
+        }
+    }
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+    let pts = [(0.0, 0.0), (0.5, 1.0), (1.2, -0.4), (2.0, 0.3)].map(|(u, v)| Point2::new(u, v));
+    let net = geom::NurbsCurve2::new(kv, pts.to_vec(), vec![1.0, 3.0, 0.5, 1.0]).unwrap();
+    let general = Pcurve::General(Arc::new(net.included::<Interval>()));
+    rows.push(("general".to_owned(), general, (0.0, 1.0), true));
+    let harmonic = projected(ProjectedChart::Plane, line::<Interval>(), 0.0, 1.0);
+    rows.push((
+        "a line on the plane".to_owned(),
+        harmonic,
+        (0.0, 4.0),
+        false,
+    ));
+    for (what, row, span, net) in rows {
+        let held = HeldRow::new(row.clone(), span, PIECES);
+        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| span_piece(span, PIECES, i)).collect();
+        assert_eq!((pieces[0].0, pieces[PIECES - 1].1), span, "{what}: the cut");
+        let mut asked = Vec::new();
+        for (i, &(a, b)) in pieces.iter().enumerate() {
+            let m = geom::mid_param(a, b);
+            asked.extend([(a, b), (m, m), (a, m), (m, b)]);
+            asked.extend([(a, b.next_down()), (a.next_up(), b)]);
+            if let Some(&(_, next)) = pieces.get(i + 1) {
+                asked.push((a, next));
+            }
+        }
+        asked.push(span);
+        let point = |t: f64| Interval::from_bounds(t, t);
+        for pass in ["first", "second"] {
+            for &(a, b) in &asked {
+                let (t0, t1) = (point(a), point(b));
+                assert_eq!(
+                    bits(held.box_over((a, b))),
+                    bits(row.chart_box(t0, t1)),
+                    "{what}, {pass} read: the box over {a}..{b}"
+                );
+                assert_eq!(
+                    held.rate_over((a, b)).map(bits),
+                    row.rate_box(t0, t1).ok().map(bits),
+                    "{what}, {pass} read: the rate over {a}..{b}"
+                );
+            }
+        }
+        let fresh = HeldRow::new(row, span, PIECES);
+        let read = || {
+            for &(a, b) in &pieces {
+                let m = geom::mid_param(a, b);
+                let _ = (fresh.box_over((a, b)), fresh.box_over((m, m)));
+                let _ = fresh.rate_over((a, b));
+            }
+        };
+        let (first, ()) = restrictions::taken_by(read);
+        let (second, ()) = restrictions::taken_by(read);
+        assert_eq!(first > 0, net, "{what}: what restricts a net");
+        assert_eq!(second, 0, "{what}: a piece read again restricts nothing");
     }
 }

@@ -740,6 +740,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
     let row = |id: u64, status: RowStatus| tree::TreeRow {
         id: RecipeNodeId::new(0, id),
         spoken: spoken(RecipeNodeId::new(0, id), Some("Place")),
+        name: "Place".to_owned(),
         which: None,
         placements: Vec::new(),
         status,
@@ -781,7 +782,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
         BooleanValue, Doc, Node, NodeErrorKind, ProfileProgram, SplitSide, TargetAxis, ValuePayload,
     };
     use pncad::select::SplitHalf;
-    use viewer::tree::{Emptiness, Readout};
+    use viewer::tree::{Emptiness, EmptyWhy, Readout};
 
     let tol = Tol::witness();
     let run = |doc: &Doc<ProfileProgram>| {
@@ -830,12 +831,12 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     assert!(matches!(row.status, RowStatus::Ok), "{row:?}");
     assert_eq!(
         row.readout,
-        Some(Readout::Empty(Emptiness::Whole)),
+        Some(Readout::Empty(Emptiness::Because(EmptyWhy::NothingShared))),
         "an empty boolean says so on its own row"
     );
     assert_eq!(
-        Emptiness::Whole.to_string(),
-        "empty",
+        Emptiness::Because(EmptyWhy::NothingShared).to_string(),
+        "empty: its operands share no material",
         "the phrase a reader sees"
     );
     assert_eq!(
@@ -921,7 +922,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     );
     assert_eq!(
         common::row_of(&rows, apart).readout,
-        Some(Readout::Empty(Emptiness::Whole)),
+        Some(Readout::Empty(Emptiness::Because(EmptyWhy::NothingShared))),
         "the intersect still says so under a shell"
     );
     assert_eq!(
@@ -1076,7 +1077,7 @@ fn a_placements_constraint_rows_are_its_bundle() {
 
 /// What a row downstream of a refused placement says: the unlabelled
 /// instance by its kind.
-const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at InstantiatePart — its status says why";
+const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at Instance — its status says why";
 
 /// One relation as an edge: the reader, the seat, the node it reads.
 type Edge = (
@@ -1203,13 +1204,15 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     let (doc, other) = block(&doc, [0.02, 0.02], 0.02);
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
-
-    let outcome = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Subtract {
+    let combine = common::named(
+        &session,
+        BooleanSpec::Subtract {
             from: kept.into(),
             tool: vec![other.into()],
         },
-    });
+    );
+
+    let outcome = session.perform(combine);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let place = outcome.minted[0];

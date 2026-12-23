@@ -130,7 +130,7 @@ impl<T: Real> Departure<T> {
     /// **The seam to the bound-side reading and the boolean's sector
     /// passes**, which read a bound as a [`BoundSupport`] until their own
     /// unit gives them this record
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`):
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`):
     /// a line's chord, a curved edge's extent from below with its bend
     /// and its arc, as they read it before the record, and its reach at
     /// both bounds, which the Boolean's gathered cone reads.
