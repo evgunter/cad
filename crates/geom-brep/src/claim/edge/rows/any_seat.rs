@@ -222,6 +222,67 @@ fn a_face_that_turns_past_the_wall_reads_no_false_side() {
     assert!(!false_side, "{answer:?}");
 }
 
+/// **A wall that reads the false side past the band is refused**: the same
+/// face, and an edge that keeps within the zero of its straight one until
+/// the face has turned through a quarter, then climbs. Every point of it is
+/// to the left on the face, and the wall reads `29ε` to the right at its
+/// end.
+#[test]
+fn a_wall_the_face_has_turned_past_is_refused() {
+    // `v = c·x⁵`: y = c·(x⁵/2 − x⁶), z = c·x⁶.
+    let c = 57.6 * ZERO;
+    let choose = |n: u32, k: u32| (0..k).fold(1.0, |f, i| f * f64::from(n - i) / f64::from(i + 1));
+    let share = |j: u32, power: u32| {
+        if j < power {
+            0.0
+        } else {
+            choose(j, power) / choose(6, power)
+        }
+    };
+    let points = (0..=6)
+        .map(|j| {
+            let (fifth, sixth) = (c * share(j, 5), c * share(j, 6));
+            Point3::new(share(j, 1), fifth / 2.0 - sixth, sixth)
+        })
+        .collect();
+    let curve = net([vec![0.0; 7], vec![1.0; 7]].concat(), points);
+    let twisted = ruled([
+        Point3::origin(),
+        Point3::new(0.0, 0.5, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, -0.5, 1.0),
+    ]);
+    let answer = read_on(&twisted, Vec3::unit_z(), &curve, &line(0.0, 1.0));
+    assert!(
+        matches!(answer, Err(EdgeSideRefusal::Unread(Unread::Wall))),
+        "{answer:?}"
+    );
+}
+
+/// **A side read off a wall ends where the wall stops being square**: a
+/// steep cut of a cylinder beside the ruling through its first point, run
+/// round to 74° from it, where the ruling's radial wall meets the cylinder
+/// at a sine of 0.27. The known point is no further round than 60°.
+#[test]
+fn a_known_point_is_no_further_than_the_wall_is_square() {
+    // `(cos θ, sin θ, 2·sin θ)`.
+    let (out, up) = (Vec3::unit_x(), Vec3::unit_z());
+    let along = Vec3::new(0.0, 1.0, 2.0).normalize();
+    let frame = geom::Frame::new(Point3::origin(), out.cross(along), out);
+    let conic = geom::Ellipse::new(frame, Size::fixture(1.0), Size::fixture(5.0f64.sqrt()));
+    let cut = edge(Curve3::Ellipse(conic), 1.3);
+    let up = geom_core::UnitVec3::squared(up);
+    let ruling = edge(Curve3::line(Point3::new(1.0, 0.0, 0.0), up), 5.0);
+    for (a, b, right) in [(&cut, &ruling, true), (&ruling, &cut, false)] {
+        let Ok(EdgeSide::Clear(clear)) = read_on(&unit_cylinder(), out, a, b) else {
+            panic!("a side near the ruling");
+        };
+        assert_eq!(clear.side() == NonzeroSign::Negative, right);
+        let known = clear.known().point().point();
+        assert!(known.x >= 0.5, "{known:?}");
+    }
+}
+
 /// A direction pair turned at random in space, and the point left.
 struct Seat {
     at: Point3<f64>,

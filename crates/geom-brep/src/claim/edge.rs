@@ -353,19 +353,20 @@ pub fn edge_side<T: crate::ScalarLanes>(
     } else {
         Walked::Spent
     };
-    let (upto, found) = match walked {
-        Walked::Read { upto, found } => (upto, found),
-        Walked::Spent if walls == [false; 2] => return Err(Unread::Budget.into()),
-        // Nothing was decided on the way: a wall reads the pair afresh.
-        Walked::Spent => {
-            match walls {
-                [true, false] => roles = (1, 0),
-                [false, true] => roles = (0, 1),
-                _ => {}
-            }
-            let edges = [first, second];
-            against_wall(edges[roles.0], edges[roles.1], face, band)?
+    // Nothing was decided on the way: a wall reads the pair afresh.
+    let walked = if matches!(walked, Walked::Spent) && walls != [false; 2] {
+        match walls {
+            [true, false] => roles = (1, 0),
+            [false, true] => roles = (0, 1),
+            _ => {}
         }
+        let edges = [first, second];
+        against_wall(edges[roles.0], edges[roles.1], face, band)?
+    } else {
+        walked
+    };
+    let Walked::Read { upto, found } = walked else {
+        return Err(Unread::Budget.into());
     };
     let (read, against) = roles;
     let part = values[read].cut(upto);
@@ -672,7 +673,9 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
             }
             // The foot moves at most twice as fast as the point while the
             // point keeps to its neighbourhood, and its heading as fast as
-            // that times the bend.
+            // that times the bend. No pose is known that shows the
+            // neighbourhood: a point that far inside a circle is past the
+            // band long before.
             let kept = at_least(half(), round * ((q - foot.at).norm() + ell));
             let bend = bend_over(&self.part.carrier, ascending((a, b)));
             let runs_out = kept && at_least(ahead, ell * (bend + two * round));
@@ -720,6 +723,9 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
         };
         let (off, _, _) = distance(self.wall, q).ok_or(Unread::Wall)?;
         let medial = reach(self.wall).ok_or(Unread::Wall)?;
+        // The wall's turn and the heading's are each bounded alone. No pose
+        // is known that shows either: over a wall the two turn together, and
+        // what the sine loses is the face's turn.
         let wall = piece_curl(medial, V::zero(), off, ell, |gap| at_least(gap, ell));
         Ok(wall.is_some_and(|wall| at_least(sine - turn - ell * (wall + turning), half())))
     }
@@ -757,7 +763,7 @@ fn against_wall<T: crate::ScalarLanes>(
     against: &EdgeRun<T>,
     face: FaceAt<'_, T>,
     band: Band,
-) -> Result<(u64, Option<Found<T::Value>>), EdgeSideRefusal> {
+) -> Result<Walked<T::Value>, EdgeSideRefusal> {
     let at = against.start();
     let [surface, across] = walls(&against.carrier, face.normal, at, band).ok_or(Unread::Wall)?;
     let (values, across) = (surface.value_view(), across.value_view());
@@ -791,7 +797,8 @@ fn against_wall<T: crate::ScalarLanes>(
         && at_least(band.zero_width().at(), most)
     {
         read.beside_to(far, None)?;
-        return Ok((upto, together(most, band)?));
+        let found = together(most, band)?;
+        return Ok(Walked::Read { upto, found });
     }
     let cut = part.cut(upto);
     let span = Span::new(&cut.carrier, cut.params);
@@ -804,7 +811,10 @@ fn against_wall<T: crate::ScalarLanes>(
     let Departed::Off { mut at, start, .. } = found else {
         // It keeps to the wall, and not to the edge.
         return match all {
-            Ok(most) => Ok((upto, together(most, band)?)),
+            Ok(most) => {
+                let found = together(most, band)?;
+                Ok(Walked::Read { upto, found })
+            }
             Err(_) => Err(Unread::Budget.into()),
         };
     };
@@ -841,9 +851,9 @@ fn against_wall<T: crate::ScalarLanes>(
             one_sided(from_edge(run).map_err(|_| Unread::Budget)?, band)?;
         }
     }
-    Ok((
+    Ok(Walked::Read {
         upto,
-        Some(Found {
+        found: Some(Found {
             side: match sided {
                 NonzeroSign::Positive => above,
                 NonzeroSign::Negative => above.flip(),
@@ -852,7 +862,7 @@ fn against_wall<T: crate::ScalarLanes>(
             floor: off.abs(),
             margin: stood.margin,
         }),
-    ))
+    })
 }
 
 /// No point of the part stands off its side's other way by more than
@@ -1159,8 +1169,6 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
     }
     let other_way = |side, range: (V, V)| pair.other_way(-off_the_other_way(side, range));
     let mut open = [true; 2];
-    // The last point past the zero off a side's other way, and how far.
-    let mut stood = V::zero();
     // The most each side was read off its other way: over the pieces
     // proved on it, and where it closed.
     let mut most = [V::zero(); 2];
@@ -1171,9 +1179,12 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
     let (mut at, mut step, mut stop) = (0, SHARES, SHARES);
     for _ in 0..PIECE_BUDGET {
         if at == stop {
-            // A side closed on the way is in the band here.
-            let most = most[0].max(most[1]);
-            let found = together((most.powi(2) + pair.lift.powi(2)).sqrt(), band)?;
+            // A side closed on the way is in the band here. Each counts the
+            // offset along the normal but where it is exactly nothing.
+            let most = most[0].max(most[1]).max(pair.lift);
+            // question-mark: not-a-search — the walk is over, and this is its
+            // one reading.
+            let found = together(most, band)?;
             return Ok(Walked::Read { upto: stop, found });
         }
         step = step.min(stop - at);
@@ -1195,7 +1206,6 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
                 } else {
                     still[k] = false;
                     reached[k] = reached[k].max(here);
-                    stood = here;
                 }
             }
         }
@@ -1203,9 +1213,12 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
             let run = (pair.part.param(at), pair.part.param(at + step));
             step /= 2;
             if step < 2 || at_least(zero, half_length(&pair.part.carrier, run)) {
-                // With both sides closed, the last closed at a reading in
-                // the band; else nothing bounds the piece.
-                if still == [false; 2] {
+                // With a side closed, it was at a reading in the band, and the
+                // other closes about here; else nothing bounds the piece.
+                let closed = [0, 1].into_iter().filter(|&k| !still[k]);
+                if let Some(stood) = closed.map(|k| reached[k]).reduce(V::max) {
+                    // question-mark: not-a-search — the walk goes no further,
+                    // and this says why.
                     one_sided(stood, band)?;
                 }
                 return Err(Unread::Crease.into());
@@ -1255,13 +1268,12 @@ fn clear<V: StoresFoot<Value = V>>(
             .map(|&(_, _, near)| pair.stands(share, near))
             .filter(|nearer| at_least(nearer.off.abs(), pair.band.escalate_width().at()));
         let Some(nearer) = nearer else {
-            return Err(match why {
-                Returns::Spent => Unread::Budget.into(),
-                Returns::Near(gap) => match decide("edge_side_rest", Margin::of(gap), pair.band) {
-                    Err(diag) => EdgeSideRefusal::InBand(diag),
-                    Ok(_) => Unread::ComesBack.into(),
-                },
-            });
+            let Returns::Near(gap) = why else {
+                return Err(Unread::Budget.into());
+            };
+            decide("edge_side_rest", Margin::of(gap), pair.band)
+                .map_err(EdgeSideRefusal::InBand)?;
+            return Err(Unread::ComesBack.into());
         };
         stands = nearer;
     }
@@ -1272,6 +1284,8 @@ fn clear<V: StoresFoot<Value = V>>(
         Sign::Negative => (1, NonzeroSign::Negative),
         Sign::Zero => return Err(Unread::Budget.into()),
     };
+    // Within the zero by how the walk accepts a piece: the answer rests on
+    // this decision of it, and not on the bounds that steered.
     one_sided(most[k], pair.band)?;
     Ok(Found {
         side,

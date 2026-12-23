@@ -329,6 +329,69 @@ fn two_edges_run_together_no_further_than_the_first_to_end() {
     }
 }
 
+/// **A distance that has to be Zero counts what stands off the plane**: a
+/// parabola and its degree-raised cubic, the cubic's end `0.9ε` off it in
+/// the plane and as far along the normal.
+#[test]
+fn edges_apart_along_the_normal_too_are_not_together() {
+    let (length, third) = (0.004, 0.004 / 3.0);
+    let drop = -length * length / 2.0;
+    let raised = |across: f64, up: f64| {
+        let control = [
+            (0.0, 0.0, 0.0),
+            (third, 0.0, 0.0),
+            (2.0 * third, drop / 3.0, 0.0),
+            (length, drop + across, up),
+        ]
+        .map(|(x, y, z)| Point3::new(x, y, z))
+        .to_vec();
+        net(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], control)
+    };
+    let along = parabola(0.0, 1.0, length);
+    let off = 0.9 * ZERO;
+    for (across, up) in [(off, 0.0), (0.0, off)] {
+        let answer = read(&raised(across, up), &along);
+        assert!(matches!(answer, Ok(EdgeSide::Together(_))), "{answer:?}");
+    }
+    let both = raised(off, off);
+    for (a, b) in [(&both, &along), (&along, &both)] {
+        let answer = read(a, b);
+        assert!(
+            matches!(answer, Err(EdgeSideRefusal::InBand(_))),
+            "{answer:?}"
+        );
+    }
+}
+
+/// **So does one off a side's other way**: an edge that rises `0.9ε` off a
+/// straight one and then falls away below it, its far end along the normal
+/// too.
+#[test]
+fn a_side_counts_what_stands_off_the_plane_the_other_way() {
+    let length = 0.01;
+    let straight = spline(0.0, &[(0.0, 0.0), (length / 2.0, 0.0), (length, 0.0)]);
+    // `a·x − x²/2`, whose top is `a²/2`.
+    let a = (2.0 * 0.9 * ZERO).sqrt();
+    let humped = |up: f64| {
+        let end = a * length - length * length / 2.0;
+        let control = [
+            (0.0, 0.0, 0.0),
+            (length / 2.0, a * length / 2.0, 0.0),
+            (length, end, up),
+        ]
+        .map(|(x, y, z)| Point3::new(x, y, z))
+        .to_vec();
+        net(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], control)
+    };
+    let flat = side(&humped(0.0), &straight, "in the plane");
+    assert_eq!(flat, Some(false));
+    let lifted = read(&humped(0.9 * ZERO), &straight);
+    assert!(
+        matches!(lifted, Err(EdgeSideRefusal::InBand(_))),
+        "{lifted:?}"
+    );
+}
+
 /// **A walk that spends its budget refuses, and says so**: two ellipses
 /// tilted so little that they need two tenths of a metre to part.
 #[test]

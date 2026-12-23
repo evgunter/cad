@@ -1184,8 +1184,6 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
         // there is named at one of them: it is the end's as well.
         if m.on_span.end().is_some()
             && own.is_none()
-            // question-mark: not-a-search — whose meeting it is decides
-            // where the stretch starts, or the departure refuses.
             && at_the_end(carrier.eval(other)).map_err(DepartureRefusal::InBand)?
         {
             own = Some(end);
