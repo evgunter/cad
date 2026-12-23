@@ -299,8 +299,9 @@ read edge's own reach is asked too, which `ruled_run` did not.
 
 **The five points**, each argued at the guard that holds it:
 
-1. *The property.* An edge under a turn is never its own copy by whole
-   turns (`shared_run`).
+1. *Under a turn, edge by edge* (`shared_run`), decides only how an edge
+   past a turn is typed: `Structural`, not split cell by cell. What is
+   presented rests on the checks on the rectangle, the next two points.
 2. *The run as a whole may pass a turn; the part read may not.*
    `graph_read`'s `clear` refuses a rectangle a turn wide across the
    columns. Along them, columns a turn wide would hold a copy of the run's
@@ -384,6 +385,8 @@ The random-edge row goes red too on the advance, `R`'s turn, both edges'
 other runs, the collapsed row, the side and the lift. On the two it was
 written for, the later pieces' advance and the other edge's other runs, it
 was red on each of eight seeds, within 48 cases of the 120 it runs.
+With neither edge's reach asked it stays green (16 seeds): that check types
+an edge, and no presentation rests on it.
 
 **Time.** 660 s a solid. 22 of 30 stack samples are in cutting a section
 edge's net to a window:

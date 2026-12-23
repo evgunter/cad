@@ -20,17 +20,13 @@ pub(super) struct SharedRun(());
 /// with no periodic axis any two, else two that each reach under a turn
 /// ([`reaches_under_a_turn`]).
 ///
-/// It asks what the chart's copies need: under a turn, a copy of an edge
-/// by whole turns is never the edge again, so "the edge in this
-/// rectangle" is one arc of it, which [`super::apart`]'s three copies rest
-/// on. No kind of surface or carrier is asked. The read edge's row
-/// continued past its own span ([`super::through_of`]) is not in the
-/// reach read here: that its continuation stays under a turn is the row's
-/// kind, a closed form in an angle, capped there.
-///
-/// An edge past a turn is typed unread at every depth, not split. What
-/// the two make together, and where on the chart they are read, is
-/// [`super::graph_read`]'s to hold, on the rectangle it reads them in.
+/// **It decides how an unread edge is typed, and no more**: an edge that
+/// reaches a turn is typed unread at every depth (`Structural`), where the
+/// checks below would refuse its cells one by one, to be split. No kind of
+/// surface or carrier is asked. What a run presents rests on the checks on
+/// the rectangle it is read in, [`super::graph_read`]'s `clear`,
+/// [`super::apart`] and [`super::chart_regular`]: none takes this answer
+/// as a premise.
 ///
 /// At a scalar whose rows are brackets each reach is the outer range of
 /// the bracket's, so an edge whose bracket spans a turn is refused though
