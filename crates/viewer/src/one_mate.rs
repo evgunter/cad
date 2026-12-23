@@ -164,19 +164,19 @@ impl OneMate {
         } else if implies(b, a)? {
             (Says::Row(pair[1]), None)
         } else {
-            let (mate, fixes, stands) = match pair.map(|row| tool.rows()[row].kind()) {
+            let framed = match pair.map(|row| tool.rows()[row].kind()) {
                 [VarKind::Axis, VarKind::Plane] => {
                     through_corners(doc, ev, &proposal, [a, b], band)?
                 }
                 [VarKind::Plane, VarKind::Axis] => {
                     through_corners(doc, ev, &proposal, [b, a], band)?
                 }
-                [VarKind::Axis, VarKind::Point] => (through_points(doc, [a, b]), None, None),
-                [VarKind::Point, VarKind::Axis] => (through_points(doc, [b, a]), None, None),
+                [VarKind::Axis, VarKind::Point] => through_points(doc, [a, b]),
+                [VarKind::Point, VarKind::Axis] => through_points(doc, [b, a]),
                 _ => return None,
             };
-            let mate = Box::new(mate);
-            (Says::Frame { mate, fixes }, stands)
+            let (mate, fixes) = (Box::new(framed.mate), framed.fixes);
+            (Says::Frame { mate, fixes }, framed.stands)
         };
         let offer = Self { pair, says };
         let mut taken = tool.clone();
@@ -291,17 +291,32 @@ fn frame_mate(on: Operand, to: Operand, opposed: bool) -> Mate<Formula> {
     }
 }
 
+/// A frame mate for the pair, before it is judged.
+struct Framed {
+    mate: Mate<Formula>,
+    /// [`Says::Frame`]'s own.
+    fixes: Option<f64>,
+    /// Where the copy stands seated on the axis alone, whose turn the
+    /// frame keeps; `None` where the pair leaves no turn.
+    stands: Option<Affine3<f64>>,
+}
+
 /// **The frame mate through an axis mate's axes and a point mate's
 /// points.**
-fn through_points(doc: &Doc<ProfileProgram>, [axis, point]: [&Asked<'_>; 2]) -> Mate<Formula> {
+fn through_points(doc: &Doc<ProfileProgram>, [axis, point]: [&Asked<'_>; 2]) -> Framed {
     let side = |axis: &RoleRead<Operand>, point: &RoleRead<Operand>| {
         through(as_written(doc, axis), as_written(doc, point))
     };
-    frame_mate(
+    let mate = frame_mate(
         side(&axis.mate.on, &point.mate.on),
         side(&axis.mate.to, &point.mate.to),
         axis.opposed(),
-    )
+    );
+    Framed {
+        mate,
+        fixes: None,
+        stands: None,
+    }
 }
 
 /// **The frame mate through an axis mate's axes and a corner beside
@@ -318,7 +333,7 @@ fn through_corners(
     proposal: &PlacementProposal,
     [axis, plane]: [&Asked<'_>; 2],
     band: Band,
-) -> Option<(Mate<Formula>, Option<f64>, Option<Affine3<f64>>)> {
+) -> Option<Framed> {
     if drives_a_turn(doc, proposal) {
         return None;
     }
@@ -385,11 +400,11 @@ fn through_corners(
         as_written(doc, &axis.mate.on),
         RoleRead::plain(copy_corner.clone()),
     );
-    Some((
-        frame_mate(on, to, axis.opposed()),
-        Some(by),
-        Some(axis.seat.stands()),
-    ))
+    Some(Framed {
+        mate: frame_mate(on, to, axis.opposed()),
+        fixes: Some(by),
+        stands: Some(axis.seat.stands()),
+    })
 }
 
 /// **Whether the person drives a turn of the copy**: a turn typed in the

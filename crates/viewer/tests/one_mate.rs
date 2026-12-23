@@ -756,7 +756,8 @@ fn a_mate_said_twice_is_offered_the_first() {
             s.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
         ]
     };
-    let twice: [(VarKind, bool, &dyn Fn(&Scene) -> [MatePick; 2]); 3] = [
+    type Picks<'a> = &'a dyn Fn(&Scene) -> [MatePick; 2];
+    let twice: [(VarKind, bool, Picks<'_>); 3] = [
         (VarKind::Axis, false, &|s| s.axes(EVEN)),
         (VarKind::Plane, true, &Scene::ends),
         (VarKind::Point, false, &point),
