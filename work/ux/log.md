@@ -4379,3 +4379,34 @@ every PR that runs the viewer's tests. It is in the slow set now. **Class:** a
 landing on a local run never has its new tests' hosted times read, since that
 check is a step of the hosted run alone. From now on I read the local times of a
 landing's new tests too, at about a sixth of what they cost here.
+
+**16:08Z. A broken requirement is said without being selected** (PR 10094, one
+full review). Landed on a full local run of the viewer, editor-core and pncad
+suites, merged with main and with PRs 10087 and 10088. The report is
+`reviews/10094.md` on `ux/briefs`.
+
+- **The badge is red for a broken requirement, and for that alone.** Ev asked on
+  2026-12-10 for checks that are "not loudly" said, of findings, and those stay
+  quiet. A requirement is what a person asked for, so a broken one is loud. To
+  turn it back is one tone in `frame::checks_badge`.
+- **Class:** an `_ => None` over a family of values hid a broken requirement
+  from three surfaces. Each match over a verdict now names its arms.
+- New rows: `a-part-with-a-broken-requirement-says-nothing-where-it-is-used`,
+  `a-clearance-between-two-bodies-names-the-faces-beside-the-gap`,
+  `a-failure-put-away-comes-back-over-a-rename`.
+
+**16:09Z. A requirement's bound is typed on its row** (PR 10088, one full
+review). Landed on the same local run as PR 10094. The report is
+`reviews/10088.md` on `ux/briefs`.
+
+- **A new requirement opens at zero, with its bound's field selected.** I had
+  ruled that it open on the measured value, and took that back: zero holds for
+  any real gap, and only a gap read through material is broken by it, which is
+  true of it.
+- **Class:** refused text was kept at one slot's field and dropped at every other
+  one. Text of the wrong kind now stays wherever a value is typed, with the
+  reason under it (`Refusal::keeps_text`).
+- New rows: `a-tools-other-choices-say-nothing-of-themselves`,
+  `a-count-field-cuts-the-fraction-off-what-is-typed`,
+  `a-gap-or-distance-is-offered-on-faces-that-are-not-parallel`,
+  `a-gap-through-material-does-not-point-at-a-distance`.

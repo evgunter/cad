@@ -186,6 +186,38 @@ fn tab_from_one_placement_row_to_the_next_selects_its_text() {
     assert!(d.shows("9 mm") && d.shows("8 mm"), "{}", d.dump());
 }
 
+/// **A feature's row that refused its text keeps to the rule**, text that
+/// does not parse and text of another kind of value alike
+/// (`Refusal::keeps_text`): Tab goes on from it and Shift+Tab comes back,
+/// an Enter there opens it to be typed over, and Escape puts back the
+/// value. Red on the refused text kept.
+#[test]
+fn the_rule_holds_over_a_features_refused_text() {
+    for refused in ["nonsense(", "5 deg"] {
+        let mut d = plate("keyboard-refused-slot");
+        tab_to(&mut d, "30 mm");
+        let onward = walk(&mut d, &[TAB]);
+        walk(&mut d, &[BACK]);
+        press(&mut d, Key::Enter);
+        type_over(&mut d, refused);
+        assert!(d.shows(refused), "{refused} stands: {}", d.dump());
+        assert_eq!(d.focused(), None, "{refused}: Enter leaves it");
+        assert_eq!(walk(&mut d, &[TAB]), onward, "{refused}");
+        assert_eq!(walk(&mut d, &[BACK]), [Some(refused.to_owned())]);
+        press(&mut d, Key::Enter);
+        assert_eq!(d.focused().as_deref(), Some(refused), "Enter opens it");
+        type_over(&mut d, "25");
+        assert!(d.shows("25 mm") && !d.shows(refused), "{}", d.dump());
+
+        tab_to(&mut d, "25 mm");
+        press(&mut d, Key::Enter);
+        type_over(&mut d, refused);
+        press(&mut d, Key::Escape);
+        assert!(d.shows("25 mm") && !d.shows(refused), "{}", d.dump());
+        assert_eq!(walk(&mut d, &[TAB]), onward, "{refused}");
+    }
+}
+
 /// **A placement row that refused its text keeps to the rule**: Enter
 /// leaves it with the text standing, Tab and Shift+Tab go on from it and
 /// come back, an Enter there opens it to be typed over, and one Escape

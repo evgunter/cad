@@ -1370,7 +1370,6 @@ fn r2_a_measured_quotient_that_is_not_finite_refuses() {
             matches!(
                 e.kind,
                 editor_core::NodeErrorKind::PayloadExpr {
-                    index: 0,
                     source: editor_core::EvalError::NonFiniteResult,
                     ..
                 }
