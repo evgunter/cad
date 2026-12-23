@@ -1874,7 +1874,10 @@ fn a_cut_faces_walk_lists_its_rims_pieces_as_its_loop_runs_them() {
         let (body, _, cube) = cube_and_parts(&[part]);
         let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(&body, e));
         let x_of = |v| {
-            let (_, p) = body.vertex_points().find(|&(w, _)| w == v).unwrap();
+            let (_, p) = body
+                .vertex_points()
+                .find(|&(w, _)| w == v)
+                .expect("a point");
             (p.y == 0.0 && p.z == 0.0).then_some(p.x)
         };
         let on_line = |e: &crate::EdgeKey| ends(*e).iter().all(|&v| x_of(v).is_some());
@@ -1884,7 +1887,7 @@ fn a_cut_faces_walk_lists_its_rims_pieces_as_its_loop_runs_them() {
             .find(on_line)
             .expect("the part's edge");
         let end = |e, near: f64| {
-            let off = |v| (x_of(v).unwrap() - near).abs();
+            let off = |v| (x_of(v).expect("on the line") - near).abs();
             let [a, b] = ends(e);
             if off(a) < off(b) { a } else { b }
         };

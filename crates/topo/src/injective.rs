@@ -31588,21 +31588,18 @@ mod presentation_rows {
             b.walk = Some(Walk {
                 outer: visits.remove(0),
                 rings: visits,
-                ..Walk::default()
             });
         }),
         ("one ring", |b| {
             b.walk = Some(Walk {
                 outer: Vec::new(),
                 rings: vec![visits_of(b).concat()],
-                ..Walk::default()
             });
         }),
         ("a ring a visit", |b| {
             b.walk = Some(Walk {
                 outer: Vec::new(),
                 rings: visits_of(b),
-                ..Walk::default()
             });
         }),
     ];
@@ -31770,7 +31767,6 @@ mod presentation_rows {
                 b.walk = Some(Walk {
                     outer: v[..2].concat(),
                     rings: vec![v[0].clone()],
-                    ..Walk::default()
                 });
             }),
             ("a walk against its uses", &WITNESS, |b| {
@@ -32334,7 +32330,6 @@ mod presentation_rows {
         f.1.walk = Some(Walk {
             outer: visits[0].clone(),
             rings: vec![visits[1].iter().rev().map(|&(i, p)| (i, !p)).collect()],
-            ..Walk::default()
         });
         let two = both_rims_and_vertex_1();
         assert!(
