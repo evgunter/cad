@@ -297,11 +297,11 @@ fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) 
                 ui.label(held.said(notation));
             }
         }
-        // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
-        // and its badge
         RowStatus::Unevaluated
         | RowStatus::Unfinished { .. }
         | RowStatus::Poisoned { .. }
+        // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
+        // and its badge
         | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }

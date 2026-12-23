@@ -2498,10 +2498,8 @@ fn status_of(
         Standing::Unevaluated => RowStatus::Unevaluated,
         Standing::Ok => RowStatus::Ok,
         Standing::Unfinished(None) => RowStatus::Unfinished {
-            line: Sentence::from(crate::pane::profile::NO_LOOPS.to_owned()),
+            line: Sentence::from(crate::sketch::NO_LOOPS.to_owned()),
         },
-        // failure-read: admitted — the reading itself: builds the row's status from the run and
-        // asks which node a failure is
         Standing::Unfinished(Some(error)) => RowStatus::Unfinished {
             line: error.failure(doc, Speaker::of(doc)).headline,
         },

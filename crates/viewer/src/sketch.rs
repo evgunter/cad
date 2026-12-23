@@ -1219,6 +1219,9 @@ impl PreviewLoop {
     }
 }
 
+/// What the preview of a profile with no loops says: it draws nothing.
+pub(crate) const NO_LOOPS: &str = "no loops yet, so nothing is drawn";
+
 /// **How a drawn loop ends.** Only a chain produces an end
 /// other than [`Self::Closed`]: every template shape closes by
 /// construction.

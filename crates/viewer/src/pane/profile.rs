@@ -1275,7 +1275,7 @@ pub(crate) fn preview_verdict(
             Some(hold) => (hold.told_in(notation).to_string(), hold.tone()),
             None => {
                 match drawn.loops.len() {
-                    0 => ui.weak(NO_LOOPS),
+                    0 => ui.weak(sketch::NO_LOOPS),
                     n => ui.weak(format!("{n} loop(s), drawn in the viewport")),
                 };
                 return;
@@ -1294,9 +1294,6 @@ pub(crate) fn preview_verdict(
 /// [`sketch::preview`] then draws none.
 pub(crate) const NOTHING_DRAWN_YET: &str =
     "nothing is drawn until every loop has a side with both its ends written";
-
-/// What the preview of a profile with no loops says: it draws nothing.
-pub(crate) const NO_LOOPS: &str = "no loops yet, so nothing is drawn";
 
 /// **The notation row**: the two pickers every length and angle field
 /// of a path editor is written in.
@@ -3354,7 +3351,7 @@ mod tests {
         );
 
         let (painted, voices) = drawn(&previewed(&[]));
-        assert_eq!(find(&painted, super::NO_LOOPS).ink, Some(voices.weak));
+        assert_eq!(find(&painted, sketch::NO_LOOPS).ink, Some(voices.weak));
         assert!(
             !painted.iter().any(|l| l.text.contains("loop(s)")),
             "no loop count is drawn over no loops"

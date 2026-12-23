@@ -56,6 +56,7 @@ crates/geom/src/lib.rs 1
 crates/mesh/src/sizing.rs 1
 crates/mesh/src/tessellate.rs 2
 crates/profile/src/gate.rs 1
+crates/profile/src/path/prefix.rs 1
 crates/profile/src/seg.rs 4
 crates/step-export/src/writer.rs 1
 crates/step-import/src/adopt.rs 1
