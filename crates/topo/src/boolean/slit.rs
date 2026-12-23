@@ -1089,7 +1089,7 @@ impl Sliver {
 ///
 /// Where `face`, a face of `body` both callers enumerate, or a record on
 /// the walk of its outline does not resolve ([`crate::live::FaceView::edges`]).
-pub(super) fn sliver_halves<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<[HalfEdgeKey; 2]> {
+pub(crate) fn sliver_halves<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<[HalfEdgeKey; 2]> {
     if !proven(&body.faces, face, EntityId::Face).rings.is_empty() {
         return None;
     }

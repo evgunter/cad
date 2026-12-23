@@ -218,6 +218,8 @@ pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
+#[cfg(test)]
+mod surface_stratum_rows;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
@@ -754,7 +756,7 @@ pub mod test_support {
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
         mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
         prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
-        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
+        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top, widen_pillow,
     };
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,

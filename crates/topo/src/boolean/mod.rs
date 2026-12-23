@@ -193,6 +193,7 @@ mod shell_witness;
 mod site;
 mod slit;
 pub use slit::EdgeInFaceGap;
+pub(crate) use slit::sliver_halves;
 #[cfg(test)]
 mod standing_rows;
 pub mod tables;

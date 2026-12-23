@@ -55,10 +55,9 @@
 //! turns `k₂`'s sign with it, so the difference is still the two
 //! sections' own.
 
-use geom_core::k_stats::{decide_reported, detached, gate_rejection, splice, splice_superseded};
-use geom_core::{
-    Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, SizedPass, Vec3,
-};
+use crate::extent::bent_run_lever;
+use geom_core::k_stats::{decide_reported, detached, splice, splice_superseded};
+use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station};
 use crate::reach::ReachBounds;
@@ -147,13 +146,17 @@ impl<T: Decide> AcrossBend<T> {
 fn lever_over<T: Real>(sin: T, bend: T, run: Lever<T>) -> Lever<T> {
     let q = bend * run.length() / sin;
     let kept = (T::one() - q.min(T::one()) / T::integer(2)) / q.max(T::one());
-    Lever::of_consumed_extent(run.length() * kept)
+    bent_run_lever(run, kept)
 }
 
 /// The parting at `run`, decided. Where the sine and the bend may both be
 /// zero the bend's turning point is `0/0` and `run` meters nothing, though
 /// both are read: no parting is proven there, the least a parting can be,
 /// a Zero. A sine or a run that is not read stays unread.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order where the bend's turning point is 0/0: spliced where it reads zero, superseded where the least parting stands for it"
+)]
 fn at_run<T: Decide>(
     sin: T,
     bend: T,
@@ -162,39 +165,35 @@ fn at_run<T: Decide>(
 ) -> Result<(Decided, Lever<T>), Indeterminate> {
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let lever = lever_over(sin, bend, run);
-    let (read, log) = detached(|| decide_reported(name, Margin::levered(sin, lever), band));
-    if matches!(&read, Err(diag) if diag.margin.is_invalid()) {
-        let (first, first_log) =
-            detached(|| decide_reported(name, Margin::levered(sin, run), band));
-        if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
-            splice(first_log);
-            return first.map(|decided| (decided, run));
-        }
-        if !matches!(&first, Err(diag) if diag.margin.is_invalid()) && !bend.is_poison() {
-            splice_superseded(log);
-            let none = Lever::of_consumed_extent(T::zero());
-            return decide_reported(name, Margin::of(none.length()), band).map(|d| (d, none));
-        }
+    let unread = sin.is_poison() || bend.is_poison() || run.length().is_poison();
+    if unread || lever.length().is_bounded() {
+        return Ok((
+            decide_reported(name, Margin::levered(sin, lever), band)?,
+            lever,
+        ));
     }
-    splice(log);
-    read.map(|decided| (decided, lever))
+    let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, run), band));
+    if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
+        splice(log);
+        return first.map(|decided| (decided, run));
+    }
+    splice_superseded(log);
+    let none = bent_run_lever(run, T::zero());
+    Ok((
+        decide_reported(name, Margin::of(none.length()), band)?,
+        none,
+    ))
 }
 
-/// The parting's lever over the run `above` from above, or where nothing
-/// bounds the run, where the bend turns the faces back. Where the sine
+/// The parting's lever over the run `above` from above. Where the sine
 /// and the bend may both be zero it is the first order's, the run, which
 /// the parting is never past.
-fn lever_above<T: Real>(sin: T, bend: AcrossBend<T>, above: Option<Lever<T>>) -> Lever<T> {
-    match above {
-        None => Lever::of_consumed_extent(sin / (T::integer(2) * bend.below)),
-        Some(run) => {
-            let lever = lever_over(sin, bend.below, run);
-            if lever.length().is_poison() {
-                run
-            } else {
-                lever
-            }
-        }
+fn lever_above<T: Real>(sin: T, bend: AcrossBend<T>, above: Lever<T>) -> Lever<T> {
+    let lever = lever_over(sin, bend.below, above);
+    if lever.length().is_bounded() {
+        lever
+    } else {
+        above
     }
 }
 
@@ -217,17 +216,20 @@ pub(crate) fn levers<T: Decide>(
 
 /// **The parting at a station, decided** (module docs): Positive a
 /// crease, Zero a tangency, with the levers the sine was metered over from
-/// below and from above, the crease's below in both. The run at the station itself is read only where the run every
-/// station has does not settle a crease
-/// ([`crate::ReadAcross::run_at`]). At a point that is no station of the
-/// edge (a vertex, where a run across one edge is the face's extent off
-/// no other) the run is the faces' reach.
+/// below and from above, the crease's below in both. The run at the
+/// station itself is read only where the run every station has does not
+/// settle a crease ([`crate::ReadAcross::run_at`]). At a point that is no
+/// station of the edge (a vertex, where a run across one edge is the
+/// face's extent off no other) the run is the faces' reach.
 ///
 /// # Errors
 ///
 /// The parting in band from below, or from above where it is Zero from
-/// below; the straddle, where the two read apart; a Zero nothing bounds
-/// from above.
+/// below; the straddle, where the two read apart.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the run every station has, then the station's own where that settles no crease, then the parting from above; the rung that answers is spliced and the ones it stands over superseded"
+)]
 pub(crate) fn decide_parting<T: Decide>(
     sin: T,
     bend: AcrossBend<T>,
@@ -255,44 +257,30 @@ pub(crate) fn decide_parting<T: Decide>(
     let above = reach.run_above();
     let tangency = |lower| Ok((lower, [lever, lever_above(sin, bend, above)]));
     // The first order, which the parting is never past.
-    let mut upper = None;
-    if let Some(run) = above {
-        let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, run), band));
-        if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
-            splice(log);
-            return tangency(lower);
-        }
-        splice_superseded(log);
-        upper = Some(first);
+    let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, above), band));
+    if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
+        splice(log);
+        return tangency(lower);
     }
-    let turned = Lever::of_consumed_extent(sin / (T::integer(2) * bend.below));
-    let read_at = |lever| detached(|| decide_reported(name, Margin::levered(sin, lever), band));
-    let (second, log) = match above {
-        None => read_at(turned),
-        Some(run) => match read_at(lever_over(sin, bend.below, run)) {
-            // The sine may be zero, so where the bend turns the faces back
-            // is not read, and what they part by there is: no parting is
-            // past it, whatever the run.
-            (Err(diag), log) if diag.margin.is_invalid() => {
-                splice_superseded(log);
-                read_at(turned)
-            }
-            read => read,
-        },
-    };
-    let second = match (second, upper) {
-        // A bend read as nothing from below bounds nothing: the first
-        // order's reading stands.
-        (Err(diag), first) if diag.margin.is_invalid() => {
+    // Where the sine may be zero, where the bend turns the faces back is
+    // not read, and what they part by there is: no parting is past it,
+    // whatever the run. A bend read as nothing from below bounds nothing,
+    // and the first order's reading stands.
+    let turned = sin / (T::integer(2) * bend.below * above.length());
+    let lever = [
+        lever_over(sin, bend.below, above),
+        bent_run_lever(above, turned),
+    ]
+    .into_iter()
+    .find(|lever| lever.length().is_bounded());
+    let second = match lever {
+        Some(lever) => {
             splice_superseded(log);
-            match first {
-                Some(first) => first?,
-                None => return Err(gate_rejection(name, lower, band, SizedPass::NonZero)),
-            }
+            decide_reported(name, Margin::levered(sin, lever), band)?
         }
-        (second, _) => {
+        None => {
             splice(log);
-            second?
+            first?
         }
     };
     if second.sign == Sign::Zero {
@@ -309,32 +297,37 @@ pub(crate) fn decide_parting<T: Decide>(
 /// **A station that is no tangency's**, as the refusal it reads: the
 /// parting Zero from above and the sine at the faces' arm, from below,
 /// off zero, a joint drawn just off tangent. In band the sine's own
-/// refusal, past it the straddle of the two readings. `None` where they
-/// do not read so.
+/// refusal, past it the straddle of the two readings.
 pub(crate) fn sliver_at<T: Decide>(
     faces: [FaceJet<'_, T>; 2],
     station: &Station<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Option<Indeterminate> {
+) -> Result<(), Indeterminate> {
     let p = station.point();
     let [n1, n2] = faces.map(|f| f.normal(p));
     let sin = n1.cross(n2).norm() / (n1.norm() * n2.norm());
     let bend = AcrossBend::along(faces, p, station.tangent(), sin);
-    let (parting, _) = decide_parting(sin, bend, reach, Some(station), band).ok()?;
+    let Ok((parting, _)) = decide_parting(sin, bend, reach, Some(station), band) else {
+        return Ok(());
+    };
+    if parting.sign != Sign::Zero {
+        return Ok(());
+    }
     let arm = faces
         .into_iter()
         .fold(reach, |reach, f| reach.folded(f.arm(p)))
         .below();
-    if parting.sign != Sign::Zero {
-        return None;
+    let angle = decide_reported(DIHEDRAL_WEDGE_ROWS.name, Margin::levered(sin, arm), band)?;
+    if angle.sign == Sign::Positive {
+        return Err(geom_core::k_stats::straddle(
+            DIHEDRAL_WEDGE_ROWS.straddle,
+            parting,
+            angle,
+            band,
+        ));
     }
-    match decide_reported(DIHEDRAL_WEDGE_ROWS.name, Margin::levered(sin, arm), band) {
-        Err(cause) => Some(cause),
-        Ok(angle) => (angle.sign == Sign::Positive).then(|| {
-            geom_core::k_stats::straddle(DIHEDRAL_WEDGE_ROWS.straddle, parting, angle, band)
-        }),
-    }
+    Ok(())
 }
 
 #[cfg(test)]

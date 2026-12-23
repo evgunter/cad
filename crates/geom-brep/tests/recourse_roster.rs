@@ -296,6 +296,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWING"),
     NameCarrier::Const("TILT"),
     NameCarrier::Const("TOUCH_SPREAD"),
+    NameCarrier::Const("FOUND_RUN"),
+    NameCarrier::Const("FOUND_ONE"),
     NameCarrier::Const("TT_COINCIDENT"),
     NameCarrier::Const("WALL_ROUND_AXIS"),
     NameCarrier::Const("NET"),

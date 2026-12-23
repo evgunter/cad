@@ -38,7 +38,8 @@ pub(crate) fn slit_cap_below(
 /// [`slit_cap_below`], and with `doubled` the slit as TWO edges: a
 /// second edge down the same meridian from the pole to the rim, so
 /// the cap's loop runs up one and down the other, and the sliver
-/// between them is a face of no width, left unminted.
+/// between them is a zero-area ring of the face below the rim, left
+/// unminted.
 fn slit_cap_with(
     periods: f64,
     doubled: bool,
@@ -153,32 +154,39 @@ fn slit_cap_with(
     if doubled {
         // Down the same meridian, from the pole: the great circle
         // in the plane `y = 0` again, run the other way.
-        body.mef(
-            MefSite::Chords {
-                he1: strut.he_minus,
-                he2: strut.he_plus,
-            },
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Intersection {
-                    pair: SurfacePair::new(sphere, meridian_plane),
-                    selector: geom_brep::CurveSelector::Witness(at(PI, 0.5 * (v0 + FRAC_PI_2))),
+        let sliver = body
+            .mef(
+                MefSite::Chords {
+                    he1: strut.he_minus,
+                    he2: strut.he_plus,
                 },
-                carrier: Curve3::circle(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, -1.0, 0.0),
-                    geom_core::Size::fixture(1.0),
-                    Vec3::unit_z(),
-                ),
-                param_start: 0.0,
-                param_end: FRAC_PI_2 - v0,
-            },
-            FaceSurface::Shared {
-                key: sphere,
-                sense: geom_brep::FaceSense::ALONG,
-            },
-            tol,
-        )
-        .unwrap();
+                EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::Intersection {
+                        pair: SurfacePair::new(sphere, meridian_plane),
+                        selector: geom_brep::CurveSelector::Witness(at(PI, 0.5 * (v0 + FRAC_PI_2))),
+                    },
+                    carrier: Curve3::circle(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, -1.0, 0.0),
+                        geom_core::Size::fixture(1.0),
+                        Vec3::unit_z(),
+                    ),
+                    param_start: 0.0,
+                    param_end: FRAC_PI_2 - v0,
+                },
+                FaceSurface::Shared {
+                    key: sphere,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+                tol,
+            )
+            .unwrap();
+        // The sliver between the two is a ring of the face below the
+        // rim, as a parted rider's is, so each edge has a face with a
+        // width on both sides.
+        let below = body.get_half_edge(first_arc.he_minus).unwrap().parent_loop;
+        let below = body.get_loop(below).unwrap().face;
+        body.kfmrh(below, sliver.face).unwrap();
     }
     let cap_loop = body.get_half_edge(first_arc.he_plus).unwrap().parent_loop;
     let cap = body.get_loop(cap_loop).unwrap().face;

@@ -232,6 +232,9 @@ struct Stations<T: Decide> {
     /// Whether every edge of the boundary carries a certified curve: a
     /// boundary not known whole bounds no run ([`EdgeReach::bounds`]).
     whole: bool,
+    /// The edges still on a construction's chord
+    /// ([`geom_brep::EdgeDescription::Scaffold`]).
+    scaffolds: Vec<EdgeKey>,
     /// The boundary cut in pieces ([`Rim`]), on the first run asked at a
     /// station.
     rim: OnceCell<Option<crate::section_run::Rim<T>>>,
@@ -406,6 +409,14 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         }
         let stations = Rc::new(Stations {
             whole: edges.values().all(|(edge, _)| edge.certified().is_some()),
+            scaffolds: edges
+                .iter()
+                .filter(|(_, (edge, _))| {
+                    edge.certified()
+                        .is_some_and(|curve| curve.description().is_scaffold())
+                })
+                .map(|(&key, _)| key)
+                .collect(),
             of: geom_brep::BoundaryStations::of_boundary(
                 edges.values().filter_map(|&(edge, _)| {
                     let curve = edge.certified()?;
@@ -435,7 +446,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
             .get_or_init(|| crate::section_run::Rim::of(self.body, face));
         rim.as_ref()
             .and_then(run)
-            .unwrap_or_else(|| Lever::of_consumed_extent(T::zero()))
+            .unwrap_or_else(|| geom_brep::face_run_lever(T::zero()))
     }
 
     /// [`wedge_reach`] of the edge on `carrier` over `interval` between
@@ -651,17 +662,41 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         }
     }
 
-    /// The reach of the edge a door is about to write.
+    /// The reach of the edge a door is about to write, whose faces are the
+    /// ones the door leaves.
+    ///
+    /// The narrower face's run is read where both faces are there to run.
+    /// They are not for a minted edge, nor where
+    ///
+    /// - one face is on both sides: the edge ends that face nowhere;
+    /// - a face's other edges are still on a construction's chords, so
+    ///   what bounds it is not its boundary yet;
+    /// - a face is a sliver ([`crate::boolean::sliver_halves`]): it has no
+    ///   width at all, and the op merges it away.
+    ///
+    /// There the reach is the plain one, and tier 3 reads the edge at the
+    /// faces it comes to rest on.
     pub(crate) fn written(self, written: SpecEdge) -> Self {
-        let across = match written {
-            SpecEdge::Minted => Across::Unread,
-            // One face on both sides, which both the edge's halves bound:
-            // the edge ends that face nowhere, so there is no run from it.
-            _ if self.faces[0] == self.faces[1] => Across::Unread,
-            SpecEdge::Stored(edge) => Across::Edge(edge),
-            SpecEdge::Merged { edge, gone } => Across::Joined([edge, gone]),
+        let own = match written {
+            SpecEdge::Minted => return self,
+            SpecEdge::Stored(edge) => [edge, edge],
+            SpecEdge::Merged { edge, gone } => [edge, gone],
         };
-        Self { across, ..self }
+        let unfinished = |face: FaceKey| {
+            let stations = self.reader.face_stations(face);
+            stations.scaffolds.iter().any(|edge| !own.contains(edge))
+                || crate::boolean::sliver_halves(self.reader.body, face).is_some()
+        };
+        if self.faces[0] == self.faces[1] || self.faces.into_iter().any(unfinished) {
+            return self;
+        }
+        Self {
+            across: match written {
+                SpecEdge::Merged { .. } => Across::Joined(own),
+                _ => Across::Edge(own[0]),
+            },
+            ..self
+        }
     }
 
     /// The reach of an edge on no boundary of its faces, which are
@@ -805,7 +840,9 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
     fn runs_at(&self, station: &geom_brep::Station<T>) -> [Lever<T>; 2] {
         let read = |rim: &crate::section_run::Rim<T>| match self.across {
             Across::Unread | Across::Beside => None,
-            Across::Edge(edge) => rim.run_across(edge, station),
+            Across::Edge(edge) => {
+                rim.run_across_joined(&[edge], (self.carrier, self.interval), station)
+            }
             Across::Joined(edges) => {
                 rim.run_across_joined(&edges, (self.carrier, self.interval), station)
             }
@@ -822,60 +859,13 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
         [0, 1].map(|k| runs[k].max(self.reader.run_across(self.faces[k], read)))
     }
 
-    /// `face`'s run from above, at every station ([`section_above`]).
+    /// `face`'s run from above, at every station ([`crate::cover::section_above`]).
     fn section_above(&self, face: FaceKey) -> Option<Lever<T>> {
         let read = self.reader.face(face);
         let cover = self.reader.cover(&read, face)?;
-        section_above(cover, self.carrier, self.interval)
+        // cover-reader: refuses — the covers bound the parting's run from above (geom_brep::ReachBounds::run_above), read only where the parting reads Zero from below: a looser cover turns that Zero into a straddle the door refuses, never into a different granted sign
+        crate::cover::section_above(cover, self.carrier, self.interval)
     }
-}
-
-/// **How far a face held by `cover` can go from any station of the edge
-/// on `carrier` over `interval`, along its section by the plane across
-/// the edge there.** That plane holds the station and is square to the
-/// carrier:
-///
-/// - of a line, the plane's nearest point of the line is the station, so
-///   a point of the plane is as far from the station as from the line;
-/// - of a circle of radius `r`, the plane meets the circle at the station
-///   and opposite it, so a point within `D` of the circle is within `D`
-///   of one of them. For `D < r` the two neighbourhoods are apart and the
-///   section, which leaves from the station, stays in its own; else it is
-///   within `2r + D`;
-/// - of any other carrier, a point of the face is no farther from the
-///   station than the two are from the carrier's middle.
-///
-/// `None` where the edge has no cover to bound its stations by.
-fn section_above<T: geom_brep::ScalarLanes>(
-    cover: &Cover<T>,
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-) -> Option<Lever<T>> {
-    let about = |around| cover.range_about(&around).1;
-    let far = match carrier {
-        Curve3::Line(line) => about(geom::cover::Around::Line(*line)),
-        Curve3::Circle(circle) => {
-            let radius = circle.radius();
-            let axis = geom_brep::centre_line(carrier)?;
-            let d = about(geom::cover::Around::Circle(geom::cover::Core {
-                axis,
-                radius,
-            }));
-            (d - radius).select_le_zero(d, T::integer(2) * radius + d)
-        }
-        _ => {
-            let at = carrier.mid_point(t0, t1);
-            let face = ExtentBall::of_cover_from(Some(cover), at).lever();
-            let edge = crate::cover::edge_cover_over(
-                carrier,
-                (t0, t1),
-                (carrier.eval(t0), carrier.eval(t1)),
-            )
-            .ok()?;
-            face.length() + ExtentBall::of_cover_from(Some(&edge), at).lever().length()
-        }
-    };
-    Some(Lever::of_consumed_extent(far))
 }
 
 /// **The farther of two edges' reaches**, each read in its own body (two
@@ -1319,8 +1309,7 @@ mod wedge_reach_rows {
     }
 
     /// **A wedge in band at its vertices' reach and past it at its faces'
-    /// is refused as a straddle** (`geom_brep::DIHEDRAL_WEDGE_ROWS`),
-    /// through the public door (`crate::edge_wedge`). A cylinder sheet
+    /// is refused**, through the public door (`crate::edge_wedge`). A cylinder sheet
     /// 0.01 high spans the whole turn but 0.01, so its vertices stand
     /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
     /// diameter away, its curvature arm 1. Its other side is described as
@@ -1328,7 +1317,8 @@ mod wedge_reach_rows {
     /// tangent plane, `θ = 30ε`. The two part by `sin²θ/2`, zero over any
     /// reach, and `sin θ` at the cylinder's arm is past the band: neither a
     /// tangency's description nor a corner's holds, and the wedge is
-    /// refused. A reading of `sin θ` at the vertices' reach would serve it
+    /// refused where the contact over the whole edge reads neither a touch
+    /// nor a crossing. A reading of `sin θ` at the vertices' reach would serve it
     /// as smooth. The body is not valid:
     /// the plane side is bounded by the cylinder's arcs. It is the reach's
     /// two bounds that it holds to the door, as no body of the suites does.
@@ -1392,8 +1382,8 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle),
-                "refused on the wedge's straddle row"
+                Some("contact_crossing"),
+                "refused by the contact's reader"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
         }

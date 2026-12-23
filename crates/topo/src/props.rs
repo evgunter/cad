@@ -40,7 +40,9 @@
 use core::fmt;
 
 use geom::Surface;
-use geom_brep::props::quad::{CellRounds, CellsRun, LaneEnd, LaneRun, LaneStop, RoundWindow};
+use geom_brep::props::quad::{
+    CellRounds, CellsRun, HeldArea, LaneEnd, LaneRun, LaneStop, RoundWindow,
+};
 use geom_brep::props::{
     CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
 };
@@ -792,7 +794,7 @@ fn round_hook<T: AtRestPolicy>(
             return Ok(None);
         };
         let about = Point3::new(lane.lift(about.x), lane.lift(about.y), lane.lift(about.z));
-        let whole = |window| {
+        let whole = |window, held| {
             lane.cut_face_rounds(
                 body,
                 surface,
@@ -801,6 +803,7 @@ fn round_hook<T: AtRestPolicy>(
                 band,
                 tol,
                 window,
+                held,
                 Some(about),
                 resolution,
             )
@@ -810,10 +813,11 @@ fn round_hook<T: AtRestPolicy>(
             lane.cut_face_cells(body, surface, sense, loops, band, tol, rounds, Some(about))
         };
         match read {
-            FaceRead::Window(window) => whole(window),
+            FaceRead::Window(window) => whole(window, None),
+            FaceRead::Resume(window, held) => whole(window, Some(held)),
             FaceRead::Zero => match cells(CellRounds::Every(0))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
-                None => whole(RoundWindow::at(0)),
+                None => whole(RoundWindow::at(0), None),
             },
             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
@@ -1250,6 +1254,7 @@ fn batch_reads<T: Real>(
                 unit.slot,
                 BatchRead::Window(
                     RoundWindow::at(unit.round).within(unit.work.next_cost.saturating_add(share)),
+                    runs.get(unit.slot).and_then(FaceRun::held),
                 ),
             )),
             Some(cell) => {
@@ -1272,8 +1277,9 @@ fn batch_reads<T: Real>(
 /// One face's read in a batch ([`batch_reads`]).
 #[derive(Clone, Debug)]
 enum BatchRead {
-    /// The face read whole, over this window.
-    Window(RoundWindow),
+    /// The face read whole, over this window, handed the area the face
+    /// holds.
+    Window(RoundWindow, Option<HeldArea>),
     /// The face's cells at these rounds.
     Cells(Vec<Option<usize>>),
 }
@@ -1282,7 +1288,8 @@ impl BatchRead {
     /// The read as the lane is asked it.
     fn read(&self) -> FaceRead<'_> {
         match self {
-            Self::Window(window) => FaceRead::Window(*window),
+            Self::Window(window, None) => FaceRead::Window(*window),
+            Self::Window(window, Some(held)) => FaceRead::Resume(*window, *held),
             Self::Cells(rounds) => FaceRead::Cells(rounds),
         }
     }
@@ -1292,7 +1299,7 @@ impl BatchRead {
     /// cells' rounds the batch admitted.
     fn charge<T: Real>(&self, run: &FaceRun<T>, ran: usize) -> usize {
         match self {
-            Self::Window(_) => ran,
+            Self::Window(..) => ran,
             Self::Cells(rounds) => run
                 .units(0)
                 .iter()
@@ -2263,7 +2270,7 @@ fn rederive_faces<T: geom_core::Certifies>(
                 let sense = face.record().sense;
                 let rerun = match &run.state {
                     _ if !tight => Err(untight()),
-                    FaceState::Quad { taken, .. } => lane
+                    FaceState::Quad { taken, held, .. } => lane
                         .cut_face_rounds(
                             body,
                             surface,
@@ -2272,6 +2279,7 @@ fn rederive_faces<T: geom_core::Certifies>(
                             band,
                             tol,
                             RoundWindow::at(*taken),
+                            *held,
                             about,
                             None,
                         )
@@ -3046,6 +3054,9 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
 enum FaceRead<'r> {
     /// The rounds of a window, the face read whole.
     Window(RoundWindow),
+    /// The rounds of a window on a face that holds its area from an
+    /// earlier read ([`HeldArea`]), the face read whole.
+    Resume(RoundWindow, HeldArea),
     /// A walk's first reading: every knot-span cell at round 0 where the
     /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
     /// else round 0 whole.
@@ -3289,6 +3300,7 @@ mod face_walk_composition_tests {
                     next_cost: 4,
                     removable: w,
                 },
+                held: None,
             },
             about: ReadAbout::Shell(Point3::origin()),
         }
@@ -3765,7 +3777,7 @@ mod batch_share_tests {
                     let mut by_slot: Vec<(usize, usize)> = batch_reads::<f64>(&[], units, slack)
                         .into_iter()
                         .map(|(slot, read)| match read {
-                            BatchRead::Window(w) => (slot, w.budget),
+                            BatchRead::Window(w, _) => (slot, w.budget),
                             BatchRead::Cells(_) => panic!("a whole-face unit reads whole"),
                         })
                         .collect();
@@ -3831,6 +3843,7 @@ mod continuation_refusal_order_tests {
                     next_cost: 4,
                     removable: 1.5,
                 },
+                held: None,
             },
             about: ReadAbout::Shell(Point3::origin()),
         }
@@ -5025,6 +5038,9 @@ enum FaceState {
         stop: FaceStop,
         /// What the walk spends on it, and what refining it buys.
         work: FaceWork,
+        /// The area its lane holds across reads ([`LaneRun::held`]),
+        /// handed back to every later read of the face.
+        held: Option<HeldArea>,
     },
     /// A face on the rectangle lane, refined per knot-span cell.
     Cells(Box<FaceCells>),
@@ -5246,6 +5262,14 @@ impl<T: Real> FaceRun<T> {
             (&mut self.state, &held.state)
         {
             *taken = *kept;
+        }
+    }
+
+    /// The area the face's lane holds across reads, if it holds one.
+    fn held(&self) -> Option<HeldArea> {
+        match &self.state {
+            FaceState::Quad { held, .. } => *held,
+            FaceState::Cells(_) | FaceState::Closed => None,
         }
     }
 
@@ -6637,6 +6661,7 @@ fn face_flux_about<T: Decide>(
                     spent,
                     next_cost,
                     removable,
+                    held,
                 })) => {
                     state = FaceState::Quad {
                         taken: round,
@@ -6653,6 +6678,7 @@ fn face_flux_about<T: Decide>(
                             next_cost,
                             removable,
                         },
+                        held,
                     };
                     let (at, fp, ap) = quadrature_contribution(bounds.flux, bounds.area);
                     flux_pad += fp;
@@ -8102,6 +8128,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
         Band,
         Tol,
         RoundWindow,
+        Option<HeldArea>,
         Option<Point3<Interval>>,
         Option<f64>,
     ) -> Result<LaneRun, PropsError>,
@@ -8219,6 +8246,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
         tol: Tol,
         window: RoundWindow,
+        held: Option<HeldArea>,
         about: Option<Point3<Interval>>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError>;
@@ -8293,11 +8321,12 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         band: Band,
         tol: Tol,
         window: RoundWindow,
+        held: Option<HeldArea>,
         about: Option<Point3<Interval>>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError> {
         (self.cut_face_rounds)(
-            body, surface, same_sense, loops, band, tol, window, about, height,
+            body, surface, same_sense, loops, band, tol, window, held, about, height,
         )
     }
 
@@ -8373,6 +8402,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _band: Band,
         _tol: Tol,
         _window: RoundWindow,
+        _held: Option<HeldArea>,
         _about: Option<Point3<Interval>>,
         _height: Option<f64>,
     ) -> Result<LaneRun, PropsError> {
@@ -8583,7 +8613,7 @@ mod wiring_rows {
     -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().cut_face_rounds,
-            quad_lane::cut_face_rounds::<T> as fn(_, _, _, _, _, _, _, _, _) -> _,
+            quad_lane::cut_face_rounds::<T> as fn(_, _, _, _, _, _, _, _, _, _) -> _,
         ) {
             return Err("cut_face_rounds is not `quad_lane::cut_face_rounds`");
         }
