@@ -28,3 +28,12 @@ Both faces are classed (`27v1` and `28v1` are `Crease(Concave)`), so this is not
 1. Dump the other three tests, to see whether each one is this vertex.
 2. Decide what reads a plane face at a vertex where a slit ends on a straight run of its rim. One option is to read the straight run as one side, as part 2 of the flush-line row's Next proposes. Then the slit and the run are two line edges at a corner, and `pieces` reads them.
 3. Decide what reads the four-edge vertex of `10v3`. That needs to know why its walk gives no two visits there.
+
+## All four dumped (2026-12-23)
+
+On `embedgate/merge-main` `eb80d42a8` all four tests are this vertex, and so is `sweep::all join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`, where the rim turns 141° at the slit's end: the rim need not run straight. In all five the slit is **not** shared by the pair.
+
+- **The slit's face** holds the rim's two edges and the slit's piece, and `segment` refuses the slit's two uses. An unshared slit bounds nothing of the face, so the face without it is a superset of its part, read by `straight` or `pieces` as it is today.
+- **The partner** (the four `three_solids_on_one_line` tests) is `the-lift-lists-no-walk-of-a-ringed-or-tie-cut-face-so-a-plane-vertex-passed-twice-refuses`.
+
+In a prototype (`probes/plane-vertex-many-edges/`) either fix alone passes the four, and the first alone passes the fifth.
