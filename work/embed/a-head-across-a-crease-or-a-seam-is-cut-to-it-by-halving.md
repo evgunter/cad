@@ -5,7 +5,7 @@ title: A head that crosses a crease or a spline's seam finds it by halving, in a
 status: open
 opened: 2026-12-23
 priority: P3
-cost: S
+cost: E
 ---
 
 
