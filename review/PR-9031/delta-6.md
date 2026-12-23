@@ -9,8 +9,8 @@ PR thread: 0 comments. Hosted checks still queued; nothing rests on them.
 Delta 5's MAJOR is closed as a class: I found no way to a stored frame
 that skips the keep. But the keep itself now panics on an input the
 kernel hands itself (M1), turning five of topo's slow rows red. Two more
-slow rows are the PR's own and unlisted (M2, M3). Claims 2, 4 and 5
-stand; claim 1 except for M1; claim 3 on what I read.
+slow rows are the PR's own and unlisted (M2, M3). Claims 2, 4, 5 stand;
+claim 1 except for M1; claim 3 on what I read.
 
 ## Findings
 
@@ -18,10 +18,9 @@ stand; claim 1 except for M1; claim 3 on what I read.
 panics in the keep when that axis is more than 9u off unit length.**
 `squared_about`, `aimed` and `from_aim_and_reference` store through
 `kept(…, Repair::SquareAboutHeldW)` (`rigid_motion.rs:1738`, `:2250`,
-`:2481`). That repair squares `u` and `v` and leaves `w` as held
-(`:585`), so a `w` with `|w·w − 1| > 9u` can never pass, and fix pass
-5's assertion fires: "a repaired frame falls past the keep" (`:598`).
-It is live in release too (that profile keeps debug assertions).
+`:2481`), which leaves `w` as held (`:585`). A `w` with `|w·w − 1| > 9u`
+can never pass, and fix pass 5's assertion fires: "a repaired frame
+falls past the keep" (`:598`), in release too (debug assertions kept).
 - In the tree: `topo::ring_path::parallel` (`ring_path.rs:605`, shipped
   code under `ChordJoiner::rehome_rings`) calls `squared_about_stated`
   with `UnitVec3::held(axis·±1)`. In `chord_join::torus_ring_rows` the
@@ -115,7 +114,7 @@ the twin chart, `EnvelopeTerm::Frame`: none in `crates/`), Q5–Q7; not Q8.
 - **Q7.** `kept` repairs silently and panics where it cannot. I would
   have chosen neither end. `unsure`.
 
-Executed: the probes (`zz_d6_probe.rs.txt`, `zz_d6b.rs.txt`,
-`zz_d6c.rs.txt` beside this file), five mutants, the gates, the sidecar
-row and every red above on head and main, each tree in its own build
-directory. Not run: the `ci` fast set, any row at 1e-12 or 1e-6, clippy.
+Executed: the probes (`zz_d6*.rs.txt` beside this file), five mutants,
+the gates, the sidecar row and every red above on head and main, each
+tree in its own build directory. Not run: the `ci` fast set, any row at
+1e-12 or 1e-6, clippy.
