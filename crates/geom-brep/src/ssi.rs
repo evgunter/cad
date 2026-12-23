@@ -1582,7 +1582,6 @@ impl SsiError {
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
-            | E::BeyondOperandExtent { .. }
             | E::CoincidentSurfaces
             | E::Carrier(_)
             | E::Spiric(_)

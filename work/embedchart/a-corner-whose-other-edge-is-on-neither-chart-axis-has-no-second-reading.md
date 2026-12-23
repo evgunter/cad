@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P3
 cost: M
-refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator]
+refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart]
 ---
 
 ## Finding
@@ -24,8 +24,12 @@ be a coordinate line. **An edge held on neither axis**, a second section or a
 spiric, has no such axis, so the pair keeps its first readings and refuses
 `Departure` at the depth floor.
 
-By reading of the code. **No body is known to stop there**: every corner
-traced for that unit turned onto a seam or a parallel.
+**On main no body is known to stop there**: every corner traced for that unit
+turned onto a seam or a parallel. Two bodies stop there once
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`
+is read too (its scratch build): the tilted rod through a rim (∪, cylinders
+`8v3` and `11v1` at 10v1) and the rim crossing (sphere `3v5` and cylinder
+`4v1` at 10v1). There both onward edges are section splines.
 
 ## What a fix needs
 
