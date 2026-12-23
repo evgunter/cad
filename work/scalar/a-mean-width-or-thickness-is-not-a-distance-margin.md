@@ -269,3 +269,12 @@ Two sites went to rows of their own, as agreed:
 `work/tesslie/the-planar-chart-frame-asks-for-area-and-not-for-a-plane.md`.
 The census says of the second that it refuses thin faces that are real.
 That was wrong: the row has the check.
+
+## The profile's half is built (2026-12-23); the other sites stand
+
+`loop_orientation` reads the sign of the area alone, and the simplicity
+pass refuses the slivers that only the mean width had refused
+(`seg::run_together`: two arcs that lie along each other between two
+places where both are within ε are an overlap). `SliverLoop` is gone: no
+loop that passes simplicity has a zero area. `chart_region`, the `props`
+signs, `face_extent` and the rest of the census wait for the design.
