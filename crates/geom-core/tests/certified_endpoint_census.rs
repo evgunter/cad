@@ -364,10 +364,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/offset_meters.rs",
-        14,
+        22,
         14,
         "the mignitude, the curvature join and `cell_distance` refuse by name: a cell whose \
-         partial does not certify is read at distance `0`, the vacuous lower bound",
+         partial does not certify is read at distance `0`, the vacuous lower bound. The \
+         remainder is eight ends of `Ends` in `arm_question_is_poison` (2) and `arm_outward` \
+         (6): only a scalar makes an `Ends`, and only of a value that certifies, so the \
+         refusal was asked where each was made",
     ),
     (
         "crates/geom-brep/src/pair_section.rs",
