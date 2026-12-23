@@ -7678,7 +7678,8 @@ mod properties_pane_tests {
         }
 
         /// **Open the one offer's menu**: its button is an arrow, drawn
-        /// and not typed, after the words it stands beside. Answers where
+        /// and not typed, beside the words that say what it offers (the
+        /// row is laid out from its right edge, so ahead of them). Answers where
         /// it is.
         fn open_offer(&mut self) -> egui::Pos2 {
             let painted = self.frame(Vec::new());
@@ -7692,10 +7693,10 @@ mod properties_pane_tests {
             };
             let spacing = egui::style::Spacing::default();
             let at = egui::pos2(
-                words.right()
-                    + spacing.item_spacing.x
-                    + spacing.button_padding.x
-                    + spacing.icon_width / 2.0,
+                words.left()
+                    - spacing.item_spacing.x
+                    - spacing.button_padding.x
+                    - spacing.icon_width / 2.0,
                 words.center().y,
             );
             self.click_at(at);
@@ -15097,7 +15098,7 @@ mod properties_pane_tests {
             mated
                 .driven
                 .frame(vec![egui::Event::Text("gap".to_owned())]);
-            mated.click("mate 2", 0);
+            mated.click("mate 1", 0);
             let states = mated.driven.app.session.history().len();
             mated
                 .driven
@@ -22172,7 +22173,7 @@ mod properties_pane_tests {
                     .row(profile(), outline(0, StepArg::PointX))
                     .source
                     .as_deref(),
-                Some("zz / 2"),
+                Some("zz / 2.0"),
                 "and the field reads it"
             );
         }

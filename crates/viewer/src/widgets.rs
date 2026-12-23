@@ -3835,17 +3835,22 @@ mod tests {
             assert!(!held('\u{25be}'), "premise: a missing glyph is found out");
             missing = written.iter().filter(|(glyph, _)| !held(*glyph)).collect();
         });
-        let boxes: Vec<(char, String)> = missing
-            .into_iter()
-            .flat_map(|(glyph, spelling)| {
-                sources.iter().flat_map(move |src| {
-                    test_utils::source::production_literal_sites(src, &[spelling])
-                        .into_iter()
-                        .map(move |site| (*glyph, format!("{}/{site}", src.display())))
-                })
+        let spellings: Vec<&str> = missing
+            .iter()
+            .map(|(_, spelling)| spelling.as_str())
+            .collect();
+        let boxes: Vec<String> = sources
+            .iter()
+            .flat_map(|src| {
+                test_utils::source::production_literal_sites(src, &spellings)
+                    .into_iter()
+                    .map(move |site| format!("{}/{site}", src.display()))
             })
             .collect();
-        assert!(boxes.is_empty(), "drawn as an empty box: {boxes:#?}");
+        assert!(
+            boxes.is_empty(),
+            "drawn as an empty box, of {spellings:?}: {boxes:#?}"
+        );
     }
 
     /// The crates whose words the app shows: its own, and those whose

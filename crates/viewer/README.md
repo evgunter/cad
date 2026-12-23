@@ -95,6 +95,8 @@ its state on the row (`= t`, `5..20 mm`).
   the number it was, to the last digit.
 - **Text that is refused stays in the field**, with the reason under it,
   until something else lands or Escape puts back the document's value.
+  If the document comes to accept it, the line under the field says that
+  it is not entered yet, and Enter enters it.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -112,9 +114,16 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
   under a field that reads `t`, goes to its row and leaves the selection
   alone.
 - **New variable…** asks for a name and a dimension, and **Create
-  variable** then makes it at zero and puts the cursor in its value. A
-  formula that names an undeclared variable is refused, and offers to
-  declare it.
+  variable**, or Enter, then makes it at zero and puts the cursor in its
+  value.
+- **A formula that names an undeclared variable is refused, and offers to
+  make it.** Taking the offer makes the variable and enters the formula,
+  as one undo step. A variable of the field's own dimension starts at
+  the number the field has, so typing a name alone changes nothing that
+  is built. A factor or a count starts at one, and anything else at
+  zero. The form asks for the dimension only where more than one would
+  fit the formula. Where the formula names a second unknown variable,
+  that one is offered next.
 
 **A profile is a list of steps**: `☰ 1  line to  [10 mm] [0 mm]`. The
 handle drags a step, or opens a menu to insert, remove or move one. The
