@@ -11,7 +11,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Vec3};
 
-use super::carrier_distance::{Leaves, departure, departure_from_curve, wall};
+use super::carrier_distance::{DepartureRefusal, Leaves, departure, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -377,4 +377,52 @@ fn a_closed_span_leaves_its_vertex_to_one_side_from_either_end() {
         wrong.len(),
         &wrong[..wrong.len().min(8)]
     );
+}
+
+/// A circle of radius 1.5 across the unit cylinder about the y axis, in a
+/// plane along that axis: it leaves its vertex across one ruling, and at
+/// its far side stands `gap` past the opposite one.
+fn across_a_ruling_and_near_the_other(gap: f64) -> (geom::Surface<f64>, Curve3<f64>) {
+    let cylinder = geom::Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let r = 1.5f64;
+    let centre = Point3::new(r - 1.0 + gap, 0.0, 0.0);
+    let across = 1.0 - centre.x;
+    let out = Vec3::new(across, (r * r - across * across).sqrt(), 0.0).normalize();
+    let circle = Curve3::circle(centre, Vec3::unit_z(), Size::fixture(r), out);
+    (cylinder, circle)
+}
+
+/// **A tangency elsewhere on a closed span leaves both its ends a side**:
+/// the crossing reading refuses the touch and has the joint's meeting,
+/// named at one end.
+#[test]
+fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
+    let (cylinder, circle) = across_a_ruling_and_near_the_other(0.0);
+    let span = Span::new(&circle, (0.0, std::f64::consts::TAU));
+    let left = |from| departure(&span, from, &cylinder, band());
+    let (start, stop) = (left(SpanEnd::Start), left(SpanEnd::Stop));
+    assert!(matches!(start, Ok(Leaves::Below)), "{start:?}");
+    assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
+}
+
+/// **A closed edge that crosses the surface does not run on it**, where the
+/// crossing reading places nothing past its end: a near miss in the band
+/// far out leaves the whole span one window, so there is no stretch to
+/// read.
+#[test]
+fn a_span_with_nothing_read_past_its_end_is_not_on_the_surface() {
+    let whole = (0.0, std::f64::consts::TAU);
+    for gap in [5.0 * ZERO, -5.0 * ZERO] {
+        let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
+        for from in [SpanEnd::Start, SpanEnd::Stop] {
+            let left = departure(&Span::new(&circle, whole), from, &cylinder, band());
+            assert!(
+                matches!(left, Err(DepartureRefusal::Cross(_))),
+                "{gap:e}, from its {from:?}: {left:?}"
+            );
+        }
+    }
 }

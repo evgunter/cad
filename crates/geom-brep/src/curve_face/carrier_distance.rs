@@ -1065,7 +1065,9 @@ pub enum DepartureRefusal {
 /// chord's or its run's ([`super::OnSpan::Joined`], or the run a ring
 /// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
-/// next meeting along the span (or the other end). No meeting lies inside
+/// next meeting along the span (or the other end), or to the first window
+/// the crossing reading placed nothing in; where that holds the end itself
+/// the departure refuses. No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
 /// by its [`distance`] (`curve_face_departure`): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
@@ -1233,6 +1235,16 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
             if forward { lo } else { hi }
         })
         .fold(next.unwrap_or(other), nearer);
+    // A window over the start leaves no stretch, and nothing read past it.
+    if let Some(why) = refused
+        && (if forward {
+            at_least(start, stop)
+        } else {
+            at_least(stop, start)
+        })
+    {
+        return Err(DepartureRefusal::Cross(why));
+    }
     // No meeting lies inside the stretch, so a point of it decided off the
     // surface gives its side: its far end where that is the span's other
     // end and no meeting, the farthest from the surface it reaches there,
