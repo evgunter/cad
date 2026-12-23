@@ -505,3 +505,15 @@ edge–edge record, for a through hole and a blind pocket alike, and it
 finishes. So the case for changing today's rule is gone for that shape,
 and the question is not asked again unless the review finds a touching
 hole with no legal form (a rim tangent to the outline is being tried).
+
+**PR 9830's review (2026-12-23).** One full review. The two-voids
+reading held under every attack. One MAJOR: a pair of edges sharing an
+end has the meeting reader's refusal dropped whole, and the refusal can
+be about a second meeting far from that end, so an in-band crossing or
+near-touch passes tier 3 with nothing said (an ellipse and a circle, from
+−2e-8 to +2e-8). To fix: a refusal says where. Six minors, all taken.
+
+PR 9726's question 2 is not asked again now. A hole touching the outline
+at a single point (a round hole or a cone's rim tangent to it) is refused
+by `subtract` for want of support, loudly, before the face's form
+matters; the lane files a row to ask it when a door reaches the shape.
