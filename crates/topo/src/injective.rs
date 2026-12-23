@@ -139,8 +139,10 @@
 //!   runs into the cell only inside its end's enclosure reaches none of
 //!   it, so its line neither clips the cell nor has it on its face side,
 //!   and [`vacuous`] may read the cell empty; what that drops is the face
-//!   beside the end, within the end's enclosure, which the joint bounds
-//!   (below). An edge the pair shares
+//!   beside the end, within the end's enclosure, and only where that is
+//!   no larger in metres than the joint concedes ([`joint_concedes`],
+//!   below): a wider end that runs into the cell puts the face in it
+//!   ([`a_wide_end_reaches`]). An edge the pair shares
 //!   is still named there, by a cell whole inside that enclosure
 //!   ([`in_an_ends_enclosure`]): the name claims the joint alone. Where
 //!   the two lines at a vertex both hold the cell whole, the pair meets
@@ -7335,6 +7337,41 @@ fn meets_core(want: (f64, f64), cores: &[(f64, f64)], periodic: bool) -> bool {
     })
 }
 
+/// **Whether `ball` is no larger than what the joint concedes** (the
+/// module docs): two readings of one vertex lie within `4ε` of one
+/// another, so a ball of twice the band's radius holds both.
+fn joint_concedes(ball: Ball, band: Band) -> bool {
+    ball.reach().hi() <= 2.0 * band.zero()
+}
+
+/// **Whether an end of `e`, on a line holding `held`, reaches `cell`
+/// along the line inside an enclosure wider than the joint concedes**
+/// ([`joint_concedes`], of the end's own chart box). [`line_cores`] counts
+/// no end's enclosure as covered; what that leaves unread is the joint's
+/// only while the enclosure is no larger than a joint.
+fn a_wide_end_reaches(
+    surface: &Surface<Interval>,
+    e: &Rim,
+    held: Axis,
+    cell: ChartRect,
+    band: Band,
+) -> bool {
+    let along = held.other();
+    e.uses
+        .iter()
+        .filter(|u| u.iso.is_some_and(|iso| iso.held == held && !iso.full))
+        .filter_map(|u| u.image)
+        .flatten()
+        .any(|end| {
+            let (u, v) = ((end.x.lo(), end.x.hi()), (end.y.lo(), end.y.hi()));
+            meets_core(
+                along.of(cell),
+                &[along.of((u, v))],
+                periodic(surface, along),
+            ) && !joint_concedes(chart_ball(surface, u, v), band)
+        })
+}
+
 /// The ranges the uses of `edges` holding `held` run over on the other
 /// axis: a whole turn's image covers everything.
 fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval>> {
@@ -7870,6 +7907,12 @@ fn present_chart_in<'a>(
                 let ranges = line_ranges(b, lines, &same, held, Some(ei)).unwrap_or_default();
                 at_an_end.push((side, line, ei, ranges, cores));
             }
+            // An end enclosed wider than the joint concedes may bring the
+            // face in: the cell is not read empty on it, nor clipped.
+            inside |= b
+                .edges
+                .get(ei)
+                .is_some_and(|e| a_wide_end_reaches(piece.surface, e, held, (x, y), band));
             continue;
         }
         inside = true;
@@ -22468,7 +22511,7 @@ fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> bool {
                 })
             })
         };
-        p.ball.reach().hi() <= 2.0 * band.zero()
+        joint_concedes(p.ball, band)
             && chart_corners(p.boundary).into_iter().any(|(v, [a, b])| {
                 near.vertices.contains(&v)
                     && inside(a.2)
@@ -28228,7 +28271,10 @@ mod presentation_rows {
     /// corner if only the low end is read so; or if an edge stored into
     /// the cell, a tenth at a vertex of its own or `0.4` at the shared
     /// one, is read as reaching none of it: its end is exact, so it
-    /// certainly runs in and brings the face with it.
+    /// certainly runs in and brings the face with it. Red too if an end
+    /// enclosed a tenth wide, held to the line, is read as a joint: it may
+    /// run a tenth in, far past what a joint concedes
+    /// ([`a_wide_end_reaches`]).
     #[test]
     fn a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous() {
         let s = cylinder();
@@ -28244,6 +28290,7 @@ mod presentation_rows {
                     (0.0, true, true, true),
                     (rounding, true, true, true),
                     (0.1, false, false, false),
+                    (0.1, false, true, false),
                     (0.4, true, false, false),
                 ] {
                     let read = chart(&s, &bottom_into(into, low, shared, joint), &local, u, v);
