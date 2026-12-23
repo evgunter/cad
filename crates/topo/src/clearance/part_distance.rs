@@ -1370,6 +1370,13 @@ fn course(
     if trim == Some(goal) {
         return places;
     }
+    // Two leaves this near are one.
+    if let [at_vertex, at_trim] = places[..]
+        && (at_trim - at_vertex).abs() * speed <= SHARE * slack(band)
+    {
+        places.pop();
+    }
+    let trim = places.last().copied();
     let mut side = |feet: &mut Feet<'_>, t: f64| {
         feet.at(t, &[])
             .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at))
