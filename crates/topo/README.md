@@ -673,8 +673,6 @@ argument.
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`). A finish
 does not carry its facts over
 (`work/embedgate/a-finish-carries-the-embedding-facts-of-unchanged-face-pairs.md`).
-A finish does not carry its facts over
-(`work/embedgate/a-finish-carries-the-embedding-facts-of-unchanged-face-pairs.md`).
 Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
@@ -697,7 +695,9 @@ still do:
   asked: the pair's proof shows that the edge does not meet the face
   there, and the rest shows that it gets clear. An edge that is all head
   refuses. If the census reads it as lying in the other face, it is a
-  contact, and needs a record.
+  contact, and needs a record. *Not yet*: the rest is not asked, so an edge
+  that leaves and comes back within the band is not refused for it
+  (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
