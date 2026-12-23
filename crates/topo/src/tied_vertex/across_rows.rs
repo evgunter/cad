@@ -421,6 +421,40 @@ fn a_face_with_a_tie_across_a_record_is_not_carried() {
     assert!(!same(&tied, &untied) && !same(&untied, &tied) && !same(&tied, &tied));
 }
 
+/// **A face reads the ties across a record that part it from another, and
+/// none between two edges of its own**: with one of the two rims, both
+/// rays' ties; with both, none. Red if a tie of one face's two edges reaches
+/// the readers of its lens or horn.
+#[test]
+fn a_tie_across_a_record_between_a_faces_own_edges_is_not_read() {
+    let (body, pair) = drums::<f64>(0.5, false, 0.0);
+    let kept = facts(&body, &[pair], true);
+    let rims = pair.map(|v| side(&body, v));
+    let face = body.face_of_half_edge(rims[0].he).unwrap();
+    let read = |edges: &[EdgeKey]| {
+        let of = crate::rest_facts::FaceFacts::of(&kept, face, edges.iter().copied(), pair);
+        let edges: Vec<crate::injective::Rim> = edges
+            .iter()
+            .map(|&key| crate::injective::Rim {
+                key,
+                ..crate::injective::Rim::bare()
+            })
+            .collect();
+        let at = Point3::new(1.0, 0.0, 1.0).map(<Interval as geom_core::Real>::from_f64);
+        let names = (
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+        );
+        crate::injective::Facts::of(&of, &edges, &[(pair[0], at)].into(), names).ties_at(pair[0])
+    };
+    let [a, b] = rims.map(|r| r.edge);
+    assert_eq!(read(&[a]), 2, "one rim");
+    assert_eq!(read(&[a, b]), 0, "both rims");
+}
+
 /// **A drum on its side on the unit drum's top plane, its rim touching the
 /// unit rim at `(1, 0, 1)`**: a circle of radius `r` in the plane `x = 1`,
 /// standing on `z = 1`, the drum running on past `x = 1`.

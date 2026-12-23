@@ -1306,6 +1306,16 @@ impl Facts {
                 .get(&v)
                 .map_or_else(|| vec![v], |o| o.iter().copied().collect())
         };
+        // The ties across a record that part this face from another. One
+        // between two edges of this face is left out: only the readers of one
+        // face's lens or horn ([`LensVertex::tied`]) would take it, and no
+        // body gives them one, so what they would make of it is not shown.
+        let across = |o: VertexKey| {
+            kept.across(o).iter().filter(|t| {
+                let own = |e| edges.iter().any(|r| own_edges(r.key).contains(&e));
+                !t.edges().into_iter().all(own)
+            })
+        };
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
             let run = run.certified();
@@ -1355,20 +1365,17 @@ impl Facts {
                         .map_or(v, |(&class, _)| class)
                 })
                 .collect(),
-            // A face with a side at each of two vertices a record ties reads
-            // their ties twice, once from each: a tie names its sides, so
-            // the second says what the first does.
             ties: vertices
                 .keys()
                 .filter(|&&v| {
                     own(v)
                         .iter()
-                        .any(|&o| !(kept.ties(o).is_empty() && kept.across(o).is_empty()))
+                        .any(|&o| !kept.ties(o).is_empty() || across(o).next().is_some())
                 })
                 .map(|&v| {
                     let ties = own(v)
                         .into_iter()
-                        .flat_map(|o| kept.ties(o).iter().chain(kept.across(o)))
+                        .flat_map(|o| kept.ties(o).iter().chain(across(o)))
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
@@ -1402,6 +1409,12 @@ impl Facts {
                 })
                 .collect(),
         }
+    }
+
+    /// How many ties the question reads at `v`.
+    #[cfg(test)]
+    pub(crate) fn ties_at(&self, v: VertexKey) -> usize {
+        self.ties.get(&v).map_or(0, Vec::len)
     }
 
     /// **`edge`'s end pin at `v`** ([`Self::end_pins`]): `None` where none
