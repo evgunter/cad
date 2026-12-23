@@ -542,9 +542,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        9,
-        3,
-        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        26,
+        20,
+        "`cuts`' crossing bracket (2), `one_way_runs`' advance (3), `BandPart::of`'s box (2) and \
+         `by_density`'s trim box and band windows (13) refuse the bracket they read by name: an \
+         advance that does not certify counts as both signs, and a box that does not ends the \
+         density's reading. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -554,8 +557,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
          block is read over its own cell, and a region the blocks do not cover reads refused \
          (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
-         encloses. The area's own ends, which `area_settled`, `lever_met` and `lever_in_reach` \
-         read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
+         encloses. The area's own ends, which `area_settled`, `lever_met`, `lever_in_reach` and \
+         `read_density` read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
          area that does not certify is `NaN` and no choice holds of it. Every other read in \
          `props/quad/` goes through \
          `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \

@@ -3242,8 +3242,13 @@ impl AreaRule<'_> {
             let (lo, hi) = (held.lo().max(d.0), held.hi().min(d.1));
             (lo <= hi).then(|| ParamRange::new(b.lo().clamp(lo, hi), b.hi().clamp(lo, hi)))?
         };
+        // The region is clamped to both ranges, so both must hold it.
         // Neither end is a number where the box is refused.
-        if !across.is_certified() || across.lo().is_nan() || across.hi() <= across.lo() {
+        if !across.is_certified()
+            || !along.is_certified()
+            || across.lo().is_nan()
+            || across.hi() <= across.lo()
+        {
             return None;
         }
         let mut cuts = vec![f64::NEG_INFINITY];

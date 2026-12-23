@@ -581,7 +581,6 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`mass_properties`].
-    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg(any(test, feature = "test-support"))]
     pub fn question_work(
         body: &Body<f64>,
