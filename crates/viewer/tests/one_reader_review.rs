@@ -392,4 +392,144 @@ mod driven {
         d.settle().expect("settles");
         assert!(d.shows("3 mm"), "Tab keeps it: {}", d.dump());
     }
+
+    fn selected_noun(d: &Driver) -> Option<&'static str> {
+        let node = d.session().selection().seat_node()?;
+        Some(pncad::document::node_kind_noun(
+            d.session().doc().node(node)?,
+        ))
+    }
+
+    /// **Redo puts back what each undo took**, over two presses whose
+    /// second read a face of what the first made: the usual order, since
+    /// a tool takes picks.
+    #[test]
+    fn each_redo_selects_what_its_press_made_over_a_pick_between() {
+        let (mut d, [left, right]) = two_blocks("one-reader-review-redo-chain");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit boolean");
+        click(&mut d, "Combine");
+        click(&mut d, "Pattern tool…");
+        pick(&mut d, left);
+        click(&mut d, "Commit pattern");
+        assert_eq!(selected_noun(&d), Some("Place"), "the premise");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        click(&mut d, "Redo");
+        assert_eq!(selected_noun(&d), Some("Union"), "the first press");
+        click(&mut d, "Redo");
+        assert_eq!(selected_noun(&d), Some("Place"), "the second press");
+    }
+
+    /// **A redone Place selects no more than the Place did**: its editor
+    /// is where its values are.
+    #[test]
+    fn a_redone_place_does_not_select_the_placement() {
+        let mut d = Driver::start(
+            common::tempdir("one-reader-review-place-redo").join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        click(&mut d, "Extrude");
+        let a_face_of = |d: &mut Driver, noun: &str| {
+            (1..60).find_map(|i| {
+                let at = d.in_viewport(i as f32 / 60.0, 0.5).expect("the viewport");
+                pick(d, at);
+                (matches!(d.session().selection(), Selection::Face(_))
+                    && selected_noun(d) == Some(noun))
+                .then_some(at)
+            })
+        };
+        let body = a_face_of(&mut d, "Extrude").expect("the premise: the body is clicked");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick(&mut d, body);
+        assert_eq!(selected_noun(&d), Some("Extrude"), "Place keeps the pick");
+        click(&mut d, "Close");
+        a_face_of(&mut d, "Place").expect("the premise: the copy is clicked");
+        click(&mut d, "Undo");
+        click(&mut d, "Redo");
+        assert!(
+            !matches!(d.session().selection(), Selection::Node(_)),
+            "the placement is selected, which no press did: {:?}",
+            d.session().selection()
+        );
+    }
+
+    /// **A space's own box is no "nothing selected"**: it names the space
+    /// a datum goes in, so the button does not say the world.
+    #[test]
+    fn a_datum_with_a_space_selected_does_not_go_in_the_world() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let (doc, _) = viewer::test_support::inserted(&doc, pncad::document::Node::Space, tol);
+        let mut d = started("one-reader-review-space", doc);
+        click(&mut d, "Space");
+        assert_eq!(selected_noun(&d), Some("Space"), "the premise");
+        click(&mut d, "Add");
+        d.hover("New plane", 0).expect("the entry");
+        assert!(!d.shows("a datum in the world"), "{}", d.dump());
+    }
+
+    /// The Place tool holding a mate with one side picked, that pick
+    /// still selected.
+    fn a_half_made_mate(label: &str) -> Driver {
+        let mut d = plate(label);
+        let at = d.in_viewport(0.35, 0.5).expect("the viewport");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick(&mut d, at);
+        pick(&mut d, at);
+        assert!(
+            d.dump().contains("; to: none picked"),
+            "the premise: {}",
+            d.dump()
+        );
+        d
+    }
+
+    /// **A half-made mate let go of by New plane is still said once the
+    /// plane has landed**, as by New frame: the seat the plane takes on
+    /// the selected face is an edit of its own, and takes the line down.
+    #[test]
+    fn a_mate_let_go_of_by_a_new_plane_stays_said() {
+        for entry in ["New frame", "New plane"] {
+            let mut d = a_half_made_mate("one-reader-review-mate-plane");
+            click(&mut d, "Add");
+            click(&mut d, entry);
+            let dump = d.dump();
+            assert!(!dump.contains("; to: none picked"), "it went: {dump}");
+            assert!(
+                dump.contains("the changes pending in the placement editor were discarded"),
+                "{entry}: {dump}"
+            );
+        }
+    }
+
+    /// **One press is one undo**, New plane on a selected face included.
+    #[test]
+    fn a_plane_made_on_a_face_is_one_undo() {
+        let mut d = plate("one-reader-review-plane-undo");
+        let at = d.in_viewport(0.35, 0.5).expect("the viewport");
+        pick(&mut d, at);
+        let count = d.session().doc().ids().len();
+        click(&mut d, "Add");
+        click(&mut d, "New plane");
+        assert_eq!(d.session().doc().ids().len(), count + 1, "the premise");
+        click(&mut d, "Undo");
+        assert_eq!(
+            d.session().doc().ids().len(),
+            count,
+            "the plane is still there: {}",
+            d.dump()
+        );
+    }
 }
