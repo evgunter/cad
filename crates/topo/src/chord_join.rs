@@ -2544,33 +2544,47 @@ fn dihedral_sine<T: Decide>(
 /// ([`geom_brep::planes_segment`]): the divided face's plane and the one it
 /// is cut by. `None` is the chord between the two ends, where that is the
 /// better line, and a lone site, whose self-loop has no carrier.
+///
+/// # Errors
+///
+/// [`JoinError::Escalated`] where a box leaves undecided which line it is.
 fn planes_chord<T: Decide>(
     body: &Body<T>,
+    face: FaceKey,
     planes: [geom_brep::PlaneSite<T>; 2],
     (u1, u2): (VertexKey, VertexKey),
     band: Band,
-) -> Option<SectionChord<T>> {
+) -> Result<Option<SectionChord<T>>, JoinError> {
     if u1 == u2 {
-        return None;
+        return Ok(None);
     }
     let at = |u| body.resolve_vertex_point(u, Proven);
-    geom_brep::planes_segment(planes, (at(u1), at(u2)), band).map(SectionChord::bare)
+    geom_brep::planes_segment(planes, (at(u1), at(u2)), band)
+        .map(|spec| spec.map(SectionChord::bare))
+        .map_err(|diag| JoinError::Escalated { face, diag })
 }
 
 /// **A chord along the ruling a plane cuts a wall in**
 /// ([`geom_brep::ruling_segment`]). `None` is the chord between the two
 /// ends: where the ruling does not hold it, on a cone, and at a lone site.
+///
+/// # Errors
+///
+/// [`JoinError::Escalated`] where a box leaves undecided which line it is.
 fn ruling_chord<T: Decide>(
     body: &Body<T>,
+    face: FaceKey,
     (plane, wall): (geom_brep::PlaneSite<T>, &geom::Surface<T>),
     (u1, u2): (VertexKey, VertexKey),
     band: Band,
-) -> Option<SectionChord<T>> {
+) -> Result<Option<SectionChord<T>>, JoinError> {
     if u1 == u2 {
-        return None;
+        return Ok(None);
     }
     let at = |u| body.resolve_vertex_point(u, Proven);
-    geom_brep::ruling_segment(plane, wall, (at(u1), at(u2)), band).map(SectionChord::bare)
+    geom_brep::ruling_segment(plane, wall, (at(u1), at(u2)), band)
+        .map(|spec| spec.map(SectionChord::bare))
+        .map_err(|diag| JoinError::Escalated { face, diag })
 }
 
 /// The chord spec for dividing `face` between vertices `u1 → u2`
@@ -2643,12 +2657,13 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 u2,
                 leave,
             ),
-            JoinLane::Planar(partner) => {
-                Ok(partner.and_then(|partner| planes_chord(body, [own, partner], (u1, u2), band)))
+            JoinLane::Planar(Some(partner)) => {
+                planes_chord(body, face, [own, partner], (u1, u2), band)
             }
+            JoinLane::Planar(None) => Ok(None),
             JoinLane::Split(ctx) => {
                 let cut = geom_brep::PlaneSite::new(ctx.origin, ctx.normal);
-                Ok(planes_chord(body, [own, cut], (u1, u2), band))
+                planes_chord(body, face, [own, cut], (u1, u2), band)
             }
             // A plane against a spline wall: its chord is an arc of the
             // carried component, as the wall's is.
@@ -2685,7 +2700,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let conic = match case {
         SectionCase::Straight(_) => {
             let cut = geom_brep::PlaneSite::new(ctx.origin, ctx.normal);
-            return Ok(ruling_chord(body, (cut, &wall), (u1, u2), band));
+            return ruling_chord(body, face, (cut, &wall), (u1, u2), band);
         }
         // The tangent ruling stores what the must-carry rule over it
         // demands, and is pushed through the ordinary certification
@@ -3218,8 +3233,10 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     )? {
         // The wall side's line, read off the same pair.
         SectionCase::Straight(_) => {
-            let own = geom_brep::SectionPlane::site(&plane_s);
-            return Ok(own.and_then(|own| ruling_chord(body, (own, wall), (u1, u2), band)));
+            let Some(own) = geom_brep::SectionPlane::site(&plane_s) else {
+                unreachable!("{plane_key:?} was just read as a plane")
+            };
+            return ruling_chord(body, face, (own, wall), (u1, u2), band);
         }
         // A tangent germ pair in the boolean join means TOUCHING
         // operands: a germ tangent to a bound of its sector is read in
@@ -3576,7 +3593,10 @@ fn cut_arc<T: Decide>(
 /// `None` is the straight chord drawn between the chord's own ends, which
 /// `mef_chord`/`mekr_chord` mint. A straight chord that two planes determine
 /// or a plane and a cylinder determine has a `spec`, their line
-/// ([`planes_chord`], [`ruling_chord`]).
+/// ([`planes_chord`], [`ruling_chord`]). The two solids' chords of one
+/// segment then run along one direction, read off one pair of faces, each
+/// through its own solid's vertex: where those stand apart within the band,
+/// the two lines are parallel and as far apart.
 pub(crate) struct SegmentCurve<T: Real> {
     /// The matched halves the curve runs between, from the first's site.
     halves: (HalfEdgeKey, HalfEdgeKey),
@@ -8394,7 +8414,8 @@ mod torn_hop_rows {
             datum: Datum::Germ,
         };
         let spec = |b: &mut Body<f64>| {
-            super::chord_spec(b, band(), JoinLane::Planar(None), face, u1, u2, leave).map(|s| s.is_some())
+            super::chord_spec(b, band(), JoinLane::Planar(None), face, u1, u2, leave)
+                .map(|s| s.is_some())
         };
         assert!(
             !spec(&mut body).unwrap(),
