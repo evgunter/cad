@@ -3293,3 +3293,9 @@ an offset its kind doesn't use across undo, by the constraint's id, so the
 README stands. Accepted: once a mate has landed, its sense is kept through a
 change of kind although nobody chose it, because that keeps the copy from
 turning. I read the last delta.
+
+**00:11Z. Check-in: nothing has stalled.** Nine reviewers are out or have
+reported (9783, 9816, 9836 and 9837 in full; 9791, 9796, 9804 and 9815 on
+their deltas), and 9153, 9816, 9818, 9819, 9820 and 9782's build are being
+worked on. 9816's lane has made its count an `Advisory` and is testing it.
+171 hosted runs are queued, so merges still rest on the lanes' own gates.
