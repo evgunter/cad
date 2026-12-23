@@ -750,7 +750,7 @@ const AXIS_OVERSHOOT: f64 = 0.25;
 
 /// How long an axis's arrowhead is, as a share of the overshoot it stands
 /// in, and half as wide.
-const ARROWHEAD: f64 = 0.6;
+const ARROWHEAD: f64 = 0.35;
 
 /// **The body `on` as a name read on it is scoped**: a node's one output,
 /// or, of a node with several (a split's two halves), the variable of the
