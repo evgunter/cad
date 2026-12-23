@@ -1,8 +1,9 @@
 //! **A pieced locus reads each station as its pieces' covers do**:
 //! over random carriers (spiric ovals near and at the tube's self-touch,
 //! rational splines, periodic loops as built and run back), each read
-//! whole whatever the edge's span, so a span drawn on it (a whole turn, past it, across
-//! zero, a point, reversed) only places two of the stations, the run
+//! whole whatever the edge's span, so a span drawn on it (a whole turn,
+//! past it, across zero, a point, reversed) only places two of the
+//! stations, the run
 //! [`BoundaryStations::run_from_edge`] reads from one station is
 //! the one [`BoundaryStations::run_from_edge_by_covers`] reads against
 //! each piece's whole cover, bit for bit at `f64` and end for end, with
@@ -31,8 +32,8 @@ fn band() -> geom_core::Band {
         .unwrap_or_else(|e| panic!("the witness band: {e:?}"))
 }
 
-/// A carrier of `kind` (a spiric oval, a rational spline, a periodic loop) and a span
-/// on it, or `None` where the draw builds no carrier.
+/// A carrier of `kind` (a spiric oval, a rational spline, a periodic
+/// loop) and a span on it, or `None` where the draw builds no carrier.
 fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let p = |r: &mut Rng, s: f64| Point3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s));
     let scale = [1e-3, 1.0, 50.0][r.below(3)];
@@ -123,7 +124,7 @@ fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
 #[test]
 fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
     let mut r = fuzz::start("extent_pieced_locus");
-    let trials = fuzz::scaled(15);
+    let trials = fuzz::scaled(18);
     // An enclosure's two ends, each `f64`'s bits, and whether it
     // certifies.
     let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
@@ -154,9 +155,9 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             );
             compared += 1;
         }
-        // At `Interval`, one station as a point and as two boxes, on a
-        // third of the trials.
-        if trial / 3 % 3 == 0 {
+        // At `Interval`, one station as a point and as two boxes, on
+        // every other round of the kinds at the scales.
+        if trial / 9 % 2 == 0 {
             let lifted = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let at = stations[trial % stations.len()];
