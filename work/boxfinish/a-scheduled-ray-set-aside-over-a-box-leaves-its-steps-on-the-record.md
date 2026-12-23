@@ -2,13 +2,14 @@
 id: a-scheduled-ray-set-aside-over-a-box-leaves-its-steps-on-the-record
 kind: issue
 title: A scheduled point-in-solid ray set aside over a box leaves its decided steps on the record, so the lanes compare out of step
-status: review
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
 branch: boxfinish/solid-rays-record-alike
 refs: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, delete-the-box-scalar-sweep-leaf-switch]
 pr: 9850
+closed: 2026-12-23
 ---
 
 Blocks `delete-the-box-scalar-sweep-leaf-switch`: with the switch gone,
@@ -63,3 +64,9 @@ Left: the boundary pre-passes (`ray_walk::on_boundary`,
 `solid_contain::point_in_faces`) are ladders of the same form, held by
 `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`;
 no parting of theirs is measured.
+
+## Closed
+
+PR 9850. A point's rays are attempts of the reader door, so the record
+holds the point's side and nothing of a ray. What is left of the ladders
+around them is on ATTEMPTS' rows, `profile`'s own ray walk among them.
