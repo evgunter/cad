@@ -1321,25 +1321,12 @@ mod tests {
         assert_eq!(fractions, TurnOrder::FromNext.quarter_fractions());
     }
 
-    /// **The anti-re-fork row, for this crate's sources.** The three
-    /// rung names are spelled, in quotes, in this module and in no other
-    /// file under `geom-brep/src`, and the six per-reader names they
-    /// pooled (`bool_sector_*`, `split_sector_*`, `docs/K-REPORT.md`'s
-    /// census note) are spelled nowhere. A crate that reads these rungs
-    /// guards its own sources the same way (`topo::sector_shape`'s row).
-    ///
-    /// Both rosters are built from the rung words rather than written
-    /// out, so this file is read like any other. The retired set is
-    /// therefore tied to the current rung words: a rung renamed would
-    /// stop guarding its old retired spellings, and whoever renames one
-    /// carries them forward by hand.
-    ///
-    /// The check reads each file's code and string literals
-    /// (`test_utils::source::code_and_literals`), where a predicate name
-    /// is spelled; a name quoted in prose is not a spelling.
+    /// **The anti-re-fork row, for this crate's sources.** The code of
+    /// this module names the three rungs' variants, and no other file's
+    /// under `geom-brep/src` does. A crate that reads these rungs guards
+    /// its own sources the same way (`topo::sector_shape`'s row).
     #[test]
     fn the_rungs_are_decided_in_one_place() {
-        let (pooled, retired) = rung_rosters();
         let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
         let home = src.join("sector_shape.rs");
         let files = test_utils::source::rust_sources(&src);
@@ -1348,57 +1335,23 @@ mod tests {
             "the walk found {} file(s) but not the home module",
             files.len()
         );
+        let rungs = ["Arm", "Reflex", "Straight"].map(|rung| format!("SectorRead::{rung}"));
         for path in &files {
             let raw = std::fs::read_to_string(path).expect("a readable source file");
-            // A file whose text holds no rung name cannot spell one in a
-            // literal, so only the files that do are lexed.
-            if !pooled
-                .iter()
-                .chain(&retired)
-                .any(|name| raw.contains(name.as_str()))
-            {
+            // Only a file whose text holds a rung's name is lexed.
+            if path != &home && !rungs.iter().any(|name| raw.contains(name.as_str())) {
                 continue;
             }
-            let text = test_utils::source::code_and_literals(&raw);
-            for name in &retired {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the retired per-reader sector predicate {name}",
-                    path.display()
-                );
-            }
-            if path == &home {
-                continue;
-            }
-            for name in &pooled {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the sector-shape predicate {name}: the rungs are decided \
-                     only in `sector_shape`",
+            let code = test_utils::source::code_only(&raw);
+            for name in &rungs {
+                assert_eq!(
+                    code.contains(name.as_str()),
+                    path == &home,
+                    "{}: `{name}` is named by the code of `sector_shape`, where the rungs \
+                     are decided, and by no other file's",
                     path.display()
                 );
             }
         }
-        let here = test_utils::source::code_and_literals(
-            &std::fs::read_to_string(&home).expect("the home module is readable"),
-        );
-        for name in &pooled {
-            assert!(
-                here.contains(name.as_str()),
-                "{name} is spelled in the home"
-            );
-        }
-    }
-
-    /// The three pooled names and the six retired ones, each with its
-    /// quotes, assembled from the rung words.
-    fn rung_rosters() -> (Vec<String>, Vec<String>) {
-        let rungs = ["arm", "reflex", "straight"];
-        let pooled = rungs.iter().map(|r| format!("\"sector_{r}\"")).collect();
-        let retired = ["bool", "split"]
-            .iter()
-            .flat_map(|lane| rungs.iter().map(move |r| format!("\"{lane}_sector_{r}\"")))
-            .collect();
-        (pooled, retired)
     }
 }

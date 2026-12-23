@@ -623,25 +623,23 @@ mod tests {
     }
 
     /// **The anti-re-fork row, for this crate's sources.** The three
-    /// sector-shape K names are decided in `geom_brep::sector_shape`
-    /// (whose own suite guards that crate), so no file under `topo/src`
-    /// spells one in quotes, nor one of the six per-reader names they
-    /// pooled. Both rosters are assembled from the rung words, so this
-    /// file is read like any other; a doc comment that quotes a name
-    /// reds it too, backticks do not.
+    /// sector-shape rungs are decided in `geom_brep::sector_shape` (whose
+    /// own suite guards that crate), so no file's code under `topo/src`
+    /// names their variants.
     #[test]
     fn the_rungs_are_decided_in_one_place() {
-        let rungs = ["arm", "reflex", "straight"];
-        let names: Vec<String> = ["sector", "bool_sector", "split_sector"]
-            .iter()
-            .flat_map(|stem| rungs.iter().map(move |r| format!("\"{stem}_{r}\"")))
-            .collect();
+        let rungs =
+            ["Arm", "Reflex", "Straight"].map(|rung| format!("geom_brep::SectorRead::{rung}"));
         for path in crate::source_walk::crate_sources() {
-            let text = std::fs::read_to_string(&path).expect("a readable source file");
-            for name in &names {
+            let raw = std::fs::read_to_string(&path).expect("a readable source file");
+            if !rungs.iter().any(|name| raw.contains(name.as_str())) {
+                continue;
+            }
+            let code = test_utils::source::code_only(&raw);
+            for name in &rungs {
                 assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the sector-shape predicate {name}: the rungs are decided in \
+                    !code.contains(name.as_str()),
+                    "{} names the sector-shape rung `{name}`: the rungs are decided in \
                      `geom_brep::sector_shape`; call it",
                     path.display()
                 );
