@@ -373,8 +373,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/bracket.rs",
-        4,
-        0,
+        5,
+        1,
         "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
@@ -603,17 +603,6 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         6,
         0,
         "each is read off an `Ends`, which only an enclosure that certifies yields",
-    ),
-    (
-        "crates/step-import/src/recognize_curve.rs",
-        5,
-        0,
-        "none in a function that asks, each safe at the site: `circle_distance_of`'s three \
-         take the lower root only where `r − δ_s` and the radicand read positive at their low \
-         ends, and otherwise `0`, which refuses at every band; `δ_s` divides by the radius as an \
-         exact point, and a zero radius makes it empty, whose ends read NaN, so neither \
-         comparison holds and the refusing `0` is taken. `try_line`'s two are the high ends of \
-         sums and products of exact points (the overshoot past either end), checked finite",
     ),
     (
         "crates/topo/src/cell_region.rs",
