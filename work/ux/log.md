@@ -3986,3 +3986,41 @@ closes `a-callout-never-drawn-is-placed-at-a-guess` and
 failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
 have a point on the model, seconds a frame on main at 1600 by 1000, are being
 measured on its head; a row follows if they are still slow.
+**05:33Z. 9837 is in; two reviews adjudicated.** A hundred failures
+that all have a point on the model, seconds a frame on main at 1600 by 1000 in
+the review's scene, take 16 ms with 9837, so no row is owed.
+**9783's neighbours:** no MAJOR, three should-fixes, all taken. A version of a
+body clicked takes the place of the version the group lists; the door asks
+"which one" only where the answers differ; a mate says nothing only where one
+side has nothing left outside the body that took both (my own wording had made
+a cut of the originals take two mated fillets apart).
+**9818:** a body over a caption's end alone does not make the caption its own;
+and a MAJOR, dense bodies over a caption cost 34 to 238 ms a frame at 100
+copies against a bar of 2, because every other face is read before the
+caption's own. The lane reads its own first, then only what can decide it, and
+looks at what one projection costs; the reviewer times it again.
+**9782's merge of 9153 read** (195db0706a): one rule says what each way out of
+a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
+change; its rows are running.
+
+**05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
+One conflict, the binding census: both it and 9901 listed main's two missing
+names, so main's family stays, beside its own for `entity_pose`, and its
+duplicate row in `work/pydoor/` goes. Closes
+`a-coaxial-mate-has-no-visible-path`; the kind buttons say their joints in
+words, with no picture.
+
+**06:21Z. 9782 lands: the Properties pane edits one thing.** The open
+tool, or, with none open, what is selected; what a tool holds is dropped only
+after its way out has said so. Two merges after its own gate: 9153's waiting
+boolean tool, and 9837's measured callouts. Checked with 9873 on top as one
+tree: 5925 of 5927 rows of viewer, editor-core and pncad, slow ones of its own
+ground included. The two reds are main's, the coaxial walls that do not glue
+(`a_bushing_stacked_on_its_own_axis_glues_its_walls`,
+`two_copies_on_one_axis_glue_their_walls_on_one_axis`).
+
+**06:22Z. 9782 is merged (44734cfc2a) and 9873 lands behind it.** The
+coincidence door replays only the operations its rows read: a landing that
+asked it took 6 to 7 s on a mirrored block with a fillet, a chamfer and a
+shell beside it, and takes 0.3 to 0.5 s. Its own whole gate was green on
+c7117714b6 and the tree of both on the run above.
