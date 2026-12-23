@@ -529,15 +529,15 @@ impl FindingSubject {
     }
 }
 
-/// A copy as a finding says it: its placement's output, and its member
+/// A copy as a finding says it ([`crate::spoken::Speaker::copy`]), and its member
 /// where the placement defines several.
 fn copy_said(
     copy: crate::checks::at_rest::CopyRef,
     by: crate::spoken::Speaker<'_>,
 ) -> crate::Sentence {
     match copy.member {
-        0 => by.read(copy.var),
-        member => sentence!(by.read(copy.var), format_args!(" member {member}")),
+        0 => by.copy(copy.var),
+        member => sentence!(by.copy(copy.var), format_args!(" member {member}")),
     }
 }
 

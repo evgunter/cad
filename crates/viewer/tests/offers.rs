@@ -636,7 +636,7 @@ fn a_previews_run_offers_no_document_editing_op() {
 }
 
 /// **The interference row says its Gap once**: drawn with its Lead, the
-/// sentence's recourse leaves the "assert a negative Gap" clause out and
+/// headline's recourse leaves the "assert a negative Gap" clause out and
 /// keeps the other acts; with the run outstanding there is no control
 /// and the clause is said.
 ///
@@ -666,6 +666,10 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
     );
     let said = drawn.headline.to_string();
     assert!(!said.contains(clause) && said.contains(others), "{said}");
+    // Neither placement has a label, and the window shows no tag: each is
+    // told by the body it copies.
+    let copies = said.split(" overlap").next().unwrap_or_default();
+    assert_eq!(copies.matches(" of Extrude").count(), 2, "{said}");
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
     let words = row(&session);
