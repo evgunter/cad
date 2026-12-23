@@ -129,6 +129,9 @@ fn fine() -> f64 {
 }
 
 /// A scalar these bodies are built at: `f64`, or its enclosures.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that carries the
+// row's body to the clearance engine's door, which reads the bracket; its own read of one is an
+// edge's length, from above, for its fixture image's knots, and decides nothing
 trait Fixture: Decide + CertifiedBounds + geom_brep::ScalarLanes + crate::props::AtRestPolicy {}
 impl Fixture for f64 {}
 impl Fixture for Interval {}
