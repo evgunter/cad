@@ -1169,10 +1169,11 @@ impl Allowance {
     }
 
     /// **Whether a margin in band at this bound is in band at every bound
-    /// from zero to it**, on the same side: `at` its enclosure. A bound
-    /// read off an enclosure shrinks with the box, so a margin in band at
-    /// it can decide on a smaller box; only where no smaller bound takes
-    /// it out of the band is the sliver final.
+    /// from zero to it**, on the same side: `at` its enclosure. A sliver is
+    /// final only where no smaller box could decide it. A bound read off an
+    /// enclosure shrinks with the box, so a margin in band at it can still
+    /// decide on a smaller one; staying in band at every smaller bound is
+    /// how the final ones are told today.
     ///
     /// The margin runs one way in the bound, so its two ends hold what
     /// lies between. At a bound of zero a difference is its reading, which
@@ -3061,15 +3062,15 @@ pub struct Indeterminate {
     /// where the escalation is minted, as a definite outcome records its
     /// sign: `true` when interval classification found the enclosure
     /// wholly inside one open sliver band, `(zero, escalate)` or its
-    /// mirror, where no subdivision decides it — interval enclosures
-    /// shrink monotonically, so a sub-box's stays inside the band its
-    /// parent's was inside (DESIGN Q1: such an enclosure is *terminal*
-    /// for the driver). A margin carrying a bound ([`Margin::less`]) is
-    /// inside it only where it is at every smaller bound too, since a
-    /// bound read off an enclosure shrinks with the box. `false` for every
-    /// other escalation: a straddling enclosure, a point margin, a poisoned one, and every escalation
-    /// minted outside the classifier. The driver reads this, never the
-    /// margin.
+    /// mirror, and no smaller box could decide it (DESIGN Q1: such an
+    /// enclosure is *terminal* for the driver). Interval enclosures shrink
+    /// monotonically, so a sub-box's stays inside the band its parent's
+    /// was inside. A margin carrying a bound ([`Margin::less`]) can leave
+    /// it, since a bound read off an enclosure shrinks with the box; that
+    /// it is in band at every smaller bound too is how a final one is told
+    /// today. `false` for every other escalation: a straddling enclosure,
+    /// a point margin, a poisoned one, and every escalation minted outside
+    /// the classifier. The driver reads this, never the margin.
     ///
     /// It answers that one question, not D9's row-1 terminal-vs-curable
     /// axis in full: a `Value`-kind escalation is terminal there (a

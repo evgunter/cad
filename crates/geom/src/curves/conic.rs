@@ -205,6 +205,23 @@ use crate::frame::Frame;
 mod locus;
 pub use locus::Statement;
 
+geom_core::decisions! {
+    /// The choices a conic's closed forms make between two formulas, each
+    /// on a sign alone.
+    pub enum ConicRead {
+        /// Which side of its cut a harmonic's crest angle is read on.
+        HarmonicCrest,
+        /// Which of an anchored quadratic's two root formulas loses no
+        /// digits: the sign of its linear coefficient.
+        AnchoredRootSide,
+        /// Which axis of an ellipse its seam is held on
+        /// ([`Ellipse::seamed_across`]).
+        SeamAxis,
+        /// Which end of that axis.
+        SeamEnd,
+    }
+}
+
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
 ///
 /// Its invariants: the axis is unit, the radius a [`Size`], and the seam (`u_ref`) is carried whether
@@ -1124,16 +1141,13 @@ fn offset_crests<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (T, T) {
     (-over_anchor(amp, -k, cross), over_anchor(amp, k, cross))
 }
 
-/// The row a harmonic's crest angle records its cut side under.
-const CREST_ROW: &str = "conic_harmonic_crest";
-
 /// **[`ConicPoly::roots`] about the centre**: `c₀ + p·cos θ + q·sin θ`,
 /// `c₀` already less the level, about the crest's angle ([`crest_roots`]).
 fn centred_roots<T: Decide>(c0: T, p: T, q: T) -> [T; 2] {
     let swing = (p.powi(2) + q.powi(2)).sqrt();
     let (lo, hi) = (c0 - swing, c0 + swing);
     let two = swing + swing;
-    let at_hi = Azimuth::of(q, p).principal_as(CREST_ROW, geom_core::Band::least());
+    let at_hi = Azimuth::of(q, p).principal_as(ConicRead::HarmonicCrest, geom_core::Band::least());
     crest_roots(at_hi, ((T::zero() - lo) / two, hi / two))
 }
 
@@ -1167,7 +1181,7 @@ pub fn crest_roots<T: Real>(at_hi: T, (cross_lo, cross_hi): (T, T)) -> [T; 2] {
 /// `(h − 2P)·t² + 2Q·t + h = 0`; its roots are read as `w/(h − 2P)` and
 /// `h/w`, `w = −(Q + sign(Q)·√(Q² − (h − 2P)·h))`, each turned to
 /// `φ = 2·atan2(num, den)` without a division. `Q`'s sign is a choice
-/// of conditioning, not a reading (`conic_anchored_root_side`, why in
+/// of conditioning, not a reading (`ConicRead::AnchoredRootSide`, why in
 /// ledger row F49); undecided, the side `Q ≤ 0` takes is taken. Where the
 /// discriminant is not positive the harmonic does not cross zero (or
 /// touches it), and both are the extreme nearer it, read from the
@@ -1178,7 +1192,7 @@ fn anchored_roots<T: Decide>(h: T, p: T, q: T, (c0, s0): (T, T)) -> [T; 2] {
     let a2 = h - two * big_p;
     let disc = big_q.powi(2) - a2 * h;
     let root = disc.max(T::zero()).sqrt();
-    let w = match choose("conic_anchored_root_side", Margin::of(big_q), "F49") {
+    let w = match choose(ConicRead::AnchoredRootSide, Margin::of(big_q), "F49") {
         Pick::Positive => T::zero() - (big_q + root),
         Pick::Negative | Pick::Tie => root - big_q,
     };
@@ -2190,7 +2204,7 @@ impl<T: Real> Ellipse<T> {
         let (sin, cos) = theta.sin_cos();
         let minor = matches!(
             choose(
-                "conic_seam_axis",
+                ConicRead::SeamAxis,
                 Margin::of(self.semi_u.get() - self.semi_v.get()),
                 "F52"
             ),
@@ -2203,7 +2217,7 @@ impl<T: Real> Ellipse<T> {
         } else {
             (*self, cos)
         };
-        match choose("conic_seam_end", Margin::of(along), "F52") {
+        match choose(ConicRead::SeamEnd, Margin::of(along), "F52") {
             Pick::Negative => axis.half_turned_where(T::one()),
             Pick::Positive | Pick::Tie => axis,
         }
