@@ -181,9 +181,9 @@ impl<T: Real> Run<T> {
 const END_RUN_OFF: &str = "curve_face_end_run_off";
 
 /// The most pieces [`walk_pieces`] reads of a run before it answers with
-/// what it found. A line's run on a plane, a cylinder or a sphere is read
-/// at its points instead ([`line_run`]) and spends none of it. A conic's
-/// run spends it, and so does a line's on a torus or a cone.
+/// what it found. No line's run on a plane, a cylinder or a sphere reaches
+/// that walk ([`line_run`]). A conic's or a spline's does, and a line's on
+/// a torus or a cone.
 const RUN_BUDGET: usize = 64;
 
 /// The meter a refusal names where a root's place turns on a run read
@@ -287,9 +287,9 @@ fn reads_as_a_line<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T
 }
 
 /// **A line's run between two ends on a plane, a cylinder or a sphere**,
-/// what its ends leave unread, `open` the reading of an end in the band's
-/// gap where one stands there (no end is off). `None` where the line or the surface is
-/// not one of these ([`reads_as_a_line`]).
+/// what its ends leave unread. No end is off, and `open` is the reading of
+/// one in the band's gap where there is one. `None` where the carrier or
+/// the surface is not one of these ([`reads_as_a_line`]).
 ///
 /// Along a straight line the signed distance from each of these is a
 /// convex function of the parameter: it is affine from a plane, and from a
@@ -310,8 +310,9 @@ fn reads_as_a_line<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T
 /// A line not read as turning from a cylinder's axis has no nearest
 /// approach: its distance is that at its end to within its drift across
 /// the axis over the run. Where that is within the zero
-/// (`curve_face_end_run`) the run is as its ends are, and `None` where it
-/// is not.
+/// (`curve_face_end_run`) the run is on, and where it is not the run is
+/// neither. The drift's enclosure holds zero, so a run read so is never
+/// off, and halving it would find no point off either.
 fn line_run<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -321,7 +322,7 @@ fn line_run<T: Decide>(
 ) -> Option<Pieces> {
     use super::line_quadric::{sphere_approach, wall_approach};
     let line = carrier.as_line()?;
-    let as_the_ends = open.map_or(Pieces::On, |diag| Pieces::Neither(Some(diag)));
+    let as_the_ends = as_the_ends(open);
     let (approach, radius) = match *surface {
         geom::Surface::Plane { .. } => return Some(as_the_ends),
         geom::Surface::Cylinder { frame, radius, .. } => {
@@ -333,7 +334,11 @@ fn line_run<T: Decide>(
             if !approach.free.is_bounded() {
                 let (at, ..) = distance(surface, carrier.eval(run.end))?;
                 let drift = line.dir.get().cross(axis.dir.get()).norm() * (run.end - run.root);
-                return run_piece_within(at.abs() + drift.abs(), band).then_some(as_the_ends);
+                return Some(match run_piece(at.abs() + drift.abs(), band) {
+                    Ok(Sign::Zero) => as_the_ends,
+                    Ok(_) => Pieces::Neither(open),
+                    Err(diag) => Pieces::Neither(Some(open.unwrap_or(diag))),
+                });
             }
             (approach, radius.get())
         }
@@ -363,6 +368,12 @@ fn line_run<T: Decide>(
     })
 }
 
+/// A run whose ends say the whole of it: on, or in the gap where `open` is
+/// an end's reading there.
+fn as_the_ends(open: Option<geom_core::Indeterminate>) -> Pieces {
+    open.map_or(Pieces::On, |diag| Pieces::Neither(Some(diag)))
+}
+
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, uncertified in its gap, and
 /// [`RunReading::Unread`] on a surface with no distance here (a cone, a
@@ -385,7 +396,8 @@ fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
     }
 }
 
-/// [`run_on`] the plane through `origin` with unit normal `normal`.
+/// [`run_on`] the plane through `origin` with unit normal `normal`. A
+/// line's distance from it is affine, so its two ends say the run.
 pub fn run_on_plane<T: Decide>(
     (origin, normal): (Point3<T>, Vec3<T>),
     carrier: &geom::Curve3<T>,
@@ -393,6 +405,10 @@ pub fn run_on_plane<T: Decide>(
     band: Band,
 ) -> bool {
     let dist = |q: Point3<T>| Some(((q - origin).dot(normal), normal));
+    if carrier.as_line().is_some() {
+        let ends = [run.end, run.root];
+        return ends_then(dist, carrier, &ends, as_the_ends, band) == RunReading::On;
+    }
     run_within(dist, MedialDistance::Unbounded, carrier, run, band)
 }
 
@@ -843,10 +859,12 @@ fn run_piece_bound<T: Decide>(
 /// Whether a piece whose distance from the surface is at most `bound` is
 /// within the band's zero throughout.
 fn run_piece_within<T: Decide>(bound: T, band: Band) -> bool {
-    matches!(
-        decide("curve_face_end_run", Margin::of(bound), band),
-        Ok(Sign::Zero)
-    )
+    matches!(run_piece(bound, band), Ok(Sign::Zero))
+}
+
+/// The greatest distance a stretch of a run may stand at, decided.
+fn run_piece<T: Decide>(bound: T, band: Band) -> Result<Sign, geom_core::Indeterminate> {
+    decide("curve_face_end_run", Margin::of(bound), band)
 }
 
 /// A point of a run's distance from the surface, decided.

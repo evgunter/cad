@@ -635,12 +635,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // candidate within its reach (`geom_brep::curve_face::Along`).
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
-        // (`geom_brep::curve_face::carrier_distance::run_within`): whether
+        // (`geom_brep::curve_face::carrier_distance::run_reading`): whether
         // a crossing is its edge's end's, or one meeting with a place the
         // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
         | "curve_face_end_run_off"
         | "curve_face_end_run_at"
+        | "curve_face_end_run_nearest"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
