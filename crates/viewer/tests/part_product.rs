@@ -21,7 +21,7 @@ mod driven {
 
     use crate::common;
     use pncad::document::Node;
-    use viewer::app::drive::Driver;
+    use viewer::app::drive::{DriveError, Driver};
 
     const NO_PRODUCT: &str = "pin.pncad has no product: open it and add a body to its product";
 
@@ -38,6 +38,20 @@ mod driven {
         if let Err(error) = driver.click(text, nth) {
             panic!("{error}\n{}", driver.dump());
         }
+    }
+
+    /// Press `text` though it is greyed, which [`Driver::click`] refuses.
+    fn press_greyed(driver: &mut Driver, text: &str) {
+        let refused = driver.click(text, 0);
+        assert!(
+            matches!(refused, Err(DriveError::Disabled { .. })),
+            "{text} is greyed: {refused:?}\n{}",
+            driver.dump()
+        );
+        let at = driver.find(text, 0).expect("it is on screen");
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("pressed");
     }
 
     /// Click the first painting that opens with `prefix`, or fail with
@@ -127,7 +141,7 @@ mod driven {
         );
 
         let before = plate.session().doc().ids().len();
-        click(&mut plate, "add", 0);
+        press_greyed(&mut plate, "add");
         assert_eq!(
             plate.session().doc().ids().len(),
             before,
@@ -452,7 +466,7 @@ mod driven {
         let dir = common::tempdir("part-product-unsaved");
         let mut driver = started(&dir, "unsaved");
         click(&mut driver, "Assemble", 0);
-        click(&mut driver, "Add part…", 0);
+        press_greyed(&mut driver, "Add part…");
         assert!(
             !driver.shows("Rescan"),
             "the chooser did not open: {}",

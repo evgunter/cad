@@ -30,9 +30,9 @@ use crate::fixture::{axes_at, slid, value_slot};
 use crate::fixture::{face_vertices, insert, len, on_frame, out, step, table};
 
 use editor_core::{
-    Coord, DocEdit, EntityKey, EntityKind, Entry, Evaluation, LoopProgram, NameTable, NamedCell,
-    NamingError, Node, NodeErrorKind, ProfileDoc, ProfileProgram, Qualifier, RecipeNodeId, RoleSeg,
-    StableName, TargetAxis,
+    Coord, DocEdit, EntityKind, Evaluation, LoopProgram, NameTable, NamedCell, NamingError, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, TargetAxis,
+    names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 
@@ -876,7 +876,7 @@ fn a_boss_moved_onto_the_divider_is_the_border_delta() {
     let editor_core::ResolveError::Vanished { diagnosis, .. } = f.error else {
         panic!("{:?}", f.error)
     };
-    let editor_core::Diagnosis::BorderDelta { gone, new, .. } = diagnosis else {
+    let editor_core::resolve::Diagnosis::BorderDelta { gone, new, .. } = diagnosis else {
         panic!("expected the border delta, got {diagnosis:?}")
     };
     assert!(

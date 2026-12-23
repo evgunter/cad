@@ -10,8 +10,9 @@ use std::fmt::Write as _;
 
 use editor_core::{
     BooleanValue, CancelToken, DocEdit, EvalOptions, EvalOutcome, Evaluation, Formula, Node,
-    NodeResult, ProfileDoc, RecipeNodeId, SlotId, ValuePayload, evaluate,
+    ProfileDoc, RecipeNodeId, SlotId, ValuePayload, evaluate,
 };
+use editor_core::{NodeStanding, Stand};
 use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step};
 use geom_core::Tol;
 use topo::Body;
@@ -243,23 +244,26 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         let ev = run(&doc, None, parallel);
         for id in [fa, fb] {
             assert!(
-                matches!(ev.nodes.get(&id), Some(NodeResult::Failed(_))),
+                matches!(ev.usable(id), Err(NodeStanding::Failed { .. })),
                 "extrude {id:?} must fail typed (parallel={parallel})"
             );
         }
         // through = FIRST blocking input in upstream order = fa.
-        match ev.nodes.get(&join) {
-            Some(NodeResult::Poisoned { through }) => {
-                assert_eq!(*through, fa, "parallel={parallel}")
+        match ev.usable(join) {
+            Err(NodeStanding::Poisoned { through, .. }) => {
+                assert_eq!(through, fa, "parallel={parallel}")
             }
             other => panic!("join: expected Poisoned, got {other:?}"),
         }
         // Propagated through the poisoned join to the NEAREST FAILED
         // ancestor — still fa, and it must be a Failed entry.
-        match ev.nodes.get(&tail) {
-            Some(NodeResult::Poisoned { through }) => {
-                assert_eq!(*through, fa, "parallel={parallel}");
-                assert!(matches!(ev.nodes.get(through), Some(NodeResult::Failed(_))));
+        match ev.usable(tail) {
+            Err(NodeStanding::Poisoned { through, .. }) => {
+                assert_eq!(through, fa, "parallel={parallel}");
+                assert!(matches!(
+                    ev.usable(through),
+                    Err(NodeStanding::Failed { .. })
+                ));
             }
             other => panic!("tail: expected Poisoned, got {other:?}"),
         }
@@ -285,7 +289,7 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
     pre.cancel();
     let ev = evaluate::<f64>(&d.doc, None, &pre, &EvalOptions::default(), Tol::witness());
     assert_eq!(ev.outcome, EvalOutcome::Canceled);
-    assert_eq!(ev.nodes.len(), 0);
+    assert_eq!(ev.stands().count(), 0);
     assert_eq!(ev.order.len(), total, "order is data, not schedule");
 
     // Race: cancel from another thread; retry until we catch a strict
@@ -303,23 +307,20 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
         });
         let part = evaluate::<f64>(&d.doc, None, &tok, &EvalOptions::default(), Tol::witness());
         h.join().unwrap();
-        if part.outcome != EvalOutcome::Canceled || part.nodes.is_empty() {
+        let held = part.stands().count();
+        if part.outcome != EvalOutcome::Canceled || held == 0 {
             continue;
         }
         caught += 1;
-        assert!(
-            part.nodes.len() < total,
-            "canceled run reported full completion"
-        );
+        assert!(held < total, "canceled run reported full completion");
         // The completed prefix must be exactly a prefix of `order`
         // (sequential path evaluates in order).
         for (i, id) in part.order.iter().enumerate() {
-            let present = part.nodes.contains_key(id);
-            assert_eq!(
-                present,
-                i < part.nodes.len(),
-                "non-prefix completion at {i}"
+            let present = !matches!(
+                part.usable(*id),
+                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
             );
+            assert_eq!(present, i < held, "non-prefix completion at {i}");
         }
         // Memo safety: resuming from the partial must reproduce the
         // scratch bits exactly, reusing only completed nodes.
@@ -424,9 +425,9 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
 fn eval_digest(ev: &Evaluation<f64>) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "order {:?}", ev.order);
-    for (id, r) in &ev.nodes {
+    for (id, r) in ev.stands() {
         match r {
-            NodeResult::Ok(v) => {
+            Ok(Stand::Value(v)) => {
                 let _ = write!(s, "{id:?} Ok key={:?} ", v.content_key);
                 match &v.payload {
                     ValuePayload::Body(b) => {
@@ -457,7 +458,7 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
             }
             // A family of bodies: its members' bodies as its read gathers
             // them, as its `Instances` value was fingerprinted.
-            NodeResult::Members(f) if f.of_bodies() => {
+            Ok(Stand::Family(f)) if f.of_bodies() => {
                 let _ = write!(s, "{id:?} Ok key={:?} ", f.content_key);
                 for place in &f
                     .bodies_of_family()
@@ -470,15 +471,17 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
                     };
                 }
             }
-            NodeResult::Members(f) => {
+            Ok(Stand::Family(f)) => {
                 let _ = writeln!(s, "{id:?} Ok key={:?} family", f.content_key);
             }
-            NodeResult::Failed(e) => {
+            Err(NodeStanding::Failed { .. }) => {
+                let e = crate::fixture::own_failure(ev, id).expect("a failed node's own error");
                 let _ = writeln!(s, "{id:?} Failed {:?}", std::mem::discriminant(&e.kind));
             }
-            NodeResult::Poisoned { through } => {
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 let _ = writeln!(s, "{id:?} Poisoned through {through:?}");
             }
+            Err(other) => unreachable!("a held entry stands as {other:?}"),
         }
     }
     s
@@ -501,15 +504,15 @@ fn four_way_schedule_memo_identity_on_rich_doc() {
     assert!(
         seq.value(_ids[8]).is_some(),
         "split must succeed: {:?}",
-        seq.nodes.get(&_ids[8])
+        seq.stand(_ids[8])
     );
     assert!(matches!(
-        seq.nodes.get(&_ids[9]),
-        Some(NodeResult::Failed(_))
+        seq.usable(_ids[9]),
+        Err(NodeStanding::Failed { .. })
     ));
     assert!(matches!(
-        seq.nodes.get(&_ids[10]),
-        Some(NodeResult::Poisoned { .. })
+        seq.usable(_ids[10]),
+        Err(NodeStanding::Poisoned { .. })
     ));
     let par = run(&doc, None, true);
     let seq_memo = run(&doc, Some(&seq), false);
@@ -544,8 +547,11 @@ fn revolve_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
 fn revolve_volume(angle: f64) -> Result<f64, String> {
     let (doc, rev) = revolve_doc(angle);
     let ev = run(&doc, None, false);
-    match ev.nodes.get(&rev) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    if let Some(e) = crate::fixture::own_failure(&ev, rev) {
+        return Err(format!("{:?}", e.kind));
+    }
+    match ev.usable(rev) {
+        Ok(v) => match &v.payload {
             ValuePayload::Body(b) => Ok(topo::mass_properties(
                 &topo::test_support::finished(
                     "the measured body",
@@ -561,7 +567,6 @@ fn revolve_volume(angle: f64) -> Result<f64, String> {
             .volume),
             other => Err(format!("non-body: {}", other.kind_name())),
         },
-        Some(NodeResult::Failed(e)) => Err(format!("{:?}", e.kind)),
         other => Err(format!("{other:?}")),
     }
 }
