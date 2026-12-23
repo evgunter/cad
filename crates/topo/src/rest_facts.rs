@@ -21,13 +21,22 @@
 //!   with the side of the face it goes to: its bend at the vertex, decided
 //!   one order down, and a point of it past the band there
 //!   ([`crate::edge_in_corner`]).
-//! - **A plane face's line edges on its plane**: each that check 5 read
-//!   within ε of the face's plane over its span.
-//!
 //! - **A solid's recorded ties** ([`RecordTies`]): tier 3′'s, read at
 //!   the gate on the records it confirmed between two cells of one solid
 //!   (`crate::census::self_ties`), and the runs of each face at a vertex
 //!   one of them ties.
+//! - **A plane face's line edges on its plane**: each that check 5 read
+//!   within ε of the face's plane over its span.
+//! - **A plane face's vertices on its plane**: each that check 3 read
+//!   within ε of the face's plane.
+//! - **An edge's end pins**: the carrier's distance from its vertex at
+//!   each end, as its re-certification (check 2) decided it.
+//!
+//! The last three keep, beside the verdict and where the scalar
+//! certifies, the residual the check decided zero and how it was decided
+//! ([`HeldResidual`], [`geom_brep::Recorded`]), so a read that needs two of them
+//! at one point composes them and decides the sum once at its own level.
+//! None is decided again here.
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
@@ -258,8 +267,20 @@ pub struct Tier3Facts<T: geom_core::Real> {
     edges_along: SecondaryMap<VertexKey, Vec<EdgeAlongFace>>,
     /// **Each plane face's line edges check 5 read on its plane**
     /// (`crate::validate::edge_on_plane`): each within ε of the plane over
-    /// its span, at every member at the body's scalar.
-    on_plane: SecondaryMap<FaceKey, Vec<EdgeKey>>,
+    /// its span, at every member at the body's scalar, with the residual
+    /// the check decided where the scalar certifies ([`HeldResidual`]).
+    on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **Each plane face's vertices check 3 read on its plane**
+    /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
+    /// every member at the body's scalar, with the residual the check
+    /// decided where the scalar certifies ([`HeldResidual`]).
+    vertices_on_plane: SecondaryMap<FaceKey, BTreeMap<VertexKey, HeldResidual<T>>>,
+    /// **Each edge's two end pins as its re-certification decided them**
+    /// (check 2, the certificate's endpoint pinning,
+    /// [`geom_brep::Certificate::ends`]): the carrier's distance from its
+    /// vertex at its start and at its end, held where the scalar
+    /// certifies.
+    end_pins: SecondaryMap<EdgeKey, T::Carries<[geom_brep::Recorded<T>; 2]>>,
     records: RecordTies<T>,
 }
 
@@ -533,6 +554,13 @@ pub(crate) struct SpanTie {
     pub(crate) ends: [VertexKey; 2],
 }
 
+/// **A residual a tier-3 check decided zero, as the body's scalar holds
+/// it** ([`geom_brep::Recorded`]): the record where the scalar certifies
+/// and `None` where the check holds none (a read on a spline chart), and
+/// nothing at a dual, which holds no certificate (the `geom-core` README,
+/// DL5.3). Kept beside the verdict, never decided again here.
+pub type HeldResidual<T> = <T as geom_core::Real>::Carries<Option<geom_brep::Recorded<T>>>;
+
 /// **Two edges leaving a vertex along one carrier**, as tier 3 found
 /// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
 /// fact of it is kept.
@@ -615,6 +643,8 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             edges_along: SecondaryMap::new(),
             records: RecordTies::default(),
             on_plane: SecondaryMap::new(),
+            vertices_on_plane: SecondaryMap::new(),
+            end_pins: SecondaryMap::new(),
         }
     }
 }
@@ -753,8 +783,25 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_once(&mut self.singular, face, vertex);
     }
 
-    pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey) {
-        keep_once(&mut self.on_plane, face, edge);
+    pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
+        keep_first(&mut self.on_plane, face, edge, held);
+    }
+
+    pub(crate) fn keep_vertex_on_plane(
+        &mut self,
+        face: FaceKey,
+        vertex: VertexKey,
+        held: HeldResidual<T>,
+    ) {
+        keep_first(&mut self.vertices_on_plane, face, vertex, held);
+    }
+
+    pub(crate) fn keep_end_pins(
+        &mut self,
+        edge: EdgeKey,
+        pins: T::Carries<[geom_brep::Recorded<T>; 2]>,
+    ) {
+        self.end_pins.insert(edge, pins);
     }
 
     pub(crate) fn keep_tie(&mut self, vertex: VertexKey, tie: TiedVertex<T>) {
@@ -827,6 +874,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             // Re-derived over the graft's own records at its gate
             // (`AtRestBody::read_ties`), never carried from an arrival.
             records: _,
+            vertices_on_plane,
+            end_pins,
         } = self;
         let mut grafted = Self::default();
         for (e, class) in classes {
@@ -856,9 +905,24 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
         }
         for (f, edges) in on_plane {
-            grafted
-                .on_plane
-                .insert(face(f), edges.iter().map(|&e| edge(e)).collect());
+            grafted.on_plane.insert(
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, at) in vertices_on_plane {
+            grafted.vertices_on_plane.insert(
+                face(f),
+                at.iter()
+                    .map(|(&v, held)| (vertex(v), held.clone()))
+                    .collect(),
+            );
+        }
+        for (e, pins) in end_pins {
+            grafted.end_pins.insert(edge(e), pins.clone());
         }
         for (v, ties) in ties {
             let ties = ties
@@ -919,6 +983,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             // (`AtRestBody::read_ties`), never carried from an arrival.
             records: _,
             on_plane,
+            vertices_on_plane,
+            end_pins,
         } = other;
         into(&mut self.classes, classes);
         into(&mut self.edge_runs, edge_runs);
@@ -927,6 +993,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         into(&mut self.ties, ties);
         into(&mut self.edges_along, edges_along);
         into(&mut self.on_plane, on_plane);
+        into(&mut self.vertices_on_plane, vertices_on_plane);
+        into(&mut self.end_pins, end_pins);
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -1035,11 +1103,32 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// The line edges check 5 read within ε of `face`'s plane; empty for a
-    /// face that is no plane.
+    /// The line edges check 5 read within ε of `face`'s plane, each with
+    /// its held residual; empty for a face that is no plane.
+    pub fn on_plane(&self, face: FaceKey) -> impl Iterator<Item = (EdgeKey, &HeldResidual<T>)> {
+        self.on_plane
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
+    /// The vertices check 3 read within ε of `face`'s plane, each with its
+    /// held residual; empty for a face that is no plane.
+    pub fn vertices_on_plane(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (VertexKey, &HeldResidual<T>)> {
+        self.vertices_on_plane
+            .get(face)
+            .into_iter()
+            .flat_map(|at| at.iter().map(|(&v, held)| (v, held)))
+    }
+
+    /// `edge`'s two end pins as its re-certification held them
+    /// (`[start, end]`); `None` where check 2 kept none.
     #[must_use]
-    pub fn on_plane(&self, face: FaceKey) -> &[EdgeKey] {
-        self.on_plane.get(face).map_or(&[], Vec::as_slice)
+    pub fn end_pins(&self, edge: EdgeKey) -> Option<&T::Carries<[geom_brep::Recorded<T>; 2]>> {
+        self.end_pins.get(edge)
     }
 
     /// `edge`'s class; `None` where check 4 read none.
@@ -1075,11 +1164,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
 /// **Tier 3's facts at the cells of one face**: what the embedding
 /// question's facts are built from (`injective::Facts::of`), and what the
-/// carry compares ([`Self::same_as`]). A class and a kept tie are of an
-/// edge or a vertex, whatever the face, so those are held for the cells it
+/// carry compares ([`Self::same_as`]). A class, an edge's end pins and a
+/// kept tie are of an edge or a vertex, whatever the face, so those are held for the cells it
 /// was made over alone and answer nothing of any other. An edge along a
 /// face is of a vertex as a tie is. The runs, the
-/// singular vertices and the edges read on the plane are kept under the face
+/// singular vertices and the edges and vertices read on the plane, each with
+/// the residual its check held, are kept under the face
 /// and held whole, so one kept at a cell that is no place of it still
 /// answers, and [`Self::same_as`] matches no face with one. A fact is stored in [`Tier3Facts`], named in [`Self::of`],
 /// and then compared or left out by name in [`Self::same_as`]: until it is,
@@ -1092,7 +1182,9 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     singular: &'a [VertexKey],
     ties: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     edges_along: BTreeMap<VertexKey, &'a [EdgeAlongFace]>,
-    on_plane: &'a [EdgeKey],
+    on_plane: Option<&'a BTreeMap<EdgeKey, HeldResidual<T>>>,
+    vertices_on_plane: Option<&'a BTreeMap<VertexKey, HeldResidual<T>>>,
+    end_pins: BTreeMap<EdgeKey, &'a T::Carries<[geom_brep::Recorded<T>; 2]>>,
 }
 
 impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
@@ -1111,16 +1203,22 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             ties,
             edges_along,
             on_plane,
+            vertices_on_plane,
+            end_pins,
             // Read as the names of the face's own cells
             // (`clearance::PointTies`), never as a fact of the face; the
             // carry leaves out each face that reads one
             // ([`RecordTies::faces_read`]).
             records: _,
         } = kept;
+        let edges: Vec<EdgeKey> = edges.into_iter().collect();
         let vertices: Vec<VertexKey> = vertices.into_iter().collect();
         Self {
-            classes: (edges.into_iter())
-                .filter_map(|e| Some((e, *classes.get(e)?)))
+            classes: (edges.iter())
+                .filter_map(|&e| Some((e, *classes.get(e)?)))
+                .collect(),
+            end_pins: (edges.iter())
+                .filter_map(|&e| Some((e, end_pins.get(e)?)))
                 .collect(),
             edge_runs: edge_runs.get(face),
             vertex_runs: vertex_runs.get(face),
@@ -1131,7 +1229,8 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             edges_along: (vertices.iter())
                 .filter_map(|&v| Some((v, edges_along.get(v)?.as_slice())))
                 .collect(),
-            on_plane: on_plane.get(face).map_or(&[], Vec::as_slice),
+            on_plane: on_plane.get(face),
+            vertices_on_plane: vertices_on_plane.get(face),
         }
     }
 
@@ -1161,16 +1260,45 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
     }
 
     /// [`Tier3Facts::on_plane`] of the face.
-    pub(crate) fn on_plane(&self) -> &'a [EdgeKey] {
+    pub(crate) fn on_plane(&self) -> impl Iterator<Item = (EdgeKey, &'a HeldResidual<T>)> {
         self.on_plane
+            .into_iter()
+            .flatten()
+            .map(|(&e, held)| (e, held))
     }
 
+    /// [`Tier3Facts::vertices_on_plane`] of the face.
+    pub(crate) fn vertices_on_plane(
+        &self,
+    ) -> impl Iterator<Item = (VertexKey, &'a HeldResidual<T>)> {
+        self.vertices_on_plane
+            .into_iter()
+            .flatten()
+            .map(|(&v, held)| (v, held))
+    }
+
+    /// [`Tier3Facts::end_pins`]; `None` for an edge the face was not made
+    /// over.
+    pub(crate) fn end_pins(
+        &self,
+        edge: EdgeKey,
+    ) -> Option<&'a T::Carries<[geom_brep::Recorded<T>; 2]>> {
+        self.end_pins.get(&edge).copied()
+    }
+}
+
+impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
     /// **Whether these are `other`'s facts, place for place**: `edges` and
     /// `vertices` the places of the two faces' boundaries, this face's
     /// beside the other's. No kept tie, and no edge along a face, at a place
     /// of either: a face with one matches none. A fact kept of the face at a cell that is none of its
     /// places (a run under a key the question mints) is no place's to
     /// compare, and matches none.
+    ///
+    /// A residual a check held is compared by its value and by how it was
+    /// decided ([`geom_brep::Recorded::same_as`]), not by its cell's being
+    /// there alone, and an edge's two pins start with start, end with end:
+    /// two places name one edge the same way round.
     pub(crate) fn same_as(
         &self,
         other: &Self,
@@ -1185,7 +1313,26 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             ties,
             edges_along,
             on_plane,
+            vertices_on_plane,
+            end_pins,
         } = self;
+        let held = |a: Option<&HeldResidual<T>>, b: Option<&HeldResidual<T>>| match (a, b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => match (T::held(a), T::held(b)) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_as(b),
+                _ => false,
+            },
+            _ => false,
+        };
+        let pins = |a: EdgeKey, b: EdgeKey| match (end_pins.get(&a), other.end_pins.get(&b)) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                let ([a0, a1], [b0, b1]) = (T::held(a), T::held(b));
+                a0.same_as(b0) && a1.same_as(b1)
+            }
+            _ => false,
+        };
         let run = |a: Option<&Lever<T>>, b: Option<&Lever<T>>| match (a, b) {
             (None, None) => true,
             (Some(a), Some(b)) => a.length().same_value(b.length()),
@@ -1204,7 +1351,8 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         }
         edge_places(&keys(*edge_runs), &keys(other.edge_runs))
             && vertex_places(&keys(*vertex_runs), &keys(other.vertex_runs))
-            && edge_places(on_plane, other.on_plane)
+            && edge_places(&keys(*on_plane), &keys(other.on_plane))
+            && vertex_places(&keys(*vertices_on_plane), &keys(other.vertices_on_plane))
             && vertex_places(singular, other.singular)
             && edges.iter().all(|&(a, b)| {
                 classes.get(&a) == other.classes.get(&b)
@@ -1212,19 +1360,41 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
                         edge_runs.and_then(|r| r.get(&a)),
                         other.edge_runs.and_then(|r| r.get(&b)),
                     )
-                    && on_plane.contains(&a) == other.on_plane.contains(&b)
+                    && held(
+                        on_plane.and_then(|r| r.get(&a)),
+                        other.on_plane.and_then(|r| r.get(&b)),
+                    )
+                    && pins(a, b)
             })
             && vertices.iter().all(|&(a, b)| {
                 run(
                     vertex_runs.and_then(|r| r.get(&a)),
                     other.vertex_runs.and_then(|r| r.get(&b)),
                 ) && singular.contains(&a) == other.singular.contains(&b)
+                    && held(
+                        vertices_on_plane.and_then(|r| r.get(&a)),
+                        other.vertices_on_plane.and_then(|r| r.get(&b)),
+                    )
             })
             && ties.values().all(|t| t.is_empty())
             && other.ties.values().all(|t| t.is_empty())
             && edges_along.values().all(|f| f.is_empty())
             && other.edges_along.values().all(|f| f.is_empty())
     }
+}
+
+/// `item` kept under `key` with its `held` residual, the first reading
+/// standing where one is already kept.
+fn keep_first<K: slotmap::Key, I: Ord, H>(
+    map: &mut SecondaryMap<K, BTreeMap<I, H>>,
+    key: K,
+    item: I,
+    held: H,
+) {
+    if !map.contains_key(key) {
+        map.insert(key, BTreeMap::new());
+    }
+    map[key].entry(item).or_insert(held);
 }
 
 /// `item` kept under `key` once: a second keeping of it is the first.
@@ -1536,6 +1706,12 @@ mod rows {
     fn a_face_with_any_fact_changed_is_not_the_same() {
         use super::{EdgeClass, FaceFacts, Tier3Facts};
         type Change = fn(&mut Tier3Facts<f64>, crate::FaceKey, crate::EdgeKey, crate::VertexKey);
+        fn band(value: f64) -> geom_brep::Recorded<f64> {
+            geom_brep::Recorded::stated(value, geom_brep::DecidedBy::Band)
+        }
+        fn value(value: f64) -> geom_brep::Recorded<f64> {
+            geom_brep::Recorded::stated(value, geom_brep::DecidedBy::Value)
+        }
         let tol = Tol::witness();
         let body = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let kept = crate::geometric(&body, tol)
@@ -1579,7 +1755,26 @@ mod rows {
         assert!(kept.class(foreign).is_some() && facts.class(edges[0].0).is_some());
         assert_eq!(facts.class(foreign), None, "an edge off the face");
         assert!(facts.edge_run(foreign).is_none());
-        let changes: [(&str, Change); 10] = [
+        // The first edge's two pins and its residual, and the first vertex's,
+        // stated apart from each other, so a swap or a move of one shows.
+        let kept = {
+            let (mut k, e, v) = (kept, edges[0].0, vertices[0].0);
+            assert!(k.end_pins(e).is_some(), "check 2 kept the edge's pins");
+            assert!(k.on_plane[face].contains_key(&e), "check 5 kept the edge");
+            assert!(
+                k.vertices_on_plane[face].contains_key(&v),
+                "check 3 kept the vertex"
+            );
+            k.end_pins.insert(e, [band(1e-10), band(2e-10)]);
+            k.on_plane[face].insert(e, Some(band(3e-10)));
+            k.vertices_on_plane[face].insert(v, Some(band(4e-10)));
+            k
+        };
+        assert!(
+            same(&kept, &kept),
+            "the stated residuals against themselves"
+        );
+        let changes: [(&str, Change); 26] = [
             ("class gone", |k, _, e, _| {
                 k.classes.remove(e);
             }),
@@ -1616,10 +1811,61 @@ mod rows {
                 );
             }),
             ("edge no longer read on the plane", |k, f, e, _| {
-                k.on_plane[f].retain(|&o| o != e);
+                k.on_plane[f].remove(&e);
             }),
             ("no edge read on the plane", |k, f, _, _| {
                 k.on_plane.remove(f);
+            }),
+            ("the start pin changed", |k, _, e, _| {
+                k.end_pins[e][0] = band(5e-10);
+            }),
+            ("the end pin changed", |k, _, e, _| {
+                k.end_pins[e][1] = band(5e-10);
+            }),
+            ("the two pins swapped", |k, _, e, _| k.end_pins[e].reverse()),
+            ("the pins gone", |k, _, e, _| {
+                k.end_pins.remove(e);
+            }),
+            ("the start pin decided another way", |k, _, e, _| {
+                k.end_pins[e][0] = value(1e-10);
+            }),
+            ("the end pin decided another way", |k, _, e, _| {
+                k.end_pins[e][1] = value(2e-10);
+            }),
+            ("the edge's residual changed", |k, f, e, _| {
+                k.on_plane[f].insert(e, Some(band(5e-10)));
+            }),
+            ("the edge's residual decided another way", |k, f, e, _| {
+                k.on_plane[f].insert(e, Some(value(3e-10)));
+            }),
+            ("the edge's residual gone, the edge kept", |k, f, e, _| {
+                k.on_plane[f].insert(e, None);
+            }),
+            ("an edge of no place read on the plane", |k, f, _, _| {
+                let minted = super::minted_past_the_arena(0, 3).expect("a key").into();
+                k.on_plane[f].insert(minted, None);
+            }),
+            ("the vertex's residual changed", |k, f, _, v| {
+                k.vertices_on_plane[f].insert(v, Some(band(5e-10)));
+            }),
+            ("the vertex's residual decided another way", |k, f, _, v| {
+                k.vertices_on_plane[f].insert(v, Some(value(4e-10)));
+            }),
+            (
+                "the vertex's residual gone, the vertex kept",
+                |k, f, _, v| {
+                    k.vertices_on_plane[f].insert(v, None);
+                },
+            ),
+            ("the vertex no longer read on the plane", |k, f, _, v| {
+                k.vertices_on_plane[f].remove(&v);
+            }),
+            ("no vertex read on the plane", |k, f, _, _| {
+                k.vertices_on_plane.remove(f);
+            }),
+            ("a vertex of no place read on the plane", |k, f, _, _| {
+                let minted = super::minted_past_the_arena(0, 3).expect("a key").into();
+                k.vertices_on_plane[f].insert(minted, None);
             }),
         ];
         let missed: Vec<_> = changes

@@ -12,6 +12,8 @@ type S = Sym<Interval>;
 enum Op {
     P(usize),
     L(f64),
+    /// A place of this number ([`Real::from_place`]).
+    Place(f64),
     Pi,
     Add(usize, usize),
     Sub(usize, usize),
@@ -107,6 +109,7 @@ fn eval<T: Real>(g: &[Op], p: &[T]) -> Vec<T> {
         let x = match *op {
             Op::P(i) => p[i],
             Op::L(x) => T::from_f64(x),
+            Op::Place(x) => T::from_place(x),
             Op::Pi => T::pi(),
             Op::Add(a, b) => v[a] + v[b],
             Op::Sub(a, b) => v[a] - v[b],
@@ -145,7 +148,7 @@ fn evalf(g: &[Op], p: &[f64]) -> Vec<f64> {
     for op in g {
         let x = match *op {
             Op::P(i) => p[i],
-            Op::L(x) => x,
+            Op::L(x) | Op::Place(x) => x,
             Op::Pi => core::f64::consts::PI,
             Op::Add(a, b) => v[a] + v[b],
             Op::Sub(a, b) => v[a] - v[b],
@@ -324,6 +327,7 @@ struct Counts {
     held_member_invalid: u64,
     asks: u64,
     door_decided: u64,
+    door_decided_through_a_place: u64,
     decision_conflicts: u64,
 }
 
@@ -447,13 +451,94 @@ fn review_every_node_of_a_random_graph_encloses_its_members() {
 /// its point.
 #[test]
 fn review_a_decision_over_the_box_is_every_members() {
+    let k = decisions_over_the_box_are_every_members(0xD00D, |_, _| {});
+    assert!(k.door_decided > 0, "the door decided nothing: {k:?}");
+}
+
+/// **A decision through a place is every member's at that place.** The
+/// row above with literals of each graph entered as places
+/// ([`Real::from_place`]) instead: within a leaf a place is one number at
+/// every member, so a member's own reading at that number is what the
+/// door's answer speaks for. Red where the door reads a place at any
+/// number but its own (a place keyed by its name read at another place's
+/// number, a place read as a parameter of some bracket), and where it
+/// reads none (the count below): the door must decide through a place.
+#[test]
+fn review_a_decision_through_a_place_is_every_members_at_that_place() {
+    let k = decisions_over_the_box_are_every_members(0x91ACE, |rng, g| {
+        let mut places = 0;
+        for op in g.iter_mut() {
+            if let Op::L(x) = *op
+                && rng.below(4) != 0
+            {
+                *op = Op::Place(x);
+                places += 1;
+            }
+        }
+        // A graph that drew no literal reads one place all the same.
+        if places == 0 {
+            let root = g.len() - 1;
+            g.push(Op::Place(rng.range(-2.0, 2.0)));
+            g.push(Op::Add(root, root + 1));
+        }
+    });
+    assert!(
+        k.door_decided_through_a_place > 0,
+        "the door decided nothing through a place: {k:?}"
+    );
+}
+
+/// Whether the last node of `g` reads a place.
+fn reaches_a_place(g: &[Op]) -> bool {
+    let mut seen = vec![false; g.len()];
+    let mut stack = vec![g.len() - 1];
+    while let Some(i) = stack.pop() {
+        if core::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        match g[i] {
+            Op::Place(_) => return true,
+            Op::P(_) | Op::L(_) | Op::Pi => {}
+            Op::Neg(a)
+            | Op::Sqrt(a)
+            | Op::Powi(a, _)
+            | Op::Sin(a)
+            | Op::Cos(a)
+            | Op::Tan(a)
+            | Op::Atan(a)
+            | Op::Asin(a)
+            | Op::Acos(a)
+            | Op::LessSin(a)
+            | Op::Abs(a)
+            | Op::Floor(a) => stack.push(a),
+            Op::Add(a, b)
+            | Op::Sub(a, b)
+            | Op::Mul(a, b)
+            | Op::Div(a, b)
+            | Op::Min(a, b)
+            | Op::Max(a, b)
+            | Op::Copysign(a, b)
+            | Op::Atan2(a, b) => stack.extend([a, b]),
+            Op::Sel(a, b, c) => stack.extend([a, b, c]),
+        }
+    }
+    false
+}
+
+/// The body of the two rows above: `over` rewrites each drawn graph
+/// before it is read.
+fn decisions_over_the_box_are_every_members(
+    salt: u64,
+    over: impl Fn(&mut Rng, &mut Vec<Op>),
+) -> Counts {
     let (seed, n) = seeds();
-    let mut rng = Rng(seed ^ 0xD00D);
+    let mut rng = Rng(seed ^ salt);
     let mut k = Counts::default();
     let mut fails: Vec<String> = Vec::new();
     for gi in 0..n {
         let np = 1 + rng.below(3);
         let mut g = graph(&mut rng, np);
+        over(&mut rng, &mut g);
         let bx = a_box(&mut rng, np);
         let ms = members(&mut rng, &bx);
         // The root's point readings, to place thresholds by.
@@ -502,6 +587,7 @@ fn review_a_decision_over_the_box_is_every_members() {
             let (alone, Ok(d)) = out else { continue };
             if alone.is_err() {
                 k.door_decided += 1;
+                k.door_decided_through_a_place += u64::from(reaches_a_place(&g));
             }
             for (mi, m) in ms.iter().enumerate() {
                 let p: Vec<Interval> = m.iter().map(|&x| Interval::from_bounds(x, x)).collect();
@@ -526,8 +612,8 @@ fn review_a_decision_over_the_box_is_every_members() {
         }
     }
     eprintln!("{k:#?}");
-    assert_ne!(Sign::Zero, Sign::Positive);
     assert!(fails.is_empty(), "{}", fails.join("\n"));
+    k
 }
 
 /// **A bracket moved inside one session re-reads every node over the new
@@ -633,4 +719,226 @@ fn review_a_stale_value_is_not_read_to_a_zero_no_member_has() {
         !matches!(read, Ok(d) if d.sign == Sign::Zero),
         "the door reads Zero where the member x = -1e9 is -2: {read:?}"
     );
+}
+
+/// `x·(x + 1) − (x·x + x)`: zero at every `x`, which the first-order
+/// reading encloses only to second order (two products, two remainders)
+/// and the normal form cancels exactly.
+fn second_order_zero(x: S) -> S {
+    x * (x + S::from_f64(1.0)) - (x * x + x)
+}
+
+/// **A place is read at its own number, whatever number its name is
+/// bound to where it is read.** Two leaves of one drive mint a place
+/// each at the root scope's first ordinal, `0.3` and then `0.7`: one
+/// name, two numbers, two nodes ([`super::super::mint`]: "two sessions
+/// mint the same names, and may bind them to two numbers"). A margin
+/// made in the first leaf over its place, `x·(x + 1) − (x·x + x) + (p −
+/// 0.5)`, is `−0.2` at every member; read in the second leaf, the door
+/// must answer Negative or decline. Red where the normal form's
+/// enclosure reads the first leaf's place at the number the second leaf
+/// bound its name to (`Session::places` keyed by the name alone).
+#[test]
+fn review_a_place_made_in_another_leaf_is_not_read_at_this_leafs_number() {
+    use super::super::{DriveMemo, with_session_memo};
+    let memo = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let made = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let m = second_order_zero(x) + (S::from_place(0.3) - S::from_f64(0.5));
+        (m, m.sign_within(band()).map(|d| d.sign))
+    })
+    .0;
+    assert_eq!(made.1, Ok(Sign::Negative), "in the leaf that made it");
+    let read = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let _x = params(&[(0.0, 1.0)]);
+        let _other = S::from_place(0.7);
+        made.0.sign_within(band()).map(|d| d.sign)
+    })
+    .0;
+    assert!(
+        !matches!(read, Ok(Sign::Positive | Sign::Zero)),
+        "a margin that is -0.2 at every member read {read:?} in the second leaf"
+    );
+}
+
+/// **One name bound to two numbers is two unknowns where both are read
+/// in one leaf.** The row above, with the second leaf reading through
+/// its own place as well: the first leaf's margin (`−0.2` at every
+/// member), then a margin over this leaf's place of the same name
+/// (`+0.2`), then the first again, by which time both forms are built
+/// in this session. Each must read at its own node's number. Red where
+/// a place's indeterminate is keyed by its name without its number
+/// (the second place's number then stands under the first's name, and
+/// the first margin reads Positive on its second ask).
+#[test]
+fn review_two_places_of_one_name_are_each_read_at_their_own_number_in_one_leaf() {
+    use super::super::{DriveMemo, with_session_memo};
+    let memo = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let over = |p: S, x: S| second_order_zero(x) + (p - S::from_f64(0.5));
+    let made = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        over(S::from_place(0.3), x)
+    })
+    .0;
+    let read = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let sign = |m: S| m.sign_within(band()).map(|d| d.sign);
+        let first = sign(made);
+        let own = sign(over(S::from_place(0.7), x));
+        [first, own, sign(made)]
+    })
+    .0;
+    assert_eq!(
+        read,
+        [Ok(Sign::Negative), Ok(Sign::Positive), Ok(Sign::Negative)],
+        "the carried margin, this leaf's own, the carried margin again"
+    );
+}
+
+/// The first-order form of `id` under `domain`, as the leaf's memo holds it.
+fn form_of(sess: &mut Session, id: SymId, domain: Domain) -> Option<Arc<Affine>> {
+    first_order(sess, id, domain)?;
+    match domain {
+        Domain::Held => sess.reads.held.get(&id).cloned().flatten(),
+        Domain::Checked => sess.reads.checked.get(&id).cloned().flatten(),
+    }
+}
+
+/// **Every node's first-order form, not only its range, encloses its
+/// real at every sampled member**: with `εᵢ` the member's place in the
+/// bracket, the point reading less `Σkᵢεᵢ` meets `c ± r`. A reading
+/// disjoint from that band is a member the form does not hold: the
+/// range `v` can hold a member its form has lost, and a later
+/// cancellation then reads the form.
+///
+/// **Red where `make` re-centres on an end of the range** (`v.lo()` for
+/// `mid(v)`) **or drops `Σ|kᵢ|` from the re-centred remainder** (each on
+/// every seed tried), and on most seeds where `mid`'s half-width is
+/// rounded inward.
+#[test]
+fn review_every_nodes_form_encloses_its_members() {
+    let (seed, n) = seeds();
+    let mut rng = Rng(seed ^ 0xF0F0);
+    let (mut forms, mut checks, mut inside) = (0u64, 0u64, 0u64);
+    let mut fails: Vec<String> = Vec::new();
+    for gi in 0..n {
+        let np = 1 + rng.below(4);
+        let g = graph(&mut rng, np);
+        let bx = a_box(&mut rng, np);
+        let ((got, ax), _) = with_session_rules(budget(), SymRules::shipped(), || {
+            let ps = params(&bx);
+            let v = eval::<S>(&g, &ps);
+            SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                let sess = slot.as_mut().expect("a session");
+                let axes = axes(sess);
+                // Each parameter's axis, by its indeterminate.
+                let ax: Vec<Option<usize>> = ps
+                    .iter()
+                    .map(|p| {
+                        let n = sess.node_of(p.node())?;
+                        let indet = indet_param(n.payload);
+                        axes.iter().position(|(k, _)| *k == indet)
+                    })
+                    .collect();
+                let got: Vec<_> = v
+                    .iter()
+                    .map(|m| {
+                        let domain = if m.own_number().is_certified() {
+                            Domain::Held
+                        } else {
+                            Domain::Checked
+                        };
+                        if !opens(sess, m.node()) {
+                            return None;
+                        }
+                        form_of(sess, m.node(), domain).map(|a| (a.c, a.k.clone(), a.r, a.v))
+                    })
+                    .collect();
+                (got, ax)
+            })
+        });
+        let ms = members(&mut rng, &bx);
+        for m in &ms {
+            let p: Vec<Interval> = m.iter().map(|&x| iv(x)).collect();
+            let at = eval::<Interval>(&g, &p);
+            for (i, f) in got.iter().enumerate() {
+                let Some((c, k, r, v)) = f else { continue };
+                if !at[i].is_certified() {
+                    continue;
+                }
+                let mut lin = Interval::zero();
+                for (j, a) in ax.iter().enumerate() {
+                    let Some(a) = *a else { continue };
+                    let (lo, hi) = bx[j];
+                    let centre = crate::bracket_mid((iv(lo), iv(hi)));
+                    let half = (iv(hi) - iv(lo)) * iv(0.5);
+                    let e = (p[j] - centre) / half;
+                    let e = Interval::from_bounds(e.lo().max(-1.0), e.hi().min(1.0));
+                    lin = lin + iv(k[a]) * e;
+                }
+                let res = at[i] - lin;
+                let (lo, hi) = ((iv(*c) - iv(*r)).lo(), (iv(*c) + iv(*r)).hi());
+                checks += 1;
+                if res.hi() < lo || res.lo() > hi {
+                    if fails.len() < 8 {
+                        fails.push(format!(
+                            "FORM g{gi} node {i} {:?} member {m:?}: at [{:e},{:e}] less lin [{:e},{:e}] misses c {c:e} ± r {r:e}; v [{:e},{:e}] k {k:?} box {bx:?}\n  graph {g:?}",
+                            g[i], at[i].lo(), at[i].hi(), res.lo(), res.hi(), v.lo(), v.hi()
+                        ));
+                    }
+                } else if res.lo() >= lo && res.hi() <= hi {
+                    inside += 1;
+                }
+            }
+        }
+        forms += got.iter().flatten().count() as u64;
+    }
+    eprintln!("forms {forms} member checks {checks} wholly inside {inside}");
+    assert!(forms > 0 && checks > 0, "the probe read no form");
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// **The read the review found lost under one chosen band stays settled
+/// under the meet**: the graph the review's differential drew as g901
+/// (seed `0x1234`), over `h` in `[−1.623, −0.623]`, less `−2.0119…`,
+/// reads `Positive`, as it does with the form's parts' band alone. Red
+/// where the range's band replaces the parts' band wherever its remainder
+/// is the smaller (the margin then reads `[−0.147, 3.012]`, undecided).
+#[test]
+fn review_the_read_one_chosen_band_lost_stays_settled() {
+    use Op::*;
+    let g = [
+        P(0),
+        Pi,
+        L(1.0),
+        Atan2(0, 1),
+        Sqrt(1),
+        L(-1.728_545_679_708_294e-6),
+        Sub(4, 0),
+        Cos(2),
+        Min(4, 5),
+        Floor(5),
+        Min(0, 0),
+        Mul(0, 0),
+        Add(7, 0),
+        LessSin(8),
+        Sqrt(12),
+        Sin(0),
+        Div(10, 15),
+        Sub(16, 12),
+        L(1.0),
+        Add(16, 0),
+        Atan2(0, 17),
+        Pi,
+        Neg(19),
+        L(-2.011_907_271_930_087_2),
+        Sub(22, 23),
+    ];
+    let bx = [(-1.623_026_583_541_980_4, -0.623_026_583_541_980_4)];
+    let (out, _) = with_session_rules(budget(), SymRules::shipped(), || {
+        let v = eval::<S>(&g, &params(&bx));
+        v[g.len() - 1].sign_within(band()).map(|d| d.sign)
+    });
+    assert_eq!(out.ok(), Some(Sign::Positive));
 }

@@ -903,7 +903,7 @@ impl Band {
 /// **A verdict's lever arm**: the length at which a dimensionless
 /// reading (a sine, a cosine, an angle between directions) displaces the
 /// geometry it governs, the arm of [`Margin::levered`]
-/// (`crates/geom-core/README.md`, "Float rounding").
+/// (`crates/geom-core/README.md`, "Levers and extents").
 ///
 /// It is built from its sources, each named at construction:
 ///
@@ -2849,6 +2849,24 @@ impl MarginDiag {
         }
     }
 
+    /// [`Indeterminate::edge_reach`] of this reading against `band`.
+    fn edge_reach(self, band: Band) -> EdgeReach {
+        let (lo, hi) = match self.0 {
+            Reading::Value(m, ..) => (m, m),
+            Reading::Enclosure { lo, hi, .. } => (lo, hi),
+            Reading::Invalid => {
+                return EdgeReach {
+                    below: true,
+                    above: true,
+                };
+            }
+        };
+        EdgeReach {
+            below: lo <= -band.escalate,
+            above: hi >= band.escalate,
+        }
+    }
+
     /// The reading's nearer and farther distance from zero, or `None` for
     /// a poisoned one: a straddling enclosure is nearest at zero.
     fn magnitudes(self) -> Option<(f64, f64)> {
@@ -3501,7 +3519,46 @@ impl fmt::Display for IndeterminatePayload<'_> {
     }
 }
 
+/// **Which escalation edges of its band an undecided reading reaches**
+/// ([`Indeterminate::edge_reach`]): on each side, whether some value
+/// the reading holds stands at or past the edge the classifier held it
+/// against. A verdict, read as two bits, never the number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeReach {
+    /// Some value lies at or below `-escalate`.
+    pub below: bool,
+    /// Some value lies at or above `escalate`.
+    pub above: bool,
+}
+
+impl EdgeReach {
+    /// Neither edge is reached: every value the reading holds lies
+    /// strictly inside the band.
+    #[must_use]
+    pub const fn inside(self) -> bool {
+        !self.below && !self.above
+    }
+}
+
 impl Indeterminate {
+    /// **Which of the band's escalation edges this reading reaches**
+    /// ([`EdgeReach`]): whether it is undecided for lying in the band, or
+    /// for spanning past it. A point margin the classifier left undecided
+    /// reaches neither. An enclosure reaches the side its end stands on
+    /// at or past the edge: a box wider than the band, or a straddle (a
+    /// bound decided past the band beside a datum decided zero,
+    /// [`crate::ladder::data_beneath_sum`]), whose hull is no set of
+    /// values but whose upper end the band does not answer for. A
+    /// poisoned reading holds nothing, and reaches both.
+    ///
+    /// It differs from [`crate::ladder::in_band`], the subdivision
+    /// question, on an enclosure straddling zero inside both edges: every
+    /// value lies in the band, and a finer reading may still decide it.
+    #[must_use]
+    pub fn edge_reach(&self) -> EdgeReach {
+        self.margin.edge_reach(self.band)
+    }
+
     /// Attaches a predicate's static name, so an escalation names the
     /// *decision* that classified the margin rather than just the numbers.
     /// A leaf predicate attaches its own name at its definition site:
@@ -3898,18 +3955,20 @@ pub trait Decide: SpanLocate {
         None
     }
 
-    /// **Limb 2's identity door** (ERROR-DESIGN E12 at C2's limb 2):
-    /// this margin, carrying as its symbolic identity the residual
-    /// `identity` builds from a FREE parameter.
+    /// **A carrier limb's identity door** (ERROR-DESIGN E12 at C2's
+    /// limb 2 and C7's touch): this margin, carrying as its symbolic
+    /// identity the residual `identity` builds from a FREE parameter.
     ///
     /// `identity` is handed a minting function: given the value at
     /// which a carrier is read, it returns that value as the identity's
     /// free variable. The identity is the residual of the carrier's own
-    /// description against a surface, written in that variable: zero as
-    /// a form exactly when the carrier lies on the surface at every one
-    /// of its parameters, for every member of the box, which is what
-    /// limb 2's margin (a bound on the carrier's distance from the
-    /// surface) is zero for.
+    /// description against its surfaces, written in that variable: zero
+    /// as a form only where the carrier lies on them at every one of its
+    /// parameters, for every member of the box. Its zero form must imply
+    /// that the margin's real is zero at every member: limb 2's margin
+    /// (a bound on the carrier's distance from one surface) and the
+    /// touch's (the pair's signed separation along the carrier) are.
+    /// The converse need not hold; where it does not, the number decides.
     ///
     /// At every scalar but [`crate::Sym`] this is `self`, and
     /// `identity` is never called: the margin is its numeric channel.
@@ -3922,10 +3981,12 @@ pub trait Decide: SpanLocate {
     /// the same), so no decision read can certify a sign over it: it
     /// reaches the zero test and nothing else.
     ///
-    /// The door's one caller is limb 2 (`geom_brep::edge_nurbs`;
-    /// `scripts/gates/free-identity-allowlist.sh`): the identity is a
-    /// claim about the margin, and only the limb that formed both can
-    /// make it.
+    /// The identity is a claim about the margin, so it is minted only
+    /// where both are formed: one site, limb 2's and the touch's bracket
+    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
+    /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
+    /// scalar it returns is free; its number is the bound, not its node's
+    /// value.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,

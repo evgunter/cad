@@ -173,7 +173,7 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// part where both run. Between curved bounds it is neither: the edges
 /// leave their tangents, so a definite sign or a Zero there is the
 /// tangents' turn at a far distance, no point's stand-off
-/// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+/// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 /// A verdict used over more (a whole face, a whole edge) reads the
 /// extent it is used over, not this.
 ///
@@ -1065,12 +1065,35 @@ mod tests {
             (b - 1.5).abs() < 1e-12 && (a - 2.5).abs() < 1e-12,
             "{b}, {a}"
         );
-        let same = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).placed_at(o);
-        assert!(
-            matches!(SideLength::from(same).bounds(), LeverBounds::Exact(_)),
-            "exact at its own point"
-        );
         let _ = CornerArm::of(r, EdgeReach::of_chord(at, at + Vec3::new(0.0, 1.0, 0.0)));
+    }
+
+    /// **A placed reach is decided at both bounds whatever its two points
+    /// read**: placed at the point it was read from, and over a box at a
+    /// point that encloses it, a reading logs the same decisions. Red
+    /// where a reach at its own point keeps its exact lever, which only a
+    /// point scalar can read.
+    #[test]
+    fn a_placed_reach_logs_alike_over_a_box() {
+        use geom_core::{Interval, scope::Bracket};
+        fn read<T: geom_core::Decide>(from: T, at: T) -> Vec<String> {
+            let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
+            let ray = |d: Vec3<T>| {
+                SideLength::from(EdgeReach::of_chord(on(from), on(from) + d).placed_at(on(at)))
+            };
+            let (a, b) = (
+                ray(Vec3::new(T::one(), T::zero(), T::zero())),
+                ray(Vec3::new(T::zero(), T::one(), T::zero())),
+            );
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            let bracket = Bracket::open();
+            let got = b.decide_levered(a, ("placed_row", "placed_row_straddle"), T::one(), band);
+            assert_eq!(got, Ok(Sign::Positive));
+            let log = bracket.finish().verdicts;
+            log.iter().map(|v| format!("{v:?}")).collect()
+        }
+        let boxed = |w: f64| Interval::from_bounds(2.0 - w, 2.0 + w);
+        assert_eq!(read(2.0, 2.0), read(boxed(1e-12), boxed(2e-12)));
     }
 
     /// **Two rays out of one point, placed together, carry no gap between
@@ -1123,7 +1146,7 @@ mod tests {
     /// **A lens thinner than the band reads definitely convex, a row at
     /// today's outcome, which is false**, on the merge base alike (the
     /// review's probe of the departure unit;
-    /// `work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
     /// Two circle arcs of radius 1000 from `V` to `W`, chord
     /// `L ≈ 1.265e-3`, bulging apart by `h = 0.2e-9` each: every point of
     /// each within `2h` of the other, an in-band sliver, but the tangents'

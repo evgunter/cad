@@ -450,7 +450,7 @@ mod tests {
     ) -> NurbsCurve3<Interval> {
         NurbsCurve3::new(
             geom_core::spline::Knots::from(KnotVector::clamped(knots, degree).unwrap())
-                .lift(geom_core::Real::from_f64),
+                .fixture_at(geom_core::Real::from_f64),
             pts.iter()
                 .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(0.0)))
                 .collect(),
@@ -699,7 +699,7 @@ mod tests {
     ) -> NurbsCurve3<Interval> {
         NurbsCurve3::new(
             geom_core::spline::Knots::from(KnotVector::clamped(knots.to_vec(), degree).unwrap())
-                .lift(geom_core::Real::from_f64),
+                .fixture_at(geom_core::Real::from_f64),
             pts.iter()
                 .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(p[2])))
                 .collect(),

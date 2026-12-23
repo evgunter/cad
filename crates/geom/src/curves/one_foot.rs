@@ -221,6 +221,10 @@ pub enum FootSearch {
     },
 }
 
+/// The carrier's point and first derivative at an end of the held
+/// interval ([`Reads::end`]).
+pub type EndJet<'a, V> = &'a dyn Fn(HeldEnd) -> (Point3<V>, Vec3<V>);
+
 /// **What the search reads of a carrier**, at places on the value
 /// channel ([`search`]).
 pub struct Reads<'a, V: Real> {
@@ -233,6 +237,13 @@ pub struct Reads<'a, V: Real> {
     /// parameters between two places, read from above: the scale its
     /// points' rounding is relative to ([`steep`]).
     pub far: &'a dyn Fn(f64, f64) -> f64,
+    /// The point and the first derivative at an end of the held interval,
+    /// as the caller holds that end. An end is the model's own parameter
+    /// and no place the search chose: over a box, a point the carrier's
+    /// own end defines reads its residual there identically zero, which a
+    /// place, an unknown of its own, never does. `None` where the caller
+    /// holds its ends as places.
+    pub end: Option<EndJet<'a, V>>,
 }
 
 /// **`f` handed the reads of `carrier`** ([`Reads`]): its jet, its speed
@@ -277,6 +288,7 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         jet: &jet,
         speed_hi: &speed_hi,
         far: &far,
+        end: None,
     })
 }
 
@@ -414,7 +426,12 @@ fn proved<V: Decide<Value = V>>(
 ) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let residual = |t: f64| residual_at(reads, q, t);
-    if let Some(end) = held_end_proved(hold, t, &residual) {
+    let at_end = |which: HeldEnd, place: f64| {
+        reads
+            .end
+            .map_or_else(|| residual(place), |end| along(q, end(which)).0)
+    };
+    if let Some(end) = held_end_proved(hold, t, &at_end) {
         return FootSearch::End(end);
     }
     // The narrowest bracket about `t` whose sign change is proved, with
@@ -465,7 +482,8 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
-/// A held end at a proving scalar: `t` at the end, and the residual there
+/// A held end at a proving scalar: `t` at the end, and the residual there,
+/// read at the end as the caller holds it ([`Reads::end`]),
 /// proved not to point into the interval (`curve_foot_held_end`).
 #[expect(
     clippy::disallowed_methods,
@@ -474,7 +492,7 @@ fn proved<V: Decide<Value = V>>(
 fn held_end_proved<V: Decide<Value = V>>(
     hold: Option<(f64, f64)>,
     t: f64,
-    residual: &impl Fn(f64) -> V,
+    residual: &impl Fn(HeldEnd, f64) -> V,
 ) -> Option<HeldEnd> {
     let (lo, hi) = hold?;
     let at = |end: f64, out: Sign, which: HeldEnd| {
@@ -483,7 +501,7 @@ fn held_end_proved<V: Decide<Value = V>>(
                 return Some(which);
             }
             let (r, record) =
-                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(end))));
+                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(which, end))));
             if r == Ok(out) || r == Ok(Sign::Zero) {
                 splice(record);
                 Some(which)

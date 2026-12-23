@@ -41,6 +41,14 @@
 //! door. Every one of those keeps the cell, which is the direction a
 //! subdivision consumer's looseness has to run.
 //!
+//! **A second reading: a set of the carrier read about a piece**
+//! ([`near_region_lifted`]): every carrier point within a reach of a
+//! piece (an edge's carrier over a span, or a point), the piece lying
+//! within that reach of the carrier ([`Near`]). It takes the same two
+//! steps, the set's cover in place of a ball: each stop is cleared by
+//! the piece's own distance to it from below, less the reach, and one
+//! station says on which side the set lies.
+//!
 //! Both doors read a body at any certifying scalar `T`. The station is
 //! evaluated at `T`, its chart point a place handed over as an `f64`, and
 //! the point-in-face doors place it at `T`: the place is stepped to `T`
@@ -55,6 +63,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 
 use crate::Body;
+use crate::clearance::piece_farthest_from_carrier;
 use crate::contain::{CurvedPlacement, FaceContainment, Station, contfp, station_placement};
 use crate::containment::arc_distance_floor;
 use crate::entity::FaceKey;
@@ -173,8 +182,28 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         return CellRegion::Undecided;
     }
-    let station = Station::of(body, face, (mu, mv));
-    match station.and_then(|station| {
+    witness(body, face, (stored, boundary), (mu, mv), band)
+}
+
+/// **Step 2, the witness**: the station at `(u, v)` of the face's stored
+/// chart, placed by its point door ([`place`]) at the band its trim's
+/// certified error sets ([`placement_band`]), names the side of a set
+/// step 1 decided clear of every stop. The station lies in that set, so
+/// it lies past each stop's own error. The door reads it at the worst of
+/// those errors, so where they differ it may still place the station on
+/// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
+/// is undecided; so it is where the door does not read the station.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
+// body to the point door
+fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (stored, boundary): (&Surface<T>, &[BoundaryStop]),
+    uv: (f64, f64),
+    band: Band,
+) -> CellRegion {
+    match Station::of(body, face, uv).and_then(|station| {
         place(
             body,
             stored,
@@ -288,11 +317,7 @@ fn placement_band<T: geom_core::Real>(
     boundary: &[BoundaryStop],
     band: Band,
 ) -> Band {
-    let singular = matches!(
-        surface,
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
-    ) || !geom_brep::chart_singularity::singular_points(surface).is_empty();
-    if singular {
+    if chart_singular(surface) {
         return band;
     }
     let mut worst = 0.0_f64;
@@ -310,6 +335,16 @@ fn placement_band<T: geom_core::Real>(
     } else {
         band
     }
+}
+
+/// **Whether a carrier's chart has a singular point**: a sphere's poles,
+/// a torus's or spindle's axis, a cone's apex, a spline's collapsed side
+/// ([`geom_brep::chart_singularity::singular_points`]).
+fn chart_singular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
+    matches!(
+        surface,
+        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
+    ) || !geom_brep::chart_singularity::singular_points(surface).is_empty()
 }
 
 /// **A cell's ball**: a station of the cell's patch, and a radius about
@@ -354,10 +389,7 @@ impl Ball {
     }
 
     fn clear_as(self, row: &'static str, distance: Interval, band: Band) -> bool {
-        matches!(
-            decide(row, Margin::of(distance - self.reach), band),
-            Ok(Sign::Positive)
-        )
+        clear_at_band(row, distance, self.reach, band)
     }
 
     /// Is the point decided clear of the ball?
@@ -608,23 +640,35 @@ impl StopError {
     }
 }
 
-/// **Whether a stop at `floor` metres from a ball's centre (from below)
-/// is clear of the ball**: past its certified error ([`StopError`]),
-/// decided by the certified low end of the floor less the ball's reach,
-/// on no row, a certified bound compared with a certified bound; at the
-/// band on `row` where none is carried, as every other feature is
-/// ([`Ball::clear_as`]).
+/// **Whether `distance` less `reach` is decided past the band** on
+/// `row`: a feature that far from a centre, a ball of that reach about
+/// it.
+fn clear_at_band(row: &'static str, distance: Interval, reach: Interval, band: Band) -> bool {
+    matches!(
+        decide(row, Margin::of(distance - reach), band),
+        Ok(Sign::Positive)
+    )
+}
+
+/// **Whether a stop at `floor` metres (from below) from what a set is
+/// read about is clear of every point within `reach` of it**: a cell's
+/// ball (its centre, its reach) or a piece's set ([`Near`]: the piece,
+/// the set's reach). Past the stop's certified error ([`StopError`]),
+/// decided by the certified low end of the floor less the reach, on no
+/// row, a certified bound compared with a certified bound; at the band
+/// on `row` where none is carried, as every other feature is
+/// ([`clear_at_band`]).
 fn stop_clear(
     row: &'static str,
     floor: Interval,
-    ball: Ball,
+    reach: Interval,
     error: StopError,
     band: Band,
 ) -> bool {
     match error {
-        StopError::Band => ball.clear_as(row, floor, band),
+        StopError::Band => clear_at_band(row, floor, reach, band),
         StopError::Certified(miss) => {
-            geom_core::CertifiedEnclosure::certified_bracket(floor - ball.reach)
+            geom_core::CertifiedEnclosure::certified_bracket(floor - reach)
                 .is_some_and(|(lo, _)| lo > miss)
         }
     }
@@ -638,17 +682,159 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
         BoundaryStop::Vertex(p, error) => stop_clear(
             CELL_REGION_VERTEX,
             (*p - station).norm(),
-            ball,
+            ball.reach,
             *error,
             band,
         ),
         BoundaryStop::Arc(arc, error) => {
             arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
-                floor.clears_as(ARC_ROWS, |row, d| stop_clear(row, d, ball, *error, band))
+                floor.clears_as(ARC_ROWS, |row, d| {
+                    stop_clear(row, d, ball.reach, *error, band)
+                })
             })
         }
         BoundaryStop::Unreadable => false,
     })
+}
+
+/// A stop read against a piece's points within a distance of the carrier
+/// ([`near_region_lifted`]): metres from the piece to the stop, from
+/// below, less that distance.
+const CELL_REGION_NEAR: &str = "cell_region_near_gap";
+
+/// **The cuts a stop's near run may spend** ([`near_region_lifted`]'s
+/// step 1): each stop's distance to the piece is refined until its low
+/// end clears the stop or these are spent, and the first stop that does
+/// not clear ends the step. So a set costs its face at most this many
+/// cuts per stop, beside a part's `1.5 · RUN_CUTS`
+/// (`injective::near_run`). On every row that reads this, each stop that
+/// clears does so at its first reading, with no cut; the budget is for a
+/// pair whose first low end is loose. No row varies it: 64 is a
+/// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
+/// spends without passing the part's own.
+const NEAR_CUTS: u32 = 64;
+
+/// **A piece a set of the carrier is read about** ([`Near`]): an edge's
+/// carrier over a span, or a point.
+#[derive(Clone, Debug)]
+pub(crate) enum NearPiece {
+    /// A carrier over a span.
+    Span(Box<(geom::Curve3<Interval>, (Interval, Interval))>),
+    /// A point.
+    Point(Point3<Interval>),
+}
+
+/// **A connected set of a face's carrier, read about a piece**: every
+/// point of the carrier within `within` metres of `piece`.
+///
+/// **Premise: every point of the piece lies within `within` of the
+/// carrier**, and `within` is under a quarter of the carrier's reach
+/// ([`one_disc_radius`]). Then each point's ball of radius `within`
+/// meets the carrier, and cuts it in one disc; the discs, moving
+/// continuously along the connected piece, make one connected set. A
+/// piece that leaves the carrier by more than `within` has points whose
+/// ball cuts nothing, and the set can fall into parts on both sides of
+/// the trim. [`near_region_lifted`] checks the premise from above
+/// ([`piece_farthest_from_carrier`]) and is undecided where it is not shown.
+#[derive(Clone, Debug)]
+pub(crate) struct Near {
+    pub(crate) piece: NearPiece,
+    pub(crate) within: f64,
+}
+
+/// **The radius under which a ball about a point near a carrier cuts
+/// it in one disc**: a quarter of the carrier's reach
+/// (`carrier_distance::reach`), from below; unbounded on a plane. `None`
+/// where the carrier has no reach read here, or none above zero.
+pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
+    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
+    let r = match reach(surface)? {
+        MedialDistance::Unbounded => f64::INFINITY,
+        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.0,
+    };
+    (r > 0.0).then_some(0.25 * r)
+}
+
+/// **Where a set of a face's carrier read about a piece lies** ([`Near`]):
+/// the cell reading's two steps with the set's own cover in place of a
+/// cell's ball.
+///
+/// 1. **Boundary-free.** Every stop of the face's lifted boundary is
+///    decided clear of the set past its certified error, as a cell's ball
+///    is ([`stop_clear`]): the stop's distance to the piece from below
+///    (a near run, [`geom_brep::NearRun`], refined under [`NEAR_CUTS`]),
+///    less the set's reach about it. The set's reach is `within`, or more
+///    where the station placed in step 2 lies farther from the piece: the
+///    set read is then every carrier point within that farther reach,
+///    which holds the station.
+/// 2. **Witness** ([`witness`]). The station at `uv` of the face's
+///    stored chart says on which side the whole set lies.
+///
+/// [`CellRegion::Undecided`] where either step does not decide, where
+/// the piece is not shown within `within` of the carrier (`Near`'s
+/// premise), where the reach is not under a quarter of the carrier's,
+/// and on a carrier whose chart has a singular point (its singular set
+/// is not read against a piece here).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
+    near: &Near,
+    uv: (f64, f64),
+    band: Band,
+) -> CellRegion {
+    use geom_brep::{NearRun, RunFrom, RunPart};
+    if chart_singular(surface) {
+        return CellRegion::Undecided;
+    }
+    let Some(quarter) = one_disc_radius(surface) else {
+        return CellRegion::Undecided;
+    };
+    if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
+        return CellRegion::Undecided;
+    }
+    let from = match &near.piece {
+        NearPiece::Span(arc) => RunFrom::Span(&arc.0, arc.1),
+        NearPiece::Point(p) => RunFrom::Point(*p),
+    };
+    // The station's distance to the piece, from above: the set read is
+    // every carrier point within the greater of it and `within`.
+    let Some(off) = NearRun::of(from, &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
+        .and_then(|run| run.high())
+        .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
+        .map(|(_, hi)| hi)
+    else {
+        return CellRegion::Undecided;
+    };
+    let within = near.within.max(off);
+    if within.partial_cmp(&quarter) != Some(core::cmp::Ordering::Less) {
+        return CellRegion::Undecided;
+    }
+    let reach = Interval::from_bounds(within, within);
+    let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        let Some(mut run) = NearRun::of(from, &[target]) else {
+            return false;
+        };
+        loop {
+            if stop_clear(CELL_REGION_NEAR, run.low(), reach, error, band) {
+                return true;
+            }
+            if run.cuts() >= NEAR_CUTS || !run.step() {
+                return false;
+            }
+        }
+    };
+    let boundary_free = boundary.iter().all(|stop| match stop {
+        BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
+        BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
+        BoundaryStop::Unreadable => false,
+    });
+    if !boundary_free {
+        return CellRegion::Undecided;
+    }
+    witness(body, face, (stored, boundary), uv, band)
 }
 
 #[cfg(test)]
@@ -718,6 +904,7 @@ mod margin_rows {
         Ball, BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, placement_band,
         stop_clear,
     };
+    use crate::test_support_fixtures::exact_segment;
     use crate::{Body, EdgeKey, FaceKey};
 
     fn tol() -> Tol {
@@ -787,6 +974,408 @@ mod margin_rows {
                     && (q.z - 1.0).abs() < 1e-12
             })
             .expect("the top face's edge on y = 0")
+    }
+
+    /// **A set of a face's carrier read about a piece is placed past the
+    /// trim's certified error, by the piece's own distance to each stop.**
+    /// On the described cube's top face (every stop's error ε): its edge
+    /// `y = 0` from `x = 0` to `1`. Each row reads the set about a piece
+    /// ([`super::Near`]) whose station is the piece's middle:
+    /// - the feet of a segment `0.6` long beside the edge at `y = ∓3ε`
+    ///   (the set read at no reach): `Outside`, `Inside`, where the cell
+    ///   spanning the same segment, read by its ball, is `Undecided`;
+    /// - at `y = ∓ε/2`: `Undecided`, within the stop's error;
+    /// - a segment across the edge: `Undecided`;
+    /// - a segment leaving the edge's line at a thousandth of a radian,
+    ///   `1e-4` to `9e-4` off it (the taper's sliver): `Inside`;
+    /// - a segment `2ε` over the face, read at a reach of `3ε` (at least
+    ///   its height, as `Near`'s premise asks, with room for the rounding
+    ///   of `1 + 2ε`), at `y = 10ε`: `Inside`; at `y = 2ε`: `Undecided`
+    ///   (`2√2 ε` from the edge, less its reach, is under the stop's
+    ///   error).
+    ///
+    /// Red where step 1 is skipped, or where the reach is not taken off
+    /// (the `2ε` over, `2ε` in row is placed).
+    #[test]
+    fn a_set_about_a_piece_is_placed_past_the_trims_certified_error() {
+        use super::{Near, NearPiece, near_region_lifted};
+        let eps = band().zero();
+        let body = cube(true);
+        let face = top(&body);
+        let stored = body.face(face).unwrap().surface().unwrap();
+        let surface = geom_core::scalar_map::Reads::read_brackets(stored);
+        let boundary = lift_boundary(&body, face);
+        let geom::Surface::Plane { frame } = *stored else {
+            unreachable!()
+        };
+        let uv = |p: [f64; 3]| {
+            let d = Point3::new(p[0], p[1], p[2]) - frame.origin();
+            (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
+        };
+        let read = |a: [f64; 3], z: [f64; 3], within: f64| {
+            let mid = [(a[0] + z[0]) / 2.0, (a[1] + z[1]) / 2.0, 1.0];
+            near_region_lifted(
+                &body,
+                face,
+                (stored, &surface, &boundary),
+                &Near {
+                    piece: NearPiece::Span(Box::new(exact_segment(a, z))),
+                    within,
+                },
+                uv(mid),
+                band(),
+            )
+        };
+        let flat = |x0: f64, y0: f64, x1: f64, y1: f64| read([x0, y0, 1.0], [x1, y1, 1.0], 0.0);
+        let rows = [
+            (
+                flat(0.2, -3.0 * eps, 0.8, -3.0 * eps),
+                CellRegion::Outside,
+                "3ε out",
+            ),
+            (
+                flat(0.2, 3.0 * eps, 0.8, 3.0 * eps),
+                CellRegion::Inside,
+                "3ε in",
+            ),
+            (
+                flat(0.2, -0.5 * eps, 0.8, -0.5 * eps),
+                CellRegion::Undecided,
+                "ε/2 out",
+            ),
+            (
+                flat(0.2, 0.5 * eps, 0.8, 0.5 * eps),
+                CellRegion::Undecided,
+                "ε/2 in",
+            ),
+            (
+                flat(0.5, -0.1, 0.5, 0.1),
+                CellRegion::Undecided,
+                "across the edge",
+            ),
+            (flat(0.1, 1e-4, 0.9, 9e-4), CellRegion::Inside, "the sliver"),
+            (
+                read(
+                    [0.2, 10.0 * eps, 1.0 + 2.0 * eps],
+                    [0.8, 10.0 * eps, 1.0 + 2.0 * eps],
+                    3.0 * eps,
+                ),
+                CellRegion::Inside,
+                "2ε over, 10ε in",
+            ),
+            (
+                read(
+                    [0.2, 2.0 * eps, 1.0 + 2.0 * eps],
+                    [0.8, 2.0 * eps, 1.0 + 2.0 * eps],
+                    3.0 * eps,
+                ),
+                CellRegion::Undecided,
+                "2ε over, 2ε in",
+            ),
+        ];
+        for (got, want, what) in rows {
+            assert_eq!(got, want, "{what}");
+        }
+        let (u0, v0) = uv([0.2, 3.0 * eps, 1.0]);
+        let (u1, v1) = uv([0.8, 3.0 * eps, 1.0]);
+        assert_eq!(
+            cell_region(
+                &body,
+                face,
+                (u0.min(u1), u0.max(u1)),
+                (v0.min(v1), v0.max(v1)),
+                band()
+            ),
+            CellRegion::Undecided,
+            "the cell spanning the 3ε segment, by its ball"
+        );
+    }
+
+    /// The described cube's top face, its stored and lifted carriers and
+    /// its lifted boundary, and a reader of a set about a piece on it,
+    /// its station at the chart point under `(x, y)`.
+    fn top_reader(body: &Body<f64>) -> impl Fn(super::NearPiece, f64, [f64; 2]) -> CellRegion + '_ {
+        let face = top(body);
+        let stored = body.face(face).unwrap().surface().unwrap();
+        let surface = geom_core::scalar_map::Reads::read_brackets(stored);
+        let boundary = lift_boundary(body, face);
+        let geom::Surface::Plane { frame } = *stored else {
+            unreachable!()
+        };
+        move |piece, within, [x, y]| {
+            let d = Point3::new(x, y, 1.0) - frame.origin();
+            super::near_region_lifted(
+                body,
+                face,
+                (stored, &surface, &boundary),
+                &super::Near { piece, within },
+                (d.dot(frame.u_ref()), d.dot(frame.v_ref())),
+                band(),
+            )
+        }
+    }
+
+    /// A segment of exact ends, as a piece.
+    fn segment(a: [f64; 3], z: [f64; 3]) -> super::NearPiece {
+        super::NearPiece::Span(Box::new(exact_segment(a, z)))
+    }
+
+    /// **A set whose piece comes within the stops' error of the trim
+    /// anywhere along it is undecided, wherever its station stands.** On
+    /// the described cube's top face (edge `y = 0` from `x = 0` to `1`,
+    /// every stop's error ε), sets read at no reach about pieces lying in
+    /// its plane, unless said:
+    /// - segments that leave the station far off the edge and close on it
+    ///   only at their far end: a shallow crossing, an end half an ε
+    ///   short, a segment cutting the corner from outside to inside: each
+    ///   undecided; an end three ε short: `Outside`;
+    /// - a segment 3ε outside the edge with its station inside the face:
+    ///   undecided, and so with its station half a unit out (the set
+    ///   read holds the station, and so meets the trim);
+    /// - a segment 3ε inside, its station 3ε outside: undecided;
+    /// - past the corner outside, and long outside past both corners:
+    ///   `Outside`; through the corner: undecided;
+    /// - a point 3ε out, and 3ε in: `Outside`, `Inside`; half an ε out:
+    ///   undecided; a box across the edge: undecided;
+    /// - a segment `0.05` over the plane, its feet `0.2` out, read at a
+    ///   reach of `0.06`: `Outside`; a slanted segment from over the
+    ///   outside to over the inside, read at its height, from either
+    ///   end's station: undecided.
+    ///
+    /// Red where a stop is cleared by the piece's distance from above
+    /// rather than below (the shallow crossing, the end half an ε short
+    /// and the corner cut clear), where the set's reach is `within`
+    /// alone, the station's distance not taken (the station inside reads
+    /// `Inside`), and where step 1 is skipped, a stop is cleared at no
+    /// error, or the reach is not taken off.
+    #[test]
+    fn a_set_whose_piece_comes_within_the_stops_error_anywhere_is_undecided() {
+        use super::NearPiece;
+        use CellRegion::{Inside, Outside, Undecided};
+        let eps = band().zero();
+        let body = cube(true);
+        let read = top_reader(&body);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let pt = |q: [f64; 3]| Point3::new(at(q[0]), at(q[1]), at(q[2]));
+        let o = 1.0;
+        let rows: [(&str, CellRegion, CellRegion); 18] = [
+            (
+                "a shallow crossing far from the outside station",
+                read(segment([0.1, -1e-3, o], [0.9, 1e-7, o]), 0.0, [0.5, -5e-4]),
+                Undecided,
+            ),
+            (
+                "an end half an eps short of the edge",
+                read(
+                    segment([0.1, -1e-3, o], [0.9, -0.5 * eps, o]),
+                    0.0,
+                    [0.5, -5e-4],
+                ),
+                Undecided,
+            ),
+            (
+                "an end three eps short of the edge",
+                read(
+                    segment([0.1, -1e-3, o], [0.9, -3.0 * eps, o]),
+                    0.0,
+                    [0.5, -5e-4],
+                ),
+                Outside,
+            ),
+            (
+                "outside, its station inside the face",
+                read(
+                    segment([0.2, -3.0 * eps, o], [0.8, -3.0 * eps, o]),
+                    0.0,
+                    [0.5, 0.5],
+                ),
+                Undecided,
+            ),
+            (
+                "outside, its station far outside",
+                read(
+                    segment([0.2, -3.0 * eps, o], [0.8, -3.0 * eps, o]),
+                    0.0,
+                    [0.5, -0.5],
+                ),
+                Undecided,
+            ),
+            (
+                "inside, its station outside",
+                read(
+                    segment([0.2, 3.0 * eps, o], [0.8, 3.0 * eps, o]),
+                    0.0,
+                    [0.5, -3.0 * eps],
+                ),
+                Undecided,
+            ),
+            (
+                "past the corner, outside",
+                read(
+                    segment([-0.1, 0.05, o], [0.05, -0.1, o]),
+                    0.0,
+                    [-0.025, -0.025],
+                ),
+                Outside,
+            ),
+            (
+                "through the corner",
+                read(segment([-0.1, 0.1, o], [0.1, -0.1, o]), 0.0, [0.0, 0.0]),
+                Undecided,
+            ),
+            (
+                "cutting the corner, its station inside",
+                read(segment([-0.1, 0.2, o], [0.2, -0.1, o]), 0.0, [0.05, 0.05]),
+                Undecided,
+            ),
+            (
+                "long outside, past both corners",
+                read(
+                    segment([-0.5, -3.0 * eps, o], [1.5, -3.0 * eps, o]),
+                    0.0,
+                    [0.5, -3.0 * eps],
+                ),
+                Outside,
+            ),
+            (
+                "outside along the side x = 0",
+                read(
+                    segment([-3.0 * eps, -0.5, o], [-3.0 * eps, 1.5, o]),
+                    0.0,
+                    [-3.0 * eps, 0.5],
+                ),
+                Outside,
+            ),
+            (
+                "a point 3 eps out",
+                read(
+                    NearPiece::Point(pt([0.5, -3.0 * eps, o])),
+                    0.0,
+                    [0.5, -3.0 * eps],
+                ),
+                Outside,
+            ),
+            (
+                "a point 3 eps in",
+                read(
+                    NearPiece::Point(pt([0.5, 3.0 * eps, o])),
+                    0.0,
+                    [0.5, 3.0 * eps],
+                ),
+                Inside,
+            ),
+            (
+                "a point half an eps out",
+                read(
+                    NearPiece::Point(pt([0.5, -0.5 * eps, o])),
+                    0.0,
+                    [0.5, -0.5 * eps],
+                ),
+                Undecided,
+            ),
+            (
+                "a box across the edge",
+                read(
+                    NearPiece::Point(Point3::new(
+                        at(0.5),
+                        Interval::from_bounds(-1e-3, 1e-3),
+                        at(o),
+                    )),
+                    0.0,
+                    [0.5, -1e-3],
+                ),
+                Undecided,
+            ),
+            (
+                "0.05 over the plane, its feet 0.2 out, read at 0.06",
+                read(
+                    segment([0.2, -0.2, 1.05], [0.8, -0.2, 1.05]),
+                    0.06,
+                    [0.5, -0.2],
+                ),
+                Outside,
+            ),
+            (
+                "slanted, from over the outside to over the inside",
+                read(segment([0.5, -0.4, 1.4], [0.5, 0.4, 2.2]), 1.3, [0.5, 0.0]),
+                Undecided,
+            ),
+            (
+                "slanted, its low end outside, its station under it",
+                read(segment([0.5, -0.4, 1.0], [0.5, 0.4, 1.8]), 0.9, [0.5, -0.4]),
+                Undecided,
+            ),
+        ];
+        let wrong: Vec<_> = rows
+            .iter()
+            .filter(|(_, got, want)| got != want)
+            .map(|(what, got, want)| format!("{what}: {got:?}, want {want:?}"))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **A set about a piece that leaves the carrier is undecided.**
+    /// `Near`'s premise is that every point of the piece lies within the
+    /// set's reach of the carrier; a piece that leaves it farther has
+    /// points whose ball meets no carrier point, and the set can fall in
+    /// two parts, one each side of the trim. On the described cube's top
+    /// face:
+    /// - an arc in `x = ½` of radius `½` about `(½, 0, 0.7)`, standing on
+    ///   the plane at `y = −0.4` (off the face) and `y = 0.4` (on it),
+    ///   `0.2` over the edge `y = 0` between, read at `1e-6`;
+    /// - a half circle of radius `0.2` about `(½, 0, 1)` in `x = ½`, from
+    ///   `(½, 0.2, 1)` on the face over the edge to `(½, −0.2, 1)` off it,
+    ///   read at ε.
+    ///
+    /// Each is read from a station at either end, and each is undecided.
+    /// Red where the premise is not checked: the station off the face
+    /// reads `Outside`, the one on it `Inside`.
+    #[test]
+    fn a_set_about_a_piece_that_leaves_the_carrier_is_undecided() {
+        let eps = band().zero();
+        let body = cube(true);
+        let read = top_reader(&body);
+        let arc = |centre: [f64; 3], radius: f64, toward: [f64; 3], span: (f64, f64)| {
+            let circle: geom::Curve3<Interval> =
+                geom_core::scalar_map::Reads::read_brackets(&geom::Curve3::<f64>::circle(
+                    Point3::new(centre[0], centre[1], centre[2]),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    geom_core::Size::fixture(radius),
+                    Vec3::new(toward[0], toward[1], toward[2]),
+                ));
+            let at = |x: f64| Interval::from_bounds(x, x);
+            super::NearPiece::Span(Box::new((circle, (at(span.0), at(span.1)))))
+        };
+        let t = 0.6f64.acos();
+        let standing = || arc([0.5, 0.0, 0.7], 0.5, [0.0, 0.0, 1.0], (-t, t));
+        let half = || {
+            arc(
+                [0.5, 0.0, 1.0],
+                0.2,
+                [0.0, 1.0, 0.0],
+                (0.0, core::f64::consts::PI),
+            )
+        };
+        for (what, got) in [
+            (
+                "standing, from off the face",
+                read(standing(), 1e-6, [0.5, -0.4]),
+            ),
+            (
+                "standing, from on the face",
+                read(standing(), 1e-6, [0.5, 0.4]),
+            ),
+            (
+                "the half circle, from off the face",
+                read(half(), eps, [0.5, -0.2]),
+            ),
+            (
+                "the half circle, from on the face",
+                read(half(), eps, [0.5, 0.2]),
+            ),
+        ] {
+            assert_eq!(got, CellRegion::Undecided, "{what}");
+        }
     }
 
     /// The errors of a face's stops, arcs then vertices.
@@ -893,7 +1482,7 @@ mod margin_rows {
             !stop_clear(
                 super::CELL_REGION_VERTEX,
                 floor(0.6 * eps, 0.9 * eps),
-                ball,
+                ball.reach(),
                 m,
                 band()
             ),
@@ -903,7 +1492,7 @@ mod margin_rows {
             !stop_clear(
                 super::CELL_REGION_VERTEX,
                 floor(0.9 * eps, 3.0 * eps),
-                ball,
+                ball.reach(),
                 m,
                 band()
             ),
@@ -913,7 +1502,7 @@ mod margin_rows {
             stop_clear(
                 super::CELL_REGION_VERTEX,
                 floor(1.5 * eps, 1.6 * eps),
-                ball,
+                ball.reach(),
                 m,
                 band()
             ),
@@ -924,7 +1513,7 @@ mod margin_rows {
             !stop_clear(
                 super::CELL_REGION_VERTEX,
                 floor(1.5 * eps, 1.6 * eps),
-                ball,
+                ball.reach(),
                 StopError::Band,
                 band()
             ),
@@ -934,7 +1523,7 @@ mod margin_rows {
             stop_clear(
                 super::CELL_REGION_VERTEX,
                 floor(2.0 * k, 2.1 * k),
-                ball,
+                ball.reach(),
                 StopError::Band,
                 band()
             ),

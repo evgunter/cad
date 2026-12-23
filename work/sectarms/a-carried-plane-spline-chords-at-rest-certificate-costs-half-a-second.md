@@ -2,8 +2,7 @@
 id: a-carried-plane-spline-chords-at-rest-certificate-costs-half-a-second
 kind: issue
 title: A carried plane x spline chord's at-rest certificate costs about half a second, and the spline census tripled
-status: parked
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
+status: open
 opened: 2026-11-12
 priority: P2
 cost: M
@@ -70,3 +69,18 @@ PR 7032: one image function on the carrier's own knots, with the
 uniform 33-to-257-sample climb gone. Its build is briefed to measure
 at-rest cost against main. Re-measure this row when
 `a-node-arcs-chord-misses-its-at-rest-chart-image` closes.
+
+## Re-measured on `sectarms/one-image-function` (2026-11-23)
+
+Debug, local, one run, default ε: the carry rows' wall against the
+level plane `z = 1` (`spline_implicit::rest_rows`' fixtures), whose arc
+is straight in the chart: the whole reading 0.19 s, the image 0.9 ms
+(one cubic span), the at-rest certificate 0.038 s. The brick across the
+loft prism's walls was not timed chord by chord; its row
+(`a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs`, both
+bricks, to the containment refusal) runs in 11 s. The census was not
+re-run.
+
+## Unparked (2026-12-22)
+
+`a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main. The costs above were not re-measured.

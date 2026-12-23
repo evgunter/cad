@@ -353,7 +353,7 @@ struct Frame<T: Real> {
 /// bulges past the boundary, and its vertices, each a point of it. Its
 /// reach from a pivot ([`Self::reach_from`]) is bounded from above by
 /// the hull and from below by the vertices; a verdict takes the bound
-/// its action needs (`geom-core`'s README, "Float rounding": a definite
+/// its action needs (`geom-core`'s README, "Levers and extents": a definite
 /// sign from below, a Zero acted on from above, every sign both).
 #[derive(Clone)]
 struct ScopeRegion<T: Real> {

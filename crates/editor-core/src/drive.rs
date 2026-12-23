@@ -723,17 +723,30 @@ pub enum RefusalReason {
     /// A budget was exhausted. Typed and priced — never a silent
     /// partial answer, and never a leaf quietly dropped from the
     /// receipt.
-    Budget(BudgetKind),
-    /// The leaf's deciding node, the first node in evaluation order
-    /// that did not settle, reads no variable of the box, so both
+    Budget {
+        /// Which bound stopped the refinement.
+        kind: BudgetKind,
+        /// The leaf's deciding node, which the bound left unsettled.
+        /// Present on every leaf that was replayed, at every kind;
+        /// `None` only for a box the leaf budget refused before
+        /// replaying it, which decided nothing.
+        stopped_on: Option<Deciding>,
+    },
+    /// The leaf's deciding node reads no variable of the box, so both
     /// halves of any split replay it on the inputs it had here. Not a
     /// budget: no setting changes it.
-    ReadsNoVariable {
-        /// The deciding node.
-        node: RecipeNodeId,
-        /// What it did instead of settling.
-        unsettled: Unsettled,
-    },
+    ReadsNoVariable(Deciding),
+}
+
+/// **A leaf's deciding node**: the first node in evaluation order that
+/// did not settle, whose reads choose the split, and how it left the
+/// leaf unsettled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deciding {
+    /// The node.
+    pub node: RecipeNodeId,
+    /// What it did instead of settling.
+    pub unsettled: Unsettled,
 }
 
 /// How a leaf's deciding node left the leaf unsettled.
@@ -760,8 +773,8 @@ impl RefusalReason {
             Self::Parted { .. } => ReasonClass::Parted,
             Self::Bifurcation(_) => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
-            Self::Budget(_) => ReasonClass::Budget,
-            Self::ReadsNoVariable { .. } => ReasonClass::ReadsNoVariable,
+            Self::Budget { .. } => ReasonClass::Budget,
+            Self::ReadsNoVariable(_) => ReasonClass::ReadsNoVariable,
         }
     }
 }
@@ -776,8 +789,10 @@ pub enum BudgetKind {
         /// The bound.
         max_depth: u32,
     },
-    /// The drive had reached [`DriveConfig::max_leaves`]; this box was
-    /// still on the frontier and is refused rather than forgotten.
+    /// The drive had reached [`DriveConfig::max_leaves`]: a box still on
+    /// the frontier, refused before it was replayed, or a replayed leaf
+    /// whose two halves the bound would not admit. Refused rather than
+    /// forgotten.
     Leaves {
         /// The bound.
         max_leaves: usize,
@@ -960,11 +975,16 @@ impl ParamBoxVerdict {
     }
 
     /// **The E12 receipt**: how this drive's predicate decisions were
-    /// answered, summed over every leaf — `symbolic` against
-    /// `numeric`, with `frozen` beside them.
+    /// answered — `symbolic` against `numeric`, with `frozen` beside
+    /// them. Each distinct node result is counted once however many
+    /// leaves hold it, each part once by the reference it ran however
+    /// many runs of it the leaves made, and a node's refusal before its
+    /// keys once per leaf that made it. So the total can fall below a
+    /// single leaf's receipt: a leaf that runs one part under two
+    /// documents holds both runs, and the total holds one.
     ///
     /// **`frozen` is the odd one out**: the decision columns are sums
-    /// over the leaves, and `frozen` is a SET — the DISTINCT nodes
+    /// over what the leaves hold, and `frozen` is a SET — the DISTINCT nodes
     /// frozen over the drive (`geom_core::sym::DriveMemo::frozen`),
     /// which is not the sum of the leaves' own columns because those
     /// are sets over the same nodes and they overlap.
@@ -1127,7 +1147,7 @@ impl ParamBoxVerdict {
                 .refused
                 .iter()
                 .filter_map(|leaf| match &leaf.reason {
-                    RefusalReason::ReadsNoVariable { node, unsettled } => Some((*node, unsettled)),
+                    RefusalReason::ReadsNoVariable(d) => Some((d.node, &d.unsettled)),
                     _ => None,
                 })
                 .collect();
@@ -1697,9 +1717,12 @@ pub(crate) fn drive_scheduled(
                 // nothing, so its receipt is empty rather than absent.
                 refused.push(RefusedLeaf {
                     box_: b.box_,
-                    reason: RefusalReason::Budget(BudgetKind::Leaves {
-                        max_leaves: config.max_leaves,
-                    }),
+                    reason: RefusalReason::Budget {
+                        kind: BudgetKind::Leaves {
+                            max_leaves: config.max_leaves,
+                        },
+                        stopped_on: None,
+                    },
                     decisions: SymCounts::default(),
                 });
             }
@@ -1760,35 +1783,29 @@ pub(crate) fn drive_scheduled(
                 //
                 // A deciding node that reads nothing of the box is asked
                 // first: no budget is why that leaf stops.
-                LeafVerdict::Bisect {
-                    deciding,
-                    unsettled,
-                } => {
+                LeafVerdict::Bisect(deciding) => {
                     let pending = level - i - 1;
                     let committed = certified.len() + refused.len() + pending + next.len();
                     // Every node an evaluation orders is a node of the
                     // document, and `free_reads` holds every one.
                     debug_assert!(
-                        memo.reads.reads(deciding).is_some(),
+                        memo.reads.reads(deciding.node).is_some(),
                         "the deciding node {deciding:?} is in no read set"
                     );
                     let split = bisect(
                         &b,
                         &root,
-                        memo.reads.reads(deciding).unwrap_or(&BTreeSet::new()),
+                        memo.reads.reads(deciding.node).unwrap_or(&BTreeSet::new()),
                         config.max_depth,
                     );
-                    let reason = match split {
-                        Err(Unsplit::Unread) => RefusalReason::ReadsNoVariable {
-                            node: deciding,
-                            unsettled,
-                        },
+                    let unsplit = match split {
+                        Err(Unsplit::Unread) => Unsplit::Unread,
                         _ if committed + 2 > config.max_leaves => {
-                            RefusalReason::Budget(BudgetKind::Leaves {
+                            Unsplit::Budget(BudgetKind::Leaves {
                                 max_leaves: config.max_leaves,
                             })
                         }
-                        Err(Unsplit::Budget(kind)) => RefusalReason::Budget(kind),
+                        Err(unsplit) => unsplit,
                         Ok((a, c)) => {
                             splits += 1;
                             next.push(a);
@@ -1796,6 +1813,7 @@ pub(crate) fn drive_scheduled(
                             continue;
                         }
                     };
+                    let reason = unsplit.refusal(deciding);
                     refused.push(RefusedLeaf {
                         box_: b.box_,
                         reason,
@@ -1893,13 +1911,9 @@ struct Box_ {
 pub(crate) enum LeafVerdict {
     Certified(CertifiedLeaf),
     Refused(RefusalReason),
-    /// Unsettled at `deciding`, the first node in evaluation order
-    /// that did not settle: the node whose reads choose the split
+    /// Unsettled at its deciding node, whose reads choose the split
     /// ([`bisect`]).
-    Bisect {
-        deciding: RecipeNodeId,
-        unsettled: Unsettled,
-    },
+    Bisect(Deciding),
 }
 
 /// The leaf protocol: replay this box at the configured lane scalar and
@@ -2047,10 +2061,12 @@ pub(crate) fn leaf_options(
 /// **What a leaf's receipt rests on** ([`Total`]): every node result of
 /// the leaf's own document that reached its keys, built or served, under
 /// the key a drive holds it by (`eval::store::ReadSets::key`), with what
-/// its record counts; and what the receipt holds beyond them, the
-/// records of a part's run and of a node that refused before its keys.
+/// its record counts; each part run the leaf made, under the reference
+/// it ran; and what the receipt holds beyond them, the records of nodes
+/// that refused before their keys.
 pub(crate) struct Rests {
     keyed: Vec<(crate::eval::store::StoreKey, SymCounts)>,
+    parts: Vec<(crate::DocRef, SymCounts)>,
     beyond: SymCounts,
 }
 
@@ -2062,6 +2078,7 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
 ) -> Rests {
     let mut out = Rests {
         keyed: Vec::new(),
+        parts: Vec::new(),
         beyond: SymCounts::default(),
     };
     for id in &leaf.order {
@@ -2078,9 +2095,11 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
             None => out.beyond.absorb(record.counts()),
         }
     }
-    for part in &leaf.parts_sym {
-        out.beyond.absorb(part.counts());
-    }
+    out.parts = leaf
+        .parts_sym
+        .iter()
+        .map(|(doc_ref, record)| (*doc_ref, record.counts()))
+        .collect();
     // A replay's receipt is its nodes' records and its parts' runs'
     // (`Evaluation::parts_sym`), nothing else: every decision is taken
     // in a node's scope or a part's. The total is read off those records
@@ -2088,7 +2107,8 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
     // it, work outside every scope would drop out of the total unseen.
     let summed = {
         let mut sum = out.beyond;
-        for (_, counts) in &out.keyed {
+        let keyed = out.keyed.iter().map(|(_, counts)| counts);
+        for counts in keyed.chain(out.parts.iter().map(|(_, counts)| counts)) {
             sum.absorb(*counts);
         }
         SymCounts { frozen: 0, ..sum }
@@ -2109,21 +2129,22 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
 
 /// **The drive's `decisions` total** (E6: "the drive's total counts
 /// each distinct node result once"): each distinct node result's
-/// record once, by the key the store holds it under, and what each
-/// leaf's receipt holds beyond its node results (its parts' runs, a
-/// refusal before its keys) per leaf. Both are read off what each
-/// leaf's results hold, built or served, so the total is the same with
-/// the node store on or off and under either schedule; a duplicate is
-/// not a second result. `frozen` is the drive's set, written once at
-/// the end.
+/// record once, by the key the store holds it under; each part's run
+/// once by the reference it ran, however many runs of it the leaves
+/// made; and a node's refusal before its keys per leaf, there being no
+/// key to count it by. All are read off what each leaf's results hold, built
+/// or served, so the total is the same with the node store on or off
+/// and under either schedule; a duplicate is not a second result.
+/// `frozen` is the drive's set, written once at the end.
 #[derive(Default)]
-struct Total {
+pub(crate) struct Total {
     distinct: BTreeMap<crate::eval::store::StoreKey, SymCounts>,
+    parts: BTreeMap<crate::DocRef, SymCounts>,
     beyond: SymCounts,
 }
 
 impl Total {
-    fn absorb(&mut self, rests: Rests) {
+    pub(crate) fn absorb(&mut self, rests: Rests) {
         for (key, counts) in rests.keyed {
             let held = self.distinct.entry(key).or_insert(counts);
             // One key, one record: the store serves by it, and a leaf
@@ -2133,12 +2154,16 @@ impl Total {
                 "two leaves hold one node result with two counts"
             );
         }
+        for (doc_ref, counts) in rests.parts {
+            let held = self.parts.entry(doc_ref).or_insert(counts);
+            debug_assert_eq!(*held, counts, "two leaves ran one part with two counts");
+        }
         self.beyond.absorb(rests.beyond);
     }
 
-    fn total(&self) -> SymCounts {
+    pub(crate) fn total(&self) -> SymCounts {
         let mut total = self.beyond;
-        for counts in self.distinct.values() {
+        for counts in self.distinct.values().chain(self.parts.values()) {
             total.absorb(*counts);
         }
         total
@@ -2267,13 +2292,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     .as_ref()
                     .is_some_and(Comparison::turned) => {}
             _ => {
-                return LeafVerdict::Bisect {
-                    deciding: node,
+                return LeafVerdict::Bisect(Deciding {
+                    node,
                     unsettled: Unsettled::Failed {
                         class: err.kind.class(),
                         cause: err.kind_spoken(doc),
                     },
-                };
+                });
             }
         }
     }
@@ -2405,10 +2430,10 @@ impl Undecided {
             Self::Sliver(predicate) => {
                 LeafVerdict::Refused(RefusalReason::SliverTerminal { predicate })
             }
-            Self::Refinable => LeafVerdict::Bisect {
-                deciding: node,
+            Self::Refinable => LeafVerdict::Bisect(Deciding {
+                node,
                 unsettled: Unsettled::Undecided,
-            },
+            }),
         }
     }
 }
@@ -2430,11 +2455,27 @@ fn indeterminate(source: &geom_core::Indeterminate) -> Undecided {
 }
 
 /// Why a box was not split.
-enum Unsplit {
+pub(crate) enum Unsplit {
     /// The deciding node reads no variable of the box.
     Unread,
-    /// Every variable it reads is at a bound.
+    /// Every variable it reads is at a bound, or the split would not
+    /// fit the leaf budget.
     Budget(BudgetKind),
+}
+
+impl Unsplit {
+    /// **What a leaf unsettled at `deciding` is refused as**, when it
+    /// is not split for this reason: the one spelling the drive and the
+    /// range search ([`crate::range`]) both refuse by.
+    pub(crate) fn refusal(self, deciding: Deciding) -> RefusalReason {
+        match self {
+            Self::Unread => RefusalReason::ReadsNoVariable(deciding),
+            Self::Budget(kind) => RefusalReason::Budget {
+                kind,
+                stopped_on: Some(deciding),
+            },
+        }
+    }
 }
 
 /// The D9 split: of the variables in `reads` (the deciding node's,
@@ -2700,17 +2741,30 @@ fn render_reason(r: &RefusalReason) -> String {
         }
         RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
-        RefusalReason::Budget(k) => match k {
-            BudgetKind::Depth { max_depth } => format!("budget depth={max_depth}"),
-            BudgetKind::Leaves { max_leaves } => format!("budget leaves={max_leaves}"),
-            BudgetKind::Resolution => "budget resolution".to_owned(),
-        },
-        RefusalReason::ReadsNoVariable { node, unsettled } => match unsettled {
-            Unsettled::Undecided => format!("reads_no_variable {} undecided", node.full()),
-            Unsettled::Failed { class, .. } => {
-                format!("reads_no_variable {} failed:{class:?}", node.full())
+        RefusalReason::Budget { kind, stopped_on } => {
+            let kind = match kind {
+                BudgetKind::Depth { max_depth } => format!("depth={max_depth}"),
+                BudgetKind::Leaves { max_leaves } => format!("leaves={max_leaves}"),
+                BudgetKind::Resolution => "resolution".to_owned(),
+            };
+            match stopped_on {
+                Some(deciding) => format!("budget {kind} {}", render_deciding(deciding)),
+                None => format!("budget {kind}"),
             }
-        },
+        }
+        RefusalReason::ReadsNoVariable(deciding) => {
+            format!("reads_no_variable {}", render_deciding(deciding))
+        }
+    }
+}
+
+/// A deciding node and how it left its leaf unsettled, as the goldening
+/// form spells them.
+fn render_deciding(deciding: &Deciding) -> String {
+    let node = deciding.node.full();
+    match &deciding.unsettled {
+        Unsettled::Undecided => format!("{node} undecided"),
+        Unsettled::Failed { class, .. } => format!("{node} failed:{class:?}"),
     }
 }
 
@@ -3022,10 +3076,10 @@ mod tests {
             vector.key(),
             SymCounts::default(),
         );
-        let LeafVerdict::Bisect {
-            deciding,
+        let LeafVerdict::Bisect(Deciding {
+            node: deciding,
             unsettled: Unsettled::Failed { cause, .. },
-        } = &verdict
+        }) = &verdict
         else {
             panic!("the failed extrude does not settle the leaf");
         };
@@ -3115,7 +3169,7 @@ mod tests {
         match verdict {
             LeafVerdict::Refused(reason) => render_reason(reason),
             LeafVerdict::Certified(_) => "certified".to_owned(),
-            LeafVerdict::Bisect { deciding, .. } => format!("bisect {}", deciding.full()),
+            LeafVerdict::Bisect(deciding) => format!("bisect {}", deciding.node.full()),
         }
     }
 
@@ -3347,10 +3401,10 @@ mod tests {
         assert!(
             matches!(
                 verdict_on(&slab, &analyzed, &witness, &leaf),
-                LeafVerdict::Bisect {
-                    deciding,
+                LeafVerdict::Bisect(Deciding {
+                    node,
                     unsettled: Unsettled::Failed { .. },
-                } if deciding == slab.block
+                }) if node == slab.block
             ),
             "a failure after the witness's own decisions is not proven definite"
         );
@@ -3647,7 +3701,7 @@ mod tests {
         );
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert!(
-            matches!(verdict, LeafVerdict::Bisect { deciding, .. } if deciding == slab.block),
+            matches!(verdict, LeafVerdict::Bisect(Deciding { node, .. }) if node == slab.block),
             "an unsettled failure bisects at the block: {}",
             printed(&verdict)
         );
@@ -3808,8 +3862,8 @@ mod tests {
         assert!(
             matches!(
                 verdict,
-                LeafVerdict::Bisect { deciding, unsettled: Unsettled::Failed { .. } }
-                    if deciding == assertion
+                LeafVerdict::Bisect(Deciding { node, unsettled: Unsettled::Failed { .. } })
+                    if node == assertion
             ),
             "the failed assertion leaves the leaf unsettled: {}",
             printed(&verdict)

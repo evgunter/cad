@@ -178,12 +178,11 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         /// built from ([`reach_of`]).
         reach: T,
     },
-    /// A cylindrical face's carrier: its axis line and the radius.
+    /// A cylindrical face's carrier: its axis line, and the face's reach
+    /// from a point on it.
     Cylinder {
         /// The axis: its origin a point on the axis, its direction unit.
         axis: geom::Line<T>,
-        /// The radius, positive by the surface's own convention.
-        radius: T,
         /// An UPPER bound on the distance from `axis.origin` to any point of
         /// the face — the face's own extent, and the lever [`arm`] is
         /// built from ([`reach_of`]).
@@ -444,14 +443,13 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
             };
             let round = topo::Round::of(&surface, face.sense);
             match (&surface, round) {
-                (Surface::Cylinder { frame, radius, .. }, Some(round)) => {
+                (Surface::Cylinder { frame, .. }, Some(round)) => {
                     let (origin, axis) = (frame.origin(), frame.axis_unit());
                     let Some(reach) = reach(|s| s.frame().map(|f| f.origin())) else {
                         return Carrier::Other("a face with no cover");
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        radius: radius.get(),
                         reach,
                         round,
                     }
@@ -608,7 +606,7 @@ fn parallel<T: Decide>(
 ) -> Result<bool, PrimitiveRefusal> {
     // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
     // points' separation; the union's read needs each `Carrier` to hold its region
-    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
+    // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(
         what,
         u.get(),
@@ -1145,7 +1143,7 @@ fn face_pose<T: Decide>(
     let (a, b) = (posed(outer)?, posed(inner)?);
     // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
     // points' separation; the union's read needs each `Carrier` to hold its region
-    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
+    // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     let lever = geom_core::Lever::unsourced(arm(outer, inner));
     let (first, second) = match (outer, inner) {
         (Carrier::Sphere { .. } | Carrier::Cylinder { .. }, Carrier::Plane { .. }) => {
@@ -1775,7 +1773,6 @@ mod tests {
         };
         let cylinder = |convex| Carrier::Cylinder {
             axis,
-            radius: 1.0,
             reach: 5.0,
             round: topo::Round::cylinder(axis, 1.0, convex),
         };
@@ -1882,7 +1879,6 @@ mod tests {
         };
         Carrier::Cylinder {
             axis,
-            radius,
             reach: 10.0,
             round: topo::Round::cylinder(axis, radius, convex),
         }

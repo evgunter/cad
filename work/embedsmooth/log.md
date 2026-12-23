@@ -511,3 +511,29 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
     - Ruled not a fork: it follows from Ev's answer to 9374 Q1 (one reader every consumer consults) and D2's structural selector.
     - Tier: single review, Opus.
   - **`the-reader-and-d1-read-a-cones-ruling-with-different-arms`:** design fork, two Opus designers (A and B). The problem statement is at /root/.local/share/cad-work/cone-fork/problem.md. There is no fork-log row while Fable is out (protocol rule 8).
+- 2026-12-20: cone-ruling fork reconciled in one round.
+  - **Outcome:** both Opus designers agree that D1's arm is right. The fix is code only: retire the flat arm and read the arm per piece, so the reader decides D1's margin. There is no `[ev]` PR, because D1's text stands. C7's re-wording ("sine" → "margin") lands with the code. I'll decide at merge whether it reads as more than a description and needs a one-line question on that PR.
+  - **Implementation:** dispatched on lane `embedsmooth/cone-arm`. Tier: full review (two Opus), because it changes what the reader decides on every analytic pair with a cone. It folds in the decided-`Contrary`-relayed-as-`Span` defect both designers flagged.
+  - **Filed:** P1 design row `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`. It is against the 9374 Q4 end rule (Ev's), to be weighed after the cone arm lands.
+- 2026-12-21: merged PR 9701 (vertex-arms) and closed `the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier`.
+  - **Why no fix:** the row's defect was already closed on main by EMBEDCHART's PR 9461 (keel E, ratified on 9439). That PR retired `on_both_carriers` and reads a listed vertex's corner by ψ's value within ε. Re-applying the old rule would undo a ratified reading.
+  - **What the PR adds:** tests only, pinning both callers. A mutant check (membership reading) turns both new tests red past ε.
+  - **Census:** 0 verdicts moved, counted over topo and sweep. It is a lower bound, because a disk-full spell may have dropped some logs.
+  - **Review:** I lowered the tier from a single review to my own check, since the diff is tests and the row's closing note. I confirmed that `on_both_carriers` is gone from main. CI was green throughout.
+- 2026-12-21: PR 9677 (loft-shared-row) is in single Opus review. CI's aggregate check passed.
+- 2026-12-21: merged PR 9677 (loft junctions as a `SharedRow` of both charts).
+  - **Review:** single Opus review. Two MAJORs, both fixed.
+  - **DL3:** a junction's description is now a function of the value channel alone (`SpanLocate::same_structure`), pinned by a copy-out differential at `Dual64`.
+  - **Demos:** the demo junction verdicts are pinned by `demos/tour/tests/loft_junctions.rs`. It costs about 187 s in the demos job; move it to nightly if that is too much per PR.
+  - **A gap I found:** `same_structure` first read two equal wide intervals as one value, a gap carried over from `same_enclosure`. It is now point-only.
+  - **CI:** all green at 70cf01b839.
+- 2026-12-21: PR 9695 (cone arm), full review by two Opus reviewers.
+  - **Reader:** sound in all 85 cases reviewer A probed.
+  - **Demos:** reviewer B's census is clean. The demos are byte-identical to the merge base, and 100/100 tour tests pass.
+  - **Fixes sent back:**
+    - narrow the C7 wording to the code;
+    - wire the `Contrary` refusal into the six consumers that still offer a recourse;
+    - the minors.
+  - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
+- 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
+  - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.

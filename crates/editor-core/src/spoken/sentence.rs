@@ -486,6 +486,43 @@ impl Sentence {
         Lines::new(lines)
     }
 
+    /// Whether one of its words runs holds `text`.
+    #[must_use]
+    pub(crate) fn words_hold(&self, text: &str) -> bool {
+        self.0
+            .iter()
+            .any(|run| matches!(run, Run::Words(words) if words.contains(text)))
+    }
+
+    /// **It up to the last `marker` in its words**, without the space
+    /// and stop before it, its mentions as they were; `None` where no
+    /// words run holds `marker`. What a sentence says before its ending,
+    /// where the ending opens with a known word ("Recourse: ").
+    #[must_use]
+    pub(crate) fn before_last(&self, marker: &str) -> Option<Sentence> {
+        let (at, offset) = self
+            .0
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(at, run)| match run {
+                Run::Words(words) => words.rfind(marker).map(|offset| (at, offset)),
+                Run::Mention(_) | Run::Told(_) | Run::ByTag(_) => None,
+            })?;
+        let mut kept = Sentence(self.0[..at].to_vec());
+        if let Run::Words(words) = &self.0[at] {
+            kept.push_words(&words[..offset]);
+        }
+        if let Some(Run::Words(last)) = kept.0.last_mut() {
+            let trimmed = last.trim_end().trim_end_matches(['.', ';', ',']).trim_end();
+            last.truncate(trimmed.len());
+            if last.is_empty() {
+                kept.0.pop();
+            }
+        }
+        Some(kept)
+    }
+
     /// Writes `other` after it, its mentions as they were.
     pub fn append(&mut self, other: Sentence) {
         for piece in other.0 {

@@ -2,12 +2,13 @@
 id: the-chart-tube-never-narrows-a-window-below-its-pcurve-span
 kind: issue
 title: limb 3's chart tube reads one window per pcurve span at every rung, so a straddle from a coarse span survives the whole ladder
-status: parked
 opened: 2026-12-10
 priority: P0
 cost: H
 refs: [a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
+status: closed
+closed: 2026-12-22
+pr: 7537
 ---
 
 
@@ -94,3 +95,21 @@ The straddle was the at-rest image's coarse uniform spans, which the
 function replaces. So the window-split design is not needed. This row
 closes on a re-check once 7537 lands, and re-opens only if the tube
 still straddles there.
+
+## Closed (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+Re-checked on main `cef6ddf28e`, which holds PR 7537 (the one image
+function) and PR 9744 (the tube's windows hull runs of spans, then lay
+spans where the runs refuse). At ε 1e-6 lily wall 8's union builds: the
+join mints the torus × spline section edge and its at-rest tube clears,
+so nothing straddles. It clears at 1e-9 and 1e-12 as well. The union no
+longer reaches `EdgeInFace { SplineFace }` either, which was the next stop
+when PR 7537's head was measured
+(`splice/an-unread-rider-related-only-by-its-own-vertices-refuses`, its
+2026-12-11 entry). What the joined body meets next at 1e-6 is its volume:
+`quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6`.
+
+A window is still never narrower than a span of its pcurve. What changed
+is the pcurve, whose spans now come from the image's own miss. The torus
+doors' straddles at a coarse band keep their own row
+(`secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band`).

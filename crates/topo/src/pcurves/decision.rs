@@ -1233,8 +1233,9 @@ fn side_walked<T: Decide>(
 
 /// **Which ends of `half_edge`'s edge lie on `surface`'s singular set**,
 /// for the image of `carrier` that reads them
-/// ([`geom_brep::reads_singular_ends`]: a conic's on a sphere): each end's
-/// vertex decided on a pole by [`singular_at`]'s reading,
+/// ([`geom_brep::reads_singular_ends`]: a conic's on a sphere, a
+/// spline's on a cone): each end's vertex decided on a pole or the apex
+/// by [`singular_at`]'s reading,
 /// [`geom_brep::chart_singularity::vertex_at_singular_point`], the one the
 /// loop walk decides a joint there by. Every other pair decides nothing
 /// and states no end. The image is derived wherever the edge's own joints
@@ -1258,9 +1259,10 @@ pub(crate) fn singular_ends<T: Decide>(
     }
 }
 
-/// Whether `point` is decided on one of `carrier`'s chart's poles, where
-/// `carrier`'s image on `surface` reads a stated end
-/// ([`geom_brep::reads_singular_ends`]: a conic's on a sphere); `false`,
+/// Whether `point` is decided on one of `carrier`'s chart's singular
+/// points (a sphere's poles, a cone's apex), where `carrier`'s image on
+/// `surface` reads a stated end ([`geom_brep::reads_singular_ends`]: a
+/// conic's on a sphere, a spline's on a cone); `false`,
 /// deciding nothing, for every other pair. The point is an end's vertex,
 /// or for an edge an Euler operator has yet to mint, or a split's new
 /// vertex, the carrier's point there: the point the site walk decides

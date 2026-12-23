@@ -54,9 +54,11 @@
 //!   (unit; `u_ref ⊥ axis`, ⊥ `normal`), unchecked per the crate
 //!   docs' rule.
 
+pub mod along;
 pub mod approx;
 pub mod boxes;
 pub mod half_angle;
+pub mod inversion;
 pub mod nurbs;
 pub mod projection;
 pub mod radius;
@@ -74,11 +76,16 @@ use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
 
 use crate::azimuth;
+pub use along::JetAlong;
 pub use approx::{
     ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
     SurfaceSpec,
 };
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
+pub use inversion::{
+    INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
+    SurfaceInversionRefusal,
+};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};

@@ -2705,3 +2705,117 @@ fn a_corner_touching_the_near_half_of_a_joined_seam_is_part_of_the_divider() {
     }
     assert_eq!(published, 24, "every order publishes");
 }
+
+/// Every member order of the union of `ids` publishes, with one table
+/// and with one `read` of its result, which it returns.
+fn one_table_in_every_order<R: PartialEq + std::fmt::Debug>(
+    label: &str,
+    doc: &ProfileDoc,
+    ids: &[RecipeNodeId],
+    read: impl Fn(&Evaluation<f64>, &ProfileDoc, RecipeNodeId) -> R,
+) -> R {
+    let orders = permutations(&(0..ids.len()).collect::<Vec<_>>());
+    let mut tables = Vec::new();
+    let mut first: Option<(&Vec<usize>, R)> = None;
+    for order in &orders {
+        let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
+        let ev = run(&d);
+        assert!(
+            failure(&ev, n).is_none(),
+            "{label} {order:?}: the union names: {:?}",
+            failure(&ev, n)
+        );
+        let got = read(&ev, &d, n);
+        match &first {
+            None => first = Some((order, got)),
+            Some((at, want)) => {
+                assert_eq!(&got, want, "{label} {order:?} against {at:?}: the read");
+            }
+        }
+        tables.push(names_modulo(&ev, n));
+    }
+    one_table(label, &orders, &tables);
+    first.expect("a union has a member order").1
+}
+
+/// **A member flush with the plate's top over a slab it engulfs**
+/// names in every member order. `big`, a side profile extruded along
+/// `y`, has low tops flush with the plate's top at `z = 1` and a rise
+/// over `x` in `[1.3, 1.7]` that covers the slab `[1.4, 1.6] × [-1, 3]
+/// × [0.5, 2]`. The plate's top merges with `big`'s low tops, and the
+/// rise divides the merged face, each piece citing the rise wall it
+/// borders.
+#[test]
+fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
+    let doc = ProfileDoc::empty_derived("flush_engulf", Tol::witness());
+    let (doc, pl) = add(doc, None, &plate());
+    let (doc, slab) = add(doc, Some(pl), &b((1.4, 1.6), (-1.0, 3.0), (0.5, 1.5)));
+    let big = Mem::Side(
+        vec![
+            (-0.5, -0.5),
+            (3.5, -0.5),
+            (3.5, 1.0),
+            (1.7, 1.0),
+            (1.7, 2.0),
+            (1.3, 2.0),
+            (1.3, 1.0),
+            (-0.5, 1.0),
+        ],
+        3.5,
+        5.0,
+    );
+    let (doc, big) = add(doc, Some(pl), &big);
+    let labels = BTreeMap::from([(pl, "plate"), (slab, "slab"), (big, "big")]);
+    let got = one_table_in_every_order("flush engulf", &doc, &[pl, slab, big], |ev, d, n| {
+        splits(ev, d, n, &labels)
+    });
+    let want: Splits = BTreeMap::from([(
+        "plate:z=1.00+big:z=1.00".to_owned(),
+        vec![w(&["big:x=1.30"]), w(&["big:x=1.70"])],
+    )]);
+    assert_eq!(
+        got, want,
+        "the merged top's pieces, each by the rise wall it borders"
+    );
+}
+
+/// **Three boxes, one covering the contact of the other two**, name in
+/// every member order: `a = [0,1]³`, `c = [1,2] × [0,1]²` touching it
+/// at `x = 1`, and `m = [0.5,1.5] × [-0.5,1.5]²` over that contact.
+#[test]
+fn a_box_over_the_contact_of_two_names_alike_in_every_order() {
+    let doc = ProfileDoc::empty_derived("three_boxes", Tol::witness());
+    let (doc, a) = add(doc, None, &b((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)));
+    let (doc, c) = add(doc, Some(a), &b((1.0, 2.0), (0.0, 1.0), (0.0, 1.0)));
+    let (doc, m) = add(doc, Some(a), &b((0.5, 1.5), (-0.5, 1.5), (-0.5, 2.0)));
+    one_table_in_every_order("three boxes", &doc, &[a, m, c], |_, _, _| ());
+}
+
+/// **Two caps meeting face to face over a sunk boss, with a bar
+/// across**, name in every member order: the plate and boss joined,
+/// caps over `x` in `[1, 1.5]` and `[1.5, 2]` at different heights,
+/// and the bar of
+/// [`a_cap_and_a_bar_over_a_sunk_boss_name_alike_in_every_order`];
+/// and so does the union of the joined pair and one cap, with the
+/// other cap and the bar.
+#[test]
+fn two_caps_meeting_over_a_sunk_boss_and_a_bar_name_alike_in_every_order() {
+    let (doc, plate, _, joined) = sunk_boss_joined();
+    let (doc, c1) = block_on(doc, plate, (1.0, 1.5), (1.0, 2.0), 1.3, 0.5);
+    let (doc, c2) = block_on(doc, plate, (1.5, 2.0), (1.0, 2.0), 1.2, 0.6);
+    let (doc, bar) = block_on(doc, plate, (1.4, 1.6), (0.5, 2.5), 0.8, 1.2);
+    one_table_in_every_order("caps, bar", &doc, &[joined, c1, c2, bar], |_, _, _| ());
+    let (doc, with_c2) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![joined.into(), c2.into()]),
+        },
+    );
+    one_table_in_every_order(
+        "cap, bar over a cap",
+        &doc,
+        &[with_c2, c1, bar],
+        |_, _, _| (),
+    );
+}

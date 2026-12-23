@@ -125,3 +125,27 @@ The options:
 
 Both 1 and 2 also retire the eager extension and the chain channel's
 over-link, because the handover becomes one spelling: an interval.
+
+## A P1 waits on this question (2026-12-21, `borders/stepped-plate-every-order`)
+
+`a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early`
+(P1) re-measured every member order of its shapes on main. None
+refuses any more. Every table it still publishes that depends on member
+order comes down to the fact this question asks about: where a point
+on a joined edge lies relative to the vertex the join removed. It
+adds two findings:
+
+- **A third reader over-links through a join: `Discard::meets`.** A
+  join lengthens its kept edge and keeps that edge's split lineage. An
+  edge at a later stretch end can therefore descend from an edge an
+  earlier discard lists in `whole`, without lying within it. The
+  diamond in that row's 5-member far shape is linked this way in one
+  order.
+- **Under the identity reading the outcome does not depend on the
+  corner's place.** All 40 join-first orders of the 5-member shapes
+  give the same outcome whichever half of the joined edge the corner
+  lies on.
+
+So option 3 leaves a P1 standing against N2. That row carries
+`design: true` until this question is decided.
+

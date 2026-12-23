@@ -95,7 +95,7 @@ fn lift3<T: SpanLocate>(k: &KnotVector, w: &[f64]) -> Curve3<T> {
     let w = w.iter().map(|w| T::from_f64(*w)).collect();
     Curve3::Nurbs(Arc::new(
         NurbsCurve3::new(
-            Knots::from(k.clone()).lift(geom_core::Real::from_f64),
+            Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
             ctl,
             w,
         )
@@ -111,7 +111,7 @@ fn lift2<T: SpanLocate>(k: &KnotVector, w: &[f64]) -> NurbsCurve2<T> {
         .collect();
     let w = w.iter().map(|w| T::from_f64(*w)).collect();
     NurbsCurve2::new(
-        Knots::from(k.clone()).lift(geom_core::Real::from_f64),
+        Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
         ctl,
         w,
     )
