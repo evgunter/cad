@@ -46,7 +46,7 @@ use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign};
 
 use super::{ChartPeriods, Lift, LiftGap, polar_arm};
 use crate::body::Body;
-use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, ray_parity_as};
+use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, ray_parity_as, read_side};
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
 use crate::validate::{decide, decide_positive};
@@ -54,6 +54,9 @@ use crate::validate::{decide, decide_positive};
 /// A point's clearance from an analytic face's outer loop, along the
 /// chart.
 pub(crate) const RING_PLACE_CLEAR: &str = "ring_place_clear";
+/// The question a ring's point is asked of an analytic outer loop, one
+/// per shift ([`read_side`]): inside `Negative`, outside `Positive`.
+pub(crate) const RING_PLACE_SIDE: &str = "ring_place_side";
 /// An analytic chart's inf-side lever arm over a window, gated as a
 /// length.
 pub(crate) const RING_PLACE_ARM: &str = "ring_place_arm";
@@ -520,19 +523,26 @@ const REFERENCE_SAMPLES: usize = 8;
 /// where it is widest of it, a ring of one row (a whole circle)
 /// included. Every point of the ring is placed by the same shift, so the
 /// choice decides only whether the reading settles, never what it
-/// answers.
+/// answers. It is read outside the log (ledger row F59): a lever in band
+/// ranks lowest and decides nothing.
 ///
 /// **Ties** keep the first in row order, the first sample of the first
 /// row among them. On a chart whose lever is one number everywhere (a
 /// cylinder's, a torus's, a plane's) every point ties, and any is as
 /// good: the window round each gates the same arms.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, F59: a choice of which point of a ring to ask, which no answer rests on"
+)]
 fn reference_point<T: Decide>(lift: &Lift<T>, reader: &Outer<'_, T>, band: Band) -> Point2<T> {
-    pick_reference(
-        lift.rows()
-            .iter()
-            .map(|row| (&row.pcurve, row.entry_exit())),
-        |q| reader.lever(q, band),
-    )
+    geom_core::k_stats::unlogged("F59", || {
+        pick_reference(
+            lift.rows()
+                .iter()
+                .map(|row| (&row.pcurve, row.entry_exit())),
+            |q| reader.lever(q, band),
+        )
+    })
 }
 
 /// [`reference_point`]'s rule over `rows`, each a pcurve and its span in
@@ -756,7 +766,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                     at.x + moved(shift.deck.u, periods[0]),
                     at.y + moved(shift.deck.v, periods[1]),
                 );
-                self.side(q, band)
+                read_side(RING_PLACE_SIDE, || self.side(q, band))
             },
         )
     }
@@ -1775,5 +1785,92 @@ mod tests {
         row("f64", 0.0);
         row("Interval", Interval::from_bounds(0.0, 0.0));
         symbolic((0.0, 0.0), |h| row("Sym<Interval>", h));
+    }
+
+    /// **A ring's record is its side, once per shift**, however far the
+    /// reading halved: the slanted outline asked as the door asks it. At
+    /// `f64` the corner at 1 and at 3 halve to different depths; over the
+    /// box between them a point right of the outline is cleared in one
+    /// channel with the other in band.
+    #[test]
+    fn a_rings_record_holds_its_side_and_nothing_of_the_reading() {
+        fn row<T: geom_core::Decide>(
+            what: &str,
+            h: T,
+            q: (f64, f64),
+            want: Result<[i32; 2], RingMiss>,
+        ) {
+            let plane = plane_at::<T>();
+            let corners = [
+                at((0.0, 0.0)),
+                at((10.0, 0.0)),
+                Point2::new(T::from_f64(10.0), h),
+                at((0.0, 5.0)),
+            ];
+            let outer = segments(&plane, &corners, None);
+            let band = Band::linear(Tol::witness()).unwrap();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let placed = outer
+                .place(at(q), [None, None], band)
+                .map(|shift| [shift.deck.u, shift.deck.v]);
+            let log = bracket.finish();
+            assert_eq!(placed, want, "{what} at {q:?}");
+            let sign = if want.is_ok() {
+                geom_core::Sign::Negative
+            } else {
+                geom_core::Sign::Positive
+            };
+            let held: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            assert_eq!(held, [(super::RING_PLACE_SIDE, sign)], "{what} at {q:?}");
+            assert!(log.escalations.is_empty(), "{what} at {q:?}");
+        }
+        let stays = Ok([0, 0]);
+        row::<f64>("f64, corner at 1", 1.0, (3.0, 2.0), stays);
+        row::<f64>("f64, corner at 3", 3.0, (3.0, 2.0), stays);
+        let right = (12.0, 2.0);
+        row::<f64>("f64", 2.0, right, Err(RingMiss::NoShift));
+        row(
+            "Interval",
+            Interval::from_bounds(1.0, 3.0),
+            right,
+            Err(RingMiss::NoShift),
+        );
+        symbolic((1.0, 3.0), |h| {
+            row("Sym<Interval>", h, right, Err(RingMiss::NoShift));
+        });
+    }
+
+    /// **Picking the point a ring is placed by leaves nothing on the
+    /// log**: a circle `5·ε` round a sphere's pole, whose every lever is in
+    /// band.
+    #[test]
+    fn picking_a_rings_point_leaves_nothing_on_the_log() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let sphere = unit_sphere();
+        let row = crate::pcurves::LiftedRow::stated_for_tests(
+            chart_circle::<f64>(
+                1.0,
+                FRAC_PI_2 - 0.5 * band.escalate(),
+                0.1 * band.escalate(),
+            ),
+            (0.0, TAU),
+            true,
+        );
+        let winding = crate::joint::Winding::of([]);
+        let lift = crate::pcurves::Lift::stated_for_tests(vec![row], Some(winding));
+        let reader = Outer::from_pieces(Vec::new(), &sphere, Some(Period::new(TAU)));
+        let bracket = geom_core::k_stats::Bracket::open();
+        assert!(
+            reader
+                .arms(FRAC_PI_2 - 0.5 * band.escalate(), FRAC_PI_2, band)
+                .is_err(),
+            "the ring's levers do not gate"
+        );
+        let direct = bracket.finish();
+        assert!(!direct.escalations.is_empty() || !direct.verdicts.is_empty());
+        let bracket = geom_core::k_stats::Bracket::open();
+        let _ = super::reference_point(&lift, &reader, band);
+        let log = bracket.finish();
+        assert_eq!((log.verdicts.len(), log.escalations.len()), (0, 0));
     }
 }

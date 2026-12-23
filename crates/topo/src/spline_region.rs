@@ -55,7 +55,7 @@ use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
-use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces};
+use crate::spline_trim::{Piece, SPLINE_TRIM_SIDE, bezier_pieces};
 
 /// A cell's control hull, or a foot candidate, against the point: how
 /// far the point lies off the spline face's carrier.

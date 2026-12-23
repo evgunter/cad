@@ -286,7 +286,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_CLEAR)),
+            matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -789,7 +789,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_CLEAR)),
+        matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -837,6 +837,44 @@ fn a_spline_ring_is_placed_by_its_first_nodes_whole_box() {
         "across the edge: {:?}",
         placed((0.15, 0.45))
     );
+}
+
+/// **A query of a trim leaves its side on the record, once**: a point in
+/// the square, one out of it, and one in the band of its edge, which
+/// leaves the question's one escalation.
+#[test]
+fn a_trims_query_leaves_its_side_once_on_the_record() {
+    use geom_core::Sign;
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim =
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+    let read = |u: f64, v: f64| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let side = trim.place(&cells, super::Rect::point(u, v), b);
+        let log = bracket.finish();
+        let held: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+        (side, held, raised)
+    };
+    let name = super::SPLINE_TRIM_SIDE;
+    let (side, held, raised) = read(0.45, 0.37);
+    assert!(matches!(side, Side::In), "{side:?}");
+    assert_eq!((held, raised), (vec![(name, Sign::Negative)], vec![]));
+    let (side, held, raised) = read(0.1, 0.37);
+    assert!(matches!(side, Side::Out), "{side:?}");
+    assert_eq!((held, raised), (vec![(name, Sign::Positive)], vec![]));
+    let (side, held, raised) = read(0.2 + 0.5 * b.escalate(), 0.37);
+    assert!(matches!(side, Side::Near(Some(_))), "{side:?}");
+    assert_eq!((held, raised), (vec![], vec![Some(name)]));
 }
 
 /// **A spline chain's shared node is placed once through the halving**,

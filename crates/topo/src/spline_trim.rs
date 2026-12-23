@@ -86,7 +86,7 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use crate::body::Body;
-use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as};
+use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as, read_side};
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
@@ -98,6 +98,9 @@ use crate::validate::decide;
 pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
 /// A query's clearance from the face's trim along the chart.
 pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
+/// The question a query is asked of a trim ([`read_side`]): inside
+/// `Negative`, outside `Positive`.
+pub(crate) const SPLINE_TRIM_SIDE: &str = "spline_trim_side";
 
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
@@ -2113,6 +2116,13 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// over: its arms, read off the cells at the window's place in the
     /// chart, then its way out, then the copies (`copies`) or `q` alone.
     fn read_window(&self, cells: &[Patch<S>], at: Rect, band: Band, copies: bool) -> Side {
+        read_side(SPLINE_TRIM_SIDE, || {
+            self.window_side(cells, at, band, copies)
+        })
+    }
+
+    /// [`Self::read_window`]'s reading, its steps on the open frame.
+    fn window_side(&self, cells: &[Patch<S>], at: Rect, band: Band, copies: bool) -> Side {
         // The window is the chart's, read at the query's copy in the
         // domain; the parity is the cover's, read at the query itself.
         let q = self.principal(at);

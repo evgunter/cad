@@ -5,6 +5,9 @@
 //! ([`crate::spline_trim`]), each over pieces of its own family
 //! ([`ChainPiece`]).
 
+use geom_core::k_stats::{
+    AttemptEnd, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
+};
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
@@ -82,6 +85,53 @@ pub(crate) trait ChainPiece<T: Real>: Clone {
     fn ends(&self) -> ([f64; 2], [f64; 2]);
     /// The two halves of its span.
     fn halves(&self) -> (Self, Self);
+}
+
+/// **One point's side of one chain, read through the reader door**
+/// ([`read_in_turn`]) as the question `question`: the record holds the side
+/// once, inside `Negative` and outside `Positive`, and nothing of how far
+/// `read` halved or which channel cleared a piece. A side no reading
+/// settled leaves one escalation, the question's, where it stopped on a
+/// margin, and nothing where it stopped on none (`Side::Near(None)`).
+///
+/// **Why an answer drops what `read` kept in band.** `read` answers only
+/// off definite readings: each piece decided clear in some channel, itself
+/// or both its halves, over a window whose arms and way out are decided.
+/// So a clearance in band is one the other channel or the halves decided
+/// past, an arm in band one a narrower window's decided past, and, of a
+/// query's copies, one in band beside a copy read in is not asked: one
+/// copy in is in, whatever the others read. An `Out` asks every copy.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, inside the attempt: the walk's own frame, spliced where it did not answer, superseded where every piece settled on a definite reading"
+)]
+pub(crate) fn read_side(question: &'static str, read: impl FnOnce() -> Side) -> Side {
+    let ended = |ending| Ok::<_, core::convert::Infallible>(Err(Ended { ending, report: () }));
+    let read = read_in_turn(question, [read], |read| {
+        let (side, run) = detached(read);
+        match side {
+            Side::In | Side::Out => {
+                splice_superseded(run);
+                Ok(Ok(if matches!(side, Side::In) {
+                    Sign::Negative
+                } else {
+                    Sign::Positive
+                }))
+            }
+            Side::Near(cause) => {
+                splice(run);
+                ended(cause.map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided))
+            }
+        }
+    });
+    let Ok(read) = read;
+    match read {
+        Ok(Sign::Negative) => Side::In,
+        Ok(_) => Side::Out,
+        // reader_door: door — the question's own escalation, handed on as the side undecided
+        Err(Unanswered::Escalated { escalation, .. }) => Side::Near(Some(escalation)),
+        Err(Unanswered::Unrecorded { .. }) => Side::Near(None),
+    }
 }
 
 /// The gap between two closed intervals, zero where they meet.

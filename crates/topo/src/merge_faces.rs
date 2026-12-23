@@ -47,8 +47,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::Surface;
 use geom::SurfaceKind;
 use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
-use geom_core::{Band, BandError, Decided, Indeterminate, Tol};
+use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
+use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
+
+use crate::pcurves::RingPlacementError;
 
 use crate::body::Body;
 use crate::boolean::Cell;
@@ -300,6 +303,46 @@ impl GroupRegime {
     fn records(self, reason: &MergeCoplanarError) -> bool {
         self == Self::RecordsASkip && !reason.is_arena_fault()
     }
+}
+
+/// The question the role pass asks of each slot of a merged sphere or
+/// spindle face ([`Body::curved_outline_ring`]): `Positive` where the
+/// loop in it is the face's outline.
+const OUTLINE_SLOT: &str = "ring_place_outline";
+
+/// **The slots that are the outline**, each of `slots` asked
+/// [`OUTLINE_SLOT`] through the reader door ([`Body::curved_outline_ring`]
+/// says why another slot's lift answers for one that does not settle):
+/// `lifted` is a slot's lift placing every ring, or why it does not.
+fn outline_slots(
+    slots: &[Option<usize>],
+    lifted: impl Fn(Option<usize>) -> Result<(), RingPlacementError>,
+) -> Vec<Option<usize>> {
+    let ended = |ending| Err(Ended { ending, report: () });
+    let is_outline = |slot: Option<usize>| {
+        let others = slots.iter().copied().filter(|&other| other != slot);
+        let attempts = core::iter::once(slot).chain(others);
+        let read = read_in_turn(OUTLINE_SLOT, attempts, |asked| {
+            Ok::<_, core::convert::Infallible>(match lifted(asked) {
+                Ok(()) if asked == slot => Ok(Sign::Positive),
+                Ok(()) => Ok(Sign::Negative),
+                Err(RingPlacementError::Undecided { cause, .. }) => {
+                    ended(AttemptEnd::Undecided(cause))
+                }
+                // The slot's own lift places some ring nowhere: no.
+                // Another's says nothing of this one.
+                Err(_) if asked == slot => Ok(Sign::Negative),
+                Err(_) => ended(AttemptEnd::Unread),
+            })
+        });
+        let Ok(read) = read;
+        read == Ok(Sign::Positive)
+    };
+    slots
+        .iter()
+        .copied()
+        .filter(|&slot| is_outline(slot))
+        .collect()
 }
 
 /// The surface kind the merge asks of a face — three answers, because
@@ -3297,16 +3340,29 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// **Which of a bridging survivor's rings is its outline**
     /// ([`Self::merge_group`]'s role pass on a sphere or a spindle
-    /// sheet), each loop asked in the outline slot in turn as the
-    /// face's lift reads it ([`Body::face_lift`], the reading the mesh
-    /// places rings by): the one slot whose lift places every ring. A
-    /// face has one outline, so the answer is decided or the run is
-    /// refused; no slot is chosen because the others were ruled out,
-    /// since a slot whose own reading does not settle is one the mesh
-    /// cannot read either, and which slots settle can turn on the arena
-    /// order the pieces arrive in. Each loop is asked through
-    /// [`crate::pcurves::face_lift_as`], the record untouched until one
-    /// is chosen. `Some(i)` is ring `i`; `None` the loop already there.
+    /// sheet), each loop asked in the outline slot as the face's lift
+    /// reads it ([`Body::face_lift`], the reading the mesh places rings
+    /// by): the one slot whose lift places every ring. Each loop is asked
+    /// through [`crate::pcurves::face_lift_as`], the record untouched until
+    /// one is chosen. `Some(i)` is ring `i`; `None` the loop already there.
+    ///
+    /// **One question per slot, through the reader door**
+    /// ([`OUTLINE_SLOT`]): does this slot place every ring? The slot's own
+    /// lift reads it, and where that does not settle, another slot that
+    /// places every ring answers it no. So the record holds one answer per
+    /// slot and nothing of the readings.
+    ///
+    /// **Why another slot answers it.** Two slots cannot both place every
+    /// ring. A lift is closed in the chart's cover and bounded, a ring is
+    /// moved by whole periods alone, and two loops of a face do not meet,
+    /// so a loop one point of which reads inside another's lift lies
+    /// whole inside it. If slot `A` places `B`, a copy of `B`'s lift lies
+    /// strictly inside `A`'s range in `u`; if slot `B` places `A` as well, a
+    /// copy of `A`'s lift, `k` periods off, lies strictly inside `B`'s, and
+    /// so inside `A`'s own range. A range moved by `k` periods is strictly
+    /// inside itself for no `k`: its upper end asks `k < 0`, its lower
+    /// `k > 0`. Nothing here is a sphere's: it holds on any chart whose
+    /// closed channels repeat by a period.
     ///
     /// # Errors
     ///
@@ -3353,20 +3409,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         } else {
             self
         };
-        let mut placed = Vec::new();
-        for slot in core::iter::once(None).chain((0..record.rings.len()).map(Some)) {
-            // Ring `i` asked as the outline trades places with the outer
-            // loop, the rest in their order: the record as it would read
-            // with that slot chosen.
+        // The lift with `slot` asked as the outline: ring `i` trades places
+        // with the outer loop, the rest in their order, the record as it
+        // would read with that slot chosen.
+        let lifted = |slot: Option<usize>| {
             let mut rings = record.rings.clone();
             let outer = match slot {
                 Some(i) => core::mem::replace(&mut rings[i], record.outer),
                 None => record.outer,
             };
-            if crate::pcurves::face_lift_as(read, face, outer, rings, band).is_ok() {
-                placed.push(slot);
-            }
-        }
+            crate::pcurves::face_lift_as(read, face, outer, rings, band).map(|_| ())
+        };
+        let slots: Vec<Option<usize>> = core::iter::once(None)
+            .chain((0..record.rings.len()).map(Some))
+            .collect();
+        let placed = outline_slots(&slots, lifted);
         match placed[..] {
             [slot] => Ok(slot),
             _ => Err(MergeCoplanarError::PeriodClosure {
@@ -4057,6 +4114,56 @@ mod tests {
                 "tearing {what}: the refusal leaves the body as it was"
             );
         }
+    }
+
+    /// **A slot that does not settle is answered by the one that places
+    /// every ring**, whichever is asked first: the record holds one answer
+    /// per slot and no escalation. Where no slot places them, an unsettled
+    /// one is chosen by nobody and leaves one escalation, at a slot
+    /// decided out beside it or none.
+    #[test]
+    fn an_unsettled_outline_slot_is_answered_by_the_one_that_places_every_ring() {
+        use super::{OUTLINE_SLOT, RingPlacementError as R, outline_slots};
+        use geom_core::{Band, Margin, Sign, Tol};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ring = crate::entity::LoopKey::default();
+        // A slot's lift: `p`laced, `n`owhere, `u`ndecided on a margin its
+        // reading logs.
+        let read = |script: &'static [u8]| {
+            let slots: Vec<_> = core::iter::once(None)
+                .chain((1..script.len()).map(|i| Some(i - 1)))
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let placed = outline_slots(&slots, |slot| match script[slot.map_or(0, |i| i + 1)] {
+                b'p' => Ok(()),
+                b'n' => Err(R::NoShift { ring }),
+                _ => {
+                    let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
+                    let cause = crate::validate::decide("test_outline_slot", margin, band)
+                        .map(|sign| panic!("in band, read {sign:?}"))
+                        .unwrap_err();
+                    Err(R::Undecided { ring, cause })
+                }
+            });
+            let log = bracket.finish();
+            let signs: Vec<_> = log
+                .verdicts
+                .iter()
+                .map(|v| {
+                    assert_eq!(v.predicate, OUTLINE_SLOT);
+                    v.sign == Sign::Positive
+                })
+                .collect();
+            let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+            (placed, signs, escalated)
+        };
+        let (yes, no) = (true, false);
+        assert_eq!(read(b"pn"), (vec![None], vec![yes, no], vec![]));
+        assert_eq!(read(b"pu"), (vec![None], vec![yes, no], vec![]));
+        assert_eq!(read(b"up"), (vec![Some(0)], vec![no, yes], vec![]));
+        assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
+        assert_eq!(read(b"un"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
+        assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
     }
 
     /// Runs the public door on the split ringed top — whose merge

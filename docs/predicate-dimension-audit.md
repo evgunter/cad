@@ -2578,6 +2578,19 @@ Flagged, NOT fixed here (dispositions):
   `T`). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move. Row: as F56's.
 
+- **F59** (added by BOXFINISH's ring reader)
+  `topo/src/pcurves_rings.rs` `reference_point`: the azimuth's lever at
+  each of a ring's sampled points, under `ring_place_arm`, in metres.
+  It ranks the points and picks the one a ring is placed by. What keeps
+  it off the logged doors is that no answer rests on the pick: a ring
+  meets no edge of its face, so every point of it is placed by the same
+  shift. The pick decides only whether the reading that follows settles,
+  and that reading takes its own arms, logged. Logged, a sample beside a
+  pole whose lever is in band would leave an escalation on a ring that
+  was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
