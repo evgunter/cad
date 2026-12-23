@@ -3618,3 +3618,32 @@ tests, the 22 slow ones in the files it edits, clippy, wasm32 clippy,
 `run-gates.sh`, and the page built and driven in Chromium (a document opened
 and saved again, the same bytes). `pages.yml` runs that last check for the
 first time in Actions on the next deploy; I dispatch it and read it.
+**01:54Z. 9818 (which space a body stands in) read on its delta: merge after
+three fixes.** The caption under another body is ruled above. A named space
+must still say whose it is ("in `bench`" never mentioned A). The idle-frame
+table had no captions in its scene; it gets one, and if they cost more than
+2 ms a frame at 100 copies the boxes are kept until the camera or the picture
+changes. Filed by its lane as a design question: a body whose caption finds
+no place looks as if it stands in the world. The reviewer re-reads
+`captions.rs` alone, and I read the rest.
+
+The P1 row `where-a-copy-stands-and-how-to-reach-the-world-is-unseen` is
+answered in parts by 9818 (the picture and the words say the space), 9819
+(what is clicked stays put, and "Into" is offered only where it works) and
+9783 (one press brings mated bodies into the world as a group). I check it
+against Ev's own scene when 9783 lands, and close it then or say what is left.
+
+**02:00Z. 9804, landing.** Its lane had not run the app's rows on its last
+head, and the whole suite on the merged tree found one red my filter had
+missed: `widgets.rs` names its helpers that take no `ui`, and two new ones
+were not named. Fixed in the merge. **For the merges after it: a filter by
+topic does not stand in for the fast suite** (`--profile ci`, a few minutes),
+so each merge runs that. The page is also built from the merged tree and
+opens and saves a document in Chromium before it lands, since nothing in the
+crate reaches the browser's half.
+
+**9816 (how many pieces a body is in), three breaks of "one body has one
+count", ruled:** a family's count is offered only where no member has a count
+of its own; the edit refuses where what is written is no longer what it was
+made over; a count on a copy is a count of what it copies, and the button
+rewrites the failing one wherever it stands.
