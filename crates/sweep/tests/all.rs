@@ -512,6 +512,8 @@ mod r2_mate3_probes;
 mod r2_mesh1_donut_probes;
 #[path = "rehome_rings_lune.rs"]
 mod rehome_rings_lune;
+#[path = "review_10139_probe.rs"]
+mod review_10139_probe;
 #[path = "review_4704_flush_round_oracle.rs"]
 mod review_4704_flush_round_oracle;
 #[path = "review_4996_blend_cap.rs"]
@@ -574,8 +576,6 @@ mod spheres_crossing_off_every_edge;
 mod spiric_faces_fuzz;
 #[path = "sym11_far_placement_rows.rs"]
 mod sym11_far_placement_rows;
-#[path = "review_10139_probe.rs"]
-mod review_10139_probe;
 #[path = "the_cone_poses_read_elsewhere_build_through_their_door.rs"]
 mod the_cone_poses_read_elsewhere_build_through_their_door;
 #[path = "the_door_reads_seam_regions_as_tier_3_does.rs"]
