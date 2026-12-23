@@ -9,8 +9,8 @@
 //! height off a plane is its support along the normal
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
-//! cone's two lines, and an arc read jointly in `(ρ, h)` off a cone or a
-//! ring torus. Each bounds the distance to the WHOLE carrier from below,
+//! cone's two lines, a surface of revolution's distance in its meridian
+//! half-plane ([`off_meridian`]), and an arc read there. Each bounds the distance to the WHOLE carrier from below,
 //! so a distance to any face on it from below.
 
 use geom_core::{CertifiedEnclosure, Interval, Point3, Real as _, Vec3};
@@ -83,11 +83,41 @@ pub fn cone_lines(
     ])
 }
 
-/// **An arc's distance off a cone or a ring torus, from below**, read
+/// **A surface of revolution's distance in its meridian half-plane, from
+/// below**: how far every point `rho` off the surface's axis and `h` along
+/// it from its frame's origin stands from the whole carrier. The distance
+/// is a function of the two alone:
+///
+/// - a sphere, a ring torus and a spindle sheet: `|√((ρ − R)² + h²) − r|`,
+///   `R` zero on a sphere and signed on a sheet, whose meridian is the
+///   part of the circle about `(R, 0)` in `ρ ≥ 0`;
+/// - a cylinder: `|ρ − r|`;
+/// - a cone: the lesser of `|ρ cos α ∓ h sin α|` ([`cone_lines`]).
+///
+/// Zero for any other carrier.
+#[must_use]
+pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> f64 {
+    let off_circle = |major: Interval, minor: Interval| {
+        least_magnitude(((rho - major).powi(2) + h.powi(2)).sqrt() - minor)
+    };
+    match surface {
+        Surface::Sphere { radius, .. } => off_circle(Interval::from_f64(0.0), radius.get()),
+        Surface::Torus { ring, .. } => off_circle(ring.major_radius(), ring.minor_radius()),
+        Surface::Spindle { sheet, .. } => off_circle(sheet.major_radius(), sheet.minor_radius()),
+        Surface::Cylinder { radius, .. } => least_magnitude(rho - radius.get()),
+        Surface::Cone { half_angle, .. } => {
+            let (sin, cos) = half_angle.sin_cos();
+            least_magnitude(rho * cos - h * sin).min(least_magnitude(rho * cos + h * sin))
+        }
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => 0.0,
+    }
+}
+
+/// **An arc's distance off a surface of revolution, from below**, read
 /// jointly in `(ρ, h)` along the circle: zero for any other carrier or
 /// piece ([`circle_off_round`]).
 #[must_use]
-pub fn arc_off_cone_or_torus(
+pub fn arc_off_round(
     surface: &Surface<Interval>,
     carrier: &crate::Curve3<Interval>,
     span: (f64, f64),
@@ -98,14 +128,13 @@ pub fn arc_off_cone_or_torus(
     }
 }
 
-/// **An arc of a circle's distance off a cone or a ring torus, from
+/// **An arc of a circle's distance off a surface of revolution, from
 /// below, read along the circle**: with `o` and `a` the
 /// surface's frame origin and axis, the arc's height `h = a·(c − o)` and
 /// its squared offset `|c − o|²` are each `A + B cos θ + C sin θ` exactly
 /// in the circle's angle, read over the span with the coefficients dotted
 /// first; `ρ² = |c − o|² − h²`, and the distance is the carrier's own in
-/// `(ρ, h)` (the lesser of `|ρ cos α ∓ h sin α|`, or
-/// `|√((ρ − R)² + h²) − r|`): main's arc range about a torus's core reads
+/// `(ρ, h)` ([`off_meridian`]): main's arc range about a torus's core reads
 /// it through the axis line and the support apart, which a posed arc
 /// over the tube does not clear. A circle about the
 /// surface's own axis reads its distance however long the arc is, in any
@@ -119,9 +148,8 @@ fn circle_off_round(
     (t0, t1): (f64, f64),
 ) -> f64 {
     use crate::Conic as _;
-    let frame = match surface {
-        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => frame,
-        _ => return 0.0,
+    let Some(frame) = round_frame(surface) else {
+        return 0.0;
     };
     let zero = Interval::from_f64(0.0);
     let (p0, d1, d2) = (
@@ -140,16 +168,18 @@ fn circle_off_round(
     let r2 = ru.dot(ru);
     let w2 = mo.dot(mo) + r2 + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin);
     let rho = (w2 - h.powi(2)).max(zero).sqrt();
-    let d = match surface {
-        Surface::Cone { half_angle, .. } => {
-            let (s, c) = half_angle.sin_cos();
-            let (p, q) = (rho * c - h * s, rho * c + h * s);
-            return least_magnitude(p).min(least_magnitude(q));
-        }
-        Surface::Torus { ring, .. } => {
-            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
-        }
-        _ => return 0.0,
-    };
-    least_magnitude(d)
+    off_meridian(surface, rho, h)
+}
+
+/// The frame of a surface of revolution about its axis; `None` for any
+/// other carrier.
+pub fn round_frame(surface: &Surface<Interval>) -> Option<&crate::Frame<Interval>> {
+    match surface {
+        Surface::Sphere { frame, .. }
+        | Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Torus { frame, .. }
+        | Surface::Spindle { frame, .. } => Some(frame),
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+    }
 }
