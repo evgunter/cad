@@ -5744,7 +5744,7 @@ fn meets_on_shared(
 pub(crate) struct SphereChain {
     links: Vec<Link>,
     /// The closed forms [`RowPiece::curve`] names.
-    curves: Vec<ChartCurve>,
+    forms: Vec<ChartCurve>,
     /// The hull of its links' `u` where finite (a latitude line's is not).
     reach: (f64, f64),
     /// [`pole_band`]'s over every link's latitudes.
@@ -5762,7 +5762,7 @@ struct Link {
     piece: Option<RowPiece>,
 }
 
-/// A piece of a row's closed form ([`SphereChain::curves`]): its span, and
+/// A piece of a row's closed form ([`SphereChain::forms`]): its span, and
 /// whether the loop runs it forward.
 #[derive(Clone, Copy, Debug)]
 struct RowPiece {
@@ -5788,7 +5788,7 @@ const CHAIN_VISITS: usize = 1 << 13;
 /// which [`SphereChain::winding`] does not read.
 pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
     let fixed = |rect| Link { rect, piece: None };
-    let (mut links, mut curves) = (Vec::new(), Vec::new());
+    let (mut links, mut forms) = (Vec::new(), Vec::new());
     for &(edge, plus) in b.outer.as_ref()? {
         let us = b.edges.get(edge)?.uses.iter().find(|us| us.plus == plus)?;
         let joints = joint_boxes(us)?;
@@ -5797,7 +5797,7 @@ pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
         match sphere_row(us, &joints)? {
             SphereRow::Meridian(r) | SphereRow::Latitude(r) => links.push(fixed(r)),
             SphereRow::Curve(c) => {
-                let curve = curves.len();
+                let curve = forms.len();
                 let mut row: Vec<Link> = cut_row(c)?
                     .into_iter()
                     .map(|(t, rect)| Link {
@@ -5809,13 +5809,13 @@ pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
                     row.reverse();
                 }
                 links.extend(row);
-                curves.push(c.clone());
+                forms.push(c.clone());
             }
         }
         links.push(fixed(exit));
     }
     let ccw = matches!(b.orientation(), PolygonOrientation::CounterClockwise);
-    SphereChain::of(links, curves, ccw)
+    SphereChain::of(links, forms, ccw)
 }
 
 /// Where a closed chart rectangle lies against a station `(qu, qv)`:
@@ -5845,16 +5845,16 @@ fn beside(((u0, u1), (v0, v1)): ChartRect, (qu, qv): (f64, f64)) -> Option<Besid
 }
 
 impl SphereChain {
-    /// The chain of `links`, its pieces' closed forms `curves`; `None`
+    /// The chain of `links`, its pieces' closed forms `forms`; `None`
     /// where no link has a finite `u`, or the latitudes are not on the
     /// canonical sheet ([`pole_band`]).
-    fn of(links: Vec<Link>, curves: Vec<ChartCurve>, ccw: bool) -> Option<Self> {
+    fn of(links: Vec<Link>, forms: Vec<ChartCurve>, ccw: bool) -> Option<Self> {
         let finite = |&(lo, hi): &(f64, f64)| lo.is_finite() && hi.is_finite();
         let reach = range_hull(links.iter().map(|l| l.rect.0).filter(finite))?;
         let poles = pole_band(range_hull(links.iter().map(|l| l.rect.1))?)?;
         Some(Self {
             links,
-            curves,
+            forms,
             reach,
             poles,
             ccw,
@@ -6032,7 +6032,7 @@ impl SphereChain {
                     continue;
                 }
                 let p = l.piece.filter(|_| depth < CHAIN_HALVINGS)?;
-                let c = self.curves.get(p.curve)?;
+                let c = self.forms.get(p.curve)?;
                 let m = geom::mid_param(p.t.0, p.t.1);
                 if !(p.t.0 < m && m < p.t.1) {
                     return None;
