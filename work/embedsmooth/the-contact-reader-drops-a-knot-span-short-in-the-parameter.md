@@ -15,6 +15,8 @@ Found by PR 9843's review, and older than that PR: measured with the same answer
 
 **The wrong answer.** Two walls hold one net along a row of degree 1, a metre long over each of two knot spans, the last of them ε/2 long in the parameter. The sine is +0.447 on the first span and −0.371 on the last. The reader decides one crossing of positive sign over the whole edge (`cross+`), where the edge is mixed and D1 refuses it. The fixture is written by hand: no body that this kernel builds is known to have such a chart, and a file could state one. That is why the row is P1 and not P0.
 
+**It also reads a touch that is none** (measured by the second review, on main too): knots `0, ε/2, 1` at degree 1, the skipped span half a metre long, and one wall leaning from 45° to flat over it: the answer is `Touching`. Row: `review_a_span_short_in_parameter_and_long_in_space_is_read` at `1c9ee8683` (branch `review/boxed-loft-2`).
+
 **The row**, red: `a_short_knot_span_at_an_end_is_read` in `crates/geom-brep/src/contact_attack.rs` at `766f50ca112852af28f1b4cc60a8c03849308613` (branch `review/boxed-loft-1`).
 
 **What closes it.** The place of a span's end against the edge's end is a distance along the row, so it is decided as one: the parameter difference at a certified bound on the row's speed over that stretch. The other places that hand a parameter difference to a linear band in this module are to be looked for at the same time.
