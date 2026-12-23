@@ -34,4 +34,4 @@ if __name__=='__main__':
     print('cause | refused | passes | no verdict | waits 10100 | holder')
     for k,v in sorted(K.items(),key=lambda x:-x[1]['still refused']): print(f"{k} | {v['still refused']} | {v['passes']} | {v['no verdict']} | {v['w']} | {lane.get(k,'')}")
     with open(P+'trial.tsv','w') as o:
-        o.write('test\tcause\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\n'); [o.write('\t'.join(map(str,r))+'\n') for r in rows]
+        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\n'); [o.write('\t'.join(map(str,(*r[:2],lane.get(r[1]) or 'none',*r[2:])))+'\n') for r in rows]

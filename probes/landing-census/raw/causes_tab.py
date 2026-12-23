@@ -125,6 +125,7 @@ LANE.update({'CONE-APEX':'cone lane, diagnosis first','SLIT-CONE':'cone lane, di
 SAY['CUBIC-NET']='two planes that share a straight edge stored as a cubic net'; m.ROW['CUBIC-NET']=('',None)
 LANE['BALL-WALL']='cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)'; LANE['SPLINE-CUSP']='diagnosis lane, started 2026-12-23'
 LANE['REFLEX-CURVES']='reflex-corner lane, started 2026-12-23'; LANE['KISS-VOID']='none: a lane once main says whether the ruling is recorded'
+LANE.update({'TIE-edgeface-tied':'edge- and vertex-on-face ties lane','TIE-edgeface-end':'edge- and vertex-on-face ties lane','TIE-vertex-face':'edge- and vertex-on-face ties lane','TIE-unread-sides':'pinch-sides lane','TIE-in-band':'pinch-sides lane','TIE-offplanes':'line-and-arc lane','TIE-facepoint':'line-and-arc lane','STRIP2':'plane-vertex lane'})
 C=collections.defaultdict(list)
 for r in R:
     if r[0] not in 'bt': continue
