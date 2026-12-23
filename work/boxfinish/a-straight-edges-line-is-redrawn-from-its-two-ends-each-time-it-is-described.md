@@ -37,9 +37,11 @@ the band's zero where the chord cannot.
 
 ## What is left
 
-- **The readers.** `census.rs`'s `edge_geo`
-  (`the-census-reads-an-edges-direction-off-its-two-ends`) and
-  `ray_walk.rs`'s `segment_distance` draw a chord of their own.
+- **The readers** are done: `census.rs`'s `edge_geo` and the straight
+  edge of `containment.rs` read the held direction
+  (`geom_brep::line_through`). An edge whose vertices stand off its line
+  is still read on its chord
+  (`a-straight-edge-whose-vertices-stand-off-its-line-is-read-on-its-chord`).
 - **A section edge of two planes** is minted as the chord of its ends
   (`splitting/join.rs`, through `chord_join`'s `mef_chord`). Its
   direction is the two normals' cross, which is ill-conditioned where the

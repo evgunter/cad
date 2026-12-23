@@ -4863,8 +4863,10 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
 /// A certified carrier is kept with its interval: only the description
 /// changes, and the draft is read at its [`EdgeCurve::mid_point`]. A line
 /// is kept as a curve is, where it still holds the edge ([`line_holds`]).
-/// An edge's line is held once. Redrawn between the two ends, its direction
-/// would be worth the ends' rounding over the edge's length, and over a
+/// An edge's line is held once, and only a line that no longer holds the
+/// edge is redrawn (a reader that needs both vertices on one line reads the
+/// chord where the held one misses them, [`line_through`]). Redrawn between
+/// the two ends, its direction would be worth the ends' rounding over the edge's length, and over a
 /// parameter box the box's width over it. Anything else (a line that no
 /// longer holds the edge, or no certified carrier yet) becomes the chord
 /// `p0 → p1` ([`EdgeCurveSpec::line_between`]), whose midpoint is on it.

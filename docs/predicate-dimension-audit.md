@@ -2644,6 +2644,31 @@ Flagged, NOT fixed here (dispositions):
   `topo` `boolean::edge_join::join_door`'s four on an edge's line, and
   `a_glued_class_is_read_whole::a_bump_under_eps_merges_onto_a_record_that_holds_it`.
 
+- **F60** (added by BOXFINISH's held-line readers) `edge_line_at_vertices`
+  — `geom-brep/src/certify.rs` `line_through`: the rounding of a straight
+  edge's two vertices' coordinates (sixteen half-ulps of `|a| + |b|`),
+  held under `2⁻²⁶` of its length, less `|(b − a) × dir|`, how far a line
+  from the first vertex along the edge's held direction misses the second,
+  metres. Positive reads the edge along the held direction, otherwise
+  along its chord. Read by the census (`topo` `census::edge_geo`) and by
+  the point-in-loop walk's straight edges (`containment::LoopEdge`).
+
+  What keeps it off the logged doors is that both runs weigh the same two
+  lines and either is sound: each passes the first vertex, and the second
+  within the miss, which rides on `StraightEdge::miss` and is charged where
+  a reading's own charge goes by lengths and not by coordinates. The box
+  may fall back to the chord where the witness reads the held direction.
+  What it reads there is wider and true, so it costs a leaf at worst.
+  Counted over 35 corpus documents with every variable at ± 1e-4, one leaf,
+  a minute each: at `f64` all 1,079,422 readings took the held direction;
+  over a box 5,652 did, and 4 the chord, all in `crossing_slots`.
+
+  **Carried as `k_stats::choose(.., "F60")`**, its tie taking the chord.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `geom-brep` `certify::tests::a_straight_edge_is_read_through_both_vertices_on_the_line_it_holds`;
+  `topo` `census::arc_interiors::a_short_edge_far_out_is_read_along_its_held_line`,
+  `a_held_directions_miss_is_charged_where_two_lines_come_closest`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
