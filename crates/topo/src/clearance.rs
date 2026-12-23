@@ -1486,10 +1486,10 @@ pub enum EngineRefusal {
     /// `[topology.tiers]`): the two faces share `vertex` alone, and
     /// `edge` of one leaves it along a ray in the other, a plane face,
     /// inside its corner there. No separator parts the two at order one,
-    /// and at order two the question is held to the validity check's own
-    /// reading of how the two part, which it makes for two edges along
-    /// one ray and not for an edge and a face. A refusal, not a finding
-    /// that they meet.
+    /// and at order two the question is held to tier 3's own reading of
+    /// how the two part, of which there is none here: no tie of the edge
+    /// with one of the face's, and no side of it off the face. A refusal,
+    /// not a finding that they meet.
     TangencyUnread {
         /// The pair's face on the first side.
         a: FaceKey,
