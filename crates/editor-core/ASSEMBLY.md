@@ -270,6 +270,35 @@ gesture writes the identity bundle (`mate::stand`). A frame read off
 geometry is `mate::corner_frame`'s, which a caller asks before writing
 the moves it means.
 
+*Where a turn is decided.* The band about the pole is where the least
+turn's answer is not determined at ε. Either its chord from the pole,
+levered by the reach of what the turn carries, is within the run's band,
+or its lever on its own two directions, twice the arm over that chord,
+passes the run's rounding reach (`crates/geom-core/README.md`, "Float
+rounding"). Where even the orientation nearest the target leaves the
+lever past the rounding reach, no orientation clears it, and the chart
+refuses as its lever does, naming none. What the turn carries is, for
+each reader (DESIGN `[placement.datums]`):
+
+- a placement: its copy, along its written slides;
+- a sketch on a face: the profile's own loops, and each sweep of the
+  profile over its body. The frame's z is the face's outward normal; its
+  x and origin are the space's under the orientation the gesture writes
+  nearest the face, carried onto the face by the least turn, then turned
+  by the written spin and moved by the two written slides;
+- a trace: only the crossing a piece takes, which is a point of the
+  loops. It reads the traced face, which the turn never moves, through
+  the turn once that turn's pole is decided, and decides nothing past
+  that crossing;
+- a read through a datum's roll (its x or y axis, its whole frame): the
+  reader's own points; a read of its z axis or xy plane: the datum's
+  origin. The datum itself decides only the pole, over the session box.
+
+Slides are decided at the placement over the session box, never at what
+reads it, since the freedom ranges wherever the copy may stand: carried
+axes once, from the source's geometry, and a read direction at
+evaluation, since it moves with its body.
+
 **A12 — Mate sides are reads.** A mate side is a read like any
 other, so a mate depends on the bodies its faces are read
 in, A9's partition runs over reads (D10, Operations), and a cut that
@@ -600,9 +629,10 @@ row from the mate's own statement (`[coincidence.structural]`). Two
 copies' planar faces meeting over an area are one such row, the face
 pair. Two faces of two copies on one carrier (a plane, a cylinder or a
 sphere), facing the same way, whose boundaries share a run of an edge
-and whose interiors do not meet, are a flush pair: a row of its own (`topo::AtRestPolicy::flush_at_rest`) that no
-record cites, reported unless the door proves it, and never quieted by
-an assertion. A pierce or a same-side crossing is no touch: it is an
+and whose interiors do not meet, are a flush pair: a row of its own
+(`topo::AtRestPolicy::flush_at_rest`) that no record cites, reported
+unless the door proves it or a `Gap = 0` over the two faces asserts it
+(DESIGN `[assertions.quiet]`). A pierce or a same-side crossing is no touch: it is an
 overlap between two copies. The findings follow the gathers: the
 product's, then each `⊔` the product does not read, in document order,
 each under the `⊔` whose census decided it (`FindingSubject::Census`).

@@ -2,11 +2,12 @@
 id: parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex
 kind: issue
 title: ParallelFace is one type for a plane face in the plane and a curved wall tangent at one vertex; its doc says 'over the whole face'
-status: parked
+status: dispatched
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex]
+branch: lever/split-face
+refs: [no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex]
 ---
 
 
@@ -22,3 +23,7 @@ Beside it, the same shape, both designers: `splitting::rules::WallReading::Clear
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
 - 2026-12-23: parked on the design question itself, `no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex`, in place of the umbrella.
+
+## Specified (2026-12-23)
+
+`crates/topo/README.md` `[topo.split-face]`, on PR 7948's branch (Ev, PR 9905). Brief: `briefs/split-face.md` on `lever/briefs`. It builds after `lever/corner-side`'s first PR and `restfront/check4-meter`.
