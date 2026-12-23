@@ -1846,7 +1846,8 @@ impl Tools {
     /// verdict.
     ///
     /// **What the tool was opened on comes first** ([`Self::open_on`]),
-    /// as if clicked, where the tool takes it.
+    /// as if clicked, where the tool takes it. A pick of the body that
+    /// one stands on goes ahead of it (`Self::stood_on`).
     ///
     /// `#[must_use]`: the notices ARE the refusal — dropping them is
     /// how a declined pick becomes a click that silently did nothing,
@@ -1904,6 +1905,10 @@ impl Tools {
             let SessionOp::Select(selection) = op else {
                 continue;
             };
+            if let Some(under) = self.stood_on(doc, landed, selection) {
+                self.pick_under(doc, under);
+                continue;
+            }
             let before = self.open.clone();
             let again = match (&self.opened_on, &mut self.open) {
                 (Some(on), Some(tool)) => tool.repicks(&on.selection, selection),
@@ -2131,6 +2136,54 @@ impl Tools {
         standing: &crate::world::RunStanding,
     ) -> Option<crate::nodes::DrawnBody> {
         self.boolean()?.stands_on(doc, standing)
+    }
+
+    /// **Whether the one pick held is the tool's own**: what it opened on
+    /// ([`Self::open_on`]), and nothing picked since.
+    pub fn holds_its_own_pick(&self) -> bool {
+        self.opened_on
+            .as_ref()
+            .is_some_and(|on| on.stage == Stage::Alone)
+    }
+
+    /// **Whether a click on the body offered would make a subtraction's
+    /// one pick the body removed** ([`Self::stood_on`]): until then the
+    /// pick, the tool's own, has no role, since a click on any other body
+    /// keeps it.
+    pub fn click_turns(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> bool {
+        self.holds_its_own_pick()
+            && (self.boolean())
+                .is_some_and(|tool| tool.operation() == pncad::topo::BooleanOp::Subtract)
+            && self.stands_on(doc, standing).is_some()
+    }
+
+    /// **The body the boolean tool's own pick stands on, where `selection`
+    /// picks it**: a click on it is the offer of [`Self::stands_on`] taken,
+    /// so the two ways of picking that body seat it alike. `None` once the
+    /// person has picked: their order is what they said.
+    fn stood_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+        selection: &Selection,
+    ) -> Option<crate::nodes::DrawnBody> {
+        if !self.holds_its_own_pick() {
+            return None;
+        }
+        let node = selection.seat_node()?;
+        let standing = landed.map_or_else(crate::world::RunStanding::healthy, |(_, run)| {
+            crate::world::RunStanding::of(run)
+        });
+        self.stands_on(doc, &standing).filter(|under| {
+            under.node() == node
+                && selection
+                    .seat_body()
+                    .is_none_or(|body| body == under.body())
+        })
     }
 
     /// The offer of [`Self::stands_on`] taken ([`BooleanTool::pick_under`]).

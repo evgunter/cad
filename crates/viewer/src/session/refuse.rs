@@ -1296,12 +1296,12 @@ impl Refusal {
     /// whether to offer the move BEFORE it is attempted and owe the
     /// reader the sentence the attempt would have given.
     ///
-    /// Those two buttons are the only hand that pushes
-    /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], and
-    /// they are disabled while this is `Some`, unless an open editor
-    /// takes the undo first (`ViewerApp::nothing_to_step`) — so the
-    /// tooltip is the only place that sentence is ever read, and the
-    /// status line is not a second surface for it.
+    /// Those two buttons and their keys are all that push
+    /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], unless
+    /// an open editor takes the undo first
+    /// (`ViewerApp::nothing_to_step`). While this is `Some` the button is
+    /// disabled and says the sentence in its tooltip, and the key says it
+    /// on the status line.
     pub fn nothing_to_step(history: &History, direction: Step) -> Option<Self> {
         let available = match direction {
             Step::Undo => history.can_undo(),

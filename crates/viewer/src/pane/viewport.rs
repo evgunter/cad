@@ -2007,6 +2007,25 @@ const LIGHT_DIRECTION: [f32; 3] = [0.408_248_3, 0.408_248_3, -0.816_496_6];
 /// Which button of the viewer's vocabulary an `egui` button denotes,
 /// or `None` for one the viewer binds nothing to.
 ///
+/// Where the id of the picture's own widget is kept.
+fn picture() -> egui::Id {
+    egui::Id::new("viewer::pane::viewport::picture")
+}
+
+/// **Whether a press of `button` on the widget `on` can only move the
+/// camera** by `map`: it is on the picture, with a button whose click
+/// selects nothing.
+pub(crate) fn only_moves_the_camera(
+    ctx: &egui::Context,
+    map: &input::InputMap,
+    on: egui::Id,
+    button: egui::PointerButton,
+) -> bool {
+    ctx.data(|data| data.get_temp::<egui::Id>(picture())) == Some(on)
+        && viewer_button(button)
+            .is_none_or(|button| !map.bindings.contains(&input::Binding::Click { button }))
+}
+
 /// **The one place the toolkit's button set meets the viewer's**, and
 /// the two are deliberately not the same set. [`input::PointerButton`]
 /// names the buttons this viewer BINDS; `egui::PointerButton` names
@@ -2281,6 +2300,8 @@ impl ViewerBehavior<'_> {
     pub(crate) fn viewport_ui(&mut self, ui: &mut egui::Ui) {
         let (rect, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(picture(), response.id));
         let pixels_per_point = f64::from(ui.ctx().pixels_per_point());
         let viewport = ViewportSize {
             width_px: f64::from(rect.width()) * pixels_per_point,

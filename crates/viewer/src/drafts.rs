@@ -29,7 +29,7 @@ use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::loss::Goes;
 use crate::nodes::HeldPick;
-use crate::offer::{DropWhy, Dropped, Editor, Lost};
+use crate::offer::{DropWhy, Dropped, Editor, Lost, TextGone};
 use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
@@ -1461,6 +1461,20 @@ pub(crate) struct RenameDraft {
     pub(crate) text: String,
 }
 
+/// **What each field that can hold text not entered is of**, as the
+/// document spoke it ([`Drafts::typed_for`]), `None` where it holds none.
+#[derive(Debug)]
+pub(crate) struct TypedFor {
+    /// The node of the value field holding refused text, and the text.
+    refused: Option<(RecipeNodeId, String, String)>,
+    /// The naming field.
+    name: Option<String>,
+    /// The variable's rename field.
+    rename: Option<String>,
+    /// The node's label field.
+    label: Option<String>,
+}
+
 /// **Which variable's row to bring into view and focus**
 /// ([`Drafts::variable_focus`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1577,6 +1591,104 @@ impl Drafts {
             self.close_new_variable();
             self.variable_focus = Some(VariableFocus::Declared(name.clone()));
         }
+    }
+
+    /// **`op` was performed, and answered with `refusal`: what its field
+    /// holds after it.** Text that is refused stays in the field it
+    /// was typed into, so that acting on the refusal does not cost it
+    /// (answered `true`). Any other entry at the field holding such text, a
+    /// number or a text, landed or refused for any other reason,
+    /// releases it back to the document, which now says what became of
+    /// what the person asked for. An entry at another field leaves it
+    /// standing.
+    pub(crate) fn entered(
+        &mut self,
+        op: &SessionOp,
+        refusal: Option<&crate::session::Refusal>,
+    ) -> bool {
+        if let Some((node, slot, text)) = crate::frame::retype_draft(op, refusal) {
+            self.expr_target = Some((node, slot));
+            self.expr_text = text;
+            return true;
+        }
+        if self.expr_target.is_some() && op.field_entry() == self.expr_target {
+            self.expr_target = None;
+            self.expr_text.clear();
+        }
+        false
+    }
+
+    /// **What the fields holding text not entered are of**, spoken by
+    /// `doc`, before an op that may take them away
+    /// ([`Self::fields_gone`]).
+    pub(crate) fn typed_for(&self, doc: &Doc<ProfileProgram>) -> TypedFor {
+        let node = |node| crate::nodes::name_of(doc, node);
+        let var = |var| match doc.var_name(var) {
+            Some(name) => name.to_string(),
+            None => "a variable".to_owned(),
+        };
+        TypedFor {
+            refused: (self.expr_target).map(|(at, _)| (at, node(at), self.expr_text.clone())),
+            name: self.name_draft.as_ref().map(|draft| node(draft.node)),
+            rename: self.rename_draft.as_ref().map(|draft| var(draft.var)),
+            label: self.label_text.as_ref().map(|(at, _)| node(*at)),
+        }
+    }
+
+    /// **An op landed and left `doc`: the text of a field that went with
+    /// what it was of is let go of**, here and nowhere else, and answered
+    /// to be said. A later node can have the id of one undone away, so
+    /// text kept past its node would stand in a field of the next.
+    ///
+    /// Where the op `stepped` the history, so is the text of a field that
+    /// stands and shows something else now. Any other op that changes what
+    /// a field shows is the field's own entry, or an editor's beside it.
+    /// `was` is [`Self::typed_for`] of the document before the op.
+    pub(crate) fn fields_gone(
+        &mut self,
+        was: TypedFor,
+        stepped: bool,
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
+        let mut lost: Vec<TextGone> = Vec::new();
+        let mut gone = |said, text: String, stays| {
+            if !text.trim().is_empty() {
+                lost.push(TextGone { said, text, stays });
+            }
+        };
+        let held = |node| doc.node(node).is_some();
+        // A profile's is let go of already ([`Self::accepted`]).
+        let released = stepped && self.expr_target.is_none();
+        if let Some((node, said, text)) = was.refused
+            && (released || !held(node))
+        {
+            self.expr_target = None;
+            self.expr_text.clear();
+            gone(said, text, held(node));
+        }
+        if let Some(said) = was.name
+            && let Some(draft) = self.name_draft.take_if(|draft| {
+                let elsewhere = !draft.share && doc.slot(draft.node, draft.slot) != Some(draft.var);
+                !held(draft.node) || (stepped && elsewhere)
+            })
+        {
+            gone(said, draft.text, held(draft.node));
+        }
+        if let Some(said) = was.rename
+            && let Some(draft) = self.rename_draft.take_if(|draft| {
+                let renamed = doc.var_name(draft.var) != draft.seeded.as_ref();
+                doc.var(draft.var).is_none() || (stepped && renamed)
+            })
+            && draft.seeded.as_ref().map(ToString::to_string).as_ref() != Some(&draft.text)
+        {
+            gone(said, draft.text, doc.var(draft.var).is_some());
+        }
+        if let Some(said) = was.label
+            && let Some((_, text)) = self.label_text.take_if(|(node, _)| !held(*node))
+        {
+            gone(said, text, false);
+        }
+        lost
     }
 
     /// **The rename field is showing `shown`'s label** (`None`: no
@@ -3415,6 +3527,46 @@ mod tests {
         });
         let (doc, profile) = try_inserted(&doc, node, tol).expect("the square is a profile");
         (doc, Drafts::default(), profile)
+    }
+
+    /// **Text whose field goes with its node is let go of and answered**,
+    /// for every field that `Drafts` keeps the text of, and text whose
+    /// field stands is kept. Red where a field is left out, or where a
+    /// name nobody changed is said.
+    #[test]
+    fn text_goes_with_what_its_field_was_of() {
+        use pncad::document::{SlotId, VarId, VarName};
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        let before = Doc::empty_derived("drafts-edit-before", Tol::witness());
+        let var = VarId::new(0, 3);
+        let mut typed = |rename: &str| {
+            drafts.expr_target = Some((profile, SlotId::Distance));
+            drafts.expr_text = "3 furlongs".to_owned();
+            drafts.name_draft = Some(super::NameDraft {
+                node: profile,
+                slot: SlotId::Distance,
+                var,
+                share: true,
+                text: "depth".to_owned(),
+            });
+            drafts.rename_draft = Some(super::RenameDraft {
+                var,
+                seeded: Some(VarName::from_static("width")),
+                text: rename.to_owned(),
+            });
+            drafts.label_text = Some((profile, "post".to_owned()));
+            let was = drafts.typed_for(&doc);
+            let gone = drafts.fields_gone(was, false, &before);
+            gone.into_iter().map(|gone| gone.text).collect::<Vec<_>>()
+        };
+        assert_eq!(typed("breadth"), ["3 furlongs", "depth", "breadth", "post"]);
+        assert_eq!(typed("width"), ["3 furlongs", "depth", "post"]);
+        drafts.expr_target = Some((profile, SlotId::Distance));
+        drafts.expr_text = "3 furlongs".to_owned();
+        drafts.label_text = Some((profile, "post".to_owned()));
+        let was = drafts.typed_for(&doc);
+        assert_eq!(drafts.fields_gone(was, true, &doc), []);
+        assert!(drafts.expr_target.is_some() && drafts.label_text.is_some());
     }
 
     /// **What a draft says it would lose**: the profile it holds changes

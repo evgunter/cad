@@ -42,9 +42,11 @@
 //! with `working_notation`, which leave the frame's working notation in
 //! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under; and [`text_in_the_field`], which answers what is typed in the
+//! under; [`text_in_the_field`], which answers what is typed in the
 //! focused value field and nowhere else, with `untaken_slot`, which names
-//! where that text is kept.
+//! where that text is kept; `under`, which answers the widget at a point
+//! of the last frame; and `begins_at`, which reads a frame's time before
+//! it begins.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -56,6 +58,7 @@
 
 pub(crate) mod arrival;
 pub(crate) mod escape;
+pub(crate) mod typing;
 
 use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
@@ -83,7 +86,7 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
-/// `label` names, drawn while it is closed. Every door in the chrome is
+/// `label` names, drawn while it is closed. Every door in the panes is
 /// drawn here, so a door looks one way wherever it stands; what a click
 /// opens is the caller's, which is why this answers the response.
 pub(crate) fn door(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>) -> egui::Response {
@@ -2045,6 +2048,31 @@ pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
     select_all(ctx, field);
 }
 
+/// **The widget under `at`**, as the last frame drew the window: the
+/// smallest one there, in the layer that a press there reaches.
+pub(crate) fn under(ctx: &egui::Context, at: egui::Pos2) -> Option<egui::WidgetRect> {
+    let layer = ctx.layer_id_at(at)?;
+    ctx.viewport(|viewport| {
+        // The pass that painted the last frame: egui swaps the two as
+        // one ends, so `this_pass` holds the one before it.
+        let widgets = viewport.prev_pass.widgets.get_layer(layer);
+        let mut smallest: Option<egui::WidgetRect> = None;
+        for widget in widgets.filter(|widget| widget.interact_rect.contains(at)) {
+            if smallest.is_none_or(|held| widget.rect.area() <= held.rect.area()) {
+                smallest = Some(*widget);
+            }
+        }
+        smallest
+    })
+}
+
+/// **When the frame `input` begins**, asked between it and the last.
+pub(crate) fn begins_at(ctx: &egui::Context, input: &egui::RawInput) -> f64 {
+    input
+        .time
+        .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt))
+}
+
 /// The whole text of the edit `field` selected: `egui::DragValue`'s own
 /// `select_all_text`, over the public `egui::TextEdit` state, since the
 /// widget selects only on the frame focus arrives, and only the length
@@ -3324,6 +3352,8 @@ mod roster_tests {
             "slot_field_key",
             "text_in_the_field",
             "untaken_slot",
+            "under",
+            "begins_at",
         ];
         found.sort_unstable();
         let mut named_sorted = named;

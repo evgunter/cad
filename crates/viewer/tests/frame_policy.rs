@@ -3677,7 +3677,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         "the offer is the heard lead to create the undeclared name"
     );
     assert_eq!(
-        frame::retype_draft(&batch, refusal.as_ref()),
+        frame::retype_draft(&batch[0], refusal.as_ref()),
         Some((extrude, SlotId::Distance, "margin * 2.0".to_owned())),
         "and the refused draft comes back"
     );
@@ -3700,7 +3700,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert!(frame::retype_draft(&batch, refusal.as_ref()).is_some());
+    assert!(frame::retype_draft(&batch[0], refusal.as_ref()).is_some());
 
     // And a clean batch offers and restores nothing.
     let batch = vec![SessionOp::SetSlotExpression {
@@ -3719,7 +3719,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert_eq!(frame::retype_draft(&batch, refusal.as_ref()), None);
+    assert_eq!(frame::retype_draft(&batch[0], refusal.as_ref()), None);
 }
 
 /// The offers a refused batch makes, or none for a clean one.
