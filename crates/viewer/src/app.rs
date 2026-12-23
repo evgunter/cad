@@ -1720,11 +1720,21 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
+        let view = self.session.display_view().placing(placing.clone());
+        // A list of faces a tool holds, however long, is lit in the
+        // selection's place: the held lane carries its first few alone
+        // (`marks::HELD_FACES`).
+        let focus = match self.tools.faces().map(crate::shelltool::ShellTool::picks) {
+            None | Some([]) => focus,
+            Some(held) => held
+                .iter()
+                .filter_map(|face| marks::drawn_patch(index, &view, face))
+                .collect(),
+        };
         // Where each failure stands, and what each broken requirement is
         // about, lit on the parts carrying the
         // bodies it reads: a function of the landed pair, which the index
         // draws, taken once for the frame.
-        let view = self.session.display_view().placing(placing.clone());
         let broken = self.session.broken_sites(&self.requirements);
         self.site = self
             .session
@@ -3586,7 +3596,9 @@ impl eframe::App for ViewerApp {
     /// Between one frame and the next. First the frame is handed what it
     /// does of what has arrived, the keys that press the toolbar's
     /// controls taken out ([`Self::read_keys`]), so that every reader
-    /// after it, egui's own included, sees one frame's input and no more.
+    /// after it, egui's own included, sees one frame's input and no more;
+    /// and the text field with the keyboard is recorded for all of them
+    /// ([`crate::widgets::typing`]).
     /// Then what egui holds that takes an Escape is settled
     /// ([`crate::widgets::escape::between_frames`]), where the pointer
     /// rested is noted ([`crate::widgets::arrival`]), and a held Escape's
@@ -19052,7 +19064,7 @@ mod properties_pane_tests {
         driven.quiet();
 
         let (drawn, landed) = renamed_behind(&mut driven, &open, placement());
-        for prefix in ["1 edges picked on ", "held edges:"] {
+        for prefix in ["1 edge picked on ", "held edges:"] {
             let line = drawn
                 .iter()
                 .map(|(run, _)| run)
@@ -31289,7 +31301,12 @@ mod properties_pane_tests {
                 .expect("the tool is open");
             assert!(
                 matches!(tool.held_picks(), crate::combine::Repicking::Frame(None))
-                    && tool.op().is_err(),
+                    && tool
+                        .op(
+                            driven.app.session.committed_doc(),
+                            driven.app.session.evaluation()
+                        )
+                        .is_err(),
                 "nothing is held, so no commit is offered"
             );
         }

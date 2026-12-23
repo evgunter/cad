@@ -3283,31 +3283,15 @@ impl DocSession {
             SessionOp::DrawFree { node } => {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
-            SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
-                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
-                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
-                ),
-                Ok(read) => {
-                    let set = crate::combine::repick_write(node, slot, read.read);
-                    if read.at.is_empty() {
-                        self.commit_written(set)
-                    } else {
-                        // A member's indices are the seat's own Count
-                        // slots, which the read's write keeps: each is
-                        // written beside it, in the one step.
-                        let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
-                            DocEdit::SetStructuralParam {
-                                node,
-                                slot: SlotId::Index { seat: slot, k },
-                                expr,
-                                fresh: Vec::new(),
-                            }
-                        });
-                        self.commit_action(core::iter::once(set).chain(indices).collect())
-                    }
+            // The node changed is what the person is at, whatever they
+            // picked for it.
+            SessionOp::Repick { node, slot, pick } => {
+                let mut outcome = self.repick(node, slot, pick);
+                if outcome.refusal.is_none() {
+                    outcome.selects = Some(Selection::Node(node));
                 }
-                Err(refusal) => OpOutcome::refused(refusal),
-            },
+                outcome
+            }
             SessionOp::SetLabel { node, label } => {
                 self.commit_written(DocEdit::SetLabel { node, label })
             }
@@ -5208,6 +5192,35 @@ impl DocSession {
                 )))
             }
             ToolPlane::Read(read) => Ok(read.clone()),
+        }
+    }
+
+    /// **The re-pick's write** ([`SessionOp::Repick`]).
+    fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
+        match self.repicked(slot, pick) {
+            Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+            ),
+            Ok(read) => {
+                let set = crate::combine::repick_write(node, slot, read.read);
+                if read.at.is_empty() {
+                    self.commit_written(set)
+                } else {
+                    // A member's indices are the seat's own Count
+                    // slots, which the read's write keeps: each is
+                    // written beside it, in the one step.
+                    let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
+                        DocEdit::SetStructuralParam {
+                            node,
+                            slot: SlotId::Index { seat: slot, k },
+                            expr,
+                            fresh: Vec::new(),
+                        }
+                    });
+                    self.commit_action(core::iter::once(set).chain(indices).collect())
+                }
+            }
+            Err(refusal) => OpOutcome::refused(refusal),
         }
     }
 
@@ -8924,35 +8937,74 @@ pub(crate) fn picked_selection(
     read: Operand,
     names: Vec<StableName>,
 ) -> Option<(pncad::document::BodyRead<Formula>, Vec<StableName>)> {
-    let var = crate::world::read_var(doc, &read);
-    let family = var.is_some_and(|var| doc.var_reach(var).chain().is_some_and(|c| !c.is_empty()));
-    if !family {
-        return Some((pncad::document::BodyRead::plain(read), names));
-    }
-    let (ev, var) = (ev?, var?);
+    use pncad::document::BodyRead;
+    let family = crate::world::read_var(doc, &read).filter(|var| is_a_family(doc, *var));
+    let Some(var) = family else {
+        return Some((BodyRead::plain(read), names));
+    };
+    let ev = ev?;
     let table = ev.table(var)?;
-    let held = names
-        .iter()
+    let held = (names.iter())
         .filter(|name| table.lookup(name).is_some())
         .count();
-    if held == 0 {
-        return Some((pncad::document::BodyRead::plain(read), names));
+    match held {
+        0 => Some((BodyRead::plain(read), names)),
+        held if held == names.len() => {
+            let found: Vec<(Vec<u32>, StableName)> = names
+                .iter()
+                .map(|name| pncad::select::member_entity(ev, var, name))
+                .collect::<Option<_>>()?;
+            let (member, _) = found.first()?;
+            if found.iter().any(|(other, _)| other != member) {
+                return None;
+            }
+            Some((
+                BodyRead::member(read, member),
+                found.into_iter().map(|(_, own)| own).collect(),
+            ))
+        }
+        _ => None,
     }
-    if held != names.len() {
+}
+
+/// **[`picked_selection`] read back**: the drawn body that the selection
+/// `var` reads and the names it holds there, which picked again would
+/// write it. A member of a family is its place among the bodies the family
+/// draws, its entities by the family's names for them. `None` for any
+/// other variable, and for a selection no pick on one drawn body writes:
+/// every member's, or a member the evaluation has no names for.
+pub(crate) fn read_selection(
+    doc: &Doc<ProfileProgram>,
+    ev: Option<&Evaluation<f64>>,
+    reader: RecipeNodeId,
+    var: VarId,
+) -> Option<(crate::nodes::DrawnBody, Vec<StableName>)> {
+    let pncad::document::VarDef::Select(select) = doc.var(var)?.def() else {
         return None;
+    };
+    let (read, at) = (select.body.read, &select.body.at);
+    match (at.is_empty(), is_a_family(doc, read)) {
+        (true, false) => Some((crate::world::read_body(doc, read)?, select.names.clone())),
+        (true, true) => None,
+        (false, _) => {
+            let body = crate::combine::drawn_member(doc, reader, read, at)?;
+            let member = crate::world::members_of(doc, body.node())?
+                .into_iter()
+                .nth(usize::try_from(body.body()).ok()?)?
+                .into_iter()
+                .map(|value| u32::try_from(value).ok())
+                .collect::<Option<Vec<u32>>>()?;
+            let names = (select.names.iter())
+                .map(|own| pncad::select::family_entity(ev?, read, &member, own))
+                .collect::<Option<_>>()?;
+            Some((body, names))
+        }
     }
-    let found: Vec<(Vec<u32>, StableName)> = names
-        .iter()
-        .map(|name| pncad::select::member_entity(ev, var, name))
-        .collect::<Option<_>>()?;
-    let (member, _) = found.first()?;
-    if found.iter().any(|(other, _)| other != member) {
-        return None;
-    }
-    Some((
-        pncad::document::BodyRead::member(read, member),
-        found.into_iter().map(|(_, own)| own).collect(),
-    ))
+}
+
+/// Whether `var` is a family: read whole, it is every member.
+fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+    (doc.var_reach(var).chain()).is_some_and(|chain| !chain.is_empty())
 }
 
 /// **The entity a pick selects, as an operand** — a face, or for the

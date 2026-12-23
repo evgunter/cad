@@ -1528,6 +1528,44 @@ impl Default for Drafts {
     }
 }
 
+/// **The value a creation inserted at a default the person is meant to
+/// type over**: the size its click could not know, whose field takes the
+/// keyboard once ([`Drafts::creation_landed`]) whether or not the node
+/// built. `None` for a node that carries no such value, and for a
+/// placement, whose rows are a pattern's formulas in its index
+/// (`scalar(k) * 80 mm`) or the placement editor's: a number typed over
+/// the formula would put every copy in one place.
+///
+/// Exhaustive, so a new node kind says which it is.
+fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
+    match node {
+        Node::Extrude { .. } => Some(SlotId::Distance),
+        Node::Revolve { .. } => Some(SlotId::RevolveAngle),
+        Node::Tube { .. } | Node::HollowTube { .. } => Some(SlotId::TubeMajorRadius),
+        Node::Fillet { .. } => Some(SlotId::Radius),
+        Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
+        Node::Shell { .. } => Some(SlotId::ShellThickness),
+        Node::Sweep { .. } => Some(SlotId::Heading),
+        // The second section's height, the first of the loft's rows; the
+        // low bound of a clearance, or the one it has.
+        Node::Loft { .. } | Node::Assertion(_) => node.slots().first().copied(),
+        Node::Place { .. }
+        | Node::InstantiatePart { .. }
+        | Node::Datum { .. }
+        | Node::Profile(_)
+        | Node::Path(_)
+        | Node::World
+        | Node::Space
+        | Node::Split { .. }
+        | Node::Mirror { .. }
+        | Node::Subtract { .. }
+        | Node::Union { .. }
+        | Node::Intersect { .. }
+        | Node::Assemble { .. }
+        | Node::Measure { .. } => None,
+    }
+}
+
 /// The kind noun of the node a combine by `op` creates.
 fn boolean_noun(op: BooleanOp) -> &'static str {
     match op {
@@ -1720,16 +1758,7 @@ impl Drafts {
         if let Some((id, node)) = made.and_then(|id| Some((id, doc.node(id)?))) {
             self.creation_labels
                 .remove(pncad::document::node_kind_noun(node));
-            // The one value the creation could not read off what it
-            // reads, focused for the person to type over.
-            let typed_over = match node {
-                Node::Extrude { .. } => Some(SlotId::Distance),
-                Node::Fillet { .. } => Some(SlotId::Radius),
-                Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
-                Node::Assertion(_) => node.slots().first().copied(),
-                _ => None,
-            };
-            self.slot_focus = typed_over.map(|slot| (id, slot));
+            self.slot_focus = typed_over(node).map(|slot| (id, slot));
         }
     }
 
