@@ -73,6 +73,10 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
             PieceWalkRefusal::VARIANTS,
             CarryRefusal::Unwalked,
         ),
+        CarryRefusalKind::CutEndsOnTwoArcs => one(CarryRefusal::CutEndsOnTwoArcs {
+            ends: [[0.79, 1.06, 1.32], [0.81, -0.31, 0.86]],
+            pads: [0.05, 0.06],
+        }),
     }
 }
 

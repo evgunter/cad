@@ -116,8 +116,12 @@ no tube is needed (`intersect::tube_bounds`).
   what stopped it.
 - **The proof at rest is the proof that was first made.** A validator
   that certifies an edge again runs the same functions on the stored
-  carrier and gets the same answer. So nothing that only a search knew
-  may be needed.
+  carrier, over the span first proved, and gets the same answer. So
+  nothing that only a search knew may be needed.
+- **A proof over a span is a proof over each piece of it** (O5). Limb 2
+  holds at every point. For limb 3, the surfaces meet in one arc in the
+  boxes of the tube that cover the piece, and it is part of the one arc
+  proved for the whole.
 - **Whether a carrier can be certified belongs to the scalar's type.**
   Making an edge works at any scalar that decides. Certifying it is a
   separate function, which a scalar without that arithmetic cannot call.
@@ -431,10 +435,11 @@ The fourth has one question and one answer, for every reader:
   between, the boundary point belongs to another crossing. Where the
   span is shown to meet no part of the boundary so, the crossing's own
   point says which side it is on. Where neither is shown, or two such
-  points are decided apart, the reading refuses. Today `Stored::near`
-  gives the part of the span to read, `Stored::until` decides what lies
-  in between, and `stored_beside` gives the point's parameter the
-  tangent of the equation that it solves.
+  points are decided apart, the reading refuses. Today
+  `Stored::part_about` gives the part of the span to read,
+  `Stored::until` decides what lies in between, and `stored_beside`
+  gives the point's parameter the tangent of the equation that it
+  solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.
@@ -939,14 +944,23 @@ two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
-**O5 — A certificate is read only where the data it was made from is the
-same.** It is a fact about exact data, its *support*. One that the
-kernel derived in this process is read wherever that support is bit for
-bit the same. Everywhere else it is derived again, by the routine that
-first made it (`OffsetFitLane::recertify`). None is read from outside
-the process: a document stores its recipe, and an import derives its
-own. This is the rule for faces and for edges alike. A scalar with no
-fitting lane refuses `ApproxLaneUnsupported`.
+**O5 — A certificate is read only for what it proves.** It is a fact
+about exact data, its *support*, and one about a curve is proved over a
+span of it. One that the kernel derived in this process is read wherever
+its support is bit for bit the same, and for any piece of that span,
+since what holds at every point of a curve holds at every point of a
+piece of it. So it may stand where proving the piece alone would stop at
+a limit of the kernel, and it never claims more than was proved. What is
+about the piece's own ends or size is asked of the piece. Everywhere
+else a certificate is derived again, by the routine that first made it
+(`OffsetFitLane::recertify`). None is read from outside the process: a
+document stores its recipe, and an import derives its own. This is the
+rule for faces and for edges alike. A scalar with no fitting lane
+refuses `ApproxLaneUnsupported`.
+
+- *Not yet*: an edge cut from a proved curve is proved again over its
+  own span
+  (`work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md`).
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.

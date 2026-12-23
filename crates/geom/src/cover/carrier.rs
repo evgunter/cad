@@ -9,9 +9,9 @@
 //! height off a plane is its support along the normal
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
-//! cone's two lines, and an arc read jointly in `(ρ, h)` off a cone or a
-//! ring torus. Each bounds the distance to the WHOLE carrier from below,
-//! so a distance to any face on it from below.
+//! cone's two lines, and an arc's signed distances read jointly in
+//! `(ρ, h)`. Each encloses a distance to the WHOLE carrier, whose low end
+//! is a distance to any face on it from below.
 
 use geom_core::{CertifiedEnclosure, Interval, Point3, Real as _, Vec3};
 
@@ -69,7 +69,7 @@ pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
 /// off (half-angle `1e-7`, apex `1e7` away) reads within a few `1e-9` at
 /// a point (measured 2026-12-22 at the vertices of
 /// `sweep a_thin_frustum_wedge_revolves`, every one cleared at once); no
-/// squared term cancels here, as one did in [`circle_off_round`]'s apex
+/// squared term cancels here, as one did in [`arc_forms`]' apex
 /// form.
 pub fn cone_lines(
     surface: &Surface<Interval>,
@@ -91,66 +91,72 @@ pub fn cone_lines(
     ])
 }
 
-/// **An arc's distance off a cone or a ring torus, from below**, read
-/// jointly in `(ρ, h)` along the circle: zero for any other carrier or
-/// piece ([`circle_off_round`]).
+/// **An arc's signed distances to a carrier, enclosed over its span**,
+/// read along the circle: a plane's, a sphere's, a cylinder's or a ring
+/// torus's one, a cone's two in [`cone_lines`]' order. `None` for any other
+/// carrier or curve.
+///
+/// With `o` and `a` the surface's frame origin and axis, the arc's height
+/// `h = a·(c − o)` and its squared offset `|c − o|²` are each
+/// `A + B cos θ + C sin θ` exactly in the circle's angle, read over the span
+/// with the coefficients dotted first; `ρ² = |c − o|² − h²`, and each
+/// distance is the carrier's own in `(ρ, h)`. A circle about the surface's
+/// own axis so reads its distances to rounding however long the arc is, in
+/// any pose, where its box, as thick as it is long, reads neither end. The
+/// coefficients are read off the circle at `θ = 0`: its centre is the point
+/// there plus its second derivative, `r·u` the second derivative negated,
+/// `r·v` the first derivative.
+///
+/// **A cone's two are also read from the axis point level with the circle's
+/// centre** ([`rebased`]), and each is what the two readings share
+/// ([`meet`]). Only a cone's: a torus's frame origin is its centre, which a
+/// circle near it stands within its radii of, so its `ρ²` cancels nothing
+/// large.
 #[must_use]
-pub fn arc_off_cone_or_torus(
+pub fn arc_forms(
     surface: &Surface<Interval>,
     carrier: &crate::Curve3<Interval>,
-    span: (f64, f64),
-) -> f64 {
-    match carrier {
-        crate::Curve3::Circle(circle) => circle_off_round(surface, circle, span),
-        _ => 0.0,
+    (t0, t1): (f64, f64),
+) -> Option<Vec<Interval>> {
+    let (crate::Curve3::Circle(circle), Some(frame)) = (carrier, surface.frame()) else {
+        return None;
+    };
+    let (arc, mo) = Arc::about(&frame, circle, (t0, t1));
+    match surface {
+        Surface::Plane { .. } => Some(vec![arc.height(mo)]),
+        Surface::Sphere { radius, .. } => {
+            let zero = Interval::from_f64(0.0);
+            Some(vec![arc.square(mo).max(zero).sqrt() - radius.get()])
+        }
+        Surface::Cylinder { radius, .. } => Some(vec![arc.read(mo).0 - radius.get()]),
+        Surface::Cone { half_angle, .. } => {
+            let apex = off_cone(half_angle, arc.read(mo));
+            let level = off_cone(half_angle, rebased(&arc, mo));
+            Some(vec![meet(apex[0], level[0]), meet(apex[1], level[1])])
+        }
+        Surface::Torus { ring, .. } => {
+            let (rho, h) = arc.read(mo);
+            Some(vec![
+                ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius(),
+            ])
+        }
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
 
-/// **An arc of a circle's distance off a cone or a ring torus, from
-/// below, read along the circle**: with `o` and `a` the
-/// surface's frame origin and axis, the arc's height `h = a·(c − o)` and
-/// its squared offset `|c − o|²` are each `A + B cos θ + C sin θ` exactly
-/// in the circle's angle, read over the span with the coefficients dotted
-/// first; `ρ² = |c − o|² − h²`, and the distance is the carrier's own in
-/// `(ρ, h)` (the lesser of `|ρ cos α ∓ h sin α|`, or
-/// `|√((ρ − R)² + h²) − r|`): main's arc range about a torus's core reads
-/// it through the axis line and the support apart, which a posed arc
-/// over the tube does not clear. A circle about the
-/// surface's own axis reads its distance however long the arc is, in any
-/// pose, where a box of it reads none. The coefficients are read off the
-/// circle at `θ = 0`: its centre is the point there plus its second
-/// derivative, `r·u` the second derivative negated, `r·v` the first
-/// derivative. Zero for any other carrier.
-///
-/// **A cone is also read from the axis point level with the circle's
-/// centre** ([`rebased`]), and the greater of the two floors kept: each is
-/// a distance from below, so the greater is one. Only a cone: a torus's
-/// frame origin is its centre, which a circle near it stands within its
-/// radii of, so its `ρ²` cancels nothing large.
-fn circle_off_round(
-    surface: &Surface<Interval>,
-    circle: &crate::Circle<Interval>,
-    (t0, t1): (f64, f64),
-) -> f64 {
-    let frame = match surface {
-        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => frame,
-        _ => return 0.0,
-    };
-    let (arc, mo) = Arc::about(frame, circle, (t0, t1));
-    let (rho, h) = arc.read(mo);
-    let d = match surface {
-        Surface::Cone { half_angle, .. } => {
-            return off_cone(half_angle, (rho, h)).max(off_cone(half_angle, rebased(&arc, mo)));
-        }
-        Surface::Torus { ring, .. } => {
-            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
-        }
-        _ => return 0.0,
-    };
-    least_magnitude(d)
+/// What two readings of one distance share; the one that certifies where the
+/// other does not.
+fn meet(a: Interval, b: Interval) -> Interval {
+    if a.is_certified() && b.is_certified() {
+        geom_core::Real::meet_readings(a, || b)
+    } else if b.is_certified() {
+        b
+    } else {
+        a
+    }
 }
 
-/// **A circle's arc about an axis** ([`circle_off_round`]): its `r·u`,
+/// **A circle's arc about an axis** ([`arc_forms`]): its `r·u`,
 /// `r·v`, the axis `a`, and its angle's cosine and sine over the span.
 struct Arc {
     ru: Vec3<Interval>,
@@ -160,12 +166,14 @@ struct Arc {
     sin: Interval,
 }
 
-/// The cone's distance at `(ρ, h)` from below, the lesser of
-/// `|ρ cos α ∓ h sin α|`: [`cone_lines`]' two line forms, read in `(ρ, h)`
-/// rather than at a point.
-fn off_cone(half_angle: &crate::HalfAngle<Interval>, (rho, h): (Interval, Interval)) -> f64 {
+/// The cone's two signed distances at `(ρ, h)`, `ρ cos α ∓ h sin α`:
+/// [`cone_lines`]' two line forms, read in `(ρ, h)` rather than at a point.
+fn off_cone(
+    half_angle: &crate::HalfAngle<Interval>,
+    (rho, h): (Interval, Interval),
+) -> [Interval; 2] {
     let (s, c) = half_angle.sin_cos();
-    least_magnitude(rho * c - h * s).min(least_magnitude(rho * c + h * s))
+    [rho * c - h * s, rho * c + h * s]
 }
 
 impl Arc {
@@ -200,12 +208,21 @@ impl Arc {
     /// `√(|c − q|² − h²)`, each `A + B cos θ + C sin θ` in the angle.
     fn read(&self, base: Vec3<Interval>) -> (Interval, Interval) {
         let zero = Interval::from_f64(0.0);
-        let h = self.a.dot(base) + self.a.dot(self.ru) * self.cos + self.a.dot(self.rv) * self.sin;
-        let w2 = base.dot(base)
+        let h = self.height(base);
+        ((self.square(base) - h.powi(2)).max(zero).sqrt(), h)
+    }
+
+    /// The arc's height along `a` above `q` ([`Self::read`]).
+    fn height(&self, base: Vec3<Interval>) -> Interval {
+        self.a.dot(base) + self.a.dot(self.ru) * self.cos + self.a.dot(self.rv) * self.sin
+    }
+
+    /// The arc's squared distance from `q` ([`Self::read`]).
+    fn square(&self, base: Vec3<Interval>) -> Interval {
+        base.dot(base)
             + self.ru.dot(self.ru)
             + Interval::from_f64(2.0)
-                * (base.dot(self.ru) * self.cos + base.dot(self.rv) * self.sin);
-        ((w2 - h.powi(2)).max(zero).sqrt(), h)
+                * (base.dot(self.ru) * self.cos + base.dot(self.rv) * self.sin)
     }
 }
 
@@ -248,7 +265,7 @@ fn rebased(arc: &Arc, mo: Vec3<Interval>) -> (Interval, Interval) {
 mod rows {
     use geom_core::{Bounds as _, Interval, Point3, Real as _, Size, Vec3};
 
-    use super::{Arc, arc_off_cone_or_torus, off_cone, rebased};
+    use super::{Arc, arc_forms, least_magnitude, off_cone, rebased};
     use crate::{Curve3, Frame, HalfAngle, Surface};
 
     fn iv(x: f64) -> Interval {
@@ -323,18 +340,20 @@ mod rows {
 
     const SPAN: (f64, f64) = (0.0, 0.3);
 
-    /// The floor [`arc_off_cone_or_torus`] reads over [`SPAN`], and the
+    /// The floor [`arc_forms`] gives over [`SPAN`], and the
     /// apex form's and the re-based form's each alone.
     fn floors(surface: &Surface<Interval>, curve: &Curve3<Interval>) -> [f64; 3] {
         let (Surface::Cone { frame, half_angle }, Curve3::Circle(c)) = (surface, curve) else {
             panic!("a cone and a circle");
         };
         let (arc, mo) = Arc::about(frame, c, SPAN);
+        let forms = arc_forms(surface, curve, SPAN).expect("a cone and a circle");
         [
-            arc_off_cone_or_torus(surface, curve, SPAN),
+            forms.try_into().expect("a cone's two forms"),
             off_cone(half_angle, arc.read(mo)),
             off_cone(half_angle, rebased(&arc, mo)),
         ]
+        .map(|[p, q]: [Interval; 2]| least_magnitude(p).min(least_magnitude(q)))
     }
 
     /// **The least of the cone's two line forms over the arc, sampled**

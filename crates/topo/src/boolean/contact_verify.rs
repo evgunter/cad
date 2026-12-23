@@ -884,6 +884,8 @@ fn tangent_pass<T: Decide>(
                         band,
                     )
                 });
+                // This verdict is the answer's only record: a splice that dropped
+                // it would let two runs answer differently unseen.
                 geom_core::scope::splice_superseded(log);
                 matches!(at, Ok(Sign::Positive))
             });

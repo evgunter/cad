@@ -23,14 +23,14 @@
 //!    at a point of the boundary. Each leg is a circle in a plane: a
 //!    parallel's is normal to the axis, a meridian's holds it.
 //! 2. Every edge meets a leg at a root of one across the other's plane
-//!    ([`region::landings`], through the plane door): every circle edge
+//!    ([`region::meetings`], through the plane door): every circle edge
 //!    across a meridian leg's plane, which is normal to the torus
 //!    everywhere (a parallel by the top or bottom circle among them, whose
 //!    own plane is tangent to the tube there); a parallel leg across every
 //!    edge's plane, since its own is tangent to the torus by its top and
 //!    bottom circles; an oval's plane, which has no closed form
 //!    across a leg's, by every leg; and a spline across every leg's
-//!    plane, by the door's spline reader ([`region::landings`]). A
+//!    plane, by the door's spline reader ([`region::meetings`]). A
 //!    plane meets the torus in two curves, so each root is then asked
 //!    which one it lies on: a leg's through the chart's channels (its
 //!    half-plane, its tube side), an edge's against its mirror or its
@@ -117,7 +117,7 @@
 //!   readings' rows.
 //! - Where a spline edge crosses a leg's plane, and where its ends lie
 //!   against it, is the ring composite's (`spline_composite_*`,
-//!   [`region::landings`]).
+//!   [`region::meetings`]).
 //!
 //! # Which bound makes each verdict sound
 //!
@@ -141,7 +141,7 @@
 //! - **a sheet's apex**: a meridian's crossing in the band of its apex is
 //!   off the leg, not a graze, and is dropped before its plane section is
 //!   asked, which cannot tell the meridian plane's two arcs apart on the
-//!   axis ([`region::landings`]). It is sound as the cone's apex end is: a
+//!   axis ([`region::meetings`]). It is sound as the cone's apex end is: a
 //!   crossing kept is decided short of the apex past the band, so closer
 //!   than any crossing set aside there, and a leg left with none reads
 //!   nothing. A root the section cannot tell short of the apex grazes. A
@@ -213,7 +213,7 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// [`crate::OverBase`]'s "A tier-3 premise at a dual")). A spline is read on
 /// its certified carrier, and crossed with a leg's plane by the curve ×
 /// face table's ring composite at the region's scalar
-/// ([`region::landings`]).
+/// ([`region::meetings`]).
 ///
 /// Null scaffolding, a zero-length copy of a vertex (its two ends on one
 /// point), bounds nothing and is left out; an uncertified edge between

@@ -2580,24 +2580,31 @@ fn arc_arc<T: Decide>(
 }
 
 /// Whether the two segments of a two-vertex loop lie along each other:
-/// both are arcs, and the second's middle is on the first. An arc and its
-/// chord never do, and a full turn, a loop of its own, is never one of
-/// two.
+/// both are arcs, they bow to one side of the chord, and the second's
+/// middle is on the first. An arc and its chord never do, and a full turn,
+/// a loop of its own, is never one of two.
 ///
-/// The gap between two circles grows only away from where they are
-/// nearest, so between two shared corners it is greatest near the
+/// **The side is structure.** An arc stands wholly on the right of its own
+/// chord where it turns counterclockwise and on the left where it turns
+/// clockwise, and `Gate::SegmentStraightness` holds its middle past the
+/// band from the chord. The loop runs the chord out along one arc and back
+/// along the other, so two arcs of one turn, the halves of a disc or of a
+/// lens, stand on opposite sides of it, and nothing is asked. Read by their
+/// middles, the halves of a disc were undecided over a box of radii from
+/// about a tenth of the radius up: the span's margin takes the radius
+/// twice, and widens by both.
+///
+/// On one side, the gap between two circles grows only away from where
+/// they are nearest, so between two shared corners it is greatest near the
 /// middle, or it runs one way from corner to corner and is within ε
-/// throughout. An arc that goes round the other way has its middle off
-/// the first. Either arc's middle would do: the two stand on one line
+/// throughout. Either arc's middle would do: the two stand on one line
 /// through both centres, the chord's bisector.
 ///
 /// Whatever the gap does, a definite miss is a point of one arc
 /// definitely apart from the other, so arcs within ε of each other
 /// throughout never read clear.
 ///
-/// This is [`touches`] with the span read before the circle: two arcs
-/// round one disc miss by the span at once, whatever their circles read
-/// over a box.
+/// This is [`touches`] with the span read before the circle.
 pub(crate) fn arcs_lie_along<T: Decide>(
     first: &Seg<T>,
     second: &Seg<T>,
@@ -2611,6 +2618,9 @@ pub(crate) fn arcs_lie_along<T: Decide>(
     let ArcSpan::Chord { apex: middle, .. } = arc.span else {
         return Ok(false);
     };
+    if host.turn == arc.turn {
+        return Ok(false);
+    }
     let held = joint(arc_span(host, radial_foot(host, middle), band), || {
         on_carrier(circle_side(host, middle, band))
     })?;
@@ -3014,21 +3024,27 @@ mod pair_contact_tests {
         [gap(a, b), gap(b, a)]
     }
 
-    /// **Two arcs lie along each other by the second's middle**: within ε
-    /// of the first they do, in band it is undecided, and past the band or
-    /// round the other way they do not, whichever comes first.
+    /// **Two arcs of a loop lie along each other by the second's middle**:
+    /// out along one and back along the other, within ε they do, in band it
+    /// is undecided, and past the band they do not. Two of one turn bow to
+    /// opposite sides, and nothing is asked of them.
+    ///
+    /// Mutant: the turn not read, red on the disc's record.
     #[test]
     fn two_arcs_lie_along_each_other_by_their_middles() {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let eps = band.zero();
-        let on = |gap: f64, start: f64| arc::<f64>((0.0, 0.0), 1.0 + gap * eps, start, 1.0, band);
-        let along = |gap, start| {
-            let (one, two) = (on(0.0, 0.0), on(gap, start));
+        let along = |gap: f64, turn: f64| {
+            let one = arc::<f64>((0.0, 0.0), 1.0, 0.0, 1.0, band);
+            let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
-                arcs_lie_along(a, b, band).map_err(|e| e.source().predicate.unwrap_or("none"))
+                let bracket = geom_core::scope::Bracket::open();
+                let read =
+                    arcs_lie_along(a, b, band).map_err(|e| e.source().predicate.unwrap_or("none"));
+                (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
-            assert_eq!(first, read(&two, &one), "gap {gap}ε from {start}, order");
+            assert_eq!(first, read(&two, &one), "gap {gap}ε, turn {turn}, order");
             first
         };
         for (gap, want) in [
@@ -3038,9 +3054,37 @@ mod pair_contact_tests {
             (-5.0, Err(Gate::CircleSide.key())),
             (12.0, Ok(false)),
         ] {
-            assert_eq!(along(gap, 0.0), want, "gap {gap}ε");
+            assert_eq!(along(gap, 1.0).0, want, "gap {gap}ε");
         }
-        assert_eq!(along(0.5, core::f64::consts::PI), Ok(false));
+        let rest = 1.0 - core::f64::consts::TAU;
+        for gap in [0.0, 5.0] {
+            assert_eq!(along(gap, rest), (Ok(false), 0), "the disc's rest, {gap}ε");
+        }
+    }
+
+    /// **The two halves of a disc are told apart over a box of its radii**,
+    /// however wide, since they are told apart by their turn.
+    ///
+    /// Mutant: the turn not read, undecided on the span from ±0.04 up.
+    #[test]
+    fn two_halves_of_a_disc_are_apart_over_a_box_of_radii() {
+        let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
+        for half_width in [0.0, 0.01, 0.04, 0.2, 0.5] {
+            let radius = Interval::from_bounds(0.55 - half_width, 0.55 + half_width);
+            let half = |from: Interval, to: Interval| {
+                let at = |x| Point2::new(x, Interval::zero());
+                let turn = Segment::Arc(Arc2 {
+                    centre: at(Interval::zero()),
+                    radius,
+                    sweep: Interval::pi(),
+                });
+                build_seg(at(from), at(to), turn, Consistency::ByConstruction, band)
+                    .unwrap_or_else(|e| panic!("±{half_width}: {}", e.gate().key()))
+            };
+            let (one, two) = (half(-radius, radius), half(radius, -radius));
+            let read = arcs_lie_along(&one, &two, band);
+            assert!(matches!(read, Ok(false)), "±{half_width}: {read:?}");
+        }
     }
 
     /// **The gap read apart is a real gap, on stored points far from the
