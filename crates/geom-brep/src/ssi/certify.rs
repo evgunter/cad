@@ -4584,10 +4584,10 @@ impl CubeEnd {
 ///   unit size, and more than ε at a thousand), so an end within ε of a
 ///   crossing can read as an arc's. An end short of such a node, or past
 ///   it, by more than ε is an arc's, and the tube refuses the chain at the
-///   node it stands beside. So does one where an apex that reads as on the partner
-///   stands within the reach and past ε, even where the pair crosses
-///   within ε of the end: a crossing that near the apex is not told apart
-///   from it. Where that cube's reading is not made (no zero isolated, or
+///   node it stands beside. So is one where an apex that reads as on the
+///   partner stands within the reach and past ε, even where the pair
+///   crosses within ε of the end: a crossing that near the apex is not
+///   told apart from it. Where that cube's reading is not made (no zero isolated, or
 ///   one whose partner value or kind is not decided) the end may be at a
 ///   crossing the reading cannot claim, and it is [`CubeEnd::Unclaimed`],
 ///   naming the crossing; where it is decided no node (no tangency, a
@@ -8963,10 +8963,11 @@ mod node_cube_rows {
     }
 
     /// **A chain's end is at a node within ε of it, and past that is an
-    /// arc's, naming no node** (`cube_ends`, `stands_within`): into the apex of the 45° cone about `z` on a
-    /// cylinder along `z` through it, a pair whose crossing is read too,
-    /// and into that cone's crossing with the rod along `x`, the end `off`
-    /// ε short of the node along the section. Red where an apex past ε is
+    /// arc's, naming no node** (`cube_ends`, `stands_within`): into the
+    /// apex of the 45° cone about `z` on a cylinder along `z` through it, a
+    /// pair whose crossing is read too, and into that cone's crossing with
+    /// the rod along `x`, the end `off` ε short of the node along the
+    /// section. Red where an apex past ε is
     /// handed to the crossing's reading, which isolates no tangency in the
     /// cube that holds it and has the end unclaimed at a crossing that is
     /// not there.
@@ -9029,8 +9030,8 @@ mod node_cube_rows {
     }
 
     /// **A node read in a box is within ε of an end where the box's
-    /// farthest point is** (`stands_within`), as a distance in space: a box from the end to `0.9 ε` off it is, one on to `1.1 ε`
-    /// is not though it holds the end, and a corner `0.8 ε` off along each
+    /// farthest point is** (`stands_within`), as a distance in space: a box
+    /// from the end to `0.9 ε` off it is, one on to `1.1 ε` is not though it holds the end, and a corner `0.8 ε` off along each
     /// of two axes, `1.13 ε` away, is not. Red under the box's nearest
     /// point or its middle read for its farthest, and under the greatest
     /// axis read for the distance.
