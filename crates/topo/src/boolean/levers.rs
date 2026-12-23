@@ -30,6 +30,28 @@ pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
     out
 }
 
+/// `host` holding `other` as it stands, in the one solid `solid`: two
+/// shells of one solid, for a row about a solid that meets itself where no
+/// door builds the meeting.
+///
+/// # Panics
+///
+/// Where `solid` does not resolve in `host`, or `other` holds other than one
+/// solid.
+#[must_use]
+#[allow(clippy::panic)]
+pub fn grafted_as_one_solid<T: geom_brep::ScalarLanes>(
+    host: &Body<T>,
+    solid: crate::SolidKey,
+    other: &Body<T>,
+) -> Body<T> {
+    let mut out = host.clone();
+    if let Err(e) = crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], other) {
+        panic!("the graft refused: {e:?}");
+    }
+    out
+}
+
 /// Which bridge a graft ran ([`take_graft_bridges`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraftBridge {
