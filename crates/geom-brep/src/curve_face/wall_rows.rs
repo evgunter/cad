@@ -11,7 +11,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
-use super::carrier_distance::{Leaves, departure_from_curve, wall};
+use super::carrier_distance::{DepartureRefusal, Leaves, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -222,4 +222,113 @@ fn a_meridian_past_a_torus_parallels_second_meeting_reads_the_side_it_leaves_to(
     let long = side(&meridian, (0.0, 3.5), SpanEnd::Start, &bound, n);
     assert_eq!(short, Leaves::Above);
     assert_eq!(long, Leaves::Above, "past the inner parallel");
+}
+
+/// An arc through the origin tangent to the x axis there, turned `tilt`
+/// about it and curving down with curvature `k`, over `length`.
+fn arc(tilt: f64, k: f64, length: f64) -> (Curve3<f64>, (f64, f64)) {
+    let r = 1.0 / k;
+    let centre = Point3::new(r * tilt.sin(), -r * tilt.cos(), 0.0);
+    let to_origin = (Point3::origin() - centre).normalize();
+    let axis = Vec3::new(0.0, 0.0, -1.0);
+    let carrier = Curve3::circle(centre, axis, geom_core::Size::fixture(r), to_origin);
+    (carrier, (0.0, length * k))
+}
+
+/// The same leaving, on the ellipse of semi-axes 1 along the tangent and
+/// `k` down: its curvature at the origin is `k`.
+fn ellipse(tilt: f64, k: f64, turn: f64) -> (Curve3<f64>, (f64, f64)) {
+    let up = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
+    let frame = geom::Frame::new(Point3::origin() - up * k, Vec3::new(0.0, 0.0, -1.0), up);
+    let size = geom_core::Size::fixture;
+    (
+        Curve3::Ellipse(geom::Ellipse::new(frame, size(k), size(1.0))),
+        (0.0, turn),
+    )
+}
+
+/// The same leaving, on the parabola `y = tilt·x − k·x²/2` over
+/// `0 ≤ x ≤ length`, a spline.
+fn parabola(tilt: f64, k: f64, length: f64) -> (Curve3<f64>, (f64, f64)) {
+    let knots =
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = vec![
+        Point3::origin(),
+        Point3::new(length / 2.0, tilt * length / 2.0, 0.0),
+        Point3::new(length, tilt * length - k * length * length / 2.0, 0.0),
+    ];
+    let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap();
+    (Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+}
+
+/// **A departure answers no side past a stretch that stands off the other
+/// way in the band**: a curve leaving a tangent bound tilted to one side
+/// and bending to the other stands `tilt²/(2·Δκ)` off on the side it
+/// tilts to before it comes back. Where that is under the band's zero, the
+/// side is the one it then goes to. Where it is `2.5ε` it is neither on
+/// the bound nor clear of it, and the departure refuses, whichever kind
+/// the curve is.
+#[test]
+fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
+    let n = Vec3::unit_z();
+    let x_axis = line([0.0; 3], [1.0, 0.0, 0.0]);
+    let (circle_1, _) = arc(0.0, 1.0, 0.9);
+    type Leaving = fn(f64) -> (Curve3<f64>, (f64, f64));
+    // Each bends half a unit of curvature off its bound: the ellipse
+    // less than the unit circle (it goes above), the splines more than
+    // the line and the circle (they go below).
+    let pairs: [(&str, Leaving, &Curve3<f64>, f64, bool); 3] = [
+        (
+            "ellipse off a circle",
+            |t| ellipse(t, 0.5, 0.8),
+            &circle_1,
+            -1.0,
+            true,
+        ),
+        (
+            "spline off a line",
+            |t| parabola(t, 0.5, 0.9),
+            &x_axis,
+            1.0,
+            false,
+        ),
+        (
+            "spline off a circle",
+            |t| parabola(t, 1.5, 0.9),
+            &circle_1,
+            1.0,
+            false,
+        ),
+    ];
+    for (name, leaving, bound, toward, above) in pairs {
+        // The peak on the tilt's side is `tilt²`, the relative curvature
+        // being a half.
+        let read = |peak: f64| {
+            let (curve, params) = leaving(toward * peak.sqrt());
+            departure_from_curve(&Span::new(&curve, params), SpanEnd::Start, bound, n, band())
+        };
+        let up = |leaves| match leaves {
+            Leaves::Above => Some(true),
+            Leaves::Below => Some(false),
+            Leaves::On => None,
+        };
+        for peak in [1e-12, 0.25e-9, 0.8e-9] {
+            let side = read(peak).unwrap();
+            assert_eq!(up(side), Some(above), "{name}, {peak:e} off first");
+        }
+        for peak in [2.5e-9, 6e-9] {
+            let side = read(peak);
+            assert!(
+                matches!(
+                    side,
+                    Err(DepartureRefusal::InBand(_) | DepartureRefusal::Cross(_))
+                ),
+                "{name}, {peak:e} off first: {side:?}"
+            );
+        }
+        // Past the band on the tilt's side, that is where it first stands
+        // clear.
+        let side = read(1e-7).unwrap();
+        assert_eq!(up(side), Some(!above), "{name}, 1e-7 off first");
+    }
 }

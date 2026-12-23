@@ -274,8 +274,21 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
     }
     match Kind::of(carrier) {
         Kind::Nurbs(n) => {
-            n.accel_upper_bound_over(run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
+            accel_hi_over(carrier, run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
         }
+        Kind::Spiric { minor, .. } => accel_hi_over(carrier, run) / minor.powi(2),
+        kind => kind.curvature_hi(),
+    }
+}
+
+/// A bound on `|C″|` over the parameters `[t0, t1]`: [`accel_hi`]'s,
+/// except on a spline, read over the run alone
+/// ([`crate::NurbsCurve3::accel_upper_bound_over`]), and on a spiric, over
+/// the run's window ([`crate::spiric_window_rate_bounds`]). Not finite on
+/// a run of a spline not proved clear of a crease.
+pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
+    match Kind::of(carrier) {
+        Kind::Nurbs(n) => n.accel_upper_bound_over(run),
         Kind::Spiric {
             major,
             minor,
@@ -287,9 +300,8 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
             let half_width =
                 (b - a).abs() * half + (T::one() + mid.abs()) * T::from_f64(DEFECT_ROUNDING);
             crate::spiric_window_rate_bounds((major, minor, offset), mid, half_width).1
-                / minor.powi(2)
         }
-        kind => kind.curvature_hi(),
+        kind => kind.accel_hi(),
     }
 }
 

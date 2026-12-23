@@ -1,7 +1,7 @@
-//! **The three claims about a point's stand-off over a consumed extent**
+//! **The claims about a point's stand-off over a consumed extent**
 //! (`crates/geom-core/README.md`, "The consumed
-//! extent"): [`AllZero`], [`AllNonzero`] and [`SomeNonzero`], each a type
-//! that holds what proves it.
+//! extent"): [`AllZero`], [`AllNonzero`], [`AllOnSideOrZero`] and
+//! [`SomeNonzero`], each a type that holds what proves it.
 //!
 //! A point's *stand-off* is its signed distance from the surface carrier
 //! the extent is held against, as [`Cover::stand_off_range`] and
@@ -23,7 +23,9 @@
 //! - [`AllNonzero::at`]: a [`SomeNonzero`] at a point the claim's own
 //!   reach lists;
 //! - [`AllZero::over`] / [`AllNonzero::over`]: the claim over another
-//!   reach whose own range of the stand-off lies in the claim's.
+//!   reach whose own range of the stand-off lies in the claim's;
+//! - **an edge against another edge out of the same point**
+//!   ([`edge::edge_side`]), its stand-off read from the other edge itself.
 //!
 //! Each claim holds the carrier it was read against and the band it was
 //! decided at, and reads them back ([`AllZero::against`],
@@ -46,6 +48,14 @@
 //! fn forged(point: KnownPoint<f64>, against: geom::Surface<f64>) -> SomeNonzero<f64> {
 //!     let band = geom_core::Band::rounding();
 //!     SomeNonzero { point, against, band, side: None, floor: 1.0 }
+//! }
+//! ```
+//!
+//! ```compile_fail,E0451
+//! use geom_brep::claim::AllOnSideOrZero;
+//! use geom_core::NonzeroSign;
+//! fn turned(c: AllOnSideOrZero<f64, ()>) -> AllOnSideOrZero<f64, ()> {
+//!     AllOnSideOrZero { side: NonzeroSign::Positive, ..c }
 //! }
 //! ```
 //!
@@ -91,7 +101,7 @@ use crate::extent::{KnownPoint, Reach, same_point};
 /// `x` stands at `y` or above, read exactly: [`Band::least`] reads `x − y`
 /// Zero only to the last subnormal at `f64`, and at an enclosure answers
 /// only where the enclosure is certain.
-fn at_least<T: Decide>(x: T, y: T) -> bool {
+pub(crate) fn at_least<T: Decide>(x: T, y: T) -> bool {
     let difference = x - y;
     // NO-DECISION: an exact order of two numbers the claim holds, read at no tolerance; the gate keeps no marker of its own for an exact order.
     let read = difference.sign_within(Band::least());
@@ -135,14 +145,53 @@ pub struct AllNonzero<T: Real> {
 /// **A point known on a reach stands past the band**: holds the point,
 /// the carrier and band it was read against, its side (none where the
 /// read is a bound from below, [`Surface::distance_floor`]), and a bound
-/// from below on its distance.
+/// from below on its distance. The carrier is a surface, or an edge over
+/// its run ([`edge::EdgeSide`]).
 #[derive(Clone, Debug)]
-pub struct SomeNonzero<T: Real> {
+pub struct SomeNonzero<T: Real, C = Surface<T>> {
     point: KnownPoint<T>,
-    against: Surface<T>,
+    against: C,
     band: Band,
     side: Option<NonzeroSign>,
     floor: T,
+}
+
+/// **Every point's stand-off is on one side or Zero over the reach**: none
+/// stands off the other way by more than the band's zero. Holds its reach,
+/// the carrier and band it was read against, and its side. It proves
+/// neither a contact nor a definite sign. Made by [`edge::edge_side`].
+#[derive(Clone, Debug)]
+pub struct AllOnSideOrZero<T: Real, C> {
+    reach: Arc<Reach<T>>,
+    against: C,
+    band: Band,
+    side: NonzeroSign,
+}
+
+impl<T: Real, C> AllOnSideOrZero<T, C> {
+    /// The reach the claim was proved over.
+    #[must_use]
+    pub fn reach(&self) -> &Arc<Reach<T>> {
+        &self.reach
+    }
+
+    /// The carrier every point's stand-off was read against.
+    #[must_use]
+    pub fn against(&self) -> &C {
+        &self.against
+    }
+
+    /// The band the claim was decided at.
+    #[must_use]
+    pub fn band(&self) -> Band {
+        self.band
+    }
+
+    /// The side no point stands past the band's zero the other way of.
+    #[must_use]
+    pub fn side(&self) -> NonzeroSign {
+        self.side
+    }
 }
 
 /// **What the All door proved**.
@@ -344,7 +393,7 @@ impl<T: Decide> AllNonzero<T> {
     }
 }
 
-impl<T: Real> SomeNonzero<T> {
+impl<T: Real, C> SomeNonzero<T, C> {
     /// The point known to stand past the band.
     #[must_use]
     pub fn point(&self) -> KnownPoint<T> {
@@ -353,7 +402,7 @@ impl<T: Real> SomeNonzero<T> {
 
     /// The carrier the point's stand-off was read against.
     #[must_use]
-    pub fn against(&self) -> &Surface<T> {
+    pub fn against(&self) -> &C {
         &self.against
     }
 
@@ -435,6 +484,8 @@ pub fn some_point_as<T: Decide>(
         floor: value.abs(),
     })
 }
+
+pub mod edge;
 
 #[cfg(test)]
 mod rows;
