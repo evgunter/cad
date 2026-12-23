@@ -353,16 +353,19 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     });
     // Two tabs, so that one node decides a check before a choice. The
     // first join's result is finished, its checks decided, before the
-    // second join's choices are; and the second tab's corner, 0.01 over the
-    // bottom side's ends, is in the block below the crossing and in the
-    // notch past it, so those choices turn too.
+    // second join's choices are; and the second tab's left corner, 0.01
+    // under the bottom side's ends, is in the block below the crossing and
+    // in the notch past it, so those choices turn too. Its bottom slants
+    // up from there, so that its faces' boxes meet the bottom sides' on
+    // both sides of the crossing: the two runs are handed one set of
+    // pairs, and part at a decision.
     let mut members = vec![block.into()];
-    for low in [0.75, 0.01] {
+    for (left, right) in [(0.75, 0.75), (-0.01, 0.1)] {
         let corners = [
-            (0.75, low),
-            (1.25, low),
-            (1.25, low + 0.5),
-            (0.75, low + 0.5),
+            (0.75, left),
+            (1.25, right),
+            (1.25, 0.5 + right),
+            (0.75, 0.5 + left),
         ];
         let tab_p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::polygon(corners).expect("finite tab corners")],
