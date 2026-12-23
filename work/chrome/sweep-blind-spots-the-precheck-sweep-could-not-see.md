@@ -146,7 +146,7 @@ on the type `bool`, and the class is about discarded ANSWERS.** Two
 members it could not match, both verified at the site:
 
 - **`tree::downstream_of_mate(id, error) -> Option<RowStatus>`**
-  (`crates/viewer/src/tree.rs`, the `fn` at `:380`). Its `None` stands
+  (`crates/viewer/src/nodes.rs`, the `fn` at `:380`). Its `None` stands
   over three documented and quite different causes: the error is not a
   mate fault at all (`let … else`), the row's own id is among the
   blamed mates (so it is the cause rather than downstream of one), and
