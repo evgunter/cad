@@ -94,7 +94,7 @@ for r in rows:
     if 'a_bridged_rods_unrecorded' in r[3]: r[7]='Line Circle'
     if r[0]!='b': r[1]=''
     if 'a_thin_lemon_meshes_at_its_poles' in r[3]:
-        r[1]='STALL'; r[3]='mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles'; r[4]='1e-6; default too on the merged gate'; r[5]+='; PR 9894 app job 158300828476'; r[8]="at the default eps, main's stall stop (PR 9669), placed by its refusal only"
+        r[1]='STALL'; r[3]='mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles'; r[4]='1e-6; default too on the merged gate'; r[5]+='; PR 9894 app job 158300828476'; r[6]='1e-6: Budget/Pairs; default: Budget/WitnessCells(4096)'; r[8]="at the default eps, main's stall stop (PR 9669): PR 9959 on the merged gate eb80d42a811 certifies the body and the test passes; at 1e-6 it is red on the older gate too"
     if 'a_thin_lemons_lune_and_half' in r[3]:
         r[1]='STALL'; r[8]='on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red'
 for l in ('a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal','e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers'):
