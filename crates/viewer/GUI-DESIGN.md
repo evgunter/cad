@@ -220,8 +220,11 @@ the letter. Ask:
   canonical values in metres and radians underneath, display units
   stored as presentation metadata and rendered by the panels.
 - **GQ7, selection mechanics.** v1 is single-select; selection does
-  not participate in document history. Pick priority is proximity in
-  the picture, scoped to the body under the cursor: the ray picks a
+  not participate in document history. **A pick is what the person most
+  plausibly means**: the thing nearest the cursor in the picture, and,
+  while an open seat asks for a corner, the corner it asks for. The rest
+  is how that is met today. Proximity is
+  scoped to the body under the cursor: the ray picks a
   face first, and an edge of that face's own body within
   `EDGE_PICK_RADIUS_PX`, not hidden by the solid, beats it. A
   committed profile's drawn outline is a line like an edge, weighed in
@@ -231,7 +234,14 @@ the letter. Ask:
   the contest every drawn body's edges are too: an outline lying along
   a silhouette loses to its rim on both sides of it. Elsewhere the face
   wins, and off the body and every outline nothing wins. A tool narrows
-  the kinds it accepts through `PickKinds`. An outline is offered to
+  the kinds it accepts through `PickKinds`. While an open seat asks
+  for a vertex, the corners it could take are drawn and come first, with
+  no body needed under the cursor: within `SEAT_VERTEX_PICK_RADIUS_PX`
+  over a face or over nothing, within a third of an edge's drawn length
+  where one wins the cursor, so the edge keeps its middle, and within
+  `EDGE_PICK_RADIUS_PX` beside a datum's square and on an edge too short
+  for its third to reach that. One
+  the solid hides is not taken. An outline is offered to
   the bare cursor and to no tool, since no tool's seat reads a
   profile. Multi-select UX and the filter vocabulary wait on sketcher
   and graph design; filters, heterogeneous sets and vanishing-entity
