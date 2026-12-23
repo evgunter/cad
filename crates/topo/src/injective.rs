@@ -19282,7 +19282,8 @@ fn run_reach(p: &Pieces<'_>, run: &Run, axis: Axis) -> Option<Interval> {
 /// misses it. `rb` spans less than a turn, so a copy two turns from the
 /// nearest lies past it wherever its run's reach spans less than a
 /// turn: the nearest's middle is within half a turn of the cell's, and
-/// `rb` holds the cell.
+/// `rb` holds the cell. A run that reaches a turn or more is refused by
+/// its nearest copy, which holds the cell's middle.
 ///
 /// It is the one guard against a second run: a run the cell itself
 /// holds meets `rb`, which holds the cell's range, so [`graph`] does not
@@ -52750,11 +52751,10 @@ mod presentation_rows {
     }
 
     /// **A torus's corner of two shared wall images whose other edge
-    /// spans a turn is read by no run** ([`shared_run`]):
-    /// [`wall`] over `[1, 2]` and before it the same oval over more than a
-    /// turn, `[−6, 1]`, both shared, at a straight angle. Its runs could
-    /// reach past a turn on `u`, which [`apart`]'s copies do not cover.
-    /// Red if the other edge's reach is not asked.
+    /// spans a turn is typed unread** ([`shared_run`]): [`wall`] over
+    /// `[1, 2]` and before it the same oval over more than a turn,
+    /// `[−6, 1]`, both shared, at a straight angle. Red if the other edge's
+    /// reach is not asked.
     #[test]
     fn a_toruss_two_shared_walls_over_a_turn_read_no_run() {
         let s = ring(2.0);

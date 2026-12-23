@@ -1092,9 +1092,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/topo/src/injective/one_run.rs",
         2,
         0,
-        "`reaches_under_a_turn`'s 2 are an edge's parameter span's ends, outward, off the \
-         boundary `boundary_of` returns only where every lifted value certifies; an infinite \
-         or not-a-number end reaches no range, which refuses the run",
+        "`reaches_under_a_turn`'s 2 are parameter reads: an edge's lifted span, which \
+         `clearance`'s `boundary_of` admits only where every lifted value certifies, its outer \
+         ends cut into pieces. The answer only types an edge unread at any depth or lets the \
+         cell be read: what is presented is held by the checks on its rectangle \
+         (`graph_read`'s `clear`, `apart` and `chart_regular`)",
     ),
     (
         "crates/topo/src/order_two.rs",
