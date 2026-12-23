@@ -34,19 +34,30 @@ and of one head, are asked of the same stops tens of times.
 
 In the second line the piece is the spline, covered again for every stop.
 
-**Mended.** A near run's start, what it reads of an edge before it is read
-against anything, is a value of its own (`geom_brep::RunStart`). It is read
-off the edge alone. `LiftedArc` holds it beside the carrier and the span it is
-of, made at the first run that asks, for a stop's edge and for a set's piece
-alike. There is no key and no lookup, and nothing changes the edge under it,
-so it cannot go stale.
+**Mended.** An edge as a near run reads it is one type,
+`geom_brep::RunEdge`: a carrier over a span, with its cover and its start
+(what a run reads of it before it is read against anything) kept beside them,
+each made at the first reader that asks. A run is handed the edge and has no
+other way to be told one. `topo` holds its edges as that type where a face's
+boundary is lifted (`injective::Rim`, `injective::near_run::Part`,
+`cell_region::BoundaryStop`) and where a set's piece is made
+(`cell_region::NearPiece`), and a clone shares what is kept.
 
-**It is made at the first run and not where the boundary is lifted**: a
+**The start is made at the first run and not where the boundary is lifted**: a
 spline's start costs 30 to 120 ms at opt level 1, and a boundary is lifted for
-every question its face is asked, runs or not. Row:
-`cell_region::…::a_stops_edge_is_started_at_the_first_set_run_to_it`. That a
-kept start's run is the edge's own, state for state over 40 cuts, is
-`near_run::…::a_run_from_a_kept_start_is_the_one_its_edge_starts`.
+every question its face is asked, runs or not. Rows:
+`cell_region::…::a_stops_edge_is_started_at_the_first_set_run_to_it`, for the
+stops and the set's piece, and
+`near_run::…::an_edges_start_is_its_own_span_in_even_pieces`, a start against
+its closed form.
+
+**The same edge was read whole again in three more places**, which read what it
+keeps now: a part's distance to a face (`part_distance::read_to_face`) started
+every edge of the face for every part, and twice on a face with a seam; and a
+cell's ball read each edge's cover again for every cell
+(`cell_region::clear_of_boundary`, `Ball::clear_of_edge`). The cover is the
+one the start reads, except on a periodic edge off its base turn, which a run
+cuts in its base turn.
 
 **After** (the two builds side by side, in the table's rows): the circles on
 cylinders 0.5 to 1.2 s, median 0.9 (before, in the same run, 2.8 to 6.5,

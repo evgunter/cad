@@ -67,7 +67,7 @@ use super::{
     StrangerPart, Which, separation,
 };
 use crate::cell_region::centre;
-use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
+use crate::injective::near_run::{Keyed, Part, PartAt, RUN_CUTS};
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
 /// one a plane, a sphere, a cylinder or a ring torus has in closed form
@@ -318,9 +318,10 @@ fn point_on(
     piece: &Piece,
     toward: &Point3<Interval>,
 ) -> Point3<Interval> {
-    let (PartAt::Edge(carrier, _), Some((t0, t1))) = (at, piece.t) else {
+    let (PartAt::Edge(edge), Some((t0, t1))) = (at, piece.t) else {
         return piece.on;
     };
+    let carrier = edge.carrier();
     let mid = place_mid;
     let (a, b) = (
         // from_f64: concrete — a parameter place the reading chose, an exact f64
@@ -478,7 +479,10 @@ struct RunFeet {
 /// The whole part's parameter range; `None` for a point.
 fn whole_of(at: &PartAt<'_, Interval>) -> Option<(f64, f64)> {
     match at {
-        PartAt::Edge(_, span) => Some((place(span.0).0, place(span.1).1)),
+        PartAt::Edge(edge) => {
+            let (from, to) = edge.span();
+            Some((place(from).0, place(to).1))
+        }
         PartAt::Point(_) => None,
     }
 }
@@ -486,9 +490,9 @@ fn whole_of(at: &PartAt<'_, Interval>) -> Option<(f64, f64)> {
 /// The part over `t`; `None` where a spline's enclosure does not evaluate.
 fn stretch_of<'a>(at: &PartAt<'a, Interval>, t: Option<(f64, f64)>) -> Option<Stretch<'a>> {
     match (at, t) {
-        (PartAt::Edge(carrier, _), Some(t)) => Stretch::of(carrier, t),
+        (PartAt::Edge(edge), Some(t)) => Stretch::of(edge.carrier(), t),
         (PartAt::Point(p), _) => Some(Stretch::point(*p)),
-        (PartAt::Edge(..), None) => None,
+        (PartAt::Edge(_), None) => None,
     }
 }
 
@@ -503,8 +507,8 @@ fn stands_off(
     band: Band,
 ) -> bool {
     past_the_band(carrier_floor(surface, &s.enc), band)
-        || matches!((at, t), (PartAt::Edge(carrier, _), Some(t))
-            if past_the_band(piece_of(carrier, t, surface).floor, band))
+        || matches!((at, t), (PartAt::Edge(edge), Some(t))
+            if past_the_band(piece_of(edge.carrier(), t, surface).floor, band))
 }
 
 /// A range's two halves, the later one first; `None` at the cutter's floor
@@ -865,12 +869,10 @@ pub(super) fn read_to_face(
     stall: u32,
 ) -> Read {
     let (from, first) = match at {
-        PartAt::Edge(carrier, span) => {
+        PartAt::Edge(edge) => {
+            let (carrier, span) = edge.parts();
             let t = (place(span.0).0, place(span.1).1);
-            (
-                RunFrom::Span(carrier, *span),
-                piece_of(carrier, t, w.surface),
-            )
+            (RunFrom::Edge(edge), piece_of(carrier, t, w.surface))
         }
         PartAt::Point(p) => (
             RunFrom::Point(*p),
@@ -1033,13 +1035,13 @@ pub(super) fn read_to_face(
         let kept = live.len();
         let piece_wide = pair.piece.t.is_some() && width(&pair.piece.enc) >= width(&pair.cell.enc);
         let cut = match (piece_wide, &pair.piece.t, at) {
-            (true, Some((t0, t1)), PartAt::Edge(carrier, _)) => {
+            (true, Some((t0, t1)), PartAt::Edge(edge)) => {
                 let tm = geom::mid_param(*t0, *t1);
                 if !(*t0 < tm && tm < *t1) {
                     false
                 } else {
                     for half in [(*t0, tm), (tm, *t1)] {
-                        let piece = piece_of(carrier, half, w.surface);
+                        let piece = piece_of(edge.carrier(), half, w.surface);
                         place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
                     }
                     true
@@ -1317,7 +1319,7 @@ fn piece_within(
     {
         return true;
     }
-    let arcs = || boundary.edges.values().filter_map(|part| part.arc.as_ref());
+    let arcs = || boundary.edges.values().filter_map(Part::over);
     if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
@@ -2009,7 +2011,7 @@ fn a_point_clear_of(
     // the two share first.
     let mut boundary: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
     for part in mine.edges.values() {
-        if let Some((carrier, span)) = &part.arc {
+        if let Some((carrier, span)) = part.over() {
             let t = geom::mid_param(place(span.0).0, place(span.1).1);
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             boundary.push(carrier.eval(Interval::from_f64(t)));
@@ -2492,6 +2494,7 @@ mod feet_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod rows {
     use geom::{Curve3, Surface};
+    use geom_brep::RunEdge;
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
     use super::{Stretch, carrier_floor, lo_signed, off_carrier_along, piece_of};
@@ -2702,13 +2705,13 @@ pub(super) mod rows {
         for (trim_low, placed) in [(0.5, true), (2.0, true), (0.5, false)] {
             places.set(placed);
             let got = super::by_feet(
-                &crate::injective::near_run::PartAt::Edge(
-                    &part,
+                &crate::injective::near_run::PartAt::Edge(&RunEdge::new(
+                    part.clone(),
                     (
                         Interval::from_bounds(0.0, 0.0),
                         Interval::from_bounds(3.0, 3.0),
                     ),
-                ),
+                )),
                 &w,
                 trim_low,
                 &mut Regions { read: &mut read },
@@ -2858,7 +2861,7 @@ pub(super) mod rows {
             boundary.vertices.insert(ends[0], point(a));
             boundary.edges.push(crate::injective::Rim {
                 key: crate::EdgeKey::from(key(k + 1)),
-                arc: Some(exact_segment(a, z)),
+                arc: Some(crate::injective::run_edge(exact_segment(a, z))),
                 ends,
                 ..crate::injective::Rim::bare()
             });
@@ -2973,7 +2976,7 @@ pub(super) mod rows {
         for (what, a, z, clears) in rows {
             let (carrier, span) = exact_segment(a, z);
             let got = distance_to_face(
-                &PartAt::Edge(&carrier, span),
+                &PartAt::Edge(&RunEdge::new(carrier.clone(), span)),
                 &face,
                 &keyed,
                 &mut Regions { read: &mut read },
@@ -3018,6 +3021,39 @@ pub(super) mod rows {
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
+    }
+
+    /// **A part's distance is read off the edges the face and the part
+    /// hold** ([`RunEdge`]): once a segment through the cube's top face
+    /// has been read against it, that face's four edges and the
+    /// segment are started where the caller holds them, so the next part's
+    /// reading finds them so. Red where either is handed to the runs as an
+    /// edge made for them, and started again for every part.
+    #[test]
+    fn a_parts_reading_starts_the_edges_that_are_held() {
+        use super::Read;
+        use crate::injective::near_run::PartAt;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let (cube, top) = cube_top(tol);
+        let (line, span) = exact_segment([0.5, 0.2, 1.5], [0.5, 0.8, 0.5]);
+        let part = RunEdge::new(line, span);
+        on_body(&cube, top, None, band, |w, keyed, regions| {
+            let started = || {
+                keyed
+                    .edges
+                    .values()
+                    .filter(|held| held.arc.as_ref().is_some_and(RunEdge::is_started))
+                    .count()
+            };
+            assert_eq!((started(), part.is_started()), (0, false), "before");
+            let read = super::distance_to_face(&PartAt::Edge(&part), w, keyed, regions, band);
+            assert!(
+                matches!(read, Read::InBand(_)),
+                "it crosses the face: {read:?}"
+            );
+            assert_eq!((started(), part.is_started()), (4, true), "after");
+        });
     }
 
     /// **A piece whose distance to the carrier does not certify has none**
@@ -3120,7 +3156,7 @@ pub(super) mod rows {
         let (line, span) = exact_segment([0.2, -3.0 * eps, 1.0], [0.8, -3.0 * eps, 1.0]);
         got.push((
             "3 eps outside, in the plane",
-            read(&cube, top, None, &PartAt::Edge(&line, span)),
+            read(&cube, top, None, &PartAt::Edge(&RunEdge::new(line, span))),
         ));
         // The circle of radius ½ about (½, 0.3, 1 + ½b + ½) in x = ½, from
         // its point at y = −0.1 below its centre round through its lowest
@@ -3140,7 +3176,7 @@ pub(super) mod rows {
         );
         got.push((
             "an arc dipping over the face, its chord off it",
-            read(&cube, top, None, &PartAt::Edge(&circle, arc)),
+            read(&cube, top, None, &PartAt::Edge(&RunEdge::new(circle, arc))),
         ));
         let mut sheet = crate::Body::<f64>::new();
         let (wall, _) = crate::test_support_fixtures::unit_cyl_sheet(
@@ -3154,13 +3190,18 @@ pub(super) mod rows {
         let (line, span) = exact_segment([1.0 + 0.5 * b, -0.1, 0.5], [1.0 + 0.5 * b, 0.1, 0.5]);
         got.push((
             "tangent to a cylinder's wall",
-            read(&sheet, wall, None, &PartAt::Edge(&line, span)),
+            read(&sheet, wall, None, &PartAt::Edge(&RunEdge::new(line, span))),
         ));
         let moved = geom_core::RigidMotion::translation(Vec3::new(0.0, 2.0, 0.0)).unwrap();
         let (line, span) = exact_segment([0.5, 1.2, 2.0], [0.5, 2.4, 1.0 + 0.5 * b]);
         got.push((
             "down over the moved face",
-            read(&cube, top, Some(&moved), &PartAt::Edge(&line, span)),
+            read(
+                &cube,
+                top,
+                Some(&moved),
+                &PartAt::Edge(&RunEdge::new(line, span)),
+            ),
         ));
         let wrong: Vec<_> = got
             .iter()
@@ -3189,7 +3230,10 @@ pub(super) mod rows {
         let at = |x: f64| Interval::from_bounds(x, x);
         let point = Point3::new(at(0.5), at(-0.3), at(1.2));
         for (what, part) in [
-            ("square to the plane", PartAt::Edge(&line, span)),
+            (
+                "square to the plane",
+                PartAt::Edge(&RunEdge::new(line.clone(), span)),
+            ),
             ("a point", PartAt::Point(point)),
         ] {
             let got = on_body(&cube, top, None, band, |w, _, regions| {
@@ -3219,7 +3263,13 @@ pub(super) mod rows {
         let (cube, top) = cube_top(tol);
         let (line, span) = exact_segment([0.2, -3.0 * eps, 1.0], [0.8, -3.0 * eps, 1.0]);
         let got = on_body(&cube, top, None, band, |w, _, regions| {
-            super::by_feet(&PartAt::Edge(&line, span), w, 3.0 * eps, regions, band)
+            super::by_feet(
+                &PartAt::Edge(&RunEdge::new(line.clone(), span)),
+                w,
+                3.0 * eps,
+                regions,
+                band,
+            )
         });
         assert!(got.is_none(), "3 eps outside: {got:?}");
     }
@@ -3396,7 +3446,7 @@ pub(super) mod rows {
                 let (cut, heads) = split(carrier, span, on, face, square, regions, band);
                 let rest = match cut {
                     Split::Rest { span: (a, b), .. } => Some(distance_to_face(
-                        &PartAt::Edge(carrier, (at(a), at(b))),
+                        &PartAt::Edge(&RunEdge::new(carrier.clone(), (at(a), at(b)))),
                         face,
                         square,
                         regions,

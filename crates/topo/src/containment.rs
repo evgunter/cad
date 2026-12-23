@@ -1457,17 +1457,33 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // spans, some with no edge record behind them, and read their ends
     // as vertices of their own.
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door and touch gate clear on: a looser cover lowers the floor and clears less, never a wrong clear
-    let near = crate::cover::arc_cover(carrier, (t0, t1))
-        .ok()?
-        .distance_range(&Site::Point(q))
-        .0;
+    let cover = crate::cover::arc_cover(carrier, (t0, t1)).ok()?;
+    Some(floor_under(&cover, carrier, (t0, t1), q))
+}
+
+/// [`arc_distance_floor`] of an edge that keeps its cover
+/// ([`geom_brep::RunEdge::cover`]), for a reader that asks it of many points.
+pub(crate) fn edge_distance_floor<T: Decide>(
+    edge: &geom_brep::RunEdge<T>,
+    q: Point3<T>,
+) -> Option<ArcFloor<'_, T>> {
+    // cover-reader: refuses — `arc_distance_floor`'s cover, kept beside the edge: a looser one lowers the floor and clears less, never a wrong clear
+    let cover = crate::cover::run_edge_cover(edge)?;
+    Some(floor_under(cover, edge.carrier(), edge.span(), q))
+}
+
+/// The floor of the arc `span` of `carrier` whose cover is `cover`
+/// ([`arc_distance_floor`]).
+fn floor_under<'c, T: Decide>(
+    cover: &Cover<T>,
+    carrier: &'c geom::Curve3<T>,
+    span: (T, T),
+    q: Point3<T>,
+) -> ArcFloor<'c, T> {
+    let near = cover.distance_range(&Site::Point(q)).0;
     let pieces =
         (!geom_brep::extent::cover_is_exact(carrier, geom_brep::extent::CoverRead::Distance))
-            .then_some(ArcPieces {
-                carrier,
-                span: (t0, t1),
-                q,
-            });
+            .then_some(ArcPieces { carrier, span, q });
     let reading = match carrier {
         geom::Curve3::Line(_) => FloorReading::Segment,
         geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => FloorReading::Conic,
@@ -1475,11 +1491,11 @@ pub(crate) fn arc_distance_floor<T: Decide>(
             FloorReading::Ball
         }
     };
-    Some(ArcFloor {
+    ArcFloor {
         reading,
         near,
         pieces,
-    })
+    }
 }
 
 /// **A distance floor on an arc** ([`arc_distance_floor`]): its cover's
@@ -2327,9 +2343,11 @@ mod tests {
             Point3::new(qi.x + Interval::from_f64(r), qi.y, qi.z),
         );
         assert!(
-            !ball.clear_of_arc_as(
-                &ei,
-                (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+            !ball.clear_of_edge(
+                &geom_brep::RunEdge::new(
+                    ei,
+                    (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+                ),
                 band
             ),
             "the cell's ball is cleared of an arc that enters it"

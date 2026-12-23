@@ -769,7 +769,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("cell_region.rs: clear_at_band: row", FORWARDS),
     ("cell_region.rs: stop_clear: row", FORWARDS),
     ("cell_region.rs: clear_of_boundary: row", CLOSURE_FORWARDS),
-    ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
+    ("cell_region.rs: clear_of_edge: row", CLOSURE_FORWARDS),
     ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
     ("census.rs: face_holds: body", NOT_FIRST),
@@ -1128,7 +1128,7 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/plane_torus_carried_rows.rs: the_table_holds_every_pose_through_the_production_path: &sp",
         NOT_A_NAME,
     ),
-    ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
+    ("cell_region.rs: clear_of_edge: ARC_ROWS", ROW_FIELD),
     ("cell_region.rs: clear_of_boundary: ARC_ROWS", ROW_FIELD),
     (
         "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: ",

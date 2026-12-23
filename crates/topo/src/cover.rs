@@ -2447,6 +2447,12 @@ pub(crate) fn arc_cover<T: SpanLocate>(
         .map_err(EdgeUncovered::Carrier)
 }
 
+/// [`arc_cover`] of an edge that keeps its own
+/// ([`geom_brep::RunEdge::cover`]).
+pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
+    edge.cover()
+}
+
 /// **How far `e` reaches from `pivot`, bounded from both sides**
 /// ([`geom_brep::edge_reach_bounds`]), its bound from above the far
 /// distance of the edge's cover ([`edge_cover_linked`]) from `pivot`,
