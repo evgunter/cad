@@ -1364,9 +1364,9 @@ fn a_violation_outranks_a_refusal_and_the_receipt_shows_both() {
 /// a metre and a half.
 ///
 /// What a budget still buys is the FRONTIER, measured as the last point
-/// of this row: a bound sitting on the pair's own closest approach
-/// straddles at every depth, and that is the run that exhausts the dial
-/// and refuses, priced.
+/// of this row: a bound the pair's own closest approach is past by a
+/// length in the sliver band is undecided at every depth, and that is the
+/// run that exhausts the dial and refuses, priced.
 #[test]
 fn the_cost_curve_is_flat_where_the_bound_is_broken() {
     let (doc, minted, _placed) = comb();
@@ -1400,15 +1400,16 @@ fn the_cost_curve_is_flat_where_the_bound_is_broken() {
          of more than thirty to one: {costs:?}"
     );
 
-    // The frontier: `c` ON the pair's closest approach. Nothing is ever
-    // definitely under it, nothing ever definitely clears it, and the
-    // run spends the whole dial before refusing, priced.
-    let frontier = clearance_at_dials(&doc, &leaf, &left, &right, &at_least(0.5, cfg(65_536, 40)));
+    // The frontier: the pair's closest approach past `c` by a length in
+    // the band. Nothing is ever definitely under it, nothing ever clears
+    // it, and the run spends the whole dial before refusing, priced.
+    let c = crate::m10_5_clearance_interval::in_doubt_from(0.5);
+    let frontier = clearance_at_dials(&doc, &leaf, &left, &right, &at_least(c, cfg(65_536, 40)));
     let fr = frontier.receipt();
     assert!(fr.holds(), "{fr:?}");
     let frontier_cells = fr.discharged + fr.violated + fr.refused;
     println!(
-        "[r2 limit] the frontier at c = 0.5: cells = {frontier_cells}, splits = {}, \
+        "[r2 limit] the frontier at c = {c}: cells = {frontier_cells}, splits = {}, \
          widths = {:?}",
         fr.splits,
         frontier.widths()

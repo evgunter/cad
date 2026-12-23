@@ -869,9 +869,10 @@ fn a_nan_bound_is_not_refused_at_the_door() {
 /// BREAKS now stops at the first verified witness, so it settles in a
 /// handful of cell pairs and would prove nothing about a large
 /// subdivision; a bound the tree can EXCLUDE never reaches the funnel at
-/// all. What spends a budget is the frontier — a bound sitting exactly
-/// on the pair's own separation, whose cell-pair enclosures straddle it
-/// at every depth. That run refuses, priced, after thousands of cells,
+/// all. What spends a budget is the frontier — a bound the pair's own
+/// separation is past by a length in the sliver band
+/// ([`crate::m10_5_clearance_interval::in_doubt_from`]), whose cell-pair
+/// enclosures reach the band at every depth. That run refuses, priced, after thousands of cells,
 /// and it is those thousands of decisions that have to agree bit for
 /// bit across the two schedules.
 #[test]
@@ -880,7 +881,7 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
     let (sa, sb) = (Selection::body_of(a), Selection::body_of(b));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let q = query(
-        ClearanceBound::at_least(0.4),
+        ClearanceBound::at_least(crate::m10_5_clearance_interval::in_doubt_from(0.4)),
         ClearanceConfig {
             budgets: Budgets {
                 max_cell_pairs: 16_384,

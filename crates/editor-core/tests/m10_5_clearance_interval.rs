@@ -588,14 +588,19 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
     assert!(r.violated > 0);
 }
 
-/// A lower bound the tube's walls, 0.5 m apart, fall short of by half
-/// the band's escalation: past it, where alone a claim is in doubt
-/// (`[verdicts.bound]`), at every cell pair of the walls.
-fn in_doubt() -> f64 {
+/// A lower bound that two faces `gap` apart fall short of by half the
+/// band's escalation: past it, where alone a claim is in doubt
+/// (`[verdicts.bound]`).
+pub(crate) fn in_doubt_from(gap: f64) -> f64 {
     let step = geom_core::Band::linear(Tol::witness())
         .expect("the witness tolerance forms a band")
         .escalate();
-    0.5 + 0.5 * step
+    gap + 0.5 * step
+}
+
+/// [`in_doubt_from`] the tube's walls, 0.5 m apart.
+fn in_doubt() -> f64 {
+    in_doubt_from(0.5)
 }
 
 /// **VERBS acceptance, arm 3**: a starved budget refuses, priced and
