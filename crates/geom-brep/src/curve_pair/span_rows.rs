@@ -456,9 +456,8 @@ fn a_far_foot_keeps_its_place_where_the_carrier_is_undecided() {
 /// `(−10⁻⁵, 10⁻⁵)` about that vertex, the point `15z` out along the major
 /// axis is read by the carrier as neither on nor off (its closed-form
 /// lower bound in the band, its gap at the vertex past it), and its foot
-/// is the vertex, inside the span. The walk over the span clears it, so it is off the span,
-/// `OffBy::Span { carrier: AtFoot::Undecided }`. Red where the early
-/// clearance is not read: the place reads the foot inside, the far-foot
+/// is the vertex, inside the span. The walk over the span clears it, so
+/// it is off the span. Red where the early clearance is not read: the place reads the foot inside, the far-foot
 /// place keeps it there (the whole carrier does not read it on), and the
 /// read refuses on the carrier.
 #[test]
@@ -475,12 +474,7 @@ fn a_point_the_carrier_cannot_read_reads_off_where_the_walk_over_the_span_clears
         "the carrier neither reads the point on nor off"
     );
     let span = Span::new(&c, (-1e-5, 1e-5));
-    assert_eq!(
-        span.read(q, 0.0, band()),
-        Ok(super::Reading::Off(super::OffBy::Span {
-            carrier: super::AtFoot::Undecided,
-        }))
-    );
+    assert_eq!(span.read(q, 0.0, band()), Ok(super::Reading::Off));
 }
 
 /// **A circle's foot is its nearest point, so its `Past` stands**: a
