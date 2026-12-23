@@ -53,3 +53,11 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **The class: a boxed body whose margin holds an opaque node has a real width and no door.** The unit measured "door open" on slabs, bricks and prisms and "no door" at bare `Interval`, and nobody measured the case between. Any row closed because "the door reads it" has to answer for it; both open lanes are told.
 - I had called this review low-risk because a lost spelling refuses and does not certify. That held (no wrong answer was found), but the refusal is a body main builds, so it was not a small thing to miss.
 - Main is red beside this: the tilted cut certifies nothing since PR 9799 (SPLICE's row, P1). PR 9980's leaf table was measured before it.
+
+## 2026-12-23 19:35Z: PR 9980 reported, frozen at ae2d3b0f44; the pair waits on Ev (READREACH orchestrator)
+
+- **The review waits on Ev's answer alone** (both on Opus, or wait for Fable's reset 2026-12-26 15:00Z), on the PR. Nothing is dispatched until then (protocol rule 12).
+- **A certified leaf holds members whose pair walk hands on other face pairs than the witness's.** The lane asked whether that is for Ev. It is not: E6 has a reader own its attempts and record its answer alone (Ev, PR 7700), so which pairs the walk hands on is a route and no decision. ATTEMPTS' P1 row `the-foots-gap-…` holds the fix, and PR 9850's review saw the same on main (17 of 18 leaves, door shut). PR 9980 widens it: the leaf `[0, 0.2]` spans the change at 0.1. **For the reviewers**: is each pair that a member drops there certified apart, or can such a leaf span a real change of topology?
+- The lane's row now holds members to the witness's body (cells and exact volume) in place of its record. Accepted for review on that footing.
+- Main's red from PR 9799 hides the headline gains on this head; the repair is PR 10148's (SCALAR). With it applied in a scratch tree the lane reads the gains again.
+- PR 9973's interim: no spelling is removed after all. The aim's step loses a ray on an opaque-corner slab. Three of its six closures are reopened.
