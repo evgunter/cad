@@ -1,10 +1,14 @@
-//! **How many times this thread has entered `blossom::restrict_window`**
-//! (test support), the door a curve's net is cut to a range by. Each entry
-//! costs a pyramid, so a reader that must not take one twice is pinned by
-//! the count and not by a clock.
+//! **How many times this thread has cut a curve's net to a range by
+//! [`SpanLocate::restrict_window`](super::SpanLocate::restrict_window)**
+//! (test support): at `Interval`, whose door is
+//! `blossom::restrict_window`, and at every scalar that takes the trait's
+//! own recurrence, `f64` among them. Each entry costs a pyramid, so a
+//! reader that must not take one twice is pinned by the count and not by
+//! a clock.
 //!
 //! It is not every restriction: a caller of `SpanRow::restrict` or
-//! `CoeffWindow::restrict` itself (`compose`, `geom-brep`'s `ssi`) and
+//! `CoeffWindow::restrict` itself (`compose`, `geom`'s
+//! `NurbsCurve3::span_enclosure`, `geom-brep`'s `ssi`) and
 //! `split_restrict` are not counted, so a count of nothing says only that
 //! this door was not entered.
 

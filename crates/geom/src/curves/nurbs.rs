@@ -376,6 +376,9 @@ macro_rules! nurbs_curve {
             /// read, on the same terms as `speed`.
             accel_spans: OnceLock<Arc<AccelSpans<T>>>,
             $(
+                /// [`NurbsCurve3::held_scale`], filled on first read, on
+                /// the same terms as `speed`.
+                scale: OnceLock<f64>,
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
@@ -387,7 +390,7 @@ macro_rules! nurbs_curve {
         /// been read yet is not part of what the curve is.
         impl<T: Real> core::fmt::Debug for $Curve<T> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, $spans: _,)? } = self;
                 f.debug_struct(stringify!($Curve))
                     .field("knots", knots)
                     .field("control", control)
@@ -548,7 +551,7 @@ macro_rules! nurbs_curve {
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
                 let weights = Weights::points(weights)?;
-                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
+                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), $spans: None,)? })
             }
 
             /// **The same curve on its parameter times `k`**: every
@@ -685,7 +688,7 @@ macro_rules! nurbs_curve {
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
             pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, $spans: _,)? } = self;
                 let Self {
                     knots: other_knots,
                     control: other_control,
@@ -694,7 +697,7 @@ macro_rules! nurbs_curve {
                     speed_sup: _,
                     accel: _,
                     accel_spans: _,
-                    $($spans: _,)?
+                    $(scale: _, $spans: _,)?
                 } = other;
                 all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
                     && control.len() == other_control.len()
@@ -751,7 +754,7 @@ macro_rules! nurbs_curve {
                     knots.structure().control_count(),
                     weights.len()
                 );
-                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? }
+                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), $spans: None,)? }
             }
 
             /// **A test's fixture built at `U`**, every number through `f`, by
@@ -2179,6 +2182,17 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
         c[k] = acc / w[0];
     }
     c
+}
+
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The curve's rounding scale, held with it**: `read`'s answer,
+    /// asked once per curve value outside a symbolic session. The caller
+    /// owes a `read` that is a function of this curve alone: the one
+    /// caller reads its cover over its whole domain
+    /// ([`crate::one_foot::with_reads`]).
+    pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
+        session_memo(&self.scale, read)
+    }
 }
 
 impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {

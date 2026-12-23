@@ -18,6 +18,64 @@ use geom_core::{Point3, Tol, Vec3};
 
 use crate::exact_q::Q;
 
+/// The plane `z = 0`.
+#[must_use]
+pub fn ground() -> Surface<f64> {
+    Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+/// A polynomial Bézier over `[0, 1]`.
+///
+/// # Panics
+///
+/// On a net that does not form.
+#[must_use]
+pub fn bezier(net: Vec<Point3<f64>>) -> NurbsCurve3<f64> {
+    let weights = vec![1.0; net.len()];
+    rational(net, weights)
+}
+
+/// [`bezier`] with `weights`.
+///
+/// # Panics
+///
+/// On a net that does not form.
+#[must_use]
+pub fn rational(net: Vec<Point3<f64>>, weights: Vec<f64>) -> NurbsCurve3<f64> {
+    let p = net.len() - 1;
+    let mut knots = vec![0.0; p + 1];
+    knots.extend(vec![1.0; p + 1]);
+    let knots = KnotVector::clamped(knots, p).expect("a clamped knot vector");
+    NurbsCurve3::new(knots, net, weights).expect("a net")
+}
+
+/// **The height `h(t) = a((t - m)^p - (r0 - m)^p)`**, zero at `r0` and
+/// `off` at `t0`, as the Bézier of the points `at` places a parameter and
+/// a height: it flattens toward `m`.
+///
+/// # Panics
+///
+/// On a net that does not form.
+#[must_use]
+pub fn power(
+    p: i32,
+    (m, r0): (f64, f64),
+    (t0, off): (f64, f64),
+    at: impl Fn(f64, f64) -> Point3<f64>,
+) -> NurbsCurve3<f64> {
+    let a = off / ((t0 - m).powi(p) - (r0 - m).powi(p));
+    let net = (0..=p).map(|i| {
+        let blossom = (-m).powi(p - i) * (1.0 - m).powi(i);
+        at(
+            f64::from(i) / f64::from(p),
+            a * (blossom - (r0 - m).powi(p)),
+        )
+    });
+    bezier(net.collect())
+}
+
 fn unit(v: Vec3<f64>) -> Vec3<f64> {
     v * (1.0 / v.norm())
 }
