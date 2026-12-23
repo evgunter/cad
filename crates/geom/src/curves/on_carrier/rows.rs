@@ -153,16 +153,15 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
-/// **A closed spline's point across its seam reads on through the walk**:
-/// a point on the loop just short of the domain's end, seeded at its
-/// start (the same point), and one just past the start seeded at the end.
-/// The foot polishes from its seed alone, and its descent is held at the
-/// end it stands on, so its gap is the seam's (module docs, "The foot").
-/// The Off's walk keeps the piece the point lies on, and the polish
-/// restarted there reads it on (module docs, "Where the walk keeps a
-/// piece").
+/// **A closed spline's point across its seam is found from the other end**
+/// ([`Curve3::foot`]): a point on the loop just short of the domain's end,
+/// seeded at its start (the same point), and one just past the start
+/// seeded at the end. The descent from the seed is held at the end it
+/// stands on, which is as far from the point as the other end is, and the
+/// foot is searched from that one too. Red where an end is searched from
+/// only when it is decided nearer: the foot's gap is the seam's.
 #[test]
-fn a_closed_splines_point_across_its_seam_reads_on_through_the_walk() {
+fn a_closed_splines_point_across_its_seam_is_found_from_the_other_end() {
     let c = Curve3::Nurbs(std::sync::Arc::new(
         crate::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(
@@ -186,9 +185,8 @@ fn a_closed_splines_point_across_its_seam_reads_on_through_the_walk() {
         let q = c.eval(t);
         let foot = c.foot(q, seed, band());
         assert!(
-            foot.gap() > ZERO,
-            "t {t} from {seed}: the foot polishes from its seed alone, held at its end: \
-             foot at {} gap {:e}",
+            foot.gap() < ZERO,
+            "t {t} from {seed}: foot at {} gap {:e}",
             foot.seed(),
             foot.gap()
         );
@@ -592,20 +590,8 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            3,
-            "`Span::place` reads the ends' sides at the seed, and whether the foot over \
-             the span was held at an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
-             closest pair's polish at it",
-        ),
-        (
-            "geom-brep/src/curve_face/store.rs",
             1,
-            "`stored_beside` reads the member's tangent at the seed, for a dual's slope \
-             alone: the stored value does not move with it. Another branch's seed would \
-             give a wrong slope, which \
-             `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` \
-             holds",
+            "`Span::beside` starts the closest pair's polish at it",
         ),
         (
             "topo/src/clearance/part_distance.rs",
@@ -1504,6 +1490,54 @@ fn a_restart_does_not_run_back_past_its_piece() {
     assert!(!from(0.08 + step), "the foot is behind the start");
 }
 
+/// **A restart is taken where the carrier turns by up to a quarter on the
+/// way** ([`Curve3::one_way`]): on an ellipse near a circle, a point a
+/// fifth of a radian past its piece's start is taken, and one three tenths
+/// past is not. Red where the check is made much stricter than its proof
+/// needs, or looser.
+#[test]
+fn a_restart_is_taken_up_to_a_quarter_turned() {
+    let c = ellipse(1.01, 1.0);
+    for (along, taken) in [(0.05, true), (0.2, true), (0.3, false)] {
+        let p = c.eval(1.0 + along);
+        let got = c.restart(p, piece(&c, p, (1.0, 1.0 + 0.5 * along)), band());
+        assert_eq!(got.is_some(), taken, "{along} along");
+    }
+}
+
+/// **A foot over a whole turn is found from either end**
+/// ([`Curve3::foot_within`]): points ten zeros beside an ellipse, by the
+/// two ends of an interval of a whole turn. The angle a point is seeded at
+/// is not its foot's, so the two can fall on either side of the seam, and
+/// the search is then held at an end though the foot is just inside the
+/// other, the same point. The foot is no farther than the one found over a
+/// turn whose seam is elsewhere. Red where an end is searched from only
+/// when it is decided nearer.
+#[test]
+fn a_foot_over_a_whole_turn_is_found_from_either_end() {
+    let c = ellipse(3.0, 0.5);
+    let turn = core::f64::consts::TAU;
+    for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
+        let zero = ZERO / c.deriv(start).norm();
+        for along in [-20.0, -5.0, -1.0, 1.0, 5.0, 20.0] {
+            for side in [-10.0, 10.0] {
+                let t = start + along * zero;
+                let q = c.eval(t) + normal(&c, t) * (side * ZERO);
+                let least = c.foot_within(q, (start - 1.0, start - 1.0 + turn), start, band());
+                for near in [start, start + 0.5 * turn, start + turn] {
+                    let foot = c.foot_within(q, (start, start + turn), near, band());
+                    assert!(
+                        foot.gap() < least.gap() + 0.01 * ZERO,
+                        "{along} along and {side} beside {start}, from {near}: {:e} for {:e}",
+                        foot.gap(),
+                        least.gap()
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **A carrier no walk can read says so on the record**
 /// ([`super::Foot::on_carrier`]): a spline all of whose points are one,
 /// whose greatest speed is zero, refuses, and the record holds that and
@@ -1715,8 +1749,6 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     assert!(taken.is_empty(), "{taken:#?}");
 }
 
-// Generators of the review of PR 9931, never merged from this branch.
-
 fn probe_band() -> (f64, Band) {
     let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
     (z, Band::new(z, 10.0 * z).unwrap())
@@ -1742,7 +1774,7 @@ fn probe_bez(p: Vec<Point3<f64>>) -> Curve3<f64> {
 }
 /// A box and its members, over kinds, seeds, seams and widths.
 #[test]
-#[ignore = "a generator of the review of PR 9931, run by hand: EPS and SEED set the band and the draw"]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
 fn probe_lanes2() {
     use geom_core::{Bounds, Interval};
     let (z, band) = probe_band();
@@ -1891,7 +1923,7 @@ fn probe_lanes2() {
 /// Whether a box's admitted reach covers each member's own foot, and how
 /// a member's foot is held where the box's is.
 #[test]
-#[ignore = "a generator of the review of PR 9931, run by hand: EPS and SEED set the band and the draw"]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
 fn probe_reach_covers_members() {
     use geom_core::{Bounds, Interval};
     let mut tally = std::collections::BTreeMap::<String, usize>::new();

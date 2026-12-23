@@ -2075,6 +2075,9 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
                     band,
                 )? {
                     Sign::Negative => continue,
+                    // Ahead or beside, the ray passes the loop's vertex,
+                    // which its side row has set it aside on: a graze all
+                    // the same, never a count.
                     Sign::Positive | Sign::Zero => return Ok(None),
                 }
             }
@@ -2518,9 +2521,12 @@ mod tests {
 
     /// **A root at the point is listed where the ray's plane joins it to
     /// the arc's end** ([`arc_crossings`]): a point on the circle thirty
-    /// zeros past the arc, and a ray a thousandth off the tangent. The
-    /// ray crosses the arc nowhere: the root is the end's, thirty zeros
-    /// behind it. Red where the root's own advance grazes the ray.
+    /// zeros past the arc, and a ray a hundredth off the tangent: near
+    /// enough that the end is within the zero of the ray's plane, and far
+    /// enough that the circle bulges past the band from it, so the ray is
+    /// no graze. The ray crosses the arc nowhere: the root is the end's,
+    /// thirty zeros behind it. Red where the root's own advance grazes the
+    /// ray.
     #[test]
     fn a_ray_near_the_tangent_from_just_past_an_arc_is_counted() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -2531,7 +2537,7 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let at = 1.0 + 30.0 * band.zero();
-        let along = at + core::f64::consts::FRAC_PI_2 + 1e-3;
+        let along = at + core::f64::consts::FRAC_PI_2 + 1e-2;
         let got = arc_crossings(
             SurfaceKey::default(),
             (&carrier, (0.0, 1.0)),

@@ -890,8 +890,12 @@ impl<T: Decide> Curve3<T> {
     /// onto an end where the distance grows into the interval does not
     /// move, though the other end be nearer
     /// (`rows::a_foot_over_an_interval_is_no_farther_than_its_ends`); an
-    /// end that wins is settled from, held, so a nearer stationary point
-    /// by it is found.
+    /// end that is not decided farther than the foot in hand by the band's
+    /// zero ([`farther`]) is settled from, held, so a nearer stationary
+    /// point by it is found. An interval of a whole turn needs the slack:
+    /// its two ends are one point up to rounding, and the distance falls
+    /// into the interval from one of them alone
+    /// (`rows::a_foot_over_a_whole_turn_is_found_from_either_end`).
     fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
     where
         T: StoresFoot,
@@ -899,8 +903,8 @@ impl<T: Decide> Curve3<T> {
         let mut best = self.settle(q, self.foot_at(q, seed), Some((lo, hi)), band);
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
-            if smaller(at.gap, best.gap) {
-                best = self.settle(q, at, Some((lo, hi)), band);
+            if !farther(at.gap, best.gap, band) {
+                best = best.least(self.settle(q, at, Some((lo, hi)), band));
             }
         }
         best
@@ -951,12 +955,11 @@ impl<T: Decide> Curve3<T> {
                     held: Held::Admitted(along),
                     ..self.foot_at(q, t)
                 };
-                let farther = choose(
-                    "curve_foot_nearer",
-                    Margin::of(at.gap - from.gap).less(band.zero()),
-                    "F32",
-                );
-                if farther == Pick::Positive { from } else { at }
+                if farther(at.gap, from.gap, band) {
+                    from
+                } else {
+                    at
+                }
             }
             Settled::End(end) => {
                 let Some((lo, hi)) = hold else {
@@ -1119,6 +1122,13 @@ impl<T: Decide> Curve3<T> {
     ///   both. The two feet's points are within two zeros of each other,
     ///   so the arc between them is under `2 / cos 44°`, three zeros.
     ///
+    /// **What it refuses that is right.** A run that may hold a crease is
+    /// not one way: a restart is refused where its stretch crosses a
+    /// corner, a double knot (the bound on `C″` reads the knot, so one the
+    /// curve is smooth across counts too) or a loop's seam, which is
+    /// within a few zeros of one. The point then escalates, as it does
+    /// wherever its first foot fails and no restart is taken.
+    ///
     /// The hold is what a closed carrier needs: run back past the seam, a
     /// foot would stand on the turn's last pieces, which neither walk had
     /// reached. A point just before the seam is so read on from its own
@@ -1147,7 +1157,9 @@ impl<T: Decide> Curve3<T> {
     /// `m` (`curve_carrier_one_way`, a proof's inequality), so the tangent
     /// stays within `asin ¼`, 14.5°, of the one at `m`. It reads the run
     /// itself, whatever the carrier does elsewhere, and a run that may hold
-    /// a crease is not one way.
+    /// a crease is not one way. The quarter is one choice: with `k` in its
+    /// place, [`Self::restart`]'s angle is thrice `asin k`, which has to be
+    /// under a right angle, so any `k` under a half would do.
     fn one_way(&self, a: T, m: T, b: T) -> bool {
         let speed = crate::carrier_speed::speed_at_any(self, m);
         let moves = crate::carrier_speed::accel_hi_over(self, (a, b)) * (b - a);
@@ -1308,6 +1320,24 @@ impl<T: Decide> Curve3<T> {
         band: Band,
     ) -> Result<Clearance, CarrierRefusal> {
         Ok(self.walk_kept(q, span, Clear::Point, band, |_| ())?.0)
+    }
+
+    /// **[`Self::clear_of`], with what `kept` reads at the middle of the
+    /// piece the walk keeps**: a parameter of the interval about which the
+    /// carrier can come near `q`, a seed for a further search and nothing
+    /// more. `None` where every piece clears.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::clear_of`].
+    pub fn clear_of_or<R>(
+        &self,
+        q: Point3<T>,
+        span: (T, T),
+        band: Band,
+        kept: impl FnOnce(T) -> R,
+    ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
+        self.walk_kept(q, span, Clear::Point, band, |piece| kept(piece.mid))
     }
 
     /// **Whether the ball of `radius` metres about `q` is clear of the
@@ -1492,6 +1522,17 @@ fn at_a_point<T: Decide>(t: T) -> T {
         }
         _ => t,
     }
+}
+
+/// Whether `a` is decided larger than `b` by more than the band's zero, a
+/// heuristic's choice as [`smaller`] is: two gaps within the zero are one
+/// distance, however they round.
+fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
+    choose(
+        "curve_foot_nearer",
+        Margin::of(a - b).less(band.zero()),
+        "F32",
+    ) == Pick::Positive
 }
 
 /// Whether `a` is decided smaller than `b`: a heuristic's choice

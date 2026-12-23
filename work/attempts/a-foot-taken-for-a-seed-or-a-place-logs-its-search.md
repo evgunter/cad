@@ -57,3 +57,15 @@ records nothing, DESIGN `[verdicts.consumers]`):
 
 The first kind off the record; the second asked once, the search inside
 its question. Or an argument at the site why both lanes admit alike.
+
+- 2026-12-23 — **`edge_join`'s far parameter, read back as decided**
+  (by reading, not run): one decision reads it, `joined_spec`'s
+  `edge_join_far_short_of_a_turn`, which says that the far end lies short
+  of a whole turn, and it reads the parameter without the foot's reach.
+  Over a box a member's own far parameter can lie elsewhere within that
+  reach, which is at most a zero there, since `one_carrier` has read
+  every foot on. Everything else about it is certified again: the
+  parameter becomes the joined edge's `param_end` or `param_start`, and
+  the kill that takes it certifies the edge on both ends. What is owed is
+  the reach in that one margin, and the parameter handed on as `On`'s and
+  not as a seed. (BOXFINISH foot-reading lane)
