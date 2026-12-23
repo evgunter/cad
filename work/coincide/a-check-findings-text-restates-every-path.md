@@ -5,6 +5,7 @@ title: a check finding's text spells every read path and both margins, and is un
 status: open
 opened: 2026-10-31
 priority: P1
+cost: M
 ---
 
 
