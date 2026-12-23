@@ -1906,9 +1906,9 @@ impl core::error::Error for StackupRefusal {}
 /// environment AT THE DIALS THE DRIVE RAN — `Sym<Interval>` under
 /// `ParamBoxVerdict::symbolic`'s budget, rules and retry, because which
 /// decisions the tier proves, and so which leaves certified, rides on
-/// them. The numeric channel does not, so the hulled brackets are the
-/// same bits at any dials; what the dials decide is which leaves have
-/// one. It ties every leaf's keys to the drive's record on
+/// them. So does each hulled bracket: a measure that moves over a leaf is
+/// read through its expression where `SymRules::read_door` is on
+/// (ERROR-DESIGN E12). It ties every leaf's keys to the drive's record on
 /// the way and hulls the certified brackets. One evaluation per
 /// certified leaf, bounded above by the drive's own cost — the v1 cost
 /// decision, taken over a recording dial on `DriveConfig`.

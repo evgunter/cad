@@ -4074,7 +4074,8 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The assertion node's verdict, projected onto the numeric channel.
+        /// The assertion node's verdict, its two numbers each read as its
+        /// ends over the leaf.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
         /// How the replay stopped short, where it did: what it read is
         /// then of a prefix, and a consumer refuses rather than read it.
@@ -4090,10 +4091,6 @@ pub(crate) mod leaf {
     /// session would be deciding, per file, which build it is reading —
     /// which is exactly the drift that made a perfectly good verdict
     /// report as "not of this build".
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
-    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -4106,9 +4103,7 @@ pub(crate) mod leaf {
             geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
                 let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
                     evaluate(doc, None, cancel, opts, tol);
-                read_leaf(doc, &ev, want, |v: geom_core::Sym<geom_core::Interval>| {
-                    v.value()
-                })
+                read_leaf(doc, &ev, want)
             });
         out
     }
@@ -4157,15 +4152,15 @@ pub(crate) mod leaf {
         out
     }
 
-    /// The reads themselves, at whatever scalar the lane ran — `project`
-    /// takes the lane scalar down to the numeric channel, which is where
-    /// every number a consumer sees is quoted from.
+    /// The reads themselves, at whatever scalar the lane ran, inside the
+    /// session it ran in: every number a consumer sees is a value's ends,
+    /// read through its expression where it moves over the leaf
+    /// (ERROR-DESIGN E12).
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
     fn read_leaf<T: EvalScalar + geom_core::CertifiedEnclosure>(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         ev: &Evaluation<T>,
         want: LeafRequest,
-        project: impl Fn(T) -> geom_core::Interval,
     ) -> LeafReadback {
         let mut out = LeafReadback {
             stopped: super::Stopped::of(ev.outcome),
@@ -4186,7 +4181,7 @@ pub(crate) mod leaf {
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
-                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(&project)),
+                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(T::bracket_read)),
                 _ => None,
             };
         }

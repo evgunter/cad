@@ -653,11 +653,14 @@ pub trait Real:
 
     /// Is this value the type's **poison** (module docs: NaN at `f64`,
     /// NaI/empty at the interval scalar, a poisoned value channel at
-    /// the dual scalar)?
+    /// the dual scalar)? At [`crate::Sym`] a value that moves over a box
+    /// is poison where its number is and its expression is not shown
+    /// defined at every member (ERROR-DESIGN E12): a caller concludes
+    /// "there is no real here" from a yes, and a value with certified
+    /// ends has one.
     ///
-    /// This is a *value-channel* question — the one every scalar can
-    /// answer without a bracket — and it exists for **structure
-    /// discrimination**, not for deciding geometry. Predicates on real
+    /// Every scalar can answer it without a bracket, and it exists for
+    /// **structure discrimination**, not for deciding geometry. Predicates on real
     /// margins keep going through `Decide`, whose poison arm carries
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
@@ -668,7 +671,10 @@ pub trait Real:
     /// both endpoints are finite and the enclosure is not poison — an
     /// exact fact about the representation, as [`Self::is_poison`] is,
     /// not a margin read against a band. The value channel answers at
-    /// the dual and symbolic scalars.
+    /// the dual scalar. At [`crate::Sym`] the number answers yes, or
+    /// for a value that moves over a box its ends do (ERROR-DESIGN E12):
+    /// a caller concludes that every real the value stands for is
+    /// finite, and either enclosure shows it.
     ///
     /// It is [`is_finite_length`] with the enclosure's case decided
     /// rather than waved through. That predicate keeps waving it
@@ -2471,8 +2477,11 @@ pub mod bounds_allowlist {
 ///   brackets they store never leave the door.
 /// - `k_stats::Probe` (feature `probe`) — refuses on NaN, byte-for-byte
 ///   as `f64` does; D9 forbids the recording lane diverging.
-/// - [`crate::Sym`] — delegates to its numeric channel, so it refuses
-///   exactly where the scalar it wraps does.
+/// - [`crate::Sym`] — a value that moves over a box answers its read
+///   door's ends, met with its number's, and refuses where neither its
+///   number is valid nor its expression shown defined at every member
+///   (ERROR-DESIGN E12); every other value answers and refuses as the
+///   scalar it wraps does.
 ///
 /// Every one of them therefore honours one postcondition, which is what
 /// a generic `T: CertifiedEnclosure` body may rely on: **a `Some` never

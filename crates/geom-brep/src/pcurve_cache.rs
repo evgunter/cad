@@ -19548,6 +19548,67 @@ mod limb2_memo_rows {
         }
     }
 
+    /// **Two readings whose operands have the same ends and other
+    /// expressions share no round.** Over a box a wall's axis turns with
+    /// an angle, once a parameter's expression and once an opaque value
+    /// of the same bracket. Every number stored of the two walls has the
+    /// same ends, and the twin limb 2 forms of each in the scalar
+    /// differs: the length its axis is squared by is read as 1 where the
+    /// angle has an expression and as wide as the box where it has none.
+    /// Read after the first, the second is its own fresh reading. Red
+    /// under a key of the operands' ends alone, which serves the second
+    /// the first's hull, of a twin that is not its own.
+    #[test]
+    fn operands_with_equal_ends_and_other_expressions_share_no_round() {
+        use geom_core::sym::{ParamSymbol, with_session};
+        use geom_core::{Interval, RigidMotion, Sym, SymBudget, UnitVec3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((fresh, first, after), _) = with_session(budget, || {
+            let (lo, hi) = (0.5, 0.625);
+            let over = Interval::from_bounds(lo, hi);
+            let angle = Sym::param_over(ParamSymbol::new(0xc0), over, lo, hi);
+            let blind = Sym::opaque(over);
+            let n = |v: f64| <Sym<Interval> as Real>::from_f64(v);
+            let wall = |angle: Sym<Interval>| Surface::Cylinder {
+                frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(
+                    Point3::origin(),
+                    UnitVec3::checked(Vec3::new(angle.sin(), n(0.0), angle.cos())),
+                    Vec3::unit_y(),
+                )),
+                radius: geom::Radius::fixture(WALL, geom_core::Tol::witness())
+                    .lifted(&geom_core::lift::Stated(&n)),
+            };
+            let (told, untold) = (wall(angle), wall(blind));
+            let ends = |s: &Surface<Sym<Interval>>| {
+                geom_core::scalar_map::numbers(s)
+                    .iter()
+                    .map(|x| x.ends().map(geom_core::Ends::pair))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ends(&told), ends(&untold), "one key by the operands' ends");
+            let (rim, _) = rim_at(1.25, n);
+            // The numbers the reading states; its offset's node is
+            // minted per reading.
+            let reading = |s: &Surface<Sym<Interval>>| {
+                let locus = crate::pcurve_cache::Limb2Locus::Face;
+                limb2_offset_sup(&rim, (n(0.2), n(2.9)), s, locus, band)
+                    .map(|r| format!("{} {:?} {:?}", r.upper, r.size, r.uncleared))
+                    .expect("a rim and a wall are read")
+            };
+            limb2_memo::clear();
+            let fresh = reading(&untold);
+            limb2_memo::clear();
+            let first = reading(&told);
+            (fresh, first, reading(&untold))
+        });
+        assert_ne!(fresh, first, "the two are read apart");
+        assert_eq!(after, fresh, "the second reading is its own");
+    }
+
     /// **A memo hit is the fresh compute, bit for bit, and every input
     /// the key holds misses when it changes.** The same rim against the
     /// same wall read cold (every round a miss), warm (every round a hit)

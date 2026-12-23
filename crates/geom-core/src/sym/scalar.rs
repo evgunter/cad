@@ -32,11 +32,12 @@ use crate::spline::SpanLocate;
 ///
 /// Each [`Real`] operation numbers its node by the function `T`'s own
 /// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
-/// Only [`crate::Decide::sign_within`] behaves differently: a margin
-/// whose expression is identically zero answers `Zero` without
-/// consulting the enclosure, and over a box a margin the value leaves
-/// undecided, or reads as invalid, is read on the value's enclosure met
-/// with its expression's (the read door, [`super::read`]; E12).
+/// What is read of a value differs, in two ways (E12): a margin whose
+/// expression is identically zero answers `Zero` without consulting the
+/// enclosure, and over a box a value that moves is read through its
+/// expression (the read door, [`super::read`]): its ends and its
+/// validity are its number's enclosure met with its expression's, and a
+/// margin the number leaves undecided or reads as invalid is read there.
 ///
 /// The fields are private to this module, so a node is paired only with
 /// the number [`number`] makes for it, an input's, or one of the named

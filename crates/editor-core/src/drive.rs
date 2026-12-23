@@ -50,9 +50,11 @@
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
 //! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. One the value leaves undecided, or reads as invalid, is read on
-//! the intersection of the value's enclosure and its expression's over
-//! the box (the read door, `geom_core::SymRules::read_door`).
+//! of ε. A value that moves over the box is read through its expression:
+//! its ends, whether it is valid, and the sign of one the number leaves
+//! undecided or reads as invalid are each read on the intersection of
+//! the number's enclosure and the expression's over the box (the read
+//! door, `geom_core::SymRules::read_door`).
 //! [`crate::drive::DriveConfig::symbolic`] is the dial; with
 //! every symbolic rule off every decision falls to the numeric channel.
 //! (The path is spelled in full because these module docs are merged
@@ -1926,10 +1928,8 @@ pub(crate) enum LeafVerdict {
 /// **Which scalar, and why the choice is here rather than inside**
 /// (E12). The replay runs at `Sym<Interval>` inside a fresh session at
 /// the drive's dials ([`geom_core::sym::with_session_memo_retry`]): the
-/// numeric channel is `Interval`'s arithmetic, and the tier adds one
-/// thing — a margin whose expression is identically zero in the
-/// document's parameters decides `Zero` without consulting its
-/// enclosure.
+/// numeric channel is `Interval`'s arithmetic, and the tier adds the
+/// expression, read as the module docs say ("What the wrapper adds").
 ///
 /// The session is per-CALL and thread-local, and under the parallel
 /// schedule each leaf runs wholly on one rayon thread. What a leaf

@@ -1,10 +1,23 @@
 //! **The read door** (ERROR-DESIGN E12): over a box a value is its
-//! expression, and a margin's sign is read on the intersection of the
-//! value's enclosure and the certified enclosures of the value's
-//! expression over the box's brackets; where the expression gives none,
-//! on the value's.
+//! expression, and every read of it is on the intersection of the
+//! value's enclosure and a certified enclosure of the value's expression
+//! over the box's brackets; where the expression gives none, on the
+//! value's.
 //!
-//! # Where it sits
+//! # The two reads
+//!
+//! - **The ends** ([`ends`]): the one view of a moving value that every
+//!   bracket read at [`Sym`](super::Sym) answers (`Sym::door_ends`), and
+//!   the validity read, which is whether there are any.
+//! - **A margin's sign** ([`read`]): read on the ends first and, where
+//!   they leave it unsettled, on more of the expression.
+//!
+//! Both start from one enclosure of the node, remembered for the leaf
+//! ([`first_view`]). A sign is read on a subset of the ends, so the two
+//! never contradict; a value can have a sign its ends do not show, and
+//! [`ends`] says why they stop where they do.
+//!
+//! # Where a sign's read sits
 //!
 //! [`Sym::sign_within`](crate::Decide::sign_within) at a lane whose value
 //! speaks for a box ([`LaneBox`]) reads, in order, the paths that cost
@@ -16,7 +29,9 @@
 //! door names no method: [`read`] asks each method behind it in turn and
 //! intersects what each returns.
 //!
-//! It is open only for a node whose expression reaches a parameter of
+//! # Where it is open
+//!
+//! Only for a node whose expression reaches a parameter of
 //! real width in the leaf (`opens`, the one place the condition is
 //! written): at a zero-width replay, and for fixed geometry inside a wide
 //! leaf, the value's interval is the read, as the plain lane reads it.
