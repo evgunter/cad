@@ -295,7 +295,7 @@ impl fmt::Display for Canceled {
 impl core::error::Error for Canceled {}
 
 /// **Why the replay at `Sym` proved nothing about a row.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Unreplayed {
     /// The replay produced no value at the deciding node: it refused or
     /// escalated there, or somewhere upstream.
@@ -497,7 +497,7 @@ pub enum Map {
 
 /// **What separates an unproven row's constructions**: each cell's
 /// construction, or why the walk reached none.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Residual {
     /// Each cell's construction, in the row's cell order.
     pub constructions: Vec<Result<Construction, Unwalked>>,

@@ -571,7 +571,7 @@ enum CarrierFail {
 }
 
 /// Why [`one_cylinder`] did not establish a component.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Unestablished {
     /// Its Zero is not discharged, or its datum is not Zero.
     Undischarged(deferred::Undischarged),

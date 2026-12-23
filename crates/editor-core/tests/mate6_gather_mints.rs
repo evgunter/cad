@@ -465,7 +465,7 @@ fn door(doc: &ProfileDoc, at: RecipeNodeId, row: &NamedCoincidence, ev: &Evaluat
 /// What the replay made of an unproven row, `None` for a proven one.
 fn replayed(proof: &Proof) -> Option<(Unreplayed, editor_core::coincide::Recourse)> {
     match proof {
-        Proof::Unproven { residual, recourse } => Some((residual.replay, *recourse)),
+        Proof::Unproven { residual, recourse } => Some((residual.replay.clone(), *recourse)),
         Proof::Structural(_) => None,
     }
 }
