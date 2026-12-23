@@ -162,7 +162,7 @@ fn the_rule_holds_in_the_placement_editor() {
     click(&mut d, "New frame");
     // Three rows told apart by their numbers.
     for value in ["4 mm", "5 mm", "6 mm"] {
-        click(&mut d, "0");
+        click(&mut d, "0 mm");
         type_over(&mut d, value);
     }
     the_rule_holds(&mut d, "5 mm", "7 mm", "7 mm");
@@ -177,7 +177,7 @@ fn tab_from_one_placement_row_to_the_next_selects_its_text() {
     click(&mut d, "Add");
     click(&mut d, "New frame");
     for value in ["4 mm", "8 mm", "6 mm"] {
-        click(&mut d, "0");
+        click(&mut d, "0 mm");
         type_over(&mut d, value);
     }
     tab_to(&mut d, "8 mm");
@@ -231,7 +231,7 @@ fn three_slides(label: &str) -> Driver {
     click(&mut d, "Add");
     click(&mut d, "New frame");
     for value in ["4 mm", "8 mm", "6 mm"] {
-        click(&mut d, "0");
+        click(&mut d, "0 mm");
         type_over(&mut d, value);
     }
     d
@@ -248,24 +248,28 @@ fn a_slow_frame_does_what_its_keys_do_one_by_one() {
     let tab = || down(Key::Tab, Modifiers::NONE);
     let back = || down(Key::Tab, Modifiers::SHIFT);
     let enter = || down(Key::Enter, Modifiers::NONE);
-    let slides = |events: Vec<egui::Event>| {
+    // `8 mm` and `6 mm` are one Tab apart.
+    let slides = |from: &str, events: Vec<egui::Event>| {
         let mut d = three_slides("keyboard-slow");
-        tab_to(&mut d, "8 mm");
+        tab_to(&mut d, from);
         d.step(events);
         d.settle().expect("settles");
         ["4 mm", "8 mm", "6 mm"].map(|was| d.shows(was))
     };
     let seven = || text("7 mm");
     assert_eq!(
-        slides(vec![tab(), enter(), seven(), enter()]),
+        slides("8 mm", vec![tab(), enter(), seven(), enter()]),
         [true, true, false]
     );
     assert_eq!(
-        slides(vec![back(), enter(), seven(), enter()]),
-        [false, true, true]
+        slides("6 mm", vec![back(), enter(), seven(), enter()]),
+        [true, false, true]
     );
-    assert_eq!(slides(vec![enter(), seven(), tab()]), [true, false, true]);
-    assert_eq!(slides(vec![seven(), tab()]), [true, false, true]);
+    assert_eq!(
+        slides("8 mm", vec![enter(), seven(), tab()]),
+        [true, false, true]
+    );
+    assert_eq!(slides("8 mm", vec![seven(), tab()]), [true, false, true]);
 }
 
 /// **Tab goes on from a field left in the very next frame after Tab
@@ -273,12 +277,15 @@ fn a_slow_frame_does_what_its_keys_do_one_by_one() {
 #[test]
 fn tab_goes_on_from_a_field_left_as_soon_as_it_was_reached() {
     let mut d = three_slides("keyboard-at-once");
-    tab_to(&mut d, "4 mm");
+    tab_to(&mut d, "6 mm");
+    let onward = walk(&mut d, &[TAB]);
+    assert_ne!(onward, [Some("New…".to_owned())], "the premise");
+    tab_to(&mut d, "8 mm");
     d.step(vec![down(Key::Tab, Modifiers::NONE)]);
     d.step(vec![down(Key::Escape, Modifiers::NONE)]);
     d.settle().expect("settles");
     assert_eq!(d.focused(), None, "the premise");
-    assert_eq!(walk(&mut d, &[TAB]), [Some("6 mm".to_owned())]);
+    assert_eq!(walk(&mut d, &[TAB]), onward);
 }
 
 /// **What is typed in the frame of the Enter that opens a field is the

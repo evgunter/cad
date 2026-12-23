@@ -67,7 +67,7 @@ fn frame_editor(label: &str) -> Driver {
     click(&mut d, "Add");
     click(&mut d, "New frame");
     for value in ["4 mm", "5 mm", "6 mm"] {
-        click(&mut d, "0");
+        click(&mut d, "0 mm");
         type_over(&mut d, value);
     }
     d
@@ -179,7 +179,7 @@ fn tab_goes_on_after_the_pane_above_changed() {
         click(&mut d, "Add");
         click(&mut d, "New frame");
         // The y row, told apart by its line.
-        let y = d.find("slide along y =", 0).expect("its row");
+        let y = d.find("slide along y = ", 0).expect("its row");
         let field = egui::pos2(y.x + 57.0, y.y);
         d.click_at(field, PointerButton::Primary, Modifiers::NONE, 1)
             .expect("clicked");
@@ -187,7 +187,7 @@ fn tab_goes_on_after_the_pane_above_changed() {
         press(&mut d, Key::Tab);
         type_over(&mut d, "7 mm");
         let at = d.find("7 mm", 0).map(|at| at.y);
-        let now_z = d.find("slide along z =", 0).expect("its row").y;
+        let now_z = d.find("slide along z = ", 0).expect("its row").y;
         assert!(at.is_ok_and(|at| (at - now_z).abs() < 3.0), "{typed}");
     }
 }
