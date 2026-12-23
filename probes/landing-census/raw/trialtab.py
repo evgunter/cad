@@ -30,6 +30,19 @@ for t in T:
     rows.append((t,cz.get(t,'?'),state,pair,cell,w or ('not printed' if st=='FAIL' else ''),moved,wait,q))
 ALREADY=('a_horn_reached_at_its_cusp','a_sheet_faces_boundary_encodes','a_thin_lemons_lune_and_half','the_wide_apples_and','a_seam_split_at_a_grazing_tilt','the_outer_lane_prefers','along_the_miss_the_vertex','the_plate_joins_an_edge_lying')
 BY={'JUNCTION-A':'PR 9967','ARC-RETURN':'PR 10028','JUNCTION-B':'PR 10091','LUNES':'PR 10055'}
+BUDGET=('collapsed_rows::','the_seam_split_census_reads','a_tangent_joint_on_near_concentric_carriers::','a_narrow_sector_of_a_thin_rod','a_cone_cut_a_millionth_past','probe_the_dimple_lune_through','a_bore_just_over_a_band_wide','rounded_outlines_at_their_limits','a_loops_edges_read_simple_knots','a_sphere_face_bounded_by_a_spline_section','a_union_across_a_nurbs_edge_names')
+EDGE=('section_end_poses::a_section_end_','band_apart_partners_on_a_steep_ellipse','a_ball_across_a_lofted_wall','a_slab_round_the_prism_closes','a_trimmed_ball_crossing_the_cut_face','a_rod_down_the_tubes_inner_side','a_partner_tipped_off_the_face_builds','every_corpus_document_reads_alike','a_pierce_reads_a_dipping_edge','a_vertex_pair_reads_a_dipping_chord','a_boss_traced_on_a_hole_drilled','every_cut_clear_of_a_partial_turn','seams_lying_on_the_walls_read','a_box_along_an_inflection_ruling','a_finished_revolved_body_moved_rigidly','plates_at_the_exact_support')
+CARRY=('sheets_part_on_slanted_rims::',)
+def holder(r):
+    t=r[0]; k=r[1]
+    if '::a_wall_the_ruling_pierces_twice' in t: return 'meetings-no-record-states lane'
+    if any(a in t for a in BUDGET): return 'budget lane'
+    if any(a in t for a in EDGE): return 'shared-edge lane'
+    if any(a in t for a in CARRY) or k=='VT 7+8+9+10': return 'carry lane'
+    if k=='VT 1+14': return '1: embedgate/pinned-two-face-pair; 14: carry lane, after its cause 6'
+    if 'a_round_tilted_to_bend' in t: return 'shared-edge lane (not in its brief)'
+    h=lane.get(k) or 'none'
+    return h
 def freed(r):
     if not r[2].startswith('passes'): return ''
     if any('::'+a in r[0] for a in ALREADY): return 'merge-main-2 alone'
@@ -41,4 +54,4 @@ if __name__=='__main__':
     print('cause | refused | passes | no verdict | waits 10100 | holder')
     for k,v in sorted(K.items(),key=lambda x:-x[1]['still refused']): print(f"{k} | {v['still refused']} | {v['passes']} | {v['no verdict']} | {v['w']} | {lane.get(k,'')}")
     with open(P+'trial.tsv','w') as o:
-        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\tfreed by\n'); [o.write('\t'.join(map(str,(*r[:2],'meetings-no-record-states lane' if '::a_wall_the_ruling_pierces_twice' in r[0] else lane.get(r[1]) or 'none',*r[2:],freed(r))))+'\n') for r in rows]
+        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\tfreed by\n'); [o.write('\t'.join(map(str,(*r[:2],holder(r),*r[2:],freed(r))))+'\n') for r in rows]

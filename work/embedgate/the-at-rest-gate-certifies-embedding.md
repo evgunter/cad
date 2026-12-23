@@ -2136,9 +2136,8 @@ run at the default ε on a trial merge that was never pushed: `0df9d83fea`
 - **Nine of the 201 wait for PR 10100**, which was not in the trial.
 - **166 of the 201 stop where they stopped at `b000da9d4a`**, and 35 at another
   refusal.
-- **41 of the 201 have no holder**: 26 in 21 causes, none of which has more
-  than two tests, and two groups that are not causes, ten tests alone of
-  their kind, and five not traced.
+- **Eight of the 201 have no holder**, each alone in its cause. The table's
+  "held by" column says who has the rest.
 - **The first refusal only.** Most of these tests end at it, so what they ask
   later is unread.
 
