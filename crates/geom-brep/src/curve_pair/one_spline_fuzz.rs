@@ -24,7 +24,8 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds as _, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3};
 use test_utils::fuzz::{self, Rng};
 
 use super::{MeetFault, Meeting, Span, meet};

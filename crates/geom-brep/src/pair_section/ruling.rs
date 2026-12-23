@@ -77,6 +77,7 @@
 //! cell that spends the budget, escalates on its own reading.
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, rounding_charge,
@@ -3143,10 +3144,8 @@ pub(crate) fn coverage(
     let past = |distance: f64, reach: f64| distance * (1.0 - 1e-12) > reach * (1.0 + 1e-12);
     let clear = |bx: Box3| {
         let gap = |i: Interval, c: f64| {
-            if !i.is_certified() {
-                return f64::NAN;
-            }
-            (i.lo() - c).max(c - i.hi()).max(0.0)
+            i.ends()
+                .map_or(f64::NAN, |i| (i.lo() - c).max(c - i.hi()).max(0.0))
         };
         let (gx, gy, gz) = (
             gap(bx.x, centre.x),
@@ -3180,11 +3179,8 @@ pub(crate) fn coverage(
         let [big_a, qb, qc] = quadratic(p, a);
         let disc = qb.square().plus(qc.times(big_a).neg());
         // Off zero: the enclosure is certified and excludes it.
-        let apart = |i: Iv<Interval>| {
-            let h = hull(i);
-            h.is_certified() && (h.lo() > 0.0 || h.hi() < 0.0)
-        };
-        let covered = hull(disc).is_certified() && hull(disc).hi() < 0.0
+        let apart = |i: Iv<Interval>| hull(i).ends().is_some_and(|h| h.mig() > 0.0);
+        let covered = certified_hi(hull(disc)) < 0.0
             || [Interval::one(), Interval::zero() - Interval::one()]
                 .into_iter()
                 .all(|sign| {
@@ -3206,9 +3202,10 @@ pub(crate) fn coverage(
                         // `Iv::meet` reads exactly where its ends are.
                         let flat = |i: Iv<Interval>| {
                             let h = hull(i);
+                            let (lo, hi) = (certified_lo(h), certified_hi(h));
                             Iv {
-                                lo: Interval::from_bounds(h.lo(), h.lo()),
-                                hi: Interval::from_bounds(h.hi(), h.hi()),
+                                lo: Interval::from_bounds(lo, lo),
+                                hi: Interval::from_bounds(hi, hi),
                             }
                         };
                         let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
@@ -3217,8 +3214,10 @@ pub(crate) fn coverage(
                         // a cell to read (`Iv::meet` would read their
                         // hull).
                         debug_assert!(
-                            !(hull(one).is_certified() && hull(other).is_certified())
-                                || one.lo.lo() <= other.hi.hi() && other.lo.lo() <= one.hi.hi(),
+                            hull(one)
+                                .ends()
+                                .zip(hull(other).ends())
+                                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
                             "the ruling's two forms of one root enclose no common value \
                              over the cell [{lo}, {hi}]: {one:?} and {other:?}"
                         );
@@ -3228,9 +3227,12 @@ pub(crate) fn coverage(
                     } else if apart(narrow) {
                         qc.quotient(narrow)
                     } else {
-                        let (n, d) = (hull(wide.abs()).lo(), hull(big_a.abs()).hi());
-                        let reach = hull(p.less(ball.center().map(lift)).norm()).hi();
-                        let speed = hull(a.norm()).lo();
+                        let (n, d) = (
+                            certified_lo(hull(wide.abs())),
+                            certified_hi(hull(big_a.abs())),
+                        );
+                        let reach = certified_hi(hull(p.less(ball.center().map(lift)).norm()));
+                        let speed = certified_lo(hull(a.norm()));
                         return past(n / d * speed, reach + radius);
                     };
                     let x = p.plus(a.times(t));

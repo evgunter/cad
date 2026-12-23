@@ -279,10 +279,10 @@ impl<T: geom_core::Bounds> Along<T> {
     /// bracket for a reader that decides against a band moved by it
     /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end,
     /// rounded up a step where it is not zero, so the `f64` bounds the arc
-    /// at every scalar. NaN where it is poison, which bounds nothing.
+    /// at every scalar. NaN where it does not certify, which bounds nothing.
     #[must_use]
     pub fn metres(self) -> f64 {
-        let arc = self.arc.hi();
+        let arc = self.arc.ends().map_or(f64::NAN, geom_core::Ends::hi);
         if arc > 0.0 { arc.next_up() } else { arc }
     }
 }
@@ -300,7 +300,10 @@ impl<T: geom_core::Bounds> Along<T> {
 impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
     fn over(&self) -> (f64, f64) {
         let (lo, hi) = self.along().over;
-        (lo.lo(), hi.hi())
+        (
+            lo.ends().map_or(f64::NAN, geom_core::Ends::lo),
+            hi.ends().map_or(f64::NAN, geom_core::Ends::hi),
+        )
     }
 
     fn length(&self) -> f64 {

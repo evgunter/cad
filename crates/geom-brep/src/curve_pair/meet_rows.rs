@@ -2467,7 +2467,12 @@ fn circles_on_one_sphere_meet_at_the_certified_scalar() {
             v(conic_k.frame().u_ref()),
         )
     };
-    let mid = |x: Interval| geom::bracket_mid((geom_core::Bounds::lo(x), geom_core::Bounds::hi(x)));
+    let mid = |x: Interval| {
+        geom::bracket_mid((
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x),
+        ))
+    };
     for tilt in [1e-2, 1e-3, 3e-4] {
         let (a, b) = circles_on_one_sphere(tilt);
         let span = (0.05, TAU - 0.05);

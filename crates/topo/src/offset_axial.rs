@@ -4529,7 +4529,8 @@ mod tests {
         assert!(matches!(is_axial(&Body::<f64>::new(), band), Ok(false)));
     }
 
-    use geom_core::{Affine3, Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Affine3, Interval};
 
     /// A revolve rim at `at` over a whole turn — the placed point
     /// `at + (2, 2, 0)`, one metre off a `+z` axis through `at + (1, 2, 0)`

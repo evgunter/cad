@@ -133,11 +133,12 @@
 //! up: there, a blend radius against a spine's curvature; here, an
 //! offset distance against a patch's.
 
-use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{add_up, certified_hi, cross, div_down, max_bound, min_bound};
-use geom_core::{Band, Ends, Indeterminate, Margin, Readable, SupSpeed};
+use geom_core::interval::{
+    add_up, certified_hi, certified_lo, cross, div_down, max_bound, min_bound,
+};
+use geom_core::{Band, Bounds, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
 use crate::patch_bound::{Ball, PatchBoundError, PatchCell, patch_cells_refined};
@@ -416,16 +417,7 @@ impl core::error::Error for MeterError {}
 /// arithmetic reason. One spelling would have to pick one of the two
 /// docs, and the shared body is four comparisons.
 pub fn mig(i: Interval) -> f64 {
-    if !i.is_certified() {
-        return 0.0;
-    }
-    if i.lo() > 0.0 {
-        i.lo()
-    } else if i.hi() < 0.0 {
-        -i.hi()
-    } else {
-        0.0
-    }
+    i.ends().map_or(0.0, Ends::mig)
 }
 
 /// One cell's chart-normal facts: the enclosure of `S_u × S_v` and a
@@ -705,9 +697,10 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     // away from zero on a cell whose normal barely separated, and a
     // refused quotient carries real endpoints: `k_hi.is_finite()`
     // would pass on one.
-    if !h.is_certified() || !k.is_certified() {
+    if !k.is_certified() {
         return None;
     }
+    let h_ends = h.ends()?;
     // `H² − K` is nonnegative at every real point (the principal
     // curvatures are real): the outside fact that clamps the radicand.
     // A sound enclosure of it reaches zero, so a refused root is a
@@ -718,7 +711,7 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     }
     // Each join of a certified end with a magnitude rounds outward
     // (`add_up`), so the range cannot land an ulp inside.
-    let (a_hi, a_lo) = (add_up(h.hi(), root), -add_up(-h.lo(), root));
+    let (a_hi, a_lo) = (add_up(h_ends.hi(), root), -add_up(-h_ends.lo(), root));
     // Assembly B — Gershgorin on the shape operator `W = I⁻¹·II`,
     // `I⁻¹ = (1/A)·[[G, −F], [−F, E]]`. Its eigenvalues ARE the
     // principal curvatures (real, since `W` is similar to a symmetric
@@ -727,9 +720,10 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     let [[w11, w12], [w21, w22]] = forms.weingarten();
     // The same refusal, for the same reason, over Gershgorin's four
     // entries.
-    if !w11.is_certified() || !w12.is_certified() || !w21.is_certified() || !w22.is_certified() {
+    if !w12.is_certified() || !w21.is_certified() {
         return None;
     }
+    let (w11, w22) = (w11.ends()?, w22.ends()?);
     let b_hi = max_bound(add_up(w11.hi(), w12.mag()), add_up(w22.hi(), w21.mag()));
     let b_lo = min_bound(-add_up(-w11.lo(), w12.mag()), -add_up(-w22.lo(), w21.mag()));
     // Both assemblies are sound, so the tighter end of each wins.
@@ -1037,25 +1031,26 @@ fn cell_distance(
     cell: &PatchCell,
     p: geom_core::Point3<f64>,
 ) -> f64 {
-    if !cell.s_u.iter().chain(&cell.s_v).all(|c| c.is_certified()) {
+    let ends = |s: [Interval; 3]| Some([s[0].ends()?, s[1].ends()?, s[2].ends()?]);
+    let Some((s_u, s_v)) = ends(cell.s_u).zip(ends(cell.s_v)) else {
         return 0.0;
-    }
+    };
     let corner = net
         .ders(Interval::point(cell.u.0), Interval::point(cell.v.0))
         .point;
-    if !corner.to_array().iter().all(|c| c.is_certified()) {
+    let Some(corner) = ends(corner.to_array()) else {
         return 0.0;
-    }
+    };
     let (du, dv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
-    let gap = |c: Interval, q: f64, su: Interval, sv: Interval| {
+    let gap = |c: Ends, q: f64, su: Ends, sv: Ends| {
         let lo = c.lo() + (su.lo() * du).min(0.0) + (sv.lo() * dv).min(0.0);
         let hi = c.hi() + (su.hi() * du).max(0.0) + (sv.hi() * dv).max(0.0);
         (lo - q).max(q - hi).max(0.0)
     };
     let g = [
-        gap(corner.x, p.x, cell.s_u[0], cell.s_v[0]),
-        gap(corner.y, p.y, cell.s_u[1], cell.s_v[1]),
-        gap(corner.z, p.z, cell.s_u[2], cell.s_v[2]),
+        gap(corner[0], p.x, s_u[0], s_v[0]),
+        gap(corner[1], p.y, s_u[1], s_v[1]),
+        gap(corner[2], p.z, s_u[2], s_v[2]),
     ];
     let d = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
     if d.is_nan() { 0.0 } else { d }
@@ -1098,7 +1093,11 @@ impl CellResolution {
 
 /// A chart's interior crease values, each the point a carrier's knot is.
 fn crease_points(knots: &geom_core::spline::Knots<Interval>) -> Vec<f64> {
-    knots.crease_values().iter().map(|k| k.lo()).collect()
+    knots
+        .crease_values()
+        .iter()
+        .map(|k| certified_lo(*k))
+        .collect()
 }
 
 /// A chart's data, bit for bit: its degrees, knots, control points and
@@ -1107,9 +1106,8 @@ fn crease_points(knots: &geom_core::spline::Knots<Interval>) -> Vec<f64> {
 /// both, whatever its ends.
 fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
     let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
-    use geom_core::CertifiedEnclosure as _;
     let ends = |x: Interval| {
-        let (lo, hi) = x.certified_bracket().unwrap_or((f64::NAN, f64::NAN));
+        let (lo, hi) = x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
         [lo.to_bits(), hi.to_bits()]
     };
     let mut key = vec![

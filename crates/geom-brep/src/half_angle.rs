@@ -1804,7 +1804,8 @@ mod subdivision_guard_rows {
     /// width is the whole line and the first refuses too.
     #[test]
     fn at_interval_a_root_slope_holding_zero_is_metered_on_the_piece() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real};
         let eps = 1e-9;
         let a = Interval::from_f64(0.3);
         let zero = Interval::zero();

@@ -3,7 +3,7 @@
 //! pads, and the chord polygon's exact and composite rules.
 
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross, dot};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
 use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight};
 use geom_core::{Band, Decide, Margin, Sign};
@@ -560,7 +560,7 @@ impl PolyBlock {
             && len.is_finite()
             && block.windows(2).all(|w| {
                 let advance = (w[1].0 - w[0].0) * pt(cu / len) + (w[1].1 - w[0].1) * pt(cv / len);
-                advance.is_certified() && advance.lo() > 0.0
+                advance.ends().is_some_and(|a| a.lo() > 0.0)
             });
         #[allow(clippy::cast_precision_loss)]
         if one_way { 1.0 } else { bound as f64 }
@@ -1054,12 +1054,12 @@ impl Quotient {
         // The trim box's ends only choose where the blocks lie: each
         // block is read over its own cell, and a region the blocks do not
         // cover reads refused (`QuotientBlocks::area_over`), so a refused
-        // box moves coverage, never what a block encloses.
+        // box covers the chart whole, and moves nothing a block encloses.
         let rect = PatchRect::new((
-            tb_u.lo().max(du.0),
-            tb_u.hi().min(du.1),
+            certified_lo(tb_u).max(du.0),
+            certified_hi(tb_u).min(du.1),
             dv.0,
-            tb_v.hi().min(dv.1),
+            certified_hi(tb_v).min(dv.1),
         ))?;
         let (au, av) = (a.deriv_u(), a.deriv_v());
         let (wu, wv) = (w.deriv_u(), w.deriv_v());
@@ -1495,9 +1495,7 @@ impl Chord {
                     }
                 }
                 CrossingCut::Bracket => {
-                    if !us.is_certified() {
-                        return None;
-                    }
+                    let us = us.ends()?;
                     let (g0, g1) = (us.lo().max(lo), us.hi().min(hi));
                     if g0 <= g1 {
                         cuts.extend([g0, g1]);
@@ -2363,14 +2361,16 @@ fn composite_piece(
         .then(|| {
             let lm = chord.ell(pt(m));
             let (vk, vk1) = cell_of(vbreaks, mid(lm));
-            (lm.lo() >= vk && lm.hi() <= vk1).then_some((vk, vk1))
+            lm.ends()
+                .is_some_and(|lm| lm.lo() >= vk && lm.hi() <= vk1)
+                .then_some((vk, vk1))
         })
         .flatten();
     let Some(cell) = located else {
         let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
         let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
         let f = integrand.f(over_u, col);
-        return Some(Piece::Column(h.hi() * ((band - v0) * f).mag()));
+        return Some(Piece::Column(certified_hi(h) * ((band - v0) * f).mag()));
     };
     let column = Column::under(vbreaks, cell);
     let mi = geom::mid_param(pi, qi);
@@ -3314,8 +3314,9 @@ mod tests {
     use crate::props::quad::test_target::{
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
     };
-    use geom_core::Bounds;
+
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
 
     /// **A near-vertical chord's area is read inside the chart.** The
     /// triangle with a chord from `(1.1e-28, 0.35)` down to the corner, a

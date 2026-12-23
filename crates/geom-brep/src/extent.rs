@@ -69,7 +69,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{CertifiedBounds, Ends, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -177,7 +177,7 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// ```
 #[derive(Clone, Copy)]
 pub struct AnchorPlace<T> {
-    bracket: fn(T) -> Option<(f64, f64)>,
+    bracket: fn(T) -> Option<Ends>,
     step: fn(f64) -> T,
 }
 
@@ -238,8 +238,12 @@ pub fn surface_anchored_at<T: Real>(
     let at = match place {
         None => at,
         Some(place) => at.map(|x| match (place.bracket)(x) {
-            Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
-                (place.step)(geom_core::mid_param(lo, hi))
+            Some(e)
+                if e.lo().is_finite()
+                    && e.hi().is_finite()
+                    && e.lo().to_bits() != e.hi().to_bits() =>
+            {
+                (place.step)(geom_core::mid_param(e.lo(), e.hi()))
             }
             _ => x,
         }),
@@ -2822,7 +2826,8 @@ mod tests {
                 "a corner {corner:?} outside the ball {ball:?}"
             );
         }
-        use geom_core::Bounds;
+
+        use geom_core::test_support::RawEnds as _;
         let (meet, square) = crossing::<geom_core::Interval>();
         let ball = ExtentBall::of_cover_boxed(&meet);
         assert!(
@@ -3842,7 +3847,8 @@ mod tests {
     /// building one-point covers only, and by no row.
     #[test]
     fn a_wide_stations_run_holds_its_near_side() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_f64;
         let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
         let dir = geom_core::UnitVec3::exact_x();
@@ -4045,7 +4051,8 @@ mod tests {
     /// the covers support.
     #[test]
     fn a_pieced_locus_reads_each_stations_distance_as_its_covers_do() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         // An enclosure's two ends, each `f64`'s bits, and whether it
         // certifies.
         let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
@@ -4099,7 +4106,8 @@ mod tests {
     #[test]
     fn a_run_from_an_ellipse_stays_under_the_faces_true_run() {
         use core::f64::consts::PI;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let ellipse = |a: f64, b: f64| {
             Curve3::ellipse(
                 p(0.0, 0.0, 0.0),
@@ -4248,7 +4256,8 @@ mod tests {
     /// hundredths of it (each reads 0.997 to 0.998).
     #[test]
     fn a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let sampled = |c: &Curve3<f64>, (t0, t1): (f64, f64), at: Point3<f64>| {
             (0..=20_000)
                 .map(|k| (c.eval(t0 + (t1 - t0) * f64::from(k) / 20_000.0) - at).norm())
@@ -4411,7 +4420,8 @@ mod tests {
     /// `run_from_edge` of the face bounded by `edges` from `edges[from]`
     /// at `f64`, and its enclosure's ends at `Interval`.
     fn run_both(edges: &[(Curve3<f64>, (f64, f64))], from: usize) -> (f64, (f64, f64)) {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let float = stations(edges)
             .run_from_edge(&edges[from].0, edges[from].1)
             .length();
@@ -4565,7 +4575,8 @@ mod tests {
 mod anchor_rows {
     use super::*;
     use geom::Surface;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     /// The widest coordinate of a point enclosure.
     fn width(p: Point3<Interval>) -> f64 {

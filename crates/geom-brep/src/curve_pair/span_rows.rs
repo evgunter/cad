@@ -939,7 +939,8 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 #[test]
 fn a_span_over_a_hairpin_closer_than_the_band_reads_on_at_the_seeds_branch() {
     use super::Reading;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = cubic_hairpin(1e-10);
     let p = c.eval(0.08);
     for (seed, at) in [(0.5, 0.08), (0.92, 0.92)] {
@@ -1020,7 +1021,8 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
 #[test]
 fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
     use super::GapMeter;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let thin = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         geom_core::Size::fixture(3.0),
@@ -1350,7 +1352,8 @@ fn root_read<T: geom_core::Decide>(
 /// middle (one run passes the other end, and the copies part).
 #[test]
 fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let (t0, t1) = (0.0, 1.5 * PI);
@@ -1488,7 +1491,8 @@ fn lane_log<R>(work: impl FnOnce() -> R) -> (R, Vec<String>) {
 /// alike, and an ulp off it refuses at `f64`).
 #[test]
 fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let z = band().zero();
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
@@ -1533,7 +1537,8 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
 /// poison passes.
 #[test]
 fn a_witness_is_taken_from_a_foot_held_to_its_span() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let l = line();
     let span = Span::new(&l, (1.0, 3.0));
     let at = |f: f64| span.witness_params([f]);
@@ -1564,7 +1569,8 @@ fn a_witness_is_taken_from_a_foot_held_to_its_span() {
 /// and a shared vertex's two-arc meets part (PR 9336's review: 113).
 #[test]
 fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let (t0, t1) = (0.3, 0.3 + 1.5 * PI);
@@ -1651,7 +1657,8 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
 #[test]
 #[ignore = "red on main and here: work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md"]
 fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let m = |x: Interval| 0.5 * (x.lo() + x.hi());

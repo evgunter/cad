@@ -223,7 +223,7 @@
 
 use crate::props::curved::FaceRead;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi};
+use geom_core::interval::{Interval, certified_hi, certified_lo, min_bound};
 use geom_core::{Band, Bounds, Decide};
 
 use super::RVec3;
@@ -382,7 +382,7 @@ fn piece_reach(chart: RotationalChartQ) -> f64 {
         RotationalChartQ::Cylinder { radius } | RotationalChartQ::Sphere { radius, .. } => radius,
         RotationalChartQ::Torus { major, minor, .. } => major + minor,
     };
-    radius.hi() * PIECE_TURN
+    certified_hi(radius) * PIECE_TURN
 }
 
 /// **A rational chart term's schedule**: per span, the fewest pieces on
@@ -395,7 +395,7 @@ fn term_schedule(e: &RationalEdgeQ, reach: f64) -> Schedule {
         let speed = (0..3).fold(Interval::zero(), |acc, c| {
             acc + ((db[c].0[0] * w0 - b[c].0[0] * dw) / w0.sqr()).abs_enclosure()
         });
-        speed.is_certified() && speed.hi() * h <= reach
+        certified_hi(speed) * h <= reach
     }))
 }
 
@@ -1269,12 +1269,7 @@ fn projected_metric_length(e: &ProjectedEdgeQ, chart: RotationalChartQ) -> f64 {
     // The speed reads the frame's values and the height's slope: a
     // net's piece is read at two coefficients.
     fn rate<const K: usize>(chart: RotationalChartQ, at: &FrameJets<K>) -> f64 {
-        let speed = chart.projected_speed(at);
-        if speed.is_certified() {
-            speed.hi()
-        } else {
-            f64::NAN
-        }
+        certified_hi(chart.projected_speed(at))
     }
     match &e.carrier {
         FramedQ::Net(net) => {
@@ -1332,7 +1327,7 @@ impl RoundZero {
     /// Whether `self` and `other` name one integrand, bit for bit.
     fn same(self, other: Self) -> bool {
         // An identity check, asserted only: no enclosure rests on it.
-        let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+        let bits = |x: Interval| (certified_lo(x).to_bits(), certified_hi(x).to_bits());
         match (self, other) {
             (
                 Self::Cylinder { radius, anchor },
@@ -1925,10 +1920,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
             what: "a torus face whose radii are refused brackets or not a ring torus's \
                    (0 < r < R)",
         };
-        if !(major.is_certified() && minor.is_certified()) {
-            return Err(unsupported());
-        }
-        let floor = (major - minor).lo().min(minor.lo());
+        let floor = min_bound(certified_lo(major - minor), certified_lo(minor));
         if floor.is_nan() || floor <= 0.0 {
             return Err(unsupported());
         }
@@ -2355,22 +2347,25 @@ fn torus_face(radii: (Interval, Interval), outward: bool, per_loop: &[[Interval;
     };
     // A count `f64` holds exactly, so the ends below move by one.
     const COUNTS: f64 = 4_503_599_627_370_496.0;
-    if !(x.is_certified() && area_whole.is_certified() && area_whole.lo() > 0.0)
-        || x.mag() / area_whole.lo() >= COUNTS
-    {
+    let Some((x_ends, whole)) = x
+        .ends()
+        .zip(area_whole.ends())
+        .filter(|(x, whole)| whole.lo() > 0.0 && x.mag() / whole.lo() < COUNTS)
+    else {
         return refused;
-    }
+    };
     // `−X/A < N ≤ 1 − X/A`, over-counted at the ends of `A`'s bracket and
     // moved in past the counts that miss the window.
     let meets = |n: f64| {
-        let area = x + pt(n) * area_whole;
-        area.hi() > 0.0 && area.lo() <= area_whole.hi()
+        (x + pt(n) * area_whole)
+            .ends()
+            .is_some_and(|area| area.hi() > 0.0 && area.lo() <= whole.hi())
     };
-    let mut lo = (-x.hi() / area_whole.lo())
-        .min(-x.hi() / area_whole.hi())
+    let mut lo = (-x_ends.hi() / whole.lo())
+        .min(-x_ends.hi() / whole.hi())
         .floor();
-    let mut hi = (1.0 - x.lo() / area_whole.lo())
-        .max(1.0 - x.lo() / area_whole.hi())
+    let mut hi = (1.0 - x_ends.lo() / whole.lo())
+        .max(1.0 - x_ends.lo() / whole.hi())
         .ceil();
     if !(lo.is_finite() && hi.is_finite()) {
         return refused;
@@ -2386,7 +2381,7 @@ fn torus_face(radii: (Interval, Interval), outward: bool, per_loop: &[[Interval;
     }
     // Two counts or more cover the window: the lowest's value reaches
     // below `0` and the highest's above `A`.
-    let window = Interval::from_bounds(0.0, area_whole.hi());
+    let window = Interval::from_bounds(0.0, whole.hi());
     TorusFace {
         area: if lo == hi {
             (x + pt(lo) * area_whole).meet(window)
@@ -2613,7 +2608,7 @@ fn branch_turns(ends: Interval, turn: Interval) -> Result<i64, PropsError> {
     let gap = (turn - ends) / tau;
     let k = mid(gap).round();
     let off = (gap - pt(k)).abs_enclosure();
-    if !(off.is_certified() && off.hi() < 0.25) {
+    if !off.ends().is_some_and(|x| x.hi() < 0.25) {
         return Err(PropsError::QuadratureUnsupported {
             what: "a projected edge whose image's ends and turn disagree by no whole number \
                    of turns",
@@ -2766,7 +2761,8 @@ mod swap_rows;
 mod tests {
     use super::*;
     use crate::props::bracket::AbsEnclosure;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     use super::super::run::{LaneEnd, LaneStop, mean_boundary_displacement};
     use crate::props::PropsCheck;

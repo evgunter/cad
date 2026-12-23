@@ -1257,7 +1257,8 @@ fn the_cylinder_sphere_route_note_names_the_coaxial_arm() {
 mod interval {
     use super::*;
     use crate::shared::interval::{ip, iv3 as iv};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     /// The tilted plane×cylinder classification runs at `T = Interval`
     /// and its ellipse's residual enclosures contain zero — the

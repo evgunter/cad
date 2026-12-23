@@ -1512,9 +1512,9 @@ macro_rules! nurbs_curve {
             /// A run proved clear of every span (wholly outside the
             /// domain) reads the whole domain's bound. "Proved clear"
             /// compares the brackets of the values
-            /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
+            /// ([`geom_core::SpanLocate::structure_ends`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
-            /// knot's spans, and a poisoned bracket clears nothing.
+            /// knot's spans, and one that does not certify clears nothing.
             /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
             /// which spans a span meets by another comparison (the held
             /// knots' ends at `f64`), because it cuts each overlap into
@@ -1522,7 +1522,7 @@ macro_rules! nurbs_curve {
             /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
+                let clear = |x: T, y: T| match (x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)) {
                     (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
                     _ => false,
                 };
@@ -2033,7 +2033,7 @@ macro_rules! nurbs_curve {
                 };
                 let (mut from, mut to) = (first.span().index(), last.span().index());
                 let knot = self.knots.values()[from].point_value();
-                let low_end = t.structure_bracket().map(|(lo, _)| lo);
+                let low_end = t.structure_ends().map(geom_core::Ends::pair).map(|(lo, _)| lo);
                 if side == crate::ParamSide::Below && knot.is_some() && low_end == knot {
                     let kv = self.knots.structure();
                     if let Some(below) = (kv.first_span()..from).rev().find(|&j| self.span(j).is_some()) {
@@ -2295,12 +2295,18 @@ impl NurbsCurve3<Interval> {
         window: ParamWindow<Interval>,
         read: impl FnOnce() -> Pieced<Interval>,
     ) -> Arc<Pieced<Interval>> {
-        use geom_core::real::Bounds as _;
         // Certification is in the key, so an uncertified window is never
         // served a certified one's cover. The certified levels are not: a
         // cover's reading asks no level.
-        let key =
-            |x: Interval| -> EndKey { (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()) };
+        let key = |x: Interval| -> EndKey {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "carried: a key, which says beside the ends whether they certify"
+            )]
+            let ends = x.unasked_ends();
+            let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
+            (lo.to_bits(), hi.to_bits(), x.is_certified())
+        };
         kept(
             self.spans.as_deref(),
             |m| &m.covers,
@@ -2410,8 +2416,8 @@ impl NurbsCurve3<Interval> {
             // The knot ends only clip: the restriction re-admits `a` and
             // `b` to the span's own knots (`blossom`'s `admit`) and
             // refuses one outside it.
-            let a = lo.max(values.get(index)?.lo());
-            let b = hi.min(values.get(index + 1)?.hi());
+            let a = lo.max(values.get(index)?.ends()?.lo());
+            let b = hi.min(values.get(index + 1)?.ends()?.hi());
             if a.total_cmp(&b).is_ge() {
                 continue;
             }

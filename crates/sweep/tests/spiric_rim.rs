@@ -972,7 +972,8 @@ fn the_export_splines_difference_vanishes_at_its_nodes_and_respects_its_bound() 
 }
 
 mod interval_rows {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
 

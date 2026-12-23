@@ -205,7 +205,7 @@ fn a_witness_off_both_surfaces_between_samples_refuses_at_limb_2() {
 /// distance read short (a divisor read too large) leaves `g` outside it.
 #[test]
 fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let eps = band().zero();
     let g = 1.5 * eps;
     let z = Vec3::new(0.0, 0.0, 1.0);

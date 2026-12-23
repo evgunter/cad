@@ -53,9 +53,9 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{div_down, div_up, max_bound};
+use geom_core::interval::{certified_hi, div_down, div_up, max_bound};
 use geom_core::k_stats::decide;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
@@ -455,7 +455,10 @@ impl Partner for &ImplicitForm {
         if !(g.is_finite() && g > 0.0) {
             return 0.0;
         }
-        div_down(inf, (Interval::point(speed) * Interval::point(g)).hi())
+        div_down(
+            inf,
+            certified_hi(Interval::point(speed) * Interval::point(g)),
+        )
     }
 
     fn settle(

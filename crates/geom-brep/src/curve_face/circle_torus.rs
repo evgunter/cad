@@ -595,7 +595,8 @@ mod tests {
 
     use super::*;
     use crate::curve_face::circle_roots::door_answer;
-    use geom_core::{Bounds, Interval, Real, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real, Tol};
 
     /// The first cut's middle of piece `k` of a whole turn about `θ = 0`,
     /// where the walk reads its first jets (`half_angle`'s first cut:
