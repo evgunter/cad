@@ -13,8 +13,8 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    EntityKey, EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, RoleSeg, StableName,
+    EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    RoleSeg, StableName, names::EntityKey,
 };
 use fixture::{len, minted, on_frame, table, tol};
 use topo::Body;
@@ -131,7 +131,7 @@ fn named(
 ) -> Vec<StableName> {
     table(ev, node)
         .iter()
-        .filter(|(_, e)| matches!(e, editor_core::Entry::Unique(r) if pick(r.key)))
+        .filter(|(_, e)| matches!(e, editor_core::names::Entry::Unique(r) if pick(r.key)))
         .map(|(n, _)| n.clone())
         .collect()
 }
@@ -303,7 +303,7 @@ fn a_cup_a_size_edit_puts_inside_a_bands_region_vanishes_on_the_blends_verdict()
                     table(&ev2, blend).lookup(n).is_none(),
                     "{what} ({verb}): at 0.1 the carve takes the cup's face"
                 );
-                let res = editor_core::resolve_with_prior(
+                let res = editor_core::resolve::resolve_with_prior(
                     editor_core::RunCtx {
                         doc: &doc2,
                         eval: &ev2,
@@ -328,7 +328,7 @@ fn a_cup_a_size_edit_puts_inside_a_bands_region_vanishes_on_the_blends_verdict()
                 assert!(
                     matches!(
                         diagnosis,
-                        editor_core::Diagnosis::PredicateFlip {
+                        editor_core::resolve::Diagnosis::PredicateFlip {
                             predicate: "fillet3_face_clearance" | "fillet3_ring_clearance",
                             from: geom_core::Sign::Positive,
                             to: geom_core::Sign::Negative,

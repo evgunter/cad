@@ -29,7 +29,7 @@ use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::loss::Goes;
 use crate::nodes::HeldPick;
-use crate::offer::{DropWhy, Dropped, Editor, Lost};
+use crate::offer::{DropWhy, Dropped, Editor, Lost, TextGone};
 use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
@@ -1412,6 +1412,20 @@ pub(crate) struct RenameDraft {
     pub(crate) text: String,
 }
 
+/// **What each field that can hold text not entered is of**, as the
+/// document spoke it ([`Drafts::typed_for`]), `None` where it holds none.
+#[derive(Debug)]
+pub(crate) struct TypedFor {
+    /// The node of the value field holding refused text, and the text.
+    refused: Option<(RecipeNodeId, String, String)>,
+    /// The naming field.
+    name: Option<String>,
+    /// The variable's rename field.
+    rename: Option<String>,
+    /// The node's label field.
+    label: Option<String>,
+}
+
 /// **Which variable's row to bring into view and focus**
 /// ([`Drafts::variable_focus`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1529,6 +1543,67 @@ impl Drafts {
             self.close_new_variable();
             self.variable_focus = Some(VariableFocus::Declared(name.clone()));
         }
+    }
+
+    /// **What the fields holding text not entered are of**, spoken by
+    /// `doc`, before an undo or a redo that may take them away
+    /// ([`Self::stepped`]).
+    pub(crate) fn typed_for(&self, doc: &Doc<ProfileProgram>) -> TypedFor {
+        let node = |node| crate::nodes::name_of(doc, node);
+        let var = |var| match doc.var_name(var) {
+            Some(name) => name.to_string(),
+            None => "a variable".to_owned(),
+        };
+        TypedFor {
+            refused: (self.expr_target).map(|(at, _)| (at, node(at), self.expr_text.clone())),
+            name: self.name_draft.as_ref().map(|draft| node(draft.node)),
+            rename: self.rename_draft.as_ref().map(|draft| var(draft.var)),
+            label: self.label_text.as_ref().map(|(at, _)| node(*at)),
+        }
+    }
+
+    /// **An undo or a redo stepped the document to `doc`**: the text of a
+    /// field that went with what it was of, or that shows something else
+    /// now, is let go of, and answered to be said. `was` is
+    /// [`Self::typed_for`] of the document before the step.
+    pub(crate) fn stepped(&mut self, was: TypedFor, doc: &Doc<ProfileProgram>) -> Vec<TextGone> {
+        let mut lost: Vec<TextGone> = Vec::new();
+        let mut gone = |said, text: String, stays| {
+            if !text.trim().is_empty() {
+                lost.push(TextGone { said, text, stays });
+            }
+        };
+        let held = |node| doc.node(node).is_some();
+        // A profile's is let go of already ([`Self::accepted`]).
+        let of = self.expr_target.map(|(node, _)| node);
+        if let Some((node, said, text)) = was.refused
+            && (of.is_none() || !held(node))
+        {
+            self.expr_target = None;
+            self.expr_text.clear();
+            gone(said, text, held(node));
+        }
+        if let Some(said) = was.name
+            && let Some(draft) = self.name_draft.take_if(|draft| {
+                !held(draft.node)
+                    || (!draft.share && doc.slot(draft.node, draft.slot) != Some(draft.var))
+            })
+        {
+            gone(said, draft.text, held(draft.node));
+        }
+        if let Some(said) = was.rename
+            && let Some(draft) = (self.rename_draft)
+                .take_if(|draft| doc.var_name(draft.var) != draft.seeded.as_ref())
+            && draft.seeded.as_ref().map(ToString::to_string).as_ref() != Some(&draft.text)
+        {
+            gone(said, draft.text, true);
+        }
+        if let Some(said) = was.label
+            && let Some((_, text)) = self.label_text.take_if(|(node, _)| !held(*node))
+        {
+            gone(said, text, false);
+        }
+        lost
     }
 
     /// **The rename field is showing `shown`'s label** (`None`: no

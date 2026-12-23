@@ -248,6 +248,16 @@ impl BooleanTool {
         picks_line(self.seated(by))
     }
 
+    /// [`Self::line`] while the next click may still settle which pick is
+    /// which ([`crate::tools::Tools::click_turns`]): what is held, and no
+    /// role.
+    pub(crate) fn line_without_roles(&self, by: Speaker<'_>) -> Sentence {
+        let held = self.seated(by).into_iter().filter_map(|(_, held)| held);
+        let mut line = Sentence::from("picked: ");
+        line.append(Sentence::joined(held, " and "));
+        line
+    }
+
     /// The line's items: each pick by its role, an open seat's `None`.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| {

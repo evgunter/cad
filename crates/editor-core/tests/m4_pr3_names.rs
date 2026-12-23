@@ -6,10 +6,10 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CapEnd, EntityKind, Entry, EvalOptions, Evaluation, LoopProgram, MeridianEnd,
-    Node, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramArcData,
-    ProgramStep, ProgramTarget, Qualifier, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band,
-    band_rim, evaluate, meridian_vertex,
+    CancelToken, CapEnd, EntityKind, EvalOptions, Evaluation, LoopProgram, MeridianEnd, Node,
+    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band, band_rim, evaluate,
+    meridian_vertex, names::Entry, names::Qualifier,
 };
 use fixture::{ang, insert, len, len2, minted, on_frame, revolve_about, table};
 use geom_core::Tol;

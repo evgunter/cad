@@ -2117,6 +2117,21 @@ impl Tools {
             .is_some_and(|on| on.stage == Stage::Alone)
     }
 
+    /// **Whether a click on the body offered would make a subtraction's
+    /// one pick the body removed** ([`Self::stood_on`]): until then the
+    /// pick, the tool's own, has no role, since a click on any other body
+    /// keeps it.
+    pub fn click_turns(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> bool {
+        self.holds_its_own_pick()
+            && (self.boolean())
+                .is_some_and(|tool| tool.operation() == pncad::topo::BooleanOp::Subtract)
+            && self.stands_on(doc, standing).is_some()
+    }
+
     /// **The body the boolean tool's own pick stands on, where `selection`
     /// picks it**: a click on it is the offer of [`Self::stands_on`] taken,
     /// so the two ways of picking that body seat it alike. `None` once the

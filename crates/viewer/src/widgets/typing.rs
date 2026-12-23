@@ -12,22 +12,20 @@
 
 use eframe::egui;
 
-/// The text field that had the keyboard, kept to see it leave.
+use crate::session::refuse::Step;
+
+/// The text field that has the keyboard, as the frame before left it.
 #[derive(Clone, Copy, Debug)]
-struct Typing(egui::Id);
+struct Typing {
+    field: egui::Id,
+    /// Whether it was handed anything typed ([`handed`]) since its last
+    /// undo or redo.
+    typed: bool,
+}
 
 /// Where [`Typing`] is kept.
 fn home() -> egui::Id {
     egui::Id::new("viewer::widgets::typing")
-}
-
-/// Which way a step goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Way {
-    /// Undo.
-    Back,
-    /// Redo.
-    Forward,
 }
 
 /// **What the field with the keyboard does with one undo or redo.**
@@ -49,24 +47,79 @@ pub(crate) fn focused(ctx: &egui::Context) -> Option<egui::Id> {
         .flatten()
 }
 
-/// **A field's undo ends where its typing does**: called between frames,
-/// it clears the undo of the field the keyboard has left, so that the
-/// next typing in that field cannot be undone into this one's text.
+/// **A field's undo begins where its typing does**: called between frames,
+/// it clears the undo of a field that has just taken the keyboard. What
+/// egui kept before is of an earlier typing in it, or the number that a
+/// driven field shows until its expression replaces it.
 pub(crate) fn between_frames(ctx: &egui::Context) {
     let now = focused(ctx);
     let was = ctx.data(|data| data.get_temp::<Typing>(home()));
-    if let Some(Typing(was)) = was.filter(|was| Some(was.0) != now)
-        && let Some(mut state) = egui::TextEdit::load_state(ctx, was)
+    if was.map(|was| was.field) == now {
+        return;
+    }
+    if let Some(field) = now
+        && let Some(mut state) = egui::TextEdit::load_state(ctx, field)
     {
         state.clear_undoer();
-        state.store(ctx, was);
+        state.store(ctx, field);
     }
     ctx.data_mut(|data| match now {
-        Some(now) => {
-            data.insert_temp(home(), Typing(now));
+        Some(field) => {
+            let typed = false;
+            data.insert_temp(home(), Typing { field, typed });
         }
         None => data.remove::<Typing>(home()),
     });
+}
+
+/// **What the frame about to begin hands the field with the keyboard**:
+/// `stepped` where `events` starts with an undo or a redo of its own.
+pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event], stepped: bool) {
+    let typing = events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::Text(_)
+                | egui::Event::Paste(_)
+                | egui::Event::Cut
+                | egui::Event::Ime(_)
+                | egui::Event::Key {
+                    key: egui::Key::Backspace | egui::Key::Delete,
+                    pressed: true,
+                    ..
+                }
+        )
+    });
+    ctx.data_mut(|data| {
+        if let Some(mut was) = data.get_temp::<Typing>(home()) {
+            was.typed = typing || (was.typed && !stepped);
+            data.insert_temp(home(), was);
+        }
+    });
+}
+
+/// **Whether the field with the keyboard holds text a person typed**, and
+/// has not entered: what it holds is not what its typing began with.
+pub(crate) fn holds_text(ctx: &egui::Context) -> bool {
+    let Some(mut undoer) = focused(ctx)
+        .and_then(|field| egui::TextEdit::load_state(ctx, field))
+        .map(|state| state.undoer())
+    else {
+        return false;
+    };
+    let typed = ctx
+        .data(|data| data.get_temp::<Typing>(home()))
+        .is_some_and(|was| was.typed);
+    if undoer.is_in_flux() && typed {
+        return true;
+    }
+    let Some(held) = kept(&undoer) else {
+        return false;
+    };
+    let mut first = held.clone();
+    while let Some(before) = undoer.undo(&first) {
+        first = before.clone();
+    }
+    first.1 != held.1
 }
 
 /// A text, and where the caret stood in it.
@@ -83,20 +136,20 @@ fn kept(undoer: &egui::util::undoer::Undoer<Point>) -> Option<Point> {
 /// **How far the field with the keyboard takes a step in `way` itself**:
 /// `None` where no field has the keyboard, or the one that has it has
 /// nothing to take back or put back.
-pub(crate) fn reach(ctx: &egui::Context, way: Way) -> Option<Reach> {
+pub(crate) fn reach(ctx: &egui::Context, way: Step) -> Option<Reach> {
     let id = focused(ctx)?;
     let mut undoer = egui::TextEdit::load_state(ctx, id)?.undoer();
     if undoer.is_in_flux() {
         // A change since the last point leaves nothing to put back.
-        return (way == Way::Back).then_some(Reach::Unsettled);
+        return (way == Step::Undo).then_some(Reach::Unsettled);
     }
     let held = kept(&undoer)?;
     let mut at = held.clone();
     let mut steps = 0;
     loop {
         at = match way {
-            Way::Back => undoer.undo(&at),
-            Way::Forward => undoer.redo(&at),
+            Step::Undo => undoer.undo(&at),
+            Step::Redo => undoer.redo(&at),
         }?
         .clone();
         steps += 1;

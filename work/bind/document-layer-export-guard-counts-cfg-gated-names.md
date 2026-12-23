@@ -2,10 +2,11 @@
 id: document-layer-export-guard-counts-cfg-gated-names
 kind: issue
 title: The document-layer export guard counts cfg-gated names; its profile-layer sibling does not
-status: open
+status: closed
 opened: 2026-09-14
 priority: P4
 cost: E
+closed: 2026-12-17
 ---
 
 ## What
@@ -52,3 +53,11 @@ raw text where its sibling does not. Both guards are `meta`'s shape of
 instrument, but the surface they guard is the façade's, which is LIB's.
 
 Found by DOCM-9's fix pass, reported by its R2 review lane (MINOR-4).
+
+## 2026-12-17: closed (CIW, branch `ciw/pncad-not-carried-is-the-root`)
+
+Both guards are gone. One gate, `scripts/gates/facade-carries-every-root-export.sh`,
+reads both layers' roots through one view, and its header states the
+rule: a gate naming `test` or `test-support` is not read, because no
+consumer's build turns those on. Any other gate is a shipped
+configuration and is read, `interval` and `debug_assertions` among them.

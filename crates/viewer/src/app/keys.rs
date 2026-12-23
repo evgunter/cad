@@ -11,6 +11,15 @@
 //! while that field has something of its own to take back or put back
 //! ([`crate::widgets::typing`]): then the key is the field's.
 //!
+//! **What a person did is done in the order they did it**, however much of
+//! it one frame brings. Everything arrives in one queue
+//! ([`Pressed::arrived`]), and a frame is handed the front of it, up to
+//! the next key of a control: that key is decided at the start of a frame
+//! of its own, over what everything before it has left, and what comes
+//! after the control's act waits until the window has been drawn with it
+//! done. A click that waited is dropped, and said, where what it was aimed
+//! at is no longer under it ([`Aim`]).
+//!
 //! Module kind: **driver** — part of the app driver: it reads and
 //! moves the [`ViewerApp`]'s state.
 
@@ -18,9 +27,10 @@ use std::collections::VecDeque;
 
 use eframe::egui;
 
-use super::{Control, ViewerApp};
+use super::{Control, DocumentKey, ViewerApp};
 use crate::frame;
 use crate::session::SessionOp;
+use crate::session::refuse::Step;
 use crate::widgets::typing;
 
 /// Whether a browser lets a page have a key.
@@ -159,10 +169,10 @@ impl Control {
     }
 
     /// Which way the control steps a history, a field's own included.
-    fn steps(self) -> Option<typing::Way> {
+    fn steps(self) -> Option<Step> {
         match self {
-            Self::Undo => Some(typing::Way::Back),
-            Self::Redo => Some(typing::Way::Forward),
+            Self::Undo => Some(Step::Undo),
+            Self::Redo => Some(Step::Redo),
             Self::New
             | Self::Open
             | Self::Save
@@ -174,163 +184,268 @@ impl Control {
     }
 }
 
-/// One press of Undo or Redo, not yet given to the field that has the
-/// keyboard or to the document.
-#[derive(Clone, Debug)]
-struct Step {
-    control: Control,
-    way: typing::Way,
-    /// The event it came in, which is what a field takes it by.
-    event: egui::Event,
+/// **What a press of the pointer was aimed at**: the widget under it in
+/// the window as it stood when the press arrived, and the document that
+/// was drawn. A press that waited for a key's act is handed on only while
+/// both still hold, or on the toolbar the first alone, since the toolbar's
+/// controls are the same ones over any document.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Aim {
+    widget: Option<(egui::LayerId, egui::Id, egui::Rect)>,
+    over: Option<DocumentKey>,
 }
 
-/// **The presses read and not yet done.**
+/// What arrived, and what it was aimed at, where it is a press of the
+/// pointer.
+#[derive(Clone, Debug)]
+struct Arrived {
+    event: egui::Event,
+    aim: Option<Aim>,
+}
+
+/// A key held down.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    key: egui::Key,
+    /// The field that took its first press: the hold is that field's, and
+    /// reaches the document by a new press alone.
+    field: Option<egui::Id>,
+    /// When it was last heard.
+    at: f64,
+}
+
+/// How long after the last a press of a held key can still be its repeat,
+/// where nothing says that the key went up: longer than a Mac's repeats
+/// are apart, and shorter than a person's two presses.
+const REPEATS_WITHIN: f64 = 0.12;
+
+/// **What a person did, not yet done.**
 #[derive(Debug, Default)]
 pub(super) struct Pressed {
-    /// Each done on a frame of its own, after the one it was read for, so
-    /// that a field has taken what was typed before it, and each finds
-    /// what the one before it left.
-    waiting: VecDeque<Control>,
-    /// The one this frame does.
+    /// Every event not yet handed to a frame, in the order they came. One
+    /// at the front that presses a control is what the next frame decides.
+    arrived: VecDeque<Arrived>,
+    /// The control this frame presses.
     due: Option<Control>,
     /// The key held down, whose further presses are repeats.
-    held: Option<egui::Key>,
-    /// The steps behind one a field took this frame: whose they are is
-    /// read off what that one leaves.
-    undecided: VecDeque<Step>,
-    /// The field handed a step that may have moved its caret alone
-    /// ([`typing::Reach::Unsettled`]), and the step.
-    tried: Option<(egui::Id, Step)>,
+    held: Option<Held>,
+    /// The field handed the undo at the front, which may have moved its
+    /// caret alone ([`typing::Reach::Unsettled`]).
+    tried: Option<egui::Id>,
+    /// The button of a dropped press, whose release goes with it.
+    dropped: Option<egui::PointerButton>,
+    /// Where the toolbar was last drawn.
+    toolbar: Option<egui::Rect>,
 }
 
 impl Pressed {
-    /// **`step`, given to the field that has the keyboard** while it has
-    /// one of its own to make, as key events in `kept`, and to the
-    /// document's control otherwise. `typed` is whether this frame types
-    /// anything before it. Answers whether a field took it.
-    fn decide(
-        &mut self,
-        ctx: &egui::Context,
-        step: Step,
-        typed: bool,
-        kept: &mut Vec<egui::Event>,
-    ) -> bool {
-        let field = typing::focused(ctx);
-        let reach = match step.way {
-            // What the frame types is the field's to take back, and
-            // leaves it nothing to put back.
-            typing::Way::Back if typed => field.map(|_| typing::Reach::Unsettled),
-            typing::Way::Forward if typed => None,
-            way @ (typing::Way::Back | typing::Way::Forward) => typing::reach(ctx, way),
-        };
-        match reach {
-            Some(typing::Reach::Unsettled) => {
-                kept.push(step.event.clone());
-                self.tried = field.map(|field| (field, step));
-                true
-            }
-            Some(typing::Reach::Steps(steps)) => {
-                kept.extend(core::iter::repeat_n(step.event, steps));
-                true
-            }
-            None => {
-                self.waiting.push_back(step.control);
-                false
-            }
-        }
+    /// The toolbar as this frame drew it.
+    pub(super) fn drew_toolbar(&mut self, at: egui::Rect) {
+        self.toolbar = Some(at);
     }
 
-    /// Whether anything read is still to be done on a later frame.
-    fn owes(&self) -> bool {
-        !self.waiting.is_empty() || !self.undecided.is_empty() || self.tried.is_some()
+    /// What a press at `pos` is aimed at, over the document `over`.
+    fn aim(&self, ctx: &egui::Context, pos: egui::Pos2, over: DocumentKey) -> Aim {
+        Aim {
+            widget: crate::widgets::under(ctx, pos).map(|on| (on.layer_id, on.id, on.rect)),
+            over: self
+                .toolbar
+                .is_none_or(|toolbar| !toolbar.contains(pos))
+                .then_some(over),
+        }
     }
 }
 
+/// Who the key at the front of the queue is for.
+enum Taker {
+    /// A field, which makes this many steps of its own.
+    Field(egui::Id, usize),
+    /// A field, whose step has to be seen before it is known.
+    Unsettled(egui::Id),
+    /// A field that holds text and has nothing to put back.
+    Keeps(egui::Id),
+    /// The document's control.
+    Document,
+}
+
+impl Taker {
+    fn of(ctx: &egui::Context, control: Control) -> Self {
+        let (Some(way), Some(field)) = (control.steps(), typing::focused(ctx)) else {
+            return Self::Document;
+        };
+        match typing::reach(ctx, way) {
+            Some(typing::Reach::Steps(steps)) => Self::Field(field, steps),
+            Some(typing::Reach::Unsettled) => Self::Unsettled(field),
+            None if way == Step::Redo && typing::holds_text(ctx) => Self::Keeps(field),
+            None => Self::Document,
+        }
+    }
+}
+
+/// What a Redo says in a field that holds text and has nothing to put
+/// back.
+const NOTHING_TO_PUT_BACK: &str =
+    "nothing to redo in the field, whose text is not in the document yet";
+
+/// What is said of a click that waited and was dropped.
+const CLICK_OUTRUN: &str =
+    "the click came with a key pressed before it, which changed what it was on: click again";
+
+/// A line about a key.
+fn said(words: impl Into<String>) -> frame::Message {
+    // The same press says it again.
+    frame::Message::new(frame::Subject::Document, words.into(), frame::Retold::Again)
+}
+
 impl ViewerApp {
-    /// **Read the keys of the controls** out of the frame `input` begins,
-    /// between it and the last.
+    /// **Hand the frame `input` begins the front of what has arrived**, up
+    /// to the next key of a control, and decide that key where it is the
+    /// first of all. Called between frames, ahead of everything else that
+    /// reads the events, so that each reader sees what this frame does.
     pub(super) fn read_keys(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         typing::between_frames(ctx);
         let paged = self.page.is_some();
+        let now = crate::widgets::begins_at(ctx, input);
+        let over = self.document_key();
         let pressed = &mut self.pressed;
-        pressed.due = pressed.due.or_else(|| pressed.waiting.pop_front());
-        let mut kept = Vec::with_capacity(input.events.len());
-        // An undo that only moved the caret has still to be done.
-        if let Some((field, step)) = pressed.tried.take()
-            && typing::only_moved_the_caret(ctx, field)
-        {
-            pressed.undecided.push_front(step);
-        }
-        let mut taken = false;
-        while !taken && let Some(step) = pressed.undecided.pop_front() {
-            taken = pressed.decide(ctx, step, false, &mut kept);
-        }
-        // Whether a field's text may have changed since egui last kept it.
-        let mut typed = false;
         for event in core::mem::take(&mut input.events) {
-            let (key, modifiers) = match &event {
+            let aim = match &event {
+                egui::Event::PointerButton {
+                    pos, pressed: true, ..
+                } => Some(pressed.aim(ctx, *pos, over)),
+                _ => None,
+            };
+            pressed.arrived.push_back(Arrived { event, aim });
+        }
+        // Whether this frame hands the field a step of its own.
+        let mut stepped = false;
+        // The control's act is still to be done: no frame drew since.
+        while pressed.due.is_none()
+            && let Some(next) = pressed.arrived.pop_front()
+        {
+            let control = match &next.event {
                 egui::Event::Key {
                     key,
                     pressed: true,
                     modifiers,
                     ..
-                } => (*key, *modifiers),
-                egui::Event::Key { key, .. } => {
-                    pressed.held = pressed.held.filter(|held| held != key);
-                    kept.push(event);
-                    continue;
-                }
-                // Its release goes elsewhere.
-                egui::Event::WindowFocused(false) => {
-                    pressed.held = None;
-                    kept.push(event);
-                    continue;
-                }
-                // A Mac's browser never says that a key went up while ⌘
-                // was down.
-                egui::Event::ModifiersChanged(now) => {
-                    pressed.held = pressed.held.filter(|_| now.command);
-                    kept.push(event);
-                    continue;
-                }
-                _ => {
-                    typed |= matches!(
-                        event,
-                        egui::Event::Text(_)
-                            | egui::Event::Paste(_)
-                            | egui::Event::Cut
-                            | egui::Event::Ime(_)
-                    );
-                    kept.push(event);
-                    continue;
-                }
+                } => Control::pressed_by(ctx, paged, *modifiers, *key)
+                    .map(|(control, keyed)| (control, keyed.repeats, *key)),
+                _ => None,
             };
-            let Some((control, keyed)) = Control::pressed_by(ctx, paged, modifiers, key) else {
-                typed |= matches!(key, egui::Key::Backspace | egui::Key::Delete);
-                kept.push(event);
+            let Some((control, repeats, key)) = control else {
+                match &next.event {
+                    egui::Event::Key { key, .. } => {
+                        pressed.held = pressed.held.filter(|held| held.key != *key);
+                    }
+                    // Its release goes elsewhere.
+                    egui::Event::WindowFocused(false) => pressed.held = None,
+                    egui::Event::PointerButton {
+                        pos,
+                        pressed: true,
+                        button,
+                        ..
+                    } => {
+                        if next
+                            .aim
+                            .is_some_and(|aim| aim != pressed.aim(ctx, *pos, over))
+                        {
+                            pressed.dropped = Some(*button);
+                            self.notices.push(said(CLICK_OUTRUN));
+                            continue;
+                        }
+                    }
+                    egui::Event::PointerButton { button, .. }
+                        if pressed.dropped == Some(*button) =>
+                    {
+                        pressed.dropped = None;
+                        continue;
+                    }
+                    _ => {}
+                }
+                input.events.push(next.event);
                 continue;
             };
-            let repeat = pressed.held.replace(key) == Some(key);
-            if repeat && !keyed.repeats {
+            // Decided over what everything before it has left.
+            if !input.events.is_empty() {
+                pressed.arrived.push_front(next);
+                break;
+            }
+            // An undo that only moved the caret has still to be done.
+            if let Some(field) = pressed.tried.take()
+                && !typing::only_moved_the_caret(ctx, field)
+            {
+                pressed.held = Some(Held {
+                    key,
+                    field: Some(field),
+                    at: now,
+                });
                 continue;
             }
-            match control.steps() {
-                Some(way) => {
-                    let step = Step {
-                        control,
-                        way,
-                        event,
-                    };
-                    if taken {
-                        pressed.undecided.push_back(step);
-                    } else {
-                        taken = pressed.decide(ctx, step, typed, &mut kept);
-                    }
+            // A Mac's browser says no key went up while ⌘ is down.
+            let unsaid = paged && ctx.os().is_mac();
+            let repeat = pressed
+                .held
+                .filter(|held| held.key == key && (!unsaid || now - held.at < REPEATS_WITHIN));
+            pressed.held = Some(Held {
+                key,
+                field: repeat.and_then(|held| held.field),
+                at: now,
+            });
+            if repeat.is_some() {
+                // The repeats that piled up behind a slow frame are one.
+                while pressed.arrived.front().is_some_and(|behind| {
+                    matches!(&behind.event, egui::Event::Key { key: again, pressed: true, .. } if *again == key)
+                }) {
+                    pressed.arrived.pop_front();
                 }
-                None => pressed.waiting.push_back(control),
+                if !repeats {
+                    continue;
+                }
+            }
+            let taker = Taker::of(ctx, control);
+            let begun_in = repeat.and_then(|held| held.field);
+            let field = match taker {
+                Taker::Field(field, _) | Taker::Unsettled(field) | Taker::Keeps(field) => {
+                    Some(field)
+                }
+                Taker::Document => None,
+            };
+            if begun_in.is_some() && (begun_in != field || matches!(taker, Taker::Keeps(_))) {
+                continue;
+            }
+            match taker {
+                Taker::Field(field, steps) => {
+                    stepped = true;
+                    pressed.held = Some(Held {
+                        key,
+                        field: Some(field),
+                        at: now,
+                    });
+                    (input.events).extend(core::iter::repeat_n(next.event, steps));
+                }
+                Taker::Unsettled(field) => {
+                    stepped = true;
+                    // As it was: the next frame decides the same press.
+                    pressed.held = repeat;
+                    pressed.tried = Some(field);
+                    input.events.push(next.event.clone());
+                    pressed.arrived.push_front(next);
+                    break;
+                }
+                Taker::Keeps(field) => {
+                    pressed.held = Some(Held {
+                        key,
+                        field: Some(field),
+                        at: now,
+                    });
+                    self.notices.push(said(NOTHING_TO_PUT_BACK));
+                    break;
+                }
+                Taker::Document => pressed.due = Some(control),
             }
         }
-        input.events = kept;
+        typing::handed(ctx, &input.events, stepped);
     }
 
     /// **The press due this frame, done**, before anything draws.
@@ -339,17 +454,12 @@ impl ViewerApp {
             typing::leave(ctx);
             match self.stands(control).blocked {
                 None => self.press(ctx, control, ops),
-                // The same press says it again.
-                Some(why) => self.notices.push(frame::Message::new(
-                    frame::Subject::Document,
-                    why,
-                    frame::Retold::Again,
-                )),
+                Some(why) => self.notices.push(said(why)),
             }
             // The line is drawn from what the last frame left.
             ctx.request_repaint();
         }
-        if self.pressed.owes() {
+        if !self.pressed.arrived.is_empty() {
             ctx.request_repaint();
         }
     }
