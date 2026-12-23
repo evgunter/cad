@@ -132,7 +132,7 @@ fn a_meet_rests_on_both_its_readings() {
         let v = |name: &str| {
             Sym::<Interval>::param(
                 ParamSymbol::new(test_utils::symbol_id(name)),
-                Interval::from(1.0),
+                Interval::from_f64(1.0),
             )
         };
         let (a, b, c) = (v("a"), v("b"), v("c"));
