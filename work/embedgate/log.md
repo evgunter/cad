@@ -973,3 +973,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - **For Ev, not yet asked:** main's two-arc pencil (PR 8236, on PR 8077's ruling) certifies a lens node where tier 3 keeps nothing. The sentence that licensed it was replaced by PR 9753, which did not look at the lens. Either tier 3 keeps the lens as a fact, or the text names it. PR 9753 is ours, so the question is too.
 - 2026-12-23 05:28Z — **Fork 5 dispatched: what a lens node rests on** (tier 3 keeps no fact there; PR 9753's text refuses it, main's pencil certifies it). Two designers; draws and statement on analysis/design-fork/what-a-lens-node-rests-on. PR 9903 does not wait for it.
 - 2026-12-23 05:30Z — Fork 5: designer A's report is in and recorded on the analysis branch. B is still at work.
+- 2026-12-23 05:33Z — Fork 5: both first reports in. They agree on the main answer; round 1 is on where the fact comes from and how much text changes.
