@@ -500,59 +500,83 @@ const SQUARE: [(f64, f64); 4] = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)]
 const TIP: (f64, f64) = (0.5, 0.5);
 
 /// **A cell between the two images of an edge used twice is never out of
-/// the face**, which lies on both sides of the edge. The strut's second
-/// row is stated again with the same ends and its middle `δ` beside the
-/// edge, and certifies; the body validates. A cell in the gap reads
-/// undecided, at any place across it and along it, and one past twice the
-/// gap reads in, on either side.
+/// the face**, which lies on both sides of the edge. The strut's rows are
+/// stated again with the same ends and their middles beside the edge, one
+/// of them or both, to either side; each certifies and the body validates.
+/// A cell in the gap reads undecided, at any place across it and along it,
+/// and one past it reads in, on either side.
 ///
 /// Red where the strut's rows' errors are read nowhere, where the better
-/// row's is read for both, and where the door is placed under them.
+/// row's is read for both, and where the door is placed well under them.
 #[test]
 fn a_cell_between_a_struts_two_images_is_not_out() {
     let eps = band().zero();
-    for (which, s) in [(0, 0.6), (1, 0.3), (1, 0.6), (1, 0.9)] {
-        let delta = s * eps;
+    // How far each row's middle stands off the edge, in ε.
+    for parts in [[0.6, 0.0], [0.0, 0.3], [0.0, 0.6], [0.0, -0.9], [0.9, -0.9]] {
+        let what = format!("{parts:?} ε");
         let (mut body, face, strut) = strutted(&SQUARE, TIP);
-        let r = 0.5_f64.sqrt();
-        let (from, off) = (SQUARE[2], (r * delta, -r * delta));
-        let mid = |k: f64| {
-            let of = |a: f64, b: f64, off: f64| 0.5 * (a + b) + k * off;
-            (of(from.0, TIP.0, off.0), of(from.1, TIP.1, off.1))
+        let (from, r) = (SQUARE[2], 0.5_f64.sqrt() * eps);
+        // The chart point `t` along the strut and `off` ε beside it.
+        let beside = |t: f64, off: f64| {
+            let of = |a: f64, b: f64, by: f64| a + (b - a) * t + off * by;
+            (of(from.0, TIP.0, r), of(from.1, TIP.1, -r))
         };
         let length = (from.0 - TIP.0).hypot(from.1 - TIP.1);
-        let lens = net(&[from, mid(2.0), TIP], length);
-        restate(&mut body, face, strut[which], &lens, None);
+        for (he, off) in strut.into_iter().zip(parts) {
+            let lens = net(&[from, beside(0.5, 2.0 * off), TIP], length);
+            restate(&mut body, face, he, &lens, None);
+        }
         crate::validate::validate(&body).unwrap();
         assert_eq!(crate::pcurves::validate_pcurves(&body, band()).len(), 0);
-        let what = format!("half {which}, {s}ε");
         let [_, _, twice] = all_errors(&body, face);
+        let mut read = twice.iter().map(|e| match e {
+            StopError::Certified(m) => *m,
+            StopError::Band => panic!("{what}: a row with no error"),
+        });
+        let (a, b) = (read.next().unwrap(), read.next().unwrap());
+        let worst = eps * f64::max(parts[0].abs(), parts[1].abs());
         assert!(
-            matches!(twice[..], [StopError::Certified(a), StopError::Certified(b)]
-                if a.min(b) < 1e-13 && delta * (1.0 - 1e-6) - 1e-15 <= a.max(b)
-                    && a.max(b) <= 1.2 * delta + 1e-14),
+            worst * (1.0 - 1e-6) - 1e-15 <= a.max(b) && a.max(b) <= 1.2 * worst + 1e-14,
             "{what}: {twice:?}"
         );
-        // At `t` along the strut the images stand `4t(1 − t)·δ` apart.
         for t in [0.25, 0.5, 0.75] {
-            let gap = 4.0 * t * (1.0 - t);
-            let on = |across: f64| {
-                let of = |a: f64, b: f64, off: f64| a + (b - a) * t + across * off;
-                let at = (of(from.0, TIP.0, off.0), of(from.1, TIP.1, off.1));
-                cell_at(&body, face, at, 1e-13)
-            };
+            let at = |off: f64| cell_at(&body, face, beside(t, off), 1e-13);
+            let [p, q] = parts.map(|off| 4.0 * t * (1.0 - t) * off);
             for share in [0.1, 0.25, 0.5, 0.75, 0.9] {
                 assert_eq!(
-                    on(share * gap),
+                    at(p + (q - p) * share),
                     CellRegion::Undecided,
                     "{what}: {t} along, {share} across"
                 );
             }
-            let past = (4.0 * eps).max(fine()) / delta;
-            for across in [-past, past] {
-                assert_eq!(on(across), CellRegion::Inside, "{what}: {t} along, past it");
+            let past = (4.0 * eps).max(fine()) / eps;
+            for off in [-past, past] {
+                assert_eq!(at(off), CellRegion::Inside, "{what}: {t} along, past it");
             }
         }
+    }
+}
+
+/// **So is a cell between a seam's two images**, a period apart: one row's
+/// middle stated `0.9ε` into the tube's chart, where the wall runs at eight
+/// metres a unit of `u`. Red where the seam's rows' errors are read nowhere.
+#[test]
+fn a_cell_between_a_seams_two_images_is_not_out() {
+    let (mut body, face) = seamed_tube();
+    let off = 0.9 * band().zero() / 8.0;
+    let (he, [a, b]) = halves(&body, face)
+        .into_iter()
+        .find(|(_, [a, b])| (a.x - b.x).abs() < 1e-9)
+        .unwrap();
+    let into = if a.x < 0.5 { off } else { -off };
+    let mid = (a.x + 2.0 * into, 0.5 * (a.y + b.y));
+    let lens = net(&[(a.x, a.y), mid, (b.x, b.y)], (b.y - a.y).abs());
+    restate(&mut body, face, he, &lens, None);
+    assert_eq!(crate::pcurves::validate_pcurves(&body, band()).len(), 0);
+    for share in [0.1, 0.25, 0.5, 0.75, 0.9] {
+        let u = (a.x + share * into).clamp(5e-15, 1.0 - 5e-15);
+        let got = cell_at(&body, face, (u, 0.5), 1e-14);
+        assert_eq!(got, CellRegion::Undecided, "{share} across");
     }
 }
 
