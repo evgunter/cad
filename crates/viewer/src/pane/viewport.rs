@@ -2293,7 +2293,8 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
-        // What a caption stands clear of, read only where one is drawn.
+        // What a caption stands clear of, read only where one is drawn;
+        // not what a hover marks, which comes and goes with the pointer.
         let captioned = self.index.is_some_and(|index| index.mixes_spaces(&display));
         let outlines = if captioned {
             [
