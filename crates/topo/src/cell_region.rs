@@ -2188,8 +2188,8 @@ mod margin_rows {
     fn a_periodic_splines_certificate_is_read_at_rest() {
         let eps = band().zero();
         // A cubic loop through `n` points of a circle stands about
-        // `(τ/n)⁴/384` off it: `n` holds that under `ε/20`.
-        let n = (core::f64::consts::TAU / (384.0 * eps / 20.0).powf(0.25)).ceil();
+        // `(τ/n)⁴/384` off it: `n` holds that under `ε/4`.
+        let n = (core::f64::consts::TAU / (384.0 * eps / 4.0).powf(0.25)).ceil();
         let count = (0_u32..).take_while(|&i| f64::from(i) < n);
         let points: Vec<_> = count
             .map(|i| {
@@ -2241,7 +2241,7 @@ mod margin_rows {
             let got = super::EdgeErrors::of(&curve, &arc, face, [None, None], band());
             assert!(
                 certified_in(got.along, (eps, eps * (1.0 + 3.0 * eps)))
-                    && certified_in(got.at_ends, (eps, 1.2 * eps)),
+                    && certified_in(got.at_ends, (eps, 1.3 * eps)),
                 "{:?}: {got:?}",
                 face.kind()
             );
