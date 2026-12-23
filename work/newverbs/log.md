@@ -62,3 +62,10 @@ Nothing dispatched.
   **Order after Ev's answer:** the built-in face of lines and arcs first,
   since it waits only for the profile of several regions; font files wait
   for SPLINEWALL's spline segment and its extruded wall.
+- 2026-12-23 — **A cap names its region** (the regions lane asked). A
+  name for each region's cap is always written, by the minted id of the
+  step that opens the region's outer loop, and not only where there are
+  several: NS3 says that a name never reads how many siblings there are.
+  The alternative kept one-region names as they are, and renamed the
+  first letter's caps when a second letter came. Every cap name changes
+  spelling, and a saved file that holds one refuses typed.
