@@ -2155,6 +2155,191 @@ mod tests {
         }
     }
 
+    /// The meridian of `torus()`'s tube at azimuth `u`, as an edge's circle.
+    fn meridian_edge(u: f64) -> Curve3<f64> {
+        SurfaceCurve::meridian(&on(&torus()), Point2::new(u, 0.0), true)
+            .unwrap()
+            .carrier()
+    }
+
+    /// **Which of a ring torus's two meridians a parallel crosses is read
+    /// by the side of the axis, over a box**: the torus 5 by 1.5, its tube
+    /// radius `± 1e-4`, at `Interval`, the parallel at tube angle 1
+    /// against the whole meridian edge at each of four azimuths. The
+    /// parallel crosses the edge's plane twice, once on the edge and once
+    /// on its mirror; one meeting is kept, on the edge's side, and nothing
+    /// is left undecided. Red with the edge's circle read as a distance
+    /// from its centre: zero on the edge, `1e-4` wide, in band.
+    #[test]
+    fn a_ring_meridians_side_is_decided_over_a_box() {
+        use geom_core::{Bounds, Interval, k_stats};
+        let boxed = |x: f64| {
+            if x == 1.5 {
+                Interval::from_bounds(x - 1e-4, x + 1e-4)
+            } else {
+                Interval::from_bounds(x, x)
+            }
+        };
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let surface = torus().fixture_at(geom_core::lift::Stated(&boxed));
+        let leg = SurfaceCurve::parallel(
+            &Charted::record(key(), &surface),
+            Point2::new(point(0.2), point(1.0)),
+            true,
+        )
+        .unwrap();
+        for u in [0.9, 2.3, -2.0, -0.6] {
+            let edge = meridian_edge(u).fixture_at(geom_core::lift::Stated(&boxed));
+            let span = (point(-3.0), point(3.0));
+            let on = OnSurface::edge(key(), &edge, span);
+            let (met, record) =
+                k_stats::detached(|| on.meet(&leg, || ((point(0.0), point(6.0)), false), ROW, b()));
+            let Ok(Met::Meets(meetings)) = met else {
+                panic!("azimuth {u}: {met:?}")
+            };
+            let [meeting] = &meetings[..] else {
+                panic!("azimuth {u}: one meeting, got {}", meetings.len())
+            };
+            let (at, _) = meeting.at.into_parts();
+            assert!(
+                at.x.lo() * u.cos() + at.y.lo() * u.sin() > 5.0 - 1.5,
+                "azimuth {u}: the meeting is on the edge's side of the axis"
+            );
+            assert!(meeting.sided, "azimuth {u}");
+            assert!(
+                record.recorded().escalations.is_empty(),
+                "azimuth {u}: {:?}",
+                record.recorded().escalations
+            );
+        }
+    }
+
+    /// **A near-horn ring's side is never read wrong.** A ring is minted
+    /// with `R − r` decided positive, so its innermost parallel stands past
+    /// `Kε` from the axis and its side is decided: read here at `1.1·Kε`,
+    /// on the meridian's own side and on its mirror's. A point nearer the
+    /// axis than any ring's is, as a wide box could hold, is undecided in
+    /// the band's gap and cannot be told within the zero. Red where such a
+    /// point is given a side, or a decided one the wrong side.
+    #[test]
+    fn a_near_horn_rings_side_is_never_read_wrong() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let least = 1.1 * band.escalate();
+        let ring = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(1.0, 1.0 - least, geom_core::Tol::witness()),
+        };
+        let charted = on(&ring);
+        let edge = SurfaceCurve::meridian(&charted, Point2::new(0.0, 0.0), true).unwrap();
+        let carrier = edge.carrier();
+        let section = OnSurface::edge(charted.key(), &carrier, (0.0, 1.0)).own_section(&edge);
+        let read = |x: f64| section.of_its_own(Point3::new(x, 0.0, 0.0), None, ROW, band);
+        for (side, sign) in [(1.0, Sign::Positive), (-1.0, Sign::Negative)] {
+            assert_eq!(
+                read(side * least).ok(),
+                Some(sign),
+                "the ring's own, {side}"
+            );
+            let gap = read(side * 0.25 * band.escalate());
+            assert!(
+                matches!(gap, Err(Unreached::InBand(_))),
+                "in the gap: {gap:?}"
+            );
+            assert_eq!(read(side * 0.25 * band.zero()).ok(), Some(Sign::Zero));
+        }
+    }
+
+    fn any_unit(rng: &mut test_utils::fuzz::Rng) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            if v.norm() > 0.2 && v.norm() < 1.0 {
+                return v.normalize();
+            }
+        }
+    }
+
+    /// A ring: fat, thin, near-horn or plain, its frame turned and its
+    /// centre up to `1e3` from the origin.
+    fn any_ring(
+        rng: &mut test_utils::fuzz::Rng,
+        band: Band,
+    ) -> (geom::Surface<f64>, Frame<f64>, f64, f64) {
+        let major = rng.log_uniform((4e3 * band.escalate()).max(1e-3), 1e3);
+        let gap = match rng.below(3) {
+            0 => rng.log_uniform(1.01 * band.escalate(), 1e3 * band.escalate()),
+            1 => major * rng.range(0.02, 0.98),
+            _ => major - rng.log_uniform(2.0 * band.escalate(), 0.02 * major),
+        };
+        let minor = major - gap;
+        let axis = any_unit(rng);
+        let seam = axis.cross(any_unit(rng)).normalize();
+        let far = [0.0, 1.0, 1e3][rng.below(3)];
+        let origin = Point3::origin() + any_unit(rng) * far;
+        let frame = Frame::new(origin, axis, seam);
+        (
+            geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+            },
+            frame,
+            major,
+            minor,
+        )
+    }
+
+    /// **A ring's meridian and its Villarceau circle are each told from
+    /// their mirror on every ring**, a thin and a near-horn one included:
+    /// no point of the circle is read as its mirror's and no point of the
+    /// mirror as the circle's, and each that stands past the band from the
+    /// other circle is told.
+    #[test]
+    fn a_rings_circles_are_told_from_their_mirrors() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let mut rng = test_utils::fuzz::start("on_surface_mirrors");
+        for i in 0..test_utils::fuzz::scaled(1000) {
+            let (surface, frame, major, minor) = any_ring(&mut rng, band);
+            let charted = on(&surface);
+            let leg = SurfaceCurve::parallel(&charted, Point2::new(0.0, 0.0), true).unwrap();
+            let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)));
+            let b = n.cross(a);
+            let sin = minor / major;
+            let cos = ((major - minor) * (major + minor)).sqrt() / major;
+            for (name, out, axis, radius) in [
+                ("meridian", major, b, minor),
+                ("Villarceau", minor, n * cos - b * sin, major),
+            ] {
+                let about = |side: f64| {
+                    let centre = frame.origin() + a * (out * side);
+                    let frame = Frame::new(centre, axis, a);
+                    Curve3::Circle(Circle::new(frame, geom_core::Size::fixture(radius)))
+                };
+                let (own, mirror) = (about(1.0), about(-1.0));
+                let section = OnSurface::edge(key(), &own, (-PI, PI)).own_section(&leg);
+                for t in [0.0, 0.3, 1.9, PI, 4.0] {
+                    for (circle, other, sign) in
+                        [(&own, -1.0, Sign::Positive), (&mirror, 1.0, Sign::Negative)]
+                    {
+                        let y = circle.eval(t);
+                        let centre = frame.origin() + a * (out * other);
+                        let far = ((y - centre).norm() - radius).abs();
+                        let got = section.of_its_own(y, None, ROW, band).ok();
+                        let what = format!(
+                            "{} #{i}: R {major:e} r {minor:e}, {name} at {t}, {far:e} from the other",
+                            test_utils::fuzz::replay()
+                        );
+                        let told = far > 1.01 * band.escalate();
+                        let undecided = matches!(got, None | Some(Sign::Zero));
+                        assert!(got == Some(sign) || !told && undecided, "{what}: {got:?}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The largest distance of a sample of `curve` from `surface`, read
     /// through the surface's chart: the foot's point against the sample.
     fn off_surface(surface: &geom::Surface<f64>, curve: &SurfaceCurve<f64>) -> f64 {
