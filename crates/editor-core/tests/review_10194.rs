@@ -820,7 +820,7 @@ fn review_evaluation_says_what_the_seat_reads() {
         let (next, id) = step(
             doc,
             insert(Node::Union {
-                members: Bodies::spelled(vec![Operand::Node(live).into(), read.into()]),
+                members: Bodies::spelled(vec![Operand::Node(live).into(), read]),
             }),
         );
         doc = next;
