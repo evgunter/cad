@@ -2371,7 +2371,11 @@ mod picked_name {
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            crate::tree::said(&editor.line(editor.active().expect("the pick started a row"), by)),
+            crate::tree::said(&crate::test_support::mate_line(
+                &editor,
+                editor.active().expect("the pick started a row"),
+                by
+            )),
             format!("on: {}; to: {}", cap(place), cap(second)),
             "the placement editor says it alike"
         );

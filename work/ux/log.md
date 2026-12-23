@@ -3285,3 +3285,161 @@ things follow it:
 - The host cuts the part's act off its sentence at the word "Recourse",
   because three refusals hold no account apart from their ending. The row on
   `doctail` names the means to replace.
+
+**00:10Z. 9792's delta read by its reviewer: two fixes before it merges.** Two
+new mate rows could get one key, so a double-click on `remove` took both and
+their picks; and a sentence lost its line break. Ruled as well: a row keeps
+an offset its kind doesn't use across undo, by the constraint's id, so the
+README stands. Accepted: once a mate has landed, its sense is kept through a
+change of kind although nobody chose it, because that keeps the copy from
+turning. I read the last delta.
+
+**00:11Z. Check-in: nothing has stalled.** Nine reviewers are out or have
+reported (9783, 9816, 9836 and 9837 in full; 9791, 9796, 9804 and 9815 on
+their deltas), and 9153, 9816, 9818, 9819, 9820 and 9782's build are being
+worked on. 9816's lane has made its count an `Advisory` and is testing it.
+171 hosted runs are queued, so merges still rest on the lanes' own gates.
+
+**00:13Z. 9815's delta read by its reviewer: small fixes before it merges.**
+Ruled:
+
+- A redo selects what its press made, unless the person selected something
+  since. It failed from the second press on, when that press read a pick.
+- A selected space is a space: a new plane goes into it, and not into the
+  world.
+- New plane on a face is one press and so one undo; it was two, on main as
+  well. Seating the plane in the step that makes it also keeps the line that
+  says a half-made mate was let go of.
+- A creation that keeps the selection says what it made in the status line.
+  Without a word the button looks dead and is pressed again.
+
+Accepted: undoing a step read back from disk can leave a deleted thing
+selected, since what a press replaced is kept in memory only.
+
+**00:15Z. 9836's local gate is complete, and its lane goes on to the coincidence
+door.** The certify job took 0.8 s after every edit; it now takes under 1 ms,
+or 6 to 11 ms where the assertion reads what was edited. The same lane takes
+`the-landing-door-replays-nodes-its-asking-rows-do-not-read` (COINCIDE's
+slate, P2, easy) on `ux/door-cone`, stacked on `ux/certify-cone`. COINCIDE
+has no orchestrator, the lane has just built the function the fix needs, and
+in the browser the page stops for as long as the door takes, at every landing
+that asks it. The lane first settles whether a proof reads outside its row's
+own cone, and compares every verdict with the whole replay's.
+
+**00:16Z. 9272's merge meets two open PRs.** 9804 conflicts in four files,
+because both say what happens where a document has no folder. Its lane merges
+main now, and checks that 9272's button for opening a listed document asks
+before it replaces anything. 9789 conflicts only in import lines and the slow
+set's list; I resolve those when it merges. 9791's local gate is complete at
+56caf94e77, and it waits only on its reviewer.
+
+**00:19Z. 9791's delta read by its reviewer: merge, after two small fixes.**
+Written steps keep their reason through 22,000 random outlines. Two
+sentences don't yet hold: when the close is written, a dead end's reason
+moves to the close, though an earlier step is still the culprit; and an
+outline that ends in a fillet is told to end at "Start (close)", which that
+row's menu doesn't offer. Ruled: a finished loop says the stop its written
+steps already had, and the sentence names a way to close that the last row's
+menu offers. I read the fix and merge.
+
+**00:21Z. 9804's delta read by its reviewer: not yet, the rule has gaps.**
+Driven in a browser that refuses downloads, a document could still be lost
+unasked. Ruled:
+
+- Nothing settles a download. A Cancel counted as having looked for the
+  file. Now Open… and the tab's close both ask while a download is the only
+  copy; the price is one more press.
+- What the view holds (where things were moved in it, what is hidden, the
+  camera, the display δ) is a way of looking and not work, so nobody is asked
+  about it, and the README says so.
+- Text in a field is asked about wherever it was typed. The list of such
+  fields was kept by hand and missed five; it is now taken from the drafts
+  exhaustively, so that a new field that is not sorted does not compile.
+
+**00:26Z. 9783 (the group, P0): three MAJORs from its full review, ruled before
+the rest of the report.** The session it was written for holds by hand.
+
+- An answer read off a run is kept under that run as well as under the
+  document. A repaired body's "Add to the product" stayed grey, with a reason
+  that was no longer true, because the answer was asked in the frame before
+  the run landed and was then kept.
+- A group holds each body once, as the latest body it has become. With a
+  fillet that failed at the press and was repaired later, the group listed
+  the plate and its own fillet.
+- The product's door acts on the body that was clicked, and its label names
+  every body it takes. Clicking the tube and taking it out took the elbow as
+  well. 9819 gives "edit placement" the same reading, so both go through one
+  function.
+
+The class in the first: a memo keyed by the document whose answer also reads
+the last run. The lane lists every one.
+
+**00:33Z. 9789 (`mate-marks`, two P1 rows) read, approved and merged.** With a
+mate row focused, what `on` and `to` read is lit on both bodies in matching
+marks; the row says each seat with a swatch of its mark, and not by its kernel
+address; and a corner can be found and picked from 16 px while a seat is
+waiting for one. GQ7 is reworded to say so. Its lane ran the whole gate on
+its own machine. The merge with main (9272's and 9798's lines beside its own)
+was resolved here and compiled, and the 71 tests where the changes meet pass.
+One case has no test: a side that reads both a face and a datum. 9810 is
+next, and is stacked on this branch.
+
+**00:35Z. 9816 (the piece count) read in full: 1 MAJOR, ruled.** The row of
+holes is fixed and 120 random chains gave no silent miss and no false alarm.
+
+- A union states one piece, as Ev approved on 9153 (2026-12-22). The lane had
+  a union state the most any one operand does, so an assertion about two posts
+  silenced a crossbar that misses one of them.
+- One body has one count: where a failing `solids(x) = n` is written, the
+  button rewrites its number and never adds a second beside it.
+- The DESIGN sentence that lets a count quiet a finding moves from 9153's
+  branch to this one, with the code that makes it true.
+- A limit, to be stated and filed on COINCIDE's slate: pieces are counted and
+  not followed, so a piece lost hides a piece broken off in the same cut.
+
+9792's lane merges main itself, because 9789 reworked the same mate rows.
+
+**00:38Z. 9837 keeps no layout between frames.** In a release build, placing ten
+failure callouts takes at most about 4 ms a frame in the largest window tried
+and under 1 ms in the small ones, still or orbiting, so a kept layout would
+save too little to be worth its state. Its full review is still out.
+
+**00:48Z. Check-in.** 9815's last read says merge, and it is being merged; one
+finding goes to 9782 instead (a second Redo in a row, with an outline held,
+makes a node and says nothing). 9819's draft change now costs 87 ms on the
+largest demo, from 1.17 s: accepted with a filed row, although my limit was
+50 ms over main, because the state is rare and the last P0 waits on this PR.
+Five lanes had not pushed for an hour or more and were asked to (9153, 9783,
+9804, 9818, 9819). 152 hosted runs are queued.
+
+**00:54Z. 9783 (the group, last P0): five more MAJORs from its full review, all
+accepted and ruled.** One principle settles most of them: a press changes only
+the placement its label names, and takes only the body that was clicked and
+what is mated to it; where the click doesn't say which of several is meant,
+there is no button and the words name them.
+
+- The other placements of a shared source no longer follow into the group (a
+  second bolt appeared). This drops a line of the PR's own table.
+- A mate reaches one drawn body, not every body made from its anchor.
+- What a listed body becomes is written into the group's own list, so no press
+  writes a `⊔` inside a `⊔`.
+- Trying an act leaves the UI thread for a service beside the checks' two, and
+  nothing is asked during a gesture: on the die it cost 3.4 s per landed
+  document, and 0.8 s on every tick of a drag, in a release build.
+
+**9837 (callouts measured first): one MAJOR early, ruled.** The overflow line
+jumped as the view moved. It captions no point of the picture, so it keeps its
+corner and the callouts give way.
+
+**9804 (files in the browser): fixes in at d43b59af2f, with its reviewer.** A
+number an unfinished tool has taken is not asked about, like its picks; what a
+create form holds survives Open…, so only closing the tab counts it.
+
+**00:59Z. 9815 (one click goes to one tool; what is made is selected) merged.** Its
+reviewer read the last head and said merge. Merged with main here: four rows'
+premises looked for "none picked", which 9789 replaced, and now read the new
+words; 91 of 91 rows where the changes meet pass, and clippy is clean. The two
+rows it answers are closed. **Main was red on clippy from 9789's merge until
+this one**: the merge left `DocumentId` imported and unused in
+`pane/create.rs`, and I had run that merged tree's tests and not clippy. From
+here every merge I resolve runs both.
