@@ -1,3 +1,9 @@
 Fork: census-cross-solid-curved-pairs-undecidable-on-shell-results (REACHHOLD), 2026-12-23
 protocol 0e3742d097
 bytes [112, 85]; designers 2; Fable is A, Opus is B
+
+First reports, as delivered (recorded before any reconciliation), in
+reachhold-cross-solid-touch/{a,b}-first.md; the brief both had is brief.md.
+Versions as the harness's transcripts name them: A Fable 5.2 (claude-fable-5-2),
+B Opus 5.6 (claude-opus-5-6). Tokens, first report: A 211461, B 366956.
+Difference of method: B built and probed on origin/embedgate/gate, A read only.
