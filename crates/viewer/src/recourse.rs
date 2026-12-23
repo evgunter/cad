@@ -106,6 +106,19 @@ pub enum Lead {
     },
 }
 
+impl Lead {
+    /// The way out of the open tool that taking it is
+    /// (`Drafts::take_lead`).
+    pub(crate) fn way(&self) -> crate::tools::Way {
+        use crate::tools::{ToolKind, Way};
+        match self {
+            Self::AssertGap { .. } => Way::Open(ToolKind::Assertion),
+            Self::EditPlacement { .. } => Way::Open(ToolKind::Place),
+            Self::Slot { .. } => Way::Leave,
+        }
+    }
+}
+
 /// **A form a refusal opens as it is heard**, filled with what the
 /// refusal determines.
 #[derive(Debug, Clone, PartialEq)]
@@ -322,7 +335,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
     }
 }
 
-/// A check finding's offers: the assertion it carries
+/// A check finding's offers: the assertion it carries, new or changed
 /// ([`CheckFinding::carried_assertion`], the one source of whether it
 /// offers one), and an unused body's product door.
 fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
@@ -336,6 +349,12 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             format!("Assert {}", crate::tree::said(&quieting.said(by))),
             SessionOp::AssertQuieting {
                 quieting: quieting.clone(),
+            },
+        ),
+        CarriedAssertion::Recount(recount) => Offer::commit(
+            format!("Change {}", crate::tree::said(&recount.said(by))),
+            SessionOp::Recount {
+                recount: recount.clone(),
             },
         ),
         CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {
@@ -359,13 +378,12 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
                     SessionOp::AddToProduct { node, body: None },
                 )
             }),
-        // Each names an edit no one door makes (the geometry, the
-        // expectation, a kernel capability), is answered in a part's
+        // Each names an edit no one door makes (the geometry, a kernel
+        // capability), is answered in a part's
         // document, or is the assertion above.
         CheckEvidence::Connectedness { .. }
         | CheckEvidence::Escalated { .. }
         | CheckEvidence::Unsupported { .. }
-        | CheckEvidence::StaleExpectation { .. }
         | CheckEvidence::UnprovenCoincidence { .. }
         | CheckEvidence::Interference { .. }
         | CheckEvidence::CarriedInterference { .. }

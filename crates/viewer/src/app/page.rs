@@ -225,7 +225,7 @@ impl ViewerApp {
         let asked = format!("Opening {} closes {here}.", chosen.name);
         let file = self.download_name();
         let mut open = true;
-        let mut closing = crate::widgets::Closing::default();
+        let (mut commit, mut cancel) = (false, false);
         let kept = egui::Id::new("open_file_losses_height");
         let held = ctx.data(|data| data.get_temp::<f32>(kept));
         let drawn = Floating::OpenFile
@@ -241,7 +241,8 @@ impl ViewerApp {
                         crate::widgets::message(ui, loss.said(&here, &file));
                     }
                 });
-                closing = crate::widgets::commit_row(ui, "Open it", None, |_| {});
+                let closing = crate::widgets::commit_row(ui, "Open it", None, |_| {});
+                (commit, cancel) = (closing.commit, closing.cancel.clicked());
                 // The window's first pass only measures it.
                 (!ui.is_sizing_pass()).then_some(held.unwrap_or(height))
             });
@@ -257,11 +258,9 @@ impl ViewerApp {
             }
             None => data.remove::<f32>(kept),
         });
-        if closing.commit
-            && let Some(chosen) = self.asked_open.take()
-        {
+        if commit && let Some(chosen) = self.asked_open.take() {
             ops.push(SessionOp::OpenHanded(chosen));
-        } else if closing.cancel || !open {
+        } else if cancel || !open {
             self.asked_open = None;
         }
     }

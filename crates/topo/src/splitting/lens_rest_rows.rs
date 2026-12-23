@@ -102,7 +102,7 @@ fn sides<T: AtRestPolicy + geom_core::CertifiedBounds>(
     body.faces()
         .map(|(f, _)| f)
         .map(|f| {
-            let side = match body.face_surface(f).unwrap() {
+            let side = match body.proven_face(f).surface().unwrap() {
                 geom::Surface::Plane { frame } => {
                     let n = p
                         .back
@@ -247,7 +247,8 @@ fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
                 let (line, _) =
                     crate::test_support_fixtures::exact_segment(xyz(at(0.0)), xyz(at(0.1)));
                 let head =
-                    crate::clearance::head_of(&body, section(&body), &line, (0.0, 0.1), band());
+                    crate::clearance::head_on(&body, section(&body), &line, (0.0, 0.1), band())
+                        .unwrap();
                 let (mut lo, mut hi) = (0.0, 0.1);
                 for _ in 0..80 {
                     let mid = 0.5 * (lo + hi);

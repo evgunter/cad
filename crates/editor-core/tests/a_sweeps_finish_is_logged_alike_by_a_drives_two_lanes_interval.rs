@@ -12,9 +12,9 @@ use crate::m10_3_driver_interval::{param, uniform, unit_square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
 use editor_core::{
-    Bodies, CancelToken, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation, FreeVar,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName, evaluate,
-    run_checks,
+    Bodies, CancelToken, ChecksConfig, ChecksError, ChecksReport, Dimension, DocEdit, EvalOptions,
+    Evaluation, FreeVar, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, RecipeNodeId,
+    UnitSym, VarName, evaluate, run_checks,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -115,13 +115,53 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
 /// its placements' components without a finding.
 #[test]
 fn a_boxed_loft_finishes_at_its_door_and_its_placements_are_counted() {
-    use editor_core::analysis::BoxAxis;
-    let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
-    let (doc, first) = crate::fixture::place(doc, loft);
-    let (doc, second) = crate::fixture::place(doc, loft);
     // ±1 cm on the half-metre section, as `eval10`'s row widens the
     // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
-    let w = 0.01;
+    boxed_placements(0.01, |loft, report| {
+        assert!(loft.is_none(), "the loft builds: {loft:?}");
+        let report = report.expect("the walk runs");
+        assert!(
+            report.findings.is_empty(),
+            "each copy is counted: {:?}",
+            report.findings
+        );
+    });
+}
+
+/// **A body too wide to finish refuses at its door, and is never
+/// counted** (F6): over a box too wide for the loft's walls to certify,
+/// the loft's own node refuses, and the connectedness check refuses the
+/// run for want of the copies' bodies.
+///
+/// *Breaks if* a body tier 3 cannot certify leaves its door, or a copy
+/// with no body is passed over.
+#[test]
+fn a_body_too_wide_to_finish_refuses_at_its_door() {
+    // The width at which the refusal is reached soonest: the search of a
+    // wider box's walls runs for minutes before it gives up.
+    boxed_placements(0.1, |loft, report| {
+        let loft = loft.expect("the loft's finish refuses it");
+        assert!(
+            format!("{:?}", loft.kind).contains("NotFinished"),
+            "the finish is what refuses: {loft:?}"
+        );
+        assert!(
+            matches!(report, Err(ChecksError::Placement(_))),
+            "a copy with no body is no count: {report:?}"
+        );
+    });
+}
+
+/// Two copies of the half-metre loft over a box ±`w` wide: the loft
+/// node's error, and what the connectedness walk says of the copies.
+fn boxed_placements(
+    w: f64,
+    read: impl FnOnce(Option<&NodeError>, Result<ChecksReport, ChecksError>),
+) {
+    use editor_core::analysis::BoxAxis;
+    let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
+    let (doc, _) = crate::fixture::place(doc, loft);
+    let (doc, _) = crate::fixture::place(doc, loft);
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),
@@ -131,53 +171,27 @@ fn a_boxed_loft_finishes_at_its_door_and_its_placements_are_counted() {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    crate::fixture::in_session(|| placements_body(&doc, loft, [first, second], &opts));
-}
-
-fn placements_body(
-    doc: &editor_core::ProfileDoc,
-    loft: editor_core::RecipeNodeId,
-    placements: [editor_core::RecipeNodeId; 2],
-    opts: &EvalOptions,
-) {
-    let ev: Evaluation<Sym<Interval>> =
-        evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
-    assert!(
-        ev.node_error(loft).is_none(),
-        "the loft builds: {:?}",
-        ev.node_error(loft)
-    );
-    // The residents that read the gathered product refuse the run as a
-    // whole when its aggregate does not finish (`ProductInvalid`): off
-    // here, so the row reads the connectedness walk alone.
-    let cfg = ChecksConfig {
-        at_rest: editor_core::Severity::Off,
-        unproven_coincidence: editor_core::Advisory::Off,
-        unused: editor_core::Advisory::Off,
-        ..ChecksConfig::default()
-    };
-    let report = run_checks(
-        doc,
-        &ev,
-        &cfg,
-        &editor_core::Stop::default(),
-        Tol::witness(),
-    )
-    .expect("the walk runs");
-    for placement in placements {
-        let findings: Vec<_> = report
-            .findings
-            .iter()
-            .filter(|f| {
-                matches!(f.subject, editor_core::FindingSubject::Output { placement: p, .. } if p == placement)
-            })
-            .map(|f| &f.evidence)
-            .collect();
-        assert!(
-            findings.is_empty(),
-            "the walk reads the loft's placement whole: {findings:?}"
+    crate::fixture::in_session(|| {
+        let ev: Evaluation<Sym<Interval>> =
+            evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        // The residents that read the gathered product refuse the run as a
+        // whole when its aggregate does not finish (`ProductInvalid`): off
+        // here, so the row reads the connectedness walk alone.
+        let cfg = ChecksConfig {
+            at_rest: editor_core::Severity::Off,
+            unproven_coincidence: editor_core::Advisory::Off,
+            unused: editor_core::Advisory::Off,
+            ..ChecksConfig::default()
+        };
+        let report = run_checks(
+            &doc,
+            &ev,
+            &cfg,
+            &editor_core::Stop::default(),
+            Tol::witness(),
         );
-    }
+        read(ev.node_error(loft), report);
+    });
 }
 
 /// **The reviewer's probe, asserting** (PR 6371 review r1, M1): a slab of

@@ -1849,7 +1849,7 @@ impl Evaluation {
         let proofs = d::coincide::prove(
             &self.doc,
             &[(node.0, &*value.coincidences)],
-            self.inner.resolver(),
+            self.inner.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )

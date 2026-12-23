@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-10
 priority: P4
 cost: E
+parent: sphere-and-spindle-faces-read-the-one-chart-window
 ---
 
 
