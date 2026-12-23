@@ -13695,6 +13695,11 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
         R::OpensWithinBand { .. } => {
             "two plane faces open from a shared vertex at an angle within the band".into()
         }
+        R::TangencyUnread { .. } => {
+            "an edge of one face leaves a vertex tangent to another face, inside its corner, and \
+             how the two part there is not read"
+                .into()
+        }
         R::MaterialUnread { .. } => {
             "whether a piece of one side lies in the other side's material was not read".into()
         }

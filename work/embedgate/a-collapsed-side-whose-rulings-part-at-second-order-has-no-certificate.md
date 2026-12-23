@@ -2,15 +2,16 @@
 id: a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate
 kind: issue
 title: A spline wall whose rulings leave its collapsed side in one direction has no certificate at the gate, where main builds it (the pinned joint at v-degree 1)
-status: review
+status: closed
 opened: 2026-12-21
 priority: P1
 refs: [the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget, a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate, a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge, a-first-order-zero-off-a-cells-middle-at-a-collapsed-side-ends-at-the-budget, 9654]
 cost: M
+closed: 2026-12-23
 ---
 
 
-**What this row owns, and where it stands.** A spline face's self pair at a collapsed side whose rulings leave it in one heading had no certificate on the gate. PR 9743 (`embedgate/second-order-collapse`) builds one, two readings one order down, and the row closes with that merge. The pinned joint's pin, which found it, is still red after the merge, for a two-face pair: `the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget` holds the pin, and with it the block on EMBEDGATE's landing on main.
+**What this row owns, and where it stands.** A spline face's self pair at a collapsed side whose rulings leave it in one heading had no certificate on the gate. PR 9743 (`embedgate/second-order-collapse`) builds one, two readings one order down, and the row closes with that merge. The pinned joint's pin, which found it, stayed red after that merge for its two-face pairs, which `the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget` reads; with both the pin builds.
 
 ## Finding
 
@@ -110,8 +111,8 @@ Each kills a mutant. Each reading has a row only it certifies: the planar lune f
 
 ### Measured on the pinned joint
 
-The joint has two collapsed faces: `4v1` (high side, `u = 1`) and `5v1` (low side, `u = 0`, the moving slab's). Instrumented runs before reading 2 was built (dev, alone):
+The joint has two collapsed faces: `4v1` (high side, `u = 1`) and `5v1` (low side, `u = 0`), both walls of the pinned slab. Instrumented runs before reading 2 was built (dev, alone):
 - **Reading 1 alone:** refuses `Budget { Decisions 2^26 }` on `5v1 × 5v1` at 611 s. Reading 1 certifies 121 pairs apart, at u-depths 2 to 7. The meeting cells never certify.
 - **With reading 2:** the self pairs of both faces certify at depth 0 to 2, twelve certifications, and reading 1 never fires there.
 
-At the branch's head the loft refuses `Budget { Pairs 65,536 }` on the two-face pair `5v1 × 8v1` after 248.1 s (local, gate env, opt 1, `--profile ci`). That is `the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget`. The full turn (`a_full_turns_pinned_vertex_builds`) and the sub-arc joint (`a_pinned_sub_arc_joint_builds_as_a_pinned_corner`) refuse at their two-face `Departure` at the pinned vertex (`a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate`).
+At that branch's head, before the two-face readings, the loft refused `Budget { Pairs 65,536 }` on the two-face pair `5v1 × 8v1` after 248.1 s (local, gate env, opt 1, `--profile ci`). That is `the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget`. The full turn (`a_full_turns_pinned_vertex_builds`) and the sub-arc joint (`a_pinned_sub_arc_joint_builds_as_a_pinned_corner`) refused at their two-face `Departure` at the pinned vertex (`a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate`).
