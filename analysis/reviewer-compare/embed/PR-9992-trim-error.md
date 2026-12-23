@@ -24,3 +24,4 @@
 | NOTE: `distance_within` under ε | unsure | answered at PR 9890: the radius' mint keeps it clear |
 | NOTE: 606 against 100 s; "every edge" | read | TAKEN, items 8 and 10 |
 | style, twelve | read | TAKEN but the two on `of`'s signature and the two spellings of an arc, left to the pass |
+- Fix pass: session_018u3gVJcMuni3qWkykuqNh7 (Opus), dispatched 2026-12-23T09:13:00Z, brief `briefs/fix-trim-error.md` @ 1ddd603b629.
