@@ -589,3 +589,10 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-23 — (SECT orchestrator) **PR 9707 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9707 and 9957 (counts and times on `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`). If its remaining parts would hold it, SECT would gain from the reader's half landing first.
 - 2026-12-23 (BOXFINISH orchestrator): filed `the-contact-reader-drops-a-knot-span-short-in-the-parameter` (P1), a wrong answer of the contact reader on a hand-written chart, found by PR 9843's review and on main too.
 - 2026-12-23 (BOXFINISH orchestrator): filed two rows from the designers on PR 9843's question about C7: `a-lofts-junction-is-described-by-what-its-certificate-answers` (P1) and `a-ripple-within-eps-across-a-short-first-span-reads-as-a-lean` (P2).
+- 2026-12-23: PR 9707's rework is in at 101ee9b456, with nothing found red that main does not have. I merged main in (15ca9d2c42), because EMBEDGATE's PR 10013 had reworked the same reader, and marked it ready so the hosted gate runs.
+  - **Review:** one full delta review, told to read the merge with PR 10013 for meaning. The first round was dual, and its findings bound what is left to check.
+  - **Refusal:** it is further off than thought. 27 sweep tests go red under the saved patch, not 7. Most share one cause, filed on that branch as `two-walls-rows-held-in-enclosures-read-no-one-net`.
+- 2026-12-23: dispatched two lanes.
+  - **`embedsmooth/contact-asks-the-tier-once`**, stacked on PR 9707: the reader's touch at the symbolic tier (over 10 GB), the crossing margins in the contradiction instrument, and what PR 9707 leaves of the `same_value` picks. Tier: dual, since it changes what every symbolic build asks about an edge.
+  - **`embedsmooth/a-junction-is-stated-as-its-row`**, from main: a loft junction's description no longer depends on its certificate's answer. Tier: single, full. Its census comes first.
+  - **Not dispatched:** `the-contact-reader-drops-a-knot-span-short-in-the-parameter` is BOXFINISH's PR 10049.
