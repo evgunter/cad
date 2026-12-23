@@ -33,5 +33,5 @@ A duplicate of GREEN's
 `main-red-the-shallow-arc-grid-census-and-a-predicate-literal-on-f6c5a0733d`.
 The census is pinned red at 1e-9 (`(54, 6, 0, 0)`) and at 1e-12 (`(28, 21,
 11, 0)`). The re-pin with its cause is filed as
-`work/strut/the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps`,
+`the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps` (`docs/doc-ledger/strut-leaves-the-tracker.md`),
 which now names this row's suspect, `56efb8234e`.

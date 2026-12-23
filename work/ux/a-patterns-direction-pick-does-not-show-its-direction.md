@@ -2,10 +2,11 @@
 id: a-patterns-direction-pick-does-not-show-its-direction
 kind: issue
 title: the pattern tool lights a picked edge or face but not the direction or axis it takes of it
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: E
+branch: ux/foot-captions
 ---
 
 

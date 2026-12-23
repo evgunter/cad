@@ -314,7 +314,7 @@ impl SceneError {
                 write!(
                     f,
                     "{}",
-                    crate::tree::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
+                    crate::nodes::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
             Self::NotTessellated(error) => {
@@ -922,7 +922,7 @@ impl core::fmt::Display for SceneDocError {
             Self::Dimension(error) => write!(f, "{error}"),
             // The edit's sentence as the viewer writes it, said by the
             // document it was refused against: no id (G4).
-            Self::Edit { error, doc } => f.write_str(&crate::tree::said_in(
+            Self::Edit { error, doc } => f.write_str(&crate::nodes::said_in(
                 doc,
                 &pncad::document::Said(&**error, pncad::document::Speaker::of(doc)).sentence(),
             )),
@@ -1040,8 +1040,7 @@ pub fn scene_of_body(
 /// the rung. The terms, by direction:
 ///
 /// - **Under the budget.** A planar face that has stopped subdividing
-///   is priced as if it would go on. This is the large term, and it is
-///   why the tour's die lands at 0.927 of the budget.
+///   is priced as if it would go on.
 /// - **Over it: the `sagitta_step` curvature.** `mesh::sizing`'s
 ///   `sagitta_step` (cylinders, cones, spheres) is `2·acos(1 − δ/ρ)`,
 ///   steeper than `√δ`, so across a factor of 8 its step shrinks by up

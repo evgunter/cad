@@ -5,7 +5,7 @@ title: replace_faces_offset drops the rows at every vertex in its move set, incl
 status: open
 opened: 2026-10-06
 priority: P3
-refs: [set-face-surfaces-describing-keeps-a-moved-edges-rows-on-a-kept-chart]
+refs: [7497]
 ---
 
 Found by reading, while answering a review question on PR 4165; not

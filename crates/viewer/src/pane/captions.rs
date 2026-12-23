@@ -498,7 +498,7 @@ impl crate::app::ViewerBehavior<'_> {
                 continue;
             };
             let galley = painter.layout(
-                crate::tree::said_in(doc, &said),
+                crate::nodes::said_in(doc, &said),
                 super::viewport::label_font(),
                 ink,
                 WIDTH.min(rect.width() - 2.0 * GAP),

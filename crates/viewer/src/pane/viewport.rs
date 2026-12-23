@@ -1536,7 +1536,7 @@ mod composed {
                     .on_face()
                     .filter(|_| create_drawn)
                     .and_then(crate::onface::OnFaceTool::face)
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 a,
                 b,
             ],
@@ -2664,7 +2664,7 @@ impl ViewerBehavior<'_> {
             // failure-read: admitted — `failure_callouts` draws the failure value's title and
             // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
             // what this count cannot see there is the title's words
-            let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
+            let crate::nodes::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
             // The failure's identity, the same in every notation: a
@@ -2730,7 +2730,7 @@ impl ViewerBehavior<'_> {
         }
         let names: Vec<String> = shown
             .iter()
-            .map(|(node, ..)| crate::tree::name_of(doc, *node))
+            .map(|(node, ..)| crate::nodes::name_of(doc, *node))
             .collect();
         let places = place_callouts(rect, &wanted, line_place);
         let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
@@ -3156,7 +3156,7 @@ mod tests {
         session.pump();
         let fault = session.product_fault().expect("the gather refuses");
         // …and it is one a node's status carries, so the badge stays silent
-        // and the tree row is the channel. Both halves asserted, since
+        // and the node row is the channel. Both halves asserted, since
         // silence is only correct while the other channel speaks.
         assert!(
             product_badge(Some(fault), session.committed_doc()).is_none(),
@@ -3164,9 +3164,9 @@ mod tests {
         );
         assert!(
             session
-                .tree_rows()
+                .node_rows()
                 .iter()
-                .any(|row| matches!(row.status, crate::tree::RowStatus::Failed { .. })),
+                .any(|row| matches!(row.status, crate::nodes::RowStatus::Failed { .. })),
             "and its status does badge it"
         );
 
@@ -3817,9 +3817,9 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                crate::tree::said_in(
+                crate::nodes::said_in(
                     landed,
-                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                    &pncad::document::Said(&crate::nodes::PickedName::face(face), by).sentence(),
                 )
             })
             .collect();

@@ -30,10 +30,10 @@ use crate::frame::Tone;
 use crate::graph::{Around, ArrowClass, Cone, GraphBox, LayoutInput, RecipeGraph, UNUSED_OPACITY};
 use crate::graph_layout::{Layout, Point, Rect};
 use crate::narrowing::Narrow;
+use crate::nodes::{self, NodeRow, RowStatus};
 use crate::props::Notation;
 use crate::session::{DocSession, Selection, SessionOp};
 use crate::theme::Theme;
-use crate::tree::{self, RowStatus, TreeRow};
 
 /// What the button that frames the whole graph says.
 pub(crate) const FIT: &str = "Fit";
@@ -264,8 +264,8 @@ fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
 
 /// **What a box says it is**: its name, as it is drawn and as the find
 /// field matches it.
-fn label(row: &TreeRow) -> String {
-    let tree::Headline { lead, muted } = tree::headline(row.name.clone(), row.which.as_deref());
+fn label(row: &NodeRow) -> String {
+    let nodes::Headline { lead, muted } = nodes::headline(row.name.clone(), row.which.as_deref());
     match muted {
         Some(muted) => format!("{lead} {muted}"),
         None => lead,
@@ -318,7 +318,7 @@ pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
 /// ([`DocSession::recipe_graph_sharing`]).
 pub(crate) fn graph_around_sharing(
     session: &DocSession,
-    built: &[(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+    built: &[(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
 ) -> (RecipeGraph, Around) {
     let graph = session.recipe_graph_sharing(built);
     let around = around(&graph, session.selection(), |var| {
@@ -414,12 +414,12 @@ pub(crate) const BEHIND_GLYPH: &str = "↻";
 /// an assertion's or a clearance's verdict in its tone, or which part
 /// of the value is empty, whose why is the status line's. `None` on a node whose status says why it
 /// has no value, which the indicator shows.
-fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
+fn readout(row: &NodeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
     if !matches!(row.status, RowStatus::Ok) {
         return None;
     }
     let readout = row.readout.as_ref()?;
-    if let crate::tree::Readout::Empty(emptiness) = readout {
+    if let crate::nodes::Readout::Empty(emptiness) = readout {
         return Some(egui::RichText::new(emptiness.short()));
     }
     Some(crate::pane::status::readout_said(
@@ -869,13 +869,13 @@ mod tests {
         arrow_shapes, cone_colour, draw_graph, label, status_glyph,
     };
     use crate::graph::{ArrowClass, Cone, KIND_GLYPHS, RecipeGraph};
+    use crate::nodes::{self, RowStatus};
     use crate::pane::headless::{Landed, landed_after, ops_after_clicking_at};
     use crate::parts::PartFiles;
     use crate::props::Notation;
     use crate::seatclass::SeatClass;
     use crate::session::{DocSession, Selection, SessionOp};
     use crate::theme::Theme;
-    use crate::tree::{self, RowStatus};
 
     /// The viewport's wheel rate, which the graph zooms at.
     const RATE: f64 = crate::input::InputMap::DEFAULT.zoom_rate_per_notch;
@@ -1030,7 +1030,7 @@ mod tests {
         let poisoned = rows.next().expect("the extrude");
         poisoned.status = RowStatus::Poisoned {
             through,
-            message: Some(tree::downstream_wording("Profile")),
+            message: Some(nodes::downstream_wording("Profile")),
         };
         drop(rows);
         let drawn = painted(&graph, 2, &Selection::None);
@@ -1065,7 +1065,7 @@ mod tests {
     /// kind, the placed badge with no count for one placement and with
     /// the count for two, and nothing for none.
     ///
-    /// Red if the box drops `TreeRow::which` (two instances of two parts
+    /// Red if the box drops `NodeRow::which` (two instances of two parts
     /// would read alike) or the badge stops counting its placements.
     #[test]
     fn a_box_says_which_part_it_is_and_counts_its_placements() {
@@ -1075,7 +1075,7 @@ mod tests {
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
         instance.spoken = crate::test_support::spoken(instance.id, Some("Instance"));
-        instance.name = crate::tree::spelled(&instance.spoken);
+        instance.name = crate::nodes::spelled(&instance.spoken);
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {
@@ -1187,7 +1187,7 @@ mod tests {
         let rows = doc
             .ids()
             .into_iter()
-            .filter(|&id| doc.node(id).is_some_and(tree::has_row))
+            .filter(|&id| doc.node(id).is_some_and(nodes::has_row))
             .count();
         at(&drawn, &format!("{rows} nodes"));
         let name = label(&held.row);

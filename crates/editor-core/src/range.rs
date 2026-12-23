@@ -182,7 +182,7 @@ use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
     BudgetKind, Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict,
-    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_vector,
+    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_rows,
     classify, does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
@@ -400,10 +400,8 @@ pub enum SideEnd {
 /// `proven_to` is the far end of the proven interval on this side (zero
 /// when nothing is). Between it and a [`SideEnd::Different`] point lies
 /// ground the search did NOT decide — [`Self::not_decided`] — which a
-/// consumer never renders as valid: a node that fails on part of an
-/// interval is among it (`drive::classify_replay` bisects such an
-/// interval to the floor and prices it `Budget`;
-/// `work/verdict/coincidence-zone-priced-budget-at-the-floor`).
+/// consumer never renders as valid: ground where a node fails is among
+/// it.
 ///
 /// [`Self::end`] is `None` exactly when the side is undecided with
 /// nothing proven different beyond; [`Self::not_decided`] is `None`
@@ -1345,7 +1343,7 @@ impl RangeSearch {
         }
         let witness = witness_build(&derived.doc, &analyzed, resolver.as_ref(), stop, tol)
             .map_err(|e| RangeRefusal::Drive(Box::new(e)))?;
-        let witness_vector = certifying_vector(&derived.doc, &witness);
+        let witness_vector = certifying_rows(&derived.doc, &witness);
         let memo = DriveMemos::new(
             &derived.doc,
             budget.memo,
