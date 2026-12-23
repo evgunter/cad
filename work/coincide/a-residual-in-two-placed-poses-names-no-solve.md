@@ -2,7 +2,7 @@
 id: a-residual-in-two-placed-poses-names-no-solve
 kind: issue
 title: A coincidence finding names an edit only once it is checked, and a mate first between two placed copies
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: M
