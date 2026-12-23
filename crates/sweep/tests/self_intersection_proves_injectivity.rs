@@ -5544,6 +5544,17 @@ fn moved<T: Scalar>(b: &topo::AtRestBody<T>, m: &geom_core::Affine3<f64>) -> top
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
+/// [`moved`], its rows completed and not finished: for a body the finish
+/// refuses, whose question a row asks itself.
+fn moved_unfinished<T: Scalar>(
+    b: &topo::AtRestBody<T>,
+    m: &geom_core::Affine3<f64>,
+) -> topo::Body<T> {
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
+    let turned = topo::transform_rigid(b, &rigid).expect("the body moves");
+    topo::test_support::completed(turned, tol()).expect("the moved body's rows complete")
+}
+
 /// The box `(-50, 50)² × (-100, top)`, at rest: a half-space below
 /// `z = top` within reach of every body here.
 fn slab<T: Scalar>(top: f64) -> topo::AtRestBody<T> {
@@ -9244,7 +9255,10 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             for k in 1..12 {
                 let angle = f64::from(k) * core::f64::consts::PI / 12.0;
                 let turn = Affine3::rotation_about_axis(Point3::origin(), axis.normalize(), angle);
-                let c = class(&moved(&rest, &turn).into_body(), false);
+                // The subtraction finishes with the touch in its records. A
+                // turned copy carries none, so its finish refuses it for the
+                // crossing this row asks for.
+                let c = class(&moved_unfinished(&rest, &turn), false);
                 assert_ne!(c, "embedded", "turned {k}π/12 about {axis:?}");
                 seen.insert(c);
             }

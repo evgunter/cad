@@ -70,3 +70,10 @@ which 7,910 cell pairs certified. At 4,096 pairs it ends on the two caps
 
 Not traced: whether the budget goes on the long side of a strip. The lemon
 is 0.089 m from tip to tip and 1e-4 m in greatest radius.
+
+## mesh reads the same refusal on another lemon (2026-12-23)
+
+PR 10076's mesh job is red on the thin lemon at bulge 0.002
+(`crates/mesh/tests/a_thin_lemons_poles_are_its_rows.rs`), which stops at
+its finish on `CellBudget::WitnessCells`, faces `2v1` and `3v1`: this row's
+search and its pair.
