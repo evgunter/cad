@@ -1901,7 +1901,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
                 }),
                 escalate,
             )?;
-            for (i, edge) in edges.iter().enumerate() {
+            for edge in edges {
                 crossings += match edge {
                     LoopEdge::Conic(k) => RayFault::of(
                         arc_crossings(lp.face, (&k.carrier, k.span), normal, q, d, band),

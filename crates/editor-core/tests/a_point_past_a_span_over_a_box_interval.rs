@@ -54,8 +54,11 @@ fn driven(at: f64, (lo, hi): (f64, f64), max_leaves: usize) -> ParamBoxVerdict {
 /// **A corner that truly crosses an edge's end is no certificate.** At
 /// the nominal the blocks stand clear of each other, each corner past the
 /// other's edges on their carriers. Every certified leaf holds them
-/// clear; a leaf that holds the corner on the other's edge is refused for
-/// a decision that turned.
+/// clear; a leaf that holds the corner on the other's edge is refused as
+/// one that differs from its witness. (The first difference the drive
+/// names is the glue's pruning query, which hands on a face pair more
+/// once the blocks meet. That the point's own place turns is
+/// `geom_brep`'s `a_point_that_crosses_a_spans_end_turns_its_record`.)
 #[test]
 fn a_box_over_which_a_corner_crosses_an_edges_end_certifies_only_its_witness() {
     let verdict = driven(1.3, (-0.6, 0.2), 24);
@@ -71,18 +74,20 @@ fn a_box_over_which_a_corner_crosses_an_edges_end_certifies_only_its_witness() {
         let (lo, _) = at(&leaf.box_);
         assert!(lo > -0.3, "a certified leaf holds the blocks clear: {lo}");
     }
-    let reasons = || {
-        verdict
-            .refused()
-            .iter()
-            .map(|leaf| (at(&leaf.box_), leaf.reason.class().name()))
-            .collect::<Vec<_>>()
-    };
-    let turned = verdict
+    let past: Vec<_> = verdict
         .refused()
         .iter()
         .filter(|leaf| at(&leaf.box_).1 < -0.3)
-        .filter(|leaf| matches!(leaf.reason, RefusalReason::FlipCrossing { .. }))
-        .count();
-    assert!(turned > 0, "a leaf past the end turns: {:?}", reasons());
+        .map(|leaf| &leaf.reason)
+        .collect();
+    assert!(!past.is_empty(), "a leaf holds the corner on the edge");
+    for reason in past {
+        assert!(
+            matches!(
+                reason,
+                RefusalReason::FlipCrossing { .. } | RefusalReason::Parted { .. }
+            ),
+            "a leaf holding the corner on the edge differs from its witness: {reason:?}"
+        );
+    }
 }

@@ -1727,3 +1727,39 @@ fn a_point_past_a_span_on_its_carrier_is_recorded_alike() {
     }
     assert!(parted.is_empty(), "the lanes part: {parted:#?}");
 }
+
+/// **A point that crosses a span's end over a box turns its record, or
+/// leaves it undecided.** On a line's span `(0, 1)`, beside the witness's
+/// point past the stop: a box inside the span answers the same question
+/// the other way, under the same name, which a comparison reads as a
+/// turn; a box over the end answers nothing, and the record is one
+/// escalation under that name. Red where being inside is recorded under
+/// a name of its own, or where the end's crossing is answered.
+#[test]
+fn a_point_that_crosses_a_spans_end_turns_its_record() {
+    use geom_core::{Interval, UnitVec3};
+    fn read<T: geom::StoresFoot>(along: T) -> (Option<bool>, Vec<String>) {
+        let (o, x) = (T::zero(), T::one());
+        let origin = Point3::new(o, o, o);
+        let (dir, _) = UnitVec3::chord(Vec3::new(x, o, o));
+        let c = Curve3::Line(geom::Line { origin, dir });
+        let span = Span::new(&c, (o, x));
+        let (got, log) = lane_log(|| span.contact(Point3::new(along, o, o), along, band()));
+        (got.ok().map(|hit| hit.is_some()), log)
+    }
+    let witness = read(1.5);
+    assert_eq!(
+        witness,
+        (Some(false), vec!["curve_pair_span_on:Positive".to_owned()])
+    );
+    let (on, log) = read(Interval::from_bounds(0.4, 0.6));
+    assert_eq!(on, Some(true));
+    assert_eq!(
+        log,
+        ["curve_pair_span_on:Zero", "curve_pair_span_at:Zero"],
+        "the same question, turned"
+    );
+    let (on, log) = read(Interval::from_bounds(0.9, 1.1));
+    assert_eq!(on, None, "a box over the end is not answered");
+    assert_eq!(log, ["ESC curve_pair_span_on"]);
+}
