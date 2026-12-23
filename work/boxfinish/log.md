@@ -5619,3 +5619,9 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **The bore** also parts at ±1e-8 on `bool_point_in_solid_denom`, likely the solid rays'; being checked.
 - **Not `kitchen_sink`'s seven** (inferred): a square of ±ε/16 is nothing.
 - **If a finish still costs many times main's time once its readings are tight,** that price goes in the deletion's PR, and to Ev if it changes what a study can afford.
+
+**2026-12-23 01:30Z — PR 9839 reviewed (single, FULL, Opus, letter S): APPROVE-WITH-FIXES, no MAJOR.** The bound holds to one ulp, and every caller takes it as a lower bound.
+- **Its best find:** a crease between the reach's two ends parts the lanes where main keeps them alike (shown at the contact reader, no document). The PR's sentence that nothing certifies there was wrong.
+- **Ruled: a box is answered only where every member of it would be.** A crease within the reach's upper end refuses; the arm stays no longer than the lower end. Rejected: leave it to the coming `contact::record` row, since that would land a known parting.
+- Taken: three surviving mutants, the class of docs that call a wide value a refusal, `f64`'s order of refusals, `Interval`s for bare pairs. The one-ulp rounding goes to `chart-arms-fit-radius-rounds-to-nearest`.
+- **CLASS:** a reader made to take a box by reading its conservative end is sound and can still part the lanes, wherever the other end would refuse. Ask of each such reader what a member at the other end answers. PR 9843's readers are being checked for it.
