@@ -1192,8 +1192,8 @@ pub struct SectionComponent<T: Real> {
     /// of the section in the cell of the ruling angle that isolates that
     /// crossing, within the band's escalation edge of the boundary (and
     /// its reading's own width), not guaranteed within its zero; both the
-    /// ends of one marched branch, the one that holds both and, where
-    /// two do, the witness too, each within the branch's pad of its end
+    /// ends of the one marched branch the carry reads the component on
+    /// (`PairSection::ended_by`), each within the branch's pad of its end
     /// ([`PairSection::carry`]).
     pub cut_ends: Option<[Point3<T>; 2]>,
 }
@@ -2398,14 +2398,14 @@ impl<T: Decide> PairSection<T> {
     /// to one: the march finds exactly as many distinct branches as the
     /// classification lists general components ([`distinct`]); a listed
     /// component's two cut ends are the two ends of exactly one branch,
-    /// an open one ([`Self::ended_by`]); a listed witness lies
-    /// on exactly one branch, which is its component's, and closed where
+    /// an open one, which holds its witness too ([`Self::ended_by`]); any
+    /// other listed witness lies on exactly one branch, which is its
+    /// component's, and closed where
     /// the component is a loop; and the components named by neither take the
     /// rest, each a branch winding at least as it claims, by a matching
     /// that does not depend on the list's order. Anything else is a
-    /// desync, but for a cut component that two branches hold whole,
-    /// its cut ends and its witness, which refuses
-    /// ([`CarryRefusal::CutEndsOnTwoArcs`]). Where the ruling sweep
+    /// desync, but for a cut component that two branches hold at all it
+    /// lists, which refuses ([`CarryRefusal::CutEndsOnTwoArcs`]). Where the ruling sweep
     /// counted the section this match is its exhaustiveness: no cell
     /// sweep runs.
     fn matched(
@@ -2567,10 +2567,10 @@ impl<T: Decide> PairSection<T> {
     }
 
     /// **The one branch a listed component's two cut ends end**: the one
-    /// branch that holds both cut ends ([`CarriedComponent::witness`]) and,
-    /// where more than one does, the component's `witness` too; an open
-    /// one, its nearer end within the band (padded by the branch's pad) of
-    /// each cut end, the two at its two ends.
+    /// branch that holds both cut ends and, where the component lists
+    /// one, its `witness` ([`CarriedComponent::holds`]); an open one, its
+    /// nearer end within the band (padded by the branch's pad) of each cut
+    /// end, the two at its two ends.
     ///
     /// Why the branch is that one: every point of a component lies within
     /// its branch's pad, in its tube's pieces ([`CarriedComponent::pad`],
@@ -2582,15 +2582,13 @@ impl<T: Decide> PairSection<T> {
     /// component's holds all three: where one branch survives, it is the
     /// component's. Nothing here leans on where the march placed its ends,
     /// which nothing certifies; they are read only after, as the check that
-    /// the branch ends where its component does. Near a grazing crossing
-    /// the ball cuts the section twice within a branch's pad, so a cut end
-    /// lies within the pads of the branches on both sides of the stretch
-    /// outside the ball: the other cut end, or the witness, tells them
-    /// apart. Where neither does, the carry refuses, naming the cut end
-    /// ([`CarryRefusal::CutEndsOnTwoArcs`]). A cut end on no branch, a
-    /// component whose points no one branch holds, and a branch that does
-    /// not end at both cut ends are desyncs; a reading in the band
-    /// escalates.
+    /// the branch ends where its component does. Where two branches hold
+    /// all the component lists (near a grazing crossing, where the ball
+    /// cuts the section twice within a branch's pad), the carry refuses,
+    /// naming the cut ends ([`CarryRefusal::CutEndsOnTwoArcs`]). A cut end
+    /// on no branch, a component whose points no one branch holds, and a
+    /// branch that does not end at both cut ends are desyncs; a reading in
+    /// the band escalates.
     fn ended_by(
         branches: &[CarriedComponent<T>],
         ends: [Point3<T>; 2],
@@ -2624,33 +2622,29 @@ impl<T: Decide> PairSection<T> {
                 "a listed component's two cut ends lie on two branches",
             ));
         }
-        if on.len() > 1 {
-            let unread = |on: &[usize]| {
-                let at =
-                    |p: Point3<T>| [p.x, p.y, p.z].map(|c| c.point_value().unwrap_or(f64::NAN));
-                CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs {
-                    ends: ends.map(at),
-                    pads: [branches[on[0]].pad, branches[on[1]].pad],
-                })
-            };
-            let Some(w) = witness else {
-                return Err(unread(&on));
-            };
+        // The witness, where the component lists one, on every candidate:
+        // the component's branch holds it, so a candidate that misses it is
+        // not the component's, one candidate or more.
+        if let Some(w) = witness {
             let mut by_witness = Vec::new();
             for &j in &on {
                 if branches[j].holds(w, band)? {
                     by_witness.push(j);
                 }
             }
-            match by_witness[..] {
-                [] => {
-                    return Err(CarryError::Desync(
-                        "no branch holding a listed component's two cut ends holds its witness",
-                    ));
-                }
-                [_] => on = by_witness,
-                _ => return Err(unread(&by_witness)),
+            if by_witness.is_empty() {
+                return Err(CarryError::Desync(
+                    "no branch holding a listed component's two cut ends holds its witness",
+                ));
             }
+            on = by_witness;
+        }
+        if let [first, second, ..] = on[..] {
+            let at = |p: Point3<T>| [p.x, p.y, p.z].map(|c| c.point_value().unwrap_or(f64::NAN));
+            return Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs {
+                ends: ends.map(at),
+                pads: [branches[first].pad, branches[second].pad],
+            }));
         }
         let j = on[0];
         let b = &branches[j];
@@ -3643,17 +3637,19 @@ pub enum CarryRefusal {
     /// ([`SiteRefusal::Unwalked`]), standing as the walk's refusal does
     /// ([`geom::PieceWalkRefusal::refusal`]).
     Unwalked(geom::PieceWalkRefusal),
-    /// A listed component's two cut ends and its witness lie within the
-    /// pads of two marched arcs (`PairSection::ended_by`), so no reading
-    /// tells which arc is the component's: near a grazing crossing the
-    /// ball cuts the section twice within an arc's pad, and a component
-    /// whose two cut ends both lie by such crossings, its witness near one
-    /// of them, reads on both.
+    /// A listed component's two cut ends, and its witness where it lists
+    /// one, lie on two marched arcs, each within its pad and in its tube's
+    /// pieces (`PairSection::ended_by`), so no reading tells which arc is
+    /// the component's: near a grazing crossing the ball cuts the section
+    /// twice within an arc's pad, and a component whose two cut ends both
+    /// lie by such crossings, its witness near one of them or none listed,
+    /// reads on both.
     CutEndsOnTwoArcs {
         /// The component's two cut ends, in metres; `NaN` where a
         /// coordinate is not a point the scalar holds.
         ends: [[f64; 3]; 2],
-        /// The pads of the first two arcs they lie on, in metres.
+        /// The pads of the first two arcs that hold all the component
+        /// lists, in metres.
         pads: [f64; 2],
     },
 }
@@ -3734,8 +3730,8 @@ impl CarryRefusal {
             } => write!(
                 f,
                 "a component of the section cut at ({x0}, {y0}, {z0}) and ({x1}, {y1}, {z1}) \
-                 lies, its cut ends and its witness, within {a:e} m and {b:e} m of two marched \
-                 arcs, so it could not be read on one. {}",
+                 lies, at its cut ends and at its witness where it lists one, within {a:e} m \
+                 and {b:e} m of two marched arcs, so it could not be read on one. {}",
                 geom_core::move_recourse!(
                     "so the region's boundary cuts the section clear of a grazing crossing"
                 )
@@ -3961,9 +3957,7 @@ pub struct CarriedComponent<T: Real> {
     ///   arcs carry neither ([`CarryRefusal::PadsMeet`]); a point read
     ///   on two components is not chosen between: it desyncs. A listed
     ///   component's cut end is read with the component's other points
-    ///   instead (its other cut end and its witness): the branch that
-    ///   does not hold one of them is not the component's, by closeness
-    ///   (`PairSection::ended_by`).
+    ///   instead (`PairSection::ended_by`).
     pub pad: f64,
     /// **How far the witness may stand from the component**, in metres;
     /// zero for a closed form. It is the farthest a piece whose span
@@ -4659,9 +4653,15 @@ impl<T: Decide> CarriedComponent<T> {
             ))
     }
 
-    /// Whether `w` lies on this component, as the carry reads it
-    /// ([`Self::witness`]).
-    fn holds(&self, w: Point3<T>, band: Band) -> Result<bool, CarryError>
+    /// **Whether `w` lies on this component, as the carry reads it**
+    /// ([`Self::witness`]): within its pad and in its tube's pieces. The
+    /// carry matches a listed component's cut ends and witness to a
+    /// marched branch by this reading alone.
+    ///
+    /// # Errors
+    ///
+    /// [`CarryError`]: an undecided reading escalates.
+    pub fn holds(&self, w: Point3<T>, band: Band) -> Result<bool, CarryError>
     where
         T: geom::StoresFoot,
     {
@@ -7132,8 +7132,9 @@ mod ended_by_rows {
     //! (`PairSection::ended_by`), on hand-built branches whose tubes
     //! overlap at their ends as a grazing crossing's do: a straight arc
     //! `A` along `x` over `[0, 1]`, its tube's end pieces `0.06` wide
-    //! about its ends and its middle pieces `0.01`, and a second arc a
-    //! hair beside it, each read within its pad of `0.05`.
+    //! about its ends and its middle pieces `0.01`, and arcs a hair beside
+    //! it, each read within its pad of about `0.05` (told apart by the
+    //! thousandth, so a refusal's pads name which arcs it read).
 
     use geom::{Curve3, Line};
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -7195,12 +7196,34 @@ mod ended_by_rows {
 
     /// `A`, and beside it `B`, `0.03` off along `−x`: each end of `A`
     /// lies within `B`'s pad and in its end pieces, and `A`'s middle in
-    /// none of `B`'s pieces.
+    /// none of `B`'s pieces. Their pads are `0.051` and `0.052`.
     fn alongside() -> Vec<CarriedComponent<f64>> {
-        vec![
+        let mut two = vec![
             arc(p(0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 1.0),
             arc(p(1.0, 0.03), Vec3::new(-1.0, 0.0, 0.0), 1.0),
-        ]
+        ];
+        two[0].pad = 0.051;
+        two[1].pad = 0.052;
+        two
+    }
+
+    /// `A`, `B` and `C` `0.03` below `A`, its pad `0.053`.
+    fn three_alongside() -> Vec<CarriedComponent<f64>> {
+        let mut three = alongside();
+        three.push(arc(p(1.0, -0.03), Vec3::new(-1.0, 0.0, 0.0), 1.0));
+        three[2].pad = 0.053;
+        three
+    }
+
+    /// The refusal's cut ends and pads, or the reading whole.
+    fn refused(got: Result<usize, CarryError>) -> [f64; 2] {
+        match got {
+            Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs { ends, pads })) => {
+                assert_eq!(ends, [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+                pads
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     fn ended_by(
@@ -7228,18 +7251,36 @@ mod ended_by_rows {
         // `0.03` from the cut ends, within its pad.
         assert_eq!(ended_by(&branches, Some(p(0.5, 0.03))).unwrap(), 1);
         for witness in [None, Some(p(0.04, 0.015))] {
-            match ended_by(&branches, witness) {
-                Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs { ends, pads })) => {
-                    assert_eq!(ends, [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], "{witness:?}");
-                    assert_eq!(pads, [0.05, 0.05], "{witness:?}");
-                }
-                other => panic!("{witness:?}: {other:?}"),
-            }
+            assert_eq!(refused(ended_by(&branches, witness)), [0.051, 0.052]);
+            assert_eq!(refused(ended_by(&swapped, witness)), [0.052, 0.051]);
         }
         assert!(matches!(
             ended_by(&branches, Some(p(0.5, 0.3))),
             Err(CarryError::Desync(_))
         ));
+        // Three arcs, every cut end on all three: the witness keeps those
+        // it lies on, and a refusal names the arcs it kept, not the first
+        // two the cut ends lie on.
+        let three = three_alongside();
+        assert_eq!(ended_by(&three, Some(p(0.5, 0.0))).unwrap(), 0);
+        assert_eq!(ended_by(&three, Some(p(0.5, 0.03))).unwrap(), 1);
+        assert_eq!(ended_by(&three, Some(p(0.5, -0.03))).unwrap(), 2);
+        assert_eq!(refused(ended_by(&three, None)), [0.051, 0.052]);
+        assert_eq!(
+            refused(ended_by(&three, Some(p(0.04, 0.0)))),
+            [0.051, 0.052]
+        );
+        // By an end, `0.035` below `A`: within `A`'s and `C`'s pads, not
+        // `B`'s (`0.065` off).
+        assert_eq!(
+            refused(ended_by(&three, Some(p(0.04, -0.035)))),
+            [0.051, 0.053]
+        );
+        let reversed: Vec<_> = three.iter().rev().cloned().collect();
+        assert_eq!(
+            refused(ended_by(&reversed, Some(p(0.04, -0.035)))),
+            [0.053, 0.051]
+        );
     }
 
     /// **A cut end on two branches is read on the one its other cut end
@@ -7261,6 +7302,29 @@ mod ended_by_rows {
                 .unwrap(),
             1
         );
+    }
+
+    /// **A cut component's witness is read on its branch, one candidate
+    /// or more**: `A` alone holds both cut ends (`B` leaves `A`'s end at
+    /// `(1, 0)` along `y`), and a witness on `A` reads `A`; a witness off
+    /// every branch, or on `B` alone, is a desync, as a listed witness on
+    /// no branch of its own is. Red against a carry that reads the witness
+    /// only where two branches hold both cut ends.
+    #[test]
+    fn a_cut_components_witness_off_its_branch_desyncs() {
+        let branches = vec![
+            arc(p(1.0, 0.03), Vec3::new(0.0, 1.0, 0.0), 1.0),
+            arc(p(0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 1.0),
+        ];
+        assert_eq!(ended_by(&branches, Some(p(0.5, 0.0))).unwrap(), 1);
+        for off in [p(0.5, 0.3), p(1.0, 0.53)] {
+            assert!(!branches[1].holds(off, band()).unwrap(), "{off:?}");
+            assert!(
+                matches!(ended_by(&branches, Some(off)), Err(CarryError::Desync(_))),
+                "{off:?}"
+            );
+        }
+        assert!(branches[0].holds(p(1.0, 0.53), band()).unwrap());
     }
 
     /// **Cut ends on no one branch, or not at its ends, desync**: a cut

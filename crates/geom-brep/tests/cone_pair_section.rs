@@ -2980,9 +2980,9 @@ fn a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely() {
 /// end does (`BranchOpenEnd`), `"cut ends on two arcs"` where the carry
 /// refuses naming them (`CutEndsOnTwoArcs`); and otherwise the error read
 /// whole, which no pinned outcome is: a desync among it. A carried pose
-/// says how many cut ends lie within another arc's pad, and how many
-/// arcs have both theirs within one other arc's, the ties the carry
-/// reads ([`graze_ties`]).
+/// says how many cut ends lie on another arc, and how many arcs have both
+/// theirs on one other arc, as the carry reads a point on an arc: the
+/// ties it met ([`graze_ties`]).
 fn graze_outcome(
     what: &str,
     (a, b): (&Surface<f64>, &Surface<f64>),
@@ -3021,32 +3021,27 @@ fn graze_outcome(
     }
 }
 
-/// **The cut ends a carry cannot read by its own arc's pad alone**, by
-/// the carriers' samples: how many cut ends lie within another carried
-/// branch's pad, and how many cut components have both their cut ends
-/// within one other branch's, which only the witness tells apart
-/// (`PairSection::ended_by`).
+/// **The ties the carry met**, read as it reads them
+/// ([`geom_brep::CarriedComponent::holds`]: within a branch's pad and in
+/// its tube's pieces, on the marched branches alone): how many cut ends
+/// lie on another marched branch than their own, and how many cut
+/// components have both their cut ends on one other, which only the
+/// witness tells apart (`PairSection::ended_by`).
 fn graze_ties(
     carried: &CarriedSection<f64>,
     listed: &[geom_brep::SectionComponent<f64>],
 ) -> (usize, usize) {
-    let near = |c: &geom_brep::CarriedComponent<f64>, x: Point3<f64>| {
-        let (t0, t1) = c.span;
-        (0..=4096)
-            .map(|k| (c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 4096.0) - x).norm())
-            .fold(f64::INFINITY, f64::min)
-            <= c.pad
-    };
     let comps = carried.components();
-    let others = |k: usize| comps.iter().enumerate().filter(move |&(j, _)| j != k);
+    let marched: Vec<usize> = (0..listed.len())
+        .filter(|&j| matches!(listed[j].carrier, ClassCarrier::General))
+        .collect();
+    let on = |j: usize, e: Point3<f64>| comps[j].holds(e, band()).unwrap();
     let (mut ends, mut both) = (0, 0);
     for (k, l) in listed.iter().enumerate() {
         let Some(cut) = l.cut_ends else { continue };
-        ends += cut
-            .iter()
-            .filter(|&&e| others(k).any(|(_, c)| near(c, e)))
-            .count();
-        both += usize::from(others(k).any(|(_, c)| cut.iter().all(|&e| near(c, e))));
+        let others = || marched.iter().copied().filter(move |&j| j != k);
+        ends += cut.iter().filter(|&&e| others().any(|j| on(j, e))).count();
+        both += usize::from(others().any(|j| cut.iter().all(|&e| on(j, e))));
     }
     (ends, both)
 }
@@ -3061,8 +3056,11 @@ fn graze_ties(
 /// ε `1e-9`). The item's pose and its neighbours
 /// (the rod's bite over balls about `(0, 1.3, 1)` of radius `0.86` to
 /// `0.88288`, `0.8829` holding the loop whole), where both cut ends of
-/// each arc lie within the other arc's pad and the witness decides; the
-/// same bite moved rigidly twice; the bite about `(0.15, 1.2, 1.1)`, an
+/// each arc lie on the other arc and the witness decides; the same bite
+/// moved rigidly twice, and over a ball about `(0, 1.1, 1)`; at ε `1e-6`
+/// only radius `0.8822` and the ball about `(0, 1.1, 1)` carry such a tie
+/// (`BOTH`), so they alone pin there which arc the witness reads; the
+/// bite about `(0.15, 1.2, 1.1)`, an
 /// oblique rod and two cones (the narrow cone about each of its loops,
 /// and a tilted cone), where one cut end of an arc is tied and the other
 /// decides; and a ball's bite, whose section is read over the sphere's
@@ -3077,7 +3075,8 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     let bite = || cylinder(rod.0, rod.1, rod.2);
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
     // The outcomes pinned at ε `1e-6`, `1e-9` and `1e-12`, the same in
-    // both orders (local, this box, every pose both ways round).
+    // both orders (local, this box, every pose both ways round). `ONE` and
+    // `BOTH` count the ties the carry met ([`graze_ties`]).
     const CARRIED: &str = "carried";
     const ONE: &str = "carried, 2 cut ends by another arc";
     const BOTH: &str = "carried, 4 cut ends by another arc, 2 arcs at both";
@@ -3095,6 +3094,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     for (r, pinned) in [
         (0.86, [READ, CARRIED, READ]),
         (0.88, [OPEN, CARRIED, CARRIED]),
+        (0.8822, [BOTH, BOTH, BOTH]),
         (0.8825, [OPEN, BOTH, BOTH]),
         (0.88279, [READ, BOTH, BOTH]),
         (0.88288, [READ, BOTH, BOTH]),
@@ -3122,6 +3122,13 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
         ));
     }
     for (what, partner, centre, r, pinned) in [
+        (
+            "the bite about (0, 1.1, 1)",
+            bite(),
+            p(0.0, 1.1, 1.0),
+            0.8513,
+            [BOTH, BOTH, BOTH],
+        ),
         (
             "the bite about (0.15, 1.2, 1.1)",
             bite(),

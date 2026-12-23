@@ -706,9 +706,9 @@ section's components (C5), exhaustiveness closes by that count: the
 march, seeded at the counted witnesses (an open arc's lies between its
 two cut ends), returns certified branches matched one to one to the
 count, each counted cut end the end of exactly one branch (the one
-holding both the component's cut ends and, where two do, its witness)
-and each witness on exactly one branch, else a desync, or a refusal
-naming the cut ends where two branches hold them and the witness
+holding both the component's cut ends and its witness) and each other
+witness on exactly one branch, else a desync, or a refusal naming the
+cut ends where two branches hold all the component lists
 (`CarryRefusal::CutEndsOnTwoArcs`); the cell
 sweep runs where no pose counts. For a pair with a ruled side (a
 cylinder or cone against a plane, cylinder, cone or sphere) the count
@@ -1292,9 +1292,10 @@ costs no march and needs no lane. Carrying marches and fits the loops
 at `f64`, and lists the components: a counted section's, the count the
 proof and the march matched to it one to one (each counted cut end
 the end of exactly one branch, the one holding the component's other
-points too, each listed witness on exactly one branch, a loop's on a
-closed one, each claimed winding held, else a desync, or the refusal
-`CutEndsOnTwoArcs` where two branches hold a cut component whole), and
+points too, each other listed witness on exactly one branch, a loop's
+on a closed one, each claimed winding held, else a desync, or the
+refusal `CutEndsOnTwoArcs` where two branches hold all a cut component
+lists), and
 otherwise the march's own closed branches (`Components::Marched`), each
 winding about an operand as the fitted loop's turns about the
 operand's axis and core circle, read over the loop's narrow chain

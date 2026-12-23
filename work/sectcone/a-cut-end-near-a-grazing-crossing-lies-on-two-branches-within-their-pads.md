@@ -63,7 +63,7 @@ at `CAD_TOLERANCE_EPS=1e-9`.
 
 **Read by the component's other points, not by the march's end.** The
 carry reads the branch a listed cut component's cut ends end as the one
-branch that holds both its cut ends and, where two do, its witness
+branch that holds both its cut ends and its witness, where it lists one
 (`PairSection::ended_by`). Closeness argues it: every point of a
 component lies within its branch's pad, in its tube's pieces
 (`CarriedComponent::pad`), and each cut end and the witness is a point of
@@ -94,3 +94,17 @@ cases at 1e-9 and 1e-12 trip the march's debug coverage first, on main
 too (filed: `the-cone-pairs-debug-coverage-misses-a-cut-ends-cell-by-a-grazing-crossing`).
 No pose of the walk or the row refuses `CutEndsOnTwoArcs`; the unit rows
 `pair_section::ended_by_rows` pin it.
+
+## Fix pass (2026-12-23, on the review of `798eb81467e`)
+
+The witness is read on the chosen branch always, not only on a tie (a cut
+component whose witness lies off its one candidate is a desync, as any
+listed witness on no branch of its own is); the refusal's pads name the
+arcs that hold all the component lists. The row's tie counts are read
+with the carry's own `CarriedComponent::holds` (now public), and two
+poses (radius `0.8822` about `(0, 1.3, 1)`, and `0.8513` about
+`(0, 1.1, 1)`) carry a tie at both cut ends at ε `1e-6` too, so the row
+pins which arc the witness reads at every ε. The review's Q1 (`distinct`
+and the witness loop of an uncut component, where a short arc's middle
+might read in a neighbour's end box) is filed as
+`a-short-arc-between-two-grazing-crossings-may-read-its-witness-on-a-neighbours-end-box`.
