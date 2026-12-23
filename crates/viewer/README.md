@@ -1219,13 +1219,27 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
+**The plane that a split or a mirror takes is drawn the same way, across
+the body that it is taken for** and a little past it, wherever the plane
+is, since the body is what it cuts or reflects. It is read as the commit
+reads it, off the document that the picture is of, so it goes with the
+body through a drag. A body that is drawn as its copies has it on each
+of them. It is not drawn where a face has no plane, or where the plane
+is in another space than the body. It is drawn about a pattern, though
+the commit refuses one, since it shows where the plane lies.
+
+**An arrowhead stands at the tip of a normal, as at the end of an axis**:
+the two sides of a plane are named by the way that it points.
+
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
 is selected, and cannot be picked.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the
-axes, and a bar shows a round length at the target's depth.
+axes, and a bar shows a round length at the target's depth. No callout
+is drawn over either, unless the window is so small that no callout
+would be drawn at all: a failure is worth more than the scale.
 
 **A space that is not the world is captioned where the picture can be
 misread**: "in the space of Extrude 1, not in the world", under its
