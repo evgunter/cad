@@ -488,8 +488,18 @@ impl LiftedArc {
 
     /// The start of a near run to or from this edge.
     fn start(&self) -> &geom_brep::RunStart<Interval> {
-        self.start
-            .get_or_init(|| geom_brep::RunStart::of(&self.carrier, self.span))
+        self.start.get_or_init(|| {
+            let (a, b) = self.span;
+            let half = Interval::from_bounds(0.5, 0.5);
+            let b = if geom_brep::mutant("half-span") {
+                a + (b - a) * half
+            } else {
+                b
+            };
+            geom_brep::traced("kept", &self.carrier, (a, b), || {
+                geom_brep::RunStart::of(&self.carrier, (a, b))
+            })
+        })
     }
 }
 
@@ -584,6 +594,9 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         if on_face(e.record().he_plus) && on_face(e.record().he_minus) {
             continue;
+        }
+        if geom_brep::mutant("eager") {
+            arc.start();
         }
         stops.push(BoundaryStop::Arc(arc, error));
     }
@@ -782,12 +795,16 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
             *error,
             band,
         ),
-        BoundaryStop::Arc(arc, error) => arc_distance_floor(arc.carrier(), arc.span(), station)
+        BoundaryStop::Arc(arc, error) => {
+            geom_brep::traced("floor", arc.carrier(), arc.span(), || {
+                arc_distance_floor(arc.carrier(), arc.span(), station)
+            })
             .is_some_and(|floor| {
                 floor.clears_as(ARC_ROWS, |row, d| {
                     stop_clear(row, d, ball.reach, *error, band)
                 })
-            }),
+            })
+        }
         BoundaryStop::Unreadable => false,
     })
 }
@@ -833,6 +850,9 @@ impl NearPiece {
     /// The piece as a near run reads from it.
     fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
         match self {
+            Self::Span(arc) if geom_brep::mutant("set-not-kept") => {
+                geom_brep::RunFrom::Span(arc.carrier(), arc.span())
+            }
             Self::Span(arc) => geom_brep::RunFrom::Kept(arc.start()),
             Self::Point(p) => geom_brep::RunFrom::Point(*p),
         }
@@ -1056,6 +1076,17 @@ pub(crate) fn clears_every_stop(
             held_clear(*error) || run_clear(RunPart::Vertex(*p), *error)
         }
         BoundaryStop::Arc(arc, error) => {
+            if geom_brep::mutant("stop-not-kept") {
+                return held_clear(*error)
+                    || run_clear(RunPart::Edge(arc.carrier(), arc.span()), *error);
+            }
+            if geom_brep::mutant("start-before-held") {
+                let start = arc.start();
+                return held_clear(*error) || run_clear(RunPart::Kept(start), *error);
+            }
+            if geom_brep::mutant("held-not-asked") {
+                return run_clear(RunPart::Kept(arc.start()), *error);
+            }
             held_clear(*error) || run_clear(RunPart::Kept(arc.start()), *error)
         }
         BoundaryStop::Unreadable => false,
@@ -1327,6 +1358,32 @@ mod margin_rows {
         assert_eq!(started(), 0, "no run was made");
         assert!(clears(0.0), "the runs find what the caller did not say");
         assert_eq!(started(), 4, "each edge was run to");
+    }
+
+    /// PROBE: the set's own start is made at its first run and kept.
+    #[test]
+    fn probe_the_sets_piece_is_started_at_its_first_run() {
+        let body = cube(true);
+        let boundary = lift_boundary(&body, top(&body), band());
+        let piece = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
+        let super::NearPiece::Span(arc) = &piece else {
+            unreachable!()
+        };
+        assert!(super::clears_every_stop(
+            &piece,
+            &boundary,
+            (1e-9, 0.4),
+            band()
+        ));
+        assert!(arc.start.get().is_none());
+        assert!(super::clears_every_stop(
+            &piece,
+            &boundary,
+            (1e-9, 0.0),
+            band()
+        ));
+        assert!(arc.start.get().is_some(), "the set's start is kept");
+        println!("LiftedArc is {} bytes", size_of::<super::LiftedArc>());
     }
 
     /// A segment of exact ends, as a piece.

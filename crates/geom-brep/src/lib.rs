@@ -225,6 +225,7 @@ pub use enters::{
 #[cfg(any(test, feature = "test-support"))]
 pub use extent::with_near_run_start;
 pub use extent::{
+    mutant, traced,
     AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
     LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, RunStart, SideLength, SpanGap,
     SpanPiece, Spread, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,

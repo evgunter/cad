@@ -379,10 +379,14 @@ impl<T: SpanLocate> RunStart<T> {
     /// The start of the edge on `carrier` over `span`.
     #[must_use]
     pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
-        let halvings = start_halvings();
-        let span = held_span(carrier, span);
+        let halvings = start_halvings() + u32::from(mutant("of-halvings"));
+        let span = if mutant("of-span") {
+            span
+        } else {
+            held_span(carrier, span)
+        };
         let side = RunSide::of(Some(carrier), Some(span));
-        let pieces = side.start(span, halvings);
+        let pieces = side.start(span, halvings + u32::from(mutant("of-pieces")));
         Self {
             side: Arc::new(side),
             pieces,
@@ -406,8 +410,44 @@ impl<T: SpanLocate> RunStart<T> {
             start_halvings(),
             "a kept start is handed to runs that start at the halvings it was cut at"
         );
+        if mutant("handed-drop") {
+            let mut s = self.clone();
+            if s.pieces.len() > 1 {
+                s.pieces.pop();
+            }
+            return s;
+        }
         self.clone()
     }
+}
+
+/// PROBE: one line in `$STARTS` for each reading of an edge whole: the
+/// site, the edge, and the time it took.
+pub fn traced<T: Real, R>(site: &str, c: &Curve3<T>, span: (T, T), f: impl FnOnce() -> R) -> R {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    use std::io::Write as _;
+    static TO: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> =
+        std::sync::OnceLock::new();
+    let to = TO.get_or_init(|| {
+        let path = std::env::var("STARTS").ok()?;
+        std::fs::File::create(path).ok().map(std::sync::Mutex::new)
+    });
+    let Some(to) = to else { return f() };
+    let at = std::time::Instant::now();
+    let out = f();
+    let took = at.elapsed().as_nanos();
+    let text = format!("{c:?}{span:?}");
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    let kind = text.split(['(', ' ', '{']).next().unwrap_or("?").to_owned();
+    writeln!(to.lock().unwrap(), "{site} {kind} {:x} {took}", h.finish()).unwrap();
+    out
+}
+
+/// PROBE: whether the mutant `name` is on (`MUT` in the environment).
+pub fn mutant(name: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == name
 }
 
 /// A live pair: a piece of the shared cell against a piece of stranger
@@ -649,7 +689,9 @@ impl<T: SpanLocate> NearRun<T> {
             return None;
         }
         let start = match from {
-            RunFrom::Span(carrier, span) => RunStart::of(carrier, span),
+            RunFrom::Span(carrier, span) => {
+                traced("from", carrier, span, || RunStart::of(carrier, span))
+            }
             RunFrom::Kept(start) => start.handed(),
             RunFrom::Point(p) => RunStart::of_point(Some(p)),
         };
@@ -663,7 +705,9 @@ impl<T: SpanLocate> NearRun<T> {
         };
         for (of, part) in strangers.iter().enumerate() {
             let RunStart { side, pieces, .. } = match *part {
-                RunPart::Edge(carrier, span) => RunStart::of(carrier, span),
+                RunPart::Edge(carrier, span) => {
+                    traced("target", carrier, span, || RunStart::of(carrier, span))
+                }
                 RunPart::Kept(start) => start.handed(),
                 RunPart::Unread => RunStart::of_point(None),
                 RunPart::Vertex(p) => RunStart::of_point(Some(p)),
@@ -1915,6 +1959,135 @@ mod rows {
                 }
             }
         }
+    }
+
+    /// PROBE: `NearRun::of` as the base (`09db40675f`) made it, inline.
+    fn base_of<T: SpanLocate>(from: (&Curve3<T>, (T, T)), to: (&Curve3<T>, (T, T))) -> NearRun<T> {
+        let halvings = start_halvings();
+        let start = |(carrier, span): (&Curve3<T>, (T, T))| {
+            let span = held_span(carrier, span);
+            let side = RunSide::of(Some(carrier), Some(span));
+            let pieces = side.start(span, halvings);
+            (side, pieces)
+        };
+        let (side, from_pieces) = start(from);
+        let mut run = NearRun {
+            from: std::sync::Arc::new(side),
+            strangers: Vec::new(),
+            live: Vec::new(),
+            high: None,
+            cuts: 0,
+        };
+        let (side, pieces) = start(to);
+        let whole = run.whole_reading(&side);
+        run.strangers.push((std::sync::Arc::new(side), whole));
+        for to in pieces {
+            for from in &from_pieces {
+                let pair = run.pair(from.clone(), 0, to.clone(), None);
+                run.live.push(pair);
+            }
+        }
+        run.prune();
+        run
+    }
+
+    fn against_base<T: SpanLocate>(edges: &[(Curve3<T>, (T, T))]) -> u32 {
+        let starts: Vec<_> = edges.iter().map(|(c, s)| RunStart::of(c, *s)).collect();
+        let mut cuts = 0;
+        for (i, (from, span)) in edges.iter().enumerate() {
+            for (j, (to, to_span)) in edges.iter().enumerate() {
+                let mut plain = base_of((from, *span), (to, *to_span));
+                let mut kept =
+                    NearRun::of(RunFrom::Kept(&starts[i]), &[RunPart::Kept(&starts[j])]).unwrap();
+                loop {
+                    // Debug prints every field, a `NaN` alike.
+                    assert_eq!(format!("{kept:?}"), format!("{plain:?}"), "{i} {j}");
+                    if plain.cuts() >= 25 || !plain.step() {
+                        break;
+                    }
+                    assert!(kept.step());
+                    cuts += 1;
+                }
+            }
+        }
+        cuts
+    }
+
+    /// PROBE, claim 1: the kept run against the base's own start, whole
+    /// state, over every carrier kind, at `f64` and at `Interval`, far
+    /// turns of a periodic spline and box-ended spans among them.
+    #[test]
+    fn probe_kept_is_the_bases_run() {
+        let ((line, ls), (arc, as_)) = cylinder_shape();
+        let el = ellipse_at(
+            p(0.0, 1.0, 0.5),
+            v(0.0, 0.0, 1.0),
+            (2.0, 0.7),
+            v(1.0, 0.0, 0.0),
+        );
+        let edges = vec![
+            (line, ls),
+            (arc.clone(), as_),
+            (arc, (0.0, core::f64::consts::TAU)),
+            (el, (0.3, 2.4)),
+            (wave(0.25), (0.0, 1.0)),
+            (knotted(), (0.1, 0.9)),
+            (hoop(0.5), (0.1, 0.9)),
+            (hoop(0.7), (5.2, 5.6)),
+        ];
+        println!("f64 cuts {}", against_base(&edges));
+        let mut boxed: Vec<_> = edges.iter().map(|(c, s)| (lifted(c), held(*s))).collect();
+        let wide = |x: f64| geom_core::Interval::from_bounds(x - 1e-9, x + 1e-9);
+        boxed.push((lifted(&edges[3].0), (wide(0.3), wide(2.4))));
+        boxed.push((lifted(&edges[5].0), (wide(0.2), wide(0.7))));
+        println!("Interval cuts {}", against_base(&boxed));
+    }
+
+    /// PROBE, claim 5: what a start and a hand-over cost, at `Interval`.
+    #[test]
+    fn probe_cost_of_a_handed_start() {
+        for (what, c, s) in [
+            ("line", cylinder_shape().0.0, (0.0, 1.0)),
+            ("spline, 5 spans", knotted(), (0.0, 1.0)),
+            ("hoop, 40 spans", hoop(0.5), (0.0, 1.0)),
+        ] {
+            let (c, s) = (lifted(&c), held(s));
+            let at = std::time::Instant::now();
+            let start = RunStart::of(&c, s);
+            let made = at.elapsed();
+            let at = std::time::Instant::now();
+            for _ in 0..100 {
+                std::hint::black_box(start.handed());
+            }
+            let handed = at.elapsed() / 100;
+            let point = RunPart::Vertex(boxed(p(5.0, 5.0, 5.0)));
+            let at = std::time::Instant::now();
+            for _ in 0..100 {
+                std::hint::black_box(NearRun::of(RunFrom::Kept(&start), &[point]));
+            }
+            println!(
+                "{what}: made {made:?}, handed {handed:?}, a run to a point {:?}",
+                at.elapsed() / 100
+            );
+        }
+        println!(
+            "sizes: RunStart {}, piece {}, side {}",
+            size_of::<RunStart<geom_core::Interval>>(),
+            size_of::<RunPiece<geom_core::Interval>>(),
+            size_of::<RunSide<geom_core::Interval>>()
+        );
+    }
+
+    /// PROBE, claim 2: a start kept at one count of halvings and handed to
+    /// a run at another.
+    #[test]
+    #[should_panic(expected = "halvings it was cut at")]
+    fn probe_a_start_kept_across_the_halvings_door() {
+        let (_, (arc, span)) = cylinder_shape();
+        let start = RunStart::of(&arc, span);
+        with_near_run_start(3, || {
+            NearRun::of(RunFrom::Kept(&start), &[RunPart::Vertex(p(5.0, 0.0, 0.0))])
+        });
     }
 
     /// **A point is a shared cell too, and is never cut**: from a vertex
