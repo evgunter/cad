@@ -2738,7 +2738,7 @@ mod tests {
     /// where an undecided piece records its touches alone.
     #[test]
     fn a_contact_left_undecided_is_on_the_log() {
-        fn case<T: Decide + Debug>(arm: Option<f64>) {
+        fn case<T: Decide + Debug>(at: &str, arm: Option<f64>) {
             let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)));
             let (cell, get) = (core::cell::OnceCell::new(), || arm);
             let bracket = geom_core::k_stats::Bracket::open();
@@ -2759,15 +2759,14 @@ mod tests {
             )
             .expect("two planes along a line");
             let log = bracket.finish();
-            let at = core::any::type_name::<T>();
             let cause = got.expect_err("no arm decides the crossing");
             assert_eq!(cause.predicate, Some(CONTACT_CROSSING), "{at}");
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(format!("{logged:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
-            case::<f64>(arm);
-            case::<Interval>(arm);
+            case::<f64>("f64", arm);
+            case::<Interval>("Interval", arm);
         }
     }
 
