@@ -177,7 +177,7 @@ pub(crate) fn read<T: Decide>(
         Ok(sign @ (Sign::Positive | Sign::Negative)) => Ok(EdgeAlongFace {
             side: side.he,
             edge: side.edge,
-            from_start: side.from_start(),
+            from_start: side.leaves_edge_start(),
             face,
             outward: sign == Sign::Positive,
         }),
