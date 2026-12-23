@@ -506,6 +506,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("face_placement_charted"),
     NameCarrier::Call("gap_zero_reading"),
     NameCarrier::Call("interval_sign_as"),
+    NameCarrier::Call("zero_at"),
     NameCarrier::Call("lever_periods"),
     NameCarrier::Call("magnitude_door"),
     NameCarrier::Call("norm_gate"),
@@ -848,6 +849,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
+    ("injective.rs: zero_at: site", FORWARDS),
     (
         "link.rs: a_corner_off_the_point_by_its_tie_reads_nothing_in_band: band",
         CARRIER_CALL,
