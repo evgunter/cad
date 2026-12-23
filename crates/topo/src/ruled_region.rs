@@ -373,6 +373,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
     ];
     let ruled: &[geom::CurveKind] = match surface {
         Ruled::Cylinder { .. } => &walls,
+        Ruled::Cone { .. } if crate::walk_trace::cone_splines() => &walls,
         Ruled::Cone { .. } => &conics,
     };
     let Some(edges) = region::boundary(body, face, ruled)? else {

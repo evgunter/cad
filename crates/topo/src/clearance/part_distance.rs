@@ -868,7 +868,9 @@ pub(super) fn read_to_face(
     let mut cuts = 0u32;
     // The idle cuts in a row ([`STALL_CUTS`]).
     let mut idle = 0u32;
+    crate::walk_trace::reading();
     loop {
+        crate::walk_trace::cut();
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
@@ -900,6 +902,18 @@ pub(super) fn read_to_face(
             return Read::AtBand((low, high_at));
         }
         if cuts >= RUN_CUTS {
+            crate::walk_trace::station(|| {
+                let p = &live[k];
+                format!(
+                    "SPENT live {} low {low:e} high {high_at:e} least cell u {:?} v {:?} region {:?} piece {:?} floor {:e}",
+                    live.len(),
+                    p.cell.u,
+                    p.cell.v,
+                    region.ask(w, p.cell),
+                    p.piece.on.map(place_mid),
+                    p.piece.floor
+                )
+            });
             return Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
@@ -1767,10 +1781,18 @@ fn a_point_clear_of(
             .map(|p| lo(separation(&cell.enc, p)))
             .fold(f64::INFINITY, f64::min)
     };
-    if boundary
-        .iter()
-        .any(|&p| matches!(clears(p, region), Read::Clear))
-    {
+    if boundary.iter().any(|&p| {
+        let reading = std::time::Instant::now();
+        let read_at = clears(p, region);
+        crate::walk_trace::station(|| {
+            format!(
+                "boundary at {:?} took {:.2}s: {read_at:?}",
+                p.map(place_mid),
+                reading.elapsed().as_secs_f64()
+            )
+        });
+        matches!(read_at, Read::Clear)
+    }) {
         return Whole::Found;
     }
     // Then stations away from the boundary, which a face whose boundary
@@ -1815,7 +1837,21 @@ fn a_point_clear_of(
         } else if !on {
             tally.met(Met::StationOut);
         }
-        let bound = match clears(station, region) {
+        let skip = !on && crate::walk_trace::skips_off_face();
+        let reading = std::time::Instant::now();
+        let read_at = if skip {
+            Read::Undecided(RunStop::Cuts)
+        } else {
+            clears(station, region)
+        };
+        crate::walk_trace::station(|| {
+            format!(
+                "on {on} region {placed:?} uv {uv:?} at {:?} took {:.2}s: {read_at:?}",
+                station.map(place_mid),
+                reading.elapsed().as_secs_f64()
+            )
+        });
+        let bound = match read_at {
             Read::Clear if on => {
                 tally.stop("found", read, live.len());
                 return Whole::Found;
@@ -2147,9 +2183,9 @@ pub(super) fn ask(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            let stop = match ask_times::timed(ask_times::Kind::Whole, || {
+            let stop = match crate::walk_trace::part("whole", || ask_times::timed(ask_times::Kind::Whole, || {
                 a_point_clear_of(own, &at, face, theirs, region, band)
-            }) {
+            })) {
                 Whole::Found => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
@@ -2176,9 +2212,9 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
-            match ask_times::timed(ask_times::Kind::Part, || {
+            match crate::walk_trace::part("part", || ask_times::timed(ask_times::Kind::Part, || {
                 distance_to_face(&at, face, theirs, region, band)
-            }) {
+            })) {
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {

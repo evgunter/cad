@@ -612,9 +612,79 @@ pub(crate) fn restrict_window(
     span: Span<'_>,
     (a, b): (f64, f64),
 ) -> Vec<Interval> {
-    span.with_window(window)
-        .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
-        .unwrap_or_else(|| vec![Interval::refused(); span.degree() + 1])
+    let take = || {
+        span.with_window(window)
+            .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
+            .unwrap_or_else(|| vec![Interval::refused(); span.degree() + 1])
+    };
+    probe_memo::through(window, span, (a, b), take)
+}
+
+/// **Probe only (`embedgate/runaway-walks`)**: `RW_RESTRICT=1` answers a
+/// restriction already taken from a thread's memo, keyed on every bit the
+/// restriction reads. `RW_RESTRICT=count` counts repeats, still computing.
+mod probe_memo {
+    use super::{Interval, Span, span_knots};
+    use crate::real::Bounds as _;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    static HIT: AtomicU64 = AtomicU64::new(0);
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+
+    /// The mode: off, counting, answering.
+    fn mode() -> u8 {
+        static ON: OnceLock<u8> = OnceLock::new();
+        *ON.get_or_init(|| match std::env::var("RW_RESTRICT").as_deref() {
+            Ok("1") => 2,
+            Ok("count") => 1,
+            _ => 0,
+        })
+    }
+
+    thread_local! {
+        static MEMO: RefCell<HashMap<Vec<u64>, Vec<Interval>>> = RefCell::new(HashMap::new());
+    }
+
+    #[allow(clippy::print_stderr)]
+    pub(super) fn through(
+        window: &[Interval],
+        span: Span<'_>,
+        (a, b): (f64, f64),
+        take: impl Fn() -> Vec<Interval>,
+    ) -> Vec<Interval> {
+        let mode = mode();
+        if mode == 0 {
+            return take();
+        }
+        let (p, s, t) = span_knots(span);
+        let mut key = Vec::with_capacity(3 * window.len() + 2 * p + 3);
+        for c in window {
+            key.extend([c.lo().to_bits(), c.hi().to_bits(), c.probe_decoration()]);
+        }
+        key.extend(t[s + 1 - p.min(s + 1)..=(s + p).min(t.len() - 1)].iter().map(|k| k.to_bits()));
+        key.extend([a.to_bits(), b.to_bits(), p as u64]);
+        let asked = ASKED.fetch_add(1, Relaxed) + 1;
+        if asked.is_multiple_of(5_000_000) {
+            eprintln!("RW restrict asked {asked} hit {}", HIT.load(Relaxed));
+        }
+        let held = MEMO.with(|m| m.borrow().get(&key).cloned());
+        if let Some(held) = held {
+            HIT.fetch_add(1, Relaxed);
+            return if mode == 2 { held } else { take() };
+        }
+        let got = take();
+        MEMO.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.len() >= 400_000 {
+                m.clear();
+            }
+            m.insert(key, got.clone());
+        });
+        got
+    }
 }
 
 #[cfg(test)]

@@ -114,6 +114,9 @@ fn random_rods_through_the_tube_never_answer_a_wrong_body() {
                         "{}",
                         what(op)
                     );
+                    if crate::cylinder_sphere_frame::rw_ask(&what(op), &b.body).is_some() {
+                        continue;
+                    }
                     let at_p = topo::point_in_solid(&b.body, p, band, Tol::witness());
                     // The ray lane reads no torus face a marched edge
                     // trims (`work/inside/point-in-solid-refuses-a-torus-face-bounded-by-a-spline-chord.md`):

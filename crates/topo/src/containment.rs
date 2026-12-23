@@ -1436,6 +1436,60 @@ pub(crate) fn carrier_loop<T: Decide>(
     })
 }
 
+/// **Probe only (`embedgate/runaway-walks`)**: `RW_COVER=1` takes a
+/// spline arc's cover once per carrier and span rather than once per point
+/// asked. A held carrier's `Arc` is kept, so its address names it.
+mod probe_covers {
+    use super::Decide;
+    use geom_core::Interval;
+    use geom_core::real::Bounds as _;
+    use std::any::Any;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+    use std::sync::{Arc, OnceLock};
+
+    type Held = Rc<geom::cover::Pieced<Interval>>;
+
+    thread_local! {
+        #[allow(clippy::type_complexity)]
+        static MEMO: RefCell<HashMap<(usize, [u64; 4]), (Arc<geom::NurbsCurve3<Interval>>, Held)>> =
+            RefCell::new(HashMap::new());
+    }
+
+    pub(super) fn held<T: Decide>(
+        carrier: &geom::Curve3<T>,
+        span: (T, T),
+    ) -> Option<Rc<geom::cover::Pieced<T>>> {
+        static ON: OnceLock<bool> = OnceLock::new();
+        if !*ON.get_or_init(|| std::env::var_os("RW_COVER").is_some()) {
+            return None;
+        }
+        let of: &geom::Curve3<Interval> = (carrier as &dyn Any).downcast_ref()?;
+        let &(t0, t1): &(Interval, Interval) = (&span as &dyn Any).downcast_ref()?;
+        let geom::Curve3::Nurbs(net) = of else {
+            return None;
+        };
+        let bits = [t0.lo(), t0.hi(), t1.lo(), t1.hi()].map(f64::to_bits);
+        let key = (Arc::as_ptr(net) as usize, bits);
+        let hit = MEMO.with(|m| m.borrow().get(&key).map(|(_, c)| Rc::clone(c)));
+        let got = hit.unwrap_or_else(|| {
+            let c: Held = Rc::new(of.pieces_over(&[geom::cover::ParamWindow::new(t0, t1)]));
+            MEMO.with(|m| {
+                let mut m = m.borrow_mut();
+                if m.len() >= 20_000 {
+                    m.clear();
+                }
+                m.insert(key, (Arc::clone(net), Rc::clone(&c)));
+            });
+            c
+        });
+        (&got as &dyn Any)
+            .downcast_ref::<Rc<geom::cover::Pieced<T>>>()
+            .cloned()
+    }
+}
+
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
 /// distance over the span ([`geom::cover::Cover::distance_range`]: a
@@ -1457,10 +1511,15 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // spans, some with no edge record behind them, and read their ends
     // as vertices of their own.
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door and touch gate clear on: a looser cover lowers the floor and clears less, never a wrong clear
-    let near = crate::cover::arc_cover(carrier, (t0, t1))
-        .ok()?
-        .distance_range(&Site::Point(q))
-        .0;
+    let near = match probe_covers::held(carrier, (t0, t1)) {
+        Some(held) => held.nearest_from(&Site::Point(q)).into_iter().next()??,
+        None => {
+            crate::cover::arc_cover(carrier, (t0, t1))
+                .ok()?
+                .distance_range(&Site::Point(q))
+                .0
+        }
+    };
     let pieces =
         (!geom_brep::extent::cover_is_exact(carrier, geom_brep::extent::CoverRead::Distance))
             .then_some(ArcPieces {

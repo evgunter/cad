@@ -391,6 +391,9 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
                         r.body().expect("a body").body.clone(),
                         Tol::witness(),
                     );
+                    if crate::cylinder_sphere_frame::rw_ask(&label, &body).is_some() {
+                        return (label, None, "asked".to_owned());
+                    }
                     let m = topo::mass_properties(
                         &body,
                         Tol::witness(),

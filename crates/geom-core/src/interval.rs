@@ -157,6 +157,11 @@ pub mod certification;
 pub struct Interval(DInterval);
 
 impl Interval {
+    /// Probe only: the decoration as a key.
+    pub(crate) fn probe_decoration(&self) -> u64 {
+        self.0.decoration() as u64
+    }
+
     /// Constructs the enclosure `[lo, hi]` from explicit bounds — the
     /// **subdivision driver's** constructor (the door *into* interval
     /// values, as [`Bounds`] is the door out), used to materialize
