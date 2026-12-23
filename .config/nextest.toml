@@ -2112,6 +2112,9 @@ failure-output = "immediate-final"
 #    0.28 s  topo torus_region::tests::a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation
 #    0.27 s  geom-brep curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance
 #    0.25 s  geom-brep curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read
+# A moving chart's cells read against a search over its members (hosted,
+# alone, scaled to the median runner):
+#    6.35 s  geom-brep patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members
 # The twisted loft's re-attach threshold, measured per sign by bisecting
 # the kernel's certifier (hosted, alone, the fastest of three):
 #    3.95 s  sweep::all offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured
@@ -2600,6 +2603,7 @@ not (
   (binary_id(editor-core) & (test(=names::emit_topo::touch_reread_rows::a_vertex_read_twice_names_its_result_in_every_op_at_every_pose) | test(=names::emit_topo::split_carries_candidates::a_split_carries_each_tie_candidates_number_tied_or_narrowed) | test(=names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense))) |
   (binary_id(topo) & test(=sphere_region::tests::every_two_leg_path_that_decides_agrees_with_the_face)) |
   (binary_id(geom-brep) & test(=curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing)) |
+  (binary_id(geom-brep) & test(=patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members)) |
   (binary_id(geom-brep) & (test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=torus_region::tests::a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
