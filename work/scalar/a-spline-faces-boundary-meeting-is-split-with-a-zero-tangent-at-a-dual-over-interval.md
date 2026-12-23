@@ -2,11 +2,13 @@
 id: a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval
 kind: issue
 title: An edge against a spline face is split at a boundary meeting whose parameter has a zero tangent at Dual<Interval>
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 branch: scalar/a-spline-faces-split-keeps-its-tangent
+closed: 2026-12-23
+pr: 10047
 ---
 
 
@@ -51,3 +53,19 @@ The premise holds. Two corrections to what is above:
 From a read of the code by the orchestrator, not run. `stored_beside` (`crates/geom-brep/src/curve_face/store.rs`) takes the member's place from a foot searched from the middle of the member's span, and reads its slope at `Foot::seed`, which certifies nothing: on a spline it can be another branch's stationary point. So where a long spline member comes near the span's point at two places, a dual may get a wrong tangent and no refusal. The meeting that the caller holds has the member's own parameter. That parameter should come in with the member.
 
 Run, and it holds. On the skewed parabola `(3s² − 2s, 12s(1 − s))` met at `s = 0.1`, the search from the middle ended on the other arm and the edge's tangent read `−1.5638` where the model's is `−24/11`, at `Dual<f64>` too. The member's place now comes in with it.
+
+## Closed by PR 10047 (2026-12-23)
+
+`reduce::spline_face` stores both parameters of a boundary meeting through
+`curve_face::stored_beside`, by `carrier_cross::stored_meeting`, and the
+trim side takes the same helper. The door no longer searches for the
+member's place: the meeting that was read carries it
+(`TrimMember::Edge(span, u)`). That search was a second fault. On a
+skewed member it ended on another arm, and the tangent was the wrong
+arm's at any dual, with no refusal.
+
+At `Dual<f64>` this also corrects a meeting at the middle of a span,
+which the walk hands on as a constant. Two things are left, each on its
+own row: `stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64`
+and
+`other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval`.
