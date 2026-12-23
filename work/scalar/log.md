@@ -2071,3 +2071,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **What 9799 teaches:** its three reds (the payload sweep, `geom`'s seed census, these parity rows) all stood outside the crates it touched. The lanes' common brief now names the three checks and when each applies.
 - **10084** (the 60 refusals that blamed a sound operand) read at `2ab40b63fd`: no operand was at fault in any. 12 now escalate with their margin and 48 say the walk ended at its floor. Accepted with one change: the run's placement ranks what it kept by `ladder::Evidence`, not by the first.
 - **10047** stands as built: the idea of leaving a meeting's own tangent alone at `Dual<f64>` failed, since a meeting at the middle of a span is a constant there. The touch stays filed as P1, and the same lane has it next, with the three filed arms (`briefs/a-stored-meeting-keeps-its-tangent.md`).
+
+## 2026-12-23 12:51Z — 10086 is in review
+
+- **10086** (limb 2's bounds and the certificates' bound fields are `f64`, decided as bounds): head `7fb19a65dd0` is frozen and in review. Letter M, SINGLE, FULL, as logged at its dispatch. Its suites run on the same head meanwhile. Check 4's eight sites stay on the row, for a design question.
