@@ -54,13 +54,20 @@ about the axis, and an edge's turn is read off its image in the chart
 (`shell::edge_turn`), one continuous branch of the azimuth over the edge's
 whole interval. No station is read. An edge the image cannot follow
 refuses as the finish would refuse its row (`ShellError::NotValid`), and a
-turn or a distance from the axis in band escalates.
+turn, a distance from the axis or an image read in band escalates. The
+general lane's own reading in band is the exception: it is a lane not
+built for the pose (`PcurveCheck::GeneralLane`), so it stays a finding
+that ends "not yet".
 
 **The pose.** Over 18 directions at thickness 0.01, the stations misread
 none at 0.92 of the radius, 4 at 0.93, and 8 at 0.95 and at 0.96. Now none
 is misread, and every body that is built meshes closed with the closed
 form's volume. Past 0.974 the pole lies between the two rims, and every
-direction measured refuses typed, before and after.
+direction measured of this cut refuses typed, before and after. That is
+this cut's and not every cut's: with `z ≥ -0.3`, at 1.05 and 1.2 of the
+radius, both poles are in the face, and the ringed window that is built
+validates and cannot be meshed (`NoShift`), before and after. That is the
+limit `crates/sweep/tests/shell_curved_mouth.rs` states in its header.
 
 **A rim through a pole.** The reviewer of the closing PR found that a cap
 whose rim passes through the far pole has the same defect: such a rim has
@@ -71,14 +78,18 @@ pole is only a corner of their boundary, as on a ball's wedge.
 
 **What was not checked, checked.**
 
-- `band_seam` (now `sides_turn`) asks the same reader. No pose was found
-  where a verb brings it a tilted circle: the offset door refuses the bored
-  ball that has one
-  (`a-rims-nesting-unwraps-its-azimuth-over-stations-that-can-miss-the-axis`,
-  the nesting read beside it, which still stands on stations). A side that
-  passes through a pole refuses typed, unless the other comes back.
+- `band_seam` (now `sides_turn`) had the defect, and a verb reaches it: a
+  bored ball between two planes, its pole near one rim. At `0.2 ≤ z ≤ 0.6`
+  the stations refused a zone that now opens to two bands. At
+  `-0.5 ≤ z ≤ 0.5` they built a body that cannot be meshed, which now
+  refuses typed. Both are rows. A side that passes through a pole refuses
+  typed, unless the other comes back. The nesting read beside it still
+  stands on stations
+  (`a-rims-nesting-unwraps-its-azimuth-over-stations-that-can-miss-the-axis`).
 - An ellipse on a cone had the defect in the reader: the axis passes its
   middle at any part of its long radius. It and a spline are read by the
-  same image, each with a row. No verb pose was looked for.
+  same image, each with a row. An
+  oblique cut through a cone's tip does not reach it: the offset door
+  refuses `ApexWindow` first.
 - The export of the face without a seam was not checked: these poses no
   longer build one.

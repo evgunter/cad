@@ -2993,7 +2993,7 @@ enum Turn {
 /// Why a cycle's turn about its chart's axis was not read
 /// ([`turn_of`]).
 enum TurnUnread {
-    /// The lever or the turn, in band.
+    /// The lever, the turn or an edge's image, in band.
     Undecided(Indeterminate),
     /// An edge of the cycle has no image in the chart: the refusal the
     /// finish would report of its row.
@@ -3001,6 +3001,22 @@ enum TurnUnread {
 }
 
 impl TurnUnread {
+    /// What the image of `half_edge` refused as. A reading in band
+    /// escalates; a class reading or the general lane's own is a lane
+    /// not built for the pose, whose finding ends "not yet"
+    /// ([`geom_brep::PcurveCheck::GeneralLane`]).
+    fn of(half_edge: HalfEdgeKey, error: geom_brep::PcurveCertifyError) -> Self {
+        use geom_brep::{PcurveCertifyError, PcurveCheck};
+        match error {
+            PcurveCertifyError::Escalated { check, cause, .. }
+                if !matches!(check, PcurveCheck::ChartClass | PcurveCheck::GeneralLane) =>
+            {
+                Self::Undecided(cause)
+            }
+            error => Self::NoImage(crate::pcurves::PcurveMintError::Certify { half_edge, error }),
+        }
+    }
+
     /// What the reading is to a ladder: a margin by its own standing, an
     /// edge with no image a limit.
     fn refusal(&self) -> Refusal {
@@ -3044,23 +3060,20 @@ fn edge_turn<T: Decide>(
     Ok(image.eval(t1).x - image.eval(t0).x)
 }
 
-/// The least of `levers`, the distances of a cycle's vertices (one or
-/// more) from its chart's axis; `None` where one of them is on the axis.
+/// Whether one of `levers`, vertices' distances from a chart's axis, is
+/// none: a vertex on the axis.
 ///
 /// # Errors
 ///
-/// A lever in band, where none is on the axis.
-fn least_lever<T: Decide>(levers: &[T], band: Band) -> Result<Option<T>, Indeterminate> {
+/// A lever in band, where no other is on the axis.
+fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate> {
     // Any vertex on the axis answers, whatever another read.
     // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
     let on_axis = climb(Answering::Any, levers, |&lever| {
         let sign = decide("shell_chart_lever", Margin::of(lever), band);
         Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
     });
-    match on_axis.into_reading()? {
-        Some(()) => Ok(None),
-        None => Ok(levers.iter().copied().reduce(T::min)),
-    }
+    Ok(on_axis.into_reading()?.is_some())
 }
 
 /// How the closed run of half-edges `cycle` turns about `chart`'s axis.
@@ -3089,8 +3102,11 @@ fn turn_of<T: Decide>(
             chart.radial(body.linked_vertex_point(start, EntityId::HalfEdge(he), "start"))
         })
         .collect();
-    let Some(lever) = least_lever(&levers, band).map_err(TurnUnread::Undecided)? else {
+    if meets_axis(&levers, band).map_err(TurnUnread::Undecided)? {
         return Ok(Turn::MeetsAxis);
+    }
+    let Some(lever) = levers.into_iter().reduce(T::min) else {
+        unreachable!("a cycle has a half-edge, and that a start")
     };
     let mut turn = T::zero();
     for &he in cycle {
@@ -3100,12 +3116,8 @@ fn turn_of<T: Decide>(
         let Some(geom) = edge.certified() else {
             continue;
         };
-        let along = edge_turn(geom.carrier(), geom.params(), surface, band).map_err(|error| {
-            TurnUnread::NoImage(crate::pcurves::PcurveMintError::Certify {
-                half_edge: he,
-                error,
-            })
-        })?;
+        let along = edge_turn(geom.carrier(), geom.params(), surface, band)
+            .map_err(|error| TurnUnread::of(he, error))?;
         turn = if proven(&body.edges, half.edge, EntityId::Edge).he_plus == he {
             turn + along
         } else {
@@ -3230,7 +3242,7 @@ fn holds_a_pole<T: Decide>(
             chart.radial(body.linked_vertex_point(start(he), EntityId::HalfEdge(he), "start"))
         })
         .collect();
-    Ok(!inside.is_empty() && least_lever(&inside, band)?.is_none())
+    meets_axis(&inside, band)
 }
 
 /// The edges both of whose sides bound faces of `faces` — the seams a

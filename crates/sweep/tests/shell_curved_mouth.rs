@@ -16,7 +16,7 @@ use crate::common::shell_operands::{
     hollow_capped_vessel, nearly_domed_vessel, vessel,
 };
 use core::f64::consts::PI;
-use geom_core::{Point2, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{ball_poled, finished};
 use topo::construction::Construct;
 use topo::{Body, FaceKey, ShellError};
@@ -1164,9 +1164,15 @@ fn rim_volume(h: f64, t: f64) -> f64 {
 /// The opened `shelled` is one seamed band between two discs, holds
 /// `volume`, and meshes closed.
 fn is_a_seamed_band(at: &str, shelled: &topo::Shelled<f64>, volume: f64) {
+    is_a_shell_of(at, shelled, (3, 0), volume);
+}
+
+/// The opened `shelled` has `shape` faces and rings, holds `volume`, and
+/// meshes closed.
+fn is_a_shell_of(at: &str, shelled: &topo::Shelled<f64>, shape: (usize, usize), volume: f64) {
     let tol = Tol::witness();
     let body = finished("the rim", Body::clone(&shelled.body), tol);
-    assert_eq!((body.faces().count(), rings_of(&body)), (3, 0), "{at}");
+    assert_eq!((body.faces().count(), rings_of(&body)), shape, "{at}");
     let props = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
         .expect(at)
         .enclosure;
@@ -1244,4 +1250,68 @@ fn a_wedge_of_a_ball_opens_with_both_poles_its_vertices() {
         open(&wedge, &faces_on(&wedge, geom::SurfaceKind::Sphere), 0.05).expect("the wedge opens");
     let body = finished("the wedge", Body::clone(&shelled.body), tol);
     assert_eq!(rings_of(&body), 1, "its rim is a ring");
+}
+
+/// The unit ball between `z = a` and `z = b`, bored along `z` at radius
+/// `0.2`. Its pole is tilted so that the axis pierces `z = b` at `0.99`
+/// of that rim's radius, `k` sixths of a turn round.
+fn bored_zone(a: f64, b: f64, k: f64) -> Body<f64> {
+    let tol = Tol::witness();
+    let d = 0.99 * (1.0 - b * b).sqrt();
+    let (s, c) = (k * PI / 3.0 + 0.0123).sin_cos();
+    let ball = ball_poled(
+        1.0,
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(d * c, d * s, b).normalize(),
+        tol,
+    );
+    let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (a, b), tol);
+    let zone = topo::intersect(
+        &finished("ball", ball, tol),
+        &finished("slab", slab, tol),
+        tol,
+    )
+    .expect("the zone is cut");
+    let zone = Body::clone(&zone.body().expect("the zone is a body").body);
+    let place = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), PI / 2.0)
+        * Affine3::translation(Vec3::new(0.0, -2.0, 0.0));
+    let rod = topo::transform_rigid(
+        &vessel(0.2, 4.0),
+        &geom_core::test_support::rigid(&place, tol),
+    )
+    .expect("the rod is placed");
+    crate::common::cavity::cut("bore", &zone, &rod)
+}
+
+/// The volume left of [`bored_zone`] opened through its sphere at `t`.
+fn opened_zone_volume(a: f64, b: f64, t: f64) -> f64 {
+    let bored =
+        |a: f64, b: f64, r: f64| PI * ((b - a) - (b.powi(3) - a.powi(3)) / 3.0 - r * r * (b - a));
+    bored(a, b, 0.2) - bored(a + t, b - t, 0.2 + t)
+}
+
+/// **A bored zone whose axis passes near one rim opens to two seamed
+/// bands.** The rim at `z = b` winds, though the axis passes a hundredth
+/// of its radius inside it, so the slit joining the zone's two rims is
+/// read as a band's seam.
+#[test]
+fn a_bored_zone_whose_pole_is_near_a_rim_opens_to_two_bands() {
+    let (a, b, t) = (0.2, 0.6, 0.01);
+    let zone = bored_zone(a, b, 1.0);
+    let shelled = opened(&zone, t).expect("the zone opens");
+    is_a_shell_of("the zone", &shelled, (8, 4), opened_zone_volume(a, b, t));
+}
+
+/// **A bored zone about the equator refuses there today**, typed: PROBE
+#[test]
+fn a_bored_zone_about_the_equator_with_its_pole_near_a_rim_refuses() {
+    for k in [1.0, 2.0] {
+        let refused = opened(&bored_zone(-0.5, 0.5, k), 0.01);
+        println!("ZZ {k} {:?}", refused.as_ref().err());
+        assert!(
+            matches!(refused, Err(ShellError::OpenFaceRimNotExpressible { .. })),
+            "direction {k}: {:?}",
+            refused.err()
+        );
+    }
 }

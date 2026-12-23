@@ -1,12 +1,12 @@
-//! Rows for [`super::edge_turn`] and [`super::least_lever`]: the turn of a closed carrier about its
-//! chart's axis, where the axis pierces the carrier's plane within a
-//! twelfth of its radius of it. Each carrier is read from every seam, so
-//! some reading has the axis past the chord of any fixed spacing of
-//! stations.
+//! Rows for [`super::turn_of`] and what it reads: a cycle with a vertex
+//! on its chart's axis, and the turn of a closed carrier about it, where
+//! the axis pierces the carrier's plane within a twelfth of its radius of
+//! it. Each carrier is read from every seam, so some reading has the axis
+//! past the chord of any fixed spacing of stations.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use super::{edge_turn, least_lever};
+use super::{Turn, edge_turn, meets_axis, turn_of};
 use core::f64::consts::{FRAC_1_SQRT_2, TAU};
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Size, Tol, Vec3};
@@ -130,14 +130,35 @@ fn an_ellipse_on_a_cone_turns_once_however_long_it_is() {
     }
 }
 
-/// **A vertex on the axis answers past one in band of it**: such a cycle
-/// does not wind, whatever its other vertices read. With none on the
-/// axis the one in band refuses, and with neither the least is answered.
+/// **A vertex on the axis answers past one in band of it**, whatever
+/// the others read. With none on the axis the one in band refuses.
 #[test]
 fn a_vertex_on_the_axis_answers_past_one_in_band_of_it() {
     let band = band();
     let in_band = 0.5 * (band.zero() + band.escalate());
-    assert!(matches!(least_lever(&[1.0, in_band, 0.0], band), Ok(None)));
-    assert!(least_lever(&[1.0, in_band], band).is_err());
-    assert_eq!(least_lever(&[1.0, 0.5, 2.0], band).ok(), Some(Some(0.5)));
+    assert_eq!(meets_axis(&[1.0, in_band, 0.0], band).ok(), Some(true));
+    assert!(meets_axis(&[1.0, in_band], band).is_err());
+    assert_eq!(meets_axis(&[1.0, 0.5, 2.0], band).ok(), Some(false));
+}
+
+/// **A cycle meets the axis at whichever of its vertices is on it.** A
+/// square's cycle is walked from each of its corners, about an axis
+/// through one of them.
+#[test]
+fn a_cycle_meets_the_axis_at_any_of_its_vertices() {
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, Tol::witness());
+    let body = prism.body;
+    let mut cycle = crate::shell::cycle_of(&body, body.proven_face(prism.top_face).outer().0);
+    let about = Surface::Cylinder {
+        frame: Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    let chart = crate::chart::Chart::of(&about).unwrap();
+    assert_eq!(cycle.len(), 4);
+    for from in 0..4 {
+        let turn = turn_of(&body, (&about, &chart), &cycle, band());
+        assert!(matches!(turn, Ok(Turn::MeetsAxis)), "walk {from}");
+        cycle.rotate_left(1);
+    }
 }

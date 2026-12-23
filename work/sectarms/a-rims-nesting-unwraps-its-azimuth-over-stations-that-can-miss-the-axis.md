@@ -4,7 +4,7 @@ kind: issue
 title: "`shell::chart_read` unwraps a run's azimuth over its stations, so a rim whose axis passes between the arc and a chord reads unwound"
 status: open
 opened: 2026-12-23
-priority: P3
+priority: P2
 cost: E
 ---
 
@@ -20,13 +20,23 @@ back. `canonicalize_chart` asks this ordering of a slit's two sides before
 it asks `sides_turn` whether the slit is a band's seam, so two such rims
 could be read as a hole and its outer loop.
 
-**No verb reaches it as far as measured.** It needs a chart that wraps
-between two boundaries whose circles are tilted to its axis. The unit ball
-between `z = ±½`, bored along `z`, is that shape. With its pole tilted to
-pierce `z = ½` at 0.5 to 0.99 of the rim's radius, in 18 directions, the
-offset door refuses each (`CarrierLaneUnsupported`) before the rim is read.
+**A verb reaches it.** Found by the reviewer of PR 10180. The unit ball
+from `ball_poled`, its pole tilted so that the axis pierces `z = b` at
+`d` of that rim's radius, `2πk/6 + 0.0123` round; cut to `a ≤ z ≤ b`,
+bored along `z` at radius 0.2, and opened through its sphere face at
+thickness 0.01, ε 1e-9. The operand is `bored_zone` in
+`crates/sweep/tests/shell_curved_mouth.rs`. At `a = 0.2`, `b = 0.6`,
+`d = 0.99`, `k = 1` the zone opens to two bands.
+
+**Some builds stand on the misread.** With the nesting read over 257
+stations an edge in place of nine, 25 of the 42 bodies that build in the
+reviewer's sweep of such poses refuse instead. So a finer reading alone
+would lose bodies that are right: what the ordering answers for two rims
+that both wind has to change with it. No wrong body was found in 751
+poses.
 
 ## Done when
 
-The order is read off the loops themselves, or a row shows that no wrapping
-pair reaches it.
+The nesting of a slit's two sides is read off the loops themselves and not
+off stations, and the reviewer's poses that build today still build, each
+meshed closed with the closed form's volume.
