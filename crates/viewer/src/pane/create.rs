@@ -1752,6 +1752,14 @@ impl ViewerBehavior<'_> {
     /// the editor: its landed changes stay, and a held draft goes with it,
     /// said on the button's hover before and on the line after.
     pub(crate) fn place_tool_ui(&mut self, ui: &mut egui::Ui) {
+        // A new row's sense follows the mates before it: kept by the draft
+        // before its controls show it.
+        if let Some(tool) = self.tools.placement_mut()
+            && let Some(landed) = self.session.placement_proposal(tool)
+            && let Ok(proposal) = &*landed.proposed
+        {
+            tool.open_senses(proposal);
+        }
         // A CLONE of the tool value, edited here and written back whole
         // when it changed.
         let Some(tool) = self.tools.placement().cloned() else {
@@ -2064,6 +2072,7 @@ impl ViewerBehavior<'_> {
         // A sentence, drawn as one: a refusal's nodes are links, and a
         // node the document no longer holds is words with its tag on
         // hover (G4).
+        let way_out = self.session.way_out(&edited);
         let pending = |rest: Sentence| {
             let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
             line.append(rest);
@@ -2075,7 +2084,10 @@ impl ViewerBehavior<'_> {
             // and the door refuses nothing else of a draft that holds one.
             crate::placement::HeldDraft::Refused(_) if !off_target.is_empty() => None,
             crate::placement::HeldDraft::Refused(refusal) => Some((
-                pending(refusal.said(Speaker::of(self.session.doc()), None)),
+                pending(match &way_out.opposite {
+                    Some(opposite) => Sentence::from(opposite.to_string()),
+                    None => refusal.said(Speaker::of(self.session.doc()), None),
+                }),
                 Tone::Actionable,
             )),
             crate::placement::HeldDraft::WaitsUnwritten => Some((
@@ -2106,9 +2118,8 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
         // The way out of two mates refused together, where one mate says
         // both: it arrives with the refusal, under it.
-        let one_mate = self.session.one_mate(&edited);
         super::hold::block(ui, "place one mate", |ui| {
-            if let Some(one) = &one_mate
+            if let Some(one) = &way_out.one
                 && ui.button(one.label()).on_hover_text(one.hover()).clicked()
             {
                 one.put(self.session.committed_doc(), &mut edited);

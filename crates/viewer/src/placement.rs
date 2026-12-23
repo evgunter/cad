@@ -151,6 +151,7 @@ use pncad::select::{EntityKind, Resolution};
 
 use crate::marks::{Gives, PairRole, Paired, Referent};
 use crate::nodes::{DrawnBody, HeldPick, Named, PickedEntity};
+use crate::one_mate::Asked;
 use crate::pickindex::{PickKinds, PickedKind};
 use crate::session::select::resolves;
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Refusal, SessionOp, VertexSelection};
@@ -1984,8 +1985,14 @@ pub struct MateRow {
     kind: VarKind,
     unread: bool,
     /// The sense given: whether `to` is turned round. `None` while none
-    /// was, and the row opens at its kind's own.
+    /// was, and the row reads as it opened ([`Self::opens`]).
     flip: Option<bool>,
+    /// **The sense a row given none opened in**: the one agreeing with a
+    /// direction the mates before it fix ([`opening_senses`]). It stands
+    /// when those mates leave, so removing one turns no copy over, until
+    /// the row is given another entity or kind. `None` where nothing
+    /// before it fixed its direction: the kind's own.
+    opens: Option<bool>,
     on: MateSideDraft,
     to: MateSideDraft,
     /// The offset given: how far `to` stands off along its own direction.
@@ -2022,6 +2029,7 @@ impl MateRow {
             kind,
             unread: false,
             flip: None,
+            opens: None,
             on: MateSideDraft::default(),
             to: MateSideDraft::default(),
             offset: None,
@@ -2101,6 +2109,7 @@ impl MateRow {
             kind,
             unread: read.is_none(),
             flip: senses(kind).map(|_| flip),
+            opens: None,
             on: written(&mate.on, None, Some(DrawnBody::new(placement, 0))),
             to: written(&mate.to, unslid, None),
             offset,
@@ -2127,13 +2136,15 @@ impl MateRow {
         self.kind
     }
 
-    /// **Whether the row turns `to` round**: the sense given, or its
-    /// kind's own while none was; never for a kind with no sense.
+    /// **Whether the row turns `to` round**: the sense given, or, while
+    /// none was, the one it opened in, its kind's own where the mates
+    /// before it say nothing of it; never for a kind with no sense.
     #[must_use]
     pub fn flip(&self) -> bool {
         senses(self.kind).is_some()
             && self
                 .flip
+                .or(self.opens)
                 .unwrap_or_else(|| !self.datum && opens_turned(self.kind))
     }
 
@@ -2187,7 +2198,13 @@ impl MateRow {
             .filter_map(|&other| view.seat(other).cloned())
             .collect();
         holds.push(SeatHold::Picked(held));
-        *self.side_mut(side) = MateSideDraft::Given(holds);
+        self.seat(side, MateSideDraft::Given(holds));
+    }
+
+    /// `side` holding `given`, and the sense the row opens in read again.
+    fn seat(&mut self, side: MateSide, given: MateSideDraft) {
+        *self.side_mut(side) = given;
+        self.opens = None;
     }
 
     /// **The carriers of what the row was given, read off `ev`** — what
@@ -3126,6 +3143,10 @@ pub struct PlacementProposal {
     pub target: PlaceTarget,
     /// The bundle written: the mates, then the values.
     pub bundle: Vec<Constraint<Formula>>,
+    /// **The sense each row given none opens in**, by its place, where
+    /// the mates before it fix its direction: what the bundle is written
+    /// in, and what the editor keeps ([`PlacementEditor::open_senses`]).
+    pub opens: Vec<(usize, bool)>,
 }
 
 impl PlacementProposal {
@@ -4861,9 +4882,9 @@ impl PlacementEditor {
                     .give(side, HeldPick::new(doc, pick));
             }
             Change::PickDatum(datum, said, kind) => {
-                *draft
+                draft
                     .active_row(&mut self.made, kind)
-                    .side_mut(MateSide::To) = MateSideDraft::Datum(datum, said);
+                    .seat(MateSide::To, MateSideDraft::Datum(datum, said));
             }
             Change::AddMate(kind) => {
                 draft.add(&mut self.made, MateRow::fresh(kind, draft.datum));
@@ -4885,6 +4906,7 @@ impl PlacementEditor {
                     return false;
                 }
                 row.kind = kind;
+                row.opens = None;
             }
             Change::Sense(at, flip) => {
                 let Some(row) = draft.rows.get_mut(at) else {
@@ -5949,6 +5971,7 @@ impl PlacementEditor {
         for row in &mut draft.rows {
             row.read_carriers(doc, ev);
         }
+        let opens = opening_senses(&mut draft, doc, ev, tol);
         // A new row with a seat still empty is no part of the placement
         // yet: the bundle leaves it out.
         let live: Vec<(usize, &MateRow)> = draft
@@ -6177,8 +6200,68 @@ impl PlacementEditor {
             retired,
             target: draft.target.clone(),
             bundle,
+            opens,
         })
     }
+
+    /// **Each row keeps the sense `proposal` opened it in**
+    /// ([`PlacementProposal::opens`]), which is what its controls then
+    /// show. The draft writes the bundle it wrote before, so nothing is
+    /// offered again.
+    pub fn open_senses(&mut self, proposal: &PlacementProposal) {
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
+        for &(at, flip) in &proposal.opens {
+            if let Some(row) = draft.rows.get_mut(at) {
+                row.opens = Some(flip);
+            }
+        }
+    }
+}
+
+/// **The sense each row of `draft` given none opens in**, written into
+/// it and answered by the row's place: where a live mate before the row
+/// fixes the row's direction, the sense that agrees. What a mate fixes
+/// is the solve's to say ([`crate::one_mate::Asked::agreeing`]), whatever
+/// the kinds of the two. A row no mate before it says anything of keeps
+/// the sense it has.
+fn opening_senses(
+    draft: &mut DraftInputs,
+    doc: &Doc<ProfileProgram>,
+    ev: &Evaluation<f64>,
+    tol: Tol,
+) -> Vec<(usize, bool)> {
+    let live = |row: &MateRow| !row.struck && !row.unread && !row.incomplete();
+    let mut opens = Vec::new();
+    for at in 1..draft.rows.len() {
+        let row = &draft.rows[at];
+        if row.flip.is_some() || senses(row.kind).is_none() || !live(row) {
+            continue;
+        }
+        let read = |at: usize, row: &MateRow| {
+            let mate =
+                PlacementEditor::row_mate(doc, ev, (at, row), draft.door.placement, draft.datum)
+                    .ok()?
+                    .mate;
+            Asked::read(doc, ev, tol, (draft.door.placement, &draft.target), mate)
+        };
+        let plain = MateRow {
+            flip: Some(false),
+            ..row.clone()
+        };
+        let Some(asked) = read(at, &plain) else {
+            continue;
+        };
+        let agreeing = (0..at)
+            .filter(|&before| live(&draft.rows[before]))
+            .find_map(|before| read(before, &draft.rows[before])?.agreeing(&asked, tol));
+        if let Some(turned) = agreeing {
+            draft.rows[at].opens = Some(turned);
+            opens.push((at, turned));
+        }
+    }
+    opens
 }
 
 #[cfg(test)]
