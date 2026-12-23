@@ -82,8 +82,8 @@ Either of:
   corner as well as the graze, since the corner is on that edge.
 - **The section is listed**: a side's touch read as a node, and a node on a
   corner accounted by the sweep. The first changes what
-  `crates/geom-brep/README.md` says of a graze ("or refused as a graze, the
-  locus tangent to the side"), so it is a design question.
+  `crates/geom-brep/README.md` C3 says ("A section that is tangent to a
+  side refuses, and names the side"), so it is a design question.
   `ssi::node::node_end` proves what the second would need: a critical point
   at the end, and no other in the part of a box about it on the chart.
 
