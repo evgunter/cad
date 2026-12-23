@@ -2,10 +2,11 @@
 id: a-touch-asked-of-the-symbolic-tier-per-piece-grows-a-fillets-build-past-ten-gigabytes
 kind: issue
 title: The whole-edge contact reader asks a touch of the symbolic tier piece by piece, so a fillet at Sym<Interval> that built in 1 GB passes 5 GB unfinished, and the composed tour's rows take the nightly's runners
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedsmooth/contact-asks-the-tier-once
 ---
 
 Found by GREEN lane D on 2026-12-23, bisecting VIGIL's `work/green/main-red-the-composed-tour-interval-rows-outgrow-a-hosted-runner.md`.
