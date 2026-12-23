@@ -546,8 +546,10 @@ promises. Here is how each is checked.
   crosses itself (`loop_crossing.rs`). Where one only touches itself,
   tier 3 hands the touch to the gate, which refuses it
   (`UnrecordedContact`) where no record of its two cells is handed over.
-  *Not yet*: a spiric, spline or periodic edge, or a curved face
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  *Not yet*: a spiric, spline or periodic edge
+  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`),
+  or a curved face
+  (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read

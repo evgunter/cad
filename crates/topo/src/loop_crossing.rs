@@ -36,8 +36,8 @@
 //! unless the two edges stand apart everywhere past it, or everywhere
 //! where they share none ([`geom_brep::curve_pair::apart_past_ends`]:
 //! two arcs of one circle whose carriers the reader does not decide to
-//! be one). Every meeting the reader
-//! decided before it refused is read either way.
+//! be one). Every meeting the reader decided before it refused is read
+//! either way.
 //!
 //! **The residue.** An edge on a `Spiric`, NURBS or periodic carrier is
 //! not read against another: the reader would walk it, which no closed

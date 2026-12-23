@@ -1,40 +1,40 @@
 ---
 id: the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges
 kind: issue
-title: tier 3's self-meeting arm skips a planar loop's spiric, NURBS and periodic edges, and every curved face's loops
+title: tier 3's self-meeting arm skips a planar loop's spiric, NURBS and periodic edges, so a solid whose outline crosses itself finishes
 status: open
 opened: 2026-12-22
-priority: P2
+priority: P0
 cost: M
-refs: [tier3-never-checks-a-planar-loop-is-simple, validate-tier3-curved-boundary-containment]
+refs: [tier3-never-checks-a-planar-loop-is-simple, a-curved-faces-loop-that-crosses-itself-passes-tier-3]
 ---
 
-What tier 3's self-meeting arm (`crates/topo/src/loop_crossing.rs`,
-called from check 9's face loop in `crates/topo/src/validate.rs`,
-`loop_crossing_errors`) leaves unread. DESIGN `[topology.tiers]`, "one
-region per face", states the rule for every face.
+**A closed solid with a planar face whose outline crosses itself on a
+spline side finishes.** SECTARMS built it: `a_wall_bowed_through_the_outline_on_a_flat_cap`
+in `crates/sweep/tests/walls_of_one_solid_that_cross.rs` (branch
+`sectarms/ring-crosses-its-outer-loop`), its case "outline, spline". One
+wall of a flat plate is moved onto a quadratic sheet bowed out through the
+plate's far side, so both caps' outlines cross there. Run on PR 9830's head
+`06ab8483787`, it passes the finish. Hence P0.
 
-- **Spiric, NURBS and periodic edges of a planar face.** The arm reads
-  every two edges of a loop through `geom_brep::curve_pair::meet`, but
-  only where both carriers are a `Line`, `Circle` or `Ellipse`. For the
-  other kinds the reader's table (`geom_brep::curve_pair::method`)
-  answers `Method::Walk`, whose cost no closed form bounds, and the arm
-  runs on every planar face of every validated body. So a planar loop
-  that crosses or touches itself along a spline profile edge or a torus
-  section's spiric edge passes tier 3 with nothing handed to the gate.
-  Every extruded spline profile has two such caps, each read as if its
-  spline edges met nothing, against DESIGN's "Tier 3 never passes as
-  apart two parts of the boundary it cannot read": hence P2.
-- **Faces on curved surfaces.** The arm runs on planes alone.
-  `validate-tier3-curved-boundary-containment` named that half and is
-  closed (PR 6163, the region arm), which reads a loop's side and not
-  whether it meets itself away from a shared vertex.
+Tier 3's self-meeting arm (`crates/topo/src/loop_crossing.rs`, called from
+`loop_crossing_errors` in `crates/topo/src/validate.rs`) reads every two
+edges of a planar loop through `geom_brep::curve_pair::meet`, but only
+where both carriers are a `Line`, `Circle` or `Ellipse`. For a spiric,
+NURBS or periodic carrier the reader's table
+(`geom_brep::curve_pair::method`) answers `Method::Walk`, whose cost no
+closed form bounds, and the arm runs on every planar face of every
+validated body. So a planar loop that crosses or touches itself along such
+an edge passes tier 3 with nothing handed to the gate, against DESIGN's
+"Tier 3 never passes as apart two parts of the boundary it cannot read".
+Every extruded spline profile has two such caps.
 
-What would close it: for the first, the same `meet` behind a cost bound
-(only pairs whose boxes meet, or a cap on the walk's pieces that
-escalates past it), and a departure read off a NURBS end, since the
-sector reading has none (`SelfMeetingUnread::Unsided`). For the second,
-the sector reading about the surface's normal at the meeting, which the
-corner arm already does at a pinch. A row for each: a planar sheet whose
-NURBS edge passes through one of its own vertices, and a cylinder wall
-whose loop does.
+What would close it: the same `meet` behind a cost bound (only pairs whose
+boxes meet, or a cap on the walk's pieces that escalates past it), and a
+departure read off a NURBS end, since the sector reading has none
+(`SelfMeetingUnread::Unsided`). Rows: SECTARMS' body refuses, a planar
+sheet whose NURBS edge passes through one of its own vertices refuses or
+is read as the touch it is, and valid spline-profile bodies still finish.
+
+A curved face's loops are
+`a-curved-faces-loop-that-crosses-itself-passes-tier-3`.
