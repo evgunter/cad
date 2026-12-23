@@ -894,11 +894,10 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
 /// band `(1e-12, 1e-11)` at every ε row.
 ///
 /// The ceiling holds each reading that keeps a datum's width from
-/// entering twice. The envelope reads 0.517 of the band's zero, and
-/// 0.564 where the point's reach and radius are read about the vertex
-/// alone, 0.573 where the enclosure frame is squared again, 0.588 where
-/// a radial part is taken in space and then read on the chart's axes, and
-/// 0.692 where the eccentricity is read off the vertex's position alone.
+/// entering twice, and goes red where one is undone: the point's reach and
+/// radius read about the vertex alone, the enclosure frame squared again,
+/// a radial part taken in space and then read on the chart's axes, or the
+/// eccentricity read off its focus alone.
 #[test]
 fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
     let f = <Interval as Real>::from_f64;
@@ -944,6 +943,31 @@ fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
     assert!(
         envelope.as_ref().is_ok_and(|&e| e < 0.54 * band.zero()),
         "the turned section's envelope: {envelope:?}"
+    );
+}
+
+/// **Near a parabola the eccentricity is read off its focus**: a cone of
+/// half-angle 0.2 cut 0.995 of the way to its own slope, lifted to
+/// `Interval` and read over a short span on the band `(1e-12, 1e-11)` at
+/// every ε row. The rise's width there is levered by the envelope's
+/// `1/(1 − e)`, and the ceiling goes red where the rise's weight falls no
+/// faster than `(1 − e²)²`: at `1 − e²` the envelope is over the band.
+#[test]
+fn an_eccentric_section_certifies_at_its_focus_readings_width() {
+    let f = <Interval as Real>::from_f64;
+    let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
+    let (carrier, surface, _) = skew_section(0.2, 1.3, 0.995).expect("the cut is an ellipse");
+    let (carrier, surface) = (
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
+    );
+    let (t0, t1) = (f(0.4), f(1.1));
+    let envelope = chart_pcurve_over(&carrier, t0, t1, &surface, band)
+        .and_then(|image| PcurveCache::certify(image, t0, t1, &carrier, &surface, band))
+        .map(|cache| cache.certificate().envelope.hi());
+    assert!(
+        envelope.as_ref().is_ok_and(|&e| e < 0.72 * band.zero()),
+        "the eccentric section's envelope: {envelope:?}"
     );
 }
 

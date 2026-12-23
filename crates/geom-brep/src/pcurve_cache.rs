@@ -8409,18 +8409,18 @@ fn periodic_envelope_shown<T: Decide>(
     band: Band,
     shown: Option<incidence::Incident>,
 ) -> Result<EnvelopeTerms<T>, PcurveCertifyError> {
-    // The lemma's premise is an orthonormal frame. The stored chart's
-    // need not be one over a box (or at all), so the lemma is applied
-    // on the chart's orthonormalised twin and the two maps' distance
-    // over the stored image is its own term (`Frame`).
+    // The lemma's premise is an orthonormal frame. A frame rounded at
+    // `f64` need not be one, so the lemma is applied on the chart's
+    // orthonormalised twin and the two maps' distance over the stored
+    // image is its own term (`Frame`). At an enclosure scalar the twin is
+    // the stored chart and that term is zero.
     let ideal = orthonormal_chart(surface);
     //
     // The carrier's incidence is the stored chart's read, which the
     // certification took before any check (`shown`): the twin is the same
-    // chart in an orthonormal frame, and is not read again. Read on the
-    // twin, an interval chart would be read wider than the mint's read of
-    // the stored one, so a stored row would read in band where its mint
-    // did not.
+    // chart in an orthonormal frame, and is not read again. A second read
+    // could round across the band's edge from the mint's, and a stored row
+    // would read in band where its mint did not.
     let place = Placement::over(span, carrier, &ideal);
     let place = shown.map_or(place, |read| place.shown(read));
     let (derived, derivation) = derive_harmonic(carrier, &ideal, place, band)?;
@@ -8453,8 +8453,9 @@ fn periodic_envelope_shown<T: Decide>(
 /// **At an enclosure scalar the chart is its own twin**
 /// ([`geom_core::Witness::Exact`]): its frame encloses the rotation it
 /// holds, so the lemma holds at that rotation, a member of the stored
-/// axes' box, and [`frame_defect`] reads zero. Squaring it again would
-/// widen every axis and name no other chart.
+/// axes' box, and [`frame_defect`] reads zero. Squaring the enclosure
+/// again names no other chart, and carries its axes' widths through the
+/// squaring's own arithmetic.
 pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
@@ -13979,31 +13980,27 @@ fn derive_class_zero<T: Decide>(
                     };
                     let (r_v, along, across) = (radial(w), radial(e_u), radial(e_v));
                     // Signed eccentricity: positive when the axis (the
-                    // focus) is on the vertex's side. On a section it has
-                    // two readings, each on the unit major direction so
-                    // the semi-axis enters neither twice:
-                    // - its focus: the projection's centre stands
-                    //   `ra = a·along` back from the vertex's radial
-                    //   `r_v`, so `e = −(r_v − ra)·ra/|ra|²`, read as
-                    //   `1 − r_v·ra/|ra|²` from the vertex, whose radial is
-                    //   short beside a far centre;
-                    // - its rise: the radius `n·tan α·h` swings by `−e·|ra|`
-                    //   as the height swings by the major axis's, so
-                    //   `e = −n·tan α·(e_u·axis)/|along|`.
-                    // Any one weight between them reads the same `e`. The
-                    // focus carries the vertex's position, wide at an
-                    // enclosure, but reads `1 − e` at its own size; the rise
-                    // carries the major direction alone, at `tan α` and at
-                    // the size of `e`. So the rise weighs `cos²α·(1 − e²)`,
-                    // itself read off the rise: bounded on a flat cone, and
-                    // gone near a parabola, where the envelope levers `1 − β`.
+                    // focus) is on the vertex's side. A section has two
+                    // readings of it, so any weight between them reads it:
+                    // - its focus, `1 − r_v·ra/|ra|²`, where `ra = a·along`
+                    //   runs from the projection's centre to its vertex
+                    //   `r_v`;
+                    // - its rise, `−n·tan α·(e_u·axis)/|along|`: the radius
+                    //   `n·tan α·h` swings by `−e·|ra|` as the height does.
+                    // The focus carries the vertex's position, an
+                    // enclosure's widest datum, and the rise only the major
+                    // direction, so a round section leans on the rise. Near
+                    // a parabola the envelope levers `1 − e`, which the
+                    // focus reads at its own size and the rise does not:
+                    // the weight falls as `(1 − e²)³` there, and as `cos²α`
+                    // on a flat cone, where `tan α` levers the rise.
                     // Total arithmetic: a carrier that is no section of this
                     // cone yields a `β` the schedule and envelope refuse in
                     // metres.
-                    let short = along.norm();
-                    let focus = T::one() - r_v.dot(along) / (major * short.powi(2));
-                    let rise = T::zero() - ns * (s_ha / c_ha) * e_u.dot(axis) / short;
-                    let weight = c_ha.powi(2) * (T::one() - rise.powi(2));
+                    let run = along.norm();
+                    let focus = T::one() - r_v.dot(along) / (major * run.powi(2));
+                    let rise = T::zero() - ns * (s_ha / c_ha) * e_u.dot(axis) / run;
+                    let weight = c_ha.powi(2) * (T::one() - rise.powi(2)).powi(3);
                     let ecc = (T::one() - weight) * focus + weight * rise;
                     // On a section `√(1 − ecc²)` is the projection's axis
                     // ratio (its axes are square: the major axis lies in the
@@ -14012,12 +14009,12 @@ fn derive_class_zero<T: Decide>(
                     // a parabola. Off the cone the two part at first order (a
                     // centre `δ` along `e_u` parts them by `δ/(A·k)`); either
                     // way the envelope measures the image against the carrier.
-                    let ratio = minor * across.norm() / (major * short);
+                    let ratio = minor * across.norm() / (major * run);
                     let beta = ecc / (T::one() + ratio);
                     let orient = along.perp_dot(across) * minor;
                     let sense = match geom_core::k_stats::decide_reported(
                         "pcurve_chart_orientation",
-                        Margin::over_lever(orient, short),
+                        Margin::over_lever(orient, run),
                         band,
                     )
                     .map_err(incidence::undecided(shown))?

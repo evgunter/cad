@@ -30,3 +30,9 @@ is about 2e-12 wide on the cylinders.
 
 Completion reports the first refused row of each face alone, so two lists
 of refused rows can name different halves with no row wider.
+
+**A candidate cause: a mirrored frame is wider than a stored one.** PR
+10002's review measured 2000 random frames at `Interval`: the widest entry
+of a frame read off its `f64` numbers is 1.3e-15, and of its mirror image
+1.5e-14, about ten times that. A mirror derives its rows on the wider
+frame. Not traced to these rows.
