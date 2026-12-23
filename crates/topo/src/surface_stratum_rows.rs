@@ -452,6 +452,12 @@ fn heads_reach<T: Scalar>() {
         v: (0.5, FRAC_PI_2),
         ..SPHERE
     };
+    // Its sides stand near a right angle from the edge at the pole, so no
+    // side's stratum holds the head past the pole's own.
+    let wedge = Patch {
+        u: (-1.4, 1.4),
+        ..polar
+    };
     let tipped = Patch {
         v: (0.0, 1.5),
         ..CONE
@@ -462,8 +468,8 @@ fn heads_reach<T: Scalar>() {
         ("a sphere, beside its pole", polar, (0.25, 0.5), FRAC_PI_4),
         (
             "a sphere, from its pole",
-            polar,
-            (0.6, FRAC_PI_2),
+            wedge,
+            (0.0, FRAC_PI_2),
             -FRAC_PI_2,
         ),
         ("a torus", TORUS, (0.25, -0.25), FRAC_PI_4),
@@ -506,7 +512,7 @@ fn heads_reach<T: Scalar>() {
                     };
                     if !ends {
                         short.push(format!(
-                            "{what} {pose:?} sine {sine} {r:?}: {got:e} of {a:e} {:?}",
+                            "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
                             head.stop
                         ));
                     }
@@ -556,7 +562,8 @@ fn placed<T: Scalar>(
 /// convex) and, on the sphere and the torus, the rest of the carrier
 /// (the same corners reflex):
 /// - a piece lying on the carrier across each side in turn, its station
-///   on either side of it: undecided;
+///   on either side of it: undecided, where the same piece run back
+///   inward from its start is on the rectangle's side;
 /// - a piece from `δ` inside a corner's two sides, running inward, and
 ///   one from `δ` outside them, running outward: on its own side at a
 ///   reach of `δ/2`, undecided at `2δ`;
@@ -602,8 +609,18 @@ fn a_set_at_the_trim<T: Scalar>() {
                 let inward = patch.leaving(uv, phi + PI, 0.0, None);
                 let start = patch.chart(inward.at(2e-3));
                 let across = patch.leaving(start, phi, 0.0, None);
-                let far = |s: f64| patch.off(across.at(s));
-                let reach = 1.01 * far(6e-3).max(far(3e-3)) + 1e-12;
+                // Past the piece's greatest distance as the premise reads
+                // it, so that only the side's stop stands in the way: the
+                // same piece run back inward is placed.
+                let reach = 1e-3;
+                check(
+                    &patch.leaving(start, phi + PI, 0.0, None),
+                    6e-3,
+                    reach,
+                    patch.chart(inward.at(5e-3)),
+                    Inside,
+                    &format!("back from {side}"),
+                );
                 for s in [1e-3, 5e-3] {
                     check(
                         &across,

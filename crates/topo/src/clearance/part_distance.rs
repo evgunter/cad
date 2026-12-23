@@ -505,16 +505,30 @@ fn by_placement(
 /// **The station of a face's chart under `p`**: the foot of `p` on the
 /// carrier (`chart_point`), read as one place of the chart. `None` where
 /// the foot does not read or lies on the chart's singular set, but at a
-/// sphere's pole: there any azimuth names a place no farther from the
-/// foot than the band, and each reader takes the place's own distance.
+/// sphere's pole. Within the band of a pole the chart's azimuth is no
+/// reading (its enclosure may hold the whole turn), so a sphere's is read
+/// here off the foot's direction about the axis, at its middle and scaled
+/// to a unit. It is a place, and nothing is owed it: each reader takes
+/// the station's own distance.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
     band: Band,
 ) -> Option<(f64, f64)> {
     let foot = surface.chart_point(p, band).ok()?;
-    (!foot.singular || matches!(surface, geom::Surface::Sphere { .. }))
-        .then(|| (place_mid(foot.uv.x), place_mid(foot.uv.y)))
+    let v = place_mid(foot.uv.y);
+    let geom::Surface::Sphere { frame, .. } = surface else {
+        return (!foot.singular).then(|| (place_mid(foot.uv.x), v));
+    };
+    let (x, y, _) = frame.local(p);
+    let (x, y) = (place_mid(x), place_mid(y));
+    let rho = (x * x + y * y).sqrt();
+    if rho == 0.0 {
+        return Some((0.0, v));
+    }
+    // from_f64: concrete — a direction the reading chose, exact f64s
+    let [y, x] = [y, x].map(|c| Interval::from_f64(c / rho));
+    Some((place_mid(geom::Azimuth::of(y, x).principal(band)), v))
 }
 
 /// **A straight part beside a plane face, read by its projection**
