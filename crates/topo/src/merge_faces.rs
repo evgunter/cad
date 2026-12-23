@@ -645,6 +645,10 @@ pub enum EdgeDescribeFailure {
     /// the face's normal at: [`crate::pcurves::pcurve_of`] derives none, or
     /// it is a null edge, which has no carrier.
     Unplaced,
+    /// Its faces read as meeting smoothly where a spline face's point was
+    /// read off a fit, which no smooth reading is every admitted fit's
+    /// ([`geom_brep::SeamEscalation::SmoothAtAFit`]): the lane's frontier.
+    SmoothAtAFit,
 }
 
 impl EdgeDescribeFailure {
@@ -666,6 +670,10 @@ impl EdgeDescribeFailure {
             Self::Unplaced => {
                 "it has no image in the parameterization of a spline face it bounds to read \
                  that face's direction at"
+            }
+            Self::SmoothAtAFit => {
+                "its faces read as meeting smoothly at a point a fitted boundary placed, and \
+                 another fit the boundary's certificate admits could read otherwise"
             }
         }
     }

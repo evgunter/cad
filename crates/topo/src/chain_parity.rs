@@ -1,14 +1,17 @@
 //! **A point against a closed chain of chart pieces, by ray parity**
-//! ([`ray_parity_as`]): the one loop both readers of a point against a
-//! loop in a face's chart run, the ring door's on an analytic chart
-//! (`crate::pcurves`' `Outer::side`) and the spline trim's
+//! ([`ray_parity_as`]): the one loop both readers that place a point
+//! past the band of a loop in a face's chart run, the ring door's on an
+//! analytic chart (`crate::pcurves`' `Outer::side`) and the spline trim's
 //! ([`crate::spline_trim`]), each over pieces of its own family
-//! ([`ChainPiece`]).
+//! ([`ChainPiece`]). The embedding question's sphere reader places a
+//! station that lies within the band of the loop, by its enclosures'
+//! order alone, which this loop reads as near, so it has its own
+//! (`crate::injective`'s `SphereChain::winding`, whose docs say why).
 
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
-use crate::pcurves::{PIECE_DEPTH, Side};
+use crate::pcurves::{PIECE_DEPTH, RingStop, RingUnread, Side};
 use crate::validate::decide;
 
 /// The query a closed chain is read against ([`ray_parity_as`]): the
@@ -56,8 +59,9 @@ pub(crate) struct PieceBox<T> {
     /// The way from the query to the box in each channel, `[u, v]`.
     pub(crate) gap: [Gap<T>; 2],
     /// The box's outer ends, `[u, v]`: it holds the piece at every member
-    /// of the run's box.
-    pub(crate) extent: [(f64, f64); 2],
+    /// of the run's box. `None` in a channel the box has no bracket in,
+    /// where it bounds the piece nowhere.
+    pub(crate) extent: [Option<(f64, f64)>; 2],
 }
 
 /// **One piece of a closed chain, as [`ray_parity_as`] reads it.** Each
@@ -77,8 +81,9 @@ pub(crate) trait ChainPiece<T: Real>: Clone {
     fn boxed(&self, q: Self::Query) -> Option<PieceBox<T>>;
     /// **Where its two ends are placed**, in the order its span runs: a
     /// number inside each end's enclosure. A node two pieces of the chain
-    /// share is ONE value both hold, so it is placed once: the parity
-    /// rests on it, and each family's impl says how it holds it.
+    /// share is placed at ONE number, bit for bit: both hold one value, or
+    /// two of one bracket. The parity rests on it, and each family's impl
+    /// says how it holds it.
     fn ends(&self) -> ([f64; 2], [f64; 2]);
     /// The two halves of its span.
     fn halves(&self) -> (Self, Self);
@@ -106,12 +111,13 @@ pub(crate) fn gap((a0, a1): (f64, f64), (b0, b1): (f64, f64)) -> f64 {
 /// bounds the pieces read.
 ///
 /// **Why no end's side of the ray is a decision.** A piece's extent `E`
-/// is its box widened to hold where its ends are placed. For any member
+/// is its box widened to hold where its ends are placed, and the whole
+/// line in a channel its box has no bracket in. For any member
 /// of the run's box the chain is closed and each piece lies in its `E`,
 /// which stands off the rectangle. Move each node straight to its place,
 /// and each piece straight to the chord between its places: a node moves
-/// inside both of its pieces' extents, since it is one value placed once
-/// in both, so nothing meets the rectangle on the way. The polygon of
+/// inside both of its pieces' extents, since both place it at one
+/// number, so nothing meets the rectangle on the way. The polygon of
 /// places therefore winds round every point of the rectangle as the
 /// member's chain does, and its half-open count at the centre is exact:
 /// an end whose enclosure reaches across the ray's level is placed on
@@ -138,10 +144,10 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
     while let Some((piece, depth)) = stack.pop() {
         visited += 1;
         if visited > visits {
-            return Side::Near(None);
+            return Side::Near(RingUnread::Stopped(RingStop::Work));
         }
         let Some(b) = piece.boxed(q) else {
-            return Side::Near(None);
+            return Side::Near(RingUnread::Stopped(RingStop::NoBracket));
         };
         let mut diag = None;
         let mut clear = false;
@@ -154,13 +160,13 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
         }
         let (s, e) = piece.ends();
         let held = |k: usize| {
-            let (lo, hi) = b.extent[k];
+            let (lo, hi) = b.extent[k].unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
             (lo.min(s[k]).min(e[k]), hi.max(s[k]).max(e[k]))
         };
         let extent @ [(u0, u1), (v0, v1)] = [held(0), held(1)];
         // An end with no place is no piece to count.
         if s.iter().chain(&e).any(|x| x.is_nan()) {
-            return Side::Near(diag);
+            return Side::Near(RingUnread::of(diag, RingStop::NoBracket));
         }
         if clear {
             if v0 > rv1 || v1 < rv0 || u1 < ru0 {
@@ -175,7 +181,12 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
         if depth == PIECE_DEPTH
             || (meets && (su > 0.0 || sv > 0.0) && u1 - u0 <= su && v1 - v0 <= sv)
         {
-            return Side::Near(diag);
+            let stop = if meets {
+                RingStop::Within
+            } else {
+                RingStop::Work
+            };
+            return Side::Near(RingUnread::of(diag, stop));
         }
         let (l, r) = piece.halves();
         stack.push((r, depth + 1));
@@ -193,9 +204,9 @@ mod tests {
     /// A straight piece whose box is tight and whose ends are placed where
     /// the row says: `[point, place]` each.
     #[derive(Clone)]
-    struct Placed([[f64; 2]; 2], [[f64; 2]; 2]);
+    struct PlacedPiece([[f64; 2]; 2], [[f64; 2]; 2]);
 
-    impl ChainPiece<f64> for Placed {
+    impl ChainPiece<f64> for PlacedPiece {
         type Query = [f64; 2];
         fn ray(q: [f64; 2]) -> RayQuery {
             RayQuery {
@@ -210,7 +221,7 @@ mod tests {
             });
             Some(PieceBox {
                 gap: [0, 1].map(|k| Gap::Bound(gap((q[k], q[k]), extent[k]))),
-                extent,
+                extent: extent.map(Some),
             })
         }
         fn ends(&self) -> ([f64; 2], [f64; 2]) {
@@ -243,8 +254,8 @@ mod tests {
         };
         for place in [[10.0, 2.2], [10.0, 1.95]] {
             let nodes = corner(place);
-            let chain: Vec<Placed> = (0..4)
-                .map(|i| Placed(nodes[i], nodes[(i + 1) % 4]))
+            let chain: Vec<PlacedPiece> = (0..4)
+                .map(|i| PlacedPiece(nodes[i], nodes[(i + 1) % 4]))
                 .collect();
             let read = |q: [f64; 2]| {
                 let arm = InfSpeed::new(1.0);

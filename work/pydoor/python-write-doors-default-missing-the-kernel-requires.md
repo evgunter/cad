@@ -4,7 +4,7 @@ kind: issue
 title: The four Python write doors default missing="refuse" where pncad's Missing is required at every write door with no default
 status: open
 opened: 2026-12-05
-priority: P3
+priority: P1
 cost: E
 ---
 
@@ -27,3 +27,6 @@ The fix is one of two:
 - Rule that the kernel carries a default after all, and point the binding at it.
 
 That choice is Ev's or the owner's, which is why the audit filed it rather than fixing it.
+
+- 2026-12-23 — P1, from P3: `crates/pncad-py/README.md` has to state these
+  four doors as an exception to Ev's rule for the layer.
