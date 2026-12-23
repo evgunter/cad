@@ -2516,7 +2516,7 @@ fn chord_polygon_area<'g>(
             // Summed before each cell's clamp to its own hull, so the
             // pads can pass what the chord reads. A `NaN` on either side
             // is kept, so no level is worth taking for it.
-            halved += geom_core::Real::min(u_pads, 0.5 * chord.width());
+            halved += least(u_pads, 0.5 * chord.width());
         }
         total = total + if ub > ua { chord } else { -chord };
     }
@@ -2877,7 +2877,7 @@ fn trimmed_rounds<T: Decide>(
         // bounds) — not a caller's field. A lane that takes the caller's
         // is `work/quad/quad-face-extent-trusts-caller-perimeter.md`
         // (#1368, open), and this one deliberately does not join it.
-        let perimeter = geom_core::Real::min(poly.perimeter, face_area.perimeter);
+        let perimeter = least(poly.perimeter, face_area.perimeter);
         let (stop, accepted) = run.ask(
             round,
             bounds,
@@ -3073,6 +3073,17 @@ impl AreaRule<'_> {
             }
             scale = f64::INFINITY;
         }
+    }
+}
+
+/// The lesser of two floats, `NaN` where either is: `f64::min` answers
+/// the other operand there, so a bound that is no number would read as
+/// one.
+fn least(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.min(b)
     }
 }
 
@@ -5938,6 +5949,13 @@ mod tests {
         );
         let nothing = |_: usize| Err(PropsError::QuadratureUnsupported { what: "planted" });
         assert!(climb(None, &nothing).is_err(), "nothing held");
+    }
+
+    /// **A bound that is no number stays none**, from either side.
+    #[test]
+    fn the_lesser_bound_keeps_a_nan() {
+        assert!(least(f64::NAN, 1.0).is_nan() && least(1.0, f64::NAN).is_nan());
+        assert_eq!((least(1.0, 2.0), least(2.0, 1.0)), (1.0, 1.0));
     }
 
     /// **A level can raise the low end alone.** `[1, 5]` misses the lever
