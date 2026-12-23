@@ -291,6 +291,23 @@ mod driven {
         assert!(driver.closed());
     }
 
+    /// **The window takes a create form's text with it**, which New…
+    /// keeps for the next document: only closing asks.
+    #[test]
+    fn closing_the_window_asks_over_what_a_create_form_holds() {
+        let mut driver = start(&common::tempdir("leaving-form"));
+        click(&mut driver, "New variable…");
+        driver.type_text("wall_gap").expect("typed");
+        driver.settle().expect("settles");
+        create(&mut driver, "fresh");
+        quiet(&driver);
+        assert!(driver.shows("fresh"), "{}", driver.dump());
+        driver.close_window().expect("settles");
+        assert!(!driver.closed(), "{}", driver.dump());
+        shown(&driver, "Closing the window closes fresh.");
+        shown(&driver, "“wall_gap”, typed in a field");
+    }
+
     /// **The browser's New… asks too**, in the browser's words.
     #[test]
     fn the_browsers_new_asks() {

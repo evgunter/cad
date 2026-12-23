@@ -128,7 +128,7 @@ impl ViewerApp {
             self.go(ctx, leave);
         }
         if ctx.input(|input| input.viewport().close_requested()) && !self.closing {
-            if self.losses(ctx, Goes::Everything).is_empty() {
+            if self.losses(ctx, Leave::Close.goes()).is_empty() {
                 return;
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
