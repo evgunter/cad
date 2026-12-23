@@ -2302,7 +2302,10 @@ impl<T: Real> EdgeCurveSpec<T> {
                 crate::mapped::MappedSource::ExtrudedPoint {
                     point: Point2::new(T::zero(), T::zero()),
                     place: Affine3::translation(start - Point3::origin()),
-                    vec: carrier.eval(t1) - start,
+                    vec: match carrier.as_line() {
+                        Some(line) if lab::mode() != 1 => line.dir.get() * (t1 - t0),
+                        _ => carrier.eval(t1) - start,
+                    },
                 },
             )),
             carrier,
@@ -5403,15 +5406,31 @@ fn end_residual<T: geom_core::Certifies>(
     check: CertCheck,
     sample: u32,
     residual: T,
+    parts: Option<T>,
     band: Band,
     max_residual: &mut T,
 ) -> Result<crate::Recorded<T>, CertifyError> {
+    let (whole, recorded) =
+        geom_core::k_stats::detached(|| decide_reported(name, Margin::of(residual), band));
+    let (residual, whole) = match (whole, parts) {
+        (Err(e), Some(parts)) => {
+            let (again, rec2) =
+                geom_core::k_stats::detached(|| decide_reported(name, Margin::of(parts), band));
+            if again.is_ok() {
+                geom_core::k_stats::splice(rec2);
+                (parts, again)
+            } else {
+                geom_core::k_stats::splice(recorded);
+                (residual, Err(e))
+            }
+        }
+        (whole, _) => {
+            geom_core::k_stats::splice(recorded);
+            (residual, whole)
+        }
+    };
     *max_residual = max_residual.max(residual.abs());
-    let decided = residual_verdict(
-        check,
-        sample,
-        decide_reported(name, Margin::of(residual), band),
-    )?;
+    let decided = residual_verdict(check, sample, whole)?;
     Ok(crate::Recorded::of(residual, &decided))
 }
 
@@ -6563,7 +6582,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_start",
             CertCheck::EndpointStart,
             0,
-            end_gap(&spec.carrier, t0, start, resolved),
+            spec.carrier.eval(t0).distance(start),
+            (lab::gap() != "eval").then(|| end_gap(&spec.carrier, t0, start, resolved)),
             band,
             &mut max_residual,
         )?,
@@ -6571,7 +6591,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_end",
             CertCheck::EndpointEnd,
             CERT_SAMPLES - 1,
-            end_gap(&spec.carrier, t1, end, resolved),
+            spec.carrier.eval(t1).distance(end),
+            (lab::gap() != "eval").then(|| end_gap(&spec.carrier, t1, end, resolved)),
             band,
             &mut max_residual,
         )?,
@@ -13017,6 +13038,7 @@ pub mod lab {
     use std::sync::OnceLock;
     thread_local! {
         pub static MODE: Cell<u8> = const { Cell::new(0) };
+        static USES: Cell<u8> = const { Cell::new(0) };
         static HINT: RefCell<Option<Box<dyn Any>>> = const { RefCell::new(None) };
     }
     pub fn mode() -> u8 { MODE.with(Cell::get) }
@@ -13034,12 +13056,20 @@ pub mod lab {
         static A: OnceLock<String> = OnceLock::new();
         if mode() == 1 { "cur" } else { env(&A, "ZZ_PICK", "cur") }
     }
+    pub fn limb() -> bool {
+        static A: OnceLock<String> = OnceLock::new();
+        static B: OnceLock<String> = OnceLock::new();
+        if mode() == 1 { env(&B, "ZZ_CLIMB", "0") == "1" } else { env(&A, "ZZ_LIMB", "0") == "1" }
+    }
     pub fn guard() -> f64 {
         static A: OnceLock<String> = OnceLock::new();
         env(&A, "ZZ_GUARD", "0").parse().unwrap_or(0.0)
     }
-    pub fn hint<T: Real>(s: &[Surface<T>; 2]) { HINT.with(|h| *h.borrow_mut() = Some(Box::new(s.clone()))); }
+    pub fn hint<T: Real>(s: &[Surface<T>; 2]) { HINT.with(|h| *h.borrow_mut() = Some(Box::new(s.clone()))); USES.with(|u| u.set(2)); }
     pub fn hinted<T: Real>() -> Option<[Surface<T>; 2]> {
+        let left = USES.with(Cell::get);
+        if left == 0 { return None; }
+        USES.with(|u| u.set(left - 1));
         HINT.with(|h| h.borrow().as_ref().and_then(|b| b.downcast_ref::<[Surface<T>; 2]>().cloned()))
     }
     /// The part of `p - line.origin` across the line, from its heights over

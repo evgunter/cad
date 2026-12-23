@@ -2532,9 +2532,34 @@ pub(crate) fn limb2<T: Decide>(
     let (floor, upper) = (read.floor(), read.upper());
     let decided = match (T::WITNESS, read.offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
-            limb2_enclosure_as(kind, floor, upper, band, |free| {
+            let joint = limb2_enclosure_as(kind, floor, upper, band, |free| {
                 free_residual(carrier, params, &[operand], free)
-            })
+            });
+            match (&joint, carrier, operand) {
+                (
+                    Err(AnalyticRung3Refusal::Stalled { .. }),
+                    Curve3::Line(line),
+                    Surface::Plane { frame },
+                ) if crate::certify::lab::limb() => {
+                    let n = frame.axis();
+                    let two = T::one() + T::one();
+                    let slope = line.dir.get().dot(n);
+                    let part = |of: T| {
+                        match crate::dihedral::decide_reported(
+                            "ssi_hull_sup",
+                            geom_core::Margin::of(of * two),
+                            band,
+                        ) {
+                            Ok(Decided { sign: Sign::Zero, margin }) => Ok(margin),
+                            _ => Err(()),
+                        }
+                    };
+                    part((line.origin - frame.origin()).dot(n) + params.0 * slope)
+                        .and_then(|_| part((params.1 - params.0) * slope))
+                        .or(joint)
+                }
+                _ => joint,
+            }
         }
         (_, Offset::Bound(bound, stop)) => upper_bound::<T>(kind, bound, read.size, stop, band),
         // The rounds stopped on a break whose floor lies past the band's
