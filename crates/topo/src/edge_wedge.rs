@@ -80,17 +80,10 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         if let Some(row) = body.pcurve(side.half_edge) {
             return Some(geom_brep::SideImage::of_edge(row.clone()));
         }
-        let derived = spline_image(body, side.half_edge, band)?;
-        // A line of the chart is what the contact reader reads a row along,
-        // and it reads one only where a certificate holds it.
-        let held = matches!(derived, geom_brep::Pcurve::IsoLine { .. }).then(|| {
-            let (image, carrier) = (derived.clone(), curve.carrier());
-            geom_brep::PcurveCache::certify(image, t0, t1, carrier, face.surface, band).ok()
-        });
-        Some(held.flatten().map_or_else(
-            || geom_brep::SideImage::derived(derived),
-            geom_brep::SideImage::of_edge,
-        ))
+        // The contact reader reads a row along an image a certificate
+        // holds, which is a stored one. A body whose row is missing has its
+        // class at the stations and from the chart's turn bound alone.
+        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::derived)
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     Some(EdgeRead {
