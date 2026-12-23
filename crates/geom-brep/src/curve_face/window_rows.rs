@@ -542,15 +542,20 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
 
 /// **A graze-window fuzz across the gap** (W1–W4 through `cross`): circles
 /// grazing a tilted wall and a torus by depths drawn across `±10ε`, read
-/// on random arcs. Every true crossing (`conic_oracle::exact`, double-
-/// double) on the span outside every window is a found meeting, within
-/// the zero band of arc; no found meeting lies inside a window; every
-/// found meeting is a true crossing; the windows are ascending and apart.
+/// on random arcs. Outside every window the answer holds the settled
+/// standard against `conic_oracle::exact` (double-double),
+/// [`super::conic_oracle::settled_outside`]: every true crossing is met,
+/// and every found meeting stands on the surface within `ε` for a true
+/// crossing, the carrier within `ε` of the surface from one to the other.
+/// Where along the arc it stands is not judged: a shallow crossing's
+/// number may lie many `ε` of arc from the root it stands for
+/// (`crates/geom-core/README.md`, DL5.2). No found meeting lies inside a
+/// window; the windows are ascending and apart.
 /// Red where the walk drops a refused piece's window (its crossing is then
 /// neither found nor windowed), or a found meeting is kept inside one.
 #[test]
 fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
-    use super::conic_oracle::exact;
+    use super::conic_oracle::{exact, settled_outside};
     let mut rng = test_utils::fuzz::start("curve_face_graze_windows");
     let n = test_utils::fuzz::scaled(60);
     let mut windowed = 0usize;
@@ -600,26 +605,11 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 "ε {eps:e}, lift {lift:e}: {c:?} — {}",
                 test_utils::fuzz::replay()
             );
-            let near = |t: f64, u: f64| ((t - u + PI).rem_euclid(TAU) - PI).abs() * rho;
-            let on_span = |t: f64| {
-                let turn = (m - t).rem_euclid(TAU);
-                turn.min(TAU - turn) <= h
-            };
             let (found, windows) = match cross(&Span::new(&c, span), &s, b) {
                 Ok(got) => (got.meetings, Vec::new()),
                 Err(r) => (r.found, r.windows),
             };
             windowed += usize::from(!windows.is_empty());
-            let inside = |t: f64| {
-                windows.iter().any(|w| {
-                    let lo = w.window.0 - eps / rho;
-                    let hi = w.window.1 + eps / rho;
-                    (0..3).any(|k| {
-                        let t = t + TAU * f64::from(k - 1);
-                        lo <= t && t <= hi
-                    })
-                })
-            };
             for w in windows.windows(2) {
                 assert!(
                     w[0].window.1 < w[1].window.0,
@@ -633,66 +623,115 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                     w.why
                 );
             }
-            let at = |m: &super::Meeting<f64>| match m.on_span {
-                super::OnSpan::Inside => m.place.value(),
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
-                | super::OnSpan::Joined {
-                    end: crate::curve_pair::SpanEnd::Start,
-                    ..
-                } => span.0,
-                super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
-                | super::OnSpan::Joined {
-                    end: crate::curve_pair::SpanEnd::Stop,
-                    ..
-                } => span.1,
-            };
-            for meeting in &found {
-                let t = at(meeting);
-                let off = truth
-                    .roots
-                    .iter()
-                    .map(|&u| near(t, u))
-                    .fold(f64::INFINITY, f64::min);
-                let touch = matches!(meeting.kind, super::MeetingKind::Touch { .. });
-                assert!(
-                    touch || off <= 10.0 * eps,
-                    "{label}: a found meeting at {t} is {off:e} m of arc from every crossing"
-                );
-                if let Some(t) = meeting.inside().map(super::Place::value) {
-                    assert!(
-                        !windows.iter().any(|w| w.window.0 < t && t < w.window.1),
-                        "{label}: a found meeting at {t} lies inside a window"
-                    );
-                }
-            }
-            // A crossing within the escalation band of an end is the end's.
-            let reach = b.escalate() / rho;
-            let clear_of_ends = |t: f64| {
-                [span.0, span.1]
-                    .iter()
-                    .all(|&e| near(t, e) > 2.0 * reach * rho)
-            };
-            for &u in truth
-                .roots
+            for t in found
                 .iter()
-                .filter(|&&u| on_span(u) && clear_of_ends(u))
+                .filter_map(|m| m.inside().map(super::Place::value))
             {
-                if inside(u) {
-                    continue;
-                }
-                let got = found
-                    .iter()
-                    .map(|m| near(at(m), u))
-                    .fold(f64::INFINITY, f64::min);
                 assert!(
-                    got <= 10.0 * eps,
-                    "{label}: the crossing at {u} outside every window is not found \
-                     ({windows:?})"
+                    !windows.iter().any(|w| w.window.0 < t && t < w.window.1),
+                    "{label}: a found meeting at {t} lies inside a window"
                 );
             }
+            let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
+            settled_outside(
+                &found,
+                &unread,
+                (&truth.roots, |t| truth.distance_at(t)),
+                span,
+                eps,
+            )
+            .unwrap_or_else(|why| {
+                panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})")
+            });
         }
     }
     assert!(windowed > 0, "the fuzz read no window at all");
+}
+
+/// **What the settled standard refuses, and what it lets pass**
+/// ([`super::conic_oracle::settled_outside`]): stated distances along a
+/// unit circle at `ε = 1e-5`, and stated meetings. A meeting a hundred `ε`
+/// of arc from its shallow root passes. Refused: one a stretch past the
+/// band from its root, two for one root, one in band where nothing
+/// crosses, and an end's whose run to its root leaves the band; and a
+/// root met by nothing, unless a window holds it.
+#[test]
+fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
+    use super::OnSpan::{End, Inside, Joined};
+    use super::conic_oracle::settled_outside;
+    use crate::curve_pair::SpanEnd;
+    let eps = 1e-5;
+    let meeting = |t: f64, on_span: super::OnSpan<f64>| super::Meeting {
+        place: super::Place::Solved {
+            t,
+            point: Point3::origin(),
+        },
+        on_span,
+        kind: super::MeetingKind::Cross,
+        chart: None,
+    };
+    let refused = |what: &str, got: Result<(), String>, why: &str| match got {
+        Err(said) => assert!(said.contains(why), "{what}: refused as {said:?}"),
+        Ok(()) => panic!("{what}: passed"),
+    };
+
+    // Two crossings at a slope of 5e-3, so `ε` is 2e-3 of arc.
+    let roots = [0.5, 1.5];
+    let shallow = |t: f64| 5e-3 * (t - 0.5) * (1.5 - t);
+    let judge = |meetings: &[super::Meeting<f64>], windows: &[(f64, f64)]| {
+        settled_outside(meetings, windows, (&roots, shallow), (0.0, 2.0), eps)
+    };
+    let second = meeting(1.5, Inside);
+    judge(&[meeting(0.501, Inside), second], &[]).unwrap();
+    judge(&[second], &[(0.4, 0.6)]).unwrap();
+    refused(
+        "past the band from its root",
+        judge(&[meeting(0.51, Inside), second], &[]),
+        "m off",
+    );
+    refused(
+        "a second meeting for one root",
+        judge(&[meeting(1.501, Inside), second], &[]),
+        "stands for no true root",
+    );
+    refused("a root unmet", judge(&[second], &[]), "is not met");
+
+    // In band about `t = 1`, and nothing crosses.
+    let graze = |t: f64| 0.5 * eps + (t - 1.0).powi(2);
+    for (what, arc, on_span, why) in [
+        (
+            "inside, no crossing",
+            (0.0, 2.0),
+            Inside,
+            "stands for no true root",
+        ),
+        (
+            "an end, no crossing",
+            (1.0, 2.0),
+            End(SpanEnd::Start),
+            "joined to no true root",
+        ),
+    ] {
+        refused(
+            what,
+            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), arc, eps),
+            why,
+        );
+    }
+
+    // The start on the surface, the root it is joined to at `3`, a
+    // hundred `ε` off between.
+    let run = |t: f64| 1e-3 * (t - 1.0 + 0.5 * eps) * (3.0 - t);
+    let joined = Joined {
+        end: SpanEnd::Start,
+        run: (1.0, 3.0),
+        several: false,
+    };
+    refused(
+        "a run that leaves the band",
+        settled_outside(&[meeting(3.0, joined)], &[], (&[3.0], run), (1.0, 2.5), eps),
+        "is not joined to it within eps",
+    );
 }
 
 /// **Overlapping windows are one, a fault's why ahead** (W4): a method's
@@ -1016,64 +1055,21 @@ fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
     }
 }
 
-/// Every true crossing of `c` with `s` on the span, clear of its ends,
-/// is found or lies in a window, at any turn; every found meeting is a
-/// true one. `roots` are the true crossings in `[0, 2π)`; `rho` the
-/// carrier's radius. With the exact oracle's `truth`, a found meeting
-/// stands for a true crossing by the settled standard
-/// ([`super::conic_oracle::settled`]: the carrier within the zero band
-/// from one to the other, not where along the arc it stands); without
-/// it, by arc length within `Kε`.
+/// `cross`'s answer for `c` over the span holds the settled standard
+/// outside its windows ([`super::conic_oracle::settled_outside`]), each
+/// window on the span. `roots` are the true crossings in `[0, 2π)`,
+/// `distance` the carrier's from the surface.
 fn every_crossing_answered(
     label: &str,
-    (c, truth): (&Curve3<f64>, Option<&super::conic_oracle::exact::Truth>),
+    c: &Curve3<f64>,
     s: &Surface<f64>,
     span: (f64, f64),
-    roots: &[f64],
-    rho: f64,
+    (roots, distance): (&[f64], impl Fn(f64) -> f64),
     b: Band,
 ) {
-    let eps = b.zero();
-    let arc = |t: f64, u: f64| ((t - u + PI).rem_euclid(TAU) - PI).abs() * rho;
-    // The arc from `t` to `u`, zero where `t` stands for `u`.
-    let near = |t: f64, u: f64| match truth {
-        Some(truth) => {
-            let u = t + (u - t + PI).rem_euclid(TAU) - PI;
-            let stands =
-                (0..=16).all(|k| truth.distance_at(t + (u - t) * f64::from(k) / 16.0).abs() <= eps);
-            if stands { 0.0 } else { arc(t, u) }
-        }
-        None => arc(t, u),
-    };
-    let (m, h) = ((span.0 + span.1) / 2.0, (span.1 - span.0) / 2.0);
-    let on_span = |t: f64| {
-        let turn = (m - t).rem_euclid(TAU);
-        turn.min(TAU - turn) <= h
-    };
     let (found, windows) = match cross(&Span::new(c, span), s, b) {
         Ok(got) => (got.meetings, Vec::new()),
         Err(r) => (r.found, r.windows),
-    };
-    let at = |m: &super::Meeting<f64>| match m.on_span {
-        super::OnSpan::Inside => m.place.value(),
-        super::OnSpan::End(crate::curve_pair::SpanEnd::Start)
-        | super::OnSpan::Joined {
-            end: crate::curve_pair::SpanEnd::Start,
-            ..
-        } => span.0,
-        super::OnSpan::End(crate::curve_pair::SpanEnd::Stop)
-        | super::OnSpan::Joined {
-            end: crate::curve_pair::SpanEnd::Stop,
-            ..
-        } => span.1,
-    };
-    let inside = |t: f64| {
-        windows.iter().any(|w| {
-            (0..3).any(|k| {
-                let t = t + TAU * f64::from(k - 1);
-                w.window.0 - eps / rho <= t && t <= w.window.1 + eps / rho
-            })
-        })
     };
     for w in &windows {
         assert!(
@@ -1082,36 +1078,9 @@ fn every_crossing_answered(
             w.window
         );
     }
-    for meeting in &found {
-        let t = at(meeting);
-        let touch = matches!(meeting.kind, super::MeetingKind::Touch { .. });
-        let off = roots
-            .iter()
-            .map(|&u| near(t, u))
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            touch || off <= 10.0 * eps,
-            "{label}: a found meeting at {t} is {off:e} m from every crossing"
-        );
-    }
-    let reach = b.escalate();
-    for &u in roots
-        .iter()
-        .filter(|&&u| on_span(u) && near(u, span.0) > 2.0 * reach && near(u, span.1) > 2.0 * reach)
-    {
-        if inside(u) {
-            continue;
-        }
-        let got = found
-            .iter()
-            .map(|m| near(at(m), u))
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            got <= 10.0 * eps,
-            "{label}: the crossing at {u} is neither found nor in a window \
-             (found {found:?}, windows {windows:?})"
-        );
-    }
+    let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
+    super::conic_oracle::settled_outside(&found, &unread, (roots, distance), span, b.zero())
+        .unwrap_or_else(|why| panic!("{label}: {why} (found {found:?}, windows {windows:?})"));
 }
 
 /// A circle of radius `r` in `y = 0` about `center`, its point at
@@ -1181,11 +1150,10 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
                 let label = format!("plane, ε {eps:e}, dip {dip:e}, span {span:?}");
                 every_crossing_answered(
                     &label,
-                    (&belly, None),
+                    &belly,
                     &plane_z(),
                     span,
-                    &[w, TAU - w],
-                    1.0,
+                    (&[w, TAU - w], |t| belly.eval(t).z),
                     b,
                 );
                 for (name, c, s) in &cases {
@@ -1193,11 +1161,10 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
                     let truth = exact::truth(c, s);
                     every_crossing_answered(
                         &label,
-                        (c, Some(&truth)),
+                        c,
                         s,
                         span,
-                        &truth.roots,
-                        0.5,
+                        (&truth.roots, |t| truth.distance_at(t)),
                         b,
                     );
                 }
