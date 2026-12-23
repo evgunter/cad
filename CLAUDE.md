@@ -36,9 +36,8 @@ read the criteria in `memories/cad-working-style.md` first.
 
 Issues are files, not GitHub issues. Run
 `python3 scripts/work.py new <semantic-name> --kind issue --title "..." --program <p>`,
-write the
-finding in the body with its `file:line` citations, and commit it on
-your branch. `python3 scripts/work.py lint` must pass.
+write the finding in the body with its `file:line` citations, and commit
+it on your branch. `python3 scripts/work.py lint` must pass.
 
 ## Asking Ev
 
