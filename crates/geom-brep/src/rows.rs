@@ -214,18 +214,16 @@ impl<N: Copy> HalfAngleRows<N> {
 pub(crate) struct GapRows<N> {
     /// The gap itself: a Zero verdict, and the floor's escalation.
     gap: N,
-    /// A cell's branch stands past the band from both levels.
+    /// A cell's branch needs a move past the band to be tangent.
     clear: N,
-    /// A cell's branch is monotone.
-    monotone: N,
     /// A cell's branch is smooth: off the kinks.
     smooth: N,
-    /// The sign of `D′` at a cell's or a window's end.
-    turn: N,
     /// A cell at the floor.
     floor: N,
     /// The floor's two bounds on the gap straddling the band.
     straddle: N,
+    /// The cells spent before any came to the floor.
+    budget: N,
 }
 
 impl<N: Copy> GapRows<N> {
@@ -241,22 +239,10 @@ impl<N: Copy> GapRows<N> {
         self.clear
     }
 
-    /// The `monotone` row.
-    #[must_use]
-    pub(crate) const fn monotone(&self) -> N {
-        self.monotone
-    }
-
     /// The `smooth` row.
     #[must_use]
     pub(crate) const fn smooth(&self) -> N {
         self.smooth
-    }
-
-    /// The `turn` row.
-    #[must_use]
-    pub(crate) const fn turn(&self) -> N {
-        self.turn
     }
 
     /// The `floor` row.
@@ -269,6 +255,12 @@ impl<N: Copy> GapRows<N> {
     #[must_use]
     pub(crate) const fn straddle(&self) -> N {
         self.straddle
+    }
+
+    /// The `budget` row.
+    #[must_use]
+    pub(crate) const fn budget(&self) -> N {
+        self.budget
     }
 }
 
@@ -309,33 +301,30 @@ pub const COPLANAR_TOUCH: TouchRows<EdgePairPose> = TouchRows {
 pub(crate) const CT_GAP: GapRows<TorusPairRead> = GapRows {
     gap: TorusPairRead::CylinderGap,
     clear: TorusPairRead::CylinderGapClear,
-    monotone: TorusPairRead::CylinderGapMonotone,
     smooth: TorusPairRead::CylinderGapSmooth,
-    turn: TorusPairRead::CylinderGapTurn,
     floor: TorusPairRead::CylinderGapFloor,
     straddle: TorusPairRead::CylinderGapStraddle,
+    budget: TorusPairRead::CylinderGapBudget,
 };
 
 /// The torus × torus gap's rows (`pair_section::torus`).
 pub(crate) const TT_GAP: GapRows<TorusPairRead> = GapRows {
     gap: TorusPairRead::ToriGap,
     clear: TorusPairRead::ToriGapClear,
-    monotone: TorusPairRead::ToriGapMonotone,
     smooth: TorusPairRead::ToriGapSmooth,
-    turn: TorusPairRead::ToriGapTurn,
     floor: TorusPairRead::ToriGapFloor,
     straddle: TorusPairRead::ToriGapStraddle,
+    budget: TorusPairRead::ToriGapBudget,
 };
 
 /// The cone × torus gap's rows (`pair_section::cone_torus`).
 pub(crate) const KT_GAP: GapRows<ConeTorusRead> = GapRows {
     gap: ConeTorusRead::Gap,
     clear: ConeTorusRead::GapClear,
-    monotone: ConeTorusRead::GapMonotone,
     smooth: ConeTorusRead::GapSmooth,
-    turn: ConeTorusRead::GapTurn,
     floor: ConeTorusRead::GapFloor,
     straddle: ConeTorusRead::GapStraddle,
+    budget: ConeTorusRead::GapBudget,
 };
 
 /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s

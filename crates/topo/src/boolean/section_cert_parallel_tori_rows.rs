@@ -316,7 +316,8 @@ fn level_slabs_within_the_sheets_sum_of_the_node_do_not_read_none() {
 /// row proves (`√(2r·1.9·escalate) ≈ 1.38√escalate`) does not clear.
 /// Where only the bottom stands near level, the pose's critical gap reads
 /// a critical value in the band first, and the refusal is its
-/// (`geom_brep::TorusPairRead::ToriGap`). Three `√escalate` past, the node clears and the
+/// (`TorusPairRead::ToriGap`, or its budget where a tight ε spends the sweep's
+/// cells before any comes to the floor). Three `√escalate` past, the node clears and the
 /// pair classifies, its witnesses on both tori. Mutant: the level ends'
 /// neck halved (the first row refuses on the order row instead, the
 /// second classifies).
@@ -324,32 +325,22 @@ fn level_slabs_within_the_sheets_sum_of_the_node_do_not_read_none() {
 fn a_level_end_off_level_refuses_within_its_neck_and_reads_past_it() {
     let esc = band().escalate();
     let s = esc.sqrt();
-    for (what, r2, h, row) in [
-        (
-            "both ends",
-            0.5,
-            0.9 * esc,
-            geom_brep::TorusArmRead::ToriTop.key(),
-        ),
-        (
-            "the top",
-            0.25,
-            0.25 + 0.9 * esc,
-            geom_brep::TorusArmRead::ToriTop.key(),
-        ),
-        (
-            "the bottom",
-            0.25,
-            -0.25 + 0.9 * esc,
-            geom_brep::TorusPairRead::ToriGap.key(),
-        ),
+    let top: &[&str] = &[geom_brep::TorusArmRead::ToriTop.key()];
+    let gap: &[&str] = &[
+        geom_brep::TorusPairRead::ToriGap.key(),
+        geom_brep::TorusPairRead::ToriGapBudget.key(),
+    ];
+    for (what, r2, h, rows) in [
+        ("both ends", 0.5, 0.9 * esc, top),
+        ("the top", 0.25, 0.25 + 0.9 * esc, top),
+        ("the bottom", 0.25, -0.25 + 0.9 * esc, gap),
     ] {
         let f = torus(p(0.0, 0.0, 0.0), 2.0, 0.5);
         let near = torus(p(4.0 + 0.8 * s, 0.0, h), 2.0, r2);
-        assert_eq!(
-            tangent(&classify(&f, &near)),
-            row,
-            "{what}, within the neck"
+        let refused = tangent(&classify(&f, &near));
+        assert!(
+            rows.contains(&refused),
+            "{what}, within the neck: {refused}"
         );
         let far = torus(p(4.0 + 3.0 * s, 0.0, h), 2.0, r2);
         let out = classify(&f, &far);

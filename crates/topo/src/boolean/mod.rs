@@ -810,7 +810,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::spline_region::SPLINE_REGION_CARRIER => {
             "how far a point lies off a spline face's carrier"
         }
-        crate::spline_trim::SPLINE_TRIM_ARM | crate::spline_trim::SPLINE_TRIM_CLEAR => {
+        crate::spline_trim::SPLINE_TRIM_ARM
+        | crate::spline_trim::SPLINE_TRIM_CLEAR
+        | crate::spline_trim::SPLINE_TRIM_SIDE => {
             "whether a point of a spline face's carrier lies clear of the face's trim"
         }
         _ => return None,
