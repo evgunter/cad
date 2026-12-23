@@ -1194,10 +1194,15 @@ pub(super) fn read_to_face(
                 if let Some(read) = feet.or(old) {
                     return read;
                 }
+            } else if std::env::var_os("OLD").is_none() {
+                if let Some(read) = by_feet(at, w, trim_low, region, band) {
+                    return read;
+                }
             } else if let Some(read) = by_projection(at, w, trim_low, region, band) {
                 return read;
             }
-            if past_the_band(trim_low, band)
+            if std::env::var_os("OLD").is_some()
+                && past_the_band(trim_low, band)
                 && let Some(read) = by_placement(at, w, trim_low, region, band)
             {
                 return read;
