@@ -889,3 +889,41 @@ fn a_second_version_of_a_plate_is_not_listed_over_the_first() {
     }
     assert!(both.is_empty(), "both versions listed, welded: {both:?}");
 }
+
+/// **A mated pair stays one group when a cut is made of what they were
+/// made from**: the plate and the bolt on it each filleted, then the bolt
+/// before its fillet cut out of the plate before its own.
+///
+/// Red if the cut, a third body, takes the two fillets apart.
+#[test]
+fn a_cut_of_the_originals_does_not_take_two_fillets_apart() {
+    let (mut session, plate, bolt) = plate_and_bolt("r9783d-originals-cut");
+    let copy = placed(&mut session, bolt, "bolt");
+    rest_in(&mut session, copy, bolt, plate, plate);
+    strangers(&mut session, plate);
+    let base = filleted(&mut session, plate, 0.0005).expect("a fillet");
+    let on = filleted(&mut session, copy, 0.0005).expect("a fillet");
+    let pair = [(base, 1), (on, 1)];
+    one_press_brings(&mut session, &[base, on], &pair);
+    let cut = did(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Subtract {
+                from: plate.into(),
+                tool: vec![copy.into()],
+            },
+        },
+    )
+    .expect("a cut");
+    assert!(!session.run_standing().lacks(cut), "it builds");
+    let said: Vec<_> = [base, on, cut]
+        .into_iter()
+        .map(|node| act_on(&mut session, node, None).expect("a body"))
+        .map(|act| (act.named, act.held))
+        .collect();
+    let together = said[..2]
+        .iter()
+        .all(|(named, held)| held.is_none() && *named == said[0].0 && named.contains(" and "));
+    assert!(together, "{said:#?}");
+    one_press_brings(&mut session, &[base, on], &pair);
+}
