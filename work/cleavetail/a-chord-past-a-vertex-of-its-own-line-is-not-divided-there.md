@@ -23,17 +23,25 @@ where the third ends. Against a slab whose top holds the line:
   along the undivided one runs `1.5 → 0`, past the vertex at `x = 1`.
 
 So the slab's ring run goes out along two collinear edges and back along
-one chord. It bounds nothing, its area reads Zero, and no record says that
-the vertex stands on the chord, so `join::folds_back` answers no and
-`lumps ∪ slab` refuses `JoinDesync` ("a ring run's area reads as nothing,
-and no record says that it goes back along its chord"). `slab ∪ lumps`
-refuses `LineWedges`, as both orders did before PR 10104.
+one chord. It bounds nothing, and no record says that the vertex stands on
+the chord. `join::corners_on_chord` measures it instead: where the run's
+area reads Zero, every edge left is straight, and every corner left stands
+within ε of the chord, the run folds back and the record orders it. That
+reading stands in for the missing record, and goes when the chord is
+divided.
+
+With it the joiner orders the run in both orders, and what is left is after
+the join: `lumps ∪ slab` and `slab ∪ lumps` both refuse `LineWedges`.
 
 Red scene: `FROM=5086 TO=5087` of
 `fuzz_ops_along_one_line::slit_slabs_against_touching_lumps`
-(`crates/topo/tests/`). The other four ops of that seed: `slab ∖ lumps` and
-both intersections build, and `lumps ∖ slab` refuses
-`ClassificationInvariant`.
+(`crates/topo/tests/`). Of its other four ops, `slab ∖ lumps` and both
+intersections build, and `lumps ∖ slab` refuses `ClassificationInvariant`.
+
+Seeds 5333 and 5564 of the same family hold the same run and build both
+unions, at volumes 36.1775 and 36.425. The row
+`a_run_out_along_two_edges_and_back_along_one_chord_builds` pins such a
+scene.
 
 ## Fix
 
@@ -43,5 +51,8 @@ meets it. The slab's ring vertex at `x = 1` lies on the lumps' undivided
 edge, and the pierce that minted it is decided after the edges are
 divided. Either divide the undivided edge there, so that all three chords
 break at one place, or record the ring vertex on the edge and let the join
-divide the chord. `join::folds_back` then reads the run with no rule of
-its own. Whether the result holds for `LineWedges` is the next question.
+divide the chord. `join::folds_back` then reads the run by its places.
+Take `join::corners_on_chord` out with it, its decision
+(`bool_ring_run_corner_on_chord`) and its row in
+`docs/predicate-dimension-audit.md`. Whether the result holds for
+`LineWedges` is the next question.

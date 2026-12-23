@@ -47,6 +47,16 @@ along its chord and encloses nothing, and its order is the record's: the
 tie's, or the glued slit's. Otherwise `2·A/P` decides. Nothing is one
 place because it computes near.
 
+**One kind of run goes back along its chord with no record of it**: out
+along two collinear edges and back along one chord, past a vertex that the
+operation never put on the chord. Where the area reads Zero, and only
+there, the joiner asks of a run whose edges left over and chord are all
+straight whether each corner left stands within ε of the chord. If each
+does, the run is within ε of the chord all along, bounds nothing, and the
+record orders it. Two lobes that cancel have a corner off the chord, and
+refuse. This is a distance, not a mean width. It goes when
+[the chord is divided at that vertex](../cleavetail/a-chord-past-a-vertex-of-its-own-line-is-not-divided-there.md).
+
 A type, not a text, carries "this run encloses nothing" from where it is
 found to where the slit's order is read, and a Zero area with no such
 structure is a refusal of its own.

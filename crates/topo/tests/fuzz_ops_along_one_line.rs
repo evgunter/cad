@@ -320,6 +320,33 @@ fn lumps_against_flush_slabs() {
 
 #[test]
 #[ignore = "a comparison of two trees; see the module docs for its run command"]
+fn slit_slabs_against_slit_slabs() {
+    report(|seed, r, pose| {
+        // The slab under the line's plane or over it, less a wedge or two.
+        let slit = |r: &mut Rng, over: bool| {
+            let (from, to) = if over { (1.0, 2.5) } else { (-0.5, 1.0) };
+            let block = [(-1.0, from), (5.0, from), (5.0, to), (-1.0, to)];
+            let name = if over { "over" } else { "under" };
+            let mut slab = (name.to_string(), prism(pose, &block, (-1.0, 3.0)));
+            for _ in 0..1 + r.below(2) {
+                let (a, w) = r.of(&[(5, 1), (5, 2), (6, 1)]);
+                let turn = (if over { a + 4 } else { a }, w);
+                let void = wedge(pose, turn, 0.5, r.of(&SPANS));
+                slab = grown(seed, BooleanOp::Subtract, slab, &void);
+            }
+            slab
+        };
+        let mut first = slit(r, false);
+        if r.below(2) == 0 {
+            let lump = wedge(pose, (r.below(8), 1), 0.6, r.of(&SPANS));
+            first = grown(seed, BooleanOp::Union, first, &lump);
+        }
+        [first, slit(r, true)]
+    });
+}
+
+#[test]
+#[ignore = "a comparison of two trees; see the module docs for its run command"]
 fn slits_against_ends_and_crossings() {
     report(|seed, r, pose| {
         let block = [(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)];

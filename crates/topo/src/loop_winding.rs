@@ -15,14 +15,17 @@
 //! `(u, v)` chart: tier 3's check 6 spline reading
 //! (`crate::spline_trim::chart_side`), which reads the chart's chains
 //! itself and decides their metered area through this module's ladder
-//! ([`winding_refined`]). One home is what keeps them from answering about different carrier sets, by different
-//! claims, or by different arithmetic.
+//! ([`winding_refined`]). One home is what keeps them from answering
+//! about different carrier sets, by different claims, or by different
+//! arithmetic.
 //!
 //! The ring lane asks here only of a run that no record of the operation
 //! shows going back along its own chord (`boolean::join`'s
 //! `folds_back`): one that does encloses nothing, and has no winding to
 //! read. A `Zero` on a run it does ask of is one the band cannot tell
-//! from a run with no inside, and that lane refuses it.
+//! from a run with no inside, and that lane then asks whether the run's
+//! corners stand on the chord (`corners_on_chord`), and refuses it where
+//! they do not.
 //!
 //! # Dimension (audit F4, `docs/predicate-dimension-audit.md`)
 //!
