@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
+blocked_on: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
 ---
 
 
@@ -136,3 +136,4 @@ shortened to the base's number is no point's stand-off either.
 Both designers weighing what the link's readers decide at raised it unprompted, and neither answer to that question settles it: a tilt `δ` between the tangents of two curved edges out of one vertex, levered at the edges' reach `l`, displaces the edges by `δ·l` only to first order; the bends add `Δκ·l²/2`, which can outweigh it at that arm. The link's second-order reading charges its first-order residue; its first-order reading charges no bend. So a definite first-order sign is the germ's and need not be the sign of the geometry at the scale it was decided at. It is the sector predicates' question as much as the link's. A probe one of them proposed, not run: two arcs leaving one vertex with tangents `1e-5` apart and relative curvature near `1/m`, reach near `1 m`, at ε `1e-9`; compare the decided sign with the edges' separation at the arm. The link's implementer (`oneround/link-departure`) was asked to send the body if it can show it, and not to fix it there.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.
