@@ -25,6 +25,7 @@ for t in T:
     if st=='PASS' and asks[t.split(' ',1)[1]][0]: state=f"passes, {asks[t.split(' ',1)[1]][0]} bodies refused in it"
     if st=='FAIL' and re.search(r'got Embedded',m): state='red on a pin: reads Embedded now'
     if state=='still refused' and cz.get(t)=='KISS-VOID': state='still refused, rightly'
+    if '::the_sweep_subset_ships_no_bad_body' in t and st=='FAIL': w='SelfContactUnread/EdgeFaceAcrossRim'
     moved='' if st!='FAIL' else 'same stop' if (w,pair,cell)==(ow,op,oc) else 'another stop'
     v=(w or '').endswith('at Vertex'); wait='waits for 10100' if st=='FAIL' and v and t in pv else 'vertex alone, kinds not read' if st=='FAIL' and v else ''
     rows.append((t,cz.get(t,'?'),state,pair,cell,w or ('not printed' if st=='FAIL' else ''),moved,wait,q))
