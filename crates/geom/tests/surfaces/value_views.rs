@@ -179,7 +179,7 @@ fn a_curve_built_from_a_viewed_one_is_viewed_as_itself() {
         let same = match (&*curve.value_view(), &curve.projected()) {
             (Curve3::Nurbs(view), Curve3::Nurbs(own)) => view.same_values(own, bits),
             (Curve3::Periodic(view), Curve3::Periodic(own)) => view.same_values(own, bits),
-            (view, _) => panic!("{what}: a spline is viewed as {view:?}"),
+            (view, _) => unreachable!("{what}: a spline is viewed as {view:?}"),
         };
         assert!(same, "{what}: the view is not the curve's own projection");
     };
