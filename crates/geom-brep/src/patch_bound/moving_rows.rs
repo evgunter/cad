@@ -231,6 +231,5 @@ fn what_a_moving_chart_reads_holds_every_members() {
             arms += 1;
         }
     }
-    println!("cells {cells_held}, turns {turns}, arms {arms}");
     assert!(cells_held > 0 && turns > 0 && arms > 0);
 }

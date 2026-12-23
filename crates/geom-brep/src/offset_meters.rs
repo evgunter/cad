@@ -1033,9 +1033,11 @@ pub enum ChartArmRefusal {
 
 /// The distance from `p` to `cell`'s spatial enclosure ([`chart_arm`]):
 /// the chart at the cell's low corner, plus, per coordinate, the partials'
-/// enclosures times each side's extent, signed toward either end. `0`, the
-/// vacuous lower bound, where a partial does not certify or the distance
-/// reads NaN: either way no enclosure was read.
+/// enclosures times each side's extent, signed toward either end. No farther
+/// than any point of the cell, to a rounding: the enclosures round outward,
+/// the sums and the root here in plain `f64`. `0`, the vacuous lower bound,
+/// where a partial does not certify or the distance reads NaN: either way
+/// no enclosure was read.
 fn cell_distance(
     net: &geom::surfaces::NurbsSurface<Interval>,
     cell: &PatchCell,
