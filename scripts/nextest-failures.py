@@ -19,8 +19,7 @@ name, its panic message and its first SEED_LINES `seed=` lines to:
   invocations one step makes is ci.yml's ε loop, two: twice (ANNOTATED + 1),
   plus the runner's own exit-code annotation, is 7.
 
-The report's path comes from `[profile.<PROFILE>.junit]` in
-`.config/nextest.toml`. The report is deleted once read: a later run that dies
+The report is `fast_set_alone.report_path`'s, deleted once read: a later run that dies
 before writing its own cannot be reported with this one's rows. This script
 exits 0 whatever goes wrong inside it, so a caller under `bash -e` keeps
 nextest's exit code as the step's verdict.
@@ -28,11 +27,9 @@ nextest's exit code as the step's verdict.
 
 import os
 import sys
-import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-PROFILE = "ci"
 PANIC_LINES = 6
 SEED_LINES = 4
 ANNOTATED = 2
@@ -44,13 +41,6 @@ def _escape_data(s: str) -> str:
 
 def _escape_property(s: str) -> str:
     return _escape_data(s).replace(":", "%3A").replace(",", "%2C")
-
-
-def _report_path() -> Path:
-    with open(".config/nextest.toml", "rb") as f:
-        name = tomllib.load(f)["profile"][PROFILE]["junit"]["path"]
-    # nextest's store sits under the workspace root whatever CARGO_TARGET_DIR says.
-    return Path("target") / "nextest" / PROFILE / name
 
 
 def _panic(text: str) -> list[str]:
@@ -90,7 +80,9 @@ def _error(title: str, message: str) -> None:
 
 
 def main(label: str, rc: int) -> None:
-    report = _report_path()
+    from fast_set_alone import report_path  # inside, where a failure cannot change the step's verdict
+
+    report = report_path()
     had_report = report.exists()
     rows = []
     if had_report:

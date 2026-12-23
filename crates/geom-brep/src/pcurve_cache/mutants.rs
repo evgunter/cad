@@ -24,8 +24,13 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 55] = [
+pub(super) const SITES: [&str; 60] = [
     "class-circle",
+    "beside-placed-as-stated",
+    "fit-held-as-stated",
+    "seam-fit-unpadded",
+    "seam-fit-symmetric-pad",
+    "seam-two-fits-as-one",
     "zero-winding",
     "torus-parallel",
     "torus-parallel-constant",
@@ -487,6 +492,43 @@ pub(crate) fn pair_enters_one_image() -> bool {
 /// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
 pub(crate) fn exact_tube_unrefused() -> bool {
     on("exact-tube-unrefused")
+}
+
+/// The fitted lane's door stores the fit it admitted as a stated net
+/// (`PcurveCache::admit_fit`), its `General` arm in place of
+/// `Fitted` (its rows are `fitted_arm_rows`).
+pub(crate) fn fit_held_as_stated() -> bool {
+    on("fit-held-as-stated")
+}
+
+/// The seam's dihedral reads a point a fit placed at the caller's band,
+/// unpadded (`dihedral::classify_seam`; its rows are `fitted_arm_rows`).
+pub(crate) fn seam_fit_unpadded() -> bool {
+    on("seam-fit-unpadded")
+}
+
+/// The seam reads a fit's point at the symmetric pad (`Band::padded`),
+/// smooth and transverse alike, where it decides transverse past the
+/// escalation plus the allowance and refuses smooth
+/// (`dihedral::classify_seam`; its rows are `seam_rows`' fit rows).
+pub(crate) fn seam_fit_symmetric_pad() -> bool {
+    on("seam-fit-symmetric-pad")
+}
+
+/// A seam between two fits' faces charges one of them
+/// (`dihedral::classify_seam`; its row is `seam_rows`'
+/// `a_seam_between_two_fits_carries_both_allowances`).
+pub(crate) fn seam_two_fits_as_one() -> bool {
+    on("seam-two-fits-as-one")
+}
+
+/// A fit moved to another sheet is placed there as a stated net, its
+/// net moved, where it is read beside its deck element
+/// (`LiftedImage::shifted`; its row is `fitted_arm_rows`'
+/// `a_fit_moved_a_period_is_read_beside_its_stored_row`; review R1 and
+/// R2's mutant (a)).
+pub(crate) fn beside_placed_as_stated() -> bool {
+    on("beside-placed-as-stated")
 }
 
 /// A spline end's sector is read on the domain edge nearest its foot

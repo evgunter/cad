@@ -546,7 +546,7 @@ fn the_load_door_refuses_a_doubled_shared_unminted_or_missing_section_id() {
                     .expect("a section")
                     .remove("id");
             }),
-            SectionIdBreak::Unminted { section: 2 },
+            SectionIdBreak::Unminted { section: 1 },
             "a section with no id",
         ),
     ];
@@ -562,6 +562,10 @@ fn the_load_door_refuses_a_doubled_shared_unminted_or_missing_section_id() {
                     assert!(
                         said.contains(editor_core::REGENERATE_RECOURSE),
                         "a format break says to regenerate: {said}"
+                    );
+                    assert!(
+                        said.contains("'s section 2 carries no section id"),
+                        "numbered as the pane numbers it: {said}"
                     );
                 }
             }

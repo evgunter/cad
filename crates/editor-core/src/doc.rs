@@ -881,6 +881,11 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
+    /// What each placement copies, once asked ([`Doc::copy_index`]):
+    /// derived, never written, equal in every document and empty in a
+    /// clone.
+    #[serde(skip)]
+    pub(crate) kept_copies: crate::copies::KeptCopies,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1120,6 +1125,7 @@ impl<P> Doc<P> {
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new(),
             product: None,
+            kept_copies: crate::copies::KeptCopies::default(),
         }
     }
 
@@ -2912,7 +2918,7 @@ impl<P> Doc<P> {
     /// ([`Self::read_ports`]), each once, in read order: the dependency
     /// half of what a read reaches, which [`Self::upstream_of`] and
     /// [`Self::operand_reads`] both read.
-    fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         for (at, _) in self.read_ports(var) {
             if !out.contains(&at) {
@@ -2982,8 +2988,13 @@ impl<P> Doc<P> {
     /// placement reads that placement ([`Self::read_by`]) and copies no
     /// body of it.
     fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.copied_output(placement).map(|(node, _)| node)
+    }
+
+    /// [`Self::copied_node`], with the port of the body copied.
+    pub(crate) fn copied_output(&self, placement: RecipeNodeId) -> Option<(RecipeNodeId, u8)> {
         let root = *self.copy_chain(self.copied_read(placement)?).last()?;
-        self.vars.get(&root)?.def().output().map(|(node, _)| node)
+        self.vars.get(&root)?.def().output()
     }
 
     /// **The placements copying `var`**, in document order: each whose
@@ -3995,18 +4006,41 @@ pub(crate) fn walk_strict_ancestors<P: crate::ProfilePayload, E>(
     Ok(())
 }
 
+/// Every node any of `nodes` depends on through its reads in `doc`: one
+/// [`walk_strict_ancestors`] over them all, collected.
+fn ancestors_of<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = std::collections::BTreeSet::new();
+    for &node in nodes {
+        let walked: Result<(), core::convert::Infallible> =
+            walk_strict_ancestors(doc, node, &mut seen, |_| Ok(()));
+        match walked {
+            Ok(()) => {}
+        }
+    }
+    seen
+}
+
 /// Every node `from` depends on through its reads in `doc`, itself
-/// excluded — [`walk_strict_ancestors`] collected.
+/// excluded.
 pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     from: RecipeNodeId,
 ) -> std::collections::BTreeSet<RecipeNodeId> {
-    let mut seen = std::collections::BTreeSet::new();
-    let walked: Result<(), core::convert::Infallible> =
-        walk_strict_ancestors(doc, from, &mut seen, |_| Ok(()));
-    match walked {
-        Ok(()) => seen,
-    }
+    ancestors_of(doc, &[from])
+}
+
+/// `nodes`, and every node any of them depends on through its reads in
+/// `doc`.
+pub(crate) fn with_ancestors<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = ancestors_of(doc, nodes);
+    seen.extend(nodes);
+    seen
 }
 
 /// **A loop of reads, as its refusal names it** ([`Doc::read_loop`]).

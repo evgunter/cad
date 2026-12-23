@@ -3117,9 +3117,11 @@ fn wedge<T: Decide>(
 /// half's sheet to its plus half's, every direction scaled to the
 /// wedge's arm so each sign is a length.
 fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bool, WedgeRefusal> {
-    // Every direction is levered at the wedge's arm, the edge's length.
-    let sheet =
-        |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), w.length.into());
+    // Every direction is levered at the wedge's arm, the edge's length. The
+    // two sheets leave the edge's start; `v` is a direction alone, which can
+    // come from another edge's wedge, and is read as leaving there too.
+    let length = geom_brep::SideLength::from(w.length).unplaced();
+    let sheet = |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), length);
     crate::validate::wedge_holds_named(
         &LINE_WEDGE,
         w.axis,
@@ -5215,7 +5217,7 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
 /// already have met the other material, and the reading could decide a
 /// touch the geometry leaves in band. There the touch analysis answers,
 /// at its own scale. How two planes part near tangency over the sheets'
-/// own runs is open (`work/oneround/unsourced-levers-await-a-source.md`).
+/// own runs is open (`work/lever/unsourced-levers-await-a-source.md`).
 /// A ruled wall is read by its tangent, levered at the edge's length,
 /// which says nothing of where its arc bends back; arm 2 refuses it
 /// (`crates/topo/README.md`, C2's exclusion step).

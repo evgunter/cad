@@ -210,6 +210,9 @@ pub enum ByTag {
     /// A variable read, said by its tag where no document says what
     /// defines it ([`super::Speaker::read`]).
     Read(crate::var::VarId),
+    /// The body a variable holds, said the same way
+    /// ([`super::Speaker::body`]).
+    Body(crate::var::VarId),
     /// The read a name's carry came through (`through read <tag> at
     /// …`): the name's own, which no document is asked to say.
     Carry(crate::var::VarId),
@@ -236,6 +239,10 @@ impl ByTag {
             Self::Absent(noun, id) => write!(f, "{noun} {id}"),
             Self::Space(id) => write!(f, "the space {id}"),
             Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
+            Self::Body(var) => {
+                f.write_str("body ")?;
+                super::write_tag(f, var.0)
+            }
             Self::Aside(var) => write!(f, " ({var})"),
             Self::Step(step) => write!(f, "the profile step {step}"),
             Self::Section(section) => write!(f, "the loft section {section}"),
@@ -484,6 +491,43 @@ impl Sentence {
             lines.pop();
         }
         Lines::new(lines)
+    }
+
+    /// Whether one of its words runs holds `text`.
+    #[must_use]
+    pub(crate) fn words_hold(&self, text: &str) -> bool {
+        self.0
+            .iter()
+            .any(|run| matches!(run, Run::Words(words) if words.contains(text)))
+    }
+
+    /// **It up to the last `marker` in its words**, without the space
+    /// and stop before it, its mentions as they were; `None` where no
+    /// words run holds `marker`. What a sentence says before its ending,
+    /// where the ending opens with a known word ("Recourse: ").
+    #[must_use]
+    pub(crate) fn before_last(&self, marker: &str) -> Option<Sentence> {
+        let (at, offset) = self
+            .0
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(at, run)| match run {
+                Run::Words(words) => words.rfind(marker).map(|offset| (at, offset)),
+                Run::Mention(_) | Run::Told(_) | Run::ByTag(_) => None,
+            })?;
+        let mut kept = Sentence(self.0[..at].to_vec());
+        if let Run::Words(words) = &self.0[at] {
+            kept.push_words(&words[..offset]);
+        }
+        if let Some(Run::Words(last)) = kept.0.last_mut() {
+            let trimmed = last.trim_end().trim_end_matches(['.', ';', ',']).trim_end();
+            last.truncate(trimmed.len());
+            if last.is_empty() {
+                kept.0.pop();
+            }
+        }
+        Some(kept)
     }
 
     /// Writes `other` after it, its mentions as they were.

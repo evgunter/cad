@@ -26,6 +26,25 @@ that unit leaves outside the door:
 - The Boolean's pair walk: pairs it examined and found apart are
   logged, so a box scalar's extra pruning candidates lengthen the
   record with no decision turned.
+- The pose of a line and a conic (`geom-brep` `curve_pair::pose`'s
+  `first_road`): whether a found meeting is all of them, read before the
+  solve. **The door has no form for it**: a reading tried first, spliced
+  where it answers and leaving nothing where it does not, before a longer
+  one whose answer is a pose and no sign. `read_in_turn` records the
+  question's escalation where no attempt answers, and hands back only a
+  sign. So the site drops its own detached record, and under `probe` that
+  record's samples with it.
+  **An answering reading parts the lanes**: where a box straddles the
+  first reading's threshold, `f64` answers and logs it and the box goes on
+  to the solve, both reading the one meeting, and the records differ, so
+  the leaf is refused as `Parted` and never bisected. Measured (PR 9951's
+  second review, ε 1e-9): a line across a circle of radius 0.5 at 1.005 of
+  the threshold's slope, boxed by a hundredth of it; pinned by `geom-brep`
+  `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+  With the first reading off the two records are equal there, though the
+  solve's own routes part elsewhere. The census drops `meet`'s verdicts;
+  `curve_face.rs` logs them. No document in the 1e-4 screens lost a
+  certificate by it.
 
 For each: what the question is, what the reader hands back (all of it
 recorded, nothing else escaping), and a row that drives a document
@@ -370,3 +389,18 @@ them were not bisected. (BOXFINISH read-door lane)
   - `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`:
     door shut, certified/parted/budget 16/32/16 → 16/35/13.
   Priority and status left as they are. (boxfinish/plate-past-the-junction lane)
+- 2026-12-22 — **Four more readers of the kind, in the at-rest census's
+  region readings** (BOXFINISH, PR 9751, by reading). `chart_region`'s own
+  question, the matched trims, the region walk and the interior witness, is
+  behind the door now, so an escalation it records is of a pair it does not
+  answer. Its callers in `crates/topo/src/census.rs` go on from that:
+  - `pair_verified` asks the pair in one frame order, then the other;
+  - `same_side_overlap` asks both orders and answers on either, then reads
+    the faces themselves (`face_interiors_meet`) where the walk refused at
+    a shared boundary or at an arc;
+  - its caller reads `face_interiors_meet`, then `faces_apart`, past a
+    region door that escalated.
+
+  Each can answer with the region door's escalation left on the node. They
+  did so before PR 9751 too, on the walk's own escalations. Not measured to
+  bisect a leaf. (BOXFINISH chart-region-tilt lane)

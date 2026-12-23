@@ -88,6 +88,7 @@ pub mod g1;
 pub mod generation;
 pub mod graph;
 pub mod graph_layout;
+pub mod group;
 pub mod history;
 pub mod idpass;
 pub mod input;
@@ -95,6 +96,9 @@ pub mod layout;
 pub mod marks;
 pub mod narrowing;
 pub mod offer;
+pub mod one_mate;
+pub mod onface;
+pub mod page;
 pub mod parts;
 pub mod pickcache;
 pub mod pickindex;
@@ -105,6 +109,8 @@ pub mod props;
 pub mod readout;
 pub mod recourse;
 pub mod relations;
+#[cfg(test)]
+mod review_unclosed_chain;
 pub mod scene;
 pub mod screen;
 pub mod seatclass;
@@ -112,6 +118,7 @@ pub mod seats;
 pub mod session;
 pub mod shelltool;
 pub mod sketch;
+pub mod spaces;
 pub mod theme;
 pub mod tools;
 pub mod tree;
@@ -135,6 +142,8 @@ pub mod drafts;
 pub mod forms;
 #[cfg(feature = "app")]
 mod gpu;
+#[cfg(feature = "app")]
+mod loss;
 #[cfg(feature = "app")]
 pub mod pane;
 #[cfg(feature = "app")]
@@ -195,12 +204,12 @@ pub use input::{
 };
 pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
 pub use narrowing::Narrow;
-pub use parts::{PartChooser, PartEntry};
+pub use parts::{PartChooser, PartEntry, Unpickable};
 pub use pickcache::{NotIndexed, unindexed};
 pub use pickindex::{
-    EDGE_PICK_RADIUS_PX, EdgeId, EdgeNameFault, EdgeNames, EdgeNamesRefused, EdgePick, IdMap,
+    Aim, EDGE_PICK_RADIUS_PX, EdgeId, EdgeNameFault, EdgeNames, EdgeNamesRefused, EdgePick, IdMap,
     IdMapError, PatchId, PatchNameFault, PickError, PickIndex, PickIndexError, PickKinds,
-    UndrawnBody, VERTEX_PICK_RADIUS_PX, VertexNameFault,
+    SEAT_VERTEX_PICK_RADIUS_PX, UndrawnBody, VERTEX_PICK_RADIUS_PX, VertexNameFault,
 };
 pub use placement::{
     MATE_KINDS, MatePick, MateRow, MateSeat, PlaceDoor, PlacementChoice, PlacementEditor,

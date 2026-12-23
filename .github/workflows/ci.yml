@@ -1,17 +1,19 @@
 name: CI
 
-# The per-PR gate is sized for latency: the free plan runs 20 jobs at once
-# across every open PR, so a run's job-minutes are the queue everyone waits
-# in. What runs here is the default-eps suite minus the slow set
-# (.config/nextest.toml's `ci` profile) — on a closure-tier diff over the
-# crates it seeds, the rest of its dependent closure tested by closure.yml
-# outside this gate and only linted here; on the all tier over everything —
-# the slow-set tests the diff adds or edits (the `slow` job, beside the
-# test job), lint, and the rows whose subject the diff touched directly. Everything else — every eps row over the whole suite,
-# the slow set, k-lint, the render lanes, rustdoc, wasm32 — runs in
-# nightly.yml. The selection and its evidence: work/ciw/latency-cut.md. A
-# ready PR whose head commit's subject carries `[render]` has its render
-# lanes dispatched on its branch (the filter's `render tag` step).
+# The per-PR gate is sized for latency: the account has one ceiling on jobs
+# running at once, across every open PR (40, measured 2026-12-22), so a run's
+# job-minutes are the queue everyone waits in. What runs here is the
+# default-eps suite minus the slow set (.config/nextest.toml's `ci` profile)
+# — on a closure-tier diff over the crates it seeds, the rest of its
+# dependent closure tested by closure.yml outside this gate and only linted
+# here; on the all tier over everything — the slow-set tests the diff adds
+# or edits (the `slow` job, beside the test job), lint, and the rows whose
+# subject the diff touched directly. Everything else — every eps row over
+# the whole suite, the slow set, k-lint, the render lanes, rustdoc, wasm32 —
+# runs in nightly.yml. The selection and its evidence:
+# work/ciw/latency-cut.md. A ready PR whose head commit's subject carries
+# `[render]` has its render lanes dispatched on its branch (the filter's
+# `render tag` step).
 
 on:
   # `ready_for_review` is needed because drafts run nothing: undrafting pushes
@@ -85,6 +87,8 @@ jobs:
       slow_targets: ${{ steps.classify.outputs.SLOW_TARGETS }}
       base: ${{ steps.base.outputs.sha }}
       carried: ${{ steps.base.outputs.carried }}
+      merged_main: ${{ steps.base.outputs.merged_main }}
+      fork: ${{ steps.base.outputs.fork }}
     steps:
       # A dispatch naming a PR gates that PR's test merge with its base, as
       # the PR's own pull_request run would, pinned by sha so every job reads
@@ -162,13 +166,11 @@ jobs:
             echo "$BASE" > base.txt
             git diff --name-only --no-renames "$BASE"...HEAD | tee changed.txt
             # The tokens the test job's 0.25 s bar reads, for the slow job's
-            # selection (SLOW_*), less what a merge of main carries in:
-            # main's tip and HEAD's merge bases with it
+            # selection (SLOW_*), less what a merge of main carries in
             # (check-fast-set-times.py, "WHAT A MERGE CARRIES IN").
-            main="origin/$DEFAULT_BRANCH"
-            { git rev-parse "$main"; git merge-base --all HEAD "$main" || true; } | sort -u | tr '\n' ' ' > carried.txt
+            scripts/merged-main.sh "$BASE" "origin/$DEFAULT_BRANCH" > merged-main.txt
             # shellcheck disable=SC2046 # a list of shas
-            scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $(cat carried.txt) > new-tests.txt
+            scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $(sed -n 's/^carried=//p' merged-main.txt) > new-tests.txt
             FILTER+=(--slow-tokens new-tests.txt)
           fi
           scripts/ci-filter.py "${FILTER[@]}" > filter.out
@@ -183,7 +185,7 @@ jobs:
         id: base
         run: |
           if [ -f base.txt ]; then echo "sha=$(git rev-parse "$(cat base.txt)")" | tee -a "$GITHUB_OUTPUT"; fi
-          if [ -f carried.txt ]; then echo "carried=$(cat carried.txt)" | tee -a "$GITHUB_OUTPUT"; fi
+          if [ -f merged-main.txt ]; then tee -a "$GITHUB_OUTPUT" < merged-main.txt; fi
       - name: direct-path rows (the diff, not the closure)
         id: paths
         env:
@@ -285,14 +287,22 @@ jobs:
           python3 scripts/check-fast-set-times.py --selftest
           python3 scripts/fast_set_alone.py --selftest
           python3 scripts/fast-set-drift.py --selftest
+      - name: what a change merges in from main, self-test
+        run: scripts/merged-main.sh --selftest
       - name: closure red-after-merge reporter self-test
         run: python3 scripts/closure-red.py --selftest
+      - name: busy-mode switch self-test
+        run: python3 scripts/ci-busy.py --selftest
       - name: change filter self-test
         if: needs.filter.outputs.run_filter_selftest == 'true'
         run: |
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
           python3 scripts/check-mono-anchors.py --selftest
+      # `cargo tree` only, no compile. A drift costs every build after it and
+      # nothing else shows it (crates/dev-externals/Cargo.toml).
+      - name: every per-crate test build resolves its libraries as --workspace does
+        run: python3 scripts/check-gate-features.py --members
       - name: install ruff (pinned, official prebuilt)
         # The release download has gone 504 for whole mornings, failing every
         # lint job on an outage. The same pinned version from PyPI is the
@@ -315,24 +325,31 @@ jobs:
       # tier: a render-only workflow edit runs nothing else. actionlint hands
       # each `run:` block to shellcheck and skips them silently when it is
       # missing, so its absence fails here. A composite action's own `run:`
-      # blocks are not covered; its `.sh` files are.
+      # blocks are not covered; its `.sh` files are. The `-ignore` is for the
+      # one key actionlint does not know yet, `queue` (probe.yml, closure.yml):
+      # 1.7.12, the newest release on 2026-12-22, still rejects it. Drop it
+      # with the pin bump to a release that accepts the key.
       - name: workflow lint (actionlint, shellcheck)
         run: |
           command -v shellcheck >/dev/null || { echo "::error::no shellcheck on the runner: actionlint would check no run: block"; exit 1; }
           mkdir -p "$HOME/actionlint-bin"
           curl -LsSf --retry 5 "https://github.com/rhysd/actionlint/releases/download/v$ACTIONLINT_VERSION/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
             | tar zxf - -C "$HOME/actionlint-bin" actionlint
-          "$HOME/actionlint-bin/actionlint" -shellcheck=shellcheck
+          "$HOME/actionlint-bin/actionlint" -shellcheck=shellcheck \
+            -ignore 'unexpected key "queue" for "concurrency" section'
           find .github -name '*.sh' -exec shellcheck {} +
-      # A pin that only falls is compared with the merge base's
-      # (`gate_base_file`, `gate_base_tree`), and this checkout is one commit deep, so the
-      # base is fetched here. An unscoped run has no base and says so.
+      # A count that only falls is compared with other commits' (lib.sh, "WHAT
+      # A RATCHET COMPARES WITH"), and this checkout is one commit deep, so they
+      # are fetched here. An unscoped run has no base and says so.
       - name: gates (scripts/gates)
         env:
           GATE_BASE: ${{ needs.filter.outputs.base }}
+          GATE_MERGED_MAIN: ${{ needs.filter.outputs.merged_main }}
+          GATE_FORK: ${{ needs.filter.outputs.fork }}
         run: |
           rc=0
-          if [ -n "$GATE_BASE" ]; then git fetch -q --no-tags --depth=1 origin "$GATE_BASE"; fi
+          # shellcheck disable=SC2086 # lists of shas
+          if [ -n "$GATE_BASE" ]; then git fetch -q --no-tags --depth=1 origin "$GATE_BASE" $GATE_MERGED_MAIN $GATE_FORK; fi
           scripts/run-gates.sh || rc=1
           python3 scripts/payload-rung-sweep.py --check || rc=1
           exit $rc

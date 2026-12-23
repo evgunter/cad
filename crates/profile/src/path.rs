@@ -1812,8 +1812,7 @@ pub enum PathError<T: Real> {
     /// authored geometry into range is the way to reach the same
     /// division. Naming only the second would send a `toward` caller
     /// to move geometry that does not need moving — the
-    /// wrong-recourse twin of the wrong-cause defect in
-    /// `memories/refusal-text-is-not-cause.md`.
+    /// recourse would be as wrong as a false cause.
     NonFiniteDirection {
         /// The refused x component.
         dx: Told,
@@ -4776,7 +4775,7 @@ fn seam_arrival_check<T: Decide>(
                 Gate::PathSeamArrivalSide,
                 // Unsourced lever: the shorter leg's arm (a line's length, an arc's lesser of
                 // radius and chord), a length of the consumed legs with no 2D door
-                // (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
+                // (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
                 Margin::levered(
                     arriving.get().dot(start_ang.get()),
                     geom_core::Lever::unsourced(arm),
@@ -5491,7 +5490,7 @@ impl<T: Decide> Core<T> {
                 decide(
                     Gate::PathCornerTurn,
                     // Unsourced lever: the two anchors' separation, a length of the consumed path
-                    // with no 2D point door (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
+                    // with no 2D point door (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
                     Margin::levered(cross, geom_core::Lever::unsourced(wn)),
                     band,
                 )

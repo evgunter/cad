@@ -2,13 +2,15 @@
 id: a-planes-stand-off-from-a-point-is-its-one-posed-reading-in-every-section-arm
 kind: unit
 title: A plane's stand-off from a point is its one posed reading in every section arm; the apex lane charges nothing
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/apex-gap
 refs: [8299, 7411]
+closed: 2026-12-15
+pr: 9008
 ---
 
 

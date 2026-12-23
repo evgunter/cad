@@ -1,11 +1,47 @@
 ---
 id: the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell
 kind: issue
-title: The census's vertex-against-face and edge-against-face passes read, for plane faces within one solid, the number the embedding question now reads for every kind
-status: open
+title: The census's discovery sweeps stop reading pairs of cells of one solid; the embedding question is the one search there (Ev, PR 9621)
+status: parked
 opened: 2026-11-30
 priority: P1
+blocked_on: [the-at-rest-gate-certifies-embedding]
 ---
+
+## Ruled (Ev, PR 9621, 2026-12-21): what this unit builds
+
+Within one solid the embedding question is the one search for a meeting
+no tie states; the census reads a solid's own cells only where a tie
+names them, and searches only between solids (`docs/DESIGN.md`
+`[topology.tiers]`, `[topology.census]`, `[topology.records]`;
+CONTACT-DESIGN in `crates/topo/README.md`). The code still searches.
+
+1. The census's discovery sweeps (vertex-vertex, vertex-edge,
+   edge-edge, `pair_vertex_face`, `ef_overlap_lane`, the conformal
+   patch and `census::sweep_same_solid_tangent_lines`) stop reading
+   pairs of cells of one solid. Confirming a record and reading the
+   sides at a tie stay, in both.
+2. The rows that pin an in-solid `UnrecordedContact` re-pin to the
+   question's refusal.
+
+**It waits on `the-at-rest-gate-certifies-embedding`** and lands with it
+or after it: until the finish asks the question, dropping the census's
+search would leave these bodies read by nothing.
+
+**The question must refuse every in-solid configuration the census finds
+before the sweeps go.** Any body the census refuses for a real touch and
+the question clears is a defect in the question, fixed first. Measured
+2026-12-20 (`embed/census-question-parity`, `scratch-parity/table.md`):
+none found, at f64 and Interval, ε 1e-9. Not covered there, and owed by
+this unit:
+- vertex-vertex and conformal-patch meetings within one solid, which no
+  row has;
+- the same-solid tangent-line lane, whose fixtures tier 3 refuses first;
+- ε other than 1e-9.
+
+The sections below are the finding as filed and as re-measured.
+
+## As filed
 
 Filed by `embed/near-run` from PR 7673 (both designers, "also agreed":
 the census's plane-only passes read the same number within one solid;
@@ -77,3 +113,16 @@ same fact has two readings and two refusal kinds. `[topology.tiers]`
 gives the question that fact ("A part off what they share"). It does not
 say what remains of the census's vertex-on-face and edge-on-face passes
 within one solid, or which refusal the finish reports.
+
+## 2026-12-23: a fixture the in-solid search refuses over a box (BOXFINISH)
+
+`crates/sweep/tests/a_boxed_fillets_joints_are_read_by_the_census.rs`: a
+filleted L extruded at `Sym<Interval>`, its fillet's radius or a leg's
+direction boxed at `1e-4`. The extrude's finish certifies it, and the
+census's in-solid edge pairs then read `curve_pair_pose_level_arc` and
+`curve_pair_pose_basin` undecided at the fillet arc's own joints, 8 to 16
+findings on a valid solid.
+`a-fillets-tangent-joint-is-solved-again-over-a-box-after-the-census-found-it`
+makes the pair reading answer there; the search is still this row's to
+remove, and the fixture is one it costs for nothing (11 s of census at a
+boxed direction before that fix, 0.13 s after, a dev build).
