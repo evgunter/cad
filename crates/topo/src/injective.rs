@@ -58440,6 +58440,38 @@ mod presentation_rows {
         assert!(runs > 0, "a first reading runs on");
     }
 
+    /// **A cell the surface does not sign yet is split, not refused**
+    /// ([`signs_its_rows`]): a thin corner on the row of
+    /// [`chorded`] against [`steep`]'s reflex corner, in a cell too coarse
+    /// for the cylinder to sign and in one that it signs. Red if the row is
+    /// refused though the surface holds its edge.
+    #[test]
+    fn a_corner_on_a_row_too_coarse_for_the_surface_is_split() {
+        let (phi, half) = (0.3_f64, 0.5_f64.sqrt());
+        let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
+        let local = at_the_corner();
+        let (s, wall) = steep((phi, true), 2.0);
+        let (plane, disc) = chorded((phi, true), 15.0_f64.to_radians());
+        for (h, signed) in [(0.4, false), (1e-3, true)] {
+            let x = lean_piece(1, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
+            let cell = ((px - h, px + h), (py - h, py + h));
+            let y = lean_piece(2, &plane, &disc, &local, cell);
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: vec![vertex(1)],
+            };
+            let none = FacePoses::default();
+            for (p, q) in [(&x, &y), (&y, &x)] {
+                let got = departure(p, q, &near, band(), true, (&none, &none));
+                let as_said = match signed {
+                    true => matches!(got, Outcome::Certified { .. }),
+                    false => matches!(got, Outcome::Split { .. }),
+                };
+                assert!(as_said, "{h:e}: {got:?}");
+            }
+        }
+    }
+
     /// **The fact is of the shared edge alone** ([`edges_on_its_surface`]):
     /// the plane's obtuse corner of [`chorded`] read as one run on along its
     /// chord has no zero by it, as the chord is not on the cylinder; its
