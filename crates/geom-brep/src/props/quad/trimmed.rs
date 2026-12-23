@@ -6328,10 +6328,11 @@ mod tests {
     /// area hold the module's Gauss–Legendre reference ([`reference::region`],
     /// read at two subdivisions, their drift added to the slack). No run
     /// refuses. The `1 : 10⁻⁶ : 1` chart's descending and near-the-top
-    /// runs, which refused as not monotone while that predicate stood,
-    /// now enclose the reference and end at the lane's floor after round
-    /// 0, their area read once and held. Every other run reads all
-    /// five rounds.
+    /// runs, which the lane refused while a trim piece had to be shown
+    /// monotone over its chord, enclose the reference and end at the
+    /// lane's floor after round 0: each later round reads wider, so round
+    /// 0 is their narrowest answer. Every other run reads all five
+    /// rounds.
     #[test]
     fn the_rational_arm_holds_the_reference_across_charts_and_regions() {
         let charts: [(&str, reference::Chart); 5] = [
@@ -6440,13 +6441,14 @@ mod tests {
         }
         assert!(escapes.is_empty(), "{escapes:#?}");
         assert!(refused.is_empty(), "the runs that refuse: {refused:?}");
-        // The 1 : 10⁻⁶ : 1 chart's descending and near-the-top regions end
-        // at the lane's floor after round 0. Its width (4843 and 3412
-        // against a flux near 0.2) is its pads' and values' over a chart
-        // whose weight falls to 10⁻⁶, and the rule's remainder, all a
-        // later round removes, is 0.12 and 0.27 of it. Read alone, rounds
-        // 1 to 4 are each wider than the one before (to 67708 and 58171),
-        // so round 0 is the narrowest answer the lane has.
+        // The 1 : 10⁻⁶ : 1 chart's descending and near-the-top regions, two
+        // runs the lane used to refuse, so no earlier width stands beside
+        // these. Round 0 reads flux widths of 4843 and 3412, against
+        // fluxes of 0.225 and 0.141, nearly all of it width no round
+        // removes (the rule's remainder is 0.12 and 0.27 of it), so the
+        // lane stops at its floor. It holds round 0 because later rounds
+        // are wider: read alone, rounds 1 to 4 widen to 67708 and 58171
+        // (`work/quad/a-rational-chart-whose-weight-falls-to-a-millionth-encloses-its-flux-thousands-wide.md`).
         let floored: Vec<&str> = short
             .iter()
             .filter(|(_, read, end)| *read >= 1 && *end == Some(LaneEnd::Floor))
