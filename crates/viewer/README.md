@@ -1968,10 +1968,11 @@ every committed profile's loops and every drawn preview's loops
 (`marks::LegLane::extent`), joined by `pane::viewport`'s
 `drawn_extent`. All three are one rule, `narrowing::drawn_box`: the
 box of the `f32` corners that crossed the display seam, widened back.
-A preview that failed to replay draws nothing and frames nothing; a
-loop of one vertex frames its point. The previews' step marks are not
-in it, nor is anything else sized by the view: a fit that framed them
-would depend on the camera it is choosing. Nor is a preview's
+A preview with a loop that draws nothing (none of its sides has both
+its ends written) draws nothing and frames nothing; a loop of one
+vertex frames its point. The previews' step marks are not in it, nor is
+anything else sized by the view: a fit that framed them would depend on
+the camera it is choosing. Nor is a preview's
 construction — the two sides each fused fillet step's fit was handed,
 whole, each with a heading mark at its anchor, and the fillet circle
 the fit found (`sketch::drawn`, out of the preview's own replay),
@@ -3195,11 +3196,15 @@ the body (`PlacementEditor::awaiting_half`). **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
-the two seats); a loaded mate is re-seated by clicking its row first
-(`PlacementEditor::focus`), a seat at a time where the bundle wrote the
-side seat by seat: a frame's `Through` re-seated at one seat keeps its
-other seat as written (`placement::SeatHold`), read back under the
-row's sense and offset. A side the bundle wrote in another form, and
+the two seats); a loaded mate is re-seated by clicking its row first,
+anywhere in it: **the focused row is the one last touched**
+(`PlacementEditor::focus`), by a click on any of its controls or on its
+words or by the caret entering its field, and it is drawn outlined, in
+a frame every row has so that focusing moves nothing (`pane::create::mate_row_frame`). It is
+re-seated a seat at a time where the bundle wrote the side seat by
+seat: a frame's `Through` re-seated at one seat keeps its other seat as
+written (`placement::SeatHold`), read back under the row's sense and
+offset. A side the bundle wrote in another form, and
 both sides of a mate whose `on` it wrote turned over, are read whole: a
 pick on one seat of such a side empties its other seat. A loaded mate's
 row says what each seat reads as written (`placement::SeatReads`): an
@@ -3226,7 +3231,7 @@ are drawn as dots (`PlacementEditor::point_candidates`) and picked from
 the joints of a rim's arcs do, is no corner: it is drawn as no dot and
 picked from no further off than under any other row
 (`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
-a sense chosen, a row added or struck, a value field committed, each
+a sense chosen, a row added or removed, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one
 `SessionOp::SetBundle` (`DocEdit::SetConstraints`) keeping the id of
@@ -3235,13 +3240,21 @@ step. A **new row with a seat still empty is incomplete**
 (`PlacementEditor::incomplete`), marked "incomplete: not part of the
 placement yet", and left out of the bundle, so a value typed beside it
 commits at once and the row is kept, in its place, after the change
-lands. A landing keeps the rows in order: a struck row is gone, the rows
-after it moving up one, and a change made while it landed is made at the
+lands. **A row is removed by its `remove` button**, the Properties
+pane's word, one change like any other. Its place stands empty until
+the pointer leaves it (`pane::create::RemovedPlace`), so no other row's
+button comes under a second click. Until the removal lands the row reads
+`removed`, with a `put back` button and none of its other controls, and
+is never the focused one, so a removed row's focus goes to none and one
+put back takes it (`PlacementEditor::strike`); a new row, of which the
+document holds nothing, leaves the draft at once. A landing keeps the rows
+in order: a removed row is gone, the rows after it moving up one, and
+a change made while it landed is made at the
 row it named, renumbered; a change on a row the landing dropped is not
 made and is said (`PlacementEvent::ChangeDropped`). The row it wrote is
 a loaded mate after it, not focused, so the next pick starts another
-row; a focused incomplete row stays focused, as do a row clicked while
-the change landed and a datum's row. A loaded
+row; a focused incomplete row stays focused, as do a loaded mate's row, a
+row clicked while the change landed and a datum's row. A loaded
 mate whose pick was lost is never left out, since that would delete it:
 its empty seat holds the draft (`PlacementError::SeatEmpty`). A change
 the door refuses, or one that writes no bundle yet, is not applied: the editor
@@ -3254,7 +3267,8 @@ made over the bundle it writes, Undo takes back a held draft first
 change back before it lands, and "Discard pending changes" drops the
 draft (`PlacementEditor::discard`), offered exactly while closing would
 lose something. A draft over a bundle the document has since
-changed (an undo, a redo, an edit from elsewhere) reloads, said
+changed (an undo, a redo, an edit from elsewhere) reloads, its focused row
+still focused where the bundle holds its mate, said
 (`PlacementEvent::Reloaded`, or what was lost with it, as any other
 leaving below), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
@@ -3273,9 +3287,10 @@ other tool's reads **Cancel**, since nothing it holds has landed.
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a
 frame), a sense of two named values (`placement::senses`: `opposed` or
-`flush` for a plane, `same` or `reversed` for an axis and a direction,
+`flush` for a plane, `same` or `opposed` for an axis and a direction,
 `same` or `turned over` for a frame, none for a point) written as the
-flip of `to`, its seats, and a stroke. A plane's and a frame's row also
+flip of `to`, its seats, and whether it is removed. A plane's and a
+frame's row also
 has an **offset** (`PlacementEditor::set_offset`, `pane::create::mate_offset_row`):
 a length field taking a number or a formula, which writes `to` slid along
 the outward normal of the face it is read off, a frame's `z`
@@ -3293,7 +3308,29 @@ seat an edge fills and a point seat a vertex fills, written
 edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
-follows the focused row's kind (`placement::pick_kinds`). A lost pick
+follows the focused row's kind (`placement::pick_kinds`). **Choosing a
+row's kind is as if everything given it were given again under that
+kind.** The row holds what it was given, its picks or its sides as
+written, its sense and its offset, and nothing of the kind's reading of
+them: which entity fills a seat, which seat waits and what the row says
+are derived (`placement::MateSideView`), so a kind chosen and chosen back
+is the row it was. One reader seats an entity, picked or as written, by
+its carrier (`editor_core::pose::Carrier::has`, the table the kernel's
+own read refuses by), read off the landed evaluation in the body the
+mate names it in, a family's member in that member. Where the evaluation
+says none there, as while the body fails, a mate that reads the entity
+one way or another by its carrier is held until it does, and names the
+failed node where there is one (`PlacementError::EntityUnknown`). The
+row says what a side was given that its kind does not read and what to pick instead
+(`PlacementEditor::let_go`), its seats empty and lighting nothing, until
+the side is picked again, which replaces it. The sense and the offset given
+stand under every kind that has one; under one with no offset the row
+says the offset is not used (`PlacementEditor::unused_offset`), and keeps
+it while the editor is open and the mate is in the bundle, through Undo
+and Redo (`MateRow::given_beside`); where the bundle's own mate has a
+sense or an offset, the bundle's is the row's. A new row given no sense
+opens at each kind's own, but a landed mate's sense is kept, as one
+given, so changing its kind does not turn the copy round. A lost pick
 empties its seat, typed (`PlacementEvent::PickLost`), the seated tools'
 rule.
 
@@ -3380,7 +3417,7 @@ beside it as a target change of its own. A target change keeps every
 value's number, now on the new target's axes, so changing the target
 back restores the document. It keeps every mate as written; a mate
 whose `to` reads the old space makes the copy fail, so the change is
-held, each such row marked, until its `to` is re-picked or it is struck
+held, each such row marked, until its `to` is re-picked or it is removed
 ("strike the N that read <old space>", the freed values measured where
 the copy stood, as `remove` measures them). A value along a direction
 or about an axis read off the old space holds the change the same way,
@@ -3541,7 +3578,7 @@ whether they agree or not; the editor holds the draft and says so, and the
 mate is never dropped silently. The Properties pane's `remove` sits on mates
 alone — a value's freedom is always set, and `SessionOp::RemoveConstraint`
 refuses one (`Refusal::ValueNotRemoved`) — and opens the editor with
-that mate struck out, a change offered as every other is, the freed
+that mate removed, a change offered as every other is, the freed
 values measured where the copy stands; the op writes the same draft. `SessionOp::IntoOwnSpace` gives a copy a
 space of its own — a `new_space()`, the placement re-targeted into it
 by the target edit, its values kept, held in its placement editor with
@@ -3565,7 +3602,7 @@ placement the selection draws (`Selection::seat_node`: the placement
 selected in the graph, or its copy picked in the viewport), the
 Properties pane lists (`pane::properties::placement_controls`) each
 mate by its number in the bundle, with the `remove` that opens the
-placement editor with it struck out, and `edit placement`; a value
+placement editor with it removed, and `edit placement`; a value
 has no button, its freedom always set, and with the placement itself
 selected each value is a slot row. A constraint is no node, so it has no row in
 the order of its own. The world, which every document holds and no
