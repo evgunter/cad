@@ -333,8 +333,7 @@ struct Motion<T: Real> {
 fn radial<T: Real>(m: &Motion<T>, axis: Vec3<T>) -> [T; 4] {
     let flat = |v: Vec3<T>| axis.cross(v.cross(axis));
     let (q, dq, ddq) = (flat(m.w), flat(m.dp), flat(m.ddp));
-    let rho = q.norm();
-    let out = q / rho;
+    let (out, rho) = q.direction_and_length();
     let r1 = out.dot(dq);
     let across = (dq - out * r1).norm();
     [rho, r1, across.powi(2) / rho + out.dot(ddq), across]
@@ -439,8 +438,9 @@ impl<T: Decide> Sweep<'_, T> {
         read(self.core, self.spine, far, phi)
     }
 
-    fn positive_as(&self, name: &'static str, m: Margin<T>) -> bool {
-        matches!(decide(name, m, self.band), Ok(Sign::Positive))
+    /// Whether `length` reads `sign` on the band; an undecided one does not.
+    fn reads(&self, name: &'static str, length: T, sign: Sign) -> bool {
+        matches!(decide(name, Margin::of(length), self.band), Ok(read) if read == sign)
     }
 
     /// The tangency a bound on the gap of `bound` metres reads, where that
@@ -550,7 +550,8 @@ impl<T: Decide> Sweep<'_, T> {
         let reach = self.core.circle.radius() * w;
         let r = self.read(far, arc.middle());
         let clears = |spread, lean| {
-            self.positive_as(self.rows.clear(), Margin::of(self.moved(&r, spread, lean)))
+            let moved = self.moved(&r, spread, lean);
+            self.reads(self.rows.clear(), moved, Sign::Positive)
         };
         let around = (r.d - reach, r.d + reach);
         if clears(around, T::zero()) {
@@ -666,14 +667,7 @@ impl<T: Decide> Sweep<'_, T> {
                 return Step::Stop(Err(held.unwrap_or_else(|| self.floor_refusal(&r, reach))));
             }
             let floored = arc.depth >= GAP_FINEST
-                || matches!(
-                    decide(
-                        self.rows.floor(),
-                        Margin::of(reach * T::from_f64(4.0)),
-                        self.band
-                    ),
-                    Ok(Sign::Zero)
-                );
+                || self.reads(self.rows.floor(), reach * T::from_f64(4.0), Sign::Zero);
             if floored {
                 held.get_or_insert_with(|| self.floor_refusal(&r, reach));
                 return Step::Settled;

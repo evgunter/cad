@@ -8,6 +8,11 @@
 //!
 //! The truth is each pose's own, worked on the numbers it stores in
 //! double-double arithmetic (`crate::shared::spine_gap`).
+//!
+//! ITS PROBE-GATED CODE IS NOT EXECUTED BY CI: it is one more scalar in
+//! `no_other_scalar_reads_the_side_the_gap_contradicts`, which runs on
+//! every merge at the others. A probe's arithmetic is `f64`'s, so it adds
+//! no pose; run that row with `--features probe` to read it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
