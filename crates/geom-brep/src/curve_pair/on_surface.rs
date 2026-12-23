@@ -2045,7 +2045,7 @@ mod tests {
     /// point is given a side, or a decided one the wrong side.
     #[test]
     fn a_near_horn_rings_side_is_never_read_wrong() {
-        let band = b();
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let least = 1.1 * band.escalate();
         let ring = geom::Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z(), x()),

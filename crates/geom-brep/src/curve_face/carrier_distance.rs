@@ -522,7 +522,8 @@ pub fn run_within<T: Decide>(
 /// are read first, the end asked about before the root
 /// ([`geom_core::k_stats::read_in_turn`], `curve_face_end_run_off`):
 /// - an end decided off the surface makes the run [`RunReading::Off`],
-///   whatever the other reads, and the other is not read past it. A root
+///   whatever the other reads, and nothing the other read is recorded.
+///   The end is asked first because it answers far oftener: a root
 ///   stands on the object, so its own reading never makes the run off
 ///   where the end's does not, and over a box it is the wide one: its
 ///   carrier's point, evaluated at the root's enclosure, against the

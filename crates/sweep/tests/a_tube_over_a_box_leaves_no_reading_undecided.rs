@@ -96,8 +96,8 @@ fn narrow() -> f64 {
 }
 
 /// **At `Interval`, `± ε/16` on any one parameter**, solid and hollow.
-/// Red with the run's root read before its end: 32 undecided readings on
-/// the solid bend and 48 on the hollow.
+/// Red with a run's two ends read on the open frame as the parameter
+/// runs: 32 undecided readings on the solid bend and 48 on the hollow.
 #[test]
 fn a_bend_decides_at_interval() {
     let h = narrow();
@@ -161,8 +161,8 @@ fn a_hollow_bend_decides_at_sym() {
 /// **A pin turned an eighth of a turn about x beside a cube one of whose
 /// edges crosses it, its radius `0.5 ± 1e-4`**: gathered with the cube, the
 /// census asks each cell's points against the pin's caps, and no run of
-/// the pin's rim is left undecided. Red with a run's root read before its
-/// end. The census's other readings of this pair are not this row's.
+/// the pin's rim is left undecided. Red with a run's two ends read on the
+/// open frame as the parameter runs. The census's other readings of this pair are not this row's.
 #[test]
 fn a_turned_pins_rim_runs_decide_over_its_radius() {
     let tol = Tol::witness();

@@ -597,8 +597,8 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
 /// carrier's point, evaluated at an enclosure about `1e-4` rad wide, stands
 /// in the band of nothing; each span's ends stand `0.1` m or more off the
 /// plane. Every span finds its roots and logs no undecided reading. Red
-/// with the root read first: its height escalates though no answer rests
-/// on it.
+/// with the two ends read on the open frame as the parameter runs: a
+/// root's height escalates there though no answer rests on it.
 #[test]
 fn a_run_with_an_end_off_the_surface_asks_nothing_of_its_root_over_a_box() {
     use core::f64::consts::PI;
