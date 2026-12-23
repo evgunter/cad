@@ -44,6 +44,8 @@
 //! such form, a pair its boxes do not part is read hull against hull, the
 //! piece's cover and the cell's restricted net along one direction
 //! (`super::piece_off_cell`), and cut where it bends ([`cut_of`]). The high end is a distance between a
+//! its box is as thick as it is long, and so is one along the axis of a
+//! surface of revolution ([`off_round_along`]). The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
@@ -759,6 +761,27 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
     if least.is_finite() { least } else { 0.0 }
 }
 
+/// **A stretch's distance to a whole surface of revolution from below,
+/// read in its meridian half-plane** ([`geom::cover::off_meridian`]): its
+/// height `h = w·n` along the axis and its offset `ρ = |w × n|` from it,
+/// `w` from the frame's origin and `n` the axis, each by the mean value
+/// ([`Stretch::mean`]) of a quantity affine in the point. The distance's
+/// own gradient, which [`off_carrier_along`] reads, has no value on the
+/// axis, where a circle of feet is as near; `h` and `w × n` have theirs
+/// everywhere, so a stretch along the axis reads its distance however
+/// long it is. `ρ` and `h` are enclosed apart: a slanted stretch near the
+/// surface is [`off_carrier_along`]'s. Zero for any other carrier, and
+/// where a spline's derivative does not evaluate.
+fn off_round_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
+    let (Some(frame), Some(rate)) = (geom::cover::round_frame(surface), s.rate()) else {
+        return 0.0;
+    };
+    let (w, n) = (s.mid - frame.origin(), frame.axis_unit().get());
+    let h = s.mean(w.dot(n), rate.dot(n));
+    let rho = s.mean(w.cross(n), rate.cross(n)).norm();
+    geom::cover::off_meridian(surface, rho, h)
+}
+
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
     if high.is_none_or(|best| hi(h) < hi(best)) {
@@ -768,7 +791,7 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
 
 /// **The piece of `carrier` over `t`, enclosed, with its floor**: its
 /// distance to the WHOLE carrier of `surface` from below, the greatest
-/// of five readings, each a distance from below wherever it applies and
+/// of six readings, each a distance from below wherever it applies and
 /// zero elsewhere, so their max is one too:
 /// - [`carrier_floor`], the box's: the least magnitude of the carrier's
 ///   signed forms (plane, sphere, cylinder, ring torus; a cone's two
@@ -777,8 +800,10 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
 ///   a level's sites, and its support along a plane's normal from its
 ///   middle's distance, which read an arc or a segment as it runs rather
 ///   than as its box;
-/// - [`geom::cover::arc_off_cone_or_torus`], an arc read jointly in
-///   `(ρ, h)` off a cone or a ring torus;
+/// - [`geom::cover::arc_off_round`], an arc read jointly in
+///   `(ρ, h)` off a surface of revolution;
+/// - [`off_round_along`], the piece's `ρ` and `h` each along it, which
+///   reads a piece on such a surface's axis or beside it;
 /// - [`off_carrier_along`], the mean value along the piece, which reads a
 ///   piece running along the carrier however long it is.
 fn piece_of(
@@ -810,11 +835,8 @@ fn piece_of(
     });
     let floor = carrier_floor(surface, &enc)
         .max(along)
-        .max(geom::cover::arc_off_cone_or_torus(
-            surface,
-            carrier,
-            (t0, t1),
-        ))
+        .max(geom::cover::arc_off_round(surface, carrier, (t0, t1)))
+        .max(off_round_along(surface, &stretch))
         .max(off_carrier_along(surface, &stretch));
     Piece {
         t: Some((t0, t1)),
@@ -3372,15 +3394,20 @@ mod spline_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod axis_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{Stretch, carrier_floor, lo_signed, off_carrier_along, piece_of};
+    use super::{Stretch, carrier_floor, lo_signed, off_carrier_along, off_round_along, piece_of};
     use crate::test_support_fixtures::exact_segment;
 
     /// The carriers a floor reads, posed about a generic axis and off the
-    /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
+    /// origin: a plane, a sphere, a cylinder, a cone, a ring torus and the
+    /// two sheets of a spindle.
     pub(super) fn carriers() -> Vec<(&'static str, Surface<f64>)> {
         let o = Point3::new(0.3, -0.2, 0.1);
         let axis = Vec3::new(1.0, 2.0, 3.0);
@@ -3417,11 +3444,26 @@ pub(super) mod rows {
                     ring: geom::RingTorus::fixture(1.0, 0.3, tol),
                 },
             ),
+            (
+                "apple",
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(0.4, 0.8, tol),
+                },
+            ),
+            (
+                "lemon",
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(-0.4, 0.8, tol),
+                },
+            ),
         ]
     }
 
     /// The distance from `p` to the whole carrier, in closed form at
-    /// `f64` (a cone: the double cone).
+    /// `f64` (a cone: the double cone; a spindle's sheet: the whole circle
+    /// its meridian is an arc of, no farther than the sheet).
     fn distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
         let around = |frame: &geom::Frame<f64>| {
             let a = frame.axis_unit().get();
@@ -3442,6 +3484,10 @@ pub(super) mod rows {
                 let (rho, h) = around(frame);
                 (((rho - ring.major_radius()).powi(2) + h * h).sqrt() - ring.minor_radius()).abs()
             }
+            Surface::Spindle { frame, sheet } => {
+                let ((rho, h), (major, minor)) = (around(frame), sheet.radii());
+                (((rho - major).powi(2) + h * h).sqrt() - minor).abs()
+            }
             _ => unreachable!(),
         }
     }
@@ -3455,7 +3501,8 @@ pub(super) mod rows {
             | Surface::Sphere { frame, .. }
             | Surface::Cylinder { frame, .. }
             | Surface::Cone { frame, .. }
-            | Surface::Torus { frame, .. } => *frame,
+            | Surface::Torus { frame, .. }
+            | Surface::Spindle { frame, .. } => *frame,
             _ => unreachable!(),
         };
         let (o, a, u) = (frame.origin(), frame.axis_unit().get(), frame.u_ref());
@@ -3647,7 +3694,7 @@ pub(super) mod rows {
     /// singular sets included**: over chords through a cylinder's or
     /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
     /// torus's spine, and a spread of posed segments and arcs, each
-    /// floor (the box's, the mean value's, a circle's exact height off a
+    /// floor (the box's, the mean value's, the half-plane's, a circle's exact height off a
     /// plane) is no more than the piece's sampled least distance to the
     /// carrier, less what the samples' spacing may hide. Read at
     /// `Interval`, where the floors are taken. Red if a floor encloses
@@ -3674,6 +3721,7 @@ pub(super) mod rows {
                 let floors = [
                     ("box", carrier_floor(&lifted, &along.enc)),
                     ("mean value", off_carrier_along(&lifted, &along)),
+                    ("half-plane", off_round_along(&lifted, &along)),
                     ("piece", piece_of(&icurve, (t0, t1), &lifted).floor),
                 ];
                 for (which, floor) in floors {
