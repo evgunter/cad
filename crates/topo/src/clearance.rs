@@ -9888,7 +9888,10 @@ fn asked_at_stall<
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band,
-        budgets,
+        budgets: Budgets {
+            max_cell_pairs: crate::walk_trace::pairs_budget(budgets.max_cell_pairs),
+            ..budgets
+        },
     };
     let report = lane.sweep_at(&sweep, at_stall, &windows, &windows, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());

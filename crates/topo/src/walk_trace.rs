@@ -252,3 +252,31 @@ pub(crate) fn part<R: core::fmt::Debug>(what: &'static str, f: impl FnOnce() -> 
     }
     r
 }
+
+/// `RW_STATION=1`: the wholeness search reads no distance at a station
+/// that is not on the face, which can be no witness.
+pub(crate) fn skips_off_face() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RW_STATION").is_some())
+}
+
+/// One reading of the wholeness search, or one spent.
+pub(crate) fn station(say: impl FnOnce() -> String) {
+    if on() {
+        put(&format!("  STATION\t{}", say()));
+    }
+}
+
+/// `RW_PAIRS=<n>`: the pair budget cut to `n`, so a walk that would run
+/// for hours reports the readings it lacks. It moves which limit refuses.
+pub(crate) fn pairs_budget(held: usize) -> usize {
+    static N: OnceLock<Option<usize>> = OnceLock::new();
+    N.get_or_init(|| std::env::var("RW_PAIRS").ok()?.parse().ok())
+        .unwrap_or(held)
+}
+
+/// `RW_NOLEVER=1`: a rate is read at one metre, not at the faces' run.
+pub(crate) fn no_lever() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RW_NOLEVER").is_some())
+}

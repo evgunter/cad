@@ -621,6 +621,49 @@ pub(crate) struct ChartCurve {
     frame: Option<Frame2>,
 }
 
+/// **Probe only (`embedgate/runaway-walks`)**: `RW_ROWS=1` takes a chart
+/// row's box, and its rate's, over one parameter piece once.
+mod probe_rows {
+    use super::Interval;
+    use geom_core::real::Bounds as _;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::sync::{Arc, OnceLock};
+
+    type Row = Arc<geom_brep::Pcurve<Interval>>;
+    type Window = Option<geom_brep::ChartWindow<Interval>>;
+
+    thread_local! {
+        static MEMO: RefCell<HashMap<(usize, u64, u64, u8), (Row, Window)>> =
+            RefCell::new(HashMap::new());
+    }
+
+    pub(super) fn held(row: &Row, t: Interval, which: u8, read: impl FnOnce() -> Window) -> Window {
+        static ON: OnceLock<bool> = OnceLock::new();
+        if !*ON.get_or_init(|| std::env::var_os("RW_ROWS").is_some()) {
+            return read();
+        }
+        let key = (
+            Arc::as_ptr(row) as usize,
+            t.lo().to_bits(),
+            t.hi().to_bits(),
+            which,
+        );
+        if let Some(w) = MEMO.with(|m| m.borrow().get(&key).map(|(_, w)| w.clone())) {
+            return w;
+        }
+        let w = read();
+        MEMO.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.len() >= 200_000 {
+                m.clear();
+            }
+            m.insert(key, (Arc::clone(row), w.clone()));
+        });
+        w
+    }
+}
+
 /// An affine map of a chart, `w ↦ L·w + c`: `l` the columns of `L`.
 #[derive(Clone, Copy, Debug)]
 struct Frame2 {
@@ -2727,6 +2770,15 @@ fn parts(
         return false;
     };
     let sum = rates.into_iter().fold(at(0.0), |a, b| a + b);
+    // Probe only, unsound: `RW_NOLEVER=1` reads the parting at one metre,
+    // to price the walks once no run gates a cell (PR 8537).
+    if crate::walk_trace::no_lever() {
+        return definite_as(
+            SELF_INTERSECTION_DEPARTURE,
+            Margin::of(sum * lipschitz),
+            band,
+        ) == Some(Sign::Positive);
+    }
     definite_as(
         SELF_INTERSECTION_DEPARTURE,
         Margin::levered(sum * lipschitz, extent),
@@ -11835,7 +11887,9 @@ impl ChartCurve {
     /// member's, [`Self::lapped`]).
     fn boxes(&self, parts: Vec<(Interval, [Interval; 2])>) -> Option<[Interval; 2]> {
         Self::parts_hull(parts, |row_t, shift| {
-            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let w = probe_rows::held(&self.row, row_t, 0, || {
+                Some(self.row.chart_box(at(row_t.lo()), at(row_t.hi())))
+            })?;
             let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
             Some([u + shift[0], v + shift[1]])
         })
@@ -11917,7 +11971,9 @@ impl ChartCurve {
     /// not move a derivative.
     fn rate_lap(&self, axis: Axis, lap: Lap) -> Interval {
         self.derivative_over(axis, self.lapped(lap), |row_t| {
-            self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()
+            probe_rows::held(&self.row, row_t, 1, || {
+                self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()
+            })
         })
     }
 
@@ -22065,7 +22121,16 @@ fn first_order(
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
     }
-    exit_note("no-separator", x, y, None);
+    exit_note(
+        if extent.is_some_and(|e| probe_metres(e) < 1e-12) {
+            "no-separator-extent-under-1e-12"
+        } else {
+            "no-separator"
+        },
+        x,
+        y,
+        None,
+    );
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -22420,6 +22485,14 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
             .collect()
     };
     runs?.into_iter().reduce(Lever::min)
+}
+
+/// Probe only: a lever's metres, from above.
+fn probe_metres(e: Lever<Interval>) -> f64 {
+    let text = format!("{e:?}");
+    text.split(|c: char| !(c.is_ascii_digit() || "+-.e".contains(c)))
+        .filter_map(|t| t.parse::<f64>().ok())
+        .fold(0.0, f64::max)
 }
 
 /// **The face's run from `v`**, as tier 3 kept it (`Facts::vertex_runs`):

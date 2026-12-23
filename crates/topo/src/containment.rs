@@ -1440,7 +1440,7 @@ pub(crate) fn carrier_loop<T: Decide>(
 /// spline arc's cover once per carrier and span rather than once per point
 /// asked. A held carrier's `Arc` is kept, so its address names it.
 mod probe_covers {
-    use super::{Cover, Decide};
+    use super::Decide;
     use geom_core::Interval;
     use geom_core::real::Bounds as _;
     use std::any::Any;
@@ -1449,7 +1449,7 @@ mod probe_covers {
     use std::rc::Rc;
     use std::sync::{Arc, OnceLock};
 
-    type Held = Rc<Option<Cover<Interval>>>;
+    type Held = Rc<geom::cover::Pieced<Interval>>;
 
     thread_local! {
         #[allow(clippy::type_complexity)]
@@ -1460,7 +1460,7 @@ mod probe_covers {
     pub(super) fn held<T: Decide>(
         carrier: &geom::Curve3<T>,
         span: (T, T),
-    ) -> Option<Rc<Option<Cover<T>>>> {
+    ) -> Option<Rc<geom::cover::Pieced<T>>> {
         static ON: OnceLock<bool> = OnceLock::new();
         if !*ON.get_or_init(|| std::env::var_os("RW_COVER").is_some()) {
             return None;
@@ -1474,7 +1474,7 @@ mod probe_covers {
         let key = (Arc::as_ptr(net) as usize, bits);
         let hit = MEMO.with(|m| m.borrow().get(&key).map(|(_, c)| Rc::clone(c)));
         let got = hit.unwrap_or_else(|| {
-            let c: Held = Rc::new(crate::cover::arc_cover(of, (t0, t1)).ok());
+            let c: Held = Rc::new(of.pieces_over(&[geom::cover::ParamWindow::new(t0, t1)]));
             MEMO.with(|m| {
                 let mut m = m.borrow_mut();
                 if m.len() >= 20_000 {
@@ -1484,7 +1484,9 @@ mod probe_covers {
             });
             c
         });
-        (&got as &dyn Any).downcast_ref::<Rc<Option<Cover<T>>>>().cloned()
+        (&got as &dyn Any)
+            .downcast_ref::<Rc<geom::cover::Pieced<T>>>()
+            .cloned()
     }
 }
 
@@ -1510,7 +1512,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // as vertices of their own.
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door and touch gate clear on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = match probe_covers::held(carrier, (t0, t1)) {
-        Some(held) => held.as_ref().as_ref()?.distance_range(&Site::Point(q)).0,
+        Some(held) => held.nearest_from(&Site::Point(q)).into_iter().next()??,
         None => {
             crate::cover::arc_cover(carrier, (t0, t1))
                 .ok()?
