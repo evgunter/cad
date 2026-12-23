@@ -64,8 +64,8 @@ fn moved(
         })
         .collect();
     let net = NurbsSurface::new(
-        net.knots_u_f64_interim().clone(),
-        net.knots_v_f64_interim().clone(),
+        net.knot_values_u().clone(),
+        net.knot_values_v().clone(),
         control,
         vec![1.0; 9],
     )
