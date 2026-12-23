@@ -36,8 +36,8 @@ interfere at the requested angle.
 **DR3 — It selects walls by which way they lean.** "Every face whose
 normal leans against the pull direction" is a decided predicate, so it
 is an arm of `GeomPred` with its own margin (the levered sine against
-the pull direction) and an in-band refusal, added to SELECT-DESIGN with
-the unit that builds it.
+the pull direction) and an in-band refusal: `GeomPred::FaceLean`, whose
+rules are SELECT-DESIGN §1's.
 
 **DR4 — The neutral plane is a point and a normal**, as a split's plane
 is, beside the pull direction and the angle. What the recipe wraps it in

@@ -25,6 +25,7 @@ from pncad import (
     FreeVar,
     VarName,
     GeomPred,
+    Lean,
     NamePat,
     Node,
     SegPat,
@@ -177,6 +178,71 @@ class TestPlaneDistance(unittest.TestCase):
         self.assertIsNone(refusal.candidates)
         self.assertIsNone(refusal.face)
         self.assertIsNone(refusal.dim)
+
+
+class TestFaceLean(unittest.TestCase):
+    """The DECIDED lean: which way a face leans against a pull, the way
+    one of the body's own planar faces faces."""
+
+    FACES = Selector.of(NamePat.of_kind(EntityKind.Face))
+
+    def test_a_drafted_and_an_undercut_wall_are_told_from_a_straight_one(self):
+        doc = Doc()
+        corners = [(0, 0), (4, 0), (3, 1), (3.5, 2), (0, 2)]
+        outline = doc.insert(
+            Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners])
+        )
+        body = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+
+        # Pulled along +z, every wall of an extrude is parallel.
+        def cap_at(z):
+            (cap,) = [
+                f for f in ev.all_faces(body) if ev.face_frame(body, f).origin[2].meters == z
+            ]
+            return cap
+
+        def leaning(pull, lean):
+            return ev.select_where(body, self.FACES, [GeomPred.face_lean(pull, lean)])
+
+        top, bottom = cap_at(1.0), cap_at(0.0)
+        self.assertEqual(leaning(top, Lean.With), [top])
+        self.assertEqual(leaning(top, Lean.Against), [bottom])
+        self.assertEqual(len(leaning(top, Lean.Parallel)), 5)
+        self.assertEqual(leaning(top, Lean.Both), [])
+
+        # Pulled along +y, the first right wall narrows the body and the
+        # second widens it again.
+        (lid,) = [
+            f
+            for f in ev.all_faces(body)
+            if ev.face_frame(body, f).origin[1].meters == 2.0
+        ]
+        with_, against = leaning(lid, Lean.With), leaning(lid, Lean.Against)
+        self.assertEqual((len(with_), len(against)), (2, 2))
+        self.assertIn(lid, with_)
+        self.assertEqual(len(leaning(lid, Lean.Parallel)), 3)
+
+    def test_a_pull_that_is_no_plane_refuses_typed(self):
+        doc = Doc()
+        cube = unit_cube(doc)
+        rod = doc.insert(
+            Node.extrude(
+                doc.insert(Node.profile(circle((3 * m, 0 * m), 0.5 * m))),
+                Formula.length_in(1, m),
+            )
+        )
+        ev = evaluate(doc)
+        wall = [
+            f for f in ev.all_faces(rod) if ev.face_carrier_kind(rod, f) == SurfaceKind.Cylinder
+        ][0]
+        with self.assertRaises(SelectRefusal) as caught:
+            ev.select_where(rod, self.FACES, [GeomPred.face_lean(wall, Lean.With)])
+        self.assertEqual(caught.exception.reason, "not_a_plane")
+        self.assertEqual(caught.exception.face, wall)
+        with self.assertRaises(SelectRefusal) as caught:
+            ev.select_where(cube, self.FACES, [GeomPred.face_lean(wall, Lean.With)])
+        self.assertEqual(caught.exception.reason, "face_unresolved")
 
 
 class TestPatternBoundary(unittest.TestCase):

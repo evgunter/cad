@@ -24,9 +24,12 @@ list of `GeomPred`s that must all hold:
   or surface it is. They always have an answer.
 - `PlaneDistance` compares a length, so it can be too close to call, and
   then it refuses.
+- `FaceLean` asks which way a face leans against a pull direction: with
+  it, against it (an undercut), parallel to it (a wall with no draft), or
+  both ways. It too can be too close to call.
 
 The distance is measured from a planar face *of the body itself*, given
-by name. So the rule still holds after the body moves. *Not yet:* asking
+by name, and a pull is the way such a face faces. So the rule still holds after the body moves. *Not yet:* asking
 for the convex edges
 (`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
@@ -107,6 +110,15 @@ assert_eq!(
     top,
     select(&ev, cube, &cap(CapEnd::End)),
 );
+
+// DECIDED: pulled out the way its top cap faces, the box has four walls
+// with no draft, and only its floor leans against the pull.
+let leaning = |lean| {
+    let rule = GeomPred::FaceLean { pull: top[0].clone(), lean };
+    select_where(&ev, cube, &faces, &[rule], &params, tol).expect("nothing is in-band here")
+};
+assert_eq!(leaning(Lean::Parallel).len(), 4);
+assert_eq!(leaning(Lean::Against), vec![floor.clone()]);
 
 // The comparand of a distance must BE a distance.
 assert!(matches!(

@@ -193,6 +193,10 @@ GeomPred.plane_distance("a face", ">", Formula.length_in(1, m))  # ty: error
 # The face is opaque name TEXT, never the `NodeId` of a body.
 GeomPred.plane_distance(solid, Cmp.Approx, Formula.length_in(1, m))  # ty: error
 
+# A lean is the vocabulary's value, not its spelling or a comparison.
+GeomPred.face_lean("a face", "Against")  # ty: error
+GeomPred.face_lean("a face", Cmp.Less)  # ty: error
+
 # A selector unions NAME patterns; a segment pattern is not one, and
 # `tag`/`group`/`side` take their own vocabularies.
 Selector.of(SegPat.any())  # ty: error

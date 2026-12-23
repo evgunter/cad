@@ -470,6 +470,7 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         SelectRefusal::InBand { .. }
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
+        | SelectRefusal::LeanUnread { .. }
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
         | SelectRefusal::NotALength { .. }
@@ -494,6 +495,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "InBand",
             "TiedDisagrees",
             "Unreadable",
+            "LeanUnread",
             "NotAPlane",
             "FaceUnresolved",
             "NotALength",
@@ -554,6 +556,13 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: InterrogateError::WholeBody,
             },
             vec!["the end cap", "node 000000000007", "whole body"],
+        ),
+        (
+            SelectRefusal::LeanUnread {
+                name: Box::new(face_name()),
+                error: editor_core::LeanUnread::Kind(geom::SurfaceKind::Nurbs),
+            },
+            vec!["the end cap", "node 000000000007", "leans is not bounded"],
         ),
         (
             SelectRefusal::NotAPlane {

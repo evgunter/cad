@@ -44,6 +44,7 @@ from pncad import (
     ChecksConfig,
     ChecksReport,
     Cmp,
+    Lean,
     ContentPin,
     CurveKind,
     CheckFinding,
@@ -252,6 +253,10 @@ turned: NodeId = doc.insert(
 # A plane-distance rule: a face of the selected body, named by its
 # text, and a stated length off it.
 near_here: GeomPred = GeomPred.plane_distance(evaluate(doc).all_faces(upright)[0], Cmp.Less, Formula.length_in(1, m))
+
+# A lean rule: a planar face of the selected body for the pull, and which
+# way to lean.
+undercut: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Lean.Against)
 
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the

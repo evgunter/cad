@@ -10,10 +10,11 @@ use geom_core::{BandWidth, Certifies, Real};
 /// (`cover::PeriodicChartWindow`, "the slack").
 ///
 /// What a row's certificate measured is read only by code that
-/// certifies, so the number has two doors and the scalar's bound says
-/// which a caller can reach: at every scalar, the width the rows' check
-/// decided their envelopes within; at a scalar that certifies, an
-/// envelope the caller read off the rows.
+/// certifies, so the scalar's bound says which doors a caller can
+/// reach: at every scalar, the width the rows' check decided their
+/// envelopes within, or none, by a reader that accounts for the strip
+/// itself; at a scalar that certifies, an envelope the caller read off
+/// the rows.
 ///
 /// Not `geom_core::predicate::Allowance`, the `f64` term of a margin
 /// built from a bound, which a decision reads. This one is a distance a
