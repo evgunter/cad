@@ -224,7 +224,8 @@ impl<T: Decide> ConeTorusPose<T> {
                                 ring,
                                 Spine::Cone {
                                     axis: cone_axis,
-                                    half_angle: half_angle.get(),
+                                    cos,
+                                    sin,
                                 },
                                 [ring.radii()[1], T::zero()],
                                 &crate::rows::KT_GAP,

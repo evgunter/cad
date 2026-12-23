@@ -365,30 +365,6 @@ impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
     type To = Interval;
 }
 
-/// **Each number's value channel's bracket as an `Interval`**
-/// ([`Real::value_bracket`]): the walk of
-/// [`crate::scalar_map::Reads::value_brackets`]. The enclosure holds the
-/// value, so a size stays a size and a decided sign stays decided.
-pub struct ValueBrackets(());
-
-impl ValueBrackets {
-    pub(crate) fn new() -> Self {
-        Self(())
-    }
-}
-
-impl sealed::Sealed for ValueBrackets {}
-
-impl<T: Real> Lift<T, Interval> for ValueBrackets {
-    fn of(&self, x: T) -> Interval {
-        x.value_bracket()
-    }
-}
-
-impl<T: Real> Walk<T> for ValueBrackets {
-    type To = Interval;
-}
-
 /// **A record's numbers, listed in its walk's order**
 /// ([`crate::scalar_map::numbers`]): each number kept, at its scalar.
 pub(crate) struct Listing<'a, T>(pub(crate) &'a core::cell::RefCell<Vec<T>>);

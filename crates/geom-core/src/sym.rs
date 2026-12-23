@@ -5668,10 +5668,6 @@ impl<T: Real> Real for Sym<T> {
         self.tangentless()
     }
 
-    fn value_bracket(self) -> crate::Interval {
-        self.own_number().value_bracket()
-    }
-
     /// The numeric channel's view, node for node: borrowed where it is.
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,

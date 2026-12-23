@@ -2941,10 +2941,6 @@ impl Real for Probe {
         self
     }
 
-    fn value_bracket(self) -> crate::Interval {
-        crate::real::CertifiedEnclosure::bracket_read(self)
-    }
-
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<Self>> {

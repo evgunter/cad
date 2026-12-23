@@ -509,19 +509,6 @@ pub trait Real:
     /// the scalar itself elsewhere.
     fn without_tangent(self) -> Self::Value;
 
-    /// **The value channel's bracket, read as an `Interval`**
-    /// ([`CertifiedEnclosure::bracket_read`] of [`Real::without_tangent`]):
-    /// the certifying arithmetic a selection at any deciding scalar may
-    /// rest on (DL5.3, the crate README). The stored number's exact point
-    /// at `f64` and the probe, the value itself at [`crate::Interval`],
-    /// the value part's at a dual and at [`crate::Sym`]. A value that does
-    /// not certify reads as an enclosure that does not, so every decision
-    /// made from it is undecided.
-    ///
-    /// What is computed from it is decided at `Interval` and answers a
-    /// selection: nothing computed from it is a `Self`.
-    fn value_bracket(self) -> crate::Interval;
-
     /// **`x` without its tangent**: [`Real::without_tangent`] of every
     /// scalar it holds, through `F`'s map. Borrowed where the scalar
     /// carries no tangent; a copy at a dual, and at a `Sym` over one.
@@ -3020,10 +3007,6 @@ impl Real for f64 {
 
     fn without_tangent(self) -> f64 {
         self
-    }
-
-    fn value_bracket(self) -> crate::Interval {
-        self.bracket_read()
     }
 
     fn view<F: crate::value_view::OverScalar>(
