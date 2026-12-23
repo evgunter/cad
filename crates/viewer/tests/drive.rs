@@ -77,6 +77,99 @@ mod driven {
         );
     }
 
+    /// **A rectangle lofted to a circle refuses in its author's words**:
+    /// Properties and the pane's own reads rows name the two profiles
+    /// alike, the circle is given no vertices to count, and nothing is
+    /// offered that would build a twisted loft. Red where a section is
+    /// said by the kernel's index, or the circle's two arcs are counted.
+    #[test]
+    fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
+        let mut driver = Driver::start(
+            common::tempdir("drive-loft-mismatch").join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        driver.resize(egui::vec2(2400.0, 1600.0));
+        for shape in ["Add rectangle loop", "Add circle loop"] {
+            driver.click("Add", 0).expect("the menu opens");
+            driver
+                .click("New profile", 0)
+                .expect("the profile is added");
+            driver.settle().expect("settles");
+            driver.click(shape, 0).expect("the loop is added");
+            driver.settle().expect("settles");
+        }
+        driver.click("Add", 0).expect("the menu opens");
+        driver.click("Loft tool…", 0).expect("the tool opens");
+        driver.settle().expect("settles");
+        let boxes: Vec<egui::Pos2> = ["Profile 1", "Profile 2"]
+            .into_iter()
+            .map(|label| {
+                driver
+                    .screen()
+                    .iter()
+                    .filter(|landed| landed.text == label)
+                    .find_map(|landed| landed.visible().map(|rect| rect.center()))
+                    .expect("the profile's graph box is on screen")
+            })
+            .collect();
+        for at in boxes {
+            driver
+                .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("the profile is picked");
+            driver.settle().expect("settles");
+        }
+        driver.click("Commit loft", 0).expect("the loft lands");
+        driver.settle().expect("settles");
+        let session = driver.session();
+        let Selection::Node(loft) = session.selection() else {
+            panic!("the loft is selected: {:?}", session.selection())
+        };
+        let evaluation = session.evaluation().expect("a landed run");
+        let error = evaluation.node_error(*loft).expect("the loft refuses");
+        let doc = session.doc();
+        let headline: String = error
+            .failure(doc, pncad::document::Speaker::of(doc))
+            .headline(pncad::geom_core::Notation::CANONICAL)
+            .runs()
+            .iter()
+            .map(|run| match run {
+                pncad::document::Run::Mention(mention) => mention
+                    .node()
+                    .and_then(|node| node.label())
+                    .expect("a labelled profile")
+                    .to_string(),
+                pncad::document::Run::Words(words) => words.clone(),
+                other => panic!("a run by tag or told: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            headline,
+            "a loft joins its sections vertex by vertex, in order from where each outline \
+             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, with no vertices \
+             of its own to join them to. Recourse: write Profile 2 as a split circle of 4 \
+             arcs, turned to start where it should join the start of Profile 1"
+        );
+        // The viewport's card paints the same sentence, so each surface
+        // is told by where it stands.
+        let viewport = driver.viewport().expect("the viewport is drawn");
+        let sentences: Vec<(bool, &str)> = driver
+            .screen()
+            .iter()
+            .filter(|landed| landed.text.contains("vertex by vertex"))
+            .map(|landed| {
+                let at = landed.visible().expect("the sentence is on screen");
+                (viewport.contains_rect(at), landed.text.as_str())
+            })
+            .collect();
+        let in_properties = format!("Loft 1 failed: {headline}");
+        assert_eq!(
+            sentences,
+            [(false, in_properties.as_str()), (true, headline.as_str())],
+            "Properties, then the card"
+        );
+    }
+
     /// **A failed feature takes away its own picture and no other's**
     /// — the replay of `work/chrome/a-failed-feature-hides-every-later-edit.md`.
     /// A revolve that refuses (its axis point's x written 0, so the axis
@@ -551,7 +644,10 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         d.click("Revolve 1", 0).expect("the revolve's box");
         d.settle().expect("settles");
-        assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
+        assert!(
+            matches!(d.session().selection(), Selection::Node(n) if *n != revolve),
+            "the premise: the pick placed it, and the placement is selected"
+        );
         let dump = d.dump();
         assert!(dump.contains("editing the placement"), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
@@ -1554,34 +1650,13 @@ mod pattern_member_pick {
             "the pin clicked reads the pattern whole: {}",
             driver.dump()
         );
-        let before = driver.session().committed_doc().ids().len();
-        click(&mut driver, "Commit boolean");
-
         // The pin was drawn on a free profile, so the pattern stands in
-        // the pin's space and the plate in its own. A family read whole
-        // is moved only by its pattern (`session::in_one_space`), so the
-        // subtract is refused in the two spaces' names rather than
-        // landing one hole silently. That the combine re-targets the
-        // pattern into the plate's space instead is decision 3 of
-        // `[ev]` PR 9153 (`work/ux/a-row-of-holes-lights-the-checks.md`);
-        // once it lands this row asserts the three holes.
-        let doc = driver.session().committed_doc();
-        assert_eq!(
-            doc.ids().len(),
-            before,
-            "nothing lands: no subtract, and no placed copy of the one member clicked"
-        );
+        // the pin's space and the plate in its own: the commit names the
+        // move. What the press cuts is `named_press`'s.
+        let said = driver.dump().replace('⏎', " ");
         assert!(
-            !doc.ids()
-                .iter()
-                .any(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))),
-            "no subtract of one member landed"
-        );
-        let dump = driver.dump();
-        assert!(
-            dump.contains("the edit was refused")
-                && dump.contains("only a placement relates two spaces"),
-            "the refusal is said: {dump}"
+            said.contains("Move ") && said.contains(" and subtract"),
+            "the commit names the move: {said}"
         );
     }
 }
@@ -1691,7 +1766,8 @@ mod one_reader {
         assert!(!d.shows("Cancel"), "{}", d.dump());
         d.hover("Close", 0).expect("the way out");
         assert!(
-            d.dump().contains("the changes pending here are discarded"),
+            d.dump()
+                .contains("the changes pending in the placement editor will be discarded"),
             "the hover says what goes: {}",
             d.dump()
         );
@@ -1731,33 +1807,107 @@ mod one_reader {
         click(d, "line to");
     }
 
-    /// **An unfinished outline is let go of, and said, when a pick of
-    /// the tool "Draw on…" opened moves the selection off its profile**:
-    /// it stands while its profile is still the selection, the tool open
-    /// or not.
+    /// **A failure's offer to set the field that caused it leaves the
+    /// open tool for that field**: the field is on the failed node's rows,
+    /// which the tool stands in place of. Red where the offer leaves the
+    /// tool open over it.
     #[test]
-    fn an_unfinished_outline_left_for_draw_on_is_said() {
-        let mut d = plate("one-reader-draw-on");
+    fn a_failures_field_offer_leaves_the_tool_for_the_field() {
+        let mut d = plate("one-reader-lead-under-a-tool");
+        pick_an_edge_for_a_blend(&mut d);
+        press(&mut d, "Commit blend", 0);
+        enter(&mut d, "900 mm", false);
+        d.settle().expect("settles");
+        let blend = selected_node(&d);
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        let dump = d.dump();
+        click(&mut d, "radius…");
+        assert!(!d.shows(BOOLEAN), "the tool is left: {}", d.dump());
+        enter(&mut d, "0.3 mm", false);
+        let size = literal(&d, blend, pncad::document::SlotId::Radius).expect("a size");
+        assert!((size - 0.0003).abs() < 1e-12, "typed: {size}: {dump}");
+    }
+
+    /// **Each of two redos in a row says what it made** where an
+    /// unfinished outline keeps the selection: the selection kept is no
+    /// choice of the person's. Red where the second redo takes it for
+    /// one, and makes its node without a word.
+    #[test]
+    fn a_second_redo_over_an_unfinished_outline_says_what_it_made() {
+        let mut d = plate("one-reader-second-redo");
         click(&mut d, "Add");
         click(&mut d, "New profile");
-        begin_a_path(&mut d, 0);
-        let dump = d.dump();
-        assert!(
-            dump.contains("pending"),
-            "the premise: a held draft: {dump}"
-        );
-        click(&mut d, "Draw on…");
-        let dump = d.dump();
-        assert!(
-            dump.contains("Start") && !dump.contains("discarded"),
-            "the draft stands while its profile is selected: {dump}"
-        );
+        click(&mut d, "Add rectangle loop");
+        let profile = d.session().selection().clone();
+        // Past the graph's box of that name.
+        press(&mut d, "Extrude", 1);
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile, "the premise");
+        begin_a_path(&mut d, 1);
+        for made in ["Extrude", "Profile"] {
+            click(&mut d, "Redo");
+            let dump = d.dump();
+            let said = dump
+                .lines()
+                .find(|line| line.contains("made; the changes pending in the profile editor"));
+            assert!(
+                said.is_some_and(|line| line.contains(made)),
+                "the {made} redone is said: {dump}"
+            );
+            assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        }
+    }
+
+    /// **"Draw on…" and "Draw free" wait for their own profile's
+    /// outline**: while it is unfinished they are greyed, the hover says
+    /// what they wait for, and a press loses nothing; discarded, they are
+    /// live. Red where either answers a press over the outline.
+    #[test]
+    fn the_draw_doors_wait_for_an_unfinished_outline() {
+        let mut d = plate("one-reader-draw-doors");
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
         pick_the_face(&mut d);
-        let dump = d.dump();
+        press(&mut d, FORM, 0);
+        d.settle().expect("settles");
         assert!(
-            dump.contains("the changes pending in the profile editor were discarded"),
-            "{dump}"
+            d.shows("Draw free"),
+            "the premise: it is on the face: {}",
+            d.dump()
         );
+        begin_a_path(&mut d, 0);
+        let steps = d.session().history().len();
+        let reads = d
+            .screen()
+            .iter()
+            .find(|line| line.text.starts_with("Reads ("))
+            .map(|line| line.text.clone())
+            .expect("the fold");
+        click(&mut d, &reads);
+        let draw_on = d.dump().matches("Draw on…").count();
+        assert_eq!(draw_on, 2, "the row's and the profile's: {}", d.dump());
+        for (door, nth) in [("Draw on…", 0), ("Draw on…", 1), ("Draw free", 0)] {
+            d.hover(door, nth).expect("the door");
+            let dump = d.dump();
+            assert!(
+                dump.contains("has changes pending in the profile editor: finish them, or discard"),
+                "{door} {nth} says what it waits for: {dump}"
+            );
+            press(&mut d, door, nth);
+            d.settle().expect("settles");
+            let dump = d.dump();
+            assert!(!d.shows("Cancel"), "{door} {nth} opens nothing: {dump}");
+            assert!(dump.contains("pending"), "the outline stands: {dump}");
+            assert_eq!(d.session().history().len(), steps, "{door} {nth}: {dump}");
+        }
+        click(&mut d, "Discard pending changes");
+        click(&mut d, "Draw on…");
+        assert!(d.shows("Cancel"), "live again: {}", d.dump());
     }
 
     /// The Blend tool open, holding the first edge of the plate a scan of

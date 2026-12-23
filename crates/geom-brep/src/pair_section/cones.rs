@@ -1317,7 +1317,7 @@ fn crossing_turn<T: Decide>(
 }
 
 /// [`crossing_turn`]'s sine.
-const CROSSING_TURN: &str = "ruling_crossing_turn";
+pub(super) const CROSSING_TURN: &str = "ruling_crossing_turn";
 
 /// **What a crossing reads of its sector 0's middle**, in the cone's
 /// chart there ([`ruling::Crossing`]): the partner's form on the
@@ -1379,7 +1379,7 @@ fn crossing_side<T: Decide>(
 }
 
 /// [`crossing_side`]'s sagitta.
-const CROSSING_SIDE: &str = "ruling_crossing_side";
+pub(super) const CROSSING_SIDE: &str = "ruling_crossing_side";
 
 /// **`above` at a node** ([`SectionNode::above`]): `cone` where the
 /// reading on sector 0 is positive, the partner otherwise.

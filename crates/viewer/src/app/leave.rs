@@ -184,9 +184,9 @@ impl ViewerApp {
     /// landed, so that a change the same click committed is counted. What
     /// the person agreed to goes ahead, unless something would now be
     /// lost that the question did not name, since another writer can have
-    /// saved while it stood; then it is asked again. What was asked for this frame
-    /// goes ahead where nothing would be lost, and is asked about
-    /// ([`Floating::Leave`]) where something would.
+    /// saved while it stood; then it is asked again. What was asked for
+    /// this frame goes ahead where nothing would be lost, and is asked
+    /// about ([`Floating::Leave`]) where something would.
     pub(super) fn settle_leaving(&mut self, ctx: &egui::Context) {
         match core::mem::take(&mut self.leaving) {
             Leaving::Agreed(leave) => {
@@ -306,7 +306,7 @@ impl ViewerApp {
         let keeping = self.keeping();
         let file = self.download_name();
         let mut open = true;
-        let mut closing = crate::widgets::Closing::default();
+        let (mut commit, mut cancel) = (false, false);
         let kept = egui::Id::new("leave_losses_height");
         let held = ctx.data(|data| data.get_temp::<f32>(kept));
         let drawn = Floating::Leave
@@ -322,7 +322,8 @@ impl ViewerApp {
                         crate::widgets::message(ui, loss.said(&here, &file, keeping.as_deref()));
                     }
                 });
-                closing = crate::widgets::commit_row(ui, yes, None, |_| {});
+                let closing = crate::widgets::commit_row(ui, yes, None, |_| {});
+                (commit, cancel) = (closing.commit, closing.cancel.clicked());
                 // The window's first pass only measures it.
                 (!ui.is_sizing_pass()).then_some(held.unwrap_or(height))
             });
@@ -338,9 +339,9 @@ impl ViewerApp {
             }
             None => data.remove::<f32>(kept),
         });
-        if closing.commit {
+        if commit {
             self.leaving = Leaving::Agreed(leave);
-        } else if closing.cancel || !open {
+        } else if cancel || !open {
             self.leaving = Leaving::No;
         }
     }

@@ -27,7 +27,7 @@
 ///
 /// The counter is not readable: every consumer compares generations
 /// and none displays one, so `Debug` is the only door to the number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Generation(u64);
 
 impl Generation {
@@ -62,7 +62,8 @@ impl<K, V> Default for GenerationMemo<K, V> {
 
 impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
     /// The value last kept, of any generation, where `admits` its key:
-    /// what a surface goes on showing until the next is derived.
+    /// what a surface goes on showing until the next is derived, or
+    /// while the document moves under a drag.
     pub fn last(&self, admits: impl FnOnce(&K) -> bool) -> Option<V> {
         self.0
             .lock()
