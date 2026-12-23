@@ -2,12 +2,13 @@
 id: a-placement-over-a-named-source-whose-body-is-gone-panics
 kind: issue
 title: Placing a named source whose body was deleted panics
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 pr: 10194
 cost: E
 branch: ux/deleted-body
+closed: 2026-12-23
 ---
 
 
@@ -35,3 +36,7 @@ has no kind to give what it makes. Every other edit over such a source is
 accepted as before, since a delete can leave the same state standing, and
 evaluation says what is gone, by the source's name. The row says
 `bracket = a deleted node`.
+
+## Closed (2026-12-23)
+
+PR 10194. The insert refuses by name, and the row and the failure say that the body was deleted.

@@ -4600,3 +4600,19 @@ my own read of its fixes). The report is `reviews/10171.md` on `ux/briefs`.
 - **Class:** a guard named what it watched and missed two kinds of the same walk,
   a family's members among them: they were bound anew for each member at each
   read.
+
+**23:47Z. Placing a source whose body was deleted refuses** (PR 10194, one full
+review, and my own read of its fixes).
+
+- **Class: a check put on every operand that is written refuses edits that do not
+  touch the dead one.** The first head refused in the check that all operand reads
+  share, and so refused to add a member to a union that already held such a
+  source, or to delete another member of it. A delete can leave a dead read
+  standing, so a door asks only about what it is given now, and evaluation refuses
+  the rest.
+- Filed from the second review of PR 10107: `naming-one-unnamed-space-walks-every-other`
+  (P1, worked now on `ux/space-names`), and evidence on refs'
+  `a-part-name-in-the-host-is-spelled-in-the-parts-ids`, raised to P1: a delete in
+  the host breaks a fillet on a copy. It is worked here, after PR 10107 lands.
+- `ux/axis-line` migrates nothing at load. My brief had asked it to, against
+  DESIGN's Band 4.
