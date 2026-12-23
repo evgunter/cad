@@ -11,3 +11,4 @@ Tokens (harness): A 136,585 first report.
 
 Agreed at round 0: no length limit; no distance parts a hug from a wedge; a run that keeps rising is embedded; PR 9753's sentence was wrong. Apart: an exactly level run within the band (A refuses it by the head, B embeds it and weakens the certificate's coefficient to a quotient).
 Round 1: each is shown the other's round 0 and round1-correction.md (the statement described the bend body wrongly).
+Round 1, A: withdraws the sign on the head (it brings back a reading PR 9619 rejected) and moves to B on the text, two clarifying sentences; holds against B's quotient (it would certify a roof that bulges back within the band in mid-face, which no distance asks). The level run is not certified and should refuse at once naming the missing reading.
