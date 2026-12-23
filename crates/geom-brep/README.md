@@ -116,8 +116,12 @@ no tube is needed (`intersect::tube_bounds`).
   what stopped it.
 - **The proof at rest is the proof that was first made.** A validator
   that certifies an edge again runs the same functions on the stored
-  carrier and gets the same answer. So nothing that only a search knew
-  may be needed.
+  carrier, over the span first proved, and gets the same answer. So
+  nothing that only a search knew may be needed.
+- **A proof over a span is a proof over each piece of it** (O5). Limb 2
+  holds at every point. For limb 3, the surfaces meet in one arc in the
+  boxes of the tube that cover the piece, and it is part of the one arc
+  proved for the whole.
 - **Whether a carrier can be certified belongs to the scalar's type.**
   Making an edge works at any scalar that decides. Certifying it is a
   separate function, which a scalar without that arithmetic cannot call.
@@ -328,10 +332,25 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
-- **A component that reaches the edge of a spline's rectangle is not
-  inside the face**, where each side that it reaches is an edge of the
-  face. The boolean's *interior-loop guard* then clears it. Otherwise
-  the section is read whole.
+- **What the boolean's *interior-loop guard* asks is about the two
+  faces**: whether a closed loop of the section can lie inside both. So
+  it asks that first, and where the answer is no, a graze or a tangency
+  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
+  whole section, with its refusals.
+  - A component that reaches the edge of a spline's rectangle is not
+    inside the face, where each side that it reaches is an edge of the
+    face.
+  - The part of a spline wall that is past the end of the other face can
+    hold no such loop, and is set aside. A part that is past the end
+    only to within the band is set aside too, but only at an end where
+    the other face has an edge, and only if a loop there could not run
+    on farther inside that face.
+  - Whatever the section does wholly within the band of that end is on
+    its edge: a loop, a touch, or a stretch along it. The guard says
+    nothing of it, and the reading of the edge against the wall answers
+    for it.
+  - Surfaces that coincide are clear only where all of the wall is set
+    aside.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -943,14 +962,23 @@ two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
-**O5 — A certificate is read only where the data it was made from is the
-same.** It is a fact about exact data, its *support*. One that the
-kernel derived in this process is read wherever that support is bit for
-bit the same. Everywhere else it is derived again, by the routine that
-first made it (`OffsetFitLane::recertify`). None is read from outside
-the process: a document stores its recipe, and an import derives its
-own. This is the rule for faces and for edges alike. A scalar with no
-fitting lane refuses `ApproxLaneUnsupported`.
+**O5 — A certificate is read only for what it proves.** It is a fact
+about exact data, its *support*, and one about a curve is proved over a
+span of it. One that the kernel derived in this process is read wherever
+its support is bit for bit the same, and for any piece of that span,
+since what holds at every point of a curve holds at every point of a
+piece of it. So it may stand where proving the piece alone would stop at
+a limit of the kernel, and it never claims more than was proved. What is
+about the piece's own ends or size is asked of the piece. Everywhere
+else a certificate is derived again, by the routine that first made it
+(`OffsetFitLane::recertify`). None is read from outside the process: a
+document stores its recipe, and an import derives its own. This is the
+rule for faces and for edges alike. A scalar with no fitting lane
+refuses `ApproxLaneUnsupported`.
+
+- *Not yet*: an edge cut from a proved curve is proved again over its
+  own span
+  (`work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md`).
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.

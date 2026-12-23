@@ -1052,6 +1052,51 @@ fn the_hard_loops_beside_the_edge_decline() {
     cases(&["pocket", "pocketd", "peanut"], 2);
 }
 
+/// **A wall that starts on the rim and touches the partner's surface again
+/// past it clears**: a quarter tube of the cylinder's own radius, whose
+/// middle leaves the axis and comes back to it once, a fifth of the radius
+/// past the face, so that one side of the wall touches the cylinder there
+/// and the other is tangent to it all along. With a face that reaches past
+/// the touch it declines, which is the control. Red with a point past the
+/// end read as a contact.
+#[test]
+fn a_tube_off_the_rim_that_touches_again_past_it_clears() {
+    let [frame, _] = frames();
+    let radius = sized(1.0);
+    let partner = Surface::Cylinder { frame, radius };
+    let (long, back) = (0.6, 0.2);
+    let v = Along::new(3, &[]);
+    let middle = v.poly(&[
+        0.0,
+        0.05 * back * back * long,
+        -0.1 * back * long * long,
+        0.05 * long * long * long,
+    ]);
+    let height = v.poly(&[0.0, long]);
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let (mut points, mut weights) = (Vec::new(), Vec::new());
+    for (x, y, w) in [(1.0, 0.0, 1.0), (1.0, 1.0, half), (0.0, 1.0, 1.0)] {
+        for (x0, z) in middle.iter().zip(&height) {
+            points.push(Point3::new(x0 + x, y, *z));
+            weights.push(w);
+        }
+    }
+    let wall = Surface::Nurbs(Arc::new(
+        NurbsSurface::new(
+            KnotVector::clamped(Along::new(2, &[]).clamped(), 2).unwrap(),
+            KnotVector::clamped(v.clamped(), 3).unwrap(),
+            points,
+            weights,
+        )
+        .unwrap(),
+    ));
+    let face = |top: f64| read(&partner, &wall, &FaceEnds::Axial((-1.0, top)));
+    let at_rim = face(0.0);
+    assert!(clears(at_rim), "{at_rim:?}");
+    let past_the_touch = face(1.0);
+    assert!(declines(past_the_touch), "{past_the_touch:?}");
+}
+
 /// **A cell whose box refuses stands nowhere**: its ends are no numbers, and
 /// a least taken over them would read as past every end.
 #[test]
