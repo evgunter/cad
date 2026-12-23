@@ -18,7 +18,8 @@ They are the loop's parameters. The opening knows neither that a loop run
 back negates them nor that the loop goes on past its turn.
 
 **Measured** on a loop of 23 knots, over 12 stretches, forward and run
-back, at `f64` and `Interval` (`crates/geom/tests/curves/a_closed_splines_length.rs`):
+back, at `f64` and `Interval` (the rows of
+`crates/geom/tests/curves/a_closed_splines_length.rs`, which keep a loop of 9):
 88 of 96 readings were below the stretch's length. The 8 that held are
 the forward loop's stretches inside its base turn. On a loop run back
 nearly every reading was zero; a stretch across the forward loop's seam

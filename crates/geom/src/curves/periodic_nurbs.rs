@@ -71,6 +71,10 @@ pub const PERIODIC_DEGREE: usize = 3;
 /// formulas would read one control point twice.
 pub const PERIODIC_MIN_KNOTS: usize = 3;
 
+/// The widest bracket, in turns, a parameter of
+/// [`PeriodicNurbs3::length_upper_bound`] is read from.
+const WIDEST_BRACKET: i32 = 8;
+
 /// Why periodic data is not a periodic cubic.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeriodicError {
@@ -598,51 +602,63 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
 
     /// **An upper bound on the loop's length between its parameters `a`
     /// and `b`** (either order, any number of turns from the base turn or
-    /// from each other), in metres: whole turns at the base opening's
-    /// length bound, and the rest, less whole turns, read on an opening that
-    /// holds it ([`NurbsCurve3::length_upper_bound`]). As there, certified at `Interval` and the
-    /// same expression in round-to-nearest at `f64`, and poison where the
-    /// statement refuses; poison too at a parameter that is not a finite
-    /// number, or `2³¹` turns away.
+    /// from each other), in metres: the sum, over the turns the stretch
+    /// meets, of the base opening's bound over the part in each
+    /// ([`NurbsCurve3::length_upper_bound`]). As there, certified at
+    /// `Interval` and the same expression in round-to-nearest at `f64`,
+    /// and poison where the statement refuses; poison too at a parameter
+    /// that is not a finite number, one `2³¹` turns away, or one known
+    /// only to a bracket more than eight turns wide.
     ///
-    /// How many turns are taken off is picked on the brackets' outer
-    /// ends, and no pick can leave a stretch unread: a turn taken off is
-    /// charged whole, and what still falls outside the opening (by the
-    /// rounding of the turns taken off) is charged at the loop's greatest
-    /// speed.
+    /// A turn the stretch does not reach adds nothing, so a box and each
+    /// of its members sum one expression, whichever turns their brackets
+    /// meet, and the box's bound holds each member's to rounding. What
+    /// rounding leaves between two turns, or outside the turns met, is
+    /// charged at the loop's greatest speed.
     pub fn length_upper_bound(&self, a: T, b: T) -> T {
-        let poison = T::from_f64(f64::NAN);
+        self.length_over_turns(a, b)
+            .unwrap_or_else(|| T::from_f64(f64::NAN))
+    }
+
+    /// [`Self::length_upper_bound`], `None` where it reads poison for its
+    /// parameters.
+    fn length_over_turns(&self, a: T, b: T) -> Option<T> {
         let (a, b) = (self.data_param(a), self.data_param(b));
         let (lo, hi) = (a.min(b), a.max(b));
-        let (Some((from, _)), Some((_, to)), Some(turn)) = (
-            lo.structure_bracket(),
-            hi.structure_bracket(),
-            self.period.point_value(),
-        ) else {
-            return poison;
+        let (lo_ends, hi_ends) = (lo.structure_bracket()?, hi.structure_bracket()?);
+        let turn = self.period.point_value()?;
+        let base = self.base.domain().0;
+        // The turn that holds a parameter, counted from the base turn.
+        let holds = |t: f64| {
+            let k = ((t - base) / turn).floor();
+            (k.abs() < f64::from(i32::MAX)).then_some(k as i32)
         };
-        let count = |x: f64| (x.abs() < f64::from(i32::MAX)).then_some(x as i32);
-        let start = ((from - self.base.domain().0) / turn).floor();
-        let whole = ((to - from) / turn - 1.0).ceil().max(0.0);
-        let (Some(first), Some(last), Some(whole)) =
-            (count(start), count(start + whole), count(whole))
-        else {
-            return poison;
-        };
-        let period = Period::new(self.period);
-        let (lo, hi) = (lo - period.times(first), hi - period.times(last));
-        // The one-turn opening has half the pieces to read.
-        let in_turn = to - turn * f64::from(last) <= self.base.domain().1;
-        let opening = if in_turn { &self.base } else { &self.two_turns };
-        let (open, close) = opening.knot_values().domain();
-        let outside = (open - lo).max(T::zero()) + (hi - close).max(T::zero());
-        let rest =
-            opening.length_upper_bound(lo, hi) + opening.speed_upper_bound().to_meters(outside);
-        if whole == 0 {
-            return rest;
+        let (first, start) = (holds(lo_ends.0)?, holds(lo_ends.1)?);
+        let (stop, last) = (holds(hi_ends.0)?, holds(hi_ends.1)?);
+        if start - first > WIDEST_BRACKET || last - stop > WIDEST_BRACKET {
+            return None;
         }
+        let period = Period::new(self.period);
         let (open, close) = self.base.knot_values().domain();
-        rest + self.base.length_upper_bound(open, close) * T::integer(whole)
+        let sup = self.base.speed_upper_bound();
+        let seam = (self.period - (close - open)).max(T::zero());
+        let over = |k: i32| {
+            let back = period.times(k);
+            self.base.length_upper_bound(lo - back, hi - back) + sup.to_meters(seam)
+        };
+        // Past the turns that may hold the start and before those that
+        // may hold the stop, the stretch covers each turn whole.
+        let ends = (first..=start.min(last)).chain(stop.max(start.saturating_add(1))..=last);
+        let sum = ends.map(over).fold(T::zero(), |acc, x| acc + x);
+        let outside = (open + period.times(first) - lo).max(T::zero())
+            + (hi - close - period.times(last)).max(T::zero());
+        let sum = sum + sup.to_meters(outside);
+        let whole = i64::from(stop) - i64::from(start) - 1;
+        if whole <= 0 {
+            return Some(sum);
+        }
+        let each = self.base.length_upper_bound(open, close) + sup.to_meters(seam);
+        Some(sum + each * T::integer(whole))
     }
 
     /// **The base opening**: the clamped view over [`Self::base_span`],

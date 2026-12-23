@@ -111,7 +111,9 @@ fn a_loop_run_backs_length_is_bounded_wherever_its_stretch_lies() {
 }
 
 /// A bracket for an end that is wide beside the turn, and no parameter at
-/// all: the bound holds at every member, and poison stays poison.
+/// all: the bound holds at every member, the bracket's reading holds each
+/// member's own to rounding (one astride a whole turn too), and poison
+/// stays poison.
 #[test]
 fn a_closed_splines_length_holds_over_a_bracket_and_reads_poison_as_poison() {
     for c in [loop_(), loop_().reversed()] {
@@ -123,6 +125,8 @@ fn a_closed_splines_length_holds_over_a_bracket_and_reads_poison_as_poison() {
             (0.1, 0.4, 0.8, 1.9),
             (-0.3, 1.2, 1.3, 2.6),
             (0.2, 0.9, 0.5, 1.1),
+            (0.0, 0.0, 0.9, 1.1),
+            (0.3, 0.35, 3.2, 3.4),
         ] {
             let at = |x: f64| start + x * period;
             let bound = length_hi(
@@ -132,10 +136,10 @@ fn a_closed_splines_length_holds_over_a_bracket_and_reads_poison_as_poison() {
             );
             for (a, b) in [(a0, b0), (a0, b1), (a1, b0), (a1, b1)] {
                 let length = chords(&c, at(a), at(b));
+                let own = length_hi(&c, at(a), at(b));
                 assert!(
-                    bound.hi() >= length,
-                    "[{a}, {b}]: {} under {length}",
-                    bound.hi()
+                    length <= bound.hi() && bound.lo() <= own + 1e-12 && own <= bound.hi() + 1e-12,
+                    "[{a}, {b}]: {length} bounded by {own}, its box by {bound:?}"
                 );
             }
         }
