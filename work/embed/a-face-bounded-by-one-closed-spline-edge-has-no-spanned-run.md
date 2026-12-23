@@ -98,3 +98,26 @@ prices the walk once no run gates a cell (PR 8537), every one but one is
 
 So five of the six slow tests the gate's landing census could not finish
 need this reading. The times hold the edge's readings once a question.
+
+## Measured (EMBEDGATE, 2026-12-23)
+
+Two more bodies whose kept run is nothing or a rounding, traced on
+`embedgate/merge-main-3` at `f64` and the default ε. In each, a carrier
+signs the other face, or would at a smaller cell, and `parts` refuses at the
+pair's extent (`injective::extent_of`) whatever the cell.
+
+| body | pair | extent | with the run | with `parts` answering yes |
+|---|---|---:|---|---|
+| a rod in a ball across its wall (`mesh::all` `reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes`, the ball less all but the rod) | cylinder `4v1`, sphere `8v5`, their one closed spline edge `13v1` | 0 | `Budget { Decisions }` after 35,475 splits | `Embedded`, 247 splits |
+| the 100° sector of a rod of radius 1e-6, a hundred units out (`sweep::all` `self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`) | each cap against each wall, across their arc | 5.6e-15 m | `Budget { Pairs }` | `Embedded`, 7 splits, at both scalars |
+
+The first is this row's shape. The second is not: its caps are bounded by
+two circle arcs. `mesh::all`
+`quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`
+stops on the first body's pair at a hundredth of its size, and was not run
+with the switch.
+
+**PRs 8537 and 8634 take the run out of the certificate**, which is what the
+last column stands in for: a switch on `embedgate/budget-runs-measure`
+(`PROTO_NOLEVER`) that skips `parts`' test, not a run of those branches. The
+rod's test pins today's refusal of that pose, and turns with them.
