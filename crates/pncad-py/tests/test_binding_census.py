@@ -1801,7 +1801,7 @@ FAMILIES: dict[str, str] = {
     # gives a mate; a script asks the same of an entity it holds. The
     # finding is `work/pydoor/python-evaluation-has-no-entity-pose-twin`.
     "B-ENTITY-POSE": (
-        "the plane, axis or point a pose definition reads off a named "
+        "the plane, axis, point or direction a pose reads off a named "
         "entity — `select::entity_pose`, `None` where it gives none. "
         "Closing it needs a kernel-to-Python direction of `PoseValue`, "
         "the method beside `Evaluation.face_frame` with the same "
