@@ -48,7 +48,8 @@ pub(super) fn binomial_row(n: usize) -> Option<&'static [f64]> {
 
 /// `C(n, k)` as an `f64`, formed in integers: exact for every
 /// `n ≤` [`BINOMIAL_EXACT_MAX`], and past it the exact integer rounded
-/// once. `0` for `k > n`.
+/// once up to `n = 125`, the last row whose steps all fit a `u128`; no
+/// larger `n` is meant. `0` for `k > n`.
 #[must_use]
 pub fn binomial(n: usize, k: usize) -> f64 {
     if k > n {

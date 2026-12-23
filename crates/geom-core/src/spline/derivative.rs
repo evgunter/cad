@@ -685,10 +685,10 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
 }
 
 /// **The Bernstein product of two rows at any scalar**, of degrees `p`
-/// and `q` (from their lengths), as a row of degree `p + q`: the grids'
-/// `product` on two columns, so a curve's row takes the same association
-/// as the tensor grids (exact integer numerators, one division per
-/// coefficient). `None` for an empty row, or where `p + q` passes
+/// and `q` (from their lengths), as a row of degree `p + q`: the fold the
+/// grids' products take (`product_coefficients`), each row one column, so
+/// a curve's row takes the same association as the tensor grids (exact
+/// integer numerators, one division per coefficient). `None` for an empty row, or where `p + q` passes
 /// [`QUOTIENT_MAX_DEGREE`], past which a binomial is no exact `f64` and
 /// no weight would be a constant at an enclosure scalar. The curve ×
 /// face table's ring composite reads it
@@ -3123,9 +3123,11 @@ mod tests {
         g.c.iter().flat_map(|v| v.0.map(bits)).collect()
     }
 
-    /// [`super::product`]'s fold before its binomials were tabled: the
+    /// [`super::product`]'s fold written out a term at a time: the
     /// association it keeps, its steps by an exact integer written out
-    /// (one is no operation) rather than read from [`super::Vector`].
+    /// (one is no operation) rather than read from [`super::Vector`]. Its
+    /// binomials are the product's own, so a wrong one shows in
+    /// `pieces`' row over the table and not here.
     fn product_reference<T: Real, const A: usize, const B: usize, const C: usize>(
         a: &super::Grid<T, A>,
         b: &super::Grid<T, B>,
