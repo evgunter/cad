@@ -41,12 +41,15 @@ field and would each gain one. The cube row's bound comes down with it.
 ## Resolution (EMBEDGATE, 2026-12-23)
 
 A plane face's rim derives its image of the edge when a cell first reads
-it and keeps it (`injective::PlaneImage`, on `Rim`). The cube row takes
-13,400 restrictions where it took 32,600.
+it and keeps it (`injective::PlaneImage`, on `Rim`) with what it was
+derived from: the carrier, its span, whether the edge closes, the plane
+and the band. Asked of anything else it is derived afresh. The cube row
+takes 13,400 restrictions where it took 32,600.
 
-Measured on 19 slow `sweep` tests of the at-rest gate
-(`embedgate/gate-with-held-readings-trace`, a prototype that keeps the
-same image for the same time), three at a time, once each: 407 s to 333 s.
-On 15 of them, compared pair by pair, every one of 3,391 face pairs took
-the same cells to the same ends and depths. They count 2% fewer decisions:
-deriving the image takes some, and they were counted again each time.
+Measured on 19 slow `sweep` tests of the at-rest gate, one run each,
+three at a time (`embedgate/gate-with-held-readings-trace` at `faa7f4004a`, `RW_ROW=1`,
+a prototype that kept the same image for the same time, before it held
+what it is of): 407 s to 333 s. On 15 of them, compared pair by pair,
+every one of 3,391 face pairs took the same cells to the same ends and
+depths. They count 2% fewer decisions: deriving the image takes some, and
+they were counted again each time.
