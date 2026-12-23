@@ -2,11 +2,13 @@
 id: add-to-the-product-moves-a-copy-into-the-world-unsaid
 kind: issue
 title: Add to the product places or moves a body into the world, and its button does not say so
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: E
 branch: ux/said-at-the-button
+closed: 2026-12-23
+pr: 9989
 ---
 
 
@@ -38,3 +40,9 @@ moves them into the world, nor change the label for a lone body.
 Say the move or the placement on the control, by the words a combine's
 commit uses (`combine::relating_words`), or on the line beside it. Weigh
 it with PR 9783, which rewrites the same control.
+
+## Closed (2026-12-23)
+
+PR 9989. The button says what its press writes, in the words of a combine's
+commit, for one body and for bodies mated together ("Place Extrude 1 into the
+world and add to the product"). A generated test checks the label both ways.

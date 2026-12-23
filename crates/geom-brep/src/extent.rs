@@ -1143,6 +1143,20 @@ impl<T: Real> LeverBounds<T> {
             },
         }
     }
+
+    /// **The bounds on a far distance read from one point, for the same
+    /// thing read from another `moved` away**: the two distances differ by
+    /// at most `moved` (the triangle inequality), so each bound gives by
+    /// it, the one from below no further than nothing. A caller reading
+    /// from the point the bounds were taken at moves nothing and keeps
+    /// them as they are.
+    #[must_use]
+    pub fn widened(self, moved: T) -> Self {
+        Self::Between {
+            below: Lever::of_consumed_extent((self.below().length() - moved).max(T::zero())),
+            above: Lever::of_consumed_extent(self.above().length() + moved),
+        }
+    }
 }
 
 /// **How far an edge reaches from the point it is read from** (any
@@ -1203,13 +1217,10 @@ impl<T: Real> EdgeReach<T> {
     /// beside an edge's foot).
     #[must_use]
     pub fn placed_at(self, at: Point3<T>) -> PlacedReach<T> {
-        let moved = points_lever_from(at, [self.from]).length();
-        let (below, above) = (self.bounds.below(), self.bounds.above());
         PlacedReach {
-            bounds: LeverBounds::Between {
-                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
-                above: Lever::of_consumed_extent(above.length() + moved),
-            },
+            bounds: self
+                .bounds
+                .widened(points_lever_from(at, [self.from]).length()),
             mint: self.from,
             at,
             underflowed: self.underflowed,

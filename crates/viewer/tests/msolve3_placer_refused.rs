@@ -1,4 +1,4 @@
-//! **The tree row names the cause, not a dangling head.**
+//! **The node row names the cause, not a dangling head.**
 //!
 //! The finding's document — a mate onto a family member whose slide
 //! overflows to infinity — once drew a row about a member that did not
@@ -27,7 +27,7 @@ use pncad::document::{
 use pncad::geom_core::Tol;
 use pncad::select::CapEnd;
 use viewer::frame::Tone;
-use viewer::tree::{self, RowStatus};
+use viewer::nodes::{self, RowStatus};
 
 /// A small block, as a whole part document, and its body.
 fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId) {
@@ -43,7 +43,7 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-/// **The finding's document, through the tree the chrome draws.**
+/// **The finding's document, through the graph the chrome draws.**
 /// The row of the placement the mate places must state the direction
 /// refusal and link to the pattern, whose own row fails beside it.
 #[test]
@@ -95,7 +95,7 @@ fn the_mate_row_names_the_direction_and_not_a_dangling_head() {
         "the placement is poisoned through the pattern its mate reads: {:?}",
         ev.result(mate)
     );
-    let rows = tree::rows(&doc, Some(&ev), &viewer::parts::PartFiles::default());
+    let rows = nodes::rows(&doc, Some(&ev), &viewer::parts::PartFiles::default());
     let row = common::row_of(&rows, mate);
     assert!(
         matches!(row.status, RowStatus::Poisoned { through, .. } if through == pattern),
@@ -130,7 +130,7 @@ fn the_mate_row_names_the_direction_and_not_a_dangling_head() {
 // ---- An edit that strands a mate's target ----
 //
 // The mate's target reads a copy of a pattern; an edit to the pattern
-// after the mate was authored strands it. The tree blames the MATE's
+// after the mate was authored strands it. The graph blames the MATE's
 // placement, whose row carries the evaluation's own words, and never
 // the pattern beside it.
 
@@ -189,9 +189,9 @@ fn mate_fault(ev: &Evaluation<f64>, mate: RecipeNodeId) -> MateFault {
 }
 
 /// **No row links to a node to repair** — a mate's refusal is its
-/// placement's (`viewer::tree`'s module header), so the mate's words
+/// placement's (`viewer::nodes`'s module header), so the mate's words
 /// and the lines they carry are the whole of what its row says.
-fn assert_no_row_links(rows: &[tree::TreeRow]) {
+fn assert_no_row_links(rows: &[nodes::NodeRow]) {
     let linking: Vec<(RecipeNodeId, RecipeNodeId)> = rows
         .iter()
         .filter_map(|row| row.repair_at.as_ref().map(|at| (row.id, at.id())))
@@ -204,7 +204,7 @@ fn assert_no_row_links(rows: &[tree::TreeRow]) {
 ///
 /// The mate keeps its own `Failed`, in the kernel's words, and is the
 /// actionable row; the named node evaluated on its own and reads `Ok`,
-/// so a tree that blamed it would be sending a poisoned row's pointer
+/// so a graph that blamed it would be sending a poisoned row's pointer
 /// to a healthy row.
 fn assert_the_mate_is_blamed(
     ev: &Evaluation<f64>,
@@ -212,7 +212,7 @@ fn assert_the_mate_is_blamed(
     mate: RecipeNodeId,
     named: RecipeNodeId,
 ) {
-    let rows = tree::rows(doc, Some(ev), &viewer::parts::PartFiles::default());
+    let rows = nodes::rows(doc, Some(ev), &viewer::parts::PartFiles::default());
     let mate_row = common::status_of(&rows, mate);
     let Some(NodeResult::Failed(error)) = ev.result(mate) else {
         panic!("the mate must be Failed in the evaluation");

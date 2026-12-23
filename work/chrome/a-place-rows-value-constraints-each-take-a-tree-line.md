@@ -6,7 +6,7 @@ status: closed
 opened: 2026-11-01
 priority: P1
 cost: E
-refs: [the-tree-view-nests-a-nodes-inputs-under-its-consumer]
+refs: []
 closed: 2026-12-04
 pr: 8181
 branch: chrome/place-one-line

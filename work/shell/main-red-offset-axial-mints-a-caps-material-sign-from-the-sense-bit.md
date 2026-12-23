@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
-refs: [main-red-two-topo-source-gates-name-files-again-after-their-rows-closed]
+refs: [9305]
 closed: 2026-12-17
 pr: 9469
 ---
