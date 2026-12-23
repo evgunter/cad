@@ -307,6 +307,94 @@ fn a_gap_on_the_bands_outer_edge_refuses_with_a_type() {
     assert_eq!(read[24], Some(false), "past the edge it is decided");
 }
 
+/// **A reading past an edge of the band is past it by rounding alone**: two
+/// torus pairs at ε 1e-12, each within an `f64` of a radius of where its
+/// verdict changes, read `0.97` and `0.82` ulps of its size on the wrong
+/// side of the outer edge and of the zero one, the most seen. Any verdict
+/// passes but one further past an edge than [`rounding`] allows. The true
+/// gaps are held to those read at 60 and at 160 digits; the second pair's
+/// cores follow each other, with three critical points in `0.008` rad.
+#[test]
+fn two_pairs_on_an_edge_of_the_band_read_within_the_rounding() {
+    let tol = Tol::witness();
+    let band = Band::linear_at(tol, 1e-12).unwrap();
+    let torus = |origin, axis: Vec3<f64>, u_ref, big, minor| Surface::Torus {
+        frame: geom::Frame::new(origin, axis, u_ref),
+        ring: geom::RingTorus::fixture(big, minor, tol),
+    };
+    let about = |origin, axis: Vec3<f64>, big, minor| {
+        torus(origin, axis, axis.orthonormal_basis().0, big, minor)
+    };
+    let outer = (
+        torus(
+            Point3::new(-74.14892777640095, 25.044952620545473, -62.24698272080912),
+            Vec3::new(
+                0.9834600812667766,
+                0.005990230155765511,
+                -0.18102592548424182,
+            ),
+            Vec3::new(
+                -0.09106617324107649,
+                0.8802942010119221,
+                -0.4656061337181975,
+            ),
+            1.7281737269203932,
+            0.0004612433878999233,
+        ),
+        about(
+            Point3::new(-76.56948494250346, 25.55649378001066, -63.23167811125037),
+            Vec3::new(
+                -0.7162087782973774,
+                -0.20166514577843014,
+                0.6681138786673603,
+            ),
+            3.9076293627251255,
+            5.1615810951224175e-05,
+        ),
+        9.998_206_897_059_19,
+    );
+    let zero = (
+        torus(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(
+                -0.9185120950160602,
+                0.31719021986577944,
+                -0.23606332991531453,
+            ),
+            Vec3::new(-0.3562244582208425, -0.40476912135045273, 0.842179371491875),
+            9.03860810011108,
+            0.09560609108300522,
+        ),
+        about(
+            Point3::new(-39.186131781370804, -1.838706274328361, 8.023911479514684),
+            Vec3::new(
+                0.028675998333133543,
+                0.6448151996407393,
+                -0.7638003963286952,
+            ),
+            35.90237231812872,
+            0.0951713881110233,
+        ),
+        1.015_550_131_269_525,
+    );
+    for (torus, partner, want) in [outer, zero] {
+        let gap = Truth::of(&torus, &partner).gap(0.0);
+        let lost = rounding(&torus, &partner);
+        let pose = Pose {
+            torus,
+            partner,
+            near: 0.0,
+            what: format!("{want} ε from tangency"),
+        };
+        assert!((gap - want * 1e-12).abs() < lost, "{}: {gap:e}", pose.what);
+        match read(&pose, band).expect("a sweep's to read") {
+            Some(true) => assert!(gap <= band.zero() + lost, "{}", pose.what),
+            Some(false) => assert!(gap >= band.escalate() - lost, "{}", pose.what),
+            None => {}
+        }
+    }
+}
+
 /// **A gap of twenty zeros of the band is decided, whatever the partner.**
 /// Each partner is laid twenty ε from tangency, on both sides of it, as the
 /// search lays its own, and a pose whose true gap comes out twice the

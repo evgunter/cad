@@ -257,15 +257,46 @@ impl Truth {
         found
     }
 
+    /// Where `f` dips through zero and back between neighbours of a node:
+    /// a point past zero in each bracket `f` comes nearest zero in without
+    /// changing sign on the nodes, by golden section on it.
+    fn dips(nodes: &[f64], f: impl Fn(f64) -> f64) -> Vec<f64> {
+        let golden = 0.5 * (5f64.sqrt() - 1.0);
+        let at: Vec<f64> = nodes.iter().map(|&x| f(x)).collect();
+        let mut found = Vec::new();
+        for (x, y) in nodes.windows(3).zip(at.windows(3)) {
+            let side = y[1].signum();
+            let near = |k: usize| side * y[k];
+            if near(0) < near(1) || near(2) < near(1) {
+                continue;
+            }
+            let (mut lo, mut hi) = (x[0], x[2]);
+            for _ in 0..64 {
+                let step = golden * (hi - lo);
+                let (a, b) = (hi - step, lo + step);
+                let (fa, fb) = (side * f(a), side * f(b));
+                if fa.min(fb) < 0.0 {
+                    found.push(if fa < fb { a } else { b });
+                    break;
+                }
+                if fa < fb {
+                    hi = b;
+                } else {
+                    lo = a;
+                }
+            }
+        }
+        found
+    }
+
     /// How far the nearest critical value stands from the nearer level.
     /// Between consecutive turns of its slope `D²` is monotone in slope, so
     /// it has at most one critical point there. The turns are searched on
-    /// an even grid and on points closing geometrically on `near`, the
-    /// angle the pose was laid about. **What it can miss**: two turns of the
-    /// slope between neighbouring nodes, a 512th of the turn apart away from
-    /// `near`, and the critical points between those two. The gap it gives
-    /// is then too large. So a row with no angle to give is held to the
-    /// critical values that grid separates.
+    /// an even grid, on points closing geometrically on `near`, the angle the
+    /// pose was laid about, and where the slope's own slope dips through
+    /// zero between neighbours of those: two turns inside one cell, as where
+    /// two cores nearly follow each other. **What it can miss** is a third
+    /// and a fourth turn inside one cell; the gap it gives is then too large.
     pub(crate) fn gap(&self, near: f64) -> f64 {
         // From opposite `near`, round the turn and one step more: a critical
         // point on the first node is inside the last step.
@@ -284,8 +315,11 @@ impl Truth {
         };
         let mut least = f64::INFINITY;
         for &far in branches {
+            let bend = |x: f64| self.read(far, x).2;
             let mut cuts = nodes.clone();
-            cuts.extend(Self::changes(&nodes, |x| self.read(far, x).2));
+            cuts.extend(Self::dips(&nodes, bend));
+            cuts.sort_by(f64::total_cmp);
+            cuts.extend(Self::changes(&cuts, bend));
             cuts.sort_by(f64::total_cmp);
             for x in Self::changes(&cuts, |x| self.read(far, x).1) {
                 let d = self.read(far, x).0;
