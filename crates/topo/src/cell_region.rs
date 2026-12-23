@@ -305,7 +305,7 @@ fn placement_band<T: geom_core::Real>(
     boundary: &[BoundaryStop],
     band: Band,
 ) -> Band {
-    if chart_singular(surface) {
+    if chart_singular(surface) && std::env::var_os("SING").is_none() {
         return band;
     }
     let mut worst = 0.0_f64;
@@ -597,6 +597,8 @@ impl StopError {
             .pair()
             .iter()
             .any(|s| s.shares_content_by(surface, T::same_value))
+            // scratch: a rigidly moved support keeps its distances (every body here is moved by one)
+            && std::env::var_os("MISS").is_none()
         {
             return Self::Band;
         }
@@ -778,10 +780,27 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> CellRegion {
     use geom_brep::{NearRun, RunFrom, RunPart};
-    if chart_singular(surface) {
+    // scratch: a NaN station asks step 1 alone.
+    let step1 = uv.0.is_nan();
+    let sing = std::env::var_os("SING").is_some();
+    if !step1 && !sing && chart_singular(surface) {
         return CellRegion::Undecided;
     }
-    let Some(quarter) = one_disc_radius(surface) else {
+    let local = || -> Option<f64> {
+        use geom_core::Real as _;
+        let Surface::Cone { frame, half_angle } = surface else { return None; };
+        let from = match &near.piece {
+            NearPiece::Span(arc) => RunFrom::Span(&arc.0, arc.1),
+            NearPiece::Point(p) => RunFrom::Point(*p),
+        };
+        let mut run = NearRun::of(from, &[RunPart::Vertex(frame.origin())])?;
+        for _ in 0..8 { if !run.step() { break; } }
+        let (sin, cos) = (half_angle.get().sin(), half_angle.get().cos());
+        let slant = run.low() - Interval::from_bounds(near.within, near.within);
+        let r = slant * sin.min(cos) * Interval::from_bounds(0.25, 0.25);
+        Some(geom_core::CertifiedEnclosure::certified_bracket(r)?.0).filter(|r| *r > 0.0)
+    };
+    let Some(quarter) = one_disc_radius(surface).or_else(|| if step1 || sing { local() } else { None }) else {
         return CellRegion::Undecided;
     };
     if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
@@ -793,10 +812,10 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     };
     // The station's distance to the piece, from above: the set read is
     // every carrier point within the greater of it and `within`.
-    let Some(off) = NearRun::of(from, &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
+    let Some(off) = (if step1 { Some(0.0) } else { NearRun::of(from, &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
         .and_then(|run| run.high())
         .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
-        .map(|(_, hi)| hi)
+        .map(|(_, hi)| hi) })
     else {
         return CellRegion::Undecided;
     };
@@ -814,6 +833,13 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 return true;
             }
             if run.cuts() >= NEAR_CUTS || !run.step() {
+                if step1 && std::env::var_os("STOPS").is_some() {
+                    if let NearPiece::Span(arc) = &near.piece {
+                        use geom_core::CertifiedEnclosure as _;
+                        let w = |x: Interval| x.certified_bracket();
+                        eprintln!("  STOP t={:?} within={within:e} low={:?} high={:?} cuts={} error={error:?} kind={}", (w(arc.1.0), w(arc.1.1)), w(run.low()), run.high().and_then(|(h, _)| w(h)), run.cuts(), match target { RunPart::Vertex(_) => "vertex".into(), RunPart::Edge(c, _) => format!("{c:?}")[..8].to_string(), _ => "?".into() });
+                    }
+                }
                 return false;
             }
         }
@@ -825,6 +851,9 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     });
     if !boundary_free {
         return CellRegion::Undecided;
+    }
+    if step1 {
+        return CellRegion::Inside;
     }
     witness(body, face, (stored, boundary), uv, band)
 }

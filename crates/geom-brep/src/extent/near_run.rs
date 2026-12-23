@@ -89,6 +89,13 @@ impl<T: SpanLocate> Chord<T> {
         let u = line.dir.get();
         let base = (p - Point3::origin()).dot(u);
         let (lo, hi) = cover.range_along(u);
+        // scratch: an arc whose rate has one sign along its chord lies between its ends along it
+        let over = t0.enclosure_hull(t1);
+        let monotone = std::env::var_os("MONO").is_some()
+            && key_lo(carrier.deriv(over).dot(u)) > 0.0;
+        if monotone {
+            return Self { a: p, b: q, dir, bulge: Some(cover.range_about(&Around::Line(line)).1) };
+        }
         Self {
             a: line.at((lo - base).min(T::zero())),
             b: line.at((hi - base).max((q - p).norm())),
@@ -973,6 +980,37 @@ mod rows {
             if close || run.cuts() >= 4096 || !run.step() {
                 return (run.low(), run.cuts());
             }
+        }
+    }
+
+    #[test]
+    fn scratch_curved() {
+        use geom_core::Interval;
+        let iv = Interval::from_f64;
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        for off in [0.0, 1.0, 10.0, 100.0] {
+            let q = |x: f64, y: f64, z: f64| Vec3::new(iv(x), iv(y), iv(z));
+            let e = Curve3::ellipse(
+                Point3::new(iv(off), iv(-off), iv(off)),
+                q(0.0, h, h),
+                geom_core::Size::fixture(iv(2f64.sqrt())),
+                geom_core::Size::fixture(iv(1.0)),
+                q(0.0, h, -h),
+            ).unwrap();
+            let end = 1.5709963267948968;
+            for len in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8] {
+                let c = Chord::curved(&e, (iv(end), iv(end + len)), e.cover_over(ParamWindow::new(iv(end), iv(end + len))).ok());
+                let chord = e.eval(iv(end + len)) - e.eval(iv(end));
+                eprintln!("off {off} len {len:e}: a-run {:e} b-run {:e} bulge {:e} dirw {:e}",
+                    key_hi((c.a - e.eval(iv(end))).norm()), key_hi((c.b - c.a).norm()) - key_lo(chord.norm()), c.bulge.map_or(f64::NAN, key_hi),
+                    key_hi(c.dir.get().y) - key_lo(c.dir.get().y));
+            }
+            let mut run = NearRun::of(
+                RunFrom::Span(&e, (iv(1.5707963267948966), iv(1.5709963190167386))),
+                &[RunPart::Edge(&e, (iv(end), iv(4.71238898038469)))],
+            ).unwrap();
+            while run.cuts() < 1024 && key_lo(run.low()) < 1.02e-8 && run.step() {}
+            eprintln!("off {off} NEAR low {:e} high {:e} cuts {}", key_lo(run.low()), key_hi(run.high().unwrap().0), run.cuts());
         }
     }
 

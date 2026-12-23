@@ -171,6 +171,7 @@ fn every_pose_holds<T: Scalar>(scalar: &str, pinned: &[(&str, &str)]) {
     let band = geom_core::Band::linear(tol()).unwrap();
     let mut refused: Vec<(&str, String)> = Vec::new();
     for (pose, body) in posed(&res.body) {
+        if std::env::var("POSE").is_ok_and(|p| !pose.contains(&p)) { continue; }
         let of = body.geometric();
         for (solid, _) in of.body().solids() {
             let faces = of.body().faces_of_solid(solid).unwrap_or_default();
