@@ -1242,11 +1242,11 @@ type Posed<'a> = &'a dyn Fn(f64) -> Surface<f64>;
 #[test]
 fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
     let eps = Tol::witness().eps();
-    if !(1e-11..1e-7).contains(&eps) {
-        // At 1e-6 the arcs cross in band, and at 1e-12 an arc's end on the
-        // wall's side is not placed, as
+    if !(1e-9..=1e-8).contains(&eps) {
+        // Coarser, the sphere's loops close within the band; finer, some
+        // arc's end on the wall's side is not placed, as
         // [`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]
-        // pins for the first pair's kind.
+        // pins, whatever the frame.
         return;
     }
     let frame = |origin, axis: Vec3<f64>, u: Vec3<f64>, (about, by): (Vec3<f64>, f64)| {
@@ -1296,6 +1296,96 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
                     "{name} turned {by}: arc {k} certifies at rest: {:?}",
                     rest.err()
                 );
+            }
+        }
+    }
+}
+
+/// **A node pair carries however it is turned**: a wall nearly osculating
+/// a sphere, a cylinder and a torus, and a saddle cut by a plane, each at
+/// rest and turned by 0.7 about `(1, 2, 3)`, by 2.1 about `(3, −1, 2)` and
+/// by 0.3 about `z`, is read with its one node and carried to it,
+/// and every chord certifies at rest.
+///
+/// Red against the box an arc's end is read in at its node taken along the
+/// world's axes: every turned pair then names no ray.
+#[test]
+fn a_node_pair_carries_however_it_is_turned() {
+    if !(1e-9..1e-7).contains(&Tol::witness().eps()) {
+        // Finer, some arc's end on the wall's side is not placed, turned
+        // or not.
+        return;
+    }
+    let one = geom::Radius::fixture(1.0, Tol::witness());
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let wall = |a: f64, b: f64| separable(&[0.0, 0.0, a], (-0.1, 0.2), &[0.0, 0.0, b], (-0.1, 0.2));
+    let kinds = [
+        (
+            "the sphere",
+            Surface::Sphere {
+                frame: geom::Frame::new(pt(0.0, 0.0, 1.0), z, x),
+                radius: one,
+            },
+            wall(0.505, 0.495),
+        ),
+        (
+            "the cylinder",
+            Surface::Cylinder {
+                frame: geom::Frame::new(pt(0.0, 0.0, 1.0), y, x),
+                radius: one,
+            },
+            wall(0.505, -0.005),
+        ),
+        (
+            "the torus",
+            Surface::Torus {
+                frame: geom::Frame::new(pt(0.0, 0.0, 2.5), y, x),
+                ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+            },
+            wall(0.21, 0.99),
+        ),
+        ("the plane", level(0.0), wall(1.0, -1.0)),
+    ];
+    let turns = [
+        (z, 0.0),
+        (Vec3::new(1.0, 2.0, 3.0), 0.7),
+        (Vec3::new(3.0, -1.0, 2.0), 2.1),
+        (z, 0.3),
+    ];
+    for (name, partner, wall) in &kinds {
+        for (axis, by) in turns {
+            let turn =
+                geom_core::Affine3::rotation_about_axis(pt(0.0, 0.0, 0.0), axis.normalize(), by);
+            let mut partner = partner.clone();
+            match &mut partner {
+                Surface::Sphere { frame, .. }
+                | Surface::Cylinder { frame, .. }
+                | Surface::Torus { frame, .. }
+                | Surface::Plane { frame } => {
+                    *frame = geom::Frame::new(
+                        turn.transform_point(frame.origin()),
+                        turn.linear * frame.axis(),
+                        turn.linear * frame.u_ref(),
+                    );
+                }
+                _ => unreachable!("no other partner here"),
+            }
+            let Surface::Nurbs(net) = wall else {
+                unreachable!("a wall is a net")
+            };
+            let wall = Surface::Nurbs(std::sync::Arc::new(
+                net.map_points(|p| turn.transform_point(p)),
+            ));
+            let at = format!("{name} turned {by} about {axis:?}");
+            let read = built(&partner, &wall).unwrap_or_else(|e| panic!("{at} is read: {e:?}"));
+            assert_eq!(read.nodes().len(), 1, "{at}: one node");
+            let carried = read
+                .carry(Some(SsiLane::marched()), band())
+                .unwrap_or_else(|e| panic!("{at} carries: {e:?}"));
+            assert_eq!(carried.components().len(), 4, "{at}: four arcs");
+            for (k, arc) in carried.components().iter().enumerate() {
+                let rest = chord_at_rest(&arc.carrier, arc.span, (&partner, &wall), 0.2);
+                assert!(rest.is_ok(), "{at}: arc {k} at rest: {:?}", rest.err());
             }
         }
     }

@@ -3174,13 +3174,19 @@ fn carried_node_ends(
             (span.1, -1.0)
         };
         let tangent = carrier.ders1(t).1 * sense;
-        let ray =
-            spline_implicit::named_ray(image, tangent, node, lever, band).map_err(|e| match e {
-                SectionError::Escalated(cause) => CarryError::Escalated(cause),
-                _ => CarryError::Desync(
-                    "a marched arc's end names another ray than its tube's last box's sector",
-                ),
-            })?;
+        let ray = spline_implicit::named_ray(
+            spline_implicit::along_box(image, node.point),
+            tangent,
+            node,
+            lever,
+            band,
+        )
+        .map_err(|e| match e {
+            SectionError::Escalated(cause) => CarryError::Escalated(cause),
+            _ => CarryError::Desync(
+                "a marched arc's end names another ray than its tube's last box's sector",
+            ),
+        })?;
         let (line, sense) = SectionNode::<f64>::RAYS[ray];
         ends[e] = Some(NodeEnd {
             node: n,

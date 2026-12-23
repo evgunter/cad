@@ -1780,18 +1780,18 @@ pub(crate) struct Seat {
 /// own middle.
 const STATIONS: u32 = 16;
 
-/// The step of [`STATIONS`] nearest the middle of `r`, of the range `d`,
+/// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
 /// and its parameter; the ends are steps, where a wall's nodes and rims
 /// stand.
-fn station(r: ParamRange, d: ParamRange) -> (u32, f64) {
-    let width = d.end() - d.start();
+fn station(r: ParamRange, (from, to): (f64, f64)) -> (u32, f64) {
+    let width = to - from;
     let at = geom_core::bracket_mid((r.start(), r.end()));
-    let share = ((at - d.start()) / width).clamp(0.0, 1.0);
+    let share = ((at - from) / width).clamp(0.0, 1.0);
     let step = (0..STATIONS)
         .find(|&k| share * f64::from(STATIONS) < f64::from(k) + 0.5)
         .unwrap_or(STATIONS);
-    let t = d.start() + width * (f64::from(step) / f64::from(STATIONS));
-    (step, t.clamp(d.start(), d.end()))
+    let t = from + width * (f64::from(step) / f64::from(STATIONS));
+    (step, t.clamp(from, to))
 }
 
 /// The share of the longest direction in hand below which one gives a
@@ -1849,6 +1849,10 @@ impl Seat {
         reach: [f64; 3],
         run: [[f64; 3]; 2],
     ) -> Self {
+        // Where along its axis a cylinder's origin is stored is a choice.
+        let reach = turns.axis.map_or(reach, |a| {
+            across(reach, a.map(|x| geom_core::bracket_mid((x.lo(), x.hi()))))
+        });
         let legs = [reach, run[0], run[1]];
         let longest = legs.map(length).into_iter().fold(0.0, f64::max);
         let least = SEAT_SHARE * longest;
@@ -1859,6 +1863,12 @@ impl Seat {
                     .map(Interval::point),
             )
         });
+        Self::on(pivot, axis, legs, least)
+    }
+
+    /// **The frame about `pivot` on the unit vector `axis`** and the first
+    /// of `legs` with a part longer than `least` across it.
+    fn on(pivot: [f64; 3], axis: [Interval; 3], legs: [[f64; 3]; 3], least: f64) -> Self {
         let near = axis.map(|x| geom_core::bracket_mid((x.lo(), x.hi())));
         let first = first_long(legs.map(|l| across(l, near)), least)
             .unwrap_or_else(|| world_across(near))
@@ -1873,8 +1883,17 @@ impl Seat {
         }
     }
 
+    /// **The frame about `pivot` on the directions `a` and `b`**, `a`
+    /// nonzero.
+    pub(crate) fn along(pivot: Point3<f64>, a: Vec3<f64>, b: Vec3<f64>) -> Self {
+        let [a, b] = [a, b].map(|d| [d.x, d.y, d.z]);
+        let least = SEAT_SHARE * length(b);
+        let axis = unit(a.map(Interval::point));
+        Self::on([pivot.x, pivot.y, pivot.z], axis, [b; 3], least)
+    }
+
     /// The world vector `d` in the frame.
-    fn turn(&self, d: &[Interval; 3]) -> [Interval; 3] {
+    pub(crate) fn turn(&self, d: &[Interval; 3]) -> [Interval; 3] {
         self.axes.each_ref().map(|e| dot(d, e))
     }
 
@@ -1958,11 +1977,8 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// against that frame. A world box turned into the frame is wider by
     /// as much as the pair sits askew to the world's axes.
     pub(crate) fn seated_at(&self, turns: super::residual::Turns, w: UvWindow) -> (Seat, Self) {
-        let domain = [
-            self.surface.knots_u_f64_interim().domain_range(),
-            self.surface.knots_v_f64_interim().domain_range(),
-        ];
-        let [(ku, u), (kv, v)] = [station(w.u, domain[0]), station(w.v, domain[1])];
+        let domain = self.domain();
+        let [(ku, u), (kv, v)] = [station(w.u, domain.u), station(w.v, domain.v)];
         // No bound of a unit vector: the ends of an axis there is not.
         let axis = turns
             .axis
@@ -1988,26 +2004,34 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         (*seat, seated)
     }
 
+    /// The wall boxed in the frame `seat`, about its pivot.
+    pub(crate) fn written_in(surface: &'a NurbsSurface<T>, seat: Seat) -> Self {
+        Self {
+            seat: Some(seat),
+            ..Self::new(surface)
+        }
+    }
+
     /// The [`Seat`] at the chart point `(u, v)`.
     fn frame_at(
         &self,
         turns: super::residual::Turns,
         (u, v): (f64, f64),
-        [du, dv]: [ParamRange; 2],
+        domain: super::exhaust::UvRect,
     ) -> Seat {
         let mid = |x: Interval| geom_core::bracket_mid((x.lo(), x.hi()));
         let world = Self::reading(self.surface, self.grid);
         let jet = UvWindow::new(u, u, v, v).and_then(|w| world.jet(w, JetOrder::First));
         let nothing = [[0.0; 3]; 3];
         let [reach, su, sv] = jet.map_or(nothing, |j| {
-            let run = |d: Vec3<Interval>, r: ParamRange| {
-                [d.x, d.y, d.z].map(|x| mid(x) * (r.end() - r.start()))
+            let run = |d: Vec3<Interval>, (from, to): (f64, f64)| {
+                [d.x, d.y, d.z].map(|x| mid(x) * (to - from))
             };
             let [x, y, z] = turns.centre;
             [
                 [j.point.x - x, j.point.y - y, j.point.z - z].map(mid),
-                run(j.du, du),
-                run(j.dv, dv),
+                run(j.du, domain.u),
+                run(j.dv, domain.v),
             ]
         });
         let first = self.surface.control().first();
@@ -4484,9 +4508,7 @@ pub(super) mod tests {
 
     /// A curved partner of each kind and a wall by it: the nearly
     /// osculating pair, and a rational wall against a cylinder and a
-    /// torus; and a flat square against each, whose legs tie. The nearly
-    /// osculating wall is a square too: a seat that took the longest leg
-    /// would choose between equal ones by their rounding.
+    /// torus; and a flat square against each.
     fn curved_pairs() -> [(&'static str, NurbsSurface<f64>, Surface<f64>); 6] {
         let (osculating, unit) = nearly_osculating();
         let torus = Surface::Torus {
@@ -4583,8 +4605,6 @@ pub(super) mod tests {
     ///
     /// Red against the readings taken on the wall's world boxes: the
     /// fixed map alone turns that margin from zero-free to straddling.
-    /// Red too against a seat on the longest leg ([`first_long`]): the
-    /// fixed map alone picks another of the square wall's equal legs.
     #[test]
     fn a_rigidly_mapped_pair_reads_a_curved_partner_as_seated() {
         use super::super::residual::ImplicitForm;
@@ -4631,6 +4651,83 @@ pub(super) mod tests {
                 }
             }
         }
+    }
+
+    /// **A wall lying along its partner's axis takes a world axis across
+    /// it** ([`Seat::at`]): what its directions have across the axis is
+    /// rounding, and no frame is drawn from it. Red against the first
+    /// part that is not zero.
+    #[test]
+    fn a_wall_along_the_axis_draws_no_frame_from_rounding() {
+        let point = |d: [f64; 3]| d.map(Interval::point);
+        let turns = super::super::residual::Turns {
+            centre: point([0.0; 3]),
+            axis: Some(point([0.0, 0.0, 1.0])),
+        };
+        let at = |noise: f64| {
+            let run = [[noise, -noise, 1.0], [-noise, 0.0, 0.5]];
+            Seat::at([0.0; 3], turns, [noise, noise, 2.0], run)
+                .axes
+                .map(|a| a.map(|x| (x.lo(), x.hi())))
+        };
+        assert_eq!(at(0.0), at(1e-16));
+        assert_ne!(at(0.0), at(1e-3), "a real part gives the frame");
+        for (lo, hi) in at(1e-16).concat() {
+            assert!(hi - lo < 1e-14, "[{lo}, {hi}]");
+        }
+    }
+
+    /// **A window reads a slope as tightly anywhere on a wall that turns
+    /// about its partner** ([`Seat`]): a band of a cone tangent to a
+    /// sphere along a quarter of a circle of latitude, a hundredth of it
+    /// read at five places from end to end.
+    ///
+    /// Red against one frame for the whole wall, wherever along it that
+    /// frame is taken.
+    #[test]
+    fn a_window_reads_as_tightly_along_a_wall_that_turns() {
+        let k2 = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("clamped quadratic");
+        let k1 = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1)
+            .expect("clamped linear");
+        let (sin, cos) = 0.5_f64.sin_cos();
+        let (r, far) = (cos, cos - 0.3 * sin);
+        let control = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, y)| {
+                [
+                    Point3::new(r * x, r * y, sin),
+                    Point3::new(far * x, far * y, sin + 0.3 * cos),
+                ]
+            })
+            .collect();
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        let wall =
+            NurbsSurface::new(k2, k1, control, vec![1.0, 1.0, h, h, 1.0, 1.0]).expect("the band");
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere's form");
+        let boxes = NurbsBoxes::new(&wall);
+        let width = |u: f64| {
+            let w = win((u - 0.005, u + 0.005, 0.0, 0.01));
+            let chart = ChartPhi(&form);
+            let seated = chart.seat(&boxes, Some(w));
+            let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(w));
+            let (none, one) = (Interval::point(0.0), Interval::point(1.0));
+            let along = seated.boxes.transverse_readings(w, n, none, one).along;
+            assert!(along.is_certified(), "at {u} the slope reads");
+            along.hi() - along.lo()
+        };
+        let widths = [0.005, 0.26, 0.5, 0.74, 0.995].map(width);
+        let (least, most) = widths
+            .into_iter()
+            .fold((f64::INFINITY, 0.0_f64), |(l, m), w| (l.min(w), m.max(w)));
+        assert!(
+            most <= 1.5 * least,
+            "the slope's widths along the wall: {widths:?}"
+        );
     }
 
     /// **How a curved partner's frame is stored moves no reading of `φ`

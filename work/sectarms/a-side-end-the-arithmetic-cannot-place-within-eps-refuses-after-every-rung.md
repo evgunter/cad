@@ -26,6 +26,11 @@ measured, with the node 0.5% of the wall from a side: 310 s at the
 default ε on a model 100 units across (curvatures 1e-4 apart), and 397
 to 430 s at one unit and ε 1e-12.
 
+A torus meets it at ε 1e-10: major radius 2 m, minor 0.5 m, its outer
+equator on `z = 0.21x² + 0.99y²` over the same square. It certifies at
+3e-10, 3e-11 and 1e-11, so what decides is where the rounding falls and
+not ε alone.
+
 Limb 3's tube is a graph there at every rung. Its one-arc proof is what
 is not decided: `one_arc::reaches_end` asks whether the arc's solution
 lies within ε of the carrier's end on the wall's side, and
