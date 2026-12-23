@@ -629,6 +629,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.
+///
+/// Six more compared since PR 10043 (`2948 → 2954`): the boss's circle is
+/// drawn as three arcs, and a loop of three asks whether the corner
+/// opposite each edge lies on it, for an arc its circle's side and its
+/// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -640,7 +645,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2948, 2540),
+        (2954, 2540),
         PerRow {
             at_1e6: 1968,
             at_1e9: 1873,

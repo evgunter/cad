@@ -503,3 +503,75 @@ fn a_joint_between_two_runs_meets_the_span() {
         other => panic!("two runs and their joint: {other:?}"),
     }
 }
+
+/// **Choosing how much of a span to read about a crossing leaves no record
+/// at all** ([`super::Stored::part_about`], ledger row F60): a line crosses
+/// `z = 0` at a sine of `3/5`, and the points asked halve toward the
+/// crossing, so some of them stand in the band's gap whatever the band. No
+/// verdict, escalation or mark reaches the node's frame, and no decision the
+/// symbolic layer's log. The same points asked on the record leave both, an
+/// undecided one among them.
+///
+/// Mutant: the search run under `k_stats::detached` alone, red on the
+/// symbolic log.
+#[test]
+fn choosing_a_crossings_part_leaves_no_record() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::sym::{revalue::record, with_session};
+    use geom_core::{Real, Sym, SymBudget, Tol};
+    type S = Sym<f64>;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let end = 0.3;
+    let _ = with_session(budget, || {
+        let carrier: Curve3<S> = Curve3::line(
+            Point3::origin(),
+            geom::stated_direction(Vec3::new(0.8, 0.0, 0.6)),
+        )
+        .fixture_at(geom_core::lift::Embed);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::<S>::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let span = Span::new(&carrier, (S::zero(), S::from_f64(end)));
+        let stored = super::Stored::solved(S::zero(), Point3::origin());
+
+        let frame = Bracket::open();
+        let (part, logged) = record(|| stored.part_about(&span, &plane, band));
+        let framed = frame.finish();
+        assert!(
+            0.0 < part.1.value() && part.1.value() < end,
+            "a point short of the span's end is the part's: {}",
+            part.1.value()
+        );
+        assert!(
+            logged.is_empty(),
+            "the symbolic log holds a probe: {:?}",
+            logged.iter().map(|d| d.predicate).collect::<Vec<_>>()
+        );
+        assert!(
+            framed.verdicts.is_empty() && framed.escalations.is_empty() && framed.marks.is_empty(),
+            "the node's frame holds a probe: {framed:?}"
+        );
+
+        let frame = Bracket::open();
+        let ((), logged) = record(|| {
+            let mut s = end;
+            while s > 0.1 * band.zero() {
+                let q = span.carrier().eval(S::from_f64(s));
+                let _ = super::carrier_distance::off(&plane, q, band);
+                s *= 0.5;
+            }
+        });
+        assert!(
+            !frame.finish().escalations.is_empty() && logged.iter().any(|d| d.sign.is_none()),
+            "asked on the record, a probe is left undecided on both"
+        );
+    });
+}
+
+/// The pose's rows' prefix: the table's own ([`super::TABLE_K_PREFIX`]),
+/// named for the module that decides them.
+const POSE_PREFIX: &str = "curve_face_pose_";

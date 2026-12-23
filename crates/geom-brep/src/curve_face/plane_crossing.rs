@@ -11,7 +11,7 @@
 pub(crate) mod tests {
     //! DIRECT trilean rows for the conic crossing lane (M5 PR 5 fix
     //! pass, review M3): `EdgeFacePose::BellyGraze` and
-    //! the span's end reading (`curve_pair_span_end_*`, through
+    //! the span's end reading (`SpanRead`'s end rows, through
     //! [`span_place`]) each get their definite /
     //! exactly-degenerate / in-band arms against a pure band (the
     //! geom-core test discipline: never `Band::linear` in a lib test).

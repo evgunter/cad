@@ -339,13 +339,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use geom::CarrierRead as C;
         return match read {
-            C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
+            C::On | C::OnRestarted | C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
                 Some("whether a point lies on an edge's carrier")
             }
             // The same walk with a radius, read by the pose alone: whether
             // the window about a crossing misses an edge's span.
             C::PieceClearBy => Some("how two edges' carriers meet"),
-            C::Unadmitted | C::Speed => None,
+            C::Unadmitted | C::Speed | C::Unwalked | C::OneWay => None,
         };
     }
     // The storing door's admit side (`geom_brep::certify`'s `admit_stored`):
@@ -468,10 +468,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use geom_brep::StretchRead as R;
         return Some(match read {
-            // How far along its edge a crossing is asked against the face's
-            // boundary (`geom_brep::curve_face::Stored::near`).
-            R::NearSurface => "whether an edge has left the face's carrier beside a crossing",
-            // The order of that reading's probes along the edge.
+            // The order of a stretch's probes along the edge.
             R::Order => "the order of two places along an edge beside a crossing",
             R::Chord => return None,
         });
@@ -484,7 +481,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             // (`geom::CarrierRead` is its carrier half, above).
             // A searched crossing's chord to its edge's end, read for every
             // candidate within its reach (`geom_brep::curve_face::Along`).
-            R::EndChord | R::EndSide | R::EndStraddle => CrossingDecision::OnEdge.subject(),
+            R::EndChord | R::EndSide | R::EndStraddle | R::On | R::At | R::Within => {
+                CrossingDecision::OnEdge.subject()
+            }
             _ => return None,
         });
     }
