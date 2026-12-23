@@ -6,7 +6,6 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
-use crate::common;
 use pncad::document::{
     BodyRead, Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId, VarId, stand,
 };
@@ -277,7 +276,8 @@ fn every_generated_body_is_said_where_it_was_put_and_no_two_copies_alike() {
 
 #[cfg(feature = "app")]
 mod driven {
-    use super::{D, Tol, VarId, block, common, copy};
+    use super::{D, Tol, VarId, block, copy};
+    use crate::common;
     use eframe::egui::{Modifiers, PointerButton as Button, Rect, vec2};
     use pncad::document::Doc;
     use viewer::app::drive::Driver;
