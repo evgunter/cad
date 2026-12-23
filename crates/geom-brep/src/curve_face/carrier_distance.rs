@@ -160,9 +160,8 @@ pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T
 /// The most pieces [`run_on`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
 
-/// The meter a refusal names where a root's place turns on a run not
-/// certified within [`RUN_BUDGET`] pieces, every point read within the
-/// band's zero ([`RunReading::Uncertified`] with no diagnosis).
+/// The meter a refusal names where a root's place turns on a run read
+/// [`RunReading::Uncertified`] with no diagnosis.
 pub(super) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
 
 /// **Whether every point of `carrier` over the parameters `run`, in
@@ -504,8 +503,8 @@ pub fn run_within<T: Decide>(
 ///   which this reading leaves open.
 ///
 /// The pieces are read widest first, a level at a time, on one budget of
-/// [`RUN_BUDGET`] pieces. A level is read whole or not at all, so a run
-/// reads alike from either end. Each piece's middle is read:
+/// [`RUN_BUDGET`] pieces. A level is read whole or not at all, so a run's
+/// reading is alike from either end. Each piece's middle is read:
 /// - A middle decided off makes the run off.
 /// - A middle in the band's gap is noted, and its piece is halved for the
 ///   next level.
@@ -516,8 +515,8 @@ pub fn run_within<T: Decide>(
 /// A run whose pieces all settle, with no middle in the gap, is on. A run
 /// none of whose middles was found off is otherwise uncertified:
 /// - with no diagnosis, where a middle had no distance;
-/// - else with the diagnosis of the gap middle on the widest level that
-///   has one, the one nearest the run's middle;
+/// - else with the diagnosis of a gap middle on the widest level that has
+///   one; which of them may depend on the carrier's direction;
 /// - else, where the budget ran out, with no diagnosis.
 #[expect(
     clippy::disallowed_methods,
@@ -552,7 +551,7 @@ pub fn run_within_reading<T: Decide>(
     let (reading, record) = k_stats::detached(|| {
         let mut budget = Budget::new(RUN_BUDGET);
         let mut level = vec![run];
-        // The widest level's gap diagnosis, nearest the run's middle.
+        // The first gap diagnosis met on the widest level that has one.
         let mut widest_gap = None;
         let mut unread = false;
         let uncertified =
@@ -567,15 +566,12 @@ pub fn run_within_reading<T: Decide>(
             if budget.left() < level.len() {
                 return uncertified(widest_gap, unread);
             }
-            // Twice a piece's distance from the level's middle, in pieces.
-            let span = level.len() - 1;
             let mut next = Vec::with_capacity(2 * level.len());
-            let mut nearest_gap: Option<(usize, geom_core::Indeterminate)> = None;
-            let mut index = 0usize;
+            let mut level_gap = None;
             let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
-                let off_centre = (2 * index).abs_diff(span);
-                index += 1;
                 let mid = geom::mid_param(a, b);
+                // No surface kind reaches this today: `distance` has none
+                // only by kind, and `run_reading` answers those `Unread`.
                 let Some((dist, normal)) = dist(carrier.eval(mid)) else {
                     unread = true;
                     next.extend([(a, mid), (mid, b)]);
@@ -585,9 +581,7 @@ pub fn run_within_reading<T: Decide>(
                     Ok(Sign::Zero) => {}
                     Ok(Sign::Positive | Sign::Negative) => return Step::Stop(RunReading::Off),
                     Err(diag) => {
-                        if nearest_gap.is_none_or(|(o, _)| off_centre < o) {
-                            nearest_gap = Some((off_centre, diag));
-                        }
+                        level_gap = level_gap.or(Some(diag));
                         next.extend([(a, mid), (mid, b)]);
                         return Step::Settled;
                     }
@@ -618,7 +612,7 @@ pub fn run_within_reading<T: Decide>(
                     unreachable!("a level is read only where the budget holds it whole")
                 }
             }
-            widest_gap = widest_gap.or(nearest_gap.map(|(_, d)| d));
+            widest_gap = widest_gap.or(level_gap);
             level = next;
         }
     });
