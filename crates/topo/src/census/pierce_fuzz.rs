@@ -466,6 +466,10 @@ mod rows;
 #[path = "pierce_tilted.rs"]
 mod tilted;
 
+#[cfg(test)]
+#[path = "pierce_box_fuzz.rs"]
+mod over_boxes;
+
 /// **The pierce's family test: its residuals, its lever and its place
 /// fit under the admission floor across the box.** Poses as the grazing
 /// fuzzer draws them, the stored origin up to a kilometre off along the

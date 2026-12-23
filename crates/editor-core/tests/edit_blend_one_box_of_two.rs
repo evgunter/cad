@@ -9,8 +9,8 @@
 use core::f64::consts::PI;
 
 use editor_core::{
-    EntityKey, Entry, EvalOptions, NameRef, NameTable, Node, NodeResult, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName,
+    EvalOptions, NameRef, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    names::EntityKey, names::Entry,
 };
 
 use crate::corpus;
@@ -113,9 +113,9 @@ fn blend_one_box(
     let (doc, blended) = fixture::insert(doc, node(union, selection));
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(
-        matches!(ev.nodes.get(&blended), Some(NodeResult::Ok(_))),
+        ev.usable(blended).is_ok(),
         "{label}: the blend evaluates, got {:?}",
-        ev.nodes.get(&blended)
+        ev.stand(blended)
     );
     let (t, body) = (table(&ev, blended), corpus::body_of(&ev, blended));
     assert_eq!(body.solids().count(), 2, "{label}: still two solids");

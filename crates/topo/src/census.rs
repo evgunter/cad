@@ -405,14 +405,20 @@ struct Span<T: Real> {
 }
 
 impl<T: Real> Span<T> {
-    /// The span's length, read off its line carrier over `(0, arc)` (the
-    /// carrier family): exact, a line's extent being its chord. The
-    /// parallel screen levers its sine by it.
+    /// The span's length as an arm, its arc length `arc` (the carrier
+    /// family): a line's extent, which is its chord, read on the line of
+    /// its direction through the origin. An extent is the same wherever
+    /// the line stands, and there no place cancels out of it. The parallel
+    /// screen levers its sine by it.
     fn extent(&self) -> geom_core::Lever<T>
     where
         T: geom_core::spline::SpanLocate,
     {
-        geom_brep::edge_extent_inf(&geom::Curve3::Line(self.line()), T::zero(), self.arc)
+        let line = geom::Line {
+            origin: Point3::origin(),
+            dir: self.dir,
+        };
+        geom_brep::edge_extent_inf(&geom::Curve3::Line(line), T::zero(), self.arc)
     }
 
     /// The line it is a span of, `s` its parameter.
@@ -6836,7 +6842,7 @@ fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<
     Margin::norm3(start + turn * along)
 }
 
-/// `b`'s ends on `a`'s axis clipped to `a`'s span `(0, len)`:
+/// `b`'s ends on `a`'s axis clipped to `a`'s span, `length` long:
 /// `Some(Some((lo, hi)))` a positive length (`pm_census_ee_overlap`),
 /// `Some(None)` a point or empty, `None` escalated (pushed). Every
 /// comparison is of two of the ends ([`span_cmp`]); an overlap whose two
@@ -8688,8 +8694,8 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
 }
 
 /// **How far a face reaches along `aim`**: bounds on `x·â` over the
-/// face, its cover read along the aim, with a sphere face's pole-side
-/// cut ([`crate::cover::face_cover_toward`]). `None` for a face with no
+/// face, its cover met with its own range along the aim
+/// ([`crate::cover::face_cover_toward`]). `None` for a face with no
 /// cover.
 ///
 /// # Panics
@@ -13552,12 +13558,10 @@ pub struct RecordedAtRest {
     pub findings: Vec<ValidationError>,
 }
 
-/// How many times [`record_at_rest`] runs the census before it reports
-/// what it found: once to find the touches, once to confirm their
-/// records, and twice more for what a recorded touch exposes — a pair
-/// found interpenetrating whose touches were recorded on an earlier
-/// pass.
-const RECORDING_PASSES: usize = 4;
+/// How many passes of [`record_at_rest`]'s census may mint records: one
+/// to find the touches, and two more for what a recorded touch exposes.
+/// A touch found after them stays a finding.
+const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.
 type GroupPair = (u32, u32);
@@ -13565,12 +13569,13 @@ type GroupPair = (u32, u32);
 /// **The tier-3′ census over a body at rest, recording what it
 /// decides** (D1 (ii), (iii); D10): every touch it finds between cells
 /// of two different groups that no record backs is a row of its own
-/// Zero, and a record of that pair citing it, and the census runs again
-/// over the records so each is confirmed like any other. `group` is the caller's partition of the body's solids (a
-/// placement's copies, an import's solids); a solid it answers `None`
-/// for is in no group, and no touch of it is recorded. Where everything
-/// is one group nothing is recorded, and the census is an op's
-/// finished-body gate.
+/// Zero, and a record of that pair citing it. **The census runs again
+/// exactly where a pass recorded a touch or dropped one**, so each record
+/// is confirmed like any other, and a pass that did neither is the last.
+/// `group` is the caller's partition of the body's solids (a placement's
+/// copies, an import's solids); a solid it answers `None` for is in no
+/// group, and no touch of it is recorded. Where everything is one group
+/// nothing is recorded, and the census is an op's finished-body gate.
 ///
 /// **Two groups that interpenetrate have nothing recorded.** Where the
 /// census finds the pair's material overlapping, or cannot clear it —
@@ -13584,7 +13589,9 @@ type GroupPair = (u32, u32);
 /// `census` is the caller's door to the tier-3′ pass over `body` with
 /// the records it is handed (its at-rest policy, or the certificate
 /// form an import keeps): this door decides nothing of its own, and
-/// what it records is only what that pass found.
+/// what it records is only what that pass found. **It must answer the
+/// same for the same body and records**: the loop ends on a pass that
+/// changed nothing because another would find what it found.
 pub fn record_at_rest<T: Real>(
     body: &Body<T>,
     contacts: &ContactRecords,
@@ -13597,52 +13604,38 @@ pub fn record_at_rest<T: Real>(
     };
     let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
     let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
-    let mut findings = Vec::new();
-    let mut read = 0;
-    for pass in 1..=RECORDING_PASSES {
-        let records = cite_minted(contacts, &minted);
-        read = minted.len();
-        findings = census(&records);
-        let found = findings
-            .iter()
-            .filter_map(|f| census_uncleared_solids(body, f))
-            .filter_map(|(x, y)| groups(x, y))
-            .filter(|pair| !overlapping.contains(pair))
-            .collect::<Vec<_>>();
-        let mut changed = !found.is_empty();
-        overlapping.extend(found);
-        let before = minted.len();
+    let mut pass = 0;
+    loop {
+        pass += 1;
+        let read = minted.len();
+        let mut findings = census(&cite_minted(contacts, &minted));
+        overlapping.extend(
+            findings
+                .iter()
+                .filter_map(|f| census_uncleared_solids(body, f))
+                .filter_map(|(x, y)| groups(x, y)),
+        );
         minted.retain(|(pair, ..)| !overlapping.contains(pair));
-        changed |= minted.len() != before;
-        if pass < RECORDING_PASSES {
-            let mut kept = Vec::new();
-            for finding in findings {
-                match recordable(body, &finding, &groups)
-                    .filter(|(pair, ..)| !overlapping.contains(pair))
-                {
-                    Some(touch) => {
-                        minted.push(touch);
-                        changed = true;
-                    }
-                    None => kept.push(finding),
-                }
-            }
-            findings = kept;
+        let held = minted.len();
+        if pass <= MINTING_PASSES {
+            findings.retain(|finding| {
+                let touch = recordable(body, finding, &groups)
+                    .filter(|(pair, ..)| !overlapping.contains(pair));
+                let kept = touch.is_none();
+                minted.extend(touch);
+                kept
+            });
         }
-        if !changed {
-            break;
+        // The passes end: past the last that mints, each one that another
+        // follows dropped a touch.
+        let (dropped, recorded) = (held < read, held < minted.len());
+        if !dropped && !recorded {
+            return RecordedAtRest {
+                records: cite_minted(&ContactRecords::default(), &minted),
+                rows: minted.into_iter().map(|(_, row, _)| row).collect(),
+                findings,
+            };
         }
-    }
-    // A last pass that found a pair interpenetrating dropped its records
-    // after the census read them, so its touches are in no finding: read
-    // the census once more over what is kept, and report what it finds.
-    if minted.len() != read {
-        findings = census(&cite_minted(contacts, &minted));
-    }
-    RecordedAtRest {
-        records: cite_minted(&ContactRecords::default(), &minted),
-        rows: minted.into_iter().map(|(_, row, _)| row).collect(),
-        findings,
     }
 }
 
@@ -15297,7 +15290,6 @@ mod tests {
         );
         for cause in [
             OffPlaneCause::Query,
-            OffPlaneCause::NormalNotUnit,
             OffPlaneCause::Loop {
                 edge: crate::entity::EdgeKey::default(),
             },
@@ -22244,7 +22236,7 @@ mod two_carrier_records {
                 drawn += 1;
                 let (e, back) = (segment((a0, a1)), segment((a1, a0)));
                 let got = ee_overlap_span(&e, &back);
-                let own = (0.0, e.far());
+                let own: (f64, f64) = (0.0, e.far());
                 assert!(
                     got.0.to_bits() == own.0.to_bits() && got.1.to_bits() == own.1.to_bits(),
                     "{a0:?} → {a1:?}: {got:?}, not {own:?} — {}",

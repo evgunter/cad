@@ -274,7 +274,7 @@ fn row3_doubly_wrapped_names_round_trip_persistence() {
         DocEdit::SetAppearance {
             body: read,
             name: name.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8 {
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8 {
                 r: 9,
                 g: 8,
                 b: 7,
