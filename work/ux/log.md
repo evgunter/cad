@@ -3734,3 +3734,34 @@ says the same to the lanes.
   what an open tool holds and the rule on a second press.
 - 9783: two suspects from its reviewer, still being tested. I ruled one now:
   a trial of a button that can't be made is a refusal, never a panic.
+
+**03:16Z. 9837 comes out of the stack; the other four are checked again.**
+The whole fast suite over the six crates ran on all five together
+(7de5419890): 11,167 passed and one failed. One more, a sweep of 9836's that
+takes ten minutes in a plain debug build, was stopped still running; it
+passed on main with 9836 at 02:20Z.
+
+- The failure was `gesture_table::the_table_answers_for_every_op`: 9804 and
+  9819 had each taken row 81 of the table. 9819's is 82 now.
+- 9836's two long sweeps move to the slow set (its lane's 103d657ffe). They
+  held up every fast run of the viewer by two minutes.
+- 9837 waits. Its lane measured it against main: at 1600 x 1000 with docked
+  failures it draws as many callouts and jumps twice as often (107 times
+  against 52 in 1000 frames). Its own purpose is stillness, so it is fixed
+  first. The bar: at every size, no more jumps per callout than main.
+
+**Two second reads are in** (`reviews/9782-delta-2.md` and
+`reviews/9818-delta-2.md` on `ux/briefs`).
+
+- 9782: nothing major. The second half of a double click on a menu's entry
+  picks what was behind the menu; that is refused too, or filed if it is
+  more than small. Undo's hover says what it would let go of. No third
+  review.
+- 9818: one MAJOR. A caption could stand under a world body in the hollow of
+  the body it captions, since a face's box reaches lower than the face does.
+  It reads the drawn triangles instead. And a caption no longer stacks under
+  another: it has one place, or it is not drawn.
+
+**9873, the coincidence door, is with 9836's reviewer.** A landing that asks
+the door takes 0.3 to 0.5 s where it took 6 to 7 s, on a mirrored block with
+a fillet, a chamfer and a shell beside it.
