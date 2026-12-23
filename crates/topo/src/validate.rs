@@ -3716,7 +3716,7 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
         Why::Escalated(source) => pinch_corner_end(&source.margin),
         Why::Unread(why) => {
             let ending = why.recourse();
-            geom_brep::recourse::End::Text(ending.render().into(), Ok(ending.standing()))
+            geom_brep::recourse::End::Text(ending.render(), Ok(ending.standing()))
         }
         Why::Tied(cause) => cause.end(),
         Why::Unsided => geom_brep::recourse::End::Text(
