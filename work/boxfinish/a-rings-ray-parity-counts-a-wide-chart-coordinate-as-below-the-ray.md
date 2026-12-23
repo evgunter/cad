@@ -2,12 +2,13 @@
 id: a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray
 kind: issue
 title: A ring's ray parity reads a piece's end with width as NaN, which counts as below the ray, so over a box a crossing can be missed and a side read wrong
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring]
 branch: boxfinish/a-rings-side-is-decided
+closed: 2026-12-23
 ---
 
 Found by the boxed loft's lane, sweeping for readers that take one number out of a wide value without saying
@@ -44,5 +45,13 @@ their shared meridian, then united: at `f64` the two sphere faces merge into one
 box of no width, no slot places the ring, the pair is skipped as `PeriodClosure`, and the union has 9 faces, with 24
 `ring_place_arm` escalations on its log. With the reach, the periods, the ring's point and the pieces' ends all read off their
 brackets, `Interval` builds the 8 faces with no ring escalation, and `f64` logs what it did. So this row and
-`the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` (LATHE) are one fix: the reach mended alone
+`the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` are one fix: the reach mended alone
 would bring the count's NaNs within reach.
+
+## Closed
+
+Both rows, by one change (`crates/topo/src/chain_parity.rs`, `ray_parity_as`, whose doc holds the argument): a piece's box is
+read by its outer ends, the query by its bracket, and each node two pieces share is one value placed once, at its bracket's
+middle, inside both pieces' extents. The ring rule's reach, periods and ring point are brackets too, a spline ring is placed by
+its first node's whole box, and an undecided ring leaves an escalation at every scalar. What the reading records is
+`a-rings-side-logs-every-clearance-it-read-so-its-record-moves-with-how-far-it-halved`.
