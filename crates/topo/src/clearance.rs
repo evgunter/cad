@@ -15372,13 +15372,14 @@ mod strip_rows {
     /// **The strip rule is read in metres of a real face, and the walk's
     /// split takes it**: a brick's top `8.1` by 1 is halved across the 1 at
     /// its whole width and at half of it, and along the `8.1` at a quarter;
-    /// one `7.9` by 1 is halved along at once, as metres alone would. Red
+    /// one `7.9` by 1 is halved along at its whole width, as by metres alone,
+    /// and across at half of it, where it is `15.8` times as long. Red
     /// where the split does not ask the rule, or where the rule reads the
     /// window's shares for lengths.
     #[test]
     fn a_long_face_is_halved_across_and_a_shorter_one_along() {
         let tol = Tol::witness();
-        for (long, widths) in [(8.1, [true, true, false]), (7.9, [false; 3])] {
+        for (long, widths) in [(8.1, [true, true, false]), (7.9, [false, true, false])] {
             let body = brick::<f64>((0.0, long), (0.0, 1.0), (0.0, 0.5), tol);
             let mut asked = 0;
             for (face, _) in body.faces() {
