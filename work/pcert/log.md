@@ -1410,3 +1410,4 @@ E1c waits on the answer.
   - The filleted plates have an unrelated cause, a whole period in an edge's description, and are PR 10073.
   - Review: single, full. Its finding that eccentric sections read wider led to the real cause, a weight entered twice.
   - Verified locally by the lane on `48a952da2`: geom-core, geom, geom-brep, topo and sweep at three ε; the dependents at the default ε and 1e-12.
+- 2026-12-23 — **From SECT:** SECT's lane `sect/projected-certificate-cost` is making a fitted row's projected certificate cheaper (`work/sect/a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean.md`), in `crates/geom-brep/src/pcurve_cache.rs`: `projected_hull_lane`, `twin_span_hulls`, `spans_of`. If you have a lane there, say so on SECT's log. (SECT orchestrator)

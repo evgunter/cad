@@ -4,6 +4,7 @@
 //! `random_booleans_against_voxels` is a sweep, run by hand.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::fixture::{self, insert, len, on_frame};
+use editor_core::names::{EntityKey, EntityRef};
 use editor_core::*;
 use geom_core::Tol;
 use std::collections::BTreeSet;
@@ -293,7 +294,7 @@ fn a_crossbar_that_joins_both_posts_is_clean() {
 
 /// A plate cut twice, the first count said right and the second as `bound`
 /// has it: the document, the second cut, and the assertion over it.
-fn a_failing_count(id: &str, bound: impl FnOnce(&mut W) -> Formula) -> (W, N, N) {
+pub(crate) fn a_failing_count(id: &str, bound: impl FnOnce(&mut W) -> Formula) -> (W, N, N) {
     let mut w = W::new(id);
     let p = w.bx(PLATE);
     let s1 = w.bx(saw(3.0));
@@ -331,7 +332,7 @@ fn the_button_beside_a_failing_count() {
         whole_said.contains(&format!("if the pieces are meant, change {change}")),
         "{whole_said}"
     );
-    let beside = f[0].said_beside_its_assertion(by).to_string();
+    let beside = f[0].headline_beside_its_assertion(by).to_string();
     assert!(!beside.contains("change solids"), "{beside}");
 
     assert_eq!(verdicts(&w.doc), [true, false]);
@@ -854,7 +855,7 @@ fn each_finding_about_a_split_says_which_body() {
         let f = found(&doc);
         let by = Speaker::of(&doc);
         let said: Vec<String> = (f.iter())
-            .map(|f| f.said_beside_its_assertion(by).to_string())
+            .map(|f| f.headline_beside_its_assertion(by).to_string())
             .collect();
         let whose: BTreeSet<_> = f.iter().map(|f| row(&doc, f).0).collect();
         assert_eq!(whose.len(), if family { 4 } else { 2 }, "{said:?}");
@@ -884,7 +885,7 @@ fn each_finding_about_a_split_says_which_body() {
 
 /// Three boxes in a row, the middle one cut in two: the document, and the
 /// cut, a family a binder yields.
-fn one_of_three_in_two() -> (W, N) {
+pub(crate) fn one_of_three_in_two() -> (W, N) {
     let mut w = W::new("r-fam1");
     let a = w.bx([[0.0, 2.0], [0.0, 2.0], [0.0, 1.0]]);
     let s = w.bx([[4.0, 4.5], [-1.0, 3.0], [-1.0, 2.0]]);
@@ -921,7 +922,7 @@ fn one_member_of_a_family_can_be_answered() {
         panic!("{f:?}")
     };
     assert_eq!(claim.said(by).to_string(), format!("solids({body}) = 2"));
-    let beside = f.said_beside_its_assertion(by).to_string();
+    let beside = f.headline_beside_its_assertion(by).to_string();
     assert!(beside.contains(&body), "{beside}");
 
     let d = press(&w.doc).unwrap();

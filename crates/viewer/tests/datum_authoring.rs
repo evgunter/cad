@@ -78,7 +78,7 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     );
     session.pump();
     assert!(
-        session.tree_rows().iter().any(|row| row.id == datum),
+        session.node_rows().iter().any(|row| row.id == datum),
         "the datum has a row"
     );
     assert_eq!(
@@ -259,7 +259,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {
@@ -386,8 +386,8 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let (_, ev) = session.landed_pair().expect("landed");
-    let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
-        panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
+    let Ok(value) = ev.usable(datum) else {
+        panic!("the datum evaluates: {:?}", ev.stand(datum))
     };
     let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a datum's value is its frame: {:?}", value.payload)
@@ -487,7 +487,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {

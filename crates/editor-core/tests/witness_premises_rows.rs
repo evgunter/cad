@@ -15,10 +15,10 @@ use crate::fixture::tol;
 
 use corpus::plate_param::{HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE_DEPTH};
 use corpus::{body_of, eval};
-use editor_core::VerdictVector;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
+use editor_core::resolve::VerdictVector;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
 };
@@ -57,8 +57,8 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
     assert_eq!(witness.outcome, EvalOutcome::Completed);
     assert_eq!(leaf.outcome, EvalOutcome::Completed);
     (
-        certifying_vector(doc, &witness),
-        certifying_vector(doc, &leaf),
+        certifying_vector(doc, &witness).expect("the evaluation is of the document"),
+        certifying_vector(doc, &leaf).expect("the evaluation is of the document"),
     )
 }
 
@@ -285,7 +285,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
     assert_eq!(verdict.certified().len(), 1, "{:?}", verdict.refused());
 
     let witness: Evaluation<f64> = eval(&doc);
-    let wshape = shape(&certifying_vector(&doc, &witness));
+    let wshape =
+        shape(&certifying_vector(&doc, &witness).expect("the evaluation is of the document"));
     let v0 = volume(&doc, solid);
     for k in [0.0, 0.25, 0.5, 0.75, 1.0] {
         let r = HOLE_R_VALUE + k * width;
@@ -293,7 +294,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
         let ev: Evaluation<f64> = eval(&member);
         assert_eq!(ev.outcome, EvalOutcome::Completed, "member {k} builds");
         assert!(
-            shape(&certifying_vector(&member, &ev)) == wshape,
+            shape(&certifying_vector(&member, &ev).expect("the evaluation is of the document"))
+                == wshape,
             "the member at {k} of the leaf decides other than the witness"
         );
         let stood = holes(&member, solid);
@@ -402,7 +404,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 assert!(
                     flipped
                         .turns()
-                        .any(|t| matches!(t, editor_core::Turn::Verdict { .. })),
+                        .any(|t| matches!(t, editor_core::drive::Turn::Verdict { .. })),
                     "a flip names a predicate: {flipped:?}"
                 );
             }

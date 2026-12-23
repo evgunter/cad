@@ -33,6 +33,7 @@ use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
+use crate::nodes::HeldPick;
 use crate::seats::{
     FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said, picks_line,
 };
@@ -40,7 +41,6 @@ use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
     PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
-use crate::tree::HeldPick;
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{SpokenVar, VarId, VarKind};
@@ -362,6 +362,53 @@ impl BooleanTool {
             .collect()
     }
 
+    /// `edit` made to the picks as one list, in pick order, the operation
+    /// kept and what is left seated again ([`Self::set_operation`]).
+    fn relist(&mut self, edit: impl FnOnce(&mut Vec<Pick>)) {
+        let op = self.op;
+        self.set_operation(BooleanOp::Union);
+        if let BooleanPicks::Members(members) = &mut self.held {
+            edit(members);
+        }
+        self.set_operation(op);
+    }
+
+    /// Drop the first pick that is `node`, the picks after it closing up.
+    /// Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.picks().iter().position(|&held| held == node);
+        if let Some(at) = at {
+            self.relist(|members| {
+                members.remove(at);
+            });
+        }
+        at.is_some()
+    }
+
+    /// **The body the tool's one pick stands on** ([`crate::world::stands_on`]),
+    /// which the panel offers as the other pick; `None` while it holds no
+    /// pick or several.
+    pub fn stands_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> Option<crate::nodes::DrawnBody> {
+        match self.picks()[..] {
+            [only] => crate::world::stands_on(doc, standing, only),
+            _ => None,
+        }
+    }
+
+    /// **The body the one pick stands on, picked ahead of it**: the first
+    /// member, or a subtraction's body kept, the pick that stands on it
+    /// being what is added to it or cut from it.
+    pub fn pick_under(&mut self, doc: &Doc<ProfileProgram>, under: crate::nodes::DrawnBody) {
+        let (node, body) = (under.node(), Some(under.body()));
+        let read = crate::world::seat_read(doc, node, body);
+        let port = Port::at_seat(doc, node, read, body, Seat::Member);
+        self.relist(|members| members.insert(0, (doc.spoken(read.0), port)));
+    }
+
     /// Drop every pick, keeping the operation.
     pub fn clear(&mut self) {
         match &mut self.held {
@@ -522,7 +569,7 @@ fn lost_face(
     held: &HeldPick,
 ) -> Option<Box<pncad::select::Resolution>> {
     let face = held.face();
-    let verdict = crate::tree::pick_resolution(doc, eval, face.node, face.body, &face.name);
+    let verdict = crate::nodes::pick_resolution(doc, eval, face.node, face.body, &face.name);
     (!crate::session::select::resolves(&verdict)).then(|| Box::new(verdict))
 }
 
@@ -988,14 +1035,14 @@ impl core::fmt::Display for PlaneEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { plane, .. } => {
-                crate::tree::display_said(self, Speaker::held(plane.said()), f)
+                crate::nodes::display_said(self, Speaker::held(plane.said()), f)
             }
             Self::DefinedLost { .. } | Self::NotAPlane { .. } => {
                 // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG,
                 // f)`): its spelling with no document, which no pane paints; a painted surface says
                 // the value by its document (`Said`), and the painted-run check reads what it
                 // paints
-                crate::tree::display_said(self, Speaker::TAG, f)
+                crate::nodes::display_said(self, Speaker::TAG, f)
             }
         }
     }
@@ -1055,14 +1102,14 @@ pub fn moved_with(doc: &Doc<ProfileProgram>, profile: RecipeNodeId) -> Vec<Recip
 }
 
 /// **The line saying what moves** ([`moved_with`]): each reader, as the
-/// chrome names a node of `doc` ([`crate::tree::name_of`]).
+/// chrome names a node of `doc` ([`crate::nodes::name_of`]).
 pub fn moves_line(moves: &[RecipeNodeId], doc: &Doc<ProfileProgram>) -> String {
     if moves.is_empty() {
         return "nothing reads it, so it moves alone".to_owned();
     }
     let readers: Vec<String> = moves
         .iter()
-        .map(|&node| crate::tree::name_of(doc, node))
+        .map(|&node| crate::nodes::name_of(doc, node))
         .collect();
     format!("moves with it: {}", readers.join(", "))
 }
@@ -1267,7 +1314,7 @@ impl RepickTool {
 
     /// **The tool's sentence**: its name, then what it has to say, as
     /// [`crate::tools::ToolKind::says`] composes a tool's.
-    pub fn says(&self, what: &impl crate::tree::Plain) -> String {
+    pub fn says(&self, what: &impl crate::nodes::Plain) -> String {
         crate::tools::compose(&self.name(), what)
     }
 
@@ -1765,14 +1812,14 @@ impl Say for RepickEvent {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for RepickEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -2029,6 +2076,21 @@ impl AssertionTool {
         self.picks[i] = Some(AssertedPick::Face(HeldPick::new(doc, face)));
     }
 
+    /// Drop the first pick on `node`, a second taking its seat. Answers
+    /// whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = (0..self.picks.len()).find(|&i| {
+            self.body(i) == Some(node) || self.face(i).is_some_and(|face| face.node == node)
+        });
+        if let Some(at) = at {
+            self.picks[at] = None;
+            if at == 0 {
+                self.picks.swap(0, 1);
+            }
+        }
+        at.is_some()
+    }
+
     /// The face seat `i` holds, if it holds one.
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
@@ -2279,11 +2341,11 @@ impl core::fmt::Display for AssertionEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { face, .. } => {
-                crate::tree::display_said(self, Speaker::held(face.said()), f)
+                crate::nodes::display_said(self, Speaker::held(face.said()), f)
             }
             Self::SeveralCopies { node, .. } => {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
-                crate::tree::display_said(self, Speaker::held(&held), f)
+                crate::nodes::display_said(self, Speaker::held(&held), f)
             }
         }
     }
@@ -2669,7 +2731,7 @@ pub enum StepClearFault {
     Stale,
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
-    /// rows draw it ([`crate::tree::standing_as_drawn`]), says
+    /// rows draw it ([`crate::nodes::standing_as_drawn`]), says
     /// why and where the repair is.
     ///
     /// Its `through` may be a mate, which is not the DAG ancestor
@@ -2689,33 +2751,33 @@ pub enum StepClearFault {
     /// value, which is the evaluator's own question.
     NotOneBody {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
     },
     /// The input is ∅, the empty value: a body of no solids, with no
     /// material to step a copy clear of.
     Empty {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
     },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
         /// The split, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
         /// The half read.
         half: SplitHalf,
     },
     /// The measuring tessellation refused.
     Unmeasured {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
         /// The tessellator's own refusal.
         error: pncad::mesh::TessellateError,
     },
     /// The body's mesh has no extent to step by.
     NoExtent {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
     },
 }
 
@@ -2737,7 +2799,7 @@ impl StepClearFault {
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
-                crate::tree::said(&Said(standing, Speaker::held(held)).sentence())
+                crate::nodes::said(&Said(standing, Speaker::held(held)).sentence())
             ),
             Self::NotOneBody { input } => write!(
                 f,
@@ -2819,11 +2881,11 @@ pub fn step_clear_of(
     let (node, port) = crate::world::read_output(doc, input)
         .unwrap_or_else(|| unreachable!("a body read the session admitted names an output"));
     eval.built(node).map_err(|standing| {
-        let standing = crate::tree::standing_as_drawn(standing, eval);
+        let standing = crate::nodes::standing_as_drawn(standing, eval);
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
-    let spoken = || crate::tree::Named::of(doc, node);
+    let spoken = || crate::nodes::Named::of(doc, node);
     // A family built, and is no one body to step clear of.
     // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
     // as drawn; this second read only tells a family (no one body to step clear of, `NotOneBody`)
@@ -2920,7 +2982,7 @@ impl StepClearFault {
     /// ([`crate::session::Refusal::respoken`]).
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
-        let again = |node: crate::tree::Named| node.respoken(doc);
+        let again = |node: crate::nodes::Named| node.respoken(doc);
         match self {
             Self::NoValue { standing, held } => Self::NoValue {
                 standing,
@@ -3012,14 +3074,9 @@ pub(crate) fn operand_said(
             _ => Sentence::from("a body"),
         };
     };
-    // An index is a `Count` literal at every read a tool writes; the
+    // An index is an integer at every read a tool writes; the
     // per-member creation's own index names no one member.
-    #[allow(clippy::cast_possible_truncation)]
-    let at: Vec<i64> = read
-        .at
-        .iter()
-        .filter_map(|index| index.literal_value().map(|value| value as i64))
-        .collect();
+    let at: Vec<i64> = read.at.iter().filter_map(Formula::as_integer).collect();
     let member = if at.is_empty() {
         String::new()
     } else {
@@ -3029,7 +3086,7 @@ pub(crate) fn operand_said(
         .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
         .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
         .map_or_else(String::new, |half| {
-            format!("the {} half of ", crate::tree::split_half_label(half))
+            format!("the {} half of ", crate::nodes::split_half_label(half))
         });
     pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
 }
@@ -3085,11 +3142,11 @@ pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: 
     for relation in relates {
         let into = match relation {
             Relation::Move { placement, into } => {
-                moved.push(crate::tree::name_of(doc, *placement));
+                moved.push(crate::nodes::name_of(doc, *placement));
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::tree::said_in(doc, &operand_said(doc, body)));
+                placed.push(crate::nodes::said_in(doc, &operand_said(doc, body)));
                 into
             }
         };
@@ -3142,7 +3199,7 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// member's kind to its door.
 ///
 /// **Each later section stands one step further along the first's own
-/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// `z`** ([`loft_step`] times its place), its station a single
 /// slide the Properties slot rows then edit, and the v degree is 1,
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
@@ -3152,14 +3209,32 @@ pub struct LoftTool {
     sections: Vec<SpokenNode>,
 }
 
-/// How far each later loft section stands from the one before it, along
-/// the first section's own `z`, as the loft tool commits it, metres.
-pub const LOFT_SECTION_STEP: f64 = 0.01;
+/// **How far each later loft section stands from the one before it**,
+/// along the first section's own `z`, as the loft tool commits it,
+/// metres: a quarter ([`crate::sketch::SCALED_SHARE`]) of the sections'
+/// `longest` side at one figure of `unit`, as deep as an extrude of it
+/// is inserted, and [`crate::sketch::NOTHING_DRAWN`] where no side is to
+/// hand.
+pub fn loft_step(longest: Option<f64>, unit: pncad::quantity::LengthUnit) -> f64 {
+    let step = longest.map_or(crate::sketch::NOTHING_DRAWN, |side| {
+        crate::sketch::SCALED_SHARE * side
+    });
+    crate::props::one_figure(step, unit, crate::props::Rounding::Nearest)
+}
 
 impl LoftTool {
     /// Feed one node pick: the next section, in skin order.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.sections.push(doc.spoken(node));
+    }
+
+    /// Drop the first section that is `node`. Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.sections.iter().position(|held| held.id() == node);
+        if let Some(at) = at {
+            self.sections.remove(at);
+        }
+        at.is_some()
     }
 
     /// The held sections' nodes, in skin order.
@@ -3235,8 +3310,8 @@ impl LoftTool {
 
 /// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
 /// `first` and then `then` in skin order, each later section slid
-/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
-/// before, written in `notation`'s length unit, at v degree 1.
+/// [`loft_step`] further along the first's own `z` than the one before
+/// (the sections' `longest` side, metres), written in `notation`'s length unit, at v degree 1.
 ///
 /// # Errors
 ///
@@ -3245,14 +3320,22 @@ impl LoftTool {
 pub fn loft_op(
     first: RecipeNodeId,
     then: &[RecipeNodeId],
+    longest: Option<f64>,
     notation: crate::props::Notation,
 ) -> Result<SessionOp, pncad::document::DimensionError> {
     use crate::props::WorkingNotation as _;
+    let unit = notation.length.def();
+    // Counted in the figure's own power of ten: a float times a place is
+    // not the decimal a person would write.
+    let step = unit.quotient(loft_step(longest, notation.length));
+    #[allow(clippy::cast_possible_truncation)]
+    let figure = libm::log10(step).floor() as i32;
     let then = then
         .iter()
         .zip(1_u32..)
         .map(|(&node, place)| {
-            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            let by = crate::props::round_at(step * f64::from(place), figure);
+            let by = notation.length_literal(crate::props::from_written(by, unit))?;
             Ok((
                 node,
                 vec![pncad::document::StationMove::Slide {
