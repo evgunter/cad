@@ -672,7 +672,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
                 for wall in BoxWall::ALL {
                     let toward = &mut reach.0[wall.slot()];
                     let past = geom_brep::session_box::past_the_box_as;
-                    if past(SESSION_BOX_REACH, *toward, band).is_some() {
+                    if past(geom_brep::SessionBoxRead::Reach, *toward, band).is_some() {
                         *toward =
                             // cover-reader: refuses — the face's reach toward the one wall its cover passes, the lesser of its cover's and its support's: a looser one refuses as a limit a body that lies in the box, never as past it
                             crate::cover::face_reach_along(body, face, &c, wall.outward(), band);
