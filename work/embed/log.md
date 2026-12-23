@@ -2441,6 +2441,7 @@ still calls the bar less the ring untraced — the carrier moves it.
     - `embed/head-by-a-guess`, a head's end found by plain values and then certified in one piece, for the heads' cost: dual, letter M. A mistake here refuses valid bodies or lets a rest start too late, and the argument is short.
     - `embed/rest-beside-a-spline`, for `lily_leaf_a` and the teapot vessel's spline edge: dual, letter H. It is a new bound from below on a spline, where a mistake clears a real contact.
   - **Order under the wiring**: the feet's run, PR 9992, PR 9999, the cone's door, the heads' cost, the spline's rest. Then the rest ask lands (single, full, letter M).
+- 2026-12-23 — (EMBEDGATE, `held-plane-images`) **Seam note.** `injective.rs`'s `Rim` keeps the image its face's plane derives of a curved edge (`PlaneImage`); `plane_curve` reads through it. `a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation` closed.
 
 - 2026-12-23 11:17Z — From EMBEDGATE: two slow rows of `a_thin_slabs_end_face_is_read_whole` are red on main since PR 9890 (bisected to its merge). A mirrored slab's loose pair spends its run cuts where the rows pin a bracket; refused either way. Filed P1: `main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890`.
 
