@@ -8,3 +8,48 @@ priority: P1
 cost: M
 ---
 
+## The unit
+
+The embedding question stops at a cell of `2^-40` of its face's area
+(`DEFAULT_MAX_CELL_DEPTH`). On a face a metre across that is about a
+micrometre, however small ε is. A corner that two faces share is read by its
+angle, and only in a cell that holds the corner and little else, so a
+corner beside an edge shorter than that cell is split to the floor and
+refuses, on valid bodies.
+
+`clearance.rs` reads on past the floor in the injectivity question: a
+cell still wider than `FINE_CELL` = 16 ε may be split, and one question may
+take `FINE_SPLITS` = 2,048 such splits. A question that spends them refuses
+as it does at the floor, naming the pair it met there first. A caller that
+dials a floor of its own is answered at it.
+
+## What was measured
+
+Over every body the fast sets of `topo` and `sweep` and `topo`'s slow set ask
+about that stopped at the floor, at ε of `1e-6`, `1e-9` and `1e-12`, on the
+gate's branch, with the floor alone and with the splits past it:
+
+- A question that never reaches the floor answers the same, split for split.
+- A question that is still refused gives the refusal it gave at the floor.
+- A freed question took 2 to 586 splits past the floor. The 586 is a plate's
+  reflex corner beside a short edge at `1e-12`, and 533 is a corner edge of
+  300 ε.
+- 4 ε in place of 16 frees the same tests; 64 ε loses both reflex corners at
+  `1e-12`.
+- With the faces in reverse order every question gives the same answer in the
+  same number of splits.
+- The freed bodies were checked by exact geometry (40 digits): their faces meet
+  only on what they share, to under a thousandth of ε, but for two at `1e-12`.
+  One has an edge leaving a face at 5·10⁻¹¹ rad, whose stored planes meet
+  10⁻¹⁷ m off the vertex. The other is two separate solids that touch, which
+  the question does not ask about.
+
+## What it gives up
+
+- A corner beside an edge shorter than about 16 ε on a large face still
+  refuses, as does one that needs more than the allowance.
+- Which cells are split past the floor is the walk's order, so near the
+  allowance the order of the faces may decide whether there is an answer. None
+  measured did.
+- A question that no finer cell can answer costs up to 2,048 more splits before
+  it refuses.
