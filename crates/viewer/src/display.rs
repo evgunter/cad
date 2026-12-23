@@ -118,8 +118,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::{SavedFrame, SavedKey};
 use pncad::document::{
-    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenNode, SpokenSpace,
-    VarId, VarKind,
+    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenSpace, VarId, VarKind,
 };
 use pncad::geom_core::{Affine3, Tol};
 
@@ -209,14 +208,14 @@ pub enum AdmissionFault {
     NoSuchNode {
         /// The id named, said by its tag (`node <tag>`) and kept so
         /// when spoken again ([`AdmissionFault::respoken`]).
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// The picture draws nothing of the node — it builds no body and
     /// is no outline (a measure, a mate, a space) — so there is nothing
     /// of it to hide or move.
     DrawsNothing {
         /// The node named, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// The variable named is no space of the document — it never was
     /// one, or the node minting it was deleted — so there is no picture
@@ -230,14 +229,14 @@ pub enum AdmissionFault {
     /// a body the picture draws, which stands for its space.
     NotDrawn {
         /// The node, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// The node's body is in the world's space, the product's.
     /// Free-move moves the picture of another shown space (DI5) and the
     /// world is drawn where the document puts it, so the probe refuses.
     InTheWorld {
         /// The node, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// No evaluation of the current document has landed, so whether the
     /// node's body evaluated, and has a picture to move, is not known
@@ -245,7 +244,7 @@ pub enum AdmissionFault {
     /// older one's values are not this one's).
     NotEvaluated {
         /// The node, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// The node is an outline in a space the picture shows only through
     /// copies, into more than one space
@@ -259,7 +258,7 @@ pub enum AdmissionFault {
     /// its drawing moves with the space it is drawn in.
     NoSpace {
         /// The node, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// The node is in no picture a free-move moves: it is no free
     /// profile, and what it reads reaches no space ([`Doc::node_space`]:
@@ -267,7 +266,7 @@ pub enum AdmissionFault {
     /// is read off nothing in a space).
     Stranded {
         /// The node, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// A free profile's frame, or a gesture moving it, is held on a
     /// profile now drawn on a frame: it is no picture of its own, and
@@ -275,7 +274,7 @@ pub enum AdmissionFault {
     /// restore's tests alone.
     DrawnOnAFrame {
         /// The profile, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
         /// The space it is drawn in now, as the document held it;
         /// `None` where its frame reaches no space.
         into: Option<Box<SpokenSpace>>,
@@ -286,7 +285,7 @@ pub enum AdmissionFault {
     /// now. Raised by the prune's tests alone.
     MovedSpace {
         /// The node the gesture was opened on, as the document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
         /// The space its body is in now, as the document held it.
         into: Box<SpokenSpace>,
     },
@@ -298,7 +297,7 @@ pub enum AdmissionFault {
     NoSuchSpace {
         /// The node whose probe moved the space, as the document held
         /// it.
-        node: SpokenNode,
+        node: crate::tree::Named,
         /// The space, as the document that last held it said it.
         space: Box<SpokenSpace>,
     },
@@ -309,7 +308,7 @@ pub enum AdmissionFault {
     NotShown {
         /// The node whose probe moves, or moved, the space, as the
         /// document held it.
-        node: SpokenNode,
+        node: crate::tree::Named,
         /// The space, as the document held it.
         space: Box<SpokenSpace>,
     },
@@ -319,18 +318,13 @@ impl core::fmt::Display for AdmissionFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoSuchNode { node } => {
-                write!(
-                    f,
-                    "{node} is not in the document",
-                    node = crate::tree::spelled(node)
-                )
+                write!(f, "{node} is not in the document")
             }
             Self::DrawsNothing { node } => {
                 write!(
                     f,
                     "{node} builds no body and is no outline, so the picture draws nothing \
-                     of it",
-                    node = crate::tree::spelled(node)
+                     of it"
                 )
             }
             Self::NotASpace { space } => {
@@ -349,33 +343,29 @@ impl core::fmt::Display for AdmissionFault {
             Self::NotDrawn { node } => write!(
                 f,
                 "{node} is not drawn: an operation reads it as a body, so it has no picture of \
-                 its own to move",
-                node = crate::tree::spelled(node)
+                 its own to move"
             ),
             Self::InTheWorld { node } => write!(
                 f,
-                "{node} is in the world, the product's space, so the free-move probe \
-                 refuses. Free-move moves another shown space",
-                node = crate::tree::spelled(node)
+                "{node} is {}, so the free-move probe refuses. Free-move moves another shown \
+                 space",
+                crate::spaces::IN_THE_WORLD
             ),
             Self::NotEvaluated { node } => write!(
                 f,
                 "{node} has no picture yet: no evaluation of the current document has \
-                 landed",
-                node = crate::tree::spelled(node)
+                 landed"
             ),
             Self::DrawnInSpaces(in_spaces) => in_spaces.fmt(f),
             Self::Stranded { node } => write!(
                 f,
                 "{node} stands in no space: what it reads reaches none, so there is no \
-                 picture of it to move",
-                node = crate::tree::spelled(node)
+                 picture of it to move"
             ),
             Self::NoSpace { node } => write!(
                 f,
                 "{node} did not evaluate, so it has no place of its own for a free-move to \
-                 move",
-                node = crate::tree::spelled(node)
+                 move"
             ),
             Self::DrawnOnAFrame {
                 node,
@@ -384,7 +374,6 @@ impl core::fmt::Display for AdmissionFault {
                 f,
                 "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
                  moves with {into} now",
-                node = crate::tree::spelled(node),
                 into = crate::tree::said(
                     // docless-speaker: admitted — a display fault's `Display` saying the spaces it
                     // carries, each already spoken by the document that raised it
@@ -396,13 +385,11 @@ impl core::fmt::Display for AdmissionFault {
             Self::DrawnOnAFrame { node, into: None } => write!(
                 f,
                 "{node} is now drawn on a frame, so its own free-move is gone",
-                node = crate::tree::spelled(node),
             ),
             Self::MovedSpace { node, into } => write!(
                 f,
                 "{node} is now in {into}, not the space the free-move was drawn for, so \
                  that free-move is gone. A free-move of {node} moves the space it is in now",
-                node = crate::tree::spelled(node),
                 into = crate::tree::said(
                     // docless-speaker: admitted — a display fault's `Display` saying the spaces it
                     // carries, each already spoken by the document that raised it
@@ -421,8 +408,7 @@ impl core::fmt::Display for AdmissionFault {
                     // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
                     // document its mentions link in
                     &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                ),
-                node = crate::tree::spelled(node)
+                )
             ),
             Self::NotShown { node, space } => write!(
                 f,
@@ -434,8 +420,7 @@ impl core::fmt::Display for AdmissionFault {
                     // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
                     // document its mentions link in
                     &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
-                ),
-                node = crate::tree::spelled(node)
+                )
             ),
         }
     }
@@ -449,7 +434,7 @@ impl AdmissionFault {
     /// ([`crate::session::Refusal::respoken`]).
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
-        let again = |node: SpokenNode| node.respoken(doc);
+        let again = |node: crate::tree::Named| node.respoken(doc);
         match self {
             // Its sentence is that the node or the space is not there:
             // said from a version that holds it again, it would
@@ -650,10 +635,10 @@ pub fn drawing_check(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Result<()
     match doc.node(node) {
         Some(built) if crate::world::draws_something(built) => Ok(()),
         Some(_) => Err(AdmissionFault::DrawsNothing {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
         None => Err(AdmissionFault::NoSuchNode {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
     }
 }
@@ -836,24 +821,24 @@ pub fn free_move_check(
     let outline = doc.node(node).is_some_and(crate::world::draws_an_outline);
     if !outline && !picture.is_drawn(node) {
         return Err(AdmissionFault::NotDrawn {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         });
     }
     let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
-        node: doc.spoken(node),
+        node: crate::tree::Named::of(doc, node),
     })?;
     match probe_key_of(doc, standing, Some(eval), node) {
         // A space no picture shows has nothing to move.
         Ok(key) => held_check(doc, &picture.shown_spaces(doc), key, node).map(|()| key),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
         Err(Unplaced::Refused) => Err(AdmissionFault::NoSpace {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
         Err(Unplaced::Nowhere) => Err(AdmissionFault::Stranded {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
         Err(Unplaced::World) => Err(AdmissionFault::InTheWorld {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
     }
 }
@@ -886,7 +871,7 @@ fn held_check(
     node: RecipeNodeId,
 ) -> Result<(), AdmissionFault> {
     frame_standing(doc, shown, key).map_err(|unstanding| {
-        let node = doc.spoken(node);
+        let node = crate::tree::Named::of(doc, node);
         match (unstanding, key) {
             (Unstanding::Gone, FrameKey::Space(space)) => AdmissionFault::NoSuchSpace {
                 node,
@@ -899,7 +884,7 @@ fn held_check(
             // A profile's frame is held on the profile itself.
             (Unstanding::Gone | Unstanding::NotShown, FrameKey::Profile(profile)) => {
                 AdmissionFault::NoSuchNode {
-                    node: doc.spoken(profile),
+                    node: crate::tree::Named::of(doc, profile),
                 }
             }
             (Unstanding::Framed(into), _) => AdmissionFault::DrawnOnAFrame {
@@ -975,15 +960,7 @@ impl Unheld {
             Unstanding::Gone => Self::Gone,
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
-                into: into.map(|into| {
-                    crate::tree::said(
-                        &pncad::document::Said(
-                            &doc.spoken_space(into),
-                            pncad::document::Speaker::of(doc),
-                        )
-                        .sentence(),
-                    )
-                }),
+                into: into.map(|into| crate::spaces::Stands::at(doc, into).name()),
             },
         }
     }
@@ -1063,14 +1040,14 @@ fn gesture_check(
     let Probe { key, node } = probe;
     if doc.node(node).is_none() {
         return Err(AdmissionFault::NoSuchNode {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         });
     }
     held_check(doc, shown, key, node)?;
     match probe_key_of(doc, standing, eval, node) {
         Ok(found) if found == key => Ok(()),
         Ok(FrameKey::Space(found)) => Err(AdmissionFault::MovedSpace {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
             into: Box::new(doc.spoken_space(found)),
         }),
         // Whether a profile is free is fixed at its insert (its
@@ -1079,16 +1056,16 @@ fn gesture_check(
         // is that gesture's own key, matched above.
         Ok(FrameKey::Profile(_)) => Ok(()),
         Err(Unplaced::World) => Err(AdmissionFault::MovedSpace {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
             into: Box::new(doc.spoken_space(VarId::WORLD)),
         }),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
         Err(Unplaced::Refused) if answers == Answers::Structural => Ok(()),
         Err(Unplaced::Refused) => Err(AdmissionFault::NoSpace {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
         Err(Unplaced::Nowhere) => Err(AdmissionFault::Stranded {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
         }),
     }
 }
@@ -1997,7 +1974,7 @@ impl DisplayState {
     ) -> Result<(), DisplayFault> {
         if let Some(&node) = nodes.iter().find(|&&node| doc.node(node).is_none()) {
             return Err(AdmissionFault::NoSuchNode {
-                node: doc.spoken(node),
+                node: crate::tree::Named::of(doc, node),
             }
             .into());
         }
@@ -2202,14 +2179,8 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = crate::tree::said(
-                            &pncad::document::Said(
-                                &doc.spoken_space(space),
-                                pncad::document::Speaker::of(doc),
-                            )
-                            .sentence(),
-                        );
-                        let witness_said = crate::tree::spelled(&doc.spoken(witness));
+                        let said = crate::spaces::Stands::at(doc, space).name();
+                        let witness_said = crate::tree::name_of(doc, witness);
                         (
                             SavedKey::Space {
                                 space,
@@ -2219,10 +2190,9 @@ impl DisplayState {
                             said,
                         )
                     }
-                    FrameKey::Profile(node) => (
-                        SavedKey::Profile(node),
-                        crate::tree::spelled(&doc.spoken(node)),
-                    ),
+                    FrameKey::Profile(node) => {
+                        (SavedKey::Profile(node), crate::tree::name_of(doc, node))
+                    }
                 };
                 SavedFrame {
                     key,
@@ -2430,7 +2400,7 @@ impl DisplayState {
                     });
                 }
                 let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
-                    node: doc.spoken(node),
+                    node: crate::tree::Named::of(doc, node),
                 })?;
                 box_check(doc, eval, &shown, probed.key, &frame, tol)?;
                 Ok((frame, ()))
@@ -2483,7 +2453,7 @@ impl DisplayState {
             && !frame.is_identity_bits()
         {
             let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
-                node: doc.spoken(node),
+                node: crate::tree::Named::of(doc, node),
             })?;
             box_check(doc, eval, &self.shown(), probed.key, frame, tol)?;
         }

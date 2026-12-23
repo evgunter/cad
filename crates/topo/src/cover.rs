@@ -18,7 +18,7 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 
@@ -458,12 +458,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .flatten()
                 .and_then(ChartWindow::both)
                 .and_then(|(u, v)| {
-                    Cover::patch(
-                        frame,
-                        (ring.major_radius(), ring.minor_radius()),
-                        Some(u),
-                        v,
-                    )
+                    Cover::patch(frame, (ring.major_radius(), ring.minor_radius()), u, v)
                 });
             and_proven(base(Apex::MayHold), rect)
         }
@@ -1303,7 +1298,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         );
         matches!(square, Ok(Sign::Zero)).then_some(seam).ok_or(())
     });
-    let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
+    let patch = |u_ref: Vec3<T>, u: CoverSpan<T>| {
         Cover::patch(
             &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, unit, u_ref,
@@ -1314,8 +1309,8 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         )
     };
     match trim.az.zip(seam) {
-        Some(((lo, hi), seam)) => patch(seam.get(), Some(ParamWindow::new(lo, hi))),
-        None => patch(unit.orthonormal_basis().0, None),
+        Some(((lo, hi), seam)) => patch(seam.get(), (lo, hi).into()),
+        None => patch(unit.orthonormal_basis().0, CoverSpan::Whole),
     }
 }
 
@@ -2300,7 +2295,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     let curve = certified.ok_or(EdgeUncovered::Scaffold)?;
-    edge_cover_over(curve.carrier(), curve.params(), ends)
+    edge_cover_over(curve.carrier(), curve.cover_span(), ends)
 }
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
@@ -2316,7 +2311,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 /// As [`edge_cover_of`], save [`EdgeUncovered::Scaffold`].
 pub(crate) fn edge_cover_over<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
-    span: (T, T),
+    span: impl Into<CoverSpan<T>>,
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     geom_brep::session_box::edge_cover(carrier, span, ends).map_err(EdgeUncovered::from)
@@ -2431,7 +2426,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
 /// a span come through here, but for two production sites that read
 /// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
-/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
+/// span) and `rim_wedge`'s rim (its whole circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
 /// through `containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which

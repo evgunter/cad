@@ -431,7 +431,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::cover::*;
     use geom::cover::BoxAxes;
-    use geom::cover::{Cover, ParamWindow};
+    use geom::cover::{Cover, CoverSpan, ParamWindow};
     use geom_core::UnitVec3;
     use geom_core::exact::Dd;
 
@@ -2643,7 +2643,7 @@ pub(crate) mod tests {
                 Cover::patch(
                     &geom::Frame::new(center, axis, u_ref),
                     (major, minor),
-                    Some(ParamWindow::new(u.0, u.1)),
+                    ParamWindow::new(u.0, u.1),
                     ParamWindow::new(v.0, v.1),
                 )
                 .unwrap(),
@@ -3799,7 +3799,6 @@ pub(crate) mod tests {
         let r = 1e3;
         let origin = Point3::origin();
         let band = witness_band();
-        let turn = || ParamWindow::new(0.0, core::f64::consts::TAU);
         for t in [1e-12f64, 1e-9, 1e-8, 1e-7, 1e-4, 1e-2] {
             let tilted = Vec3::new(t.sin(), 0.0, t.cos());
             let unit = UnitVec3::new(tilted, "boxes_test_axis", band).unwrap();
@@ -3812,7 +3811,7 @@ pub(crate) mod tests {
             let cone = Cover::frustum(origin, unit, 1.0, ParamWindow::new(r, r)).unwrap();
             let frame = geom::Frame::new(origin, tilted, u_ref);
             let tube = Cover::tube(&frame, r, 0.0).unwrap();
-            let patch = Cover::patch(&frame, (r, 0.0), Some(turn()), turn()).unwrap();
+            let patch = Cover::patch(&frame, (r, 0.0), CoverSpan::Whole, CoverSpan::Whole).unwrap();
             for (what, reach, slack) in [
                 ("the slab", slab.support(z), 0.0),
                 (
@@ -3976,7 +3975,7 @@ mod rect_extent_rows {
         let patch = Cover::patch(
             &geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
             (major, minor),
-            Some(ParamWindow::new(u0, u1)),
+            ParamWindow::new(u0, u1),
             ParamWindow::new(v0, v1),
         )
         .unwrap();
