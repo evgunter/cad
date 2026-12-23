@@ -432,8 +432,9 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
 }
 
 /// **Over a box of width the filleted box builds, and its top reads the
-/// eight stored tangents it reads at `f64`.** Measured at opt-level 1;
-/// the reading has differed between builds
+/// eight stored tangents it reads at `f64`.** Measured at opt-level 1
+/// at the default ε and at opt-level 2 at ε 1e-6, 1e-9 and 1e-12; whether
+/// the hosted nightly reads it so is open
 /// (`work/green/a-filleted-boxs-verdict-over-its-box-depends-on-the-machine.md`).
 #[test]
 fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {

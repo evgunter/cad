@@ -49,3 +49,14 @@ opt-level 1.** Probe run 51193949490 on main at `cbda3686b2` (default ε,
 51171477494), which builds at the same level. So the cloud container is not
 what separates the readings. It leaves the optimisation level the likelier
 candidate; no hosted run at opt-level 2 was read here.
+
+- 2026-12-23 — **Eight more readings, all of them building** (READREACH,
+  `readreach/one-view-of-ends`), in one cloud container: opt-level 1 at
+  the default ε, and opt-level 2 at the default ε, 1e-6 and 1e-12, each
+  with that branch's change switched off and on. Each reads
+  `Ok([(Outer, [(Tangent, Stored) × 8])])`, so that change is not what
+  makes it build here. Opt-level 1 was not run at 1e-6 or 1e-12. The
+  branch re-cuts the pinned row to this read, as
+  `a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box`.
+  Not measured: the hosted nightly, so what separated its reading is
+  still open.
