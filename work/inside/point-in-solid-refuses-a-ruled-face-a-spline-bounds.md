@@ -103,5 +103,8 @@ Branch `inside/ruled-face-spline-bounds`.
   sorts its pieces and stops later, at `CurvedPairUnsupported` for a
   cylinder against a spline in the interior-loop guard
   (`work/splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm.md`).
-  At 1e-12 it stops as before, at a volume over the trimmed lane's
-  span limit.
+  At 1e-12 it stops where it did, at a volume over the trimmed lane's
+  span limit, now for two solids: the loop is a hollow tube, so the cut
+  leaves a disc of the bulb's wall loose in its bore. Both shells were
+  there before; the disc's role was unread, so `sort_into_pieces` left it
+  under the bulb's solid.

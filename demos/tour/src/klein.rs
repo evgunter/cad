@@ -631,14 +631,18 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
 /// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined,
 /// described and sorted, and the interior-loop guard stops on the neck's
 /// cylinder and a spline wall of the loop, which touches that cylinder's
-/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and its volume stops on a face under a trim
-/// image past the trimmed lane's span limit.
+/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and
+/// its volume stops on a face under a trim image past the trimmed lane's
+/// span limit, once for each of its two solids: the bulb is a thin wall
+/// and the loop a hollow tube, so the cut takes a ring out of the wall and
+/// leaves the disc inside the tube's bore loose. A disc whose role is
+/// unread would stay filed under the bulb's solid, and stop once.
 pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
     if tol.eps() <= 1e-12 {
         let shown = format!("{e:?}");
         matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 1
-            && shown.contains(crate::lily::SPAN_LIMIT)
+            && shown.matches("VolumeUncomputable").count() == 2
+            && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
     } else {
         matches!(
             e,
