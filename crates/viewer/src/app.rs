@@ -6838,6 +6838,11 @@ mod properties_pane_tests {
         );
     }
 
+    /// Where the open tool's way out is.
+    fn way_out(painted: &[(String, egui::Rect)]) -> egui::Pos2 {
+        Driven::only(painted, "Cancel")
+    }
+
     /// Where the depth row's doors (its `…`, the first painted) are.
     fn depth_doors(painted: &[(String, egui::Rect)]) -> egui::Pos2 {
         painted
@@ -13085,7 +13090,8 @@ mod properties_pane_tests {
         other.perform_batch(vec![SessionOp::Save(path.clone())]);
         let other_id = other.session.committed_doc().id();
 
-        let (mut driven, _top) = Driven::holding_the_top_cap();
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
         driven.select(Selection::Node(extrude()));
         driven.door(0, "name…");
         let var = driven
@@ -13101,7 +13107,6 @@ mod properties_pane_tests {
             "two documents"
         );
         driven.perform(SessionOp::Open(path.clone()));
-        let removed = std::fs::remove_dir_all(&dir);
         driven.select(Selection::Node(extrude()));
         let painted = driven.quiet();
         let doc = driven.app.session.committed_doc();
@@ -13122,6 +13127,11 @@ mod properties_pane_tests {
             !painted.iter().any(|(run, _)| run == "Name"),
             "nor drawn: {painted:?}"
         );
+
+        let (mut driven, _top) = Driven::holding_the_top_cap();
+        driven.perform(SessionOp::Open(path));
+        let removed = std::fs::remove_dir_all(&dir);
+        driven.quiet();
         assert_eq!(
             driven.app.tools.on_face().and_then(|tool| tool.face()),
             None,
@@ -14335,16 +14345,16 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Delta-3: the profile-on-a-face form growing above the name moves
-    /// no row under the pointer**: the form's latch line
+    /// **Delta-3: the profile-on-a-face form growing moves no button of
+    /// its own under the pointer**: the form's latch line
     /// (`create::trace_rows`, `drafts::latch_said`) is drawn in the open
     /// tool's place, in no hold block. The form holds the extrude's top
     /// cap; the extrude takes a label long enough that the latch line
-    /// wraps, while the pointer rests on the depth row's doors. With the
-    /// pointer off the pane, the same rename moves the row down (the
+    /// wraps, while the pointer rests on its way out. With the
+    /// pointer off the pane, the same rename moves the button down (the
     /// premise: the form grew).
     #[test]
-    fn the_on_face_form_growing_above_the_name_moves_no_row_under_the_pointer() {
+    fn the_on_face_form_growing_moves_no_button_under_the_pointer() {
         const LONG: &str = "a label long enough that the profile-on-a-face form's latch line \
                             wraps onto more lines than one in the inspector pane, and then some";
         let rename = || SessionOp::SetLabel {
@@ -14358,25 +14368,25 @@ mod properties_pane_tests {
         };
         let mut away = opened();
         let painted_away = away.quiet();
-        let was = depth_doors(&painted_away);
+        let was = way_out(&painted_away);
         away.app.perform_batch(vec![rename()]);
-        let moved = depth_doors(&away.quiet());
+        let moved = way_out(&away.quiet());
         assert!(
             moved.y > was.y + 5.0,
-            "premise: with the pointer away, the form's growth pushes the row down: \
+            "premise: with the pointer away, the form's growth pushes the button down: \
              {was:?} then {moved:?}"
         );
         let mut pane = opened();
         let painted = pane.quiet();
-        let before = depth_doors(&painted);
+        let before = way_out(&painted);
         pane.hovered(before);
         pane.app.perform_batch(vec![rename()]);
         pane.settled(quiescent, Some(before));
         let painted = pane.hovered(before);
-        let after = depth_doors(&painted);
+        let after = way_out(&painted);
         assert!(
             (after.y - before.y).abs() < 1.0,
-            "the row under the pointer stays put while the form above the name grows: \
+            "the button under the pointer stays put while the form grows: \
              {before:?} then {after:?}"
         );
     }
@@ -14541,15 +14551,15 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The open tool growing above the selection's name moves no row
-    /// under the pointer**: its lines that change are hold blocks
+    /// **The open tool growing moves no button of its own under the
+    /// pointer**: its lines that change are hold blocks
     /// (`pane::hold`), under the room the hold reserves. The boolean tool holds the
     /// extrude; the extrude takes a label long enough that the tool's
-    /// held-picks line wraps, while the pointer rests on the depth row's
-    /// doors. With the pointer off the pane, the same rename moves the
-    /// row down (the premise: the tool grew).
+    /// held-picks line wraps, while the pointer rests on the way out.
+    /// With the pointer off the pane, the same rename moves the
+    /// button down (the premise: the tool grew).
     #[test]
-    fn the_open_tool_growing_above_the_name_moves_no_row_under_the_pointer() {
+    fn the_open_tool_growing_moves_no_button_under_the_pointer() {
         const LONG: &str = "a label long enough that the boolean tool's held-picks line \
                             wraps onto more lines than one in the inspector pane";
         let rename = || SessionOp::SetLabel {
@@ -14569,90 +14579,68 @@ mod properties_pane_tests {
             painted
                 .iter()
                 .any(|(run, _)| run.contains("member 1") || run.contains("body kept")),
-            "premise: the tool's picks line heads the inspector: {painted:?}"
+            "premise: the tool's picks line is drawn: {painted:?}"
         );
-        let before = depth_doors(&painted);
+        let before = way_out(&painted);
         pane.hovered(before);
         pane.app.perform_batch(vec![rename()]);
         pane.settled(quiescent, Some(before));
         let painted = pane.hovered(before);
-        let after = depth_doors(&painted);
+        let after = way_out(&painted);
         // Off the pane, the same rename.
         let mut away = opened();
         let painted_away = away.quiet();
-        let was = depth_doors(&painted_away);
+        let was = way_out(&painted_away);
         away.app.perform_batch(vec![rename()]);
-        let moved = depth_doors(&away.quiet());
+        let moved = way_out(&away.quiet());
         assert!(
             moved.y > was.y + 5.0,
-            "premise: with the pointer away, the tool's growth pushes the row down: \
+            "premise: with the pointer away, the tool's growth pushes the button down: \
              {was:?} then {moved:?}"
         );
         assert!(
             (after.y - before.y).abs() < 1.0,
-            "the row under the pointer stays put while the tool above the name grows: \
+            "the button under the pointer stays put while the tool grows: \
              {before:?} then {after:?}"
         );
     }
 
-    /// **A status arriving with a run, under an open tool, moves no row
-    /// under the pointer** (the hold's own case: a block that arrives
-    /// with a run, not with an edit the pointer made, here under the
-    /// room the hold reserves above the open tool). The boolean tool
-    /// holds the extrude while the pointer rests on the depth row's
-    /// doors; the depth is set to zero, and when the run lands the
-    /// extrude has failed and the inspector's status says so between the
-    /// tool and the row. With the pointer off the pane, the same landing
-    /// moves the row down (the premise: the status arrived above it).
+    /// **A failure arriving with a run, under an open tool, moves nothing
+    /// of the tool's**: the boolean tool holds the extrude, whose depth is
+    /// set to zero; when the run lands the extrude has failed and the pane
+    /// says so, whole, below everything the tool draws.
     #[test]
-    fn a_status_arriving_with_a_run_under_an_open_tool_moves_no_row_under_the_pointer() {
-        let fail = || SessionOp::SetSlot {
+    fn a_failure_arriving_under_an_open_tool_stands_below_it() {
+        let mut pane = Driven::with(Vec::new());
+        pane.settle();
+        pane.app.tools.open(crate::tools::ToolKind::Boolean);
+        pane.select(Selection::Node(extrude()));
+        let before = pane.quiet();
+        pane.app.perform_batch(vec![SessionOp::SetSlot {
             node: extrude(),
             slot: SlotId::Distance,
             value: crate::props::SlotValue::Continuous(0.0),
-        };
-        let opened = || {
-            let mut pane = Driven::with(Vec::new());
-            pane.settle();
-            pane.app.tools.open(crate::tools::ToolKind::Boolean);
-            pane.select(Selection::Node(extrude()));
-            pane
-        };
-        let mut away = opened();
-        let was = depth_doors(&away.quiet());
-        away.app.perform_batch(vec![fail()]);
-        let landed = away.quiet();
-        let moved = depth_doors(&landed);
-        let status = landed
+        }]);
+        let landed = pane.quiet();
+        let said = landed
             .iter()
             .find(|(run, _)| run.starts_with("Extrude failed: "))
-            .map(|(_, rect)| rect.center());
+            .map(|(_, rect)| rect.top())
+            .unwrap_or_else(|| panic!("the failure is said: {landed:?}"));
         assert!(
-            moved.y > was.y + 5.0 && status.is_some_and(|status| status.y < moved.y),
-            "premise: with the pointer away, the status arriving with the run pushes the row \
-             down: {was:?} then {moved:?}, the status at {status:?}"
-        );
-        let mut pane = opened();
-        let before = depth_doors(&pane.quiet());
-        pane.hovered(before);
-        pane.app.perform_batch(vec![fail()]);
-        pane.settled(quiescent, Some(before));
-        let after = depth_doors(&pane.hovered(before));
-        assert!(
-            (after.y - before.y).abs() < 1.0,
-            "the row under the pointer stays put while the run's landing adds the status above \
-             it: {before:?} then {after:?}"
+            (way_out(&landed).y - way_out(&before).y).abs() < 1.0 && said > way_out(&landed).y,
+            "the tool stands still above it: {before:?} then {landed:?}"
         );
     }
 
-    /// **Delta-4: the seated tools other than the boolean, growing above
-    /// the name, move no row under the pointer**: Mirror and Pattern
+    /// **Delta-4: the seated tools other than the boolean, growing, move no
+    /// button under the pointer**: Mirror and Pattern
     /// hold the extrude, which takes a label long enough that each
     /// tool's held-picks line wraps, while the pointer rests on the
-    /// depth row's doors. Off the pane, the same rename moves the row
+    /// way out. Off the pane, the same rename moves the button
     /// down (the premise: the tool grew).
     #[test]
-    fn the_mirror_and_pattern_forms_growing_above_the_name_move_no_row_under_the_pointer() {
+    fn the_mirror_and_pattern_forms_growing_move_no_button_under_the_pointer() {
         const LONG: &str = "a label long enough that the open tool's held-picks line wraps \
                             onto more lines than one in the inspector pane, and then some";
         let rename = || SessionOp::SetLabel {
@@ -14671,23 +14659,23 @@ mod properties_pane_tests {
                 pane
             };
             let mut away = opened();
-            let was = depth_doors(&away.quiet());
+            let was = way_out(&away.quiet());
             away.app.perform_batch(vec![rename()]);
-            let moved = depth_doors(&away.quiet());
+            let moved = way_out(&away.quiet());
             assert!(
                 moved.y > was.y + 5.0,
-                "{kind:?} premise: with the pointer away, the tool's growth pushes the row \
+                "{kind:?} premise: with the pointer away, the tool's growth pushes the button \
                  down: {was:?} then {moved:?}"
             );
             let mut pane = opened();
-            let before = depth_doors(&pane.quiet());
+            let before = way_out(&pane.quiet());
             pane.hovered(before);
             pane.app.perform_batch(vec![rename()]);
             pane.settled(quiescent, Some(before));
-            let after = depth_doors(&pane.hovered(before));
+            let after = way_out(&pane.hovered(before));
             assert!(
                 (after.y - before.y).abs() < 1.0,
-                "{kind:?}: the row under the pointer stays put while the tool above the name \
+                "{kind:?}: the button under the pointer stays put while the tool \
                  grows: {before:?} then {after:?}"
             );
         }

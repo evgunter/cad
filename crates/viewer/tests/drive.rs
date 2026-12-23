@@ -551,7 +551,10 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         d.click("Revolve 1", 0).expect("the revolve's box");
         d.settle().expect("settles");
-        assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
+        assert!(
+            matches!(d.session().selection(), Selection::Node(n) if *n != revolve),
+            "the premise: the pick placed it, and the placement is selected"
+        );
         let dump = d.dump();
         assert!(dump.contains("editing the placement"), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
@@ -1712,10 +1715,64 @@ mod one_reader {
         click(d, "line to");
     }
 
-    /// **An unfinished outline is let go of, and said, when a pick of
-    /// the tool "Draw on…" opened moves the selection off its profile**:
-    /// it stands while its profile is still the selection, the tool open
-    /// or not.
+    /// **A failure's offer to set the field that caused it leaves the
+    /// open tool for that field**: the field is on the failed node's rows,
+    /// which the tool stands in place of. Red where the offer leaves the
+    /// tool open over it.
+    #[test]
+    fn a_failures_field_offer_leaves_the_tool_for_the_field() {
+        let mut d = plate("one-reader-lead-under-a-tool");
+        pick_an_edge_for_a_blend(&mut d);
+        press(&mut d, "Commit blend", 0);
+        enter(&mut d, "900 mm", false);
+        d.settle().expect("settles");
+        let blend = selected_node(&d);
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        let dump = d.dump();
+        click(&mut d, "radius…");
+        assert!(!d.shows(BOOLEAN), "the tool is left: {}", d.dump());
+        enter(&mut d, "0.3 mm", false);
+        let size = literal(&d, blend, pncad::document::SlotId::Radius).expect("a size");
+        assert!((size - 0.0003).abs() < 1e-12, "typed: {size}: {dump}");
+    }
+
+    /// **Each of two redos in a row says what it made** where an
+    /// unfinished outline keeps the selection: the selection kept is no
+    /// choice of the person's. Red where the second redo takes it for
+    /// one, and makes its node without a word.
+    #[test]
+    fn a_second_redo_over_an_unfinished_outline_says_what_it_made() {
+        let mut d = plate("one-reader-second-redo");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        let profile = d.session().selection().clone();
+        // Past the graph's box of that name.
+        press(&mut d, "Extrude", 1);
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile, "the premise");
+        begin_a_path(&mut d, 1);
+        for made in ["Extrude", "Profile"] {
+            click(&mut d, "Redo");
+            let dump = d.dump();
+            let said = dump
+                .lines()
+                .find(|line| line.contains("made; the changes pending in the profile editor"));
+            assert!(
+                said.is_some_and(|line| line.contains(made)),
+                "the {made} redone is said: {dump}"
+            );
+            assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        }
+    }
+
+    /// **An unfinished outline is let go of, and said, when "Draw on…"
+    /// opens its tool**: the tool is what the pane edits from then on.
     #[test]
     fn an_unfinished_outline_left_for_draw_on_is_said() {
         let mut d = plate("one-reader-draw-on");
@@ -1730,13 +1787,9 @@ mod one_reader {
         click(&mut d, "Draw on…");
         let dump = d.dump();
         assert!(
-            dump.contains("Start") && !dump.contains("discarded"),
-            "the draft stands while its profile is selected: {dump}"
-        );
-        pick_the_face(&mut d);
-        let dump = d.dump();
-        assert!(
-            dump.contains("the changes pending in the profile editor were discarded"),
+            dump.contains(
+                "the changes pending in the profile editor were discarded — a tool was opened"
+            ),
             "{dump}"
         );
     }

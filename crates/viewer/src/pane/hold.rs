@@ -25,6 +25,12 @@
 //! is drawn again, so the frame the pointer leaves on shows the rows
 //! where a pointer arriving from it finds them.
 //!
+//! **A press that changed what the pane edits reaches nothing drawn in
+//! its place** ([`settle`]): the pane is then another set of rows, so a
+//! double click on a tool's Close would put its second press on whatever
+//! came to stand there, a Delete included. Until the pointer moves off
+//! the press or a double click's time has run, the pane takes no press.
+//!
 //! **The pane's rows** are what the pane draws, within the pane (not
 //! the room past their end, nor beside their widest row), and each
 //! popup the pane opened — a row's menu or combo list, wherever it
@@ -135,6 +141,10 @@ struct Hold {
     reserved: f32,
     /// How far this hold has scrolled the pane and not given back.
     scrolled: f32,
+    /// Where the pointer was, and when, as what the pane edits changed
+    /// under it: the second press of a double click there is not for the
+    /// rows that came.
+    struck: Option<(egui::Pos2, f64)>,
 }
 
 fn id() -> egui::Id {
@@ -301,6 +311,18 @@ pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
     let (reserved, scrolled) = (hold.reserved, hold.scrolled);
     let was = hold.base.clone();
     let pointer = hold.pointer;
+    if hold.edited != *edited {
+        hold.struck = pointer.map(|at| (at, ui.input(|input| input.time)));
+    }
+    hold.struck = hold.struck.filter(|&struck| still_struck(ui.ctx(), struck));
+    if hold.struck.is_some() {
+        // Drawn over the rows, and so in front of each of them.
+        ui.interact(
+            ui.clip_rect(),
+            id().with(STRUCK),
+            egui::Sense::click_and_drag(),
+        );
+    }
     if hold.edited != *edited || pointer.is_none() {
         // Given back: nothing the person points at is held. The pass is
         // drawn again with the room given back, so what the person aims
@@ -365,6 +387,24 @@ pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
     if scrolled > 0.0 && short > 0.0 {
         ui.add_space(short);
     }
+}
+
+/// What senses a press the pane does not take ([`Hold::struck`]).
+const STRUCK: &str = "struck";
+
+/// Whether a press now is still the last one's double click: made where
+/// it was, and in its time, both as egui judges them. Asks for the frame
+/// its time runs out on.
+fn still_struck(ctx: &egui::Context, (at, when): (egui::Pos2, f64)) -> bool {
+    let options = ctx.options(|options| options.input_options.clone());
+    let (now, pointer) = ctx.input(|input| (input.time, input.pointer.latest_pos()));
+    let left = when + options.max_double_click_delay - now;
+    let still =
+        left > 0.0 && pointer.is_some_and(|pointer| pointer.distance(at) <= options.max_click_dist);
+    if still {
+        ctx.request_repaint_after(core::time::Duration::from_secs_f64(left));
+    }
+    still
 }
 
 /// `layout` with every block moved down by `by`.
