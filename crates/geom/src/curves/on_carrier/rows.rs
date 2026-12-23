@@ -1276,3 +1276,260 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
         assert!(off == "Ok(Off)", "off the line, box ±{w:e}: {off}");
     }
 }
+
+/// Review search (never-merge): a line or a circle and a point, both
+/// functions of one boxed number, read at `f64` at members placed
+/// exactly, at `Interval` and at `Sym<Interval>`. A decided box reading
+/// is every member's; members that differ leave it undecided.
+#[derive(Clone, Copy, Debug)]
+struct Moving {
+    circle: bool,
+    /// Carrier: where it stands, how it moves, how its direction turns.
+    at: [f64; 3],
+    slide: [f64; 3],
+    turn: (f64, f64),
+    radius: (f64, f64),
+    /// Point: its parameter and how that moves, its offset and that's slope.
+    s: (f64, f64),
+    off: (f64, f64),
+    /// The offset's direction out of the plane, in quarter turns.
+    up: f64,
+    /// Whether the point stands on the circle's axis.
+    axis: bool,
+    near: f64,
+}
+
+fn scene<T: geom_core::Decide>(m: &Moving, r: T) -> Option<(Curve3<T>, Point3<T>)> {
+    let f = T::from_f64;
+    let lin = |(a, b): (f64, f64)| f(a) + f(b) * r;
+    let c = Point3::new(
+        lin((m.at[0], m.slide[0])),
+        lin((m.at[1], m.slide[1])),
+        lin((m.at[2], m.slide[2])),
+    );
+    let a = lin(m.turn);
+    let (e1, e2) = (
+        Vec3::new(a.cos(), a.sin(), f(0.0)),
+        Vec3::new(-a.sin(), a.cos(), f(0.0)),
+    );
+    let z = Vec3::new(f(0.0), f(0.0), f(1.0));
+    let (s, off) = (lin(m.s), lin(m.off));
+    let (cu, su) = (f(m.up.cos()), f(m.up.sin()));
+    if m.circle {
+        let rad = lin(m.radius);
+        let carrier = Curve3::circle(c, z, geom_core::Size::fixture(rad), e1);
+        let q = if m.axis {
+            c + z * s
+        } else {
+            let out = e1 * s.cos() + e2 * s.sin();
+            c + out * (rad + off * cu) + z * (off * su)
+        };
+        Some((carrier, q))
+    } else {
+        let dir = geom_core::UnitVec3::new(e1, "rows", band()).ok()?;
+        Some((
+            Curve3::line(c, dir),
+            c + e1 * s + e2 * (off * cu) + z * (off * su),
+        ))
+    }
+}
+
+fn place<T: super::StoresFoot>(m: &Moving, r: T) -> Option<(&'static str, &'static str)> {
+    let (c, q) = scene(m, r)?;
+    let foot = c.foot(q, T::from_f64(m.near), band());
+    assert!(matches!(foot.held, super::Held::Model));
+    let got = name(foot.on_carrier(band()));
+    // The reading as it was: the zero reach taken as a bound.
+    let old = geom_core::k_stats::decide_reported(
+        "curve_carrier_gap",
+        geom_core::Margin::of(foot.gap).less(-0.0),
+        band(),
+    );
+    let new = foot.gap_reading(band());
+    let show = |d: &Result<geom_core::Decided, geom_core::Indeterminate>| match d {
+        Ok(d) => match d.sign {
+            geom_core::Sign::Zero => "zero",
+            geom_core::Sign::Positive => "positive",
+            geom_core::Sign::Negative => "negative",
+        },
+        Err(_) => "undecided",
+    };
+    // A sign the old reading decided is kept.
+    if old.is_ok() {
+        assert_eq!(show(&old), show(&new), "{m:?}");
+    }
+    Some((got, show(&old)))
+}
+
+#[test]
+fn review_a_decided_box_reading_is_every_members() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut u = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    for k in 0..300 {
+        let w = [1e-10, 1e-9, 1e-8, 1e-6, 1e-4, 1e-2][k % 6];
+        let circle = u() < 0.6;
+        let pick = |x: f64, y: f64| if x < 0.5 { 0.0 } else { y };
+        let m = Moving {
+            circle,
+            at: [u() - 0.5, u() - 0.5, u() - 0.5],
+            slide: [pick(u(), u() - 0.5), pick(u(), u() - 0.5), pick(u(), 1.0)],
+            turn: (pick(u(), 3.0 * u()), pick(u(), u() - 0.5)),
+            radius: (0.3 + u(), pick(u(), 1.0)),
+            s: (pick(u(), 6.0 * u() - 3.0), pick(u(), u())),
+            off: (
+                [0.0, 0.0, 0.5e-9, 3e-9, 2e-8, 1e-3][(u() * 6.0) as usize],
+                pick(u(), [1.0, 1e-3, 0.0][(u() * 3.0) as usize]),
+            ),
+            up: pick(u(), core::f64::consts::TAU * u()),
+            axis: circle && u() < 0.08,
+            near: 6.0 * u() - 3.0,
+        };
+        let members: Vec<_> = (0..=16)
+            .filter_map(|i| place::<f64>(&m, w * (f64::from(i) / 8.0 - 1.0)))
+            .map(|(got, _)| got)
+            .collect();
+        let has = |x| members.contains(&x);
+        let plain = place(&m, Interval::from_bounds(-w, w));
+        let sym = with_session(budget, || {
+            let r = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("review")),
+                Interval::from_bounds(-w, w),
+                -w,
+                w,
+            );
+            place(&m, r)
+        })
+        .0;
+        for (lane, got) in [("interval", plain), ("sym", sym)] {
+            let Some((got, old)) = got else { continue };
+            // A member read in the band answers neither way.
+            assert!(
+                !(got == "on" && has("off")),
+                "{lane} w {w:e} {m:?} {members:?}"
+            );
+            assert!(
+                !(got == "off" && has("on")),
+                "{lane} w {w:e} {m:?} {members:?}"
+            );
+            let differ = has("on") && has("off");
+            assert!(!differ || got == "escalated", "{lane} w {w:e} {m:?}");
+            let all_on = members.iter().all(|x| *x == "on");
+            *tally
+                .entry(format!(
+                    "{lane} {} members {} got {got}, gap was {old}",
+                    if m.axis {
+                        "axis"
+                    } else if circle {
+                        "circle"
+                    } else {
+                        "line"
+                    },
+                    if differ {
+                        "differ"
+                    } else if all_on {
+                        "on"
+                    } else if has("on") || has("escalated") {
+                        "some in band"
+                    } else {
+                        "off"
+                    },
+                ))
+                .or_default() += 1;
+        }
+    }
+    for (k, n) in tally {
+        println!("{n:5} {k}");
+    }
+}
+
+/// Review (never-merge): at a point scalar the reading alone is the
+/// reading under a zero bound, record and all: a zero gap, the band's
+/// edges, no number and the range's ends.
+#[test]
+fn review_a_model_foots_gap_reads_the_same_record_at_a_point() {
+    use geom_core::k_stats::decide_reported;
+    use geom_core::{Interval, Margin, Real as _};
+    let c = circle();
+    let base = c.foot(Point3::new(2.0, 0.0, 1.0), 0.0, band());
+    let bits = |x: f64| format!("{:?} {:x}", x, x.to_bits());
+    for gap in [
+        0.0,
+        5e-324,
+        1e-300,
+        ZERO,
+        ZERO.next_up(),
+        10.0 * ZERO,
+        (10.0 * ZERO).next_down(),
+        1.0,
+        f64::MAX,
+        f64::INFINITY,
+        f64::NAN,
+    ] {
+        let foot = super::Foot { gap, ..base };
+        let old = decide_reported("curve_carrier_gap", Margin::of(gap).less(-0.0), band());
+        assert_eq!(
+            format!("{:?}", foot.gap_reading(band())),
+            format!("{old:?}"),
+            "{gap:e}"
+        );
+        assert_eq!(bits(gap - (-0.0)), bits(gap));
+        let i = Interval::from_f64(gap);
+        let new = decide_reported("curve_carrier_gap", Margin::of(i), band());
+        let old = decide_reported("curve_carrier_gap", Margin::of(i).less(-0.0), band());
+        assert_eq!(format!("{new:?}"), format!("{old:?}"), "{gap:e}");
+    }
+}
+
+/// **A point at a spline's held end reads on over a box**: the end is the
+/// model's own parameter, so its gap is read alone as a closed form's is,
+/// and where the net moves with the point it is zero at every member. Red
+/// if only a line's and a circle's foot is read alone.
+#[test]
+fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        for off in [0.0, 1e-3] {
+            let got = with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("held_end_slide")),
+                    Interval::from_bounds(-w, w),
+                    -w,
+                    w,
+                );
+                let c: Curve3<Boxed> = spline().fixture_at(geom_core::lift::Embed);
+                let Curve3::Nurbs(net) = c else {
+                    unreachable!("a spline")
+                };
+                let slide = Vec3::new(r, f(0.0), f(0.0));
+                let c = Curve3::Nurbs(std::sync::Arc::new(net.map_points(|p| p + slide)));
+                // Beyond the start, against the end's tangent.
+                let q = Point3::new(r - f(off), f(0.0), f(0.0));
+                let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
+                assert!(matches!(foot.held, super::Held::Model), "{:?}", foot.held);
+                format!("{:?}", foot.on_carrier(band()))
+            })
+            .0;
+            let want = if off == 0.0 { "Ok(On" } else { "Ok(Off" };
+            assert!(got.starts_with(want), "off {off:e}, box ±{w:e}: {got}");
+        }
+    }
+}
