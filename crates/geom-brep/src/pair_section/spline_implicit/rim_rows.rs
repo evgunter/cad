@@ -59,7 +59,7 @@ fn plane() -> Rim {
 
 /// [`rims`] and a ring whose outer side the rim runs round.
 fn every_rim() -> [Rim; 5] {
-    let (rise, minor) = (0.5_f64, 0.08);
+    let (rise, minor) = (0.5_f64, 0.1);
     let (sin, cos) = rise.sin_cos();
     let [plane, cylinder, sphere, cone] = rims();
     let ring = geom::RingTorus::fixture(R - minor * cos, minor, geom_core::Tol::witness());
