@@ -488,6 +488,7 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
 
     const COMPONENT: &'static str = "bool_torus_region_component";
 
+    const READ: &'static str = "bool_torus_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_torus_region_order", "bool_torus_region_cross");
 
