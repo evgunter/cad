@@ -426,3 +426,5 @@ evidence. (EMBEDCONE orchestrator)
 - 2026-12-22 — **`sphere-key` is PR 9774**, gate and closure green at `e930e30463`. Its two reviews are out on that head, under the reviewer comparison.
   - Measured on `embedgate/gate` with PR 9479: the two `the_door_reads_seam_regions…` blockers go green. The three `seam_siblings` tests stay red, as expected, and wait for `pole-joints`.
   - Four ball × cylinder `the_door_names…` tests are also red there, with and without this change.
+- 2026-12-22 — **A reboot stopped PR 9774's two reviewers and PR 9479's fix pass.** All three resumed from their transcripts; hosted runs survived. Both reviewers were cut off and resumed alike, on the same arms with the same text. An interrupted review is outside the comparison's counts, and the row will say so.
+  - CI's busy mode is on (`memories/orchestration-model.md`). `closure` runs nothing, so a unit here names the dependents' tests it ran.
