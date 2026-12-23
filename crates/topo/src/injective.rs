@@ -28340,7 +28340,8 @@ mod presentation_rows {
     #[test]
     fn a_cell_a_rounding_past_a_rims_corner_is_vacuous_and_one_past_the_touch_is_not() {
         let (s, b) = (cylinder(), wide_rectangle(0.0));
-        let at = |lo: f64| chart(&s, &b, &all(4), (1.9, 2.1), (lo, 1.5));
+        // The side edge `u = 2` and the top, the two near the cell.
+        let at = |lo: f64| chart(&s, &b, &[1, 2], (1.9, 2.1), (lo, 1.5));
         assert_eq!(at(1.0_f64.next_down()), Read::Vacuous, "one ulp past");
         for d in [1e-12, 1e-7] {
             let lo = 1.0 - d;

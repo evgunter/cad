@@ -10240,6 +10240,11 @@ fn swept_at_stall<
 /// face it crosses, which no body would show. Beside an end the pair is
 /// read by the second-order arm alone, which reads the edge's place on the
 /// separating carrier by value.
+///
+/// **A crossing beside a crease is not asked here.** A caller that wants one
+/// asks the reading under test directly, of the pieces it signs
+/// (`injective`'s `beside_apex_rows`), or builds a body whose faces share no
+/// edge.
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::panic)]
 pub(crate) fn embedded_with_a_face_moved(

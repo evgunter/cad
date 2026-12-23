@@ -158,10 +158,13 @@ The third thing in the way was the needles' rim, not the cusp:
 `a_horns_cusp_turns_on_the_faces_side_from_above_and_below` now passes at
 ε unset, 1e-6 and 1e-12, in 0.8 s where it spent the budget. Rows:
 `topo::injective`'s `beside_apex_rows`, and in `the_football_revolves`
-`a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn`
-and `a_needles_cap_moved_into_its_sheet_is_never_embedded` (without the
-check of the plane's value along the axis, a cap leaned into the sheet by
-0.01 reads `Embedded`).
+`a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn`.
+Measured once on the whole walk, with a cap read leaned into the needle's
+sheet by 0.01: without the check of the plane's value along the axis it
+reads `Embedded`, and with it, crossing. That row is not kept: the cap
+shares a crease with the sheet, and a separator through a shared edge
+holds both faces to it by the edge's key, which a moved cap breaks
+(`topo::test_support::embedded_with_a_face_moved` panics there).
 
 **Two contacts at the cusp are left.**
 
@@ -181,5 +184,8 @@ check of the plane's value along the axis, a cap leaned into the sheet by
   edge's whole curve for its zero, though the pair shares the vertex
   alone, and no separator signs it. A
   plane through the axis between the caps would have each to one side at
-  second order. Not built, and `embedgate/pinned-two-face-pair`'s
-  order-two readings (PR 9753) were not tried on it.
+  second order. **`embedgate/pinned-two-face-pair` (PR 10025) reads it**: with that
+  branch merged into this one, the caps asked alone are `Embedded` at
+  turns 0.5, 2, 3, 3.6 and 5 (23 to 29 splits), and
+  `a_horns_cusp_revolved_part_way_is_its_lune` passes whole. So nothing is
+  built for them here, and the row closes when both are in.
