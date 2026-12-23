@@ -657,9 +657,9 @@ where
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], between two bare points. A caller that holds an edge
-/// reads its line ([`on_segment_margin`]), and only its straight edges, since
-/// an arc's chord is not boundary.
+/// [`on_boundary`], between two bare points: a polygon's corners. No edge's
+/// line may be asked of it, since it draws the chord. A caller that holds an
+/// edge reads the edge's own line ([`on_segment_margin`]).
 ///
 /// # Errors
 ///

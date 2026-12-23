@@ -140,7 +140,7 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
 use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::ray_walk::{self, ParityRows, RayFault, SegmentRows};
 use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
 use crate::spline_arc::SplineArc;
@@ -694,6 +694,7 @@ pub(crate) const SCHEDULE: [Vec3<f64>; 16] = [
 ];
 
 /// Collects the loop's vertex points in cycle order.
+#[cfg(test)]
 fn loop_points<T: Decide>(lp: CycleLoop<'_, T>) -> Result<Vec<Point3<T>>, PointInLoopError> {
     let points: Vec<Point3<T>> = lp.edges().iter().map(|member| member.point).collect();
     if points.len() < 2 {
@@ -705,10 +706,8 @@ fn loop_points<T: Decide>(lp: CycleLoop<'_, T>) -> Result<Vec<Point3<T>>, PointI
 /// Trilean containment of `q` in the POLYGON through `r#loop`'s
 /// vertices, with unit plane normal `normal`; `q` is assumed to lie in
 /// the loop's plane. That polygon is the loop's region only when every
-/// edge is a line, so the walk's one caller is [`point_in_loop`] (and
-/// its projected read), once every edge's carrier reads as a line;
-/// check 9's tests call it only to show a fixture's polygon is not its
-/// region.
+/// edge is a line: check 9's tests ask it to show a fixture's polygon is
+/// not its region, and [`point_in_loop`] reads the edges themselves.
 ///
 /// Blind to the sign of `normal`, as [`point_in_loop`] states.
 ///
@@ -716,6 +715,7 @@ fn loop_points<T: Decide>(lp: CycleLoop<'_, T>) -> Result<Vec<Point3<T>>, PointI
 ///
 /// [`PointInLoopError`] — escalation, ray exhaustion, or a loop of
 /// fewer than two corners.
+#[cfg(test)]
 pub(crate) fn point_in_vertex_polygon<T: Decide>(
     lp: CycleLoop<'_, T>,
     normal: Vec3<T>,
@@ -732,8 +732,8 @@ pub(crate) fn point_in_vertex_polygon<T: Decide>(
     polygon_walk(r#loop, &points, normal, q, band)
 }
 
-/// [`point_in_vertex_polygon`]'s ray walk alone, for a point its
-/// pre-pass (or a caller's) has placed off the boundary: `In` or `Out`.
+/// The ray walk of the polygon through `points`, for a point a boundary
+/// pass has placed off its edges: `In` or `Out`.
 fn polygon_walk<T: Decide>(
     r#loop: LoopKey,
     points: &[Point3<T>],
@@ -1110,7 +1110,7 @@ pub(crate) enum LoopEdge<T: geom_core::Real> {
     /// A line, with the one its edge holds, read through its two vertices
     /// ([`geom_brep::line_through`]); or null scaffolding, a zero-length
     /// coincident copy, which holds none.
-    Chord(Option<geom::Line<T>>), // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine (a variant, not the boolean's `Chord`)
+    Straight(Option<geom::Line<T>>),
     /// A circle or ellipse arc.
     Conic(ConicArc<T>),
     /// An arc of a spiric oval.
@@ -1177,6 +1177,23 @@ pub(crate) enum EdgeContact {
     Unread,
 }
 
+/// **Whether `q` lies within the band of the straight edge between `ends`**,
+/// read on the line [`geom_brep::line_through`] gives it: the margin that
+/// put it there, or `None` off it.
+fn on_straight_edge<T: Decide>(
+    held: Option<geom::Line<T>>,
+    ends: (Point3<T>, Point3<T>),
+    q: Point3<T>,
+    rows: &SegmentRows,
+    band: Band,
+) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
+    let distance = || {
+        let read = geom_brep::line_through(held.map(|line| line.dir), ends);
+        read.line.distance_within(q, (T::zero(), read.length))
+    };
+    ray_walk::on_segment_margin(ends.0, ends.1, q, distance, rows, band)
+}
+
 impl<T: Decide> LoopEdge<T> {
     /// **The one boundary reading of an edge** `a → b`, shared by every
     /// point-in-loop door: a straight edge by the distance to its closed
@@ -1194,13 +1211,9 @@ impl<T: Decide> LoopEdge<T> {
         T: geom::StoresFoot,
     {
         Ok(match self {
-            Self::Chord(held) => {
-                let distance = || {
-                    let read = crate::census::read_through(*held, (a, b));
-                    read.line.distance_within(q, (T::zero(), read.length))
-                };
+            Self::Straight(held) => {
                 let rows = rows.line().segment_rows();
-                match ray_walk::on_segment_margin(a, b, q, distance, &rows, band)? {
+                match on_straight_edge(*held, (a, b), q, &rows, band)? {
                     Some(on) => EdgeContact::On(on),
                     None => EdgeContact::Off,
                 }
@@ -1224,7 +1237,7 @@ impl<T: Decide> LoopEdge<T> {
             Self::Conic(k) => Some(k.ends),
             Self::Spiric(k) => Some(k.ends()),
             Self::Spline(k) => Some(k.ends()),
-            Self::Chord(_) => None,
+            Self::Straight(_) => None,
         }
     }
 }
@@ -1261,6 +1274,42 @@ pub(crate) struct OnLoop<T: geom_core::Real> {
 }
 
 impl<T: Decide> CarrierLoop<T> {
+    /// Whether every edge of the loop is straight, so that the polygon
+    /// through its vertices is its region.
+    fn straight(&self) -> bool {
+        self.edges
+            .iter()
+            .all(|edge| matches!(edge, LoopEdge::Straight(_)))
+    }
+
+    /// **Whether `q` lies on an all-straight loop's boundary**, each edge
+    /// read on the line it holds ([`on_straight_edge`]); `None` for a loop
+    /// with another edge. Any edge that holds `q` answers, whatever an
+    /// earlier one read: a loop's side has no edge to name.
+    fn on_straight_boundary(
+        &self,
+        q: Point3<T>,
+        band: Band,
+    ) -> Option<Result<bool, Indeterminate>> {
+        use geom_core::ladder::{Answering, Rung, climb};
+        let n = self.verts.len();
+        self.straight().then(|| {
+            // any-climb: pin — a_straight_loops_edge_holding_the_point_answers_past_one_in_band
+            climb(Answering::Any, 0..n, |i| {
+                let LoopEdge::Straight(held) = self.edges[i] else {
+                    unreachable!("every edge is straight")
+                };
+                let ends = (self.verts[i], self.verts[(i + 1) % n]);
+                Rung::of_reading(
+                    on_straight_edge(held, ends, q, &ROWS.segment_rows(), band)
+                        .map(|on| on.map(|_| ())),
+                )
+            })
+            .into_reading()
+            .map(|on| on.is_some())
+        })
+    }
+
     /// **The boundary pass**: [`LoopEdge::contact`] of `q` against each
     /// edge in turn, under `rows`, to the first that places it on the
     /// edge or at an end.
@@ -1404,7 +1453,7 @@ pub(crate) fn carrier_loop<T: Decide>(
         keys.push(step.edge);
         covers.extend(step_cover(body, r#loop, step)?);
         let Some(curve) = step.curve else {
-            edges.push(LoopEdge::Chord(None));
+            edges.push(LoopEdge::Straight(None));
             continue;
         };
         match ConicArc::of(curve.carrier(), curve.turn(), conic, band) {
@@ -1414,7 +1463,7 @@ pub(crate) fn carrier_loop<T: Decide>(
                     unreachable!("a circle or an ellipse is a conic arc above")
                 }
                 // A line: its segment is its two end vertices'.
-                geom::Curve3::Line(line) => LoopEdge::Chord(Some(line)),
+                geom::Curve3::Line(line) => LoopEdge::Straight(Some(line)),
                 geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
                     SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
@@ -1809,8 +1858,17 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
     let lp = carrier_loop(cycle, WALK_ROWS.conic(), band)?;
-    if lp.edges.iter().all(|e| matches!(e, LoopEdge::Chord(_))) {
-        return point_in_vertex_polygon(cycle, normal, q, band);
+    if let Some(on) = lp.on_straight_boundary(q, band) {
+        let escalate = PointInLoopError::on_margin(cycle.key(), LoopDecision::Boundary);
+        if lp.verts.len() < 2 {
+            return Err(PointInLoopError::CorruptLoop {
+                r#loop: cycle.key(),
+            });
+        }
+        if on.map_err(escalate)? {
+            return Ok(LoopContainment::OnBoundary);
+        }
+        return polygon_walk(cycle.key(), &lp.verts, normal, q, band);
     }
     Ok(
         match carrier_walk(cycle.key(), &lp, normal, q, band, Boundary::Verdict)? {
@@ -1887,7 +1945,7 @@ pub(crate) fn carrier_loop_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, PointInLoopError> {
     let OffLoop { lp, off } = read;
-    if lp.edges.iter().all(|e| matches!(e, LoopEdge::Chord(_))) {
+    if lp.straight() {
         return Ok(polygon_walk(r#loop, &lp.verts, normal, q, band)? == LoopContainment::In);
     }
     Ok(carrier_walk(r#loop, lp, normal, q, band, Boundary::Decided(off))? == WalkSide::In)
@@ -1935,7 +1993,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         let pieced = match edge {
             LoopEdge::Spiric(_) => Some(UncrossableCarrier::Spiric),
             LoopEdge::Spline(_) => Some(UncrossableCarrier::Spline),
-            LoopEdge::Chord(_) | LoopEdge::Conic(_) => None,
+            LoopEdge::Straight(_) | LoopEdge::Conic(_) => None,
         };
         match (off, pieced) {
             (OffEdge::Unread, Some(carrier)) => {
@@ -1962,7 +2020,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         |d, side_axis| {
             let mut crossings = RayFault::of(
                 ray_walk::ray_crossings(verts, q, d, side_axis, &ARC_LOOP_ROWS, band, |i| {
-                    matches!(edges[i], LoopEdge::Chord(_))
+                    matches!(edges[i], LoopEdge::Straight(_))
                 }),
                 escalate,
             )?;
@@ -1989,7 +2047,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
                     LoopEdge::Spline(k) => {
                         k.crossings(q, d, side_axis, band).ok_or(RayFault::Graze)?
                     }
-                    LoopEdge::Chord(_) => 0,
+                    LoopEdge::Straight(_) => 0,
                 };
             }
             Ok(!crossings.is_multiple_of(2))
@@ -2151,7 +2209,7 @@ mod tests {
             face: Default::default(),
             verts: vec![p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)],
             keys: vec![EdgeKey::default(); 4],
-            edges: (0..4).map(|_| LoopEdge::Chord(None)).collect(),
+            edges: (0..4).map(|_| LoopEdge::Straight(None)).collect(),
             covers: Vec::new(),
         };
         assert!(
@@ -2162,6 +2220,92 @@ mod tests {
             Ok(Err(OnLoop { edge, .. })) => assert_eq!(edge, 1, "the second edge holds the point"),
             _ => panic!("a point on the second edge, clear of the first, is on it"),
         }
+    }
+
+    /// **An all-straight loop's edge that holds the point answers past one
+    /// in band** ([`CarrierLoop::on_straight_boundary`]): a rectangle `5e-9`
+    /// high, read at a point on its bottom edge. Its top edge, read first,
+    /// is in band of the point.
+    #[test]
+    fn a_straight_loops_edge_holding_the_point_answers_past_one_in_band() {
+        let band = Band::new(1e-9, 1e-8).expect("a valid band");
+        let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let thin = CarrierLoop {
+            face: Default::default(),
+            verts: vec![p(1.0, 5e-9), p(0.0, 5e-9), p(0.0, 0.0), p(1.0, 0.0)],
+            keys: vec![EdgeKey::default(); 4],
+            edges: (0..4).map(|_| LoopEdge::Straight(None)).collect(),
+            covers: Vec::new(),
+        };
+        let first = on_straight_edge(
+            None,
+            (thin.verts[0], thin.verts[1]),
+            p(0.5, 0.0),
+            &ROWS.segment_rows(),
+            band,
+        );
+        assert!(first.is_err(), "the top edge is in band");
+        assert_eq!(thin.on_straight_boundary(p(0.5, 0.0), band), Some(Ok(true)));
+    }
+
+    /// **The point-in-loop walk of an all-straight loop reads the lines its
+    /// edges hold, as the face's door does**: a brick whose far side is a
+    /// box 1e-4 wide, at a point on an edge that runs to it. Both place it on
+    /// the boundary, at `Interval`, where the chord of the two vertices
+    /// leaves it undecided. Red with the loop read as the polygon of its
+    /// vertices.
+    #[test]
+    fn an_all_straight_loop_is_read_on_the_lines_its_edges_hold() {
+        use geom_core::{Bounds, Interval, Real};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = crate::test_support_fixtures::brick::<Interval>(
+            (0.0, 1.5),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        );
+        let keys: Vec<_> = body.points.keys().collect();
+        for key in keys {
+            let x = body.points[key].x.lo();
+            if x > 1.0 {
+                body.points[key].x = Interval::from_bounds(x - 5e-5, x + 5e-5);
+            }
+        }
+        let c = Interval::from_f64;
+        let q = Point3::new(c(0.7), c(0.0), c(0.0));
+        let mut asked = 0;
+        for (key, _) in body.faces() {
+            let face = body.face(key).unwrap();
+            let geom::Surface::Plane { frame } = face.surface().unwrap() else {
+                continue;
+            };
+            let normal = frame.axis();
+            for (cycle, _) in face.area_loops().unwrap().cycles() {
+                let read = carrier_loop(cycle, WALK_ROWS.conic(), band).unwrap();
+                if !read
+                    .verts
+                    .iter()
+                    .all(|p| p.z.lo() == 0.0 && p.z.hi() == 0.0)
+                {
+                    continue;
+                }
+                asked += 1;
+                assert_eq!(
+                    point_in_loop_projected(cycle, normal, q, band),
+                    Ok(LoopContainment::OnBoundary)
+                );
+                assert!(matches!(
+                    crate::contain::contfp(&body, key, normal, q, band),
+                    Ok(crate::contain::FaceContainment::OnEdge(_))
+                ));
+                assert!(
+                    point_in_vertex_polygon(cycle, normal, q, band).is_err(),
+                    "the polygon's chords leave it open"
+                );
+            }
+        }
+        assert_eq!(asked, 1, "the bottom face's loop");
     }
 
     /// **A straight edge over a box holds the points on its line**
@@ -2184,10 +2328,10 @@ mod tests {
             edge.contact(ends, at(Interval::from_f64(0.7)), WALK_ROWS, band)
         };
         assert!(matches!(
-            read(LoopEdge::Chord(Some(held))),
+            read(LoopEdge::Straight(Some(held))),
             Ok(EdgeContact::On(_))
         ));
-        assert!(read(LoopEdge::Chord(None)).is_err(), "the premise");
+        assert!(read(LoopEdge::Straight(None)).is_err(), "the premise");
     }
 
     /// **A ball in a short arc's annulus that the cover cannot clear is

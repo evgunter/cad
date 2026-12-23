@@ -33,9 +33,9 @@ edge.
 
 ## What is left
 
-- **The readers** are done: `census.rs`'s `edge_geo` and the straight
-  edge of `containment.rs` read the held direction
-  (`geom_brep::line_through`). An edge whose vertices stand off its line
+- **The readers.** `census.rs`'s `edge_geo`, `containment.rs`'s straight
+  edge and `ruled_region.rs`'s read the held direction. Two are left
+  (`arm-five-of-check-nine-and-a-cones-touch-read-a-straight-edge-on-its-vertices-chord`). An edge whose vertices stand off its line
   is still read on its chord
   (`a-straight-edge-whose-vertices-stand-off-its-line-is-read-on-its-chord`).
 - **A section edge of two planes** is minted as the chord of its ends

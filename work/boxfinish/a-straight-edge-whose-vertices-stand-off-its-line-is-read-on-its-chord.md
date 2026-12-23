@@ -24,14 +24,12 @@ edge's length, so such an edge can leave a leaf undecided where its held
 line would not. The same happens to an edge whose miss a box leaves open: a
 turned edge's `|(b − a) × dir|` is enclosed about as wide as its vertices.
 
-**How often.** Over 35 corpus documents with every variable at `± 1e-4`,
-one leaf, a minute each: no reading at `f64` (of 1,079,422), and 4 of 5,656
-over a box, all in `crossing_slots`. That document's leaf was not traced,
-and the corpus holds few turned bodies.
+**A body turned about a far pivot too.** Its vertices carry the rounding of
+the terms that cancelled, not of where they stand. Of the 468 edges of a
+brick of one to three centimetres, turned once about a pivot at 39 angles,
+371 are read on their chord with the pivot ten metres off, and 462 at a
+hundred (PR 10137's second review, `r7`; nothing re-takes it).
 
 **Why it is not charged instead.** A charge of the vertices' real offsets
 would leave open, at `f64`, contacts near the band that the chord decides
 rightly (PR 10113's follow-up weighed it).
-
-Also not moved: `ruled_region.rs`'s `on_edge` reads a line as the segment
-between two points of its own carrier, which over a box is a chord too.

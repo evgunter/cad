@@ -2662,15 +2662,12 @@ Flagged, NOT fixed here (dispositions):
   than its box reads nothing that the box's reading does not hold. Where
   the box falls back to the chord, what it reads is wider and true, and
   costs a leaf at worst.
-  Counted over 35 corpus documents with every variable at ± 1e-4, one leaf,
-  a minute each: at `f64` all 1,079,422 readings took the held direction;
-  over a box 5,652 did, and 4 the chord, all in `crossing_slots`.
 
   **Carried as `k_stats::choose(.., "F60")`**, its tie taking the chord.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `certify::tests::a_straight_edge_is_read_through_both_vertices_on_the_line_it_holds`;
   `topo` `census::arc_interiors::a_short_edge_far_out_is_read_along_its_held_line`,
-  `a_held_directions_miss_is_charged_where_two_lines_come_closest`.
+  `census::segment_fuzz::a_held_directions_miss_is_charged_at_the_end_that_has_it`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

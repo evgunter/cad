@@ -1023,6 +1023,9 @@ else the chord.
 sheet) can show no line to hold, so an edge on one is drawn afresh each
 time
 (`work/boxfinish/a-straight-edge-beside-a-spline-is-redrawn-from-its-two-ends.md`).
+Two readers still draw the chord of an edge's vertices: check 9's line
+against an arc, and a cone's touch along an edge
+(`work/boxfinish/arm-five-of-check-nine-and-a-cones-touch-read-a-straight-edge-on-its-vertices-chord.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

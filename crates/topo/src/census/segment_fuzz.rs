@@ -141,6 +141,17 @@ impl Exact {
         Self { a, b, d, n, nn }
     }
 
+    /// The two edges' own lines, each from its `p0` along its direction: a
+    /// place on one is counted in its direction's lengths.
+    fn lines(a: &EdgeGeo<f64>, b: &EdgeGeo<f64>) -> Self {
+        let point = |p: Point3<f64>| [p.x, p.y, p.z];
+        let dir = |e: &EdgeGeo<f64>| [e.dir.get().x, e.dir.get().y, e.dir.get().z].map(big);
+        let (a, b, d) = (dir(a), dir(b), big_sub(point(b.p0), point(a.p0)));
+        let n = big_cross(&a, &b);
+        let nn = big_dot(&n, &n);
+        Self { a, b, d, n, nn }
+    }
+
     /// Where the lines come closest, per segment the fraction of it
     /// `[from its start, to its end]`: `[a, b]`.
     fn fractions(&self) -> [[f64; 2]; 2] {
@@ -468,6 +479,72 @@ fn each_readings_error_stays_inside_its_charge_far_from_the_unit_box() {
             "{regime}: a reading's error exceeded half its charge"
         );
     }
+}
+
+/// **Every end's reading encloses its lines' closest approach, a held
+/// direction's miss included** ([`EdgeGeo::on_line`]): pairs of centimetre
+/// edges up to 900 m out, each read along the direction it holds, against
+/// the exact place on the two lines ([`Exact::lines`]). Red with a far end's
+/// miss uncharged, and with it charged a half.
+#[test]
+fn a_held_directions_miss_is_charged_at_the_end_that_has_it() {
+    let mut rng = test_utils::fuzz::start("census_held_miss");
+    let mut missed = 0;
+    let mut out = Vec::new();
+    for _ in 0..test_utils::fuzz::scaled(4000) {
+        let vec = |v: V| Vec3::new(v[0], v[1], v[2]);
+        let at = Point3::origin() + vec(unit(&mut rng)) * rng.range(100.0, 900.0);
+        let mut edge = |run: f64| {
+            let dir = UnitVec3::squared(vec(unit(&mut rng)));
+            let (p0, p1) = (at - dir.get() * run, at + dir.get() * (0.01 - run));
+            let read = geom_brep::line_through(Some(dir), (p0, p1));
+            missed += usize::from(read.miss > 0.0);
+            EdgeGeo {
+                p1,
+                miss: read.miss,
+                ..span_along(p0, read.line.dir, read.length)
+            }
+        };
+        let (ea, eb) = (edge(0.003), edge(0.006));
+        let exact = Exact::lines(&ea, &eb);
+        let (n, nn, s) = lines_frame(&ea, &eb);
+        let mut check = |what: &str, [lo, hi]: [f64; 2], real: f64| {
+            if !(lo <= real && real <= hi) {
+                out.push(format!("{what}: {real:e} outside [{lo:e}, {hi:e}]"));
+            }
+        };
+        for (p, off_p) in ea.on_line() {
+            for (q, off_q) in eb.on_line() {
+                check(
+                    "gap",
+                    gap_from_ends(q - p, n, s, off_p + off_q),
+                    exact.gap(),
+                );
+            }
+        }
+        let gap_hi = ee_lines_closest(&ea, &eb).gap[1];
+        for (x, y, [from, _]) in [
+            (&ea, &eb, exact.fractions()[0]),
+            (&eb, &ea, exact.fractions()[1]),
+        ] {
+            let w = reach_axis(x, y, nn);
+            for (k, (p, off_p)) in x.on_line().into_iter().enumerate() {
+                let real = if k == 0 { from } else { x.len - from };
+                for (q, off_q) in y.on_line() {
+                    let read = reach_from_end(q - p, w, k == 1, gap_hi, (s, off_p + off_q));
+                    check("reach", read, real);
+                }
+            }
+        }
+    }
+    assert!(missed > 100, "held directions with a miss: {missed}");
+    assert!(
+        out.is_empty(),
+        "{} readings; {}: {:#?}",
+        out.len(),
+        test_utils::fuzz::replay(),
+        &out[..out.len().min(6)]
+    );
 }
 
 /// **A reach whose enclosure straddles the band is never read as

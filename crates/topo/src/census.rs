@@ -366,13 +366,22 @@ struct EdgeGeo<T: Real> {
     dir: UnitVec3<T>,
     /// How far along it `p1` stands from `p0` (positive on tier-2 bodies).
     len: T,
-    /// The most `p0 + dir·len` may miss `p1` by, at rounding: what a
-    /// reading that takes both ends for points of one line is charged,
-    /// where its own charge goes by lengths and not by coordinates.
+    /// The most `p0 + dir·len` may miss `p1` by, at rounding. A reading
+    /// that takes both ends for points of the line takes them from
+    /// [`Self::on_line`], which hands each its own.
     miss: T,
     /// The two adjacent faces (structural-adjacency exclusions).
     f_plus: FaceKey,
     f_minus: FaceKey,
+}
+
+impl<T: Real> EdgeGeo<T> {
+    /// The two ends as points of the edge's line, each with how far it may
+    /// stand off it: the line starts at `p0`, and passes `p1` within
+    /// [`Self::miss`].
+    fn on_line(&self) -> [(Point3<T>, T); 2] {
+        [(self.p0, T::zero()), (self.p1, self.miss)]
+    }
 }
 
 /// A part of a line, by its start and its length in the line's parameter;
@@ -2657,52 +2666,61 @@ fn line_edges<T: Decide>(body: &Body<T>) -> Vec<EdgeGeo<T>> {
         .collect()
 }
 
-/// A straight edge between two vertices, along its held line where it has
-/// one ([`geom_brep::line_through`]), else along their chord.
-pub(crate) fn read_through<T: Decide>(
-    held: Option<geom::Line<T>>,
-    (a, b): (Point3<T>, Point3<T>),
-) -> geom_brep::StraightEdge<T> {
-    held.map_or_else(
-        || {
-            let (line, length) = geom::Line::chord(a, b);
-            geom_brep::StraightEdge {
-                line,
-                length,
-                miss: T::zero(),
-            }
-        },
-        |held| geom_brep::line_through(held.dir, (a, b)),
-    )
+/// One edge's keys, its ends' stored points and its two faces, with no
+/// direction read ([`edge_links`]).
+struct EdgeLinks<T: Real> {
+    key: EdgeKey,
+    /// The start's and the end's vertices, their point keys and points.
+    vertices: [VertexKey; 2],
+    keys: [PointKey; 2],
+    points: [Point3<T>; 2],
+    /// `he_plus`'s face, then `he_minus`'s.
+    faces: (FaceKey, FaceKey),
 }
 
-/// One edge's census geometry ([`line_edges`]); `None` where a link
-/// does not resolve.
-fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
+/// [`EdgeLinks`] of `key`; `None` where a link does not resolve.
+fn edge_links<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeLinks<T>> {
     let (v0, v1) = body.edge_vertices(key)?;
     let (k0, k1) = (body.vertices.get(v0)?.point, body.vertices.get(v1)?.point);
-    let p0 = *body.points.get(k0)?;
-    let p1 = *body.points.get(k1)?;
-    let sides = crate::readback::edge_sides(body, key).ok()?;
-    let (f_plus, f_minus) = sides.faces();
-    let held = body
-        .edge(key)?
-        .certified()
-        .and_then(|c| c.carrier().as_line());
-    let read = read_through(held, (p0, p1));
-    Some(EdgeGeo {
+    Some(EdgeLinks {
         key,
-        v0,
-        v1,
-        p0,
-        p1,
-        points: [Some(k0), Some(k1)],
-        dir: read.line.dir,
-        len: read.length,
-        miss: read.miss,
-        f_plus,
-        f_minus,
+        vertices: [v0, v1],
+        keys: [k0, k1],
+        points: [*body.points.get(k0)?, *body.points.get(k1)?],
+        faces: crate::readback::edge_sides(body, key).ok()?.faces(),
     })
+}
+
+/// One edge's census geometry ([`line_edges`]), read through its two
+/// vertices ([`geom_brep::line_through`]); `None` where a link does not
+/// resolve. A reader that never meets the vertices reads the stored line
+/// over its interval instead ([`on_its_line`]).
+fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
+    let links = edge_links(body, key)?;
+    let held = edge_line(body, key).map(|line| line.dir);
+    let [p0, p1] = links.points;
+    let read = geom_brep::line_through(held, (p0, p1));
+    Some(EdgeGeo {
+        p1,
+        points: links.keys.map(Some),
+        miss: read.miss,
+        ..links.along(p0, read.line.dir, read.length)
+    })
+}
+
+impl<T: Real> EdgeLinks<T> {
+    /// [`span_along`], with this edge's keys and faces.
+    fn along(&self, p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
+        let ([v0, v1], (f_plus, f_minus)) = (self.vertices, self.faces);
+        EdgeGeo {
+            key: self.key,
+            v0,
+            v1,
+            f_plus,
+            f_minus,
+            ..span_along(p0, dir, len)
+        }
+    }
 }
 
 /// **Two distinct line edges whose interiors overlap along a positive
@@ -2827,18 +2845,18 @@ pub(crate) fn shared_segments<T: Real>(body: &Body<T>) -> Vec<CollinearOverlap<T
     let mut ends_of = std::collections::BTreeMap::new();
     let line_edges = body.edges.iter().filter(|&(e, _)| edge_is_line(body, e));
     for (e, _) in line_edges {
-        let ends = body.edge_vertices(e).and_then(|(v0, v1)| {
-            let at = |v| body.vertices.get(v).map(|v| v.point);
-            let (p, q) = (at(v0)?, at(v1)?);
-            Some(((p, *body.points.get(p)?), (q, *body.points.get(q)?)))
-        });
-        // An edge a link of which does not resolve is skipped, as
-        // [`line_edges`] skips it.
-        let Some(((p, at_p), (q, at_q))) = ends else {
+        let Some(links) = edge_links(body, e) else {
             continue;
         };
-        let key = segment_key([p, q]);
-        ends_of.insert(key, [at_p, at_q]);
+        let key = segment_key(links.keys);
+        ends_of.insert(
+            key,
+            if key == links.keys {
+                links.points
+            } else {
+                [links.points[1], links.points[0]]
+            },
+        );
         by_ends.entry(key).or_default().push(e);
     }
     let mut found = Vec::new();
@@ -6183,7 +6201,7 @@ fn edge_crossings<T: geom::StoresFoot>(
     // Two straight segments from one point meet nowhere else unless they
     // run together, and a shared run is no cut either.
     let straight = stored.is_none_or(|c| !c.carrier().is_curved());
-    if matches!(edge, LoopEdge::Chord(_)) && straight && shares_an_end(body, e, side.key) {
+    if matches!(edge, LoopEdge::Straight(_)) && straight && shares_an_end(body, e, side.key) {
         return Some(Vec::new());
     }
     let meets = |errors: &mut Vec<ValidationError>| {
@@ -6191,7 +6209,7 @@ fn edge_crossings<T: geom::StoresFoot>(
             .map_err(|r| refuse_crossing(face, r, errors))
             .ok()
     };
-    if !matches!(edge, LoopEdge::Chord(_)) {
+    if !matches!(edge, LoopEdge::Straight(_)) {
         return meets(errors);
     }
     // A chord of no length is null scaffolding, a coincident copy of its
@@ -6235,11 +6253,11 @@ fn meetings<T: geom::StoresFoot>(
     // between its loop ends.
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
     let (boundary, at) = match (edge, stored) {
-        (LoopEdge::Chord(_), Some(curve)) => (
+        (LoopEdge::Straight(_), Some(curve)) => (
             CarrierSpan::new(curve.carrier(), curve.params()),
             CutAt::Crossing(side.key),
         ),
-        (LoopEdge::Chord(_), None) => (
+        (LoopEdge::Straight(_), None) => (
             CarrierSpan::new(&chord, (T::zero(), (b - a).norm())),
             CutAt::Crossing(side.key),
         ),
@@ -6918,6 +6936,16 @@ struct LinesClosest<T: Real> {
 /// (`segment_fuzz::each_readings_error_stays_inside_its_charge_far_from_the_unit_box`).
 /// Each reading is taken from every pair of ends it allows and the
 /// enclosures intersected, so the nearest ends bound it.
+///
+/// What is enclosed is of the two lines the edges are read on, each from its
+/// `p0`. A `p1` read as a point of its line stands `miss` off it, square to
+/// it, and is charged that ([`EdgeGeo::on_line`]): `n/s` is a unit and
+/// `d' × n/s²` is `1/s` long, so the gap moves by the miss at most and a
+/// reach by the miss over `s`. An edge's chord is another line, a tilt of
+/// the miss over its length away, and its closest point can stand farther
+/// off than that where the lines' gap is long against `s`. That is no error
+/// of this enclosure, and a verdict that needs a reach also needs the gap
+/// within the band.
 fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T> {
     let end = |e: &EdgeGeo<T>, k: usize| if k == 0 { e.p0 } else { e.p1 };
     let shared = [(0, 0), (0, 1), (1, 0), (1, 1)]
@@ -6939,26 +6967,23 @@ fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T
         };
     }
     let (n, nn, s) = lines_frame(ea, eb);
-    let miss = ea.miss + eb.miss;
-    let ends = [
-        (ea.p0, eb.p0),
-        (ea.p0, eb.p1),
-        (ea.p1, eb.p0),
-        (ea.p1, eb.p1),
-    ];
-    let [lo, hi] = ends
+    let ([a0, a1], [b0, b1]) = (ea.on_line(), eb.on_line());
+    let [lo, hi] = [(a0, b0), (a0, b1), (a1, b0), (a1, b1)]
         .into_iter()
-        .map(|(p, q)| gap_from_ends(q - p, n, s, miss))
+        .map(|((p, off_p), (q, off_q))| gap_from_ends(q - p, n, s, off_p + off_q))
         .reduce(both_enclose)
         .unwrap_or_else(|| unreachable!("four ends"));
     // `x`'s ends against the line of `y`: from its start, to its end.
     let reaches = |x: &EdgeGeo<T>, y: &EdgeGeo<T>| {
         let w = reach_axis(x, y, nn);
-        let from = |p: Point3<T>, flip: bool| {
-            let read = |q: Point3<T>| reach_from_end(q - p, w, flip, hi, (s, miss));
-            both_enclose(read(y.p0), read(y.p1))
+        let from = |(p, off_p): (Point3<T>, T), flip: bool| {
+            let [near, far] = y
+                .on_line()
+                .map(|(q, off_q)| reach_from_end(q - p, w, flip, hi, (s, off_p + off_q)));
+            both_enclose(near, far)
         };
-        [from(x.p0, false), from(x.p1, true)]
+        let [start, stop] = x.on_line();
+        [from(start, false), from(stop, true)]
     };
     let reach = [reaches(ea, eb), reaches(eb, ea)];
     let [from_lo, from_hi] = reach[0][0];
@@ -7008,9 +7033,8 @@ fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
 }
 
 /// The lines' gap read from ends `e` apart, `|e·n|/s`, enclosed by its
-/// rounding charge ([`ee_lines_closest`]) and by `miss`, how far the two
-/// ends may stand off their edges' lines ([`EdgeGeo::miss`]): `n/s` is a
-/// unit, so the gap moves by no more.
+/// rounding charge ([`ee_lines_closest`]) and by `miss`, how far these two
+/// ends may stand off their edges' lines.
 fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T, miss: T) -> [T; 2] {
     let g = e.dot(n).abs() / s;
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -13799,23 +13823,16 @@ fn span_along<T: Real>(p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
 
 /// **A line edge as its stored line holds it**: the span from the
 /// line's point at the start of the edge's interval, along the line's
-/// direction, to the interval's end, with `edge`'s keys and faces. A
-/// vertex is the body's cache of where an edge ends and the line is what
-/// the edge is (`[intent.stored]`), so a direction read off two vertices
-/// that share a boxed coordinate carries that box where the line holds
-/// none.
+/// direction, to the interval's end. A vertex is the body's cache of where
+/// an edge ends and the line is what the edge is (`[intent.stored]`), so a
+/// direction read off two vertices that share a boxed coordinate carries
+/// that box where the line holds none. The ray's pass never meets the
+/// vertices, so it needs no line through them ([`edge_geo`]).
 fn on_its_line<T: Real>(
-    edge: &EdgeGeo<T>,
+    links: &EdgeLinks<T>,
     (line, (t0, t1)): (geom::Line<T>, (T, T)),
 ) -> EdgeGeo<T> {
-    EdgeGeo {
-        key: edge.key,
-        v0: edge.v0,
-        v1: edge.v1,
-        f_plus: edge.f_plus,
-        f_minus: edge.f_minus,
-        ..span_along(line.at(t0), line.dir, t1 - t0)
-    }
+    links.along(line.at(t0), line.dir, t1 - t0)
 }
 
 /// **How a ray's span passes one of a body's line edges** — the
@@ -13854,7 +13871,7 @@ pub(crate) struct LinePass<T: Real> {
 /// sweep doors store a moving edge's line as wide as its chord today
 /// (`work/boxfinish/the-extrude-mints-its-plane-normals-and-a-cylinders-u-ref-through-arithmetic-over-the-box.md`),
 /// so over their bodies it changes none yet.
-pub(crate) fn line_passes<T: Decide>(
+pub(crate) fn line_passes<T: Real>(
     body: &Body<T>,
     (from, dir, top): (Point3<T>, UnitVec3<T>, T),
     keep: impl Fn(EdgeKey, FaceKey, FaceKey) -> bool,
@@ -13864,8 +13881,9 @@ pub(crate) fn line_passes<T: Decide>(
         .iter()
         .filter_map(|(key, _)| {
             let line = edge_line_span(body, key)?;
-            let edge = edge_geo(body, key)?;
-            keep(edge.key, edge.f_plus, edge.f_minus).then(|| on_its_line(&edge, line))
+            let links = edge_links(body, key)?;
+            let (f_plus, f_minus) = links.faces;
+            keep(key, f_plus, f_minus).then(|| on_its_line(&links, line))
         })
         .map(|e| {
             let closest = ee_lines_closest(&ray, &e);
@@ -18596,7 +18614,7 @@ mod tests {
             body,
             e,
             face,
-            &LoopEdge::Chord(None),
+            &LoopEdge::Straight(None),
             side,
             band,
             &mut errors,
@@ -25512,42 +25530,6 @@ mod arc_interiors {
             chords_off = chords_off.max(chord.cross(held.dir.get()).norm());
         }
         assert!(chords_off > 1e-12, "a chord is off: {chords_off:e}");
-    }
-
-    /// **Where two edges' lines come closest is enclosed alike from every
-    /// end, a held direction's miss included** ([`EdgeGeo::miss`]): pairs of
-    /// centimetre edges up to 900 m out, each vertex rounded where it lies,
-    /// one read along the direction it holds. Every reach is an interval.
-    /// Red with the miss uncharged: a reach read from the far vertex and one
-    /// from the near then exclude each other.
-    #[test]
-    fn a_held_directions_miss_is_charged_where_two_lines_come_closest() {
-        let mut rng = test_utils::fuzz::start("census_held_miss");
-        let unit = |rng: &mut test_utils::fuzz::Rng| {
-            let mut c = || rng.range(-1.0, 1.0);
-            UnitVec3::squared(Vec3::new(c(), c(), c() + 1e-3))
-        };
-        let mut held = 0;
-        for _ in 0..test_utils::fuzz::scaled(2000) {
-            let at = Point3::origin() + unit(&mut rng).get() * rng.range(100.0, 900.0);
-            let mut edge = |run: f64| {
-                let dir = unit(&mut rng);
-                let (p0, p1) = (at - dir.get() * run, at + dir.get() * (0.01 - run));
-                let read = geom_brep::line_through(dir, (p0, p1));
-                held += usize::from(read.miss > 0.0);
-                EdgeGeo {
-                    p1,
-                    miss: read.miss,
-                    ..span_along(p0, read.line.dir, read.length)
-                }
-            };
-            let (ea, eb) = (edge(0.003), edge(0.006));
-            let closest = ee_lines_closest(&ea, &eb);
-            for [lo, hi] in closest.reach.into_iter().flatten().chain([closest.gap]) {
-                assert!(lo <= hi, "{}: [{lo:e}, {hi:e}]", test_utils::fuzz::replay());
-            }
-        }
-        assert!(held > 100, "held directions with a miss: {held}");
     }
 
     /// **A straight edge from a stored point an arc ends on crosses
