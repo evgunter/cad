@@ -2,12 +2,13 @@
 id: an-open-or-a-new-document-replaces-unsaved-work-without-asking
 kind: issue
 title: New…, and Open… on the desktop, replace a document with unsaved changes without asking
-status: review
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
 branch: ux/ask-before-replacing
 pr: 9887
+closed: 2026-12-23
 ---
 
 
@@ -38,3 +39,12 @@ only where something would be lost for good. `ViewerApp::losses`
 (`crates/viewer/src/loss.rs`) is the one function that says what; it has
 yet to know that a file's folder keeps its unsaved commits. A browser
 tab's close asks already.
+
+## Closed
+
+By PR 9887. Open…, New…, the part chooser's button, Reopen after a refused
+save, and closing the window go through one gate (`app::leave`), which asks
+only where something would be lost and names each loss. On the desktop a
+change counts as kept only if opening the file now would bring it back by
+Undo or Redo, which is asked of the disk each time. Quit from the macOS menu
+is `quit-on-a-mac-may-close-the-window-without-asking`.
