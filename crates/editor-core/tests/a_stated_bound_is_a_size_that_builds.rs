@@ -7,8 +7,8 @@
 
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, NodeResult, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, Speaker, StableName, apply, evaluate,
+    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, Speaker, StableName, apply, evaluate,
 };
 use geom_core::{Notation, Tol};
 
@@ -112,9 +112,12 @@ fn refused(
         Node::fillet(s.extrude, mm(size), edges.to_vec())
     };
     let (doc, node) = mint(&s.doc, node);
-    match eval(&doc).nodes.get(&node) {
-        Some(NodeResult::Failed(error)) => Some((doc.clone(), error.clone())),
-        Some(NodeResult::Ok(_)) => None,
+    let ev = eval(&doc);
+    if let Some(error) = crate::fixture::own_failure(&ev, node) {
+        return Some((doc.clone(), error.clone()));
+    }
+    match ev.usable(node) {
+        Ok(_) => None,
         other => panic!("neither built nor failed: {other:?}"),
     }
 }
@@ -504,9 +507,12 @@ fn a_refused_blends_verdicts_are_the_ones_its_own_size_took() {
             &s.doc,
             Node::fillet(s.extrude, mm(size), vec![edge.clone()]),
         );
-        match eval(&doc).nodes.get(&node) {
-            Some(NodeResult::Failed(e)) => (false, e.verdicts.to_vec()),
-            Some(NodeResult::Ok(v)) => (true, v.verdicts.to_vec()),
+        let ev = eval(&doc);
+        if let Some(e) = crate::fixture::own_failure(&ev, node) {
+            return (false, e.verdicts.to_vec());
+        }
+        match ev.usable(node) {
+            Ok(v) => (true, v.verdicts.to_vec()),
             other => panic!("neither built nor failed: {other:?}"),
         }
     };

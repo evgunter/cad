@@ -108,6 +108,9 @@ pub use editor_core::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use editor_core::{OperandRead, ReadIndex};
+// What each placement copies (`Doc::copy_index`), for a reader that names
+// a placement by it.
+pub use editor_core::{Copied, CopyIndex, CopyOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
@@ -307,15 +310,15 @@ pub use editor_core::{Distribution, DistributionFault, DistributionField};
 pub use editor_core::DocParamField;
 
 // Evaluation: the service, its options, its results, and the payloads
-// a result can carry. `NodeResult`/`NodeValue`/`EvalOutcome` complete
-// the result vocabulary: `Evaluation::result` and
+// a result can carry. `Stand`/`NodeValue`/`EvalOutcome` complete
+// the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
 // poisoned nodes are typed data, not a collapsed `None`. The
 // detect/declare protocol leans on the same door: the boolean's
 // undeclared-coincidence
 // REFUSAL is the detect/declare protocol's trigger, and
 // `NodeError`/`NodeErrorKind` were unreachable without the result
-// enum that carries them. `FamilyResult` is `NodeResult::Members`' payload,
+// enum that carries them. `FamilyResult` is `Stand::Family`'s payload,
 // a family of members, which is no one value; `FamilyBodies` is the family
 // of bodies a port of it yields (`FamilyResult::bodies`), one
 // `FamilyPlace` per member.
@@ -371,9 +374,9 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
-    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding,
-    NodeValue, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop,
-    Stopped, ValuePayload, WrittenUnits, evaluate, failure_notation,
+    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
+    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
+    ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).

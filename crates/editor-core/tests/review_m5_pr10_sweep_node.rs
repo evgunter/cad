@@ -12,8 +12,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Formula, Node, NodeResult, PathFault, ProfileDoc, ProgramRefusal,
-    evaluate,
+    CancelToken, EvalOptions, Formula, Node, PathFault, ProfileDoc, ProgramRefusal, evaluate,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -87,13 +86,13 @@ fn review_a_well_formed_sweep_builds_a_body() {
     );
     assert!(
         matches!(
-            out.nodes.get(&path).expect("the path's result"),
-            NodeResult::Ok(v) if matches!(v.payload, editor_core::ValuePayload::Path(_))
+            out.usable(path),
+            Ok(v) if matches!(v.payload, editor_core::ValuePayload::Path(_))
         ),
         "the path evaluates to a path"
     );
-    match out.nodes.get(&sweep).expect("result") {
-        NodeResult::Ok(v) => assert!(
+    match out.usable(sweep) {
+        Ok(v) => assert!(
             matches!(v.payload, editor_core::ValuePayload::Body(_)),
             "the sweep is a body, not a {}",
             v.payload.kind_name()
