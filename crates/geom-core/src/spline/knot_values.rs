@@ -58,8 +58,8 @@
 //! let w = geom_core::spline::Weights::new(vec![1.0, 2.0]).unwrap();
 //! let (ki, wi) = (k.included::<geom_core::Interval>(), w.included::<geom_core::Interval>());
 //! assert_eq!(ki.structure(), k.structure());
-//! assert!(ki.values().iter().zip(k.values()).all(|(i, x)| (i.lo(), i.hi()) == (*x, *x)));
-//! assert!(wi.values().iter().zip([1.0, 2.0]).all(|(i, x)| (i.lo(), i.hi()) == (x, x)));
+//! assert!(ki.values().iter().zip(k.values()).all(|(i, x)| i.ends().unwrap().pair() == (*x, *x)));
+//! assert!(wi.values().iter().zip([1.0, 2.0]).all(|(i, x)| i.ends().unwrap().pair() == (x, x)));
 //! assert_eq!(k.projected().values(), k.values());
 //! assert_eq!(w.projected().values(), [1.0, 2.0]);
 //! ```
@@ -151,10 +151,8 @@ impl<T: SpanLocate> Knots<T> {
         }
         let mut knots = Vec::with_capacity(self.values.len());
         for (index, (value, m)) in self.runs().enumerate() {
-            let (lo, hi) = value
-                .structure_bracket()
-                .ok_or(SplineError::KnotIsPoison { index })?;
-            knots.extend(core::iter::repeat_n(crate::mid_param(lo, hi), m));
+            let mid = value.middle().ok_or(SplineError::KnotIsPoison { index })?;
+            knots.extend(core::iter::repeat_n(mid, m));
         }
         Ok(Cow::Owned(KnotVector::from_algebra(knots, self.degree())))
     }
@@ -298,7 +296,7 @@ impl<T: SpanLocate> Knots<T> {
         let mut at = 0;
         for (index, (value, multiplicity)) in runs.into_iter().enumerate() {
             let multiplicity = multiplicity.get();
-            if value.structure_bracket().is_none() {
+            if value.structure_ends().is_none() {
                 return Err(SplineError::KnotIsPoison { index });
             }
             if !value.is_bounded() {
@@ -307,7 +305,8 @@ impl<T: SpanLocate> Knots<T> {
                 });
             }
             if value
-                .structure_bracket()
+                .structure_ends()
+                .map(crate::Ends::pair)
                 .is_some_and(super::knots::bracket_past_half_max)
             {
                 return Err(SplineError::KnotVectorInvalid {
@@ -438,7 +437,12 @@ fn runs_ascend<T: SpanLocate>(a: T, b: T, index: usize) -> Result<(), SplineErro
         return Ok(());
     }
     let step = b - a;
-    match step.structure_bracket() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "payload: the refusal's margin, on a step already refused"
+    )]
+    let ends = step.unasked_ends();
+    match ends {
         Some((lo, hi)) if hi > 0.0 && lo != hi => Err(SplineError::KnotRunsUndecided {
             index,
             margin: crate::MarginDiag::enclosure(lo, hi),
@@ -821,7 +825,9 @@ mod tests {
         )
         .unwrap();
         let mid = wide
-            .map(|x| 0.5 * (crate::real::Bounds::lo(x) + crate::real::Bounds::hi(x)))
+            .map(|x| {
+                0.5 * (crate::test_support::RawEnds::lo(x) + crate::test_support::RawEnds::hi(x))
+            })
             .expect("midpoints ascend");
         assert!(mid.is_point(), "point knots hold their vector");
         assert_eq!(mid.values(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
@@ -885,9 +891,10 @@ mod tests {
         let pt = |x: f64| Interval::from_bounds(x, x);
         let point = Knots::new(vec![(pt(0.0), m(2)), (pt(0.5), m(1)), (pt(1.0), m(2))], 1).unwrap();
         assert_eq!(
-            point
-                .value_at(0.5)
-                .map(|k| k.map(|v| (crate::real::Bounds::lo(v), crate::real::Bounds::hi(v)))),
+            point.value_at(0.5).map(|k| k.map(|v| (
+                crate::test_support::RawEnds::lo(v),
+                crate::test_support::RawEnds::hi(v)
+            ))),
             Ok(Some((0.5, 0.5)))
         );
         assert!(matches!(point.value_at(0.25), Ok(None)));

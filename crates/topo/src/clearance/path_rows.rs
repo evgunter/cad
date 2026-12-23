@@ -57,25 +57,16 @@ fn collapsed() -> NurbsSurface<f64> {
 fn a_paths_bounds_hold_its_every_point() {
     let mut rng = test_utils::fuzz::start("a_paths_bounds");
     let replay = test_utils::fuzz::replay();
-    let frame = geom::Frame::new(
-        Point3::new(0.3, -0.2, 0.1),
-        Vec3::new(1.0, 2.0, 3.0),
-        Vec3::new(3.0, 0.0, -1.0),
-    );
-    let lemon = Surface::Spindle {
-        frame,
-        sheet: geom::SpindleSheet::fixture(0.4, 1.0, Tol::witness()),
-    };
     let window = |what: &str| match what {
         "sphere" => ((-4.0, 4.0), (-1.5, 1.5)),
         "cone" => ((-4.0, 4.0), (-1.0, 1.5)),
-        "spindle" => ((-4.0, 4.0), (-1.5, 1.5)),
+        "apple" => ((-4.0, 4.0), (-1.5, 1.5)),
+        "lemon" => ((-4.0, 4.0), (-1.0, 1.0)),
         "spline" => ((0.0, 1.0), (0.0, 1.0)),
         _ => ((-4.0, 4.0), (-4.0, 4.0)),
     };
     let spline = |net: NurbsSurface<f64>| ("spline", Surface::Nurbs(std::sync::Arc::new(net)));
     let mut all = carriers();
-    all.push(("spindle", lemon));
     all.extend([
         spline(twisted(0.6)),
         spline(ruled(&[(0.0, 0.0), (1.0, 0.0), (1.2, 1.0)])),
