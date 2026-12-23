@@ -7,7 +7,7 @@
 
 use eframe::egui;
 
-use super::{Control, UNTITLED, ViewerApp, save_as_file_name};
+use super::{Control, Stands, UNTITLED, ViewerApp, save_as_file_name};
 use crate::frame;
 use crate::loss::Goes;
 use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
@@ -72,44 +72,52 @@ impl ViewerApp {
             .unwrap_or_else(|| format!("{UNTITLED}.{}", pncad::workspace::DOC_EXTENSION))
     }
 
-    /// **`control`, drawn as the page's**, where it is one of the
-    /// page's; answers whether it was.
-    pub(super) fn page_control_ui(&mut self, ui: &mut egui::Ui, control: Control) -> bool {
-        let (act, note, blocked) = match control {
-            Control::Open => (
-                PageAct::Choose,
-                "choose a document's file to open".to_owned(),
-                None,
-            ),
-            Control::Save | Control::SaveAs => {
+    /// **What `control` asks of the page**, where there is one and the
+    /// control is one of its own: which are is said here alone.
+    fn page_does(&self, control: Control) -> Option<PageAct> {
+        self.page.as_ref()?;
+        match control {
+            Control::Open => Some(PageAct::Choose),
+            Control::Save | Control::SaveAs => Some(PageAct::Download),
+            Control::CopyDocument => Some(PageAct::Copy),
+            Control::New
+            | Control::Undo
+            | Control::Redo
+            | Control::ZoomToFit
+            | Control::Controls => None,
+        }
+    }
+
+    /// **How `control` stands as the page's** ([`ViewerApp::stands`]),
+    /// where it is one of the page's.
+    pub(super) fn page_stands(&self, control: Control) -> Option<Stands> {
+        let (words, blocked) = match self.page_does(control)? {
+            PageAct::Choose => ("choose a document's file to open".to_owned(), None),
+            PageAct::Download => {
                 let history = self.session.history();
                 let note = download_note(
                     &self.download_name(),
                     history.len() > 1,
                     self.session.display().holds_frames(),
                 );
-                (PageAct::Download, note, None)
+                (note, None)
             }
-            Control::CopyDocument => (
-                PageAct::Copy,
+            PageAct::Copy => (
                 format!("copies the text that {} would hold", self.download_name()),
-                self.page.as_ref().and_then(|page| page.no_clipboard()),
+                (self.page.as_ref())
+                    .and_then(|page| page.no_clipboard())
+                    .map(str::to_owned),
             ),
-            Control::New
-            | Control::Undo
-            | Control::Redo
-            | Control::ZoomToFit
-            | Control::Controls => return false,
         };
-        let button = ui.add_enabled(blocked.is_none(), egui::Button::new(control.label()));
-        let button = match blocked {
-            Some(reason) => button.on_disabled_hover_text(reason),
-            None => button.on_hover_text(note),
-        };
-        if button.clicked() {
-            self.page_acts.push(act);
-        }
-        true
+        Some(Stands { blocked, words })
+    }
+
+    /// **`control` pressed as the page's**, where it is one of the
+    /// page's; answers whether it was.
+    pub(super) fn page_press(&mut self, control: Control) -> bool {
+        let act = self.page_does(control);
+        self.page_acts.extend(act);
+        act.is_some()
     }
 
     /// **Do what this frame's controls asked of the page**, after its

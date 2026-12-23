@@ -521,7 +521,7 @@ fn plane_lane_at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     h: f64,
-) -> Result<geom_brep::PlaneNurbsIncidence<T>, PlaneNurbsRefusal> {
+) -> Result<geom_brep::PlaneNurbsIncidence, PlaneNurbsRefusal> {
     let plane = geom::Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, h),

@@ -4,6 +4,8 @@ kind: issue
 title: A chart image's speed bound is spelled again outside Pcurve::speed_bound: topo's chart_v_du and props::spiric's span_rates
 status: open
 opened: 2026-11-14
+priority: P3
+cost: M
 ---
 
 Filed by TESSLANE's `one-chord-rule-over-each-boundary-images-speed-bound`,

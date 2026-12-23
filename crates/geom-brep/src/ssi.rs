@@ -2229,7 +2229,7 @@ pub struct SsiBranch {
     pub end: BranchEnd,
     /// The three-limb certificate. An `SsiBranch` cannot be built
     /// without one.
-    pub certificate: SsiCertificate<f64>,
+    pub certificate: SsiCertificate,
     /// The witness, `carrier(mid)` — unchanged from M2
     /// (`WitnessMidpoint`; S2 stays discharged).
     pub witness: Point3<f64>,
@@ -4751,7 +4751,7 @@ pub fn certify_rung3<T: geom_core::Decide + geom_core::Bounds + geom_core::Certi
     b: &SsiOperand<'_, T>,
     extent: T,
     band: Band,
-) -> Result<SsiCertificate<T>, SsiError> {
+) -> Result<SsiCertificate, SsiError> {
     certify::certify_branch(
         &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
         carrier.knot_values().domain(),
