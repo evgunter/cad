@@ -16,6 +16,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
+use super::test_support_end_window::ground;
 use crate::curve_face::{CrossWhy, OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::Unsettled;
@@ -24,13 +25,6 @@ const ZERO: f64 = 1e-9;
 
 fn band() -> Band {
     Band::new(ZERO, 10.0 * ZERO).unwrap()
-}
-
-/// The plane `z = 0`.
-fn ground() -> Surface<f64> {
-    Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    }
 }
 
 /// A non-rational carrier of `degree` on `knots`, its control points
@@ -477,7 +471,10 @@ fn a_reference_direction_along_the_axis_is_a_degenerate_face() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let got = read(&cubic([-1.0, -0.5, 0.5, 1.0]), &along);
-    assert!(matches!(got, Err(MeetFault::Unsupported { .. })), "{got:?}");
+    assert!(
+        matches!(got, Err(MeetFault::SurfaceUnread { .. })),
+        "{got:?}"
+    );
 }
 
 /// The rising line `z = 2t − 1` as a cubic over `[0, 1]`, at `Interval`,

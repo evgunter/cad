@@ -2,10 +2,13 @@
 id: a-held-mate-with-no-way-out-says-its-refusal-twice
 kind: issue
 title: a mate held between two spaces with no press to offer says nearly the same refusal three times
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/said-at-the-button
+closed: 2026-12-23
+pr: 9989
 ---
 
 ## Finding
@@ -34,3 +37,9 @@ draft is held, and advice for a way just tried and refused is left out.
 The refusals are typed values with one sentence each
 (`Refusal::said`), and the advice is part of that sentence, so leaving it
 out is a change to what a refusal says and not to this panel alone.
+
+## Closed (2026-12-23)
+
+PR 9989. The row says why the draft is held, once, and what stopped the ways
+out is said once under the last row that reads that space. The advice is left
+out by asking the edit's refusal for its problem alone.

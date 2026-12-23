@@ -27,12 +27,12 @@ pass). All sites are in `crates/topo/src/injective.rs`.
   - Two places normalise a piece list to `Vacuous`, `Of` or a many-piece
     variant, by different rules: `present_plane`'s `pieces` tail and the
     `sectors` tail.
-- **An edge's traversal has two sources.** `sectors`' `walked` reads an
-  edge's walk direction from `Boundary::outer`'s `plus`. `two_edges`'
+- **An edge's traversal has two sources.** `Boundary::visits` reads an
+  edge's walk direction from `Boundary::walk`'s `plus`. `two_edges`'
   `start` reads it from `uses[0].plus`. `clearance::boundary_of` fills
   both from the same half-edges, but nothing here checks that they agree.
-  A disagreeing walk finds fewer than two visits and refuses
-  `Structural`, so it fails closed. The same fact is also read by
+  A disagreeing walk finds other visits than the vertex's edges make and
+  refuses `Structural`, so it fails closed. The same fact is also read by
   `self_vertices` (a loop starting two half-edges at a vertex).
 
 The fix: one variant holding the pieces, one normalisation, and one

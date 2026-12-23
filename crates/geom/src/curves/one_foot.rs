@@ -13,7 +13,7 @@
 //!   until the gap does not grow, held to an interval where the
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
-//!   to change sign ([`geom_core::k_stats::prove`], `curve_foot_bracket`),
+//!   to change sign ([`geom_core::k_stats::prove`], `FootRead::Bracket`),
 //!   widened from a unit in the last place until a proof holds. The
 //!   candidate is then bisected to the root inside it, on the residual's
 //!   `f64` sign, and a bracket proved about it again where that is
@@ -23,7 +23,7 @@
 //!   with nothing to admit;
 //! - **the admission** ([`StoresFoot::store_foot`]) enters the candidate
 //!   through [`geom_core::solved::decide_admit`] on the residual in
-//!   metres, `g / |C′|` (`curve_foot_on`), with the bracket's length
+//!   metres, `g / |C′|` (`FootRead::On`), with the bracket's length
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
@@ -45,11 +45,33 @@
 //! admission runs on the value channel, and the dual side adds the
 //! tangent of the equation the root solves, `dt/dp = −(∂g/∂p)/g′(t)`
 //! with `g′ = C″·(q − C) − |C′|²`, refusing where `g′` is not decided
-//! nonzero (`curve_foot_lift_slope`). No tangent is set to zero.
+//! nonzero (`FootRead::LiftSlope`). No tangent is set to zero.
 
 use geom_core::k_stats::{detached, prove, splice, splice_superseded};
 use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+
+geom_core::decisions! {
+    /// **What a foot's search and its check decide** (module docs).
+    pub enum FootRead {
+        /// Whether the residual changes sign across a bracket, and which
+        /// way it falls through it.
+        Bracket,
+        /// Whether the residual at a held end points out of the interval.
+        HeldEnd,
+        /// Whether the residual at a bracket's end, read at the band, keeps
+        /// its sign.
+        BandEnd,
+        /// Whether every candidate the enclosure holds is a foot.
+        On,
+        /// Whether the residual's slope at an admitted foot is off zero, for
+        /// a dual's tangent.
+        LiftSlope,
+        /// Which of two sound feet of one point is kept: a heuristic's
+        /// choice (ledger row F32).
+        Nearer,
+    }
+}
 
 /// The site `ONE_FOOT_MUTANT` names at compile time, which then takes
 /// the reading the foot's rows hold it against ([`mutant`]).
@@ -232,9 +254,10 @@ pub struct Reads<'a, V: Real> {
     /// A bound on the carrier's speed over every parameter between two
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
-    /// The largest coordinate magnitude of the carrier's hull over the
-    /// parameters between two places, read from above: the scale its
-    /// points' rounding is relative to ([`steep`]).
+    /// The scale the rounding of the carrier's points is relative to
+    /// between two places ([`steep`]): the largest coordinate magnitude
+    /// of a region that holds the carrier there. A posed bracket reads
+    /// it, a proved one does not.
     pub far: &'a dyn Fn(f64, f64) -> f64,
     /// The point and the first derivative at an end of the held interval,
     /// as the caller holds that end. An end is the model's own parameter
@@ -245,42 +268,38 @@ pub struct Reads<'a, V: Real> {
     pub end: Option<EndJet<'a, V>>,
 }
 
-/// **`f` handed the reads of `carrier`** ([`Reads`]): its jet, its speed
-/// bound and the largest coordinate magnitude of its cover over a
-/// bracket, at places.
+/// **`f` handed the reads of `carrier`** ([`Reads`]), at places. The
+/// scale ([`Reads::far`]) is the largest coordinate magnitude of the
+/// carrier's cover over its whole domain or period, whatever the bracket.
+/// A line has no domain, and its cover is the bracket's segment. It is infinite where the carrier has no cover. A
+/// cover is read only where a bracket is posed: once per value of a
+/// spline, which holds the scale, and once per call for a conic.
 pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
     let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
-    // The rounding scale of the carrier's points: the largest coordinate
-    // magnitude of the region it occupies over the whole of its domain or
-    // period (a conic's frame and semi-axes, a spline's net), which every
-    // evaluation reads whatever the bracket; a line, which has no domain,
-    // over the bracket. Infinite where it has no cover.
-    let inf_norm = |c: crate::cover::Cover<V>| {
-        let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
-        [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
-            .into_iter()
-            .map(|x| {
-                x.structure_bracket()
-                    .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
-            })
-            .fold(0.0, f64::max)
-    };
-    let (d0, d1) = carrier.domain();
-    let whole = (mid(d1) > mid(d0)).then(|| {
-        carrier
-            .cover_over_at(mid(d0), mid(d1))
-            .map_or(f64::INFINITY, inf_norm)
-    });
-    let far = |a: f64, b: f64| {
-        whole.unwrap_or_else(|| {
-            carrier
-                .cover_over_at(a.min(b), a.max(b))
-                .map_or(f64::INFINITY, inf_norm)
+    let scale_over = |a: f64, b: f64| {
+        carrier.cover_over_at(a, b).map_or(f64::INFINITY, |c| {
+            let largest = crate::cover::box_reach(c.box_in(&crate::cover::BoxAxes::World));
+            largest
+                .structure_bracket()
+                .map_or(f64::INFINITY, |(_, hi)| hi)
         })
+    };
+    let whole = || {
+        let (lo, hi) = carrier.domain();
+        scale_over(mid(lo), mid(hi))
+    };
+    let conic = core::cell::OnceCell::new();
+    let far = |a: f64, b: f64| match carrier {
+        crate::Curve3::Nurbs(n) => n.held_scale(whole),
+        crate::Curve3::Periodic(p) => p.held_scale(whole),
+        crate::Curve3::Circle(_) | crate::Curve3::Ellipse(_) | crate::Curve3::Spiric { .. } => {
+            *conic.get_or_init(whole)
+        }
+        crate::Curve3::Line(_) => scale_over(a.min(b), a.max(b)),
     };
     let jet = |s: f64| carrier.jet_at(s);
     f(&Reads {
@@ -310,10 +329,14 @@ fn mid<V: Decide>(x: V) -> f64 {
 /// `f64` input, so `g`'s rounding comes from evaluating `C` and `C′`,
 /// relative to the carrier's own coordinates, and from the difference
 /// `q − C` and the product, relative to `|q − C|`: per unit of `|C′|`, a
-/// few units in the last place of `L = ‖hull‖∞ + |q − C|`, the hull's
-/// largest coordinate magnitude (rounding is per coordinate) and a bound
-/// on the gap over the bracket (the larger end gap and the bracket's
-/// length along the carrier). Dividing by the slope per unit speed,
+/// few units in the last place of `L = ‖hull‖∞ + |q − C|`, the largest
+/// coordinate magnitude of the carrier's cover (rounding is per
+/// coordinate; [`Reads::far`]) and a bound on the gap over the bracket
+/// (the larger end gap and the bracket's length along the carrier). `L`
+/// leaves out `C′`'s own rounding against a gap much longer than the
+/// carrier's features, which is more than those few units
+/// (`work/scalar/a-foots-steep-lever-leaves-out-the-tangents-own-rounding`).
+/// Dividing by the slope per unit speed,
 /// `s = |g′| ÷ |C′|²` (the least at the bracket's two ends,
 /// `g′ = C″·(q − C) − |C′|²`), the root's place moves by a few units in
 /// the last place of `L ÷ s` along the carrier: the lever. Steep where
@@ -410,9 +433,9 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// **The bracket at a scalar whose comparisons are proofs**: the
 /// narrowest about `t` whose ends' residual signs are proved, positive
 /// below and negative above (a minimum of the distance:
-/// `curve_foot_bracket`), the candidate then bisected to the root inside
+/// `FootRead::Bracket`), the candidate then bisected to the root inside
 /// it and re-bracketed where that is narrower. A held end the residual is
-/// proved not to point into is that end (`curve_foot_held_end`).
+/// proved not to point into is that end (`FootRead::HeldEnd`).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over a widening window: each window that does not prove it is superseded by the next"
@@ -443,12 +466,12 @@ fn proved<V: Decide<Value = V>>(
             if a < b {
                 let (r, record) = detached(|| {
                     prove(
-                        "curve_foot_bracket",
+                        FootRead::Bracket,
                         Margin::sign_of(residual(a) * residual(b)),
                     )
                 });
                 if r == Ok(Sign::Negative) {
-                    let falls = prove("curve_foot_bracket", Margin::sign_of(residual(a)))
+                    let falls = prove(FootRead::Bracket, Margin::sign_of(residual(a)))
                         == Ok(Sign::Positive);
                     return Some(((a, b), record, falls));
                 }
@@ -483,7 +506,7 @@ fn proved<V: Decide<Value = V>>(
 
 /// A held end at a proving scalar: `t` at the end, and the residual there,
 /// read at the end as the caller holds it ([`Reads::end`]),
-/// proved not to point into the interval (`curve_foot_held_end`).
+/// proved not to point into the interval (`FootRead::HeldEnd`).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a held end proved by its residual's sign: spliced where it proves the end, superseded where the search goes on"
@@ -500,7 +523,7 @@ fn held_end_proved<V: Decide<Value = V>>(
                 return Some(which);
             }
             let (r, record) =
-                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(which, end))));
+                detached(|| prove(FootRead::HeldEnd, Margin::sign_of(residual(which, end))));
             if r == Ok(out) || r == Ok(Sign::Zero) {
                 splice(record);
                 Some(which)
@@ -554,7 +577,7 @@ fn enclosed<V: Real>(
 /// floats, and the pose read there. Steep: those two floats are the
 /// bracket, their residuals' signs read as real numbers. Shallow: each
 /// end moves outward until its residual in metres is decided past the
-/// band (`curve_foot_band_end`), positive below and negative above. A
+/// band (`FootRead::BandEnd`), positive below and negative above. A
 /// held end is read the same way. Where nothing decides inside the
 /// widening budget, no enclosure is shown.
 #[expect(
@@ -585,8 +608,10 @@ fn posed<V: Decide<Value = V>>(
         let (gp, s2) = (mid(d2.dot(q - c) - d1.dot(d1)), mid(d1.dot(d1)));
         if gp < 0.0 { -gp / s2 } else { f64::NAN }
     };
-    let pose_at = |a: f64, b: f64| {
-        mutant("unposed-sign") || steep(lever(a, b), slope(a).min(slope(b)), rounding_reach)
+    // The lever `L ÷ s` of a bracket posed steep.
+    let steep_lever = |a: f64, b: f64| {
+        let (lever, slope) = (lever(a, b), slope(a).min(slope(b)));
+        (mutant("unposed-sign") || steep(lever, slope, rounding_reach)).then(|| lever / slope)
     };
     // A residual in metres decided past the band, under `row`.
     let decided = |x: f64, row| {
@@ -605,7 +630,7 @@ fn posed<V: Decide<Value = V>>(
             if mutant("held-end-unproved") {
                 return FootSearch::End(which);
             }
-            if pose_at(end, inward) {
+            if steep_lever(end, inward).is_some() {
                 let ge = g(end);
                 let points_out = match out {
                     Sign::Negative => ge <= 0.0,
@@ -615,7 +640,7 @@ fn posed<V: Decide<Value = V>>(
                     return FootSearch::End(which);
                 }
             } else {
-                let (r, record) = decided(end, "curve_foot_held_end");
+                let (r, record) = decided(end, FootRead::HeldEnd);
                 match r {
                     Ok(d) if d.sign == out => {
                         splice(record);
@@ -666,8 +691,7 @@ fn posed<V: Decide<Value = V>>(
     // Steep: the slope `g′` is negative there (a minimum of the
     // distance), so the two floats' residuals, read as real numbers,
     // fall across them whatever their rounded readings show.
-    if pose_at(lo, hi) {
-        let posed_lever = lever(lo, hi) / slope(lo).min(slope(hi));
+    if let Some(posed_lever) = steep_lever(lo, hi) {
         let (lo, hi, candidate) = if mutant("steep-narrower") {
             (lo, lo, lo)
         } else {
@@ -681,7 +705,7 @@ fn posed<V: Decide<Value = V>>(
         let mut step = (1.0 + from.abs()).next_up() - (1.0 + from.abs());
         for _ in 0..BRACKET_TRIES {
             let x = clamp(from + sense * step);
-            let (r, record) = decided(x, "curve_foot_band_end");
+            let (r, record) = decided(x, FootRead::BandEnd);
             match r {
                 Ok(d) if d.sign == want => return Ok((x, record)),
                 Ok(d) if d.sign != Sign::Zero => {
@@ -865,7 +889,7 @@ pub trait StoresFoot: Decide + sealed::Sealed {
 
 /// **The admitting door at a scalar that certifies** (module docs): the
 /// candidate `found` holds, entered at `T` through
-/// [`decide_admit`] on the along-residual in metres (`curve_foot_on`),
+/// [`decide_admit`] on the along-residual in metres (`FootRead::On`),
 /// with the bracket's length along the carrier as its reach. A caller
 /// bounded on [`geom_core::Certifies`] reaches it directly; generic code
 /// reaches it through [`StoresFoot`].
@@ -879,7 +903,7 @@ pub fn admit<T: geom_core::Certifies>(
     jet: Jet<'_, T>,
     band: Band,
 ) -> Result<(T, Reach), FootRefusal> {
-    decide_admit("curve_foot_on", found.candidate, found, band, |t: T| {
+    decide_admit(FootRead::On, found.candidate, found, band, |t: T| {
         let (c, d1, _) = jet(t);
         let (g, speed) = along(q, (c, d1));
         Checked {
@@ -978,7 +1002,7 @@ where
         let (cb, d1b, d2b) = base(value);
         let slope = d2b.dot(qv - cb) - d1b.dot(d1b);
         match geom_core::k_stats::decide(
-            "curve_foot_lift_slope",
+            FootRead::LiftSlope,
             Margin::sign_of(slope),
             Band::enclosure_sign(),
         ) {
@@ -986,7 +1010,7 @@ where
                 Ok((Self::new(value, held.deriv.map(|d| -(d / slope))), reach))
             }
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
-            Err(diag) => Err(FootRefusal::FlatSlope(Some(diag))),
+            Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
     }
 }

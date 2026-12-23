@@ -51,3 +51,12 @@ lily's walls 152 and 145 s. Those five are 89% and 91% of the two runs,
 so a walk under the bar's share of 25 minutes needs cuts there, below
 main.
 
+## A rough reading with PR 7537 merged (2026-12-23, PR 9816)
+
+The one test `eps_regression::tour_runs_green_at_eps_1e_12` passed in
+3598 s at `3dec8ce9fd`, which holds PR 7537, on a 4-core box that times
+the gate's reference workload at 1.57 times the median hosted runner.
+Rough: clippy, a build and a test run went on beside its second half. The
+teapot section took over 11 minutes before any of them started, and two
+stack samples taken in it were both in `topo`'s validation of a Boolean
+(`topo::boolean::ops::gate`, `tier3_local_checks_marked`).

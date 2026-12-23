@@ -12,7 +12,7 @@ parent: from-computed-claims-a-zero-tangent-at-a-dual
 
 Found by `a-solved-value-the-body-stores-is-admitted-by-its-check` (PR 7651), whose gate `scripts/gates/from-computed-sites.sh` lists every `from_computed` caller; each site below is listed `owed` to this row in `scripts/gates/from-computed-sites.tsv` with its function, and its entry goes when the site does. The rule is `crates/geom-core/README.md` DL5.2.
 
-A place (DL5.2's second row) is handed to the evaluator as an `f64` and never held as a `T`. These hold it as a `T` to read at, and decide on what they read; none stores it.
+A place (DL5.2's second row) is handed to the evaluator as an `f64` and never held as a `T`. These hold it as a `T` to read at, and decide on what they read. None stores it but `pair_held`, whose iterate the curve-pair walk hands on as a meeting's parameter and a body stores as a split parameter: a crossing of a face's trim and an edge against a spline face take the tangent back from the equation it solves (`curve_face::stored_beside`), and the readers on `other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval` do not.
 
 - `geom` `surfaces/projection.rs` and `curves/projection.rs` `project_from_seed`: Newton's iterate and the stagnation foot, the foot `project` returns (6).
 - `topo::face_normal::spline_outward_normal_at` and `geom_brep::dihedral_side::foot_normal`: a foot `chart_point_normal` reads a normal at (4).

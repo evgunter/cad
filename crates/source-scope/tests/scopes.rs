@@ -562,3 +562,100 @@ fn two_in_file_globs_that_each_bring_a_paths_head_are_ambiguous() {
         ]))]
     );
 }
+
+/// [`probes`] of a file whose names lead round in circles, held to end:
+/// a reader that follows them again at every step reads for hours.
+fn probes_that_end(text: String) -> Vec<Option<Bound>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(probes(&text)));
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the file is read within ten seconds")
+}
+
+#[test]
+fn globs_side_by_side_that_leave_the_file_are_each_read_once() {
+    // Each glob's head could come in by any other glob beside it. The
+    // shape of `topo/src/pcurves.rs`: `mod a; pub use a::*;`, and so on.
+    let heads = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    let globs: String = heads.iter().map(|h| format!("use {h}::*;\n")).collect();
+    assert_eq!(
+        probes_that_end(format!("{globs}fn t() {{ probe(row); }}")),
+        vec![Some(Bound::Glob {
+            paths: heads
+                .iter()
+                .map(|h| vec![(*h).to_owned(), "*".to_owned()])
+                .collect(),
+            behind: None,
+        })]
+    );
+}
+
+#[test]
+fn modules_that_glob_each_other_are_each_read_once_for_a_name() {
+    // Twelve modules, each with a glob of every other; the last holds
+    // `row`. Every one of them sees it, and none sees `absent`.
+    let count = 12;
+    let modules: String = (0..count)
+        .map(|i| {
+            let globs: String = (0..count)
+                .filter(|j| *j != i)
+                .map(|j| format!("use super::m{j}::*; "))
+                .collect();
+            let own = if i == count - 1 {
+                "pub use x::row; "
+            } else {
+                ""
+            };
+            format!("mod m{i} {{ {globs}{own}fn t() {{ probe(row); probe(absent); }} }}\n")
+        })
+        .collect();
+    assert_eq!(
+        probes_that_end(modules),
+        vec![[used(&["x", "row"]), None]; count].concat()
+    );
+}
+
+#[test]
+fn a_globs_head_may_come_in_by_a_glob_written_after_it() {
+    let got = probes(
+        "use m::*;
+        use self::a::*;
+        mod a { pub mod m { pub use x::row; } }
+        fn f() { probe(row); }",
+    );
+    assert_eq!(got, vec![used(&["x", "row"])]);
+}
+
+#[test]
+fn imports_that_lead_only_to_one_another_are_kept_as_written() {
+    // `a` and `b` name each other, and `c` rests on them; `d` does not.
+    // The order they are written in decides nothing.
+    let lines = [
+        "use b::x as a;",
+        "use a::y as b;",
+        "use b::z as c;",
+        "use k::w as d;",
+        "use self::e as e;",
+    ];
+    let kept = |path: &[&str], alias: &str| {
+        Some(Bound::Use {
+            path: path.iter().map(|s| (*s).to_owned()).collect(),
+            alias: Some(alias.into()),
+        })
+    };
+    let want = vec![
+        kept(&["b", "x"], "a"),
+        kept(&["a", "y"], "b"),
+        kept(&["b", "z"], "c"),
+        kept(&["k", "w"], "d"),
+        kept(&["self", "e"], "e"),
+    ];
+    let calls = "fn f() { probe(a); probe(b); probe(c); probe(d); probe(e); }";
+    let backward: Vec<&str> = lines.iter().rev().copied().collect();
+    for uses in [lines.to_vec(), backward] {
+        assert_eq!(
+            probes_that_end(format!("{}\n{calls}", uses.join("\n"))),
+            want
+        );
+    }
+}

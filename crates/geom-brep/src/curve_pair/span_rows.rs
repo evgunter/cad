@@ -9,6 +9,8 @@ use core::f64::consts::{PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
+use crate::curve_face::carrier_distance::Run;
+
 use super::{Hit, Place, Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -572,7 +574,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
             assert!(placed.is_empty(), "{label}: a side was read: {placed:?}");
             assert!(
-                names.contains(&"curve_carrier_gap"),
+                names.contains(&geom::CarrierRead::Gap.key()),
                 "{label}: the carrier's reading is not recorded: {names:?}"
             );
         }
@@ -658,7 +660,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some("curve_carrier_gap"))),
+            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.key()))),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -705,11 +707,12 @@ fn a_window_piece_at_the_balls_reach_or_astride_it_is_kept() {
 fn a_standings_ending_is_its_rows() {
     use geom_core::ladder::{Ending, Refusal};
     let diag = geom_core::k_stats::decide(
-        "curve_carrier_gap",
+        geom::CarrierRead::Gap,
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (standing, ending, words) in [
         (
             Refusal::Margin(diag),
@@ -775,11 +778,12 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     use geom::{CarrierEscalation, CarrierRefusal, PieceWalkRefusal};
     use geom_core::ladder::Refusal;
     let diag = geom_core::k_stats::decide(
-        "curve_carrier_gap",
+        geom::CarrierRead::Gap,
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (refused, standing) in [
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
@@ -1400,7 +1404,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let span = Span::new(&c, (0.0, 1.0));
     let got = span.place_root(
         5.0 * z,
-        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
         band(),
     );
     assert_eq!(
@@ -1411,7 +1415,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let c = circle();
     let t1 = 1.5 * PI;
     let span = Span::new(&c, (0.0, t1));
-    let held = |_, (a, b): (f64, f64)| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
+    let held = |_, Run { root: a, end: b }: Run<f64>| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
@@ -1435,7 +1439,7 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let span = Span::new(&c, (0.0, TAU));
     let got = span.place_root(
         2.5 * z,
-        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
         band(),
     );
     assert_eq!(
@@ -1491,22 +1495,55 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
             let on = |a: f64, b: f64| (a - b).abs() < 1e-3;
             let f = lane_log(|| {
                 root_read(
-                    Span::new(&c, (0.0, t1)).place_root(t, |_, (a, b)| on(a, b), band()),
+                    Span::new(&c, (0.0, t1)).place_root(
+                        t,
+                        |_, Run { root: a, end: b }| on(a, b),
+                        band(),
+                    ),
                     |x| x,
                 )
             });
-            let i =
-                lane_log(|| {
-                    root_read(
-                        Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1)))
-                            .place_root(Interval::from_f64(t), |_, (a, b)| on(m(a), m(b)), band()),
-                        m,
-                    )
-                });
+            let i = lane_log(|| {
+                root_read(
+                    Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1))).place_root(
+                        Interval::from_f64(t),
+                        |_, Run { root: a, end: b }| on(m(a), m(b)),
+                        band(),
+                    ),
+                    m,
+                )
+            });
             assert!(f.0.starts_with("Joined("), "{name}, t {t:e}: {f:?}");
             assert_eq!(f, i, "{name}, t {t:e}: the two lanes");
         }
     }
+}
+
+/// **A witness is taken from a foot held to its span**: past either end it
+/// is that end, inside it is itself, and a poisoned foot stays poison and is
+/// no end. Red where a foot is taken as it lies, or held by an order that a
+/// poison passes.
+#[test]
+fn a_witness_is_taken_from_a_foot_held_to_its_span() {
+    use geom_core::{Bounds, Interval, Real};
+    let l = line();
+    let span = Span::new(&l, (1.0, 3.0));
+    let at = |f: f64| span.witness_params([f]);
+    for (foot, held) in [(9.0, 3.0), (-9.0, 1.0), (1.5, 1.5)] {
+        let halves = vec![2.0, 0.5 * (1.0 + held), 0.5 * (held + 3.0)];
+        assert_eq!(at(foot), halves, "the foot {foot}");
+    }
+    let poisoned = at(f64::NAN);
+    assert_eq!(poisoned[0], 2.0, "the middle rests on no foot");
+    assert!(poisoned[1..].iter().all(|t| t.is_nan()), "{poisoned:?}");
+    let li: Curve3<Interval> = l.fixture_at(geom_core::lift::Embed);
+    let ends = (Interval::from_f64(1.0), Interval::from_f64(3.0));
+    let nai = Interval::from_f64(f64::NAN);
+    let poisoned = Span::new(&li, ends).witness_params([nai]);
+    assert!(
+        poisoned[1..].iter().all(|t| t.lo().is_nan()),
+        "{poisoned:?}"
+    );
 }
 
 /// **The witnesses of a foot at or an ulp from an end read alike in both
@@ -1578,7 +1615,7 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     let (got, log) = lane_log(|| {
         span.place_root(
             2.5 * z,
-            |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+            |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
             band(),
         )
     });

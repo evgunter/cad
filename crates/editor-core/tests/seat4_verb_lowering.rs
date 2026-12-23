@@ -297,7 +297,7 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
         ("crossing_slots", 0x56ea_b7ff_de29_9532_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
-        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        // a family, `Stand::Family`); fed `instances` instead, the old pin holds.
         ("heat_sink", 0x4fdc_2372_6daf_247d),
         ("kiss_carry", 0xee0f_b99e_2678_c234),
     ] {

@@ -22,7 +22,7 @@ next rung short of the exact expansions.
 ## The use case
 
 The case is ONEROUND's, recorded under "A use case beyond the oracles"
-in `work/spare/double-double-arithmetic-is-spelled-in-five-places.md`.
+in `double-double-arithmetic-is-spelled-in-five-places` (PR 9494; `docs/doc-ledger/spare-leaves-the-tracker.md`).
 PR 9001's walk along a conic against a torus could have answered 17 more
 carriers if a sign read in double-double, past a floor of its own, had
 placed a root on its undecided arm. Each carrier is a circle 0.1 to

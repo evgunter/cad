@@ -15,10 +15,10 @@ use crate::fixture::tol;
 
 use corpus::plate_param::{HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE_DEPTH};
 use corpus::{body_of, eval};
-use editor_core::VerdictVector;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
+use editor_core::resolve::VerdictVector;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
 };
@@ -57,8 +57,8 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
     assert_eq!(witness.outcome, EvalOutcome::Completed);
     assert_eq!(leaf.outcome, EvalOutcome::Completed);
     (
-        certifying_vector(doc, &witness),
-        certifying_vector(doc, &leaf),
+        certifying_vector(doc, &witness).expect("the evaluation is of the document"),
+        certifying_vector(doc, &leaf).expect("the evaluation is of the document"),
     )
 }
 
@@ -188,13 +188,11 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     assert!(parted.is_empty(), "vectors part on {parted:?}");
 }
 
-/// **A cone's premises are on both vectors as often**: a cone beside a
-/// block lists every `props_*` kind at the witness as many times as at
-/// the replay, its `props_cone_*` among them.
-///
-/// The whole vectors are not held equal: they part on the count of
-/// `pcurve_projected_lever` rounds, at both scalars' own revolve
-/// (`work/isotail/limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`).
+/// **A cone's premises are on both vectors as often, and the vectors
+/// are one**: a cone beside a block lists every `props_*` kind at the
+/// witness as many times as at the replay, its `props_cone_*` among
+/// them, and every other decision with them: limb 2 reads a cone's lever
+/// in certification arithmetic and logs nothing for it.
 ///
 /// Red with the lifted pass logged: the witness's counts are the
 /// replay's and half again.
@@ -207,6 +205,7 @@ fn a_cones_premises_are_on_both_vectors_as_often() {
         "the cone's premises are not on the vector: {w:?}"
     );
     assert_eq!(w, l, "the two vectors count a premise differently");
+    assert!(witness == leaf, "the whole vectors part");
 }
 
 fn set_hole_r(doc: &ProfileDoc, value: f64) -> ProfileDoc {
@@ -285,7 +284,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
     assert_eq!(verdict.certified().len(), 1, "{:?}", verdict.refused());
 
     let witness: Evaluation<f64> = eval(&doc);
-    let wshape = shape(&certifying_vector(&doc, &witness));
+    let wshape =
+        shape(&certifying_vector(&doc, &witness).expect("the evaluation is of the document"));
     let v0 = volume(&doc, solid);
     for k in [0.0, 0.25, 0.5, 0.75, 1.0] {
         let r = HOLE_R_VALUE + k * width;
@@ -293,7 +293,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
         let ev: Evaluation<f64> = eval(&member);
         assert_eq!(ev.outcome, EvalOutcome::Completed, "member {k} builds");
         assert!(
-            shape(&certifying_vector(&member, &ev)) == wshape,
+            shape(&certifying_vector(&member, &ev).expect("the evaluation is of the document"))
+                == wshape,
             "the member at {k} of the leaf decides other than the witness"
         );
         let stood = holes(&member, solid);
@@ -315,11 +316,13 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
 /// (convex below zero, a notch above), with a round hole, extruded. The
 /// leaves short of the crossing certify (the hole's wall is a curved
 /// closed-form face), and every leaf wholly past it is a flip crossing
-/// whose evidence names a predicate.
+/// whose evidence names a predicate. (That a node's turned choice is
+/// named ahead of its turned check is the drive's own row's,
+/// `drive::tests`; no node here turns both, a ray's step being no choice
+/// of its node.)
 ///
 /// Red with the lifted pass logged (`unlogged` taken out of `topo`'s
-/// `lifted_closed_form`): no leaf certifies. Red with the drive naming a
-/// node's turned check ahead of its turned choice.
+/// `lifted_closed_form`): no leaf certifies.
 #[test]
 fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     use crate::fixture::{Recorder, len};
@@ -392,39 +395,17 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let verdict = editor_core::drive::drive(&derived.doc, &analyzed, &level, &stop, tol())
         .expect("the notched square builds");
     let mut flips = 0;
-    let mut both = 0;
     let mut parted = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
             RefusalReason::FlipCrossing { flipped } => {
                 flips += 1;
-                // Where a check turns before a choice at one node
-                // (`dihedral_sign` before `bool_point_in_solid_denom`), the
-                // choice is named first: the checks are read beside the
-                // branch, never ahead of it.
-                let nodes: std::collections::BTreeSet<_> =
-                    flipped.turns().map(editor_core::Turn::node).collect();
-                for node in nodes {
-                    let roles: Vec<_> = flipped
+                assert!(
+                    flipped
                         .turns()
-                        .filter_map(|t| match t {
-                            editor_core::Turn::Verdict { node: n, role, .. } if *n == node => {
-                                Some(*role)
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    if roles.contains(&geom_core::k_stats::Role::Check)
-                        && roles.contains(&geom_core::k_stats::Role::Choice)
-                    {
-                        both += 1;
-                        assert_eq!(
-                            roles[0],
-                            geom_core::k_stats::Role::Choice,
-                            "a node that turned a check and a choice names the choice first"
-                        );
-                    }
-                }
+                        .any(|t| matches!(t, editor_core::drive::Turn::Verdict { .. })),
+                    "a flip names a predicate: {flipped:?}"
+                );
             }
             RefusalReason::Parted { .. } => parted += 1,
             _ => {}
@@ -435,9 +416,5 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         "no leaf short of the crossing certifies"
     );
     assert!(flips > 0, "no leaf past the crossing is a flip");
-    assert!(
-        both > 0,
-        "no node turned both a check and a choice: the order is not exercised"
-    );
     assert_eq!(parted, 0, "a leaf parts from its witness");
 }

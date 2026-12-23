@@ -140,8 +140,9 @@ thing it is about.
   how a value was spelled, a hash map's iteration order.
 - **Don't guess.** `[intrinsic.no-guess]` Where the geometry does not
   determine an answer at the tolerance in force, the kernel does not
-  pick one. Today that is the sliver band: a margin within K·ε of zero
-  refuses typed, with its decision's recourse ([verdicts]).
+  pick one. Today that is the sliver band: a margin between ε and K·ε
+  refuses typed where its two readings answer differently, with its
+  decision's recourse ([verdicts], [verdicts.bound]).
 - **Correct in absolute terms.** `[intrinsic.absolute]` Margined
   comparison is not transitive: a near b and b near c does not make a
   near c. So everything is correct in absolute terms (within ε of what
@@ -153,7 +154,11 @@ thing it is about.
   ε" means every point lies within distance ε of where it should; a
   margin is a distance at which that does or does not hold
   ([tolerance.margins]). A quantity that is not such a distance (a mean
-  width 2A/P, a mean thickness V/A) decides nothing against ε.
+  width 2A/P, a mean thickness V/A) decides nothing against ε. ε reaches
+  a derived quantity through the points alone: the model fixes a volume
+  only as finely as moving every point by less than ε leaves it, and
+  whether that is fine enough is for whoever asks to say
+  ([tolerance.measure]).
 - **Determinism and equivariance** `[intrinsic.invariance]` are
   `[intrinsic.contingent]` applied to the run and to space: the same
   inputs give the same bits ([determinism]); a designed rule commutes
@@ -469,6 +474,18 @@ decided wherever it holds.
   arise: a ray within the band of an edge meets the edge, half a
   crossing for each face the edge bounds, and within the band of a
   vertex it reads nothing.
+- **A claim that an author states on a length (`≤`, `≥`, `=`) is in
+  doubt only where the band could change its answer.** `[verdicts.bound]`
+  `≤` holds where the length is no more than ε past its bound, fails
+  where it is more than K·ε past, and is indeterminate between. Short of
+  the bound it holds, however near, since Zero and definite both say so
+  there. `≥` is the mirror, and `=` is both at once. A question that Zero
+  and definite answer differently, as whether there is a gap at all,
+  keeps the whole band. A claim on a volume states a tolerance of its
+  own, and [tolerance.measure] says how it is read. *Not yet:* a
+  length or a clearance in the sliver band short of its bound gets no
+  verdict
+  (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
@@ -663,15 +680,32 @@ call; there is no default.
 
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
-  ([verdicts]), and closed data at the public doors. The door refines
-  where the enclosure is widest until the predicate is definite, the
-  enclosure lies wholly in the band, refinement stops paying, or the
-  budget is spent, and records the decision at every round it asks.
+  ([verdicts]), and closed data at the public doors. A sign is read off
+  the enclosure alone. The door refines where the enclosure is widest
+  until the predicate is decided, no narrower enclosure could decide it,
+  refinement stops paying, or the budget is spent, and records the
+  decision at every round it asks.
+- **A claim on a volume states its own tolerance**, a volume, beside its
+  bound. ε says how far a point may be out, and how much volume matters
+  is for the claim's author to say, claim by claim. So this tolerance is
+  part of what is asked, as the bound is, and no part of what "correct"
+  means: nothing else reads it, and the kernel has no default for it (an
+  interface may offer one that its user sets). The claim holds where no
+  move of the boundary's points by less than ε takes the volume past its
+  bound by more than the tolerance, and fails where every such move
+  leaves it past by more. Between the two the model does not determine
+  the answer, and the kernel says so, with the least tolerance that the
+  claim would hold at. *Today's means:* a bound on what such a move
+  changes, which is ε times the boundary's area to first order, widens
+  the enclosure, and the widened enclosure is read alone, as a sign's is.
+  *Not yet:* the door holds the difference over the area against the
+  band, and takes no tolerance
+  (`work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`).
 - **A consumer that wants the number and nothing else passes a
-  resolution**: the mean boundary displacement it needs over the
-  measured surface. That is a sizing and decides nothing against ε. The
-  model defines its measures only to ε of boundary displacement, so no
-  finer resolution is offered. Whoever would compare the result against
+  resolution**: the boundary displacement that the enclosure's width may
+  amount to. That is a sizing and decides nothing against ε. The model
+  defines a volume only to ε of boundary displacement, so no finer
+  resolution is offered. Whoever would compare the result against
   anything passes that comparison instead, so no decision is made on a
   bracket sized by a guess; the same holds of any bound a kernel
   decision stands on. A reading that only builds such a bound keeps or
@@ -792,6 +826,20 @@ tiers".
   never by a numeric compare or a default. Every "which way is out"
   consumer reads the signed normal. Reversal is therefore exact
   structure: `revert ∘ revert` is bit-identical at every scalar.
+- **Which way a loop turns is read wherever no movement of its points by
+  less than ε could reverse it, and nowhere else.** What the loop runs
+  back along is left out first: an edge that it runs both ways, or two
+  edges that the operation holds as one place. A loop with nothing left
+  encloses nothing, and any order it needs is the record's. *Today's
+  means* is the reading of a shell's role ([coincidence.booleans]): off a
+  ray in the face's surface aimed at one of the loop's edges, and where
+  no ray reads, off the certified sign of its area, widened by what such
+  a movement can change as a claim on a volume is ([tolerance.measure]).
+  Where neither reads, the reading refuses, naming two edges that the
+  movement could bring together. It does not ask how thin the loop is:
+  the finished body's pairs are asked that ([topology.census]). *Not
+  yet:* the turn is read off the loop's mean width
+  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -1129,8 +1177,11 @@ satisfies, which is possible because they are properties of the
 geometry, and refuses typed what it cannot explain.
 
 **Two tolerances, two roles.** **ε_in governs interpretation**, what the
-data is evidence of; it defaults to the file's declared
-`uncertainty_measure_with_unit` and can be set per call. **ε governs
+data is evidence of. The file declares it part by part, so each part of
+an assembly is read at its own (today the
+`uncertainty_measure_with_unit` of the part's representation context),
+and a call can set one for every part. No question between two parts
+reads it: their contacts are decided at ε, which the whole body shares. **ε governs
 what gets built.** Healing may move geometry by up to O(ε_in) to make
 the chosen interpretation true. That is a reported model change, never a
 loosened certification. Data ambiguous at ε_in's scale fails typed
@@ -1204,12 +1255,17 @@ parameter-driven topology change is stated, not emergent.
 **A door judges the document, never one evaluation of it.**
 `[recipe.doors]` An edit is refused only for what it writes that no
 values of the document make valid: a kind, a read, an id, a cycle, a
-profile's lattice of verbs, a written count, a loft's list of sections.
-A fault that depends on values is evaluation's, judged at every binding
-it runs (each member, each analysis sample, the nominal) and reported as
-that node's typed error. So the edit door and the load door admit the
-same documents, a value edit owes either door nothing, and no edit is
-refused for a fault it did not write.
+written count, a loft's list of sections. What a person writes in
+several edits is not judged between them: the steps of a profile or a
+path are held as they are written, and whether they make an outline yet
+is evaluation's to judge. So is a fault that depends on values, judged
+at every binding it runs (each member, each analysis sample, the
+nominal). Evaluation reports either as that node's typed error. So the
+edit door and the load door admit the same documents, a value edit owes
+either door nothing, and no edit is refused for a fault it did not
+write. *Not yet*: both doors still refuse a chain of steps for their
+order, one that has not closed among them
+(`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may

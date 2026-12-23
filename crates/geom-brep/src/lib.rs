@@ -61,6 +61,7 @@ mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
 pub mod certify;
+pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;
@@ -134,6 +135,7 @@ pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
 pub mod order;
+pub mod outline_apart;
 pub mod pair_section;
 pub mod patch_bound;
 pub mod patch_carrier;
@@ -177,6 +179,7 @@ pub use certify::{
     WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
     schedule_param,
 };
+pub use chart_cover::{eval_in_cover, placed_on_net};
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
@@ -227,11 +230,11 @@ pub use extent::with_near_run_start;
 pub use extent::{
     AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
     LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
-    Spread, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
-    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
-    span_pieces, span_reach_bounds, surface_anchored_at,
+    Spread, anchored_at, centre_line, cover_diameter, decide_at_lever, decide_at_lever_off,
+    decide_at_levers, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
+    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
+    settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced, span_pieces,
+    span_reach_bounds, surface_anchored_at,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
@@ -297,7 +300,7 @@ pub use pair_section::{
     SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
     TT_COINCIDENT, TT_COINCIDENT_FLOOR, TorusCoincidence, TorusData, TorusDatum, TorusDisplacement,
-    TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, Winding,
+    TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
     coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
     square_part, tori_coincide,
@@ -313,7 +316,7 @@ pub use pcurve::{
 pub use pcurve_cache::{
     ANGLE_WINDOW_START, AxisMap, Azimuth, BranchMiss, CertifyingDoor, Channel, ChartImage,
     ChartLine, ChartMap, ChartMapRefusal, ChartStretchInf, ChartWindow, EnvelopeStatement,
-    EnvelopeTerm, FitAllowance, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE,
+    EnvelopeTerm, FitAllowance, FocalImage, FramedCarrier, HeldLine, HeldRow, ISO_FAMILY_CLAUSE,
     IncidenceRead, IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, LiftedImage,
     NoChartSup, NoSecondRate, NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate,
     PcurveCertifyError, PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage,
@@ -323,7 +326,7 @@ pub use pcurve_cache::{
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
     harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
     read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
-    read_point_incidence_held, reads_singular_ends, ruling_miss, spline_net_closes,
+    read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
@@ -360,4 +363,6 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+pub use within_band::{
+    BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+};

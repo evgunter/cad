@@ -531,7 +531,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // the unnamed default and never charged to whichever predicate
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
-    // until this was scoped (`assert_bound` read 9 decisions for 1).
+    // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
@@ -1958,11 +1958,39 @@ pub fn decide_across<T: Decide, N: Names>(
 ///
 /// As [`decide_across`].
 pub fn decide_across_reported<T: Decide, N: Names>(
-    [far, floor]: [N; 2],
+    names: [N; 2],
     datum: T,
     swing: T,
     band: Band,
 ) -> Result<(Sign, MarginDiag), N::Escalation> {
+    across(names, datum, swing, band).map(|(served, far)| (served.sign, far))
+}
+
+/// [`decide_across`] with the margin its sign was decided on: the far
+/// row's for a Zero, the floor's for a definite sign, which carries that
+/// sign (the far row's is a magnitude). For a reader that agrees two such
+/// readings and hands a pair that differs to [`straddle`].
+///
+/// # Errors
+///
+/// As [`decide_across`].
+pub fn decide_across_served<T: Decide, N: Names>(
+    names: [N; 2],
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    across(names, datum, swing, band).map(|(served, _)| served)
+}
+
+/// [`decide_across`]'s one body: the sign with the margin it was decided
+/// on, and the far row's margin.
+fn across<T: Decide, N: Names>(
+    [far, floor]: [N; 2],
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<(Decided, MarginDiag), N::Escalation> {
     let swing = swing.abs();
     let far_key = far.predicate().name();
     let Decided { sign, margin } =
@@ -1971,13 +1999,15 @@ pub fn decide_across_reported<T: Decide, N: Names>(
         })
         .map_err(|e| far.escalation(e, Mint(())))?;
     match sign {
-        Sign::Zero => Ok((Sign::Zero, margin)),
+        Sign::Zero => Ok((Decided { sign, margin }, margin)),
         Sign::Positive => {
             let near = (datum - swing).max(T::zero()) + (datum + swing).min(T::zero());
-            Ok(match decide_nonzero(floor, Margin::of(near), band)? {
-                NonzeroSign::Positive => (Sign::Positive, margin),
-                NonzeroSign::Negative => (Sign::Negative, margin),
-            })
+            let (side, near) = decide_nonzero_reported(floor, Margin::of(near), band)?;
+            let sign = match side {
+                NonzeroSign::Positive => Sign::Positive,
+                NonzeroSign::Negative => Sign::Negative,
+            };
+            Ok((Decided { sign, margin: near }, margin))
         }
         Sign::Negative => unreachable!(
             "`{far_key}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \

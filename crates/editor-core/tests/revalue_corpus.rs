@@ -478,7 +478,8 @@ impl PerRow {
 /// only on ratios of the variables, a plane's normal or an angle, does
 /// not move under a dilation), up to where the builds part. The parting
 /// is held exactly: it falls at `parting`, the work item `item` owes it,
-/// and no decision before it flips. The floor counts the choices' margins
+/// and no decision before it flips but the last in step, where that one
+/// is a `turned` and is what parts them. The floor counts the choices' margins
 /// that moved: the checks align apart ([`streams`]). Past it the row says nothing, which
 /// the document's in-step row covers.
 ///
@@ -495,7 +496,7 @@ fn holds_until_parting(
     (in_step, checks): (usize, usize),
     moved: PerRow,
     owed: &[(&str, &str)],
-    parting: &str,
+    (turned, parting): (Option<&str>, &str),
     item: &str,
 ) {
     let floor = moved.here(name);
@@ -537,7 +538,7 @@ fn holds_until_parting(
         "{name}: the apart move parts elsewhere than its owed parting ({found:?})"
     );
     let early: Vec<&str> = (found.flips.iter())
-        .filter(|(k, p, _, _)| (*k, *p) != (found.compared, parting))
+        .filter(|(k, p, _, _)| (*k, Some(*p)) != (found.compared, turned))
         .map(|(_, p, _, _)| *p)
         .collect();
     assert!(
@@ -552,15 +553,20 @@ fn holds_until_parting(
     );
 }
 
-/// `plate_param` under the apart move, to the ray-schedule gate's exact
-/// zero it parts at. Its parting came later when the least turn lost its
+/// `plate_param` under the apart move, to the zero it parts at. The last
+/// decision in step is an `enters_material` that reads exactly 0 at the
+/// nominal and a side at `p1`, after which `p0` reads its tie by the
+/// second order and `p1` does not. Until a point's rays left the record
+/// (PR 9850) it parted earlier, at the ray-schedule gate's exact zero
+/// (`point_in_loop_arm`), which is now no choice of the build. Before
+/// that, its parting came later when the least turn lost its
 /// identity shortcut: an identity chart decides its pole verdict and
 /// conditioning, in step at both builds. It came 3 sooner when a chart's
 /// spin was set from its frames at `Sym`, which decides no renormalized
 /// axis. Validation stopped reading an adjacent line pair's
 /// shared vertex (`profile::seg`'s `line_line`): the four corners, on
-/// both builds, lost 16 each of `chord_side`, `line_span` and
-/// `contact_at_shared_vertex`, so 48 fewer decisions are compared
+/// both builds, lost 16 each of `profile::Gate::ChordSide`, `profile::Gate::LineSpan` and
+/// `profile::Gate::ContactAtSharedVertex`, so 48 fewer decisions are compared
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
@@ -581,15 +587,15 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3345, 7542),
+        (4415, 4061),
         PerRow {
-            at_1e6: 1951,
-            at_1e9: 1989,
-            at_1e12: 1802,
+            at_1e6: 3008,
+            at_1e9: 3034,
+            at_1e12: 2901,
         },
         &[],
-        "point_in_loop_arm",
-        "work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md",
+        (Some("enters_material"), "tangent_sector_order2_arm"),
+        "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
     );
 }
 
@@ -622,23 +628,26 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// the plate's split 78 and 78.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
-    // 1462 until a point's distance from a wall read the rationalized
+    // The counts and floors are this row's since a point's rays left the
+    // record (PR 9850): the rays' steps are checks now, and no choice.
+    // Before, the floor was 1462 until a point's distance from a wall read the rationalized
     // gap (1450: twelve margins that moved are the zero form now) and
     // the boss's arc stored its radius as its turn's literal times the
     // signed radius, read along its recorded radial (1406: forty-four
     // more).
     holds_until_parting(
         "boss_union",
-        (2626, 4084),
+        (2948, 2540),
         PerRow {
-            at_1e6: 1414,
-            at_1e9: 1406,
-            at_1e12: 1402,
+            at_1e6: 1968,
+            at_1e9: 1873,
+            at_1e12: 1877,
         },
         &[],
         // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
         // at the read every mint makes first, before the radial decision.
-        "pcurve_cylinder_chart_incident",
+        // No decision before it flips.
+        (None, "pcurve_cylinder_chart_incident"),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
 }
@@ -669,11 +678,9 @@ macro_rules! rows {
 }
 
 rows! {
-    // In step: moved apart, the ray-schedule gate's margin is exactly 0
-    // at the nominal (`point_in_loop_arm`, an axis-aligned face normal on
-    // a schedule member, decision 6035), so the builds
-    // part after it, from decision 6036 of 15539
-    // (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`).
+    // In step: moved apart, an `enters_material` is exactly 0 at the
+    // nominal and the builds part after it
+    // (`revalue_plate_param_apart_to_its_parting`).
     revalue_plate_param: "plate_param", InStep, 3938, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
@@ -692,8 +699,7 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 2569 compared, 2537 before certification asked
-/// it (PR 7272; main's tip reads 2537).
+/// each certified edge: 3093 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -702,7 +708,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 2569,",
+            "compared: 3093,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

@@ -13,6 +13,8 @@
 //!     upstream rights for redistributed CAx-IF models) and this tool
 //!     does not read them AT ALL — `sg1-c5-214.stp` imports fine and
 //!     is still excluded, by license rather than by capability;
+//!   * ten fixtures the audit clears as test files only are not read
+//!     here either;
 //!   * every render-OK file is attempted. The ones that import AND
 //!     tessellate become cells ([`WILD_CELLS`], pinned); the ones that
 //!     refuse import ([`WILD_REFUSALS`]: `nist_ftc_09_asme1_rd`, a
@@ -67,9 +69,9 @@ struct Cell {
 }
 
 /// **The pinned cell set.** Derivation (audit table + `wild.rs` + the
-/// tessellation record in the module docs): 13 wild fixtures − 4
-/// stepcode (license-EXCLUDED, D2) = 9 render-OK, − the typed import
-/// refusals ([`WILD_REFUSALS`]).
+/// tessellation record in the module docs): 23 wild fixtures − 10
+/// cleared as test files only − 4 stepcode (license-EXCLUDED, D2) = 9
+/// render-OK, − the typed import refusals ([`WILD_REFUSALS`]).
 ///
 /// The derivation's answer is stated once, as this array's own length:
 /// a cell added or dropped without re-deriving is a type error here,

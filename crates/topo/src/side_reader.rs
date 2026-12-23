@@ -25,12 +25,13 @@ use geom_core::{Band, Decide, Indeterminate, Point3, Vec3};
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey};
 use crate::live::proven;
+use crate::ray_walk::AttemptRefusal;
 use crate::ray_walk::RayFault;
-use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{
     FaceGeo, PointInSolidError, RayHit, RayRows, SolidFaces, face_geo, ray_crossings,
     selection_ball, side_before, uncrossable,
 };
+use crate::stands::Strict;
 
 /// An aimed ray's rows ([`side_at_infinity`]).
 pub(crate) const AIMED_ROWS: RayRows = crate::rows::AIMED_RAY;
@@ -140,6 +141,9 @@ pub enum SetAsideWhy {
     Crossing(PointInSolidError),
     /// It grazed a face, or crossed nothing it could read.
     Graze,
+    /// It crossed a face's carrier where the face's reading of the crossing
+    /// stopped on no margin: a narrower box, or nothing, may place it.
+    Unplaced,
     /// A face it could not read, or a broken one: a limit, no tolerance
     /// moves.
     Limit(PointInSolidError),
@@ -166,21 +170,23 @@ impl SetAsideWhy {
             Self::Corner { faces, gap } => Some((MarkKind::Corner, faces, gap)),
             Self::Wedge { faces, gap } => Some((MarkKind::Wedge, faces, gap)),
             Self::Order { faces, gap } => Some((MarkKind::Order, faces, gap)),
-            Self::Crossing(_) | Self::Graze | Self::Limit(_) => None,
+            Self::Crossing(_) | Self::Graze | Self::Unplaced | Self::Limit(_) => None,
         }
     }
 
     /// **The reading a ray set aside for this ended on**, as the reader
     /// door counts it ([`side_at_infinity`]): a corner's, a wedge's or an
     /// unordered crossing's gap and a crossing's margin are readings a
-    /// narrower box may decide; a graze and a limit read nothing.
+    /// narrower box may decide; an unplaced crossing did not settle; a
+    /// graze and a limit read nothing.
     pub(crate) fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
             Self::Corner { gap, .. } | Self::Wedge { gap, .. } | Self::Order { gap, .. } => {
                 AttemptEnd::Undecided(*gap)
             }
-            Self::Crossing(e) => VolumeRefusal::ending(e),
+            Self::Crossing(e) => AttemptRefusal::ending(e),
+            Self::Unplaced => AttemptEnd::Unsettled,
             Self::Graze | Self::Limit(_) => AttemptEnd::Unread,
         }
     }
@@ -291,6 +297,10 @@ impl core::fmt::Display for UnreadRays<'_> {
                 SetAsideWhy::Graze => {
                     f.write_str(", a graze or a tie, or no crossing it could place")?;
                 }
+                SetAsideWhy::Unplaced => f.write_str(
+                    ", a crossing of a face's surface whose place against the face's boundary \
+                     was not settled",
+                )?,
                 SetAsideWhy::Limit(PointInSolidError::KindUnsupported { face, kind }) => write!(
                     f,
                     ", {} is a {} surface, which no ray can cross yet",
@@ -597,12 +607,12 @@ const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
 ///
 /// A refusal about the body: a face that does not walk, or whose plane
 /// or in-face walk refuses other than in band.
-pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
+pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
-    volume: impl FnOnce() -> Result<SolidContainment, V>,
-) -> Result<Result<SolidContainment, SideUnread<V>>, PointInSolidError> {
+    volume: impl FnOnce() -> Result<Strict, V>,
+) -> Result<Result<Strict, SideUnread<V>>, PointInSolidError> {
     use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
     // Each face's geometry is read once for every attempt, and in a check
     // scope: a face's chart can only make the reader refuse.
@@ -627,7 +637,7 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
                     return ended(AttemptEnd::Unread, Kept::NoAim);
                 };
                 match aimed_ray(body, faces, &geos, face, aim, normal, band)? {
-                    Aimed::Side(side) => Ok(Ok(side_sign(side))),
+                    Aimed::Side(side) => Ok(Ok(side.sign())),
                     Aimed::Pair(pair) => ended(AttemptEnd::Undecided(pair.gap), Kept::Pair(pair)),
                     Aimed::SetAside(why) => ended(
                         why.ending(),
@@ -645,13 +655,13 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
                 ended(AttemptEnd::Unread, Kept::NoVolume)
             }
             Attempt::Volume(volume) => match volume() {
-                Ok(side) => Ok(Ok(side_sign(side))),
+                Ok(side) => Ok(Ok(side.sign())),
                 Err(refusal) => ended(refusal.ending(), Kept::Volume(refusal)),
             },
         })
     })?;
     let attempts = match read {
-        Ok(sign) => return Ok(Ok(side_of(sign))),
+        Ok(sign) => return Ok(Ok(Strict::of_sign(sign))),
         // reader_door: door — the reader's refusal, built from the attempts' reports where none answered
         Err(unanswered) => unanswered.into_attempts(),
     };
@@ -679,40 +689,6 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
     }))
 }
 
-/// **What the side reader's volume refusal is to the reader door**: the
-/// reading it ended on ([`geom_core::k_stats::AttemptEnd`]), and nothing
-/// else. A refusal is one of three things to the door: a margin a
-/// narrower box may decide ([`AttemptEnd::Undecided`], whose margin may
-/// become the question's escalation's), an enclosure that did not
-/// settle on no margin ([`AttemptEnd::Unsettled`]), or a claim that the
-/// volume read nothing at every member ([`AttemptEnd::Unread`]: a limit
-/// of how it was measured, or no measure at all). Each caller's fallback
-/// refuses in its own type and says here which its refusals are: a
-/// point's ([`PointInSolidError`]), a shell's role
-/// ([`crate::props::ShellClassifyError`]), check 7's walk
-/// (`validate`'s `WalkUnread`), and the rows' stand-in
-/// ([`VolumeUnasked`]).
-///
-/// [`AttemptEnd::Undecided`]: geom_core::k_stats::AttemptEnd::Undecided
-/// [`AttemptEnd::Unsettled`]: geom_core::k_stats::AttemptEnd::Unsettled
-/// [`AttemptEnd::Unread`]: geom_core::k_stats::AttemptEnd::Unread
-pub(crate) trait VolumeRefusal {
-    /// The reading the volume ended on.
-    fn ending(&self) -> geom_core::k_stats::AttemptEnd;
-}
-
-impl VolumeRefusal for PointInSolidError {
-    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
-        use geom_core::k_stats::AttemptEnd;
-        use geom_core::ladder::Refusal;
-        match self.refusal() {
-            Ok(Refusal::Margin(source)) => AttemptEnd::Undecided(source),
-            Ok(Refusal::InBand | Refusal::Unsettled) => AttemptEnd::Unsettled,
-            Ok(_) | Err(_) => AttemptEnd::Unread,
-        }
-    }
-}
-
 /// **A volume that is never asked**: the fallback of a read that wants
 /// the rays alone (the probes' [`cast_aims`], and rows), which refuses
 /// with no reading.
@@ -721,7 +697,7 @@ impl VolumeRefusal for PointInSolidError {
 pub(crate) struct VolumeUnasked;
 
 #[cfg(any(test, feature = "test-support"))]
-impl VolumeRefusal for VolumeUnasked {
+impl AttemptRefusal for VolumeUnasked {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         geom_core::k_stats::AttemptEnd::Unread
     }
@@ -787,25 +763,6 @@ enum Kept<V> {
 /// caller builds from the side alone.
 pub const SIDE: &str = "side_read";
 
-/// The side as a sign: inside the material negative, outside positive,
-/// on the boundary zero.
-const fn side_sign(side: SolidContainment) -> geom_core::Sign {
-    match side {
-        SolidContainment::In => geom_core::Sign::Negative,
-        SolidContainment::OnBoundary => geom_core::Sign::Zero,
-        SolidContainment::Out => geom_core::Sign::Positive,
-    }
-}
-
-/// [`side_sign`]'s inverse: the side the recorded sign states.
-const fn side_of(sign: geom_core::Sign) -> SolidContainment {
-    match sign {
-        geom_core::Sign::Negative => SolidContainment::In,
-        geom_core::Sign::Zero => SolidContainment::OnBoundary,
-        geom_core::Sign::Positive => SolidContainment::Out,
-    }
-}
-
 /// **Each face's geometry, resolved once for every aimed ray**, or the
 /// set-aside that leaves the volume to read alone: a face the ray test
 /// has no arm for faults every ray at `face_geo`, whatever it aims at,
@@ -851,7 +808,7 @@ enum Unread {
 #[expect(dead_code, reason = "the probes read it through its `Debug` text")]
 enum Rays {
     /// A ray decided the side.
-    Side(SolidContainment),
+    Side(Strict),
     /// A ray read in band on two faces that do not meet.
     InBand(AimedPair),
     /// No ray read: how many were aimed, and each set aside.
@@ -888,7 +845,7 @@ fn cast_aims<T: geom_brep::ScalarLanes>(
 #[derive(Debug)]
 enum Aimed {
     /// The side it decided.
-    Side(SolidContainment),
+    Side(Strict),
     /// A pair in band.
     Pair(AimedPair),
     /// Why it read nothing.
@@ -947,6 +904,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         // reader_door: door — an aimed ray, an attempt of the side reader, ends set aside on an unordered crossing
         Err(RayFault::InBand(e)) => return Ok(Aimed::SetAside(SetAsideWhy::Crossing(e))),
         Err(RayFault::Graze | RayFault::Unread) => return Ok(Aimed::SetAside(SetAsideWhy::Graze)),
+        Err(RayFault::Unsettled) => return Ok(Aimed::SetAside(SetAsideWhy::Unplaced)),
     };
     Ok(
         match crossings.first_count_as(
@@ -990,6 +948,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             Err(RayFault::InBand(Unread::Pair(pair))) => Aimed::Pair(pair),
             // reader_door: door — an aimed ray ends set aside at a corner or a wedge
             Err(RayFault::InBand(Unread::Mark(why))) => Aimed::SetAside(why),
+            Err(RayFault::Unsettled) => Aimed::SetAside(SetAsideWhy::Unplaced),
             // The count reads no limit: a tie between two faces that do
             // not meet, a graze, or nothing that counts.
             Ok(None) | Err(_) => Aimed::SetAside(SetAsideWhy::Graze),
@@ -1398,9 +1357,7 @@ mod pre_filter_tests {
             crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let bracket = Bracket::open();
-        let read = side_at_infinity(&body, &sel, band, || {
-            Err::<SolidContainment, _>(VolumeUnasked)
-        });
+        let read = side_at_infinity(&body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
         // Nothing read, and nothing undecided: the reader refuses, the
         // same at every member, and records no answer and no escalation;
         // what is on the frame is the faces' charts, read before any
@@ -1501,20 +1458,12 @@ mod pre_filter_tests {
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
 
         let bracket = Bracket::open();
-        let read = side_at_infinity(
-            &body,
-            &sel,
-            band,
-            || -> Result<SolidContainment, VolumeUnasked> {
-                panic!("the volume is read only where no aim decides")
-            },
-        );
+        let read = side_at_infinity(&body, &sel, band, || -> Result<Strict, VolumeUnasked> {
+            panic!("the volume is read only where no aim decides")
+        });
         let log = bracket.finish();
 
-        assert!(
-            matches!(read, Ok(Ok(SolidContainment::Out))),
-            "an aim reads the side"
-        );
+        assert!(matches!(read, Ok(Ok(Strict::Out))), "an aim reads the side");
         assert!(aimed(&log).is_empty(), "no ray's step is recorded: {log:?}");
         assert_eq!(
             log.verdicts

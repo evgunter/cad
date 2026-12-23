@@ -40,8 +40,11 @@
 //!   through the drawn map (`Evaluation::body_read_of`) — in a lane of
 //!   its own (`SceneMesh::FLAG_SITE` for a face, [`EdgeOverlay::site`]
 //!   for an edge or a vertex). The failed node's status says every entry, and why
-//!   one lights nothing (`crate::tree::site_lines`, [`SiteMark::unlit`]);
-//!   [`site_said`] is what a hover on a lit entity says.
+//!   one lights nothing (`crate::nodes::site_lines`, [`SiteMark::unlit`]);
+//!   [`site_said`] is what a hover on a lit entity says. **A broken
+//!   requirement is marked by the same lane**: the faces it is about
+//!   ([`BrokenSite`]) light, anchor its callout and are hovered as a
+//!   failure's are.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
 //!   a variable means walking `doc.ids()` for the nodes it drives.
@@ -99,21 +102,17 @@ use crate::pickindex::{EdgeId, EdgeNamesRefused, IdMap, PickIndex};
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Selection, VertexSelection};
 use crate::vocab::vocabulary;
 
-/// **What hovering a stand-in says**: that the body under the cursor
-/// stands in for the reader with no value that reads it
-/// ([`PickIndex::stands_in_for`]), named as `doc` says it. `None` for
-/// no hover, and for a hover on anything else.
+/// **What hovering a stand-in says**: what it is drawn in place of, in
+/// the words of its caption ([`crate::pickindex::InPlace::said`]). `None`
+/// for no hover, and for a hover on anything else.
 pub fn stand_in_said(
     index: &PickIndex,
     doc: &Doc<ProfileProgram>,
     hover: Option<&Hovered>,
 ) -> Option<String> {
     let hover = hover?;
-    let reader = index.stands_in_for(hover.node(), hover.body()?)?;
-    Some(format!(
-        "standing in for {}, which has no value",
-        crate::tree::name_of(doc, reader)
-    ))
+    let stand_in = index.stands_in_for(hover.node(), hover.body()?)?;
+    Some(crate::nodes::said_in(doc, &stand_in.said(doc)?))
 }
 
 /// **A failure's site, marked on the picture**
@@ -152,6 +151,28 @@ pub struct SiteMark {
     /// lit on them ([`PickIndex::stand_in_site`]): what a hover on
     /// their outline says ([`site_said`]).
     pub stand_ins: BTreeSet<RecipeNodeId>,
+    /// Which of the nodes above are broken requirements
+    /// ([`BrokenSite`]), which evaluated, and not failures.
+    pub broken: BTreeSet<RecipeNodeId>,
+}
+
+/// **What a broken requirement is about**, for [`site`] to mark
+/// (`crate::session::DocSession::broken_sites`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BrokenSite {
+    /// The requirement.
+    pub requirement: RecipeNodeId,
+    /// What it is about, the entities its answer names first.
+    pub entities: Vec<SiteEntity>,
+}
+
+/// One thing a [`BrokenSite`] is about.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SiteEntity {
+    /// The output whose body it is on: a node, and its port.
+    pub output: Option<(RecipeNodeId, u8)>,
+    /// The entity, or `None` for the whole body.
+    pub name: Option<StableName>,
 }
 
 /// **Why a named site entry lights nothing** ([`SiteMark::unlit`]).
@@ -199,27 +220,35 @@ impl SiteMark {
 
 /// **Where every failure's site is lit**: for each node of `doc` that
 /// failed in `run` (as its row draws it,
-/// [`crate::tree::standing_as_drawn`]), each entry its site names on an
+/// [`crate::nodes::standing_as_drawn`]), each entry its site names on an
 /// operand is lit on every drawn, unhidden part whose body is that
 /// operand's read (`Evaluation::body_read_of`): a face as its patches,
 /// an edge as its legs, a vertex as its cross. A poisoned reader lights
 /// nothing of its own: the failure it is poisoned through is lit where
 /// that failure reads.
 ///
-/// `run` and `doc` are the landed pair the index stands for.
+/// **A broken requirement is lit the same way** (`broken`): each entity
+/// it is about, on every drawn part whose body is the one it names, on
+/// that body's drawn copies, and on a stand-in it is a copy of, which is
+/// drawn where the copy is and could cover its mark. The
+/// failures come first, so where both are at one place the failure's
+/// callout is placed first.
+///
+/// `run` and `doc` are the landed pair the index stands for, and
+/// `broken` that run's.
 pub fn site(
     index: &PickIndex,
     doc: &Doc<ProfileProgram>,
     run: &pncad::document::Evaluation<f64>,
+    broken: &[BrokenSite],
     display: &DisplayView,
 ) -> SiteMark {
     use pncad::document::{NodeStanding, SiteName, SiteOn};
-    use pncad::prelude::EntityKind;
     let mut mark = SiteMark::default();
     for failed in doc.ids() {
         let own = matches!(
             run.usable(failed)
-                .map_err(|standing| crate::tree::standing_as_drawn(standing, run)),
+                .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
             Err(NodeStanding::Failed { node }) if node == failed
         );
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
@@ -231,104 +260,13 @@ pub fn site(
             let (SiteOn::Operand(at), SiteName::Named(name)) = (&entry.on, &entry.cited) else {
                 continue;
             };
-            if name.kind == EntityKind::Body {
-                mark.unlit.insert((failed, at_entry), Unlit::WholeBody);
-                continue;
-            }
-            let output = run.read_port(at.read);
-            let carrying: Vec<(RecipeNodeId, u32)> = index
-                .parts()
-                .iter()
-                .map(|part| (part.node(), part.body()))
-                .filter(|&(node, body)| {
-                    output.is_some()
-                        && run
-                            .body_read_of(node, body)
-                            .and_then(|(var, _)| run.read_port(var))
-                            == output
-                })
-                .collect();
-            let shown: Vec<(RecipeNodeId, u32)> = carrying
-                .iter()
-                .copied()
-                .filter(|&(node, body)| !display.hides(node, body))
-                .collect();
-            let mut any = false;
-            for (node, body) in shown.iter().copied() {
-                let lit = match name.kind {
-                    EntityKind::Face => {
-                        let ids = index.ids_of_target(&FaceSelection {
-                            name: name.clone(),
-                            node,
-                            body,
-                        });
-                        let lit = !ids.is_empty();
-                        if let Some(centre) =
-                            ids.first().and_then(|&id| index.patch_centre(id, display))
-                        {
-                            mark.anchors
-                                .entry(failed)
-                                .or_insert([centre.x, centre.y, centre.z]);
-                        }
-                        mark.faces.extend(ids);
-                        lit
-                    }
-                    EntityKind::Edge => {
-                        let ids = index.edges_of_target(&EdgeSelection {
-                            name: name.clone(),
-                            node,
-                            body,
-                        });
-                        let lit = !ids.is_empty();
-                        // The middle of its drawn polyline.
-                        if let Some(middle) = ids.first().and_then(|&id| {
-                            let drawn = index.edge_polyline_for(id, display);
-                            drawn.get(drawn.len() / 2).copied()
-                        }) {
-                            mark.anchors
-                                .entry(failed)
-                                .or_insert([middle.x, middle.y, middle.z]);
-                        }
-                        mark.edges.extend(ids);
-                        lit
-                    }
-                    EntityKind::Vertex => {
-                        let vertex = VertexSelection {
-                            name: name.clone(),
-                            node,
-                            body,
-                        };
-                        let legs = index.vertex_legs_for(&vertex, display);
-                        let lit = !legs.is_empty();
-                        // Every leg starts at the drawn vertex.
-                        if let Some([at, _]) = legs.first() {
-                            mark.anchors.entry(failed).or_insert([at.x, at.y, at.z]);
-                        }
-                        if lit && !mark.vertices.contains(&vertex) {
-                            mark.vertices.push(vertex);
-                        }
-                        lit
-                    }
-                    EntityKind::Body => false,
-                };
-                if lit {
-                    mark.lit
-                        .entry((node, body, name.clone()))
-                        .or_default()
-                        .insert(failed);
-                    any = true;
-                }
-            }
-            if !any {
-                let why = if carrying.is_empty() {
-                    Unlit::NotDrawn
-                } else if shown.is_empty() {
-                    Unlit::Hidden
-                } else {
-                    Unlit::NotOnTheBody
-                };
-                mark.unlit.insert((failed, at_entry), why);
-            }
+            light(
+                (index, display),
+                &mut mark,
+                (failed, at_entry),
+                &carrying(index, run, run.read_port(at.read)),
+                Some(name),
+            );
         }
         // A profile standing in as its loops has its failing place on
         // them, which no site entry names.
@@ -337,20 +275,213 @@ pub fn site(
             mark.stand_ins.insert(failed);
         }
     }
+    for site in broken {
+        mark.broken.insert(site.requirement);
+        for (at_entry, entity) in site.entities.iter().enumerate() {
+            let mut parts = carrying(index, run, entity.output);
+            parts.extend(copying(index, doc, entity.output));
+            parts.extend(stand_ins_copied(index, doc, run, entity.output));
+            light(
+                (index, display),
+                &mut mark,
+                (site.requirement, at_entry),
+                &parts,
+                entity.name.as_ref(),
+            );
+        }
+    }
     mark
+}
+
+/// The drawn parts whose body is `output`'s, each by its node and body.
+fn carrying(
+    index: &PickIndex,
+    run: &Evaluation<f64>,
+    output: Option<(RecipeNodeId, u8)>,
+) -> Vec<(RecipeNodeId, u32)> {
+    index
+        .parts()
+        .iter()
+        .map(|part| (part.node(), part.body()))
+        .filter(|&(node, body)| {
+            output.is_some()
+                && run
+                    .body_read_of(node, body)
+                    .and_then(|(var, _)| run.read_port(var))
+                    == output
+        })
+        .collect()
+}
+
+/// **The drawn parts that are copies of `output`'s body**
+/// ([`crate::world::copy_source`]), at any depth. A body that is placed
+/// is drawn as its copies, and a requirement asked of the original reads
+/// no copy, so its faces are marked on them: a copy carries the names of
+/// what it copies, and a rigid copy meets what its original meets.
+fn copying(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    output: Option<(RecipeNodeId, u8)>,
+) -> Vec<(RecipeNodeId, u32)> {
+    index
+        .parts()
+        .iter()
+        .map(|part| (part.node(), part.body()))
+        .filter(|&(node, body)| {
+            let mut at = (node, body);
+            while let Some(source) = crate::world::copy_source(doc, at.0, at.1) {
+                if Some((source.operation, source.port)) == output {
+                    return true;
+                }
+                at = (source.operation, source.body);
+            }
+            false
+        })
+        .collect()
+}
+
+/// **The drawn stand-ins that `output`'s body is a copy of**, at any
+/// depth.
+fn stand_ins_copied(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    run: &Evaluation<f64>,
+    output: Option<(RecipeNodeId, u8)>,
+) -> Vec<(RecipeNodeId, u32)> {
+    let originals = core::iter::successors(output, |&(node, _)| {
+        crate::world::copy_source(doc, node, 0).map(|source| (source.operation, source.port))
+    });
+    originals
+        .skip(1)
+        .flat_map(|original| carrying(index, run, Some(original)))
+        .filter(|&(node, body)| index.stands_in_for(node, body).is_some())
+        .collect()
+}
+
+/// **One entity `node`'s mark names, lit in `mark`** ([`site`]):
+/// `name`, or the whole body where it is `None`, on every unhidden one
+/// of the drawn parts `carrying` it; or why it lights nothing
+/// ([`SiteMark::unlit`], under `at_entry`).
+fn light(
+    (index, display): (&PickIndex, &DisplayView),
+    mark: &mut SiteMark,
+    (of, at_entry): (RecipeNodeId, usize),
+    carrying: &[(RecipeNodeId, u32)],
+    name: Option<&StableName>,
+) {
+    use pncad::prelude::EntityKind;
+    let Some(name) = name.filter(|name| name.kind != EntityKind::Body) else {
+        mark.unlit.insert((of, at_entry), Unlit::WholeBody);
+        return;
+    };
+    let shown: Vec<(RecipeNodeId, u32)> = carrying
+        .iter()
+        .copied()
+        .filter(|&(node, body)| !display.hides(node, body))
+        .collect();
+    let mut any = false;
+    for (node, body) in shown.iter().copied() {
+        let lit = match name.kind {
+            EntityKind::Face => {
+                let ids = index.ids_of_target(&FaceSelection {
+                    name: name.clone(),
+                    node,
+                    body,
+                });
+                let lit = !ids.is_empty();
+                if let Some(centre) = ids.first().and_then(|&id| index.patch_centre(id, display)) {
+                    mark.anchors
+                        .entry(of)
+                        .or_insert([centre.x, centre.y, centre.z]);
+                }
+                mark.faces.extend(ids);
+                lit
+            }
+            EntityKind::Edge => {
+                let ids = index.edges_of_target(&EdgeSelection {
+                    name: name.clone(),
+                    node,
+                    body,
+                });
+                let lit = !ids.is_empty();
+                // The middle of its drawn polyline.
+                if let Some(middle) = ids.first().and_then(|&id| {
+                    let drawn = index.edge_polyline_for(id, display);
+                    drawn.get(drawn.len() / 2).copied()
+                }) {
+                    mark.anchors
+                        .entry(of)
+                        .or_insert([middle.x, middle.y, middle.z]);
+                }
+                mark.edges.extend(ids);
+                lit
+            }
+            EntityKind::Vertex => {
+                let vertex = VertexSelection {
+                    name: name.clone(),
+                    node,
+                    body,
+                };
+                let legs = index.vertex_legs_for(&vertex, display);
+                let lit = !legs.is_empty();
+                // Every leg starts at the drawn vertex.
+                if let Some([at, _]) = legs.first() {
+                    mark.anchors.entry(of).or_insert([at.x, at.y, at.z]);
+                }
+                if lit && !mark.vertices.contains(&vertex) {
+                    mark.vertices.push(vertex);
+                }
+                lit
+            }
+            EntityKind::Body => false,
+        };
+        if lit {
+            mark.lit
+                .entry((node, body, name.clone()))
+                .or_default()
+                .insert(of);
+            any = true;
+        }
+    }
+    if !any {
+        let why = if carrying.is_empty() {
+            Unlit::NotDrawn
+        } else if shown.is_empty() {
+            Unlit::Hidden
+        } else {
+            Unlit::NotOnTheBody
+        };
+        mark.unlit.insert((of, at_entry), why);
+    }
+}
+
+/// **Why the picture does not mark all a broken requirement is about**,
+/// said in its status: `None` for one it marks whole, for a node that is
+/// no broken requirement, and for one about a whole body, which no lane
+/// lights.
+pub fn requirement_unlit(mark: &SiteMark, node: RecipeNodeId) -> Option<String> {
+    if !mark.broken.contains(&node) {
+        return None;
+    }
+    let why = mark
+        .unlit
+        .range((node, 0)..=(node, usize::MAX))
+        .map(|(_, why)| *why)
+        .find(|why| *why != Unlit::WholeBody)?;
+    Some(format!("a place it is about is {}", why.words()))
 }
 
 /// **Why each named site entry lights nothing, said in its failed
 /// node's status**: each `RowStatus::Failed` row's site entry that
 /// `mark` holds as unlit ([`SiteMark::unlit`]) takes its
-/// [`Unlit::words`]. The tree builds rows off the run alone and leaves
+/// [`Unlit::words`]. The graph builds rows off the run alone and leaves
 /// these `None`; the status section (`crate::pane::status`) fills them
 /// from the frame's mark before it draws.
-pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
+pub fn say_unlit(rows: &mut [crate::nodes::NodeRow], mark: &SiteMark) {
     for row in rows {
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
         // writes why an entry lights nothing into the row the status draws; neither says the words
-        if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
+        if let crate::nodes::RowStatus::Failed { site, .. } = &mut row.status {
             for (entry, said) in site.iter_mut().enumerate() {
                 said.unlit = mark.unlit.get(&(row.id, entry)).map(|why| why.words());
             }
@@ -359,8 +490,8 @@ pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
 }
 
 /// **What hovering a lit site entity says**: that a failure stands
-/// there, naming each failed node whose site it is as `doc` says it —
-/// where, never what. The failure's words are its node's status
+/// there, or a broken requirement, naming each node whose site it is as
+/// `doc` says it — where, never what. The failure's words are its node's status
 /// (`crate::pane::status`), the one place they are said. A hover on a
 /// failed profile's own outline ([`SiteMark::stand_ins`]) says the same
 /// of it. `None` for no hover, and for a hover on anything else.
@@ -376,7 +507,7 @@ pub fn site_said(
     {
         return Some(format!(
             "where {} failed: drawn as the loops it wrote",
-            crate::tree::name_of(doc, *profile)
+            crate::nodes::name_of(doc, *profile)
         ));
     }
     let key = (hover.node(), hover.body()?, hover.name()?.clone());
@@ -384,7 +515,14 @@ pub fn site_said(
         .lit
         .get(&key)?
         .iter()
-        .map(|&failed| format!("where {} failed", crate::tree::name_of(doc, failed)))
+        .map(|&at| {
+            let name = crate::nodes::name_of(doc, at);
+            if mark.broken.contains(&at) {
+                format!("where {name} is {}", crate::nodes::Judged::Broken.word())
+            } else {
+                format!("where {name} failed")
+            }
+        })
         .collect();
     (!said.is_empty()).then(|| said.join("; "))
 }
@@ -531,7 +669,7 @@ vocabulary! {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Referent {
     /// An entity of a drawn body.
-    Entity(StableName, crate::tree::DrawnBody),
+    Entity(StableName, crate::nodes::DrawnBody),
     /// A datum, by its drawn square.
     Datum(RecipeNodeId),
 }
@@ -757,7 +895,7 @@ const ARROWHEAD: f64 = 0.35;
 /// or, of a node with several (a split's two halves), the variable of the
 /// output drawn. `None` for an output the node does not have.
 #[must_use]
-pub fn named_at(eval: &Evaluation<f64>, on: crate::tree::DrawnBody) -> Option<At> {
+pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
     match eval.named_outputs(on.node()).as_slice() {
         [_] | [] => Some(At::Node(on.node())),
         several => several.get(on.body() as usize).map(|&var| At::Read(var)),
@@ -1200,7 +1338,7 @@ pub struct EdgeOverlay {
     pub held_refused: Option<EdgeNamesRefused>,
     /// Whether the held edges belong to a free-moved instance — one
     /// flag, because a held set is on one body
-    /// ([`crate::tree::DrawnBody`]). See
+    /// ([`crate::nodes::DrawnBody`]). See
     /// [`EdgeOverlay::selected_probed`].
     pub held_probed: bool,
     /// **The edges, vertices and datum squares a pair's roles light**
@@ -1427,7 +1565,7 @@ impl EdgeOverlay {
 /// A committed profile is marked in the same lanes, by its whole drawn
 /// outline ([`PickIndex::drawn_outline`]), its edit preview's while one
 /// draws it in place: hovered where the cursor
-/// is over it, selected where its node is the selection, from the tree
+/// is over it, selected where its node is the selection, from the graph
 /// or the viewport alike. Its marks are
 /// never probed: the probe flag says the mark composites over a
 /// probe-tinted body base, and an outline has no body base — the
@@ -1707,7 +1845,7 @@ impl LegLane {
 ///
 /// **Made, not merely drawn under.** A patch belongs to the node that
 /// MINTED the entity its name denotes, which
-/// [`crate::tree::feature_of`] reads off the name's own
+/// [`crate::nodes::feature_of`] reads off the name's own
 /// carry-through segments: a fillet's `From { of: f }` face is still
 /// the target's face `f`, so a fillet's extent is the blends and
 /// corners it created and nothing else. Which node DRAWS a patch is a
@@ -1726,8 +1864,8 @@ impl LegLane {
 /// marks the drawn bodies deriving from it
 /// ([`crate::display::drawn_deriving_from`]): a profile's line and the wall it
 /// swept are one thing seen twice. Which node minted a patch is the one
-/// feature rule ([`crate::tree::feature_of`]), so the focus of a face pick
-/// is the feature the tree and the property header name, a name the
+/// feature rule ([`crate::nodes::feature_of`]), so the focus of a face pick
+/// is the feature the graph and the property header name, a name the
 /// attribution walk cannot classify included.
 ///
 /// The marking is per NODE. While the panel edits one step of a
@@ -1742,8 +1880,8 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         Selection::None => Vec::new(),
         Selection::Node(node) => vec![*node],
         // The feature the face IS, not the placement that drew it — the
-        // same inversion the tree and the panel read
-        // (`FaceSelection::feature`), so a click and a tree selection
+        // same inversion the graph and the panel read
+        // (`FaceSelection::feature`), so a click and a graph selection
         // of one feature mark one set.
         Selection::Face(face) => vec![face.feature()],
         // The feature the EDGE is, by the same inversion: an edge is
@@ -1772,7 +1910,7 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
-            Some((id, attribute(name), crate::tree::feature_of(name)))
+            Some((id, attribute(name), crate::nodes::feature_of(name)))
         })
         .collect();
     let mut out = BTreeSet::new();
@@ -1783,7 +1921,7 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
 }
 
 /// A drawn patch, the nodes its name passes through, and the feature it
-/// is ([`crate::tree::feature_of`]).
+/// is ([`crate::nodes::feature_of`]).
 type Made = (u32, NameOrigin, RecipeNodeId);
 
 /// The patches ONE node is responsible for: what it minted, else what

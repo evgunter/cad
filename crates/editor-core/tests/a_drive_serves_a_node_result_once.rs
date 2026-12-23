@@ -15,7 +15,8 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::eval::testing::Store;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, MemoDial, NodeResult, PriorRefusal, ProfileDoc, evaluate,
+    CancelToken, EvalOptions, Evaluation, MemoDial, NodeStanding, PriorRefusal, ProfileDoc,
+    evaluate,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
@@ -282,9 +283,11 @@ fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
         )
         .0
     };
-    let record = |ev: &Evaluation<Sym<Interval>>, id| match ev.result(id) {
-        Some(NodeResult::Ok(v)) => Some(Arc::clone(&v.sym)),
-        Some(NodeResult::Failed(e)) => Some(Arc::clone(&e.sym)),
+    let record = |ev: &Evaluation<Sym<Interval>>, id| match ev.usable(id) {
+        Ok(v) => Some(Arc::clone(&v.sym)),
+        Err(NodeStanding::Failed { .. }) => {
+            crate::fixture::own_failure(ev, id).map(|e| Arc::clone(&e.sym))
+        }
         _ => None,
     };
     let shared = table();
@@ -400,10 +403,11 @@ fn a_family_served_whole_carries_its_record() {
     let served = over(Some(&first), &shared);
     let record = |ev: &Evaluation<Sym<Interval>>| {
         // A row of holes is a family that is no one value
-        // (`NodeResult::Members`): its record is the family's.
+        // (`Stand::Family`): its record is the family's.
         let family = ev
-            .result(row)
-            .and_then(NodeResult::family)
+            .stand(row)
+            .ok()
+            .and_then(editor_core::Stand::family)
             .expect("the row built, a family of its members");
         (
             family.sym.counts(),
@@ -468,20 +472,21 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
     let failures = |ev: &Evaluation<Sym<Interval>>| -> Vec<String> {
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => Some(format!(
-                    "{:?} {:?} {:?} {:?} {:?}",
-                    e.node, e.kind, e.escalations, e.sym, e.keys
-                )),
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(ev, *id).map(|e| {
+                    format!(
+                        "{:?} {:?} {:?} {:?} {:?}",
+                        e.node, e.kind, e.escalations, e.sym, e.keys
+                    )
+                })
             })
             .collect()
     };
     let failed = failures(&fresh);
     assert!(
         fresh.order.iter().any(|id| matches!(
-            fresh.result(*id),
-            Some(NodeResult::Failed(e)) if e.keys.is_some() && !e.escalations.is_empty()
+            crate::fixture::own_failure(&fresh, *id),
+            Some(e) if e.keys.is_some() && !e.escalations.is_empty()
         )),
         "a node refuses past its keys with escalations: {failed:?}"
     );
@@ -596,9 +601,8 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
             let failed: Vec<String> = ev
                 .order
                 .iter()
-                .filter_map(|id| match ev.result(*id) {
-                    Some(NodeResult::Failed(e)) => Some(format!("{id:?}: {}", e.kind)),
-                    _ => None,
+                .filter_map(|id| {
+                    crate::fixture::own_failure(ev, *id).map(|e| format!("{id:?}: {}", e.kind))
                 })
                 .collect();
             panic!("the cut builds: {failed:?}")
@@ -745,9 +749,13 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
         || evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&root), tol),
     )
     .0;
-    let record = |id| match ev.result(id) {
-        Some(NodeResult::Ok(v)) => Arc::clone(&v.sym),
-        Some(NodeResult::Failed(e)) => Arc::clone(&e.sym),
+    let record = |id| match ev.usable(id) {
+        Ok(v) => Arc::clone(&v.sym),
+        Err(NodeStanding::Failed { .. }) => Arc::clone(
+            &crate::fixture::own_failure(&ev, id)
+                .expect("a failed node's own error")
+                .sym,
+        ),
         other => panic!("{id:?} reached its keys: {other:?}"),
     };
     assert!(record(a).registrations() > 0, "a feature registers its rim");

@@ -124,8 +124,7 @@ impl<T: Decide> Rim<T> {
     /// circle has no cover.
     fn reach_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let circle = self.circle();
-        let turn = geom::cover::ParamWindow::new(T::zero(), geom::conic_period::<T>().length());
-        let cover = circle.cover_over(turn).ok();
+        let cover = circle.cover().ok();
         geom_brep::ExtentBall::of_cover_from(cover.as_ref(), pivot).lever()
     }
 }
@@ -2333,7 +2332,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 arc,
-                "curve_carrier_gap",
+                geom::CarrierRead::Gap.key(),
                 Departure::Untouched,
                 &format!("tangent arc, theta {theta}"),
             );
@@ -2474,7 +2473,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 got,
-                "curve_carrier_gap",
+                geom::CarrierRead::Gap.key(),
                 Departure::Untouched,
                 &format!("tangent circle, alpha {alpha}"),
             );

@@ -467,6 +467,22 @@ fn a_small_tilted_seam_crosses_the_wall_on_the_quartic_arm() {
     );
 }
 
+/// The volume two coaxial tubes share over a window of `angle`, each
+/// given as `(height, major, minor)`: Pappus over the lens their discs
+/// share in the meridian half-plane, which the discs' common chord cuts
+/// into one circular segment of each. A segment's centroid stands off
+/// its disc's centre by `2h³/3` over its area, `h` the half chord, toward
+/// the other disc; the two offsets' moments cancel, leaving each
+/// segment's area at its own disc's radius.
+fn shared_volume(p: (f64, f64, f64), q: (f64, f64, f64), angle: f64) -> f64 {
+    let apart = (q.0 - p.0).hypot(q.1 - p.1);
+    let segment = |r: f64, other: f64| {
+        let to_chord = (apart * apart + r * r - other * other) / (2.0 * apart);
+        r * r * (to_chord / r).acos() - to_chord * (r * r - to_chord * to_chord).sqrt()
+    };
+    angle * (p.1 * segment(p.2, q.2) + q.1 * segment(q.2, p.2))
+}
+
 /// **The coaxial routing: a seam lying ON the torus.** `A` is coaxial
 /// with `B`, its ring at height 0.1, and its inner seam's radius is the
 /// radius of `B`'s outer contour at that height — a latitude circle of
@@ -485,10 +501,10 @@ fn a_small_tilted_seam_crosses_the_wall_on_the_quartic_arm() {
 /// sides' chords from them on the carried lane (SECTARMS stage 3b-i;
 /// before, the join had no arm for the pair and refused
 /// `CurvedBooleanUnsupported`). Every op builds in both orders, tiers 1
-/// to 3, its volume agreeing by inclusion and exclusion. That agreement
-/// catches a dropped, doubled or mis-split face, not a classification
-/// swapped between the difference and the intersection, which keep the
-/// same faces of `B` inside `A`. Why the intersection builds was read off
+/// to 3, its volume the closed form's ([`shared_volume`]). Checking the
+/// ops against each other alone would pass a classification swapped
+/// between the difference and the intersection, which keep the same
+/// faces of `B` inside `A`. Why the intersection builds was read off
 /// PR 7941's diff and not traced: its torus witness reads the faces'
 /// edge midpoints as well as their vertices, which all lie on circles
 /// both tori share.
@@ -543,10 +559,17 @@ fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
         topo::test_support::pinned_volume("A", &a, tol).volume,
         topo::test_support::pinned_volume("B", &b, tol).volume,
     );
-    let a_less_b = volume("A − B", topo::subtract(&a, &b, tol));
-    let shared = va - a_less_b;
-    assert!(shared > 0.0, "the tubes share volume: {shared}");
+    let shared = shared_volume(
+        (0.0, B_MAJOR, B_MINOR),
+        (A_HEIGHT, contour + A_MINOR, A_MINOR),
+        core::f64::consts::FRAC_PI_4,
+    );
     for (op, got, want) in [
+        (
+            "A − B",
+            volume("A − B", topo::subtract(&a, &b, tol)),
+            va - shared,
+        ),
         (
             "A ∪ B",
             volume("A ∪ B", topo::union(&a, &b, tol)),
@@ -575,7 +598,7 @@ fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
     ] {
         assert!(
             (got - want).abs() <= 1e-9 * want,
-            "{op}: {got} against {want} by inclusion and exclusion"
+            "{op}: {got} against the closed form {want}"
         );
     }
 }

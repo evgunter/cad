@@ -38,7 +38,7 @@ DRIFT=.github/workflows/fast-set-drift.yml
 PROBE=.github/workflows/probe.yml
 CLOSURE=.github/workflows/closure.yml
 WRAPPER='RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh'
-WRAPPER_CHECK='name: every integration binary built went through the opt-level-0 wrapper'
+WRAPPER_CHECK='name: every opt-0 test binary built went through the opt-level-0 wrapper'
 GATE_SCAN_NOUN=workflow
 
 # One line per job naming a shared-key: `<key>\t<job>\t<its sorted

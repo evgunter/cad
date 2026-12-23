@@ -19,9 +19,9 @@ use pncad::document::{
     ProfileDoc, RecipeNodeId, SlotId, Stop, Stopped, TargetAxis,
 };
 use pncad::geom_core::Tol;
+use viewer::nodes::{Certified, Readout};
 use viewer::session::{AssertedClaim, AssertedSeat, DocSession, SessionOp};
 use viewer::test_support::{edited, inserted, len, two_blocks_apart};
-use viewer::tree::{Certified, Readout};
 
 use crate::common::{self, asm};
 use crate::fixture::resolver::{PartStore, with_resolver};
@@ -49,7 +49,7 @@ fn certified_after(session: &mut DocSession, op: SessionOp) -> u64 {
 /// The answer the one clearance row reads.
 fn answer(session: &DocSession) -> Certified {
     session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .find_map(|row| match row.readout {
             Some(Readout::Clearance(cleared)) => Some(cleared.answer),

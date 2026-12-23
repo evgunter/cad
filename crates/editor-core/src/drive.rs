@@ -78,7 +78,7 @@
 //! answered with the other definite sign it refuses
 //! [`RefusalReason::FlipCrossing`], the decision NAMED by
 //! `resolve::vdiff`'s comparison of the two records (no-flips v1: no
-//! branch enumeration, no analysis of the far side); [`FlipEvidence`]
+//! branch enumeration, no analysis of the far side); [`crate::drive::FlipEvidence`]
 //! carries the argument. Where the records differ and no decision
 //! turned it refuses [`RefusalReason::Parted`], at once.
 //!
@@ -120,7 +120,7 @@ use crate::analysis::BoxAxis;
 use crate::analysis::{AnalyzedBox, MeasureUnavailable, ParamBox};
 use crate::doc::Doc;
 use crate::eval::{
-    ContentKey, EvalOptions, Evaluation, KeyHasher, NodeErrorKind, NodeResult, evaluate,
+    ContentKey, EvalOptions, Evaluation, KeyHasher, NodeErrorKind, NodeStanding, evaluate,
 };
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
@@ -565,7 +565,26 @@ impl Default for DriveConfig {
 /// node of the witness's `order` is `Ok`, so no row it reads this from
 /// is of a prefix. A consumer that takes
 /// [`VerdictVector::of`] over some other evaluation can see `Absent`.
+///
+/// # Errors
+///
+/// [`Mispaired`](crate::ident::Mispaired) unless `ev` is an evaluation
+/// of `doc` (A2a): which rows are assertions is read off `doc`, and a
+/// twin recipe mints the same node ids, so a foreign evaluation would
+/// have the wrong rows dropped.
 pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
+    doc: &Doc<P>,
+    ev: &Evaluation<T>,
+) -> Result<VerdictVector, crate::ident::Mispaired> {
+    match crate::ident::mispaired(doc.id(), ev.document) {
+        Some(pairing) => Err(pairing),
+        None => Ok(certifying_rows(doc, ev)),
+    }
+}
+
+/// [`certifying_vector`] for a caller whose `ev` is its own run of
+/// `doc`.
+pub(crate) fn certifying_rows<T: topo::AtRestPolicy + geom_core::Decide, P>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
 ) -> VerdictVector {
@@ -1120,7 +1139,7 @@ impl ParamBoxVerdict {
     /// probability ([`crate::report::MassBasis`]). Each variable a line
     /// names is spoken from `doc`, the document the drive ran over, and
     /// mentioned in it: one sentence per line.
-    pub fn render<P: crate::ProfilePayload>(
+    pub fn render<P: crate::program::ProfilePayload>(
         &self,
         doc: &crate::doc::Doc<P>,
         analyzed: &AnalyzedBox,
@@ -1645,7 +1664,7 @@ pub(crate) fn open(
         return Err(DriveRefusal::NothingVaries);
     }
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
-    let witness_vector = certifying_vector(doc, &witness);
+    let witness_vector = certifying_rows(doc, &witness);
     let witness_key = witness_vector.key();
     // **The drive's table**, created before the level loop and dropped
     // after it, so it holds nothing of the next drive. One for the
@@ -2074,6 +2093,17 @@ pub(crate) struct Rests {
     beyond: SymCounts,
 }
 
+/// **The error `id` itself failed with**, where its standing is
+/// [`NodeStanding::Failed`]: [`Evaluation::node_error`] answers a failed
+/// node's own error.
+fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> &crate::eval::NodeError {
+    ev.node_error(id)
+        .unwrap_or_else(|| unreachable!("a failed node answers its own error"))
+}
+
 fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
     reads: &crate::eval::store::ReadSets,
     box_: &ParamBox,
@@ -2086,11 +2116,20 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
         beyond: SymCounts::default(),
     };
     for id in &leaf.order {
-        let (keys, record) = match leaf.nodes.get(id) {
-            Some(NodeResult::Ok(v)) => (Some((v.content_key, v.naming_key)), &v.sym),
-            Some(NodeResult::Members(f)) => (Some((f.content_key, f.naming_key)), &f.sym),
-            Some(NodeResult::Failed(e)) => (e.keys, &e.sym),
-            Some(NodeResult::Poisoned { .. }) | None => continue,
+        let (keys, record) = match leaf.stand(*id) {
+            Ok(stand) => (Some((stand.content_key(), stand.naming_key())), stand.sym()),
+            Err(NodeStanding::Failed { .. }) => {
+                let e = own_failure(leaf, *id);
+                (e.keys, &e.sym)
+            }
+            // A poisoned node never ran, and one the run did not reach holds
+            // nothing: neither decided anything to read.
+            Err(
+                NodeStanding::Poisoned { .. }
+                | NodeStanding::NotEvaluated { .. }
+                | NodeStanding::NotInDocument { .. }
+                | NodeStanding::Members { .. },
+            ) => continue,
         };
         match keys {
             Some((content, naming)) => out
@@ -2220,20 +2259,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // bisect (a later sliver behind a refinable escalation does not
     // argue — refinement may never reach it on the branch a definite
     // first decision takes — so that order is the conservative one);
-    // (2) the error-enum arms, a CONSERVATIVE read with no live path
-    // to them today. Every mint of either kind — `NodeErrorKind::`
-    // `Escalated` and the `ProfileLaneReplay` structure refusal — is in
-    // `eval::wire`, inside the bracket `eval_node` opens around the op,
-    // so the escalation is on the node's log and read (1) answers
-    // first. That is a search, not a proof: it says no path reaches
-    // these arms, not that none can. Deleting them is a behaviour
-    // change of its own — read (1) speaks for the log's FIRST
-    // escalation where an arm speaks for the one the error carried, and
-    // those differ on a node that recovered from an earlier one — so it
-    // wants its own red-first row and its own measurement, which
-    // `work/verdict/should-classify-replays-error-enum-arms-be-deleted.md`
-    // holds. What HAS been discharged is the precondition the arms were
-    // kept for: the log now carries the op-minted escalations too.
+    // (2) the error-enum arms, a CONSERVATIVE read for an escalation
+    // that reaches the leaf in a node's error and not on its log. The
+    // mints of these kinds are in `eval::wire`, inside the bracket
+    // `eval_node` opens around the op, so read (1) answers first for
+    // them; the arms are what keeps a mint outside a bracket from
+    // falling to the arms below, which settle a turned node and bisect
+    // any other.
     // ITERATION ORDER IS THE LEAF'S EVALUATION ORDER, AND THE SPLIT
     // DEPENDS ON IT: the FIRST node in that order that did not settle
     // decides the leaf as a sliver or a bisect, a definite structure
@@ -2245,16 +2277,21 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // the only one that can change what it says. Deterministic (the
     // schedule's order, the same in both schedules).
     let mut structure_flips = Vec::new();
-    for (node, result) in leaf
-        .order
-        .iter()
-        .filter_map(|&node| leaf.nodes.get(&node).map(|result| (node, result)))
-    {
-        let (escalations, failure) = match result {
-            NodeResult::Ok(v) => (&v.escalations, None),
-            NodeResult::Members(family) => (&family.escalations, None),
-            NodeResult::Failed(e) => (&e.escalations, Some(e)),
-            NodeResult::Poisoned { .. } => continue,
+    for &node in &leaf.order {
+        let (escalations, failure) = match leaf.stand(node) {
+            Ok(stand) => (stand.escalations(), None),
+            Err(NodeStanding::Failed { .. }) => {
+                let e = own_failure(leaf, node);
+                (&e.escalations, Some(e))
+            }
+            // A poisoned node never ran, and one the run did not reach holds
+            // nothing: neither decided anything to read.
+            Err(
+                NodeStanding::Poisoned { .. }
+                | NodeStanding::NotEvaluated { .. }
+                | NodeStanding::NotInDocument { .. }
+                | NodeStanding::Members { .. },
+            ) => continue,
         };
         // (1) The escalation log.
         if let Some(undecided) = log_read(escalations) {
@@ -2310,7 +2347,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // (ii) The comparison. EXACT, on the CERTIFYING verdict vector —
     // never a width, and never a report node
     // ([`certifying_vector`]).
-    let vector = certifying_vector(doc, leaf);
+    let vector = certifying_rows(doc, leaf);
     if structure_flips.is_empty() && vector == *witness_vector {
         return LeafVerdict::Certified(CertifiedLeaf {
             box_: box_.clone(),
@@ -2320,11 +2357,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 node_keys: leaf
                     .order
                     .iter()
-                    .filter_map(|&id| {
-                        leaf.result(id)
-                            .and_then(NodeResult::content_key)
-                            .map(|key| (id, key))
-                    })
+                    .filter_map(|&id| leaf.stand(id).ok().map(|s| (id, s.content_key())))
                     .collect(),
             },
         });
@@ -3002,20 +3035,17 @@ mod tests {
             &opts,
             Tol::witness(),
         );
-        built.nodes.insert(
-            slab.block,
-            NodeResult::Failed(crate::eval::NodeError {
-                node: slab.block,
-                kind: NodeErrorKind::EmptyOperand {
-                    input: slab.profile,
-                },
-                escalations: Arc::new(Vec::new()),
-                verdicts: std::sync::Arc::default(),
-                marks: std::sync::Arc::default(),
-                sym: std::sync::Arc::default(),
-                keys: None,
-            }),
-        );
+        built.plant_failure(crate::eval::NodeError {
+            node: slab.block,
+            kind: NodeErrorKind::EmptyOperand {
+                input: slab.profile,
+            },
+            escalations: Arc::new(Vec::new()),
+            verdicts: std::sync::Arc::default(),
+            marks: std::sync::Arc::default(),
+            sym: std::sync::Arc::default(),
+            keys: None,
+        });
         (slab, analyzed, built)
     }
 
@@ -3070,7 +3100,7 @@ mod tests {
             Tol::witness(),
         )
         .expect("the slab builds");
-        let vector = certifying_vector(&slab.doc, &witness);
+        let vector = certifying_rows(&slab.doc, &witness);
         let verdict = classify_replay(
             &slab.doc,
             &ParamBox::of(&analyzed),
@@ -3117,10 +3147,9 @@ mod tests {
 
     /// The block's record in `ev`, to plant in.
     fn block_record(ev: &mut Evaluation<f64>, block: RecipeNodeId) -> &mut NodeValue<f64> {
-        match ev.nodes.get_mut(&block) {
-            Some(NodeResult::Ok(v)) => v,
-            other => panic!("the block builds: {other:?}"),
-        }
+        let standing = ev.usable(block).err();
+        ev.value_mut(block)
+            .unwrap_or_else(|| panic!("the block builds: {standing:?}"))
     }
 
     /// The premise the rows of a check that changed sides of a choice
@@ -3156,7 +3185,7 @@ mod tests {
         witness: &Evaluation<f64>,
         leaf: &Evaluation<f64>,
     ) -> LeafVerdict {
-        let vector = certifying_vector(&slab.doc, witness);
+        let vector = certifying_rows(&slab.doc, witness);
         classify_replay(
             &slab.doc,
             &ParamBox::of(analyzed),
@@ -3346,10 +3375,11 @@ mod tests {
     #[test]
     fn a_node_that_fails_on_a_decided_answer_names_the_decision() {
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
-        let theirs = match witness.nodes.get(&slab.block) {
-            Some(NodeResult::Ok(v)) => v.verdicts.to_vec(),
-            _ => panic!("the block builds"),
-        };
+        let theirs = witness
+            .usable(slab.block)
+            .expect("the block builds")
+            .verdicts
+            .to_vec();
         let mut ours = theirs.clone();
         let last = ours.last_mut().expect("the block decides");
         let (predicate, from) = (last.predicate, last.sign);
@@ -3360,24 +3390,19 @@ mod tests {
         };
         last.sign = to;
         let role = last.role;
-        let marks = match leaf.nodes.get(&slab.block) {
-            Some(NodeResult::Ok(v)) => Arc::clone(&v.marks),
-            _ => panic!("the block builds"),
+        let marks = Arc::clone(&leaf.usable(slab.block).expect("the block builds").marks);
+        let fail = |verdicts: Vec<geom_core::k_stats::Verdict>| crate::eval::NodeError {
+            node: slab.block,
+            kind: NodeErrorKind::EmptyOperand {
+                input: slab.profile,
+            },
+            escalations: Arc::new(Vec::new()),
+            keys: None,
+            verdicts: Arc::new(verdicts),
+            marks: Arc::clone(&marks),
+            sym: Arc::default(),
         };
-        let fail = |verdicts: Vec<geom_core::k_stats::Verdict>| {
-            NodeResult::Failed(crate::eval::NodeError {
-                node: slab.block,
-                kind: NodeErrorKind::EmptyOperand {
-                    input: slab.profile,
-                },
-                escalations: Arc::new(Vec::new()),
-                keys: None,
-                verdicts: Arc::new(verdicts),
-                marks: Arc::clone(&marks),
-                sym: Arc::default(),
-            })
-        };
-        leaf.nodes.insert(slab.block, fail(ours));
+        leaf.plant_failure(fail(ours));
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {
             panic!("a failure on a turned decision: {}", printed(&verdict));
@@ -3401,7 +3426,7 @@ mod tests {
             "the block's standing"
         );
 
-        leaf.nodes.insert(slab.block, fail(theirs));
+        leaf.plant_failure(fail(theirs));
         assert!(
             matches!(
                 verdict_on(&slab, &analyzed, &witness, &leaf),
@@ -3439,10 +3464,10 @@ mod tests {
             to: other(v.sign),
         };
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
-        let theirs = match witness.nodes.get(&slab.block) {
-            Some(NodeResult::Ok(v)) => v.clone(),
-            _ => panic!("the block builds"),
-        };
+        let theirs = witness
+            .usable(slab.block)
+            .expect("the block builds")
+            .clone();
         let first = |role: Role| -> usize {
             theirs
                 .verdicts
@@ -3480,7 +3505,7 @@ mod tests {
             flip: flip_of(&theirs.verdicts[k]),
         };
         let failed = |verdicts: Vec<Verdict>| {
-            NodeResult::Failed(crate::eval::NodeError {
+            Err(Box::new(crate::eval::NodeError {
                 node: slab.block,
                 kind: NodeErrorKind::EmptyOperand {
                     input: slab.profile,
@@ -3490,12 +3515,12 @@ mod tests {
                 verdicts: Arc::new(verdicts),
                 marks: Arc::clone(&theirs.marks),
                 sym: Arc::default(),
-            })
+            }))
         };
         let built = |verdicts: Vec<Verdict>| {
             let mut value = theirs.clone();
             value.verdicts = Arc::new(verdicts);
-            NodeResult::Ok(value)
+            Ok(value)
         };
         let cases = [
             (
@@ -3524,7 +3549,10 @@ mod tests {
             ),
         ];
         for (what, result, drive, resolver) in cases {
-            leaf.nodes.insert(slab.block, result);
+            match result {
+                Ok(value) => leaf.plant_value(slab.block, value),
+                Err(error) => leaf.plant_failure(*error),
+            }
             let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
             let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {
                 panic!("{what}: {}", printed(&verdict));
@@ -3689,26 +3717,65 @@ mod tests {
                 ..*m
             })
             .collect();
-        leaf.nodes.insert(
-            slab.block,
-            NodeResult::Failed(crate::eval::NodeError {
-                node: slab.block,
-                kind: NodeErrorKind::EmptyOperand {
-                    input: slab.profile,
-                },
-                escalations: Arc::new(Vec::new()),
-                keys: None,
-                verdicts: Arc::new(ours[..=d].to_vec()),
-                marks: Arc::new(marks),
-                sym: Arc::default(),
-            }),
-        );
+        leaf.plant_failure(crate::eval::NodeError {
+            node: slab.block,
+            kind: NodeErrorKind::EmptyOperand {
+                input: slab.profile,
+            },
+            escalations: Arc::new(Vec::new()),
+            keys: None,
+            verdicts: Arc::new(ours[..=d].to_vec()),
+            marks: Arc::new(marks),
+            sym: Arc::default(),
+        });
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert!(
             matches!(verdict, LeafVerdict::Bisect(Deciding { node, .. }) if node == slab.block),
             "an unsettled failure bisects at the block: {}",
             printed(&verdict)
         );
+    }
+
+    /// **A node refused outright behind a set-aside ray bisects**: the
+    /// ray walk's door records nothing of a ray set aside ahead of a
+    /// refusal of the whole query (`topo::ray_walk::walk`), so the failed
+    /// node holds no escalation and its record is the witness's up to the
+    /// walk. A narrower box may let the set-aside ray answer, so the leaf
+    /// is split, whatever stretch of the witness's record the failure
+    /// follows, and is never refused as decided.
+    #[test]
+    fn a_refusal_that_holds_no_escalation_bisects() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let held = block_record(&mut leaf, slab.block).clone();
+        for upto in [0, held.verdicts.len() / 2, held.verdicts.len()] {
+            leaf.plant_failure(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::new(held.verdicts[..upto].to_vec()),
+                marks: Arc::new(
+                    held.marks
+                        .iter()
+                        .filter(|m| m.before <= upto)
+                        .copied()
+                        .collect(),
+                ),
+                sym: Arc::default(),
+            });
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            assert!(
+                matches!(
+                    verdict,
+                    LeafVerdict::Bisect(Deciding { node, unsettled: Unsettled::Failed { .. } })
+                        if node == slab.block
+                ),
+                "failed after {upto} of the witness's decisions: {}",
+                printed(&verdict)
+            );
+        }
     }
 
     /// **A parted node both runs built, or none: the loud stop**: a node
@@ -3722,23 +3789,20 @@ mod tests {
     fn a_parting_with_no_walk_to_name_stops_loud() {
         let (slab, _, witness, mut leaf) = slab_and_a_leaf();
         let theirs = block_record(&mut leaf, slab.block).clone();
-        leaf.nodes.insert(
-            slab.block,
-            NodeResult::Failed(crate::eval::NodeError {
-                node: slab.block,
-                kind: NodeErrorKind::EmptyOperand {
-                    input: slab.profile,
-                },
-                escalations: Arc::new(Vec::new()),
-                keys: None,
-                verdicts: Arc::clone(&theirs.verdicts),
-                marks: Arc::clone(&theirs.marks),
-                sym: Arc::default(),
-            }),
-        );
+        leaf.plant_failure(crate::eval::NodeError {
+            node: slab.block,
+            kind: NodeErrorKind::EmptyOperand {
+                input: slab.profile,
+            },
+            escalations: Arc::new(Vec::new()),
+            keys: None,
+            verdicts: Arc::clone(&theirs.verdicts),
+            marks: Arc::clone(&theirs.marks),
+            sym: Arc::default(),
+        });
         let (theirs, ours) = (
-            certifying_vector(&slab.doc, &witness),
-            certifying_vector(&slab.doc, &leaf),
+            certifying_rows(&slab.doc, &witness),
+            certifying_rows(&slab.doc, &leaf),
         );
         let _ = difference(&leaf, &witness, &ours, &theirs, Vec::new());
     }
@@ -3831,9 +3895,9 @@ mod tests {
         let stop = crate::Stop::default();
         let witness = witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("builds");
         let mut leaf = witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("builds");
-        let Some(NodeResult::Ok(held)) = witness.nodes.get(&assertion) else {
-            panic!("the assertion evaluates at the witness");
-        };
+        let held = witness
+            .usable(assertion)
+            .expect("the assertion evaluates at the witness");
         let mut turned = held.verdicts.to_vec();
         let last = turned.last_mut().expect("the assertion decides its bound");
         last.sign = if last.sign == geom_core::Sign::Positive {
@@ -3841,19 +3905,16 @@ mod tests {
         } else {
             geom_core::Sign::Positive
         };
-        leaf.nodes.insert(
-            assertion,
-            NodeResult::Failed(crate::eval::NodeError {
-                node: assertion,
-                kind: NodeErrorKind::MissingInput { input: assertion },
-                escalations: Arc::new(Vec::new()),
-                verdicts: Arc::new(turned),
-                marks: Arc::clone(&held.marks),
-                sym: Arc::default(),
-                keys: None,
-            }),
-        );
-        let vector = certifying_vector(&doc, &witness);
+        leaf.plant_failure(crate::eval::NodeError {
+            node: assertion,
+            kind: NodeErrorKind::MissingInput { input: assertion },
+            escalations: Arc::new(Vec::new()),
+            verdicts: Arc::new(turned),
+            marks: Arc::clone(&held.marks),
+            sym: Arc::default(),
+            keys: None,
+        });
+        let vector = certifying_rows(&doc, &witness);
         let verdict = classify_replay(
             &doc,
             &ParamBox::of(&analyzed),
@@ -3901,8 +3962,11 @@ mod tests {
                 },
                 Tol::witness(),
             );
-            match ev.nodes.get(&slab.block) {
-                Some(NodeResult::Failed(e)) => (e.verdicts.to_vec(), e.marks.to_vec()),
+            match ev.usable(slab.block) {
+                Err(NodeStanding::Failed { .. }) => {
+                    let e = own_failure(&ev, slab.block);
+                    (e.verdicts.to_vec(), e.marks.to_vec())
+                }
                 other => panic!("the extrude fails inside the band: {other:?}"),
             }
         };
@@ -3910,7 +3974,10 @@ mod tests {
         let last = one.0.last().expect("the extrude decided before failing");
         assert_eq!(
             (last.predicate, last.sign),
-            ("extrusion_normal_component", geom_core::Sign::Zero),
+            (
+                sweep::ExtrusionRead::NormalComponent.key(),
+                geom_core::Sign::Zero
+            ),
             "the record ends at the decision the failure followed: {:?}",
             one.0
         );

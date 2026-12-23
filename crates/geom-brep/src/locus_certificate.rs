@@ -110,16 +110,17 @@ impl<T: Real> LocusCertificate<T> {
         }))
     }
 
-    /// **The bound limb 2 decided the carrier's distance within, from each
-    /// surface of the support**: limb 2 passed each operand only where the
-    /// carrier's distance bound from it, over the whole interval, was
-    /// decided coincident with zero at the band it was derived at, so it
-    /// is that band's zero. A fact about this support: the carrier over
-    /// these parameters, and these two surfaces, by their values; a
-    /// reader applies it to a carrier and surface only where they are the
-    /// support's ([`Self::reads`], or the same content). At `f64` the
-    /// distance bound it was decided on is the computation's rounded value,
-    /// as every `f64` decision is.
+    /// **The zero limb 2 decided the carrier within, against each surface
+    /// of the support**: limb 2 passed each operand only where its reading
+    /// over the whole interval was decided coincident with zero at the
+    /// band it was derived at, so it is that band's zero. On a sphere, a
+    /// cylinder or a torus that reading can be of the surface's residual,
+    /// which understates the distance on the inner side: a reader that
+    /// needs metres takes [`crate::distance_within`] of it. A fact about
+    /// this support: the carrier over these parameters, and these two
+    /// surfaces, by their values; a reader applies it only where they are
+    /// the support's ([`Self::reads`]). At `f64` the reading it was decided
+    /// on is the computation's rounded value, as every `f64` decision is.
     #[must_use]
     pub fn decided_miss(&self) -> f64 {
         self.0.band.zero()

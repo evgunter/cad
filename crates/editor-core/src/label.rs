@@ -1,6 +1,6 @@
 //! **A label** (DESIGN.md Band 1, "Node labels"): the human text a
 //! person gives a recipe node, or a face or body through
-//! [`crate::Attr::Label`]. Document data, never identity: labels repeat,
+//! [`crate::appearance::Attr::Label`]. Document data, never identity: labels repeat,
 //! nothing resolves one, and a node's label is held beside the node
 //! ([`crate::Doc::label`]) rather than inside it, so it is in neither
 //! the id's mint nor any content key.

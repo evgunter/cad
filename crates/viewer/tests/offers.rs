@@ -202,9 +202,9 @@ fn a_body_in_pieces_is_a_caution_whose_commit_says_the_pieces_are_meant() {
             &viewer::session::Selection::Node(fused)
         )
     );
-    let said = found.sentence.to_string();
+    let said = found.headline.to_string();
     assert!(
-        said.contains("connectedness: Union ") && said.contains("2 separate pieces"),
+        said.starts_with("Union ") && said.contains("comes out in 2 separate pieces"),
         "{said}"
     );
     assert!(!said.contains("::"), "no Rust name: {said}");
@@ -357,11 +357,7 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     fn row(session: &mut DocSession) -> viewer::frame::CheckRow {
         check_rows(session)
             .into_iter()
-            .find(|row| {
-                row.sentence
-                    .to_string()
-                    .contains("rests on one carrier against")
-            })
+            .find(|row| row.headline.to_string().contains("rests against"))
             .expect("the walls' contact has a row")
     }
     let drawn = row(&mut session);
@@ -374,9 +370,9 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
         commit.label
     );
     assert!(
-        !drawn.sentence.to_string().contains("assert Gap("),
-        "the sentence beside the control does not say it again: {}",
-        drawn.sentence
+        !drawn.headline.to_string().contains("assert"),
+        "the headline beside the control does not say it again: {}",
+        drawn.headline
     );
     // A run outstanding: the row is the landed one's, said whole.
     let again = session.perform(SessionOp::Reevaluate);
@@ -385,21 +381,34 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     let words = row(&mut session);
     assert!(words.offers.is_empty(), "an outstanding run offers nothing");
     assert!(
-        words.sentence.to_string().contains("assert Gap("),
+        words.headline.to_string().ends_with(", or assert it"),
         "with no control, the assertion is said: {}",
-        words.sentence
+        words.headline
     );
-    let others = "Recourse: build the cells as one construction";
+    let others = "Recourse: build them as one construction";
     assert!(
-        drawn.sentence.to_string().contains(others) && words.sentence.to_string().contains(others),
+        drawn.headline.to_string().contains(others) && words.headline.to_string().contains(others),
         "the acts no control takes are said either way: {}",
-        drawn.sentence
+        drawn.headline
     );
+    for row in [&drawn, &words] {
+        assert!(
+            row.whole.to_string().contains("assert Gap(")
+                && row.whole.to_string().contains("margin"),
+            "the fold keeps the whole: {}",
+            row.whole
+        );
+        assert!(
+            !row.headline.to_string().contains("margin"),
+            "the headline holds none of what it stands on: {}",
+            row.headline
+        );
+    }
 }
 
 /// **A run that is not the committed document's offers no document
 /// edit**: after an edit and before its run lands, no finding, product
-/// fault or tree row offers anything, and the Checks rows draw no
+/// fault or node row offers anything, and the Checks rows draw no
 /// control; re-evaluating is offered whatever the run. Once the run
 /// lands, the offers are back, read off it.
 ///
@@ -436,8 +445,8 @@ fn a_stale_run_offers_no_document_editing_op() {
         "no product fault offers"
     );
     assert!(
-        session.tree_rows().iter().all(|row| row.offers.is_empty()),
-        "no tree row offers"
+        session.node_rows().iter().all(|row| row.offers.is_empty()),
+        "no node row offers"
     );
     let rows = check_rows(&mut session);
     assert!(
@@ -504,12 +513,12 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
 
     let tool = AssertionTool::led(pair);
     let by = Speaker::of(session.committed_doc());
-    let line = viewer::tree::said(&tool.line(by));
+    let line = viewer::nodes::said(&tool.line(by));
     for reference in &pair.references {
         let name = reference
             .name()
             .unwrap_or_else(|| panic!("a face is a cell's reference: {reference:?}"));
-        let said = viewer::tree::said(&pncad::document::sentence!(by.name(name)));
+        let said = viewer::nodes::said(&pncad::document::sentence!(by.name(name)));
         assert!(line.contains(&said), "the tool says {said}: {line}");
     }
     let bound = len(-0.001);
@@ -628,7 +637,7 @@ fn a_previews_run_offers_no_document_editing_op() {
 }
 
 /// **The interference row says its Gap once**: drawn with its Lead, the
-/// sentence's recourse leaves the "assert a negative Gap" clause out and
+/// headline's recourse leaves the "assert a negative Gap" clause out and
 /// keeps the other acts; with the run outstanding there is no control
 /// and the clause is said.
 ///
@@ -640,10 +649,10 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
     let row = |session: &mut DocSession| {
         check_rows(session)
             .into_iter()
-            .find(|row| row.sentence.to_string().contains(" overlap"))
+            .find(|row| row.headline.to_string().contains(" overlap"))
             .expect("the overlap has a row")
     };
-    let clause = "assert a negative Gap between";
+    let clause = "assert a negative Gap";
     let others = "Recourse: move the two apart";
     let drawn = row(&mut session);
     assert!(
@@ -651,13 +660,20 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
         "{:?}",
         drawn.offers
     );
-    let said = drawn.sentence.to_string();
+    let said = drawn.headline.to_string();
     assert!(!said.contains(clause) && said.contains(others), "{said}");
+    // Neither placement has a label, and the window shows no tag: each is
+    // told by the body it copies.
+    let shown = viewer::nodes::said_in(session.committed_doc(), &drawn.headline);
+    assert!(
+        shown.starts_with("a copy of one Extrude and a copy of another Extrude overlap "),
+        "{shown}"
+    );
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
     let words = row(&mut session);
     assert!(words.offers.is_empty());
-    let said = words.sentence.to_string();
+    let said = words.headline.to_string();
     assert!(said.contains(clause) && said.contains(others), "{said}");
 }
 
@@ -876,7 +892,105 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
 /// edited.
 #[test]
 fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
-    let mut session = blocks(Tol::witness(), SIDE);
+    each_named_face_resolves(SIDE, |row| row.cells);
+}
+
+/// **So does a face bounding an overlap**, which the finding's fold
+/// names: each of two overlapping blocks' six, clicked, is a face the
+/// landed run resolves on the copy whose it is.
+#[test]
+fn a_face_an_overlap_finding_names_selects_a_resolving_face() {
+    each_named_face_resolves(SIDE - 0.002, |row| row.bounds);
+}
+
+/// One block placed into the world twice, the second copy slid by `by`
+/// along `x`: the session, landed.
+fn one_block_twice(tol: Tol, by: f64) -> DocSession {
+    let doc = Doc::<ProfileProgram>::empty_derived("one-block-twice", tol);
+    let (doc, profile) = inserted(&doc, rectangle([0.0, 0.0], SIDE, SIDE), tol);
+    let (doc, block) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.01),
+        },
+        tol,
+    );
+    let (doc, _) = placed(&doc, block, tol);
+    let (doc, second) = placed(&doc, block, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    common::moved_to(&mut session, second, [by, 0.0, 0.0]);
+    session.pump();
+    session
+}
+
+/// **Two copies of one body are said as two wherever a row says them**:
+/// one block placed twice, overlapping and then flush. Neither placement
+/// has a name and the window shows no id, so the headline says two copies,
+/// each button is unlike the others, and the assertion's control is
+/// labelled by its act alone, since the row has just said the faces.
+///
+/// Red if a row reads as one body against itself, two buttons read alike,
+/// or an overlap's fold says in words the faces its buttons are.
+#[test]
+fn two_copies_of_one_body_are_said_as_two() {
+    let tol = Tol::witness();
+    let shown = |session: &DocSession, sentence: &pncad::document::Sentence| {
+        viewer::nodes::said_in(session.committed_doc(), sentence)
+    };
+    let row = |session: &mut DocSession, says: &str| {
+        check_rows(session)
+            .into_iter()
+            .find(|row| viewer::nodes::said(&row.headline).contains(says))
+            .unwrap_or_else(|| panic!("a row says {says:?}"))
+    };
+    let unlike = |buttons: &[viewer::frame::NamedButton]| {
+        let labels: std::collections::BTreeSet<&str> =
+            buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(labels.len(), buttons.len(), "{buttons:?}");
+    };
+    let mut session = one_block_twice(tol, SIDE - 0.002);
+    let overlap = row(&mut session, " overlap ");
+    let said = shown(&session, &overlap.headline);
+    assert!(said.starts_with("two copies of Extrude overlap "), "{said}");
+    assert_eq!(overlap.bounds.len(), 6, "{:?}", overlap.bounds);
+    unlike(&overlap.bounds);
+    let whole = shown(&session, &overlap.whole);
+    assert!(
+        whole.contains("copy 1 of Extrude and copy 2 of Extrude overlap"),
+        "{whole}"
+    );
+    for button in &overlap.bounds {
+        assert!(!whole.contains(&button.label), "{whole}");
+    }
+    assert_eq!(overlap.offers[0].act(), Some("Assert a negative Gap…"));
+
+    let mut session = one_block_twice(tol, SIDE);
+    let flush = row(&mut session, " rests against ");
+    let said = shown(&session, &flush.headline);
+    let [first, second] = &flush.cells[..] else {
+        panic!("two faces: {:?}", flush.cells)
+    };
+    assert!(
+        said.starts_with(&format!("{} rests against {} ", first.label, second.label)),
+        "{said}"
+    );
+    assert!(
+        first.label.contains("one copy of Extrude")
+            && second.label.contains("another copy of Extrude"),
+        "{said}"
+    );
+    assert_eq!(flush.offers[0].act(), Some("Assert that this holds"));
+}
+
+/// Every face `named` reads off the rows of two blocks, the
+/// second at `at`, selected, resolves.
+fn each_named_face_resolves(
+    at: f64,
+    named: fn(viewer::frame::CheckRow) -> Vec<viewer::frame::NamedButton>,
+) {
+    let mut session = blocks(Tol::witness(), at);
     let (landed, _) = session.landed_pair().expect("landed");
     let faces: Vec<viewer::session::Selection> = viewer::frame::check_rows(
         session.checks().expect("the registry ran"),
@@ -884,11 +998,11 @@ fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
         session.current(),
     )
     .into_iter()
-    .flat_map(|row| row.cells)
-    .map(|(_, select)| select)
+    .flat_map(named)
+    .map(|button| button.select)
     .filter(|select| matches!(select, viewer::session::Selection::Face(_)))
     .collect();
-    assert!(!faces.is_empty(), "the coincidence names faces");
+    assert!(!faces.is_empty(), "the finding names faces");
     for face in faces {
         let outcome = session.perform(SessionOp::Select(face.clone()));
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

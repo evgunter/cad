@@ -516,14 +516,12 @@ impl Question {
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
     /// and `"void"` for a negative one. Recorded under
-    /// `py_measure_sign` (the walk's sums) and `py_measure_sign_exact`
-    /// (the interval re-derivation).
+    /// `py_measure_sign_exact`.
     #[staticmethod]
     fn sign() -> Self {
-        Self(topo::Settle::Sign(topo::SignNames {
-            walk: topo::RoleNames::one("py_measure_sign"),
-            certified: topo::RoleNames::one("py_measure_sign_exact"),
-        }))
+        Self(topo::Settle::Sign {
+            name: "py_measure_sign_exact",
+        })
     }
 
     /// The volume at most `bound` (m³): `verdict` is whether it holds.
@@ -588,7 +586,7 @@ impl Settle {
 
     fn __repr__(&self) -> String {
         match self.0 {
-            topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
+            topo::Settle::Sign { .. } => "Settle.sign()".to_owned(),
             topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
             topo::Settle::AtLeast { bound, .. } => {
                 format!("Settle.at_least({})", py_float(bound))
@@ -1788,8 +1786,9 @@ impl Evaluation {
         };
         if let Some(family) = self
             .inner
-            .result(node.0)
-            .and_then(d::NodeResult::family)
+            .stand(node.0)
+            .ok()
+            .and_then(d::Stand::family)
             .and_then(|family| Value::family(family, *node))
         {
             return Ok(family);
@@ -2759,6 +2758,13 @@ impl PlacedInstance {
             .map(|a| super::place::Frame(d::Frame::from_affine(a)))
     }
 
+    /// The input tolerance this solid was read at, in metres: the call's
+    /// `eps_in`, or the uncertainty the solid's own part declares.
+    #[getter]
+    fn eps_in(&self) -> f64 {
+        self.0.eps_in
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "PlacedInstance(index={}, solid={}, component={})",
@@ -2804,6 +2810,8 @@ pub(crate) struct ImportReport {
     certified: topo::AtRestBody<f64>,
     /// The import's input tolerance in metres: the file's declared
     /// uncertainty, which is a separate quantity from the kernel's ε.
+    /// Where an assembly's parts declare several, the coarsest; each
+    /// row of `instances` has its own.
     #[pyo3(get)]
     eps_in: f64,
     normalizations: Vec<StructureNormalization>,

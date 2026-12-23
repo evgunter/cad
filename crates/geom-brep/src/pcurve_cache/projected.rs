@@ -101,7 +101,10 @@
 //! (`pcurve_cache::Parts::ByTurn`), and `INCIDENCE_CUTS` parts where
 //! that envelope does not pass (`run_projected_checks`). The edge
 //! certificate's limb 2 (`limb2_offset_sup`) reads the same parts and
-//! halves them further. The conversion
+//! halves them further, and takes each part's metres in certification
+//! arithmetic (`SpanHull::meters`), a lever dividing where it is
+//! certified positive and nothing decided on it. Check 4 decides its
+//! levers at the scalar, as below. The conversion
 //! divides `|f|` by a lower bound on `|∇f|` along the segment from the
 //! point to its nearest point on the chart, so each is tight to first
 //! order: `|f|` on the plane;
@@ -242,7 +245,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRows, TurnUndecided};
 use geom_core::predicate::Band;
 use geom_core::spline::{KnotVector, ParamRange, SpanLocate, poison_from};
-use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Vec2, Vec3};
+use geom_core::{Decide, Indeterminate, Interval, Margin, Point2, Point3, Real, Sign, Vec2, Vec3};
 
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
 use crate::offset::Nappe;
@@ -2091,14 +2094,10 @@ pub enum SectorChannel {
     /// Two consecutive branch centres half a period apart or more.
     Branch,
     /// The metre lever a carrier span's incidence divides by
-    /// ([`Meters::over`]) is not positive: a cone's `ρ·cos α + σz·sin α`
+    /// ([`Meters::over_at`]) is not positive: a cone's `ρ·cos α + σz·sin α`
     /// (the span reaches the apex or the other nappe), or a torus's
     /// `ρ + R − r` (the span reaches a spindle torus's inner sheet).
     Lever,
-    /// On a spindle sheet, the span's nearest points on its meridian
-    /// circle lie across the axis, past an apex ([`Meters::over`]'s side
-    /// check), so the circle's distance is not the sheet's.
-    Side,
 }
 
 impl SectorChannel {
@@ -2115,9 +2114,6 @@ impl SectorChannel {
             Self::Lever => {
                 "its metre lever is not positive: it reaches the cone's apex or other nappe, \
                  or a spindle torus's inner sheet"
-            }
-            Self::Side => {
-                "its meridian circle's nearest points lie across the axis, past the sheet's apex"
             }
         }
     }
@@ -2823,7 +2819,210 @@ pub(crate) fn part_reach(
     (rho, far, z)
 }
 
+/// The `f64` `x` as the interval it is, exactly.
+fn point(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
 impl Meters<geom_core::Interval> {
+    /// **The cone's apex reading**: `√|f|`, a bound on the distance of a
+    /// part whose `|f|` is at most `f` from the implicit cone, taken
+    /// where the lever does not decide positive (a part reaching the
+    /// apex). In the meridian half-plane `f = a·b`, with
+    /// `a = ρ cos α − z sin α` and `b = ρ cos α + z sin α` the distances
+    /// from the two generator lines, both on the implicit cone, so the
+    /// distance is at most `min(|a|, |b|) ≤ √|f|`. `None` off the cone.
+    fn apex_root(self, f: Interval) -> Option<Interval> {
+        match self {
+            Self::Cone { .. } => Some(f.sqrt()),
+            _ => None,
+        }
+    }
+
+    /// **A part's reading in certification arithmetic**
+    /// ([`SpanHull::meters`]), for a part whose `|f|` is at most `f`,
+    /// whose `ρ` ranges over `rho` and whose `z` over `z`, each lever
+    /// taken where `positive` certifies it:
+    /// - on a sheet, the least of [`Self::over`], [`Self::sheet_at_height`]
+    ///   and [`Self::sheet_apex_reach`] that read, each a bound on the
+    ///   part's distance from this sheet; the apex reach always reads;
+    /// - on the double cone the lesser of [`Self::over`] and
+    ///   [`Self::apex_root`], both bounds on its distance;
+    /// - elsewhere [`Self::over`], else [`Self::apex_root`]; `None` where
+    ///   neither reads. The cone's apex reading is the double cone's
+    ///   distance, which must not undercut a nappe's own reading away
+    ///   from the apex.
+    pub(crate) fn certified(
+        self,
+        f: Interval,
+        rho: (Interval, Interval),
+        z: (f64, f64),
+        positive: impl Fn(Interval) -> bool,
+    ) -> Option<Interval> {
+        let over = self.over(
+            f,
+            rho,
+            z,
+            |lever, _| if positive(lever) { Ok(lever) } else { Err(()) },
+        );
+        match self {
+            Self::Spindle { major, minor } => Some(
+                [
+                    over.ok(),
+                    Self::sheet_at_height(major, minor, rho, z, &positive),
+                ]
+                .into_iter()
+                .flatten()
+                .fold(
+                    Self::sheet_apex_reach(major, minor, rho.1, z),
+                    |least, d| least.min(d),
+                ),
+            ),
+            Self::Cone {
+                locus: Locus::Carrier,
+                ..
+            } => {
+                let root = f.sqrt();
+                Some(over.map_or(root, |over| over.min(root)))
+            }
+            _ => over.ok().or_else(|| self.apex_root(f)),
+        }
+    }
+
+    /// **A sheet's apex reading**: the distance of a part whose `ρ` is at
+    /// most `rho_hi` and whose `z` ranges over `z` from the nearer apex
+    /// `(0, ±h)`, a point of the sheet. `|f|` cannot stand in for it,
+    /// since it vanishes on the other sheet too, which meets this one at
+    /// the apexes.
+    fn sheet_apex_reach(
+        major: Interval,
+        minor: Interval,
+        rho_hi: Interval,
+        z: (f64, f64),
+    ) -> Interval {
+        let height = geom::sheet_apex(major, minor).height;
+        let (z0, z1) = (point(z.0), point(z.1));
+        let reach = |apex: Interval| {
+            let along = (z0 - apex).abs().max((z1 - apex).abs());
+            (rho_hi.powi(2) + along.powi(2)).sqrt()
+        };
+        reach(height).min(reach(-height))
+    }
+
+    /// **A sheet's reading at the part's own height.** On an apple or a
+    /// horn (`R > 0`), every height `h ≤ |z| < r` meets the sheet's branch
+    /// nearer the axis at `ρ_s(z) = R − √(r² − z²) = (z² − h²)/(R + √(r² − z²))`,
+    /// which is `≥ 0`, so `(ρ_s(z), z)` is a point of the sheet and a part
+    /// is within `|ρ − ρ_s(z)|` of it. `ρ_s` grows with `|z|`, so over the
+    /// box that is at most `max(ρ_hi − ρ_s(|z|_min), ρ_s(|z|_max) − ρ_lo)`.
+    /// `None` where `positive` does not certify `R > 0` and the box's `|z|`
+    /// inside `(h, r)`.
+    fn sheet_at_height(
+        major: Interval,
+        minor: Interval,
+        (rho_lo, rho_hi): (Interval, Interval),
+        z: (f64, f64),
+        positive: impl Fn(Interval) -> bool,
+    ) -> Option<Interval> {
+        let (near, far) = abs_z(z);
+        let (near, far) = (point(near), point(far));
+        let h = geom::sheet_apex(major, minor).height;
+        let inside = positive(major) && positive(near - h) && positive(minor - far);
+        let level =
+            |w: Interval| (w.powi(2) - h.powi(2)) / (major + ((minor - w) * (minor + w)).sqrt());
+        inside.then(|| (rho_hi - level(near)).max(level(far) - rho_lo))
+    }
+
+    /// An upper bound in metres on the distance of a part whose `|f|` is
+    /// at most `f`, whose `ρ` ranges over `rho` and whose `z` over `z`:
+    /// [`Self::over_at`]'s at the part's floors, each lever `positive`'s
+    /// answer first, and on a spindle sheet its own.
+    ///
+    /// On a spindle sheet `f = (m² − r²)(M² − r²)` vanishes on both of
+    /// the torus's sheets: `m` is the distance from the sheet's tube
+    /// circle (centre `R`) and `M` from the other's (centre `−R`), with
+    /// `M² − m² = 4Rρ`. Two decisions make the bound this sheet's, and
+    /// each does a different job:
+    ///
+    /// - **The lever** `σ·(M² − r²)`, `σ = sgn R`, decided positive over
+    ///   the box, is what `|f|` is divided by to leave `|m − r|`, the
+    ///   distance from the sheet's whole meridian circle. On the sheet it
+    ///   is `4|R|ρ`. `σ` only picks which end of the box certifies it:
+    ///   the least `(ρ + R)² + z² − r²` on an apple (`R > 0`), and
+    ///   `r² − (ρ + R)² − z²` at the box's greatest on a lemon. It does
+    ///   not select the sheet: a part on the OTHER sheet's circle, or
+    ///   past the apexes, can still clear it.
+    /// - **The side check** selects it. `|m − r|` is the distance from
+    ///   the whole circle, which is the sheet's own distance only where
+    ///   the circle's nearest point is on the sheet's side of the axis,
+    ///   and that is `|m − r|·|R| ≤ r·ρ`, decided positive. Without it
+    ///   the bound under-reads parts near the other sheet or the apexes
+    ///   (`a_spindle_bound_is_this_sheets_distance`).
+    pub(crate) fn over<E>(
+        self,
+        f: Interval,
+        rho: (Interval, Interval),
+        z: (f64, f64),
+        positive: impl Fn(Interval, Lever) -> Result<Interval, E>,
+    ) -> Result<Interval, E> {
+        let (major, minor) = match self {
+            Self::Spindle { major, minor } => (major, minor),
+            _ => {
+                let axial = match self {
+                    Self::Cone { locus, .. } => axial_floor(z, locus),
+                    _ => point(0.0),
+                };
+                return self.over_at(f, rho.0, axial, |lever| positive(lever, Lever::Divisor));
+            }
+        };
+        // `M² − r²` over the box: its least value where `ρ + R` keeps one
+        // sign (every apple), its greatest everywhere, weighted by the
+        // sheet's sign `σ = sgn R` (±1, exact).
+        let (near, far) = abs_z(z);
+        let z2 = |at: f64| point(at).powi(2);
+        let (lo, hi) = ((rho.0 + major).powi(2), (rho.1 + major).powi(2));
+        let least = lo.min(hi) + z2(near) - minor.powi(2);
+        let most = lo.max(hi) + z2(far) - minor.powi(2);
+        // `σ = sgn R`, decided at rest (`geom::meridian_side`).
+        let sigma = geom::meridian_side(major);
+        let (one, half) = (point(1.0), point(0.5));
+        let outer = ((one + sigma) * least - (one - sigma) * most) * half;
+        let d = tube_miss(f, positive(outer, Lever::Divisor)?, minor);
+        positive(minor * rho.0 - d * major.abs(), Lever::Side)?;
+        Ok(d)
+    }
+
+    /// **The metres a residual within `m` allows** (`crate::implicit`'s
+    /// table, not the form `f`): how far a point whose residual is at most
+    /// `m` in magnitude may lie from the chart. On a plane and a cone the
+    /// residual is the distance. On a cylinder or a sphere of radius `r`
+    /// it is `|q² − r²|/2r`, `q` the distance from the axis or the centre,
+    /// and on a torus the same of the distance from the core circle at the
+    /// tube radius: [`Self::over`]'s circle at `|q² − r²| ≤ 2r·m`, which is
+    /// `m·r/(r − m)`, read at the radius's low end, where it is greatest.
+    ///
+    /// A sheet's residual is of its whole meridian circle, both sheets', so
+    /// `m` there is only a bound its reader already holds as metres.
+    pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
+        use geom_core::{CertifiedEnclosure, Interval};
+        let r = match self {
+            Self::Plane | Self::Cone { .. } | Self::Spindle { .. } => return m,
+            Self::Cylinder { radius } | Self::Sphere { radius } => radius,
+            Self::Torus { minor, .. } => minor,
+        };
+        let radius = r
+            .certified_bracket()
+            .map_or(r, |(lo, _)| Interval::from_bounds(lo, lo));
+        let none = Interval::from_f64(0.0);
+        let Ok(metres) = Self::Cylinder { radius }.over(
+            Interval::from_f64(2.0) * radius * m,
+            (none, none),
+            (0.0, 0.0),
+            |x, _| Ok::<_, core::convert::Infallible>(x),
+        );
+        metres
+    }
+
     /// **The factor `D` with `f = d·D`** over a part whose `ρ` lies in
     /// `rho` and whose `z` in `z`, `d` the signed distance from the
     /// chart's surface (positive on the side `f` is): `1` on the plane
@@ -2898,7 +3097,6 @@ impl Meters<geom_core::Interval> {
         {
             return f64::NAN;
         }
-        let point = |x: f64| geom_core::Interval::from_bounds(x, x);
         self.certified(point(f_sup), (point(rho_lo), point(rho_hi)), z, |lever| {
             lower(lever) > 0.0
         })
@@ -3099,6 +3297,14 @@ fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
     }
 }
 
+/// The torus's distance `|m − r|` of a part whose `|f|` is at most `f`
+/// from the tube of radius `minor`, `outer` the least of the form's other
+/// factor over the part.
+fn tube_miss<S: Real>(f: S, outer: S, minor: S) -> S {
+    let first = f / (minor * outer);
+    f / ((minor + (minor - first).max(S::zero())) * outer)
+}
+
 /// The distance of an angle from the nearest point of `shift + pℤ`, `p`
 /// the channel's own period ([`Surface::angle_periods`](geom::Surface::angle_periods)).
 ///
@@ -3192,236 +3398,37 @@ impl<S: Real> Meters<S> {
         })
     }
 
-    /// **The cone's apex reading**: `√|f|`, a bound on the distance of a
-    /// part whose `|f|` is at most `f` from the implicit cone, taken
-    /// where the lever does not decide positive (a part reaching the
-    /// apex). In the meridian half-plane `f = a·b`, with
-    /// `a = ρ cos α − z sin α` and `b = ρ cos α + z sin α` the distances
-    /// from the two generator lines, both on the implicit cone, so the
-    /// distance is at most `min(|a|, |b|) ≤ √|f|`. `None` off the cone.
-    pub(crate) fn apex_root(self, f: S) -> Option<S> {
-        match self {
-            Self::Cone { .. } => Some(f.sqrt()),
-            _ => None,
-        }
-    }
-
-    /// **A part's reading in certification arithmetic**
-    /// ([`SpanHull::meters`]), for a part whose `|f|` is at most `f`,
-    /// whose `ρ` ranges over `rho` and whose `z` over `z`, each lever
-    /// taken where `positive` certifies it:
-    /// - on a sheet, the least of [`Self::over`], [`Self::sheet_at_height`]
-    ///   and [`Self::sheet_apex_reach`] that read, each a bound on the
-    ///   part's distance from this sheet; the apex reach always reads;
-    /// - on the double cone the lesser of [`Self::over`] and
-    ///   [`Self::apex_root`], both bounds on its distance;
-    /// - elsewhere [`Self::over`], else [`Self::apex_root`]; `None` where
-    ///   neither reads. The cone's apex reading is the double cone's
-    ///   distance, which must not undercut a nappe's own reading away
-    ///   from the apex.
-    pub(crate) fn certified(
-        self,
-        f: S,
-        rho: (S, S),
-        z: (f64, f64),
-        positive: impl Fn(S) -> bool,
-    ) -> Option<S> {
-        let over = self.over(
-            f,
-            rho,
-            z,
-            |lever, _| if positive(lever) { Ok(lever) } else { Err(()) },
-        );
-        match self {
-            Self::Spindle { major, minor } => Some(
-                [
-                    over.ok(),
-                    Self::sheet_at_height(major, minor, rho, z, &positive),
-                ]
-                .into_iter()
-                .flatten()
-                .fold(
-                    Self::sheet_apex_reach(major, minor, rho.1, z),
-                    |least, d| least.min(d),
-                ),
-            ),
-            _ => self.settled(f, over, || self.apex_root(f)).ok(),
-        }
-    }
-
-    /// **A part's reading from [`Self::over`]'s**, the one rule the hull's
-    /// reading ([`Self::certified`]) and the decided bound
-    /// ([`net_incidence`]) both take: where `over` did not read, the
-    /// `fallback` (the apex reading); on the double cone the lesser of
-    /// `over` and `√|f|`, each a bound on its distance.
-    pub(crate) fn settled<E>(
-        self,
-        f: S,
-        over: Result<S, E>,
-        fallback: impl FnOnce() -> Option<S>,
-    ) -> Result<S, E> {
-        match self {
-            Self::Cone {
-                locus: Locus::Carrier,
-                ..
-            } => {
-                let root = f.sqrt();
-                Ok(over.map_or(root, |over| over.min(root)))
-            }
-            _ => over.or_else(|refusal| fallback().ok_or(refusal)),
-        }
-    }
-
-    /// **A sheet's apex reading**: the distance of a part whose `ρ` is at
-    /// most `rho_hi` and whose `z` ranges over `z` from the nearer apex
-    /// `(0, ±h)`, a point of the sheet. `|f|` cannot stand in for it,
-    /// since it vanishes on the other sheet too, which meets this one at
-    /// the apexes.
-    fn sheet_apex_reach(major: S, minor: S, rho_hi: S, z: (f64, f64)) -> S {
-        let height = geom::sheet_apex(major, minor).height;
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_apex_reach:
-        //   a hull bound as a T operand
-        let (z0, z1) = (S::from_computed(z.0), S::from_computed(z.1));
-        let reach = |apex: S| {
-            let along = (z0 - apex).abs().max((z1 - apex).abs());
-            (rho_hi.powi(2) + along.powi(2)).sqrt()
-        };
-        reach(height).min(reach(-height))
-    }
-
-    /// **A sheet's reading at the part's own height.** On an apple or a
-    /// horn (`R > 0`), every height `h ≤ |z| < r` meets the sheet's branch
-    /// nearer the axis at `ρ_s(z) = R − √(r² − z²) = (z² − h²)/(R + √(r² − z²))`,
-    /// which is `≥ 0`, so `(ρ_s(z), z)` is a point of the sheet and a part
-    /// is within `|ρ − ρ_s(z)|` of it. `ρ_s` grows with `|z|`, so over the
-    /// box that is at most `max(ρ_hi − ρ_s(|z|_min), ρ_s(|z|_max) − ρ_lo)`.
-    /// `None` where `positive` does not certify `R > 0` and the box's `|z|`
-    /// inside `(h, r)`.
-    fn sheet_at_height(
-        major: S,
-        minor: S,
-        (rho_lo, rho_hi): (S, S),
-        z: (f64, f64),
-        positive: impl Fn(S) -> bool,
-    ) -> Option<S> {
-        let (near, far) = abs_z(z);
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_at_height:
-        //   a bound as a T operand
-        let (near, far) = (S::from_computed(near), S::from_computed(far));
-        let h = geom::sheet_apex(major, minor).height;
-        let inside = positive(major) && positive(near - h) && positive(minor - far);
-        let level = |w: S| (w.powi(2) - h.powi(2)) / (major + ((minor - w) * (minor + w)).sqrt());
-        inside.then(|| (rho_hi - level(near)).max(level(far) - rho_lo))
-    }
-
-    /// **Limb 2's reading of a part whose lever the band does not decide
-    /// positive** (refused or escalated): on a cone [`Self::apex_root`];
-    /// on a sheet the hull's reading ([`SpanHull::meters`],
-    /// [`Self::certified`]). Each bounds the part's distance from the
-    /// chart's zero set whatever the band said of the lever, and on a
-    /// sheet from this sheet alone, so taking it in the band's place
-    /// certifies no part the band would read off the sheet. `None` off
-    /// the cone and the sheet, and on a sheet where the hull's reading is
-    /// NaN (a part whose composite did not certify).
-    pub(crate) fn apex_part(self, f: S, span: &SpanHull) -> Option<S> {
-        match self {
-            // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_part:
-            //   a span bound as a T operand
-            Self::Spindle { .. } => span
-                .meters
-                .is_finite()
-                .then(|| S::from_computed(span.meters)),
-            _ => self.apex_root(f),
-        }
-    }
-
     /// An upper bound in metres on the distance of a part whose `|f|` is
-    /// at most `f`, whose `ρ` ranges over `rho` and whose `z` over `z`.
-    /// Each lever it divides by is `positive`'s answer on it first,
-    /// since the division needs it positive: on a cone
-    /// `ρ cos α + (σz) sin α`, on a torus `(ρ + R)² − r²` through the
-    /// length `ρ + R − r` that carries its sign.
-    ///
-    /// On a spindle sheet `f = (m² − r²)(M² − r²)` vanishes on both of
-    /// the torus's sheets: `m` is the distance from the sheet's tube
-    /// circle (centre `R`) and `M` from the other's (centre `−R`), with
-    /// `M² − m² = 4Rρ`. Two decisions make the bound this sheet's, and
-    /// each does a different job:
-    ///
-    /// - **The lever** `σ·(M² − r²)`, `σ = sgn R`, decided positive over
-    ///   the box, is what `|f|` is divided by to leave `|m − r|`, the
-    ///   distance from the sheet's whole meridian circle. On the sheet it
-    ///   is `4|R|ρ`. `σ` only picks which end of the box certifies it:
-    ///   the least `(ρ + R)² + z² − r²` on an apple (`R > 0`), and
-    ///   `r² − (ρ + R)² − z²` at the box's greatest on a lemon. It does
-    ///   not select the sheet: a part on the OTHER sheet's circle, or
-    ///   past the apexes, can still clear it.
-    /// - **The side check** selects it. `|m − r|` is the distance from
-    ///   the whole circle, which is the sheet's own distance only where
-    ///   the circle's nearest point is on the sheet's side of the axis,
-    ///   and that is `|m − r|·|R| ≤ r·ρ`, decided positive. Without it
-    ///   the bound under-reads parts near the other sheet or the apexes
-    ///   (`a_spindle_bound_is_this_sheets_distance`).
-    pub(crate) fn over<E>(
-        self,
-        f: S,
-        rho: (S, S),
-        z: (f64, f64),
-        positive: impl Fn(S, Lever) -> Result<S, E>,
-    ) -> Result<S, E> {
-        let axial = match self {
-            Self::Cone { locus, .. } => axial_floor(z, locus),
-            _ => S::zero(),
-        };
-        self.over_at(f, rho, axial, z, positive)
-    }
-
-    /// [`Self::over`] with the cone's `(σz)_min` given as `axial` at `S`
-    /// (read on the cone alone); `z` is read on the spindle alone.
+    /// at most `f`, whose `ρ` is at least `rho` and, on a cone, whose `σz`
+    /// is at least `axial` (read there alone). Each lever it divides by is
+    /// `positive`'s answer on it first, since the division needs it
+    /// positive: on a cone `ρ cos α + (σz) sin α`, on a torus
+    /// `(ρ + R)² − r²` through the length `ρ + R − r` that carries its
+    /// sign. A sheet's reading needs both ends of its part's `ρ` and
+    /// `|z|`, and is [`Self::over`]'s, in certification arithmetic: no
+    /// other reader is handed a sheet.
     pub(crate) fn over_at<E>(
         self,
         f: S,
-        rho: (S, S),
+        rho: S,
         axial: S,
-        z: (f64, f64),
-        positive: impl Fn(S, Lever) -> Result<S, E>,
+        positive: impl Fn(S) -> Result<S, E>,
     ) -> Result<S, E> {
-        let (rho, rho_hi) = rho;
-        let torus = |outer: S, minor: S| {
-            let first = f / (minor * outer);
-            f / ((minor + (minor - first).max(S::zero())) * outer)
-        };
         Ok(match self {
             Self::Plane => f,
             Self::Cylinder { radius } | Self::Sphere { radius } => {
                 f / (radius + rho.max(radius - f / radius))
             }
-            Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin, Lever::Divisor)?,
+            Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
             // The divisor is the area `(ρ + R)² − r²`; its sign is the
             // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
             // decided, so a positive lever reads positive at every scale.
             Self::Torus { major, minor } => {
-                positive(rho + major - minor, Lever::Divisor)?;
-                torus((rho + major).powi(2) - minor.powi(2), minor)
+                positive(rho + major - minor)?;
+                tube_miss(f, (rho + major).powi(2) - minor.powi(2), minor)
             }
-            Self::Spindle { major, minor } => {
-                // `M² − r²` over the box: its least value where `ρ + R`
-                // keeps one sign (every apple), its greatest everywhere,
-                // weighted by the sheet's sign `σ = sgn R` (±1, exact).
-                let (near, far) = abs_z(z);
-                // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — over_at:
-                //   a hull height squared at T
-                let z2 = |at: f64| S::from_computed(at).powi(2);
-                let (lo, hi) = ((rho + major).powi(2), (rho_hi + major).powi(2));
-                let least = lo.min(hi) + z2(near) - minor.powi(2);
-                let most = lo.max(hi) + z2(far) - minor.powi(2);
-                // `σ = sgn R`, decided at rest (`geom::meridian_side`).
-                let sigma = geom::meridian_side(major);
-                let half = S::from_f64(0.5);
-                let outer = ((S::one() + sigma) * least - (S::one() - sigma) * most) * half;
-                let d = torus(positive(outer, Lever::Divisor)?, minor);
-                positive(minor * rho - d * major.abs(), Lever::Side)?;
-                d
+            Self::Spindle { .. } => {
+                unreachable!("a sheet is read in certification arithmetic alone")
             }
         })
     }
@@ -3845,7 +3852,6 @@ fn apex_reading<T: Decide>(
         twin,
         gap_over((d0, d1)),
         band,
-        false,
         &apex,
         Positivity::Sign,
     )?;
@@ -3904,7 +3910,7 @@ fn apex_reading<T: Decide>(
     })
 }
 
-/// The incidence of a net's re-derived twin over the parts of it the
+/// Check 4's incidence of a net's re-derived twin over the parts of it the
 /// window `[t0, t1]` overlaps (the edge's interval; a part past its ends
 /// is not the edge's): per part, the canonical composite's bound `|f|`
 /// converted to metres (module docs) on the floors of the twin's own
@@ -3932,10 +3938,9 @@ fn apex_reading<T: Decide>(
 /// # Errors
 ///
 /// [`PcurveCertifyError::ImageMismatch`] when no part meets the window,
-/// or one that does has no certified composite bound or floor; a cone's,
-/// a torus's or a sheet's lever that does not decide positive refuses
-/// [`SectorChannel::Lever`] at the part, except where `apex` reads such
-/// a cone or sheet part through [`Meters::apex_part`] (limb 2's reading).
+/// or one that does has no certified composite bound or floor; a cone's
+/// or a torus's lever that does not decide positive refuses
+/// [`SectorChannel::Lever`] at the part.
 pub(super) fn net_incidence<T: Decide>(
     hull: &ProjectedHull,
     window: (T, T),
@@ -3943,19 +3948,8 @@ pub(super) fn net_incidence<T: Decide>(
     twin: &Surface<T>,
     d: T,
     band: Band,
-    apex: bool,
 ) -> Result<(T, T), PcurveCertifyError> {
-    net_incidence_past(
-        hull,
-        window,
-        locus,
-        twin,
-        d,
-        band,
-        apex,
-        &[],
-        Positivity::Metres,
-    )
+    net_incidence_past(hull, window, locus, twin, d, band, &[], Positivity::Metres)
 }
 
 /// [`net_incidence`] over every part the window reads but those in
@@ -3971,7 +3965,6 @@ fn net_incidence_past<T: Decide>(
     twin: &Surface<T>,
     d: T,
     band: Band,
-    apex: bool,
     skip: &[usize],
     reading: Positivity,
 ) -> Result<(T, T), PcurveCertifyError> {
@@ -4015,31 +4008,21 @@ fn net_incidence_past<T: Decide>(
         // `T`, and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
         // and takes a lever positive only where its lower end is.
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
-        //   a span bound as a T operand
-        let over = meters.over(
-            f,
-            (rho, T::from_computed(span.rho_hi)),
-            span.z,
-            |lever, which| {
-                let channel = match which {
-                    Lever::Divisor => SectorChannel::Lever,
-                    Lever::Side => SectorChannel::Side,
-                };
-                require_positive_read(
-                    reading,
-                    "pcurve_projected_lever",
-                    lever,
-                    band,
-                    PcurveCheck::Sector,
-                    j,
-                    sector_refused(j, channel),
-                )
-                .map(|_| lever)
-            },
-        );
-        let disp = meters.settled(f, over, || {
-            apex.then(|| meters.apex_part(f, span)).flatten()
+        let axial = match meters {
+            Meters::Cone { locus, .. } => axial_floor(span.z, locus),
+            _ => T::zero(),
+        };
+        let disp = meters.over_at(f, rho, axial, |lever| {
+            require_positive_read(
+                reading,
+                "pcurve_projected_lever",
+                lever,
+                band,
+                PcurveCheck::Sector,
+                j,
+                sector_refused(j, SectorChannel::Lever),
+            )
+            .map(|_| lever)
         })?;
         incidence = incidence.max(disp);
     }
@@ -4060,34 +4043,21 @@ fn net_fidelity<T: Real>(net: &NurbsCurve3<T>, twin_net: &NurbsCurve3<T>) -> T {
 }
 
 /// What limb 2's reader ([`crate::pcurve_cache::limb2_offset_sup`]) read
-/// of a carrier's distance from a surface.
+/// of a carrier's distance from a surface: bounds in metres, to decide
+/// against and never to compute with at a scalar (`geom-core` README,
+/// DL5.2).
 #[derive(Debug)]
-pub(crate) enum Offset<T> {
+pub(crate) enum Offset {
     /// A certified upper bound on it over the edge's interval, and the
     /// stop that ended limb 2's rounds there.
-    Bound(T, crate::HullStop),
+    Bound(f64, crate::HullStop),
     /// A certified lower bound on it at a break of the composite inside
     /// the edge's interval, past the band's zero, and the upper bound
     /// over the interval read on the same parts.
     Miss {
-        floor: T,
-        bound: Result<T, PcurveCertifyError>,
+        floor: f64,
+        bound: Result<f64, PcurveCertifyError>,
     },
-}
-
-impl<T: geom_core::CertifiedEnclosure> Offset<T> {
-    /// The upper bound's upper end, NaN where none was read or the bound
-    /// does not certify: at an enclosure scalar limb 2 decides this end
-    /// ([`crate::pcurve_cache::limb2_offset_sup`]), so a refused bound
-    /// stalls the limb rather than passing on its ordinary ends.
-    pub(crate) fn upper(&self) -> f64 {
-        match self {
-            Self::Bound(b, _) | Self::Miss { bound: Ok(b), .. } => {
-                crate::certify::certified_ends(*b).1
-            }
-            Self::Miss { bound: Err(_), .. } => f64::NAN,
-        }
-    }
 }
 
 /// The carrier's own size in the frame a round's composite read it in
@@ -4102,25 +4072,37 @@ pub(crate) struct NetSize {
 
 /// [`Offset`] and the size of the net the rounds stopped on.
 #[derive(Debug)]
-pub(crate) struct OffsetRead<T> {
+pub(crate) struct OffsetRead {
     /// The reading.
-    pub(crate) offset: Offset<T>,
+    pub(crate) offset: Offset,
     /// The net it was read on.
     pub(crate) size: NetSize,
-    /// The upper bound's upper end in metres, for the refusal's payload
-    /// and story (`limb2_offset_sup` fills it at a bracket scalar); NaN
-    /// where none was read.
-    pub(crate) upper: f64,
-    /// The certified lower bound at the break the rounds stopped on,
-    /// in metres ([`Offset::Miss`]'s `floor`); `0` where they stopped
-    /// on the bound.
-    pub(crate) floor: f64,
     /// Where the reading did not clear the band, on the carrier's
     /// parameter: on an [`Offset::Miss`] the break it stopped on, as a
     /// point, always the first entry; then every part whose bound does
     /// not clear. A selection of where a search refines, never a
     /// decision.
     pub(crate) uncleared: Vec<crate::ssi::certify::RefusedSpan>,
+}
+
+impl OffsetRead {
+    /// The upper bound in metres; NaN where none was read, so a limb that
+    /// decides it stalls.
+    pub(crate) fn upper(&self) -> f64 {
+        match self.offset {
+            Offset::Bound(b, _) | Offset::Miss { bound: Ok(b), .. } => b,
+            Offset::Miss { bound: Err(_), .. } => f64::NAN,
+        }
+    }
+
+    /// The certified lower bound at the break the rounds stopped on, in
+    /// metres; `0` where they stopped on the bound.
+    pub(crate) fn floor(&self) -> f64 {
+        match self.offset {
+            Offset::Miss { floor, .. } => floor,
+            Offset::Bound(..) => 0.0,
+        }
+    }
 }
 
 /// Limb 2's rounds over a carrier's composite, read on the parts the
@@ -4130,87 +4112,91 @@ pub(crate) struct OffsetRead<T> {
 /// [`crate::pcurve_cache::limb2_offset_sup`]'s docs say, until the
 /// bound clears, a break's value lies past the band, or the crate's
 /// stop rule ends them ([`crate::ssi::certify::subdivide`]); the read
-/// says which ([`Offset::Bound`]). The bound is decided on
-/// [`net_incidence`] over the parts the rounds stopped on.
+/// says which ([`Offset::Bound`]). The bound is the parts' own reading
+/// ([`round_bound`]) on the round they stopped on.
 pub(crate) fn offset_rounds<T: Decide>(
     hull: impl Fn(&[f64]) -> Result<(ProjectedHull, NetSize), PcurveCertifyError>,
     window: (T, T),
-    locus: Locus,
-    twin: &Surface<T>,
     band: Band,
-) -> Result<OffsetRead<T>, PcurveCertifyError> {
+) -> Result<OffsetRead, PcurveCertifyError> {
     use crate::ssi::certify::{Subdivided, subdivide};
     let round = |cuts: &[f64]| {
         let (hull, size) = hull(cuts)?;
         read_round(hull, size, window)
     };
-    // The stored carrier is the net itself, so the radial floor's
-    // fidelity term is zero; limb 2 reads the incidence alone.
-    let bound = |hull: &ProjectedHull| {
-        net_incidence(hull, window, locus, twin, T::zero(), band, true)
-            .map(|(incidence, _)| incidence)
-    };
-    Ok(match subdivide(round, band)? {
+    let (hull, at, offset) = match subdivide(round, band)? {
         Subdivided::Bound(hull, stop) => {
-            let mut uncleared = Vec::new();
-            hull.uncleared(band, &mut uncleared);
-            OffsetRead {
-                offset: Offset::Bound(bound(&hull.data.0)?, stop),
-                size: hull.data.1,
-                upper: f64::NAN,
-                floor: 0.0,
-                uncleared,
-            }
+            let bound = round_bound(&hull)?;
+            (hull, None, Offset::Bound(bound, stop))
         }
         Subdivided::Value { hull, at, floor } => {
-            let mut uncleared = vec![crate::ssi::certify::RefusedSpan { lo: at, hi: at }];
-            hull.uncleared(band, &mut uncleared);
-            OffsetRead {
-                offset: Offset::Miss {
-                    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — offset_rounds:
-                    //   Offset::Miss's floor held as T
-                    floor: T::from_computed(floor),
-                    bound: bound(&hull.data.0),
-                },
-                size: hull.data.1,
-                upper: f64::NAN,
-                floor,
-                uncleared,
-            }
+            let bound = round_bound(&hull);
+            (hull, Some(at), Offset::Miss { floor, bound })
         }
+    };
+    let mut uncleared: Vec<_> = at
+        .map(|at| crate::ssi::certify::RefusedSpan { lo: at, hi: at })
+        .into_iter()
+        .collect();
+    hull.uncleared(band, &mut uncleared);
+    Ok(OffsetRead {
+        offset,
+        size: hull.data.1,
+        uncleared,
     })
 }
 
 /// **Limb 2 on one composite, where it clears** — the first round of
 /// [`offset_rounds`] alone: `Some` with the reading [`offset_rounds`]
-/// gives a round that clears the band, decided on the same
-/// [`net_incidence`]; `None` where the bound does not clear, so the
-/// caller's full rounds decide.
+/// gives a round that clears the band; `None` where the bound does not
+/// clear, so the caller's full rounds decide.
 ///
 /// # Errors
 ///
-/// As [`net_incidence`] over a round that clears.
+/// As [`read_round`].
 pub(crate) fn offset_cleared<T: Decide>(
     hull: ProjectedHull,
     size: NetSize,
     window: (T, T),
-    locus: Locus,
-    twin: &Surface<T>,
     band: Band,
-) -> Result<Option<OffsetRead<T>>, PcurveCertifyError> {
+) -> Result<Option<OffsetRead>, PcurveCertifyError> {
     let round = read_round(hull, size, window)?;
     if !crate::ssi::certify::clears(round.sup, band) {
         return Ok(None);
     }
-    let (hull, size) = round.data;
-    let (incidence, _) = net_incidence(&hull, window, locus, twin, T::zero(), band, true)?;
     Ok(Some(OffsetRead {
-        offset: Offset::Bound(incidence, crate::HullStop::Cleared),
+        offset: Offset::Bound(round.sup, crate::HullStop::Cleared),
         size,
-        upper: f64::NAN,
-        floor: 0.0,
         uncleared: Vec::new(),
     }))
+}
+
+/// A round's bound, the greatest of its parts' ([`SpanHull::meters`]).
+///
+/// Inside the session box no lever refuses here. A cone's part and a
+/// sheet's always read ([`Meters::certified`]), and a torus's lever is
+/// `ρ + R − r` with `ρ ≥ 0` and `R − r` decided positive where the ring
+/// was minted ([`geom::RingTorus`]).
+///
+/// # Errors
+///
+/// [`PcurveCertifyError::ImageMismatch`] where a part has no finite
+/// bound: its composite did not certify (a control that is no certified
+/// enclosure, NaN), or its reading overflowed. Beyond the session box a
+/// torus's lever ends here too, where the hole is an ulp or two of the
+/// tube's radius wide: the mint decides the rounded `R − r`, and the
+/// lever's outward-rounded enclosure is not certified positive. The
+/// refusal's words name the composite there, and the cause is the lever.
+fn round_bound(
+    round: &crate::ssi::certify::Hull<(ProjectedHull, NetSize)>,
+) -> Result<f64, PcurveCertifyError> {
+    if round.sup.is_finite() {
+        return Ok(round.sup);
+    }
+    Err(PcurveCertifyError::ImageMismatch {
+        image: PcurveKind::Projected,
+        why: "a knot span's canonical composite bound is not certified",
+    })
 }
 
 /// One round of limb 2 read on the parts `window` overlaps: its bound,
@@ -4274,7 +4260,7 @@ fn segment_form_sup<T: Real>(f0: T, f1: T, chord: T, terms: T) -> T {
 /// line's incidence term. The cylinder's form `f = ρ² − r²`, written
 /// `(ρ − r)(ρ + r)` at the ends, with `Q` the `x`, `y` square, is bounded
 /// by [`segment_form_sup`] at `F`. Then `|ρ − r| = |f|/(ρ + r)` with
-/// `ρ ≥ r − F/r`, the cylinder's metre conversion ([`Meters::over`]) with
+/// `ρ ≥ r − F/r`, the cylinder's metre conversion ([`Meters::over_at`]) with
 /// no floor on `ρ`. The bound holds for every segment whose ends lie in
 /// the enclosures `q0`, `q1`.
 pub(crate) fn line_off_cylinder_sup<T: Real>(q0: Vec3<T>, q1: Vec3<T>, r: T) -> T {
@@ -4286,10 +4272,9 @@ pub(crate) fn line_off_cylinder_sup<T: Real>(q0: Vec3<T>, q1: Vec3<T>, r: T) -> 
     let chord = (q1.x - q0.x).powi(2) + (q1.y - q0.y).powi(2);
     let terms = radial_sq(q0) + radial_sq(q1) + r.powi(2) + chord;
     let big = segment_form_sup(form(q0), form(q1), chord, terms);
-    let Ok(sup) =
-        Meters::Cylinder { radius: r }.over(big, (T::zero(), T::zero()), (0.0, 0.0), |x, _| {
-            Ok::<T, core::convert::Infallible>(x)
-        });
+    let Ok(sup) = Meters::Cylinder { radius: r }.over_at(big, T::zero(), T::zero(), |x| {
+        Ok::<T, core::convert::Infallible>(x)
+    });
     sup
 }
 
@@ -4382,7 +4367,7 @@ fn closed_form_meters<T: Decide>(
     part: usize,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
-    meters.over_at(f, (rho, rho), axial, (0.0, 0.0), |lever, _| {
+    meters.over_at(f, rho, axial, |lever| {
         require_positive_as(
             "pcurve_projected_lever",
             lever,
@@ -4600,7 +4585,7 @@ pub(super) fn projected_envelope<T: Decide>(
             }
             if !image.has_apex_end() {
                 let (incidence, rho_floor) =
-                    net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band, false)?;
+                    net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band)?;
                 (incidence, d, rho_floor)
             } else {
                 let read = apex_reading(image, (net, &twin_net), &hull, (t0, t1), &twin, band)?;
@@ -4931,7 +4916,7 @@ pub(super) fn check_4_terms<T: Decide>(
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: limb 2's first reading is spliced whole where it passes and dropped with its Sym logs where it does not (work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md)"
+    reason = "reader door, whole: check 4's first reading is spliced whole where it passes and dropped with its Sym logs where it does not"
 )]
 pub(super) fn run_projected_checks<T: Decide>(
     pcurve: &Pcurve<T>,
@@ -5127,9 +5112,7 @@ pub(super) fn run_projected_checks<T: Decide>(
     // sector or lever not shown at its coarser parts) is discarded with
     // its decisions, and the envelope is read whole again at
     // `INCIDENCE_CUTS` parts a span, which takes every decision a refusal
-    // rests on. Limb 2's first reading (`limb2_offset_sup`) keeps its
-    // decisions on the trail instead, which is
-    // `work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md`.
+    // rests on.
     let first = (matches!(image.carrier, FramedCarrier::Net(_)) && curved && lane.is_some())
         .then(|| {
             geom_core::sym::aside(|| {
@@ -5234,7 +5217,6 @@ mod tests {
                 &plane,
                 S::from_f64(0.25),
                 band,
-                false,
             )
             .expect("the plane's part is certified");
             let z = [Nappe::Opening, Nappe::Mirror].map(|nappe| {

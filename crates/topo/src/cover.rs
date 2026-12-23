@@ -8,17 +8,19 @@
 //! arm per kind proves; an edge's is its carrier's over its span
 //! (`geom`'s `Curve3::cover_over`) hulled with its ends. Those readings
 //! in `geom` hold the kind matches that state a region; this file's arms
-//! match a kind only to prove a constraint, and [`carrier_crest`] to
-//! name a carrier's greatest point along a direction. Every bound a door
-//! reads (a box in any frame, a support, a distance range, a ball) is a
-//! method on the cover, but one: [`face_support_along`], a face's support
-//! read off its boundary and its carrier's crest on it.
+//! match a kind only to prove a constraint, and [`carrier_crests`] to
+//! name where a carrier's extremes along a direction can stand. Every bound a door reads (a box in any frame, a
+//! support, a distance range, a ball) is a method on the cover, but one:
+//! [`face_support_along`], a face's support read off its boundary and its
+//! carrier's crests on it, which [`face_reach_along`] meets with the
+//! cover's and [`face_cover_toward`] meets into it.
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`): a reading
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
+use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 
@@ -216,12 +218,8 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         .all(geom_core::is_finite_length);
     let out = finite
         && constraint(|| {
-            match crate::contain::face_placement(body, face, least, band, NEAREST_FOOT) {
-                Ok(crate::contain::CurvedPlacement::Trim(Some(
-                    crate::contain::FaceContainment::Out,
-                ))) => Ok(()),
-                _ => Err(()),
-            }
+            let read = crate::contain::face_placement(body, face, least, band, NEAREST_FOOT);
+            (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
     match boundary_cover(body, f) {
@@ -285,8 +283,7 @@ pub(crate) fn hull_of_covers<T: Real>(
 ///   heights the hull spans ([`Cover::cone`]), which is measured about
 ///   the axis ([`Cover::about`]).
 /// - **Sphere**: the ball, met with the chart rectangle or latitude zone
-///   its boundary spans ([`sphere_window`]), and with the pole-side cut
-///   along an aim where one is read ([`face_cover_toward`]).
+///   its boundary spans ([`sphere_window`]).
 /// - **Torus**: the tube, met with the chart rectangle its boundary's
 ///   certified pcurves span, each end moved out by the angle `band`'s
 ///   zero width subtends on that channel's circle
@@ -318,7 +315,7 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None, true, band_allowance(band))
+    face_cover_in(body, face, band, true, band_allowance(band))
 }
 
 /// [`face_cover`] read without the face's lift: the cone's apex hulled
@@ -341,20 +338,14 @@ pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None, false, band_allowance(band))
+    face_cover_in(body, face, band, false, band_allowance(band))
 }
 
-/// [`face_cover`] read along `aim`, which a sphere face's arm reads one
-/// more constraint off: at each end of the aim where the face places
-/// the sphere's pole `c ± r·â` definitely `Out`
-/// ([`crate::contain::curved_face_placement`]), the face reaches no
-/// further along it than its boundary. `â·x` on a sphere has its only
-/// critical points at those poles, so with one not a point of the face
-/// its extreme that way is on the boundary. Only a definite `Out`
-/// narrows; `In`, a boundary verdict, no verdict and a refusal say the
-/// pole may be a point of the face. The cut is the solid cylinder of
-/// the sphere's radius about the aim through the centre, between the
-/// two reaches: it holds the ball's part on the face's side.
+/// [`face_cover`] met with the face's own range along `aim`: the slab
+/// between its supports either way along it ([`face_support_along`]), as
+/// wide as its carrier's ball. It is read where the carrier is bounded in
+/// closed form and its crests are read ([`aim_narrows`]); on any other
+/// kind the cover is [`face_cover`]'s.
 ///
 /// # Errors
 ///
@@ -369,7 +360,62 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, Some(aim), true, band_allowance(band))
+    and_proven(
+        face_cover(body, face, band),
+        support_slab(body, face, band, aim),
+    )
+}
+
+/// Whether [`face_cover_toward`] can hold less than [`face_cover`] on a
+/// face of `surface`: a sphere, a torus or a spindle, whose crests are
+/// read and whose cover is not its boundary's hull already.
+pub(crate) fn aim_narrows<T: Real>(surface: &Surface<T>) -> bool {
+    matches!(
+        surface,
+        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
+    )
+}
+
+/// The slab [`face_cover_toward`] meets into the cover.
+fn support_slab<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    aim: UnitVec3<T>,
+) -> Option<Cover<T>> {
+    let f = body.proven_face(face);
+    let surface = f.surface().ok().filter(|s| aim_narrows(s))?;
+    let (center, radius) = surface.cover().ok()?.ball();
+    let d = aim.get();
+    let at = (center - Point3::origin()).dot(d);
+    let above = face_support_along(body, face, d, band)?;
+    let below = face_support_along(body, face, -d, band)?;
+    Cover::slab(
+        center,
+        aim,
+        radius,
+        ParamWindow::new(T::zero() - below - at, above - at),
+    )
+}
+
+/// **How far `face` reaches along `e`**, `e` unit, from above: the lesser
+/// of `cover`'s support, the face's own ([`face_cover`]), and its support
+/// read off its boundary and its carrier's crests
+/// ([`face_support_along`]). Each holds the face, so the lesser does; a
+/// support not read leaves the cover's.
+///
+/// # Panics
+///
+/// As [`face_cover`]: `cover` is `face`'s.
+pub(crate) fn face_reach_along<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &Cover<T>,
+    e: Vec3<T>,
+    band: Band,
+) -> T {
+    let reach = cover.support(e);
+    face_support_along(body, face, e, band).map_or(reach, |own| reach.min(own))
 }
 
 /// **The allowance [`face_cover`] hands a torus face's chart window**:
@@ -401,14 +447,13 @@ pub(crate) fn face_cover_within<T: geom_brep::ScalarLanes>(
     band: Band,
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None, true, allowance)
+    face_cover_in(body, face, band, true, allowance)
 }
 
 fn face_cover_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
-    aim: Option<UnitVec3<T>>,
     lifts: bool,
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
@@ -444,13 +489,11 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::cone(frame, half_angle.get(), h));
             and_proven(hull, frustum)
         }
-        Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
+        Surface::Sphere { .. } => {
             let zone = lifts
                 .then(|| sphere_window(body, f, surface, band))
                 .flatten();
-            let cut = aim.and_then(|aim| pole_side(body, f, (center, radius.get()), aim, band));
-            and_proven(and_proven(base(Apex::MayHold), zone), cut)
+            and_proven(base(Apex::MayHold), zone)
         }
         Surface::Torus { frame, ring } => {
             let rect = lifts
@@ -458,12 +501,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .flatten()
                 .and_then(ChartWindow::both)
                 .and_then(|(u, v)| {
-                    Cover::patch(
-                        frame,
-                        (ring.major_radius(), ring.minor_radius()),
-                        Some(u),
-                        v,
-                    )
+                    Cover::patch(frame, (ring.major_radius(), ring.minor_radius()), u, v)
                 });
             and_proven(base(Apex::MayHold), rect)
         }
@@ -519,130 +557,211 @@ pub(crate) fn face_cover_unproven<T: Decide>(
 
 /// **Points known to lie on `face` where its extremes along the world
 /// axes need not be on its boundary**: the inside read of the session
-/// box (`crate::session_box`). Each candidate is a point of the carrier
-/// where a world coordinate restricted to it is extreme, and is kept
-/// only where [`crate::contain::curved_face_placement`] places it on the
-/// face (in it, on an edge of it or at a vertex of it). A candidate not
-/// so placed is not a point of the face, whatever it would reach.
+/// box (`crate::session_box`). They are its carrier's crests each way
+/// along each axis ([`carrier_crests`]), each kept only where it is placed
+/// on the face ([`crest_on_face`]): one not so placed is not a point of
+/// the face, whatever it would reach.
 ///
-/// - **Sphere**: its six axis poles `c ± r·eᵢ`, the only critical
-///   points of `xᵢ` on it.
-/// - **Torus**: along each axis `e` with a part `ê` off the torus axis
-///   (read as `a × (e × a)`, which keeps its direction however small),
-///   its two extremes `c ± (R·ê + r·e)` (the other two critical points
-///   are saddles, never a patch's interior extreme). Along the torus
-///   axis the extremes are the top and bottom circles, and none is a
-///   candidate: a face holding an arc of one inside it has a boundary
-///   that crosses the circle, at the circle's height, unless it holds the
-///   whole circle. A face holding a whole one with no edge at its height
-///   shows no point of it here, so the box reads it by its cover alone and
-///   refuses as a limit where that reaches past, never as past: the
-///   inside read only chooses which refusal. Today's torus doors (the
-///   revolve, the tube, the import's band normalization) seam every full
-///   turn, so a meridian reaches the circle; no check holds a new door to
-///   that.
-/// - **Cone**: its apex. A coordinate is linear along each ruling, so a
-///   ruled face's extremes are on its boundary or at the apex. A finished
-///   face holding its apex carries it as a vertex (tier 3's chart
-///   singularities); a face mid-construction, a cap stated by its rim,
-///   need not.
-/// - **Plane and cylinder**: none, for the same reason.
-/// - **Spindle**: none: which of a torus's critical points lie on a
-///   spindle's sheet is not derived here.
-/// - **Spline**: none. Its critical points have no closed form.
-///
-/// A kind with no point here is bounded from below by its boundary's
-/// points alone.
+/// A kind with no crest (a plane, a cylinder), or none read (a spline),
+/// is bounded from below by its boundary's points alone.
 pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
 ) -> Vec<Point3<T>> {
-    let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
-    let Ok(&surface) = body.proven_face(face).surface().as_ref() else {
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let Ok(surface) = body.proven_face(face).surface() else {
         return Vec::new();
     };
-    let candidates: Vec<Point3<T>> = match surface {
-        Surface::Cone { frame, .. } => vec![frame.origin()],
-        _ => axes
-            .into_iter()
-            .flat_map(|e| [e, -e])
-            .filter_map(|e| match carrier_crest(surface, e) {
-                Crest::At(q) => Some(q),
-                Crest::Boundary | Crest::Unread => None,
-            })
-            .collect(),
-    };
-    candidates
+    carrier_crests(surface, &[x, -x, y, -y, z, -z])
+        .unwrap_or_default()
         .into_iter()
-        .filter(|&q| {
-            constraint(|| {
-                use crate::contain::{CurvedPlacement, FaceContainment as F};
-                match crate::contain::curved_face_placement(body, face, q, band) {
-                    Ok(CurvedPlacement::Trim(Some(F::In | F::OnEdge(_) | F::OnVertex(_)))) => {
-                        Ok(())
-                    }
-                    _ => Err(()),
-                }
-            })
-            .is_some()
-        })
+        .filter(|crest| crest_on_face(body, face, crest, band))
+        .map(|crest| crest.point)
         .collect()
 }
 
-/// **Where a carrier's greatest `x·e` can stand inside a face**
-/// ([`carrier_crest`]).
-enum Crest<T: Real> {
-    /// Nowhere inside: `x·e` is linear along every ruling (a plane, a
-    /// cylinder), so a face's greatest is on its boundary.
-    Boundary,
-    /// At this point of the carrier, its one interior maximum along `e`.
-    At(Point3<T>),
-    /// Not read: the maximum is no isolated point (a torus along its own
-    /// axis, its top circle) or is not derived here (a spindle, a
-    /// spline).
-    Unread,
-}
-
-/// **The one point of `surface` where `x·e`, `e` unit, can reach a local
-/// maximum away from a face's boundary** ([`Crest`]). A sphere's is its
-/// pole `c + r·e`. A torus's is `c + R·ê + r·e`, `ê` the unit part of `e`
-/// off its axis; of its other three critical points one is the minimum
-/// and two are saddles, none an interior maximum of any patch. A cone's
-/// is its apex, where its rulings meet; along each ruling `x·e` is
-/// linear. [`face_extreme_points`] reads both signs of each world axis.
-fn carrier_crest<T: Decide>(surface: &Surface<T>, e: Vec3<T>) -> Crest<T> {
-    match *surface {
-        Surface::Sphere { frame, radius } => Crest::At(frame.origin() + e * radius.get()),
-        Surface::Torus { frame, ring } => {
-            let axis = frame.axis();
-            // `e`'s part off the axis, `a × (e × a)`: each component a
-            // product, or a sum of squares where `e − a(a·e)` would
-            // cancel to `1 − (a·e)²`, so its direction is conditioned
-            // however near `e` the axis lies.
-            let off = axis.cross(e.cross(axis));
-            if crate::validate::is_direction(&off) {
-                let reach = off * (ring.major_radius() / off.norm()) + e * ring.minor_radius();
-                Crest::At(frame.origin() + reach)
-            } else {
-                Crest::Unread
-            }
-        }
-        Surface::Cone { frame, .. } => Crest::At(frame.origin()),
-        Surface::Plane { .. } | Surface::Cylinder { .. } => Crest::Boundary,
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Crest::Unread,
+/// A placement read as a side of the face: `Some(true)` on it (in it, on
+/// an edge or at a vertex of it), `Some(false)` definitely out of it,
+/// `None` where it says neither.
+fn on_face<E>(read: &Result<crate::contain::CurvedPlacement, E>) -> Option<bool> {
+    use crate::contain::{CurvedPlacement, FaceContainment as F};
+    match read {
+        Ok(CurvedPlacement::Trim(Some(F::Out))) => Some(false),
+        Ok(CurvedPlacement::Trim(Some(F::In | F::OnEdge(_) | F::OnVertex(_)))) => Some(true),
+        _ => None,
     }
 }
 
-/// **An upper bound on `x·e` over `face`**, `e` unit: the greater of its
+/// Whether `crest` is placed on the face ([`crest_placement`]); `false`
+/// where nothing decides it.
+fn crest_on_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    crest: &Crest<T>,
+    band: Band,
+) -> bool {
+    constraint(|| match crest_placement(body, face, crest, band) {
+        Some(true) => Ok(()),
+        _ => Err(()),
+    })
+    .is_some()
+}
+
+/// Whether `crest` is placed definitely out of the face
+/// ([`crest_placement`]); `false` where nothing decides it.
+fn crest_off_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    crest: &Crest<T>,
+    band: Band,
+) -> bool {
+    constraint(|| match crest_placement(body, face, crest, band) {
+        Some(false) => Ok(()),
+        _ => Err(()),
+    })
+    .is_some()
+}
+
+/// **A crest's side of the face** ([`on_face`]), by
+/// [`crate::contain::curved_face_placement`]; for a spindle sheet's apex,
+/// which that door leaves unread off the face's boundary, by the walk of
+/// the face's cycles through the sheet's chart
+/// ([`crate::one_region::sheet_apex_side`]).
+fn crest_placement<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    crest: &Crest<T>,
+    band: Band,
+) -> Option<bool> {
+    let read = crate::contain::curved_face_placement(body, face, crest.point, band);
+    on_face(&read).or_else(|| match (&read, crest.apex) {
+        (
+            Ok(crate::contain::CurvedPlacement::Trim(None)),
+            Some(which @ (Singularity::SheetApexUp | Singularity::SheetApexDown)),
+        ) => crate::one_region::sheet_apex_side(body, face, which, band)?.ok(),
+        _ => None,
+    })
+}
+
+/// **A point of a carrier where `x·e` can reach a local maximum away from
+/// a face's boundary** ([`carrier_crests`]).
+struct Crest<T: Real> {
+    point: Point3<T>,
+    /// Which conical point it is, if one.
+    apex: Option<Singularity>,
+    /// A sheet's smooth crest's signed distance from the axis: where it is
+    /// not positive the point is across the axis, on no sheet.
+    off_axis: Option<T>,
+}
+
+impl<T: Real> Crest<T> {
+    /// The crest's reach along `e`, or `floor` where it is on no sheet.
+    fn along(&self, e: Vec3<T>, floor: T) -> T {
+        let at = (self.point - Point3::origin()).dot(e);
+        self.off_axis
+            .map_or(at, |rho| rho.select_le_zero(floor, at))
+    }
+}
+
+/// **The crests of `surface` along each of `dirs`**, unit: the smooth
+/// point where `x·e` can reach an interior local maximum, one for each
+/// `e`, and its conical points, once. `None` for a spline, whose critical
+/// points have no closed form. A plane and a cylinder have none and a cone
+/// its apex alone, since `x·e` is linear along a ruling. A sphere's smooth
+/// crest is its pole `c + r·e`.
+///
+/// **A circle revolved** (a torus, a spindle sheet). With `a` the axis,
+/// `t = e·a`, and `s`, `ê` the length and direction of `e`'s part off it,
+/// the point at azimuth `u` from `ê` and tube angle `v` has
+/// `x·e = c·e + s·cos u·ρ + t·r·sin v`, `ρ = R + r·cos v ≥ 0`. For `s > 0`,
+/// off the axis, its one local maximum is at `u = 0`,
+/// `(cos v, sin v) = (s, t)`: the point `c + R·ê + r·e`, on the carrier
+/// where `R + r·s > 0`. That is every `e` on a ring and an apple, and
+/// `s > |R|/r` on a lemon.
+///
+/// For `s = 0` the maximum is a circle, `v = ±π/2`, at one level, and any
+/// one point of it serves: where a face leaves that point out and holds
+/// another, its boundary crosses the circle between them, at that level.
+///
+/// **A sheet's apexes**, at height `±H`: the upper is a local maximum
+/// where `s·H + t·R ≤ 0`, the lower at its mirror. On a lemon that is
+/// where no smooth crest is on the sheet; on an apple, whose apexes are
+/// dimples, it is for `e` about `−a`, beside the smooth crest. Both are
+/// named for every `e`, since either is a point of the sheet.
+fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<Vec<Crest<T>>> {
+    let revolved = |frame: &geom::Frame<T>, major: T, minor: T, e: Vec3<T>| {
+        let axis = frame.axis();
+        // `e`'s part off the axis, `a × (e × a)`: each component a
+        // product, or a sum of squares where `e − a(a·e)` would
+        // cancel to `1 − (a·e)²`, so its direction is conditioned
+        // however near `e` the axis lies.
+        let off = axis.cross(e.cross(axis));
+        let (radial, s) = if crate::validate::is_direction(&off) {
+            (off.normalize(), off.norm())
+        } else {
+            (frame.u_ref(), T::zero())
+        };
+        (
+            frame.origin() + radial * major + e * minor,
+            major + minor * s,
+        )
+    };
+    let smooth = |e: Vec3<T>| {
+        let (point, off_axis) = match *surface {
+            Surface::Sphere { frame, radius } => (frame.origin() + e * radius.get(), None),
+            Surface::Torus { frame, ring } => {
+                let (point, _) = revolved(&frame, ring.major_radius(), ring.minor_radius(), e);
+                (point, None)
+            }
+            Surface::Spindle { frame, sheet } => {
+                let (point, rho) = revolved(&frame, sheet.major_radius(), sheet.minor_radius(), e);
+                (point, Some(rho))
+            }
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
+        };
+        Some(Crest {
+            point,
+            apex: None,
+            off_axis,
+        })
+    };
+    let conical = match surface {
+        Surface::Cone { .. } | Surface::Spindle { .. } => {
+            geom_brep::chart_singularity::singular_points(surface)
+        }
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => Vec::new(),
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+    };
+    let apexes = conical.into_iter().map(|(which, point)| Crest {
+        point,
+        apex: Some(which),
+        off_axis: None,
+    });
+    Some(
+        dirs.iter()
+            .filter_map(|&e| smooth(e))
+            .chain(apexes)
+            .collect(),
+    )
+}
+
+/// **An upper bound on `x·e` over `face`**, `e` unit: the greatest of its
 /// boundary's support along `e` ([`boundary_cover`]: each edge's carrier
 /// over its own span, hulled with its ends) and `x·e` at its carrier's
-/// crest ([`carrier_crest`]) unless [`crate::contain::curved_face_placement`]
-/// places the crest definitely `Out` of the face. A face with an outline
-/// ([`outer_bounds`]) is compact, and a linear function's greatest value
-/// on it is at a boundary point or at an interior local maximum of the
-/// carrier, so the bound holds the face. It is the face's own extreme, to
-/// rounding, where the extreme is the crest or on a line or circle edge;
+/// crests ([`carrier_crests`]), less each placed definitely out of the
+/// face ([`crest_off_face`]). A face with an
+/// outline ([`outer_bounds`]) is compact, and a linear function's greatest
+/// value on it is at a boundary point or at an interior local maximum of
+/// the carrier, so the bound holds the face. It is the face's own extreme,
+/// to rounding, where the extreme is a crest or on a line or circle edge;
 /// on an ellipse, spiric or spline edge the edge's cover is a superset
 /// (an ellipse's held points, a tube met with its rectangle, a control
 /// net), so the bound can stand past the face, which a reader that
@@ -650,8 +769,9 @@ fn carrier_crest<T: Decide>(surface: &Surface<T>, e: Vec3<T>) -> Crest<T> {
 ///
 /// `None` where it is not read: a face with no outline (a lone-vertex
 /// loop bounds no region, and the face can reach past its one point
-/// without bound), a crest not read ([`Crest::Unread`]), a placeholder
-/// surface, or a boundary edge with no cover.
+/// without bound), crests not read (a spline), a placeholder
+/// surface, a boundary edge with no cover, or a bound that is no finite
+/// number.
 pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -662,27 +782,18 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     if !outer_bounds(f) {
         return None;
     }
-    let crest = match carrier_crest(f.surface().ok()?, e) {
-        Crest::Unread => return None,
-        Crest::Boundary => None,
-        Crest::At(q) => Some(q),
-    };
+    let crests = carrier_crests(f.surface().ok()?, &[e])?;
     let boundary = boundary_cover(body, f).ok()?.support(e);
-    // Only a definite `Out` drops the crest. Kept on any other reading,
+    // Only a definite `Out` drops a crest. Kept on any other reading,
     // the answer is a bound whether the placement decides or not, so
     // nothing it returns rests on the placement's escalations, which
     // `constraint` splices superseded where it keeps the crest.
-    let inside = crest.filter(|&q| {
-        constraint(|| {
-            use crate::contain::{CurvedPlacement, FaceContainment as F};
-            match crate::contain::curved_face_placement(body, face, q, band) {
-                Ok(CurvedPlacement::Trim(Some(F::Out))) => Ok(()),
-                _ => Err(()),
-            }
-        })
-        .is_none()
-    });
-    Some(inside.map_or(boundary, |q| boundary.max((q - Point3::origin()).dot(e))))
+    let reach = crests
+        .iter()
+        .filter(|crest| !crest_off_face(body, face, crest, band))
+        .map(|crest| crest.along(e, boundary))
+        .fold(boundary, T::max);
+    geom_core::is_finite_length(reach).then_some(reach)
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
@@ -961,7 +1072,7 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     let at_axis = (at - apex).dot(axis);
     Ok(geom_brep::Reach::of_face(
         at,
-        (at_axis - lo, hi - at_axis),
+        (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
         geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
     ))
 }
@@ -1137,38 +1248,6 @@ pub(crate) fn boundary_cover_by<T: Decide>(
     acc
 }
 
-/// The pole-side cut of a sphere face along `aim` ([`face_cover_toward`]).
-fn pole_side<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    f: FaceView<'_, T>,
-    (center, radius): (Point3<T>, T),
-    aim: UnitVec3<T>,
-    band: Band,
-) -> Option<Cover<T>> {
-    let boundary = boundary_cover(body, f).ok()?;
-    let (d, r) = (aim.get(), radius.abs());
-    let c = (center - Point3::origin()).dot(d);
-    let (below, above) = boundary.range_along(d);
-    let out = |s: T| {
-        constraint(|| {
-            match crate::contain::curved_face_placement(body, f.key(), center + d * (r * s), band) {
-                Ok(crate::contain::CurvedPlacement::Trim(Some(
-                    crate::contain::FaceContainment::Out,
-                ))) => Ok(()),
-                _ => Err(()),
-            }
-        })
-        .is_some()
-    };
-    let lo = out(T::zero() - T::one()).then(|| below - c);
-    let hi = out(T::one()).then(|| above - c);
-    if lo.is_none() && hi.is_none() {
-        return None;
-    }
-    let window = ParamWindow::new(lo.unwrap_or_else(|| T::zero() - r), hi.unwrap_or(r));
-    Cover::slab(center, aim, r, window)
-}
-
 /// The K funnel name of a sphere's polar axis read as a unit direction,
 /// before its chart window is read ([`sphere_window`]).
 pub(crate) const SPHERE_AXIS: &str = "cover_sphere_axis";
@@ -1303,7 +1382,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         );
         matches!(square, Ok(Sign::Zero)).then_some(seam).ok_or(())
     });
-    let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
+    let patch = |u_ref: Vec3<T>, u: CoverSpan<T>| {
         Cover::patch(
             &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, unit, u_ref,
@@ -1314,8 +1393,8 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         )
     };
     match trim.az.zip(seam) {
-        Some(((lo, hi), seam)) => patch(seam.get(), Some(ParamWindow::new(lo, hi))),
-        None => patch(unit.orthonormal_basis().0, None),
+        Some(((lo, hi), seam)) => patch(seam.get(), ParamWindow::new(lo, hi).into()),
+        None => patch(unit.orthonormal_basis().0, CoverSpan::Whole),
     }
 }
 
@@ -2300,7 +2379,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     let curve = certified.ok_or(EdgeUncovered::Scaffold)?;
-    edge_cover_over(curve.carrier(), curve.params(), ends)
+    edge_cover_over(curve.carrier(), curve.cover_span(), ends)
 }
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
@@ -2316,7 +2395,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 /// As [`edge_cover_of`], save [`EdgeUncovered::Scaffold`].
 pub(crate) fn edge_cover_over<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
-    span: (T, T),
+    span: impl Into<CoverSpan<T>>,
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     geom_brep::session_box::edge_cover(carrier, span, ends).map_err(EdgeUncovered::from)
@@ -2345,7 +2424,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
             .iter()
             .map(|(carrier, t0, t1)| {
                 let ends = (carrier.eval(*t0), carrier.eval(*t1));
-                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+                edge_cover_over(carrier, ParamWindow::new(*t0, *t1), ends).ok()
             })
             .reduce(|a, b| Some(a?.hull(b?)))
             .flatten()?;
@@ -2427,13 +2506,15 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// ([`geom::Curve3::cover_over`]), with no ends. An edge's own cover is
 /// built in geom-brep, with its ends ([`edge_cover_over`],
 /// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
-/// a span come through here, but for two production sites that read
-/// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
-/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
-/// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `containment::arc_distance_floor`, and the
-/// clearance sweep's face boundary, `clearance::boundary_of`), which
-/// reads its ends as vertices of its own.
+/// a span come through here, but for three production sites:
+/// `boolean::zip`'s one-vertex seam (the ball of its span) and
+/// `rim_wedge`'s rim (its whole circle), which read the carrier's cover
+/// directly, and `cell_region`'s boundary arcs, whose nearest distance is
+/// read off the cover the lifted edge keeps
+/// ([`geom::Curve3::nearest_over`], through `containment::held_arc_floor`).
+/// Read alone by a reader that holds a lifted carrier and span with no
+/// edge record behind them (the clearance sweep's face boundary,
+/// `clearance::boundary_of`), which reads its ends as vertices of its own.
 ///
 /// # Errors
 ///
@@ -2498,7 +2579,7 @@ pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::LeverBounds<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     reach_bounds_in(carrier, span, cover.as_ref(), pivot)
 }
 
@@ -2522,7 +2603,7 @@ fn piece_reach<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::EdgeReach<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
 }
 
@@ -3037,7 +3118,7 @@ mod chart_window_slack_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub(crate) mod face_support_rows {
-    use super::{face_cover, face_support_along};
+    use super::{face_cover, face_cover_toward, face_support_along};
     use crate::Body;
     use crate::boxes::tests::torus_wall;
     use crate::construction::FaceSurface;
@@ -3166,6 +3247,307 @@ pub(crate) mod face_support_rows {
             (across - (major + minor)).abs() < 1e-12,
             "across the face the support is {across}, not the outer equator's {}",
             major + minor
+        );
+    }
+
+    /// A part of a face: the chart rectangle `us × vs` of the circle
+    /// `(major, minor)` revolved about `z`, `ρ ≥ 0` over it.
+    #[derive(Clone, Copy)]
+    struct Part {
+        radii: (f64, f64),
+        us: (f64, f64),
+        vs: (f64, f64),
+    }
+
+    /// The greatest of `p·cos θ + q·sin θ` over `θ` in the window.
+    fn arc_max((p, q): (f64, f64), (lo, hi): (f64, f64)) -> f64 {
+        use core::f64::consts::TAU;
+        let at = |th: f64| p * th.cos() + q * th.sin();
+        let crest = q.atan2(p);
+        let near = crest + TAU * ((lo - crest) / TAU).ceil();
+        let ends = at(lo).max(at(hi));
+        if near <= hi {
+            ends.max(p.hypot(q))
+        } else {
+            ends
+        }
+    }
+
+    impl Part {
+        /// The greatest `x·e` over it, in closed form: `ρ ≥ 0`, so at the
+        /// azimuth whose `ρ`-coefficient `g` is greatest, and there it is
+        /// `R·g` and one harmonic of the tube angle.
+        fn reach(&self, e: Vec3<f64>) -> f64 {
+            let (major, minor) = self.radii;
+            let g = arc_max((e.x, e.y), self.us);
+            major * g + arc_max((minor * g, minor * e.z), self.vs)
+        }
+    }
+
+    /// A face of a carrier in its own frame, as chart rectangles.
+    struct Charted {
+        what: String,
+        body: Body<f64>,
+        face: FaceKey,
+        parts: Vec<Part>,
+        /// A lemon's `|R|/r`, the `s` its crest and apex meet at; NaN else.
+        crossover: f64,
+    }
+
+    /// The part of the unit-framed sheet `(R, r)` on one side of its
+    /// parallel at tube angle `v`, below it where `below`: bounded by that
+    /// one circle, its apex interior and on no vertex.
+    fn sheet_cap(major: f64, minor: f64, v: f64, below: bool) -> (Body<f64>, FaceKey) {
+        use crate::euler::{MefSite, MevSite};
+        use core::f64::consts::{FRAC_PI_2, PI};
+        use geom::Curve3;
+        use geom_brep::{
+            CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair,
+        };
+        let tol = Tol::witness();
+        let (rho, z) = (major + minor * v.cos(), minor * v.sin());
+        let on = |u: f64| Point3::new(rho * u.cos(), rho * u.sin(), z);
+        let c = Point3::new(0.0, 0.0, z);
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(on(0.0), FaceSense::ALONG).unwrap();
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
+        });
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::Shared {
+                key: plane,
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+        let sheet = body.add_surface(Surface::Spindle {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            sheet: geom::SpindleSheet::fixture(major, minor, tol),
+        });
+        let half = |u0: f64| EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(sheet, plane),
+                selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
+            },
+            carrier: Curve3::circle(
+                c,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(rho),
+                Vec3::unit_x(),
+            ),
+            param_start: u0,
+            param_end: u0 + PI,
+        };
+        let lone = MevSite::Lone {
+            r#loop: seed.r#loop,
+        };
+        let e = body.mev(lone, on(PI), half(0.0), tol).unwrap();
+        let face = body
+            .lifting_rechart_refusals_for_tests(|body| {
+                body.mef(
+                    MefSite::Chords {
+                        he1: e.he_minus,
+                        he2: e.he_plus,
+                    },
+                    half(PI),
+                    FaceSurface::Shared {
+                        key: sheet,
+                        sense: FaceSense::of_same_sense(below),
+                    },
+                    tol,
+                )
+            })
+            .unwrap()
+            .face;
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        (body, face)
+    }
+
+    /// Faces of every kind with a smooth crest, each in the unit frame:
+    /// caps by one circle, patches, and the rest of a carrier round a patch.
+    fn charted_faces() -> Vec<Charted> {
+        use crate::boxes::tests::{sheet_wall, sheet_wall_clockwise, torus_wall_clockwise};
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        type Window = (f64, f64);
+        let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let turn = (0.0, TAU);
+        let mut all = Vec::new();
+        let mut add = |what: String, (body, face), radii: Window, rects: Vec<(Window, Window)>| {
+            all.push(Charted {
+                what,
+                body,
+                face,
+                parts: rects
+                    .into_iter()
+                    .map(|(us, vs)| Part { radii, us, vs })
+                    .collect(),
+                crossover: if radii.0 < 0.0 {
+                    -radii.0 / radii.1
+                } else {
+                    f64::NAN
+                },
+            });
+        };
+        for at in [0.6_f64, -0.6] {
+            add(
+                format!("the sphere below {at}"),
+                sphere_cap(at, Tol::witness()),
+                (0.0, 1.0),
+                vec![(turn, (-FRAC_PI_2, at.asin()))],
+            );
+        }
+        // The rest of a carrier over tube angles `±end` round a patch.
+        let rest = |us: Window, vs: Window, end: f64| {
+            vec![
+                ((us.1, us.0 + TAU), (-end, end)),
+                (us, (-end, vs.0)),
+                (us, (vs.1, end)),
+            ]
+        };
+        let (major, minor) = (2.0, 0.5);
+        for (us, vs) in [((0.3, 1.9), (-0.7, 0.8)), ((0.2, 5.9), (0.4, 2.6))] {
+            add(
+                format!("the torus patch {us:?} × {vs:?}"),
+                torus_wall(o, z, x, major, minor, us, vs),
+                (major, minor),
+                vec![(us, vs)],
+            );
+            add(
+                format!("the torus round {us:?} × {vs:?}"),
+                torus_wall_clockwise(o, z, x, major, minor, us, vs),
+                (major, minor),
+                rest(us, vs, PI),
+            );
+        }
+        // A lemon, an apple and a horn: patches of each, what is round
+        // them (its apexes interior), and caps about one apex.
+        for (kind, major) in [("lemon", -0.6), ("apple", 0.5), ("horn", 1.0)] {
+            let end = geom::sheet_apex(major, 1.0).v;
+            let part = |a: f64, b: f64| (a * end, b * end);
+            for (us, vs) in [((0.3, 1.9), part(-0.4, 0.45)), ((0.2, 5.9), part(0.2, 0.8))] {
+                add(
+                    format!("the {kind} patch {us:?} × {vs:?}"),
+                    sheet_wall(o, z, x, major, 1.0, us, vs),
+                    (major, 1.0),
+                    vec![(us, vs)],
+                );
+                add(
+                    format!("the {kind} round {us:?} × {vs:?}"),
+                    sheet_wall_clockwise(o, z, x, major, 1.0, us, vs),
+                    (major, 1.0),
+                    rest(us, vs, end),
+                );
+            }
+            for (at, below) in [(0.8, false), (0.8, true), (-0.7, true)] {
+                let v = at * end;
+                add(
+                    format!("the {kind} past {at}, below: {below}"),
+                    sheet_cap(major, 1.0, v, below),
+                    (major, 1.0),
+                    vec![(turn, if below { (-end, v) } else { (v, end) })],
+                );
+            }
+        }
+        all
+    }
+
+    /// Unit directions in a carrier's frame: its axis both ways, near it,
+    /// at and either side of each sheet's crossover of crest and apex
+    /// (`s = |R|/r`: 0.6 on the lemon, 0.5 on the apple, 1 on the horn),
+    /// and a spread.
+    fn directions() -> Vec<Vec3<f64>> {
+        let near = |s: f64| [-0.05, -1e-3, -3e-5, 0.0, 3e-5, 1e-3, 0.05].map(|d| s + d);
+        let mut tilts = vec![1e-9, 1e-3, 0.3, 0.7, 0.8, 0.95, 0.999, 1.0 - 3e-5, 1.0];
+        tilts.extend(near(0.6));
+        tilts.extend(near(0.5));
+        let mut all = vec![Vec3::unit_z(), -Vec3::unit_z()];
+        for up in [1.0, -1.0] {
+            for (i, &s) in tilts.iter().enumerate() {
+                let phi = 0.4 + 2.4 * i as f64;
+                let t = up * (1.0 - s * s).sqrt();
+                all.push(Vec3::new(s * phi.cos(), s * phi.sin(), t));
+            }
+        }
+        all
+    }
+
+    /// **Every support is its face's own extreme, and an aimed cover holds
+    /// its face.** On each of [`charted_faces`], in one of two turned poses, along
+    /// each of [`directions`] turned with it:
+    ///
+    /// - the support is the face's greatest `x·e` in closed form
+    ///   ([`Part::reach`]). The boundaries are circles, so nothing in the
+    ///   bound is loose. Too small is red where a crest or an apex the
+    ///   face holds is dropped, too great where one it does not hold is
+    ///   kept.
+    /// - the cover aimed along `e` reaches as far, and along the next
+    ///   direction no less than the face does.
+    ///
+    /// At a lemon's crossover itself the crest is at the apex to rounding,
+    /// where the point door leaves it unread, so it is kept and the bound
+    /// may stand past a face cut short of the apex.
+    #[test]
+    fn every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it() {
+        let unit = |v| geom_core::UnitVec3::new(v, "a row's axis", band()).unwrap();
+        let pose = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
+            geom_core::RigidMotion::translation(by)
+                .unwrap()
+                .compose(geom_core::RigidMotion::rotation(unit(axis), angle).unwrap())
+                .unwrap()
+        };
+        let poses = [
+            pose(Vec3::new(1.0, 2.0, -0.5), 1.1, Vec3::new(3.0, -2.0, 1.0)),
+            pose(Vec3::new(-0.3, 0.4, 1.0), 2.7, Vec3::new(-1.0, 5.0, 2.0)),
+        ];
+        let mut wrong = Vec::new();
+        for (n, charted) in charted_faces().into_iter().enumerate() {
+            let p = n % poses.len();
+            let at = &poses[p];
+            let iso = crate::Isometry::Proper(*at);
+            let turned = crate::transform::map_isometry(&charted.body, &iso).unwrap();
+            let map = iso.to_affine();
+            let origin = map.transform_point(Point3::origin()) - Point3::origin();
+            let reads: Vec<_> = directions()
+                .into_iter()
+                .map(|local| {
+                    let own = charted.parts.iter().map(|part| part.reach(local));
+                    let e = map.transform_vec(local);
+                    let far = own.fold(f64::NEG_INFINITY, f64::max) + origin.dot(e);
+                    (local, e, far)
+                })
+                .collect();
+            for (i, &(local, e, far)) in reads.iter().enumerate() {
+                let mut hold = |what: &str, got: Option<f64>, far: f64, tight: bool| {
+                    let good =
+                        got.is_some_and(|got| got > far - 1e-9 && (!tight || got < far + 1e-9));
+                    if !good {
+                        wrong.push(format!(
+                            "{}, pose {p}, along {local:?}: {what} {got:?}, the face {far}",
+                            charted.what
+                        ));
+                    }
+                };
+                let s = local.x.hypot(local.y);
+                let tight = (s - charted.crossover).abs() >= 1e-12 || charted.crossover.is_nan();
+                let support = face_support_along(&turned.body, charted.face, e, band());
+                hold("support", support, far, tight);
+                let aimed = face_cover_toward(&turned.body, charted.face, band(), unit(e)).unwrap();
+                hold("aimed cover", Some(aimed.support(e)), far, tight);
+                let (_, beside, far) = reads[(i + 1) % reads.len()];
+                hold(
+                    "aimed cover beside",
+                    Some(aimed.support(beside)),
+                    far,
+                    false,
+                );
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} wrong: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(20)]
         );
     }
 }

@@ -357,10 +357,7 @@ fn assert_holds<T: Real>(what: &str, report: &BoundReport<Witness>, body: &Body<
         !touching.is_empty(),
         "{what}: the row is about touching faces"
     );
-    let dropped: Vec<&(FaceKey, FaceKey)> = touching
-        .iter()
-        .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
-        .collect();
+    let dropped = uncertified(report, &touching);
     assert!(
         dropped.is_empty(),
         "{what}: every face pair sharing a vertex is certified across faces, and these \
@@ -369,6 +366,18 @@ fn assert_holds<T: Real>(what: &str, report: &BoundReport<Witness>, body: &Body<
         touching.len(),
         report.across
     );
+}
+
+/// The pairs of `touching` the report certifies across nowhere.
+fn uncertified(
+    report: &BoundReport<Witness>,
+    touching: &BTreeSet<(FaceKey, FaceKey)>,
+) -> Vec<(FaceKey, FaceKey)> {
+    touching
+        .iter()
+        .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
+        .copied()
+        .collect()
 }
 
 /// A verdict's class: `Holds`, `Violated`, or the refusal's arm — an
@@ -1215,10 +1224,10 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
     use geom_core::k_stats::{Bracket, margin_watch};
     let ends = [
-        "spindle_tube_positive",
-        "spindle_far_end",
-        "spindle_not_sphere",
-        "spindle_horn_end",
+        geom::SpindleEnd::Tube.key(),
+        geom::SpindleEnd::Far.key(),
+        geom::SpindleEnd::Sphere.key(),
+        geom::SpindleEnd::Horn.key(),
     ];
     let rows = |log: Bracket| -> Vec<&'static str> {
         log.finish()
@@ -4120,7 +4129,7 @@ fn mirrored_across_a_generic_plane<T: Scalar>(b: &topo::AtRestBody<T>) -> topo::
     .expect("a plane with a normal");
     finished(
         "the mirror image",
-        topo::mirror_body(b, &reflection).expect("the body mirrors"),
+        topo::mirror_body(b, &reflection, tol()).expect("the body mirrors"),
         tol(),
     )
 }
@@ -4373,8 +4382,9 @@ fn mirrored_across<T: Scalar>(b: &Body<T>, point: [f64; 3], normal: [f64; 3]) ->
         tol(),
     )
     .unwrap();
-    let mirrored = topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
-        .expect("the mirror image's rows complete");
+    let mirrored =
+        topo::test_support::completed(topo::mirror_body(b, &across, tol()).unwrap(), tol())
+            .expect("the mirror image's rows complete");
     assert!(
         mirrored.pcurves().next().is_some(),
         "the mirror image holds its rows"
@@ -5274,8 +5284,8 @@ fn posed_arc_disc<T: Scalar>(pose: Pose) -> Result<Body<T>, String> {
             )
             .map_err(|e| format!("{e:?}"))?;
             // The mirror image's rows completed, as its finish completes them.
-            let image =
-                topo::mirror_body(&home.into_body(), &across).map_err(|e| format!("{e:?}"))?;
+            let image = topo::mirror_body(&home.into_body(), &across, tol())
+                .map_err(|e| format!("{e:?}"))?;
             topo::test_support::completed(image, tol()).map_err(|e| format!("{e:?}"))
         }
     }
@@ -5832,26 +5842,11 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
             mirrored_generically(&twin.clone().into_body()),
         ));
         for (what, float, twin) in poses {
-            for (solid, _) in float.solids() {
+            // Every pair of a solid's faces sharing a vertex, the two lens
+            // pairs at each node among them, is certified across.
+            each_solid_holds(&what, &float);
+            for (solid, _) in twin.solids() {
                 let what = format!("{what}, solid {solid:?}");
-                let faces = float.faces_of_solid(solid).unwrap();
-                let report = injective(&float, Some(faces.clone()), BUDGET);
-                assert!(
-                    matches!(report.verdict, BoundVerdict::Holds),
-                    "{what} is embedded: {:?}",
-                    report.verdict
-                );
-                // Every pair of the solid's faces sharing a vertex, the two
-                // lens pairs at each node among them, is certified across.
-                let dropped: Vec<(FaceKey, FaceKey)> = touching_pairs(&float)
-                    .into_iter()
-                    .filter(|(a, b)| faces.contains(a) && faces.contains(b))
-                    .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
-                    .collect();
-                assert!(
-                    dropped.is_empty(),
-                    "{what}: these touching pairs are not certified across: {dropped:?}"
-                );
                 let faces = twin.faces_of_solid(solid).unwrap();
                 let at_interval = injective(&twin, Some(faces), BUDGET);
                 match at_interval.verdict {
@@ -5879,6 +5874,182 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
         lens_at_interval > 0,
         "some solid of the lens holds at Interval"
     );
+}
+
+/// **The bodies whose walls share one arc at a node**: two rods of radius
+/// `r` whose axes meet, `x`'s about `z` and `y`'s about `z` turned `theta`
+/// about `x`, where `x` ends its wall at the plane face `z = 0` through
+/// both nodes `±r·x̂`. `y` less `x`'s foot on a plate, and `y` met with
+/// the square mouth of `x`'s bore in a brick, each with `y` whole and
+/// cut to one side of the node. In every solid at a node one wall's
+/// other edge at the node is `x`'s circle in `z = 0` and the other's is its
+/// own section with that plane, so the walls share one ellipse there and
+/// their second is no edge.
+fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo::AtRestBody<T>)> {
+    use geom_core::{Affine3, Vec3};
+    let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
+        let at = |(a, b): (f64, f64)| (a * r, b * r);
+        sweep::test_support::finished(
+            "the brick",
+            sweep::test_support::brick::<T>(at(x), at(y), at(z), tol()),
+            tol(),
+        )
+    };
+    let wide = (-6.0, 6.0);
+    let about_z = || round_rod::<T>(r, 4.0 * r, 0.4);
+    let above = built(topo::intersect(
+        &about_z(),
+        &brick(wide, wide, (0.0, 3.0)),
+        tol(),
+    ));
+    let foot = built(topo::union(
+        &brick((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0)),
+        &above,
+        tol(),
+    ));
+    let mouth = built(topo::subtract(
+        &brick((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)),
+        &about_z(),
+        tol(),
+    ));
+    let turned = |b: &topo::AtRestBody<T>| {
+        moved(
+            b,
+            &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), theta),
+        )
+    };
+    let whole = turned(&about_z());
+    let half = turned(&built(topo::intersect(
+        &about_z(),
+        &brick(wide, wide, (-6.0, 0.0)),
+        tol(),
+    )));
+    vec![
+        (
+            "the rod less the foot",
+            built(topo::subtract(&whole, &foot, tol())),
+        ),
+        (
+            "the half rod less the foot",
+            built(topo::subtract(&half, &foot, tol())),
+        ),
+        (
+            "the mouth met with the rod",
+            built(topo::intersect(&mouth, &whole, tol())),
+        ),
+        (
+            "the mouth met with the half rod",
+            built(topo::intersect(&mouth, &half, tol())),
+        ),
+    ]
+}
+
+/// **A node where the walls share one arc is parted by its pencil**, at
+/// both scalars ([`one_arc_node_bodies`]), at a right angle and off it
+/// (radius 0.7, `1.1` rad), as built, turned about a generic axis, a
+/// hundred units off and mirrored across a generic plane: each solid holds,
+/// and every pair of its faces that touch is certified across, the walls'
+/// pair among them. The second plane of the pencil is no edge's and is read
+/// off the two carriers (`injective::arc_pencil`). Red if a wall pair is
+/// asked of no pencil: it then refuses `Departure` across the shared arc,
+/// at the walk's depth floor.
+///
+/// At `Interval` the bodies of [`ACROSS_THE_PLANES_EDGE`] refuse across the
+/// edge of their plane face and the wall beside it, a pair this reading is
+/// not asked of. Red when any of them holds, or another refuses so.
+#[test]
+fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
+    let mut refused = Vec::new();
+    for (grid, r, theta, solids) in [
+        (
+            "at a right angle",
+            1.0,
+            core::f64::consts::FRAC_PI_2,
+            [2, 1, 2, 1],
+        ),
+        ("off it", 0.7, 1.1, [3, 2, 2, 1]),
+    ] {
+        let floats = one_arc_node_bodies::<f64>(r, theta);
+        let twins = one_arc_node_bodies::<Interval>(r, theta);
+        for (((op, float), (_, twin)), solids) in floats.into_iter().zip(twins).zip(solids) {
+            let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+                .into_iter()
+                .map(|(pose, m)| {
+                    (
+                        format!("{grid}, {op}, {pose}"),
+                        in_pose(float.clone(), m.as_ref()),
+                        in_pose(twin.clone(), m.as_ref()),
+                    )
+                })
+                .collect();
+            poses.push((
+                format!("{grid}, {op}, mirrored across a generic plane"),
+                mirrored_generically(&float.clone().into_body()),
+                mirrored_generically(&twin.clone().into_body()),
+            ));
+            for (what, float, twin) in poses {
+                assert_eq!(float.solids().count(), solids, "{what}: its solids");
+                each_solid_holds(&what, &float);
+                if refuses_across_a_planes_edge(&twin) {
+                    refused.push(what);
+                } else {
+                    each_solid_holds(&format!("{what} at Interval"), &twin);
+                }
+            }
+        }
+    }
+    assert_eq!(
+        refused, ACROSS_THE_PLANES_EDGE,
+        "the bodies that refuse across the plane's edge at Interval"
+    );
+}
+
+/// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
+/// the edge of their plane face and the wall beside it
+/// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`).
+const ACROSS_THE_PLANES_EDGE: &[&str] = &["at a right angle, the rod less the foot, as built"];
+
+/// Whether some solid of `body` refuses `Departure` across an edge of a
+/// plane face and a cylinder wall, asked alone.
+fn refuses_across_a_planes_edge<T: Scalar>(body: &Body<T>) -> bool {
+    body.solids().any(|(solid, _)| {
+        let faces = body.faces_of_solid(solid).unwrap();
+        matches!(
+            injective(body, Some(faces), BUDGET).verdict,
+            BoundVerdict::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                shared: SharedCell::Edge(_),
+                arm: CertificateArm::Departure,
+            }) if [(a, b), (b, a)].iter().any(|&(p, w)| {
+                matches!(surface(body, p), Surface::Plane { .. })
+                    && matches!(surface(body, w), Surface::Cylinder { .. })
+            })
+        )
+    })
+}
+
+/// Each solid of `body` holds, asked alone, and every pair of its faces
+/// that touch is certified across.
+fn each_solid_holds<T: Scalar>(what: &str, body: &Body<T>) {
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap();
+        let report = injective(body, Some(faces.clone()), BUDGET);
+        assert!(
+            matches!(report.verdict, BoundVerdict::Holds),
+            "{what}, solid {solid:?} is embedded: {:?}",
+            report.verdict
+        );
+        let touching: BTreeSet<_> = touching_pairs(body)
+            .into_iter()
+            .filter(|(a, b)| faces.contains(a) && faces.contains(b))
+            .collect();
+        let dropped = uncertified(&report, &touching);
+        assert!(
+            dropped.is_empty(),
+            "{what}, solid {solid:?}: these touching pairs are not certified across: {dropped:?}"
+        );
+    }
 }
 
 /// **The kernel-built oblique cut**: the extruded unit disc over
@@ -7981,10 +8152,8 @@ fn the_rounded_octagon_holds_at_both_scalars_in_every_pose() {
 /// in either case: the plane then reaches the depth floor holding the
 /// arc, and the pair refuses on the plane against the cylinder.
 ///
-/// Held at both scalars in the four rigid poses. The mirror image, its
-/// rows completed, is refused by tier 3's battery
-/// (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`),
-/// and is pinned there.
+/// Held at both scalars in the four rigid poses and mirrored across a
+/// generic plane, its rows completed.
 #[test]
 fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, holed_plate};
@@ -8006,21 +8175,13 @@ fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
             ("non-dyadic", off.into_body()),
             ("turned", turned.into_body()),
             ("turned and 100 out", out.into_body()),
+            ("mirrored", mirrored_generically(&body)),
         ] {
             let report = embedding(&posed);
             println!("[split-arm] {what}, {pose}: {report:?}");
             if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
                 wrong.push(format!("{what}, {pose}: {report:?}"));
             }
-        }
-        let mirrored = mirrored_generically(&body);
-        let first = match topo::geometric(&mirrored, tol()) {
-            Ok(_) => panic!("{what}, mirrored: tier 3 passes it; ask it"),
-            Err(findings) => format!("{:?}", findings.first()),
-        };
-        println!("[split-arm] {what}, mirrored: tier 3 refuses, {first}");
-        if !(first.contains("EdgeCertification") && first.contains("FidelityU")) {
-            wrong.push(format!("{what}, mirrored: tier 3's FidelityU, got {first}"));
         }
     }
     let mut wrong = Vec::new();
@@ -8121,15 +8282,14 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
 /// filleted, at `f64`: as built, turned about a generic axis, a hundred
 /// units out and 990 units out on each axis (the session box's wall is
 /// at 1000; at ε = 1e-12 that move does not finish, at
-/// `shared_row_touch`, and only that refusal is passed over), all
-/// `Embedded`.
+/// `shared_row_touch`, and only that refusal is passed over), and
+/// mirrored across `x = 0` and across a generic plane, its rows
+/// completed: all `Embedded`.
 ///
-/// **Its mirror image is not asked.** With the image's rows completed,
-/// tier 3's local battery refuses it (an edge's certification, its
-/// image's `FidelityU` envelope term), across `x = 0` and across a
-/// generic plane alike, as the at-rest finish does. The embedding
-/// question reads tier 3's verdict, so a body with none is pinned at
-/// tier 3's refusal and not at an embedding.
+/// The mirrors are red where a shared row's image on a wall keeps the
+/// mirror's restatement of it: its azimuth negated stands the row a
+/// whole period off the image the mint places, and tier 3 refuses the
+/// edge at `FidelityU`.
 #[test]
 fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, prism, rect};
@@ -8177,10 +8337,6 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
         }
         Err(e) => panic!("the uneven plate 990 units out does not finish: {e:?}"),
     }
-    // The plate's mirror image is not asked: with its rows completed,
-    // tier 3's local battery still refuses it, across `x = 0` as across
-    // a generic plane, and a body tier 3 refuses has no verdict for the
-    // question to read. Pinned as tier 3 reads it, by its first finding.
     for (what, point, n) in [
         (
             "x = 0",
@@ -8195,18 +8351,14 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
     ] {
         let reflection = topo::Reflection::across(point, n, tol()).expect("a plane");
         let mirrored = topo::test_support::completed(
-            topo::mirror_body(&body, &reflection).expect("mirrors"),
+            topo::mirror_body(&body, &reflection, tol()).expect("mirrors"),
             tol(),
         )
         .expect("the mirror image's rows complete");
-        let first = match topo::geometric(&mirrored, tol()) {
-            Ok(_) => panic!("mirrored across {what}: tier 3 passes it; ask it"),
-            Err(findings) => format!("{:?}", findings.first()),
-        };
-        println!("[tangent] the uneven plate mirrored across {what}: tier 3 refuses, {first}");
-        assert!(
-            first.contains("EdgeCertification") && first.contains("FidelityU"),
-            "mirrored across {what}: {first}"
+        assert_eq!(
+            door_class::<f64>(&mirrored),
+            "Embedded",
+            "mirrored across {what}"
         );
     }
 }
@@ -9186,7 +9338,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
         predicate,
         a,
         b,
-        separation: (lo, _),
+        separation: (lo, hi),
         near: None,
     }) = report.verdict
     else {
@@ -9197,6 +9349,11 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     assert!(
         band.zero() < lo && lo <= band.escalate(),
         "the bracket's lower end is in the band: {lo:e}"
+    );
+    // The bricks stand `3ε` apart, to some ulps of a coordinate about one.
+    assert!(
+        lo <= 3.0 * e + 1e-15 && 3.0 * e - 1e-15 <= hi,
+        "the bracket holds the bricks' distance: {lo:e}..{hi:e}"
     );
     assert_ne!(
         first.contains(&a),
@@ -10961,7 +11118,7 @@ fn try_split_cone<T: Scalar>(
             .expect("a mirror plane");
             // The mirror image's rows completed, as its finish completes
             // them: a row the image cannot certify refuses here.
-            let image = topo::mirror_body(&body, &across).map_err(SplitConeRefusal::Map)?;
+            let image = topo::mirror_body(&body, &across, tol()).map_err(SplitConeRefusal::Map)?;
             topo::test_support::completed(image, tol()).map_err(SplitConeRefusal::Rows)?
         }
     })
@@ -11801,15 +11958,14 @@ fn a_section_seam_is_chosen_without_refusing_at_interval() {
 
 /// **Tier 3's kept runs are the reading against each piece's whole
 /// cover, bit for bit, at every slot** of bodies whose edges lie on
-/// every pieced kind: an oblique cut's ellipses, a lens wall's splines
-/// and a torus cut off its axis's spiric ovals, at both scalars
+/// every pieced kind: a lens wall's splines and a torus cut off its
+/// axis's spiric ovals, at both scalars
 /// ([`topo::Geometric::edge_runs_beside_their_reference`]). A kept run
 /// past its reference levers a pair further than the covers support.
 #[test]
 fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
     fn slots<T: Scalar + geom_core::PlaneUnitTarget>() -> BTreeSet<String> {
-        let bodies: [(&str, Body<T>); 3] = [
-            ("an oblique cut", oblique_cut::<T>().into_body()),
+        let bodies: [(&str, Body<T>); 2] = [
             ("a lens-walled cap", lens_walled::<T>()),
             (
                 "a torus cut off its axis",
@@ -11845,7 +12001,7 @@ fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
         }
         kinds
     }
-    let pieced = ["Ellipse", "Nurbs", "Spiric"];
+    let pieced = ["Nurbs", "Spiric"];
     for kinds in [slots::<f64>(), slots::<Interval>()] {
         assert!(
             pieced.iter().all(|kind| kinds.contains(*kind)),

@@ -1541,11 +1541,9 @@ fn face_above<T: Decide>(
 }
 
 /// **Whether a chart end at a spindle sheet's apex lies above it in
-/// `v`**: the end is at the apex against the sheet's axis, `v = −v*`. A
-/// sheet's tube angle is named in `(−π, π]` ([`geom::Window::Sheet`]),
-/// so its images lie in its window `[−v*, v*]` and an end at an apex
-/// reads `±v*`: the copy is the sign of the end's `v`, metred at the
-/// polar radius (`pcurve_sheet_apex_copy`), a margin of `r·v*`.
+/// `v`**: the end is at the apex against the sheet's axis, `v = −v*`,
+/// the copy its `v` names
+/// ([`geom_brep::chart_singularity::sheet_apex_copy`]).
 ///
 /// # Errors
 ///
@@ -1557,14 +1555,10 @@ fn apex_side<T: Decide>(
     end: geom_core::Point2<T>,
     band: Band,
 ) -> Result<bool, PinMiss> {
-    match decide(
-        "pcurve_sheet_apex_copy",
-        Margin::metered_sup(end.y, v_meter(chart)),
-        band,
-    ) {
-        Ok(Sign::Positive) => Ok(false),
-        Ok(Sign::Negative) => Ok(true),
-        Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::CuspUnsided)),
+    match geom_brep::chart_singularity::sheet_apex_copy(end.y, v_meter(chart), band) {
+        Ok(Some(geom_core::NonzeroSign::Positive)) => Ok(false),
+        Ok(Some(geom_core::NonzeroSign::Negative)) => Ok(true),
+        Ok(None) => Err(PinMiss::Singular(SingularMiss::CuspUnsided)),
         Err(cause) => Err(PinMiss::Escalated(cause)),
     }
 }

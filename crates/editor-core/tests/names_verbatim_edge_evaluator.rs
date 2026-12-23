@@ -242,8 +242,8 @@ fn evaluated() -> Vec<Sample> {
             "{name}: every node must evaluate, or the guard samples less than it claims: \
              {failures:#?}"
         );
-        for (&id, result) in &ev.nodes {
-            let Some(value) = result.value() else {
+        for (id, result) in ev.stands() {
+            let Some(value) = result.ok().and_then(editor_core::Stand::value) else {
                 continue;
             };
             let node = doc.node(id).expect("an evaluated node is in its document");
