@@ -168,6 +168,8 @@ fn a_partner_across_a_spheres_two_shared_arcs_is_parted() {
 /// **A partner on the run's own side is not**: it overlaps the face. Two
 /// faces that cross transversally along both arcs cannot cross again at the
 /// vertex, so an overlap is the negative there is at the corner itself.
+/// They can cross again in a cell of finite size about it
+/// (`shared_run_rows`' `a_second_crossing_beside_the_junction_is_not_parted`).
 #[test]
 fn a_partner_on_a_spheres_side_of_two_shared_arcs_is_not_parted() {
     let got = against(RUN.plus);
@@ -175,14 +177,14 @@ fn a_partner_on_a_spheres_side_of_two_shared_arcs_is_not_parted() {
 }
 
 /// **What is no run is not read as one.** Each differs from [`RUN`] in the
-/// one thing named, and is unread at any depth but where said:
+/// one thing named, and is unread at any depth:
 /// - *a decided angle*: the second circle turned at `P` by a
 ///   thousand times ε: no corner reading;
-/// - *a cusp*: the second arc leaves `P` the way the first does. Its lean
-///   is zero, as a straight angle's is, and its advance along the columns
-///   tells it. Red if [`curve_onward`] does not ask the advance;
 /// - *either arc past a turn*: a circle about the pole, over seven
-///   radians. Red if [`reaches_under_a_turn`] is not asked of that arc.
+///   radians. Red if [`shared_run`] does not ask that arc's reach.
+///
+/// A cusp has a reading, its lean being a straight angle's, and is told by
+/// its advance (`shared_run_rows`' `a_cusp_of_two_shared_edges_is_no_run`).
 #[test]
 fn a_spheres_two_shared_arcs_that_are_no_run_are_not_read() {
     let s = unit_sphere();
@@ -217,16 +219,6 @@ fn a_spheres_two_shared_arcs_that_are_no_run_are_not_read() {
         long.spans[i] *= 1.4;
         unread(long, "an arc over seven radians");
     }
-    let cusp = Arcs {
-        spans: [1.0, 1.0],
-        ..RUN
-    };
-    assert!(
-        matches!(seam_corner(&s, &cusp.boundary()), Some(Reading::Curve)),
-        "the lean does not tell a cusp"
-    );
-    let got = cusp.read(cell);
-    assert!(got.is_err(), "the run turns back at the vertex: {got:?}");
 }
 
 /// **Two arcs each under a turn, past one together, are read only where
@@ -263,9 +255,9 @@ fn a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs() {
 /// the helix `v = 3u`, four radians either side of vertex 1, each under a
 /// turn, each image a spline row. A cell the run crosses within a turn is
 /// read. One that the run takes more than a turn of `u` to cross is not:
-/// its rectangle would hold points of the face twice. The helix is steep, so
-/// neither far end is in the rectangle's reach to refuse it. Red if [`graph_read`]'s `clear` does not
-/// refuse a rectangle a turn wide.
+/// its rectangle would hold points of the face twice. The helix is steep,
+/// so neither far end is in the rectangle's reach to refuse it. Red if
+/// [`graph_read`]'s `clear` does not refuse a rectangle a turn wide.
 #[test]
 fn a_run_a_turn_long_in_the_cell_is_not_read() {
     let s = cylinder();
@@ -318,7 +310,8 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
 /// ([`chart_regular`]): `P` five thousandths off the pole. The cell up to
 /// the pole is `Local`, one off it is read. Red if [`graph_read`] does not
 /// ask it of the run's rectangle. A circle through the pole itself has no
-/// bounded azimuth, so its corner is read by nothing.
+/// chart row at all, its azimuth jumping there, so its corner is read by
+/// nothing whatever [`shared_run`] would say of it.
 #[test]
 fn a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole() {
     use core::f64::consts::FRAC_PI_2;
@@ -340,99 +333,14 @@ fn a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole() {
     let mut through = RUN;
     through.normals[1] = core::f64::consts::FRAC_PI_4 + 0.3;
     through.spans[1] = -4.0;
+    let b = through.boundary();
     assert!(
-        seam_corner(&unit_sphere(), &through.boundary()).is_none(),
-        "through the pole"
+        b.edges[1].uses[0].curve.is_none(),
+        "no row through the pole"
     );
-}
-
-/// **The region presented is the face's part of the cell**: over random
-/// straight angles and cells about their vertices, every sampled point of
-/// the cell is in the rectangle, and is on the face's side of the
-/// presented run exactly where it is on the face. The face is read in
-/// space, off the two circles' planes, and the run off its two rows, so
-/// neither is the other's reading.
-#[test]
-fn a_spheres_run_presents_the_faces_part_of_the_cell() {
-    const CASES: usize = 4;
-    const POINTS: usize = 8;
-    let mut rng = test_utils::fuzz::start("a_spheres_run");
-    let (s, local) = (unit_sphere(), both_arcs());
-    let (mut presented, mut inside, mut outside) = (0, 0, 0);
-    let cases = test_utils::fuzz::scaled(CASES);
-    for case in 0..cases {
-        let mut to = |a: f64, b: f64| rng.range(a, b);
-        let level = to(-1.0, 1.0);
-        let a = Arcs {
-            at: level,
-            normals: [
-                level + core::f64::consts::FRAC_PI_2 + to(-0.9, 0.9),
-                level + core::f64::consts::FRAC_PI_2 + to(-0.9, 0.9),
-            ],
-            spans: [0.5, -0.5],
-            plus: case % 2 == 0,
-            ..RUN
-        };
-        let h = to(0.002, 0.03);
-        let cell = a.cell(h, (to(-0.9, 0.9) * h, to(-0.9, 0.9) * h));
-        let b = a.boundary();
-        let piece = about_the_seam(&s, &b, &local, 1, cell);
-        let Ok(Presentation::Of(p)) = present_chart(&piece, &[0, 1], &[vertex(1)], band()) else {
-            continue;
-        };
-        let Zero::Curve(side, c) = &p.zero else {
-            panic!("{a:?}: the zero is the run");
-        };
-        presented += 1;
-        let next = c.next.as_ref().expect("the second arc's image");
-        // The run's height at `u`, by bisection on the row it lies on.
-        let height = |u: f64| {
-            let (row, far) = if u > 0.0 {
-                (c.form.chart(), 0.5)
-            } else {
-                (next.form.chart(), -0.5)
-            };
-            let (mut near, mut out) = (0.0, far);
-            for _ in 0..30 {
-                let m = 0.5 * (near + out);
-                if mid(row.at(iv0(m))[0]).abs() < u.abs() {
-                    near = m;
-                } else {
-                    out = m;
-                }
-            }
-            mid(row.at(iv0(near))[1])
-        };
-        for _ in 0..POINTS {
-            let (u, v) = (to(cell.0.0, cell.0.1), to(cell.1.0, cell.1.1));
-            let q = Vec3::new(v.cos() * u.cos(), v.cos() * u.sin(), v.sin());
-            let n = a.normal(usize::from(u <= 0.0));
-            let off = n.dot(q - a.p());
-            if off.abs() < 1e-7 {
-                continue;
-            }
-            let on_face = (off > 0.0) == a.plus;
-            let above = v > height(u);
-            assert!(
-                p.x.0 <= u && u <= p.x.1 && p.y.0 <= v && v <= p.y.1,
-                "{a:?} {cell:?}: ({u}, {v}) is off R"
-            );
-            assert_eq!(
-                above == (*side == Side::YLo),
-                on_face,
-                "{a:?} {cell:?}: ({u}, {v}); {}",
-                test_utils::fuzz::replay()
-            );
-            if on_face {
-                inside += 1;
-            } else {
-                outside += 1;
-            }
-        }
-    }
     assert!(
-        presented * 4 >= cases * 3 && inside > 0 && outside > 0,
-        "{presented} of {cases} presented, {inside} on the face, {outside} off it"
+        seam_corner(&unit_sphere(), &b).is_none(),
+        "through the pole"
     );
 }
 

@@ -4,6 +4,8 @@ kind: issue
 title: Every cell of an embedding walk restricts a section edge's net again to read its image and rate, and that is where most of a sphere/torus pair's time goes
 status: open
 opened: 2026-12-22
+priority: P2
+cost: M
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 ---
 
@@ -30,9 +32,14 @@ cuts them the same way. So for one edge the same 64 windows are cut and
 boxed again in every cell that reaches it. Only the halvings past those
 pieces depend on the cell.
 
+**`reaches_under_a_turn` needs no cell at all.** It is a fact of the edge
+and the chart, one yes or no over a whole walk, and `reading_in` asks it
+afresh of both edges in every cell that reaches a corner of two shared
+edges (128 boxes; `crates/topo/src/injective/one_run.rs`, `shared_run`).
+
 ## What is needed
 
 Keep an edge's 64 piece boxes and rates with its lifted chart curve, once
-per walk, and measure the pair before and after. The answer does not
+per walk, and its reach under a turn beside them, and measure the pair before and after. The answer does not
 change: the windows and the net are the same. Not measured: how much of
 the time is the 64 fixed pieces and how much the halvings past them.

@@ -41,3 +41,12 @@ chart. What differs is the zero. Past the vertex it lies on the edge the
 pair does not share, so it is `past`, and `past_read`'s argument for a run
 on along the next edge has to be made on a periodic chart: another lift of
 the shared edge must not pass through the unshared part in `R`.
+
+**"Under a turn" by kind is still asked in three places this unit will
+meet.** Two shared edges are asked their own rows' reach in the chart
+(`shared_run`, `crates/topo/src/injective/one_run.rs`). Beside it
+`crates/topo/src/injective.rs` still takes the same premise from the edge's
+kind and its parameter span: `walls_run` (a torus's one-shared wedge),
+`alone_run` (a vertex shared alone) and `conic_arc`, which `alone_run`
+asks, both through `under_a_turn`. Say whether they become the one
+question, asked of the reach.

@@ -148,7 +148,8 @@ The return is `beside_curve`'s
 2. `reading_in`'s both-shared arm asks for two curves the chart reads
    (they are, each a `Form::Row`), not lying back, at an undecided lean.
    All of that holds.
-3. The arm then asks `runs_through(s) || ruled_run(…)`, or `walls_run`:
+3. The arm then asks (on that main) `runs_through(s) || ruled_run(…)`,
+   or `walls_run`:
    a chart with no periodic axis, two conic arcs on a cylinder or a
    cone, or two spiric walls on a torus. **This is the only condition
    that fails.** A section spline on a sphere or a torus is none of them.
@@ -284,28 +285,39 @@ verdict).
 
 **What it reads.** A corner whose two edges are both shared, at an
 undecided lean, is one run on any chart where each edge reaches under a
-turn on every periodic axis (`shared_run`, `reaches_under_a_turn`, read
+turn on every periodic axis (`shared_run`, `injective/one_run.rs`, read
 off each edge's own row). It replaces `ruled_run`, and covers the
 both-shared use of `walls_run`. `walls_run` stays for a torus's
-one-shared wedge, which is not in this unit. A conic carrier is no longer
-asked, so a cylinder and a cone read two shared section splines too.
+one-shared wedge, which is not in this unit.
 
-**The five points**, argued at `shared_run`:
+**The scope is wider than the two charts the trace asked for.** It is a
+sphere and a torus; a cylinder and a cone, where a conic carrier is no
+longer asked, so they read two shared section splines too; and a spindle
+sheet, whose chart collapses at both apexes as a sphere's does at its
+poles. No body is known to reach a spindle's. On a cylinder and a cone the
+read edge's own reach is asked too, which `ruled_run` did not.
+
+**The five points**, each argued at the guard that holds it:
 
 1. *The property.* An edge under a turn is never its own copy by whole
-   turns.
-2. *The run as a whole may pass a turn; the part read may not.* `clear`
-   refuses a rectangle a turn wide across the columns. Along them, columns
-   a turn wide would hold a copy of the run's own entry point, which
-   `apart` refuses. Every other part of either edge in reach is another
-   run, held off by `apart`.
-3. *Poles.* The run's rectangle is asked `chart_regular`. An arc through a
-   pole has no bounded azimuth, so `reaches_under_a_turn` refuses it.
+   turns (`shared_run`).
+2. *The run as a whole may pass a turn; the part read may not.*
+   `graph_read`'s `clear` refuses a rectangle a turn wide across the
+   columns. Along them, columns a turn wide would hold a copy of the run's
+   own entry point, which `apart` refuses. Every other part of either edge
+   in reach is another run, held off by `apart`.
+3. *Collapsed rows.* The run's rectangle, as grown to both edges' reach, is
+   asked `chart_regular`: a sphere's poles, a cone's apex, a spindle's two.
+   An arc through a pole has no chart row, so its corner is unread before
+   its reach is asked.
 4. *The side* is the loop's: the read edge's traversal. The lean does not
    tell a cusp from a straight angle; the other edge's advance along the
    columns does (`curve_onward`).
 5. *Brackets.* Every reach is the outer range of the bracket's, so a coarse
    bracket refuses.
+
+The corner's reading carries the answer (`Reading::Run(SharedRun)`, minted
+by `shared_run` alone), and `graph_read` reads the run under it.
 
 **What moved.** Each body below was refused and is a union of two bodies
 whose surfaces meet only along their section, cut there, so no two faces
@@ -313,33 +325,41 @@ meet elsewhere.
 
 | body or pair | before | now |
 |---|---|---|
-| ball ∪ donut about (1,1,0), whole | `Uncertified` | `Embedded` |
-| donut ∪ ball, whole | `Uncertified` | `Embedded` |
-| ball ∪ rod (radius 0.2, tilted 0.7, 0.1 off centre), `1v5`, `6v3` | `Uncertified` | `Embedded` |
+| ball ∪ donut about (1,1,0), whole | `Uncertified` | `Embedded` (5,538 splits) |
+| donut ∪ ball, whole | `Uncertified` | `Embedded` (5,530 splits) |
+| ball ∪ a rod *revolved* about `y` (radius 0.2, turned 0.7 about `z`, moved 0.1 in `x`), its sphere/cylinder pair | `Uncertified` | `Embedded` |
 | donut ∪ moved ball (the spline edge), whole | `Uncertified` | `Uncertified`, at 12v1 |
 
-The two whole solids were measured with the one-shared scope lifted too;
-under this unit alone each of their two sphere/torus pairs is `Embedded`,
-and no other pair of theirs has such a corner.
+An *extruded* rod does not reach the case: its wall is two faces, each
+sharing one of the section's halves, so its pairs refuse at the one-shared
+straight angle.
 
-**The sampled check.** In a scratch build each presented cell that read a
+**The sampled checks.** In a scratch build each presented cell that read a
 run was logged, with both edges' rows, over the pairs `2v3`, `5v1` and
 `1v5`, `3v3`. 74 distinct cells at 6v1 and 8v1, 200 points each: 14,786
 points decided off the section (6,214 on the face, 8,572 off it), no point
 on the wrong side, and none outside its rectangle. The face was read from
 the other carrier's implicit and its connected piece. 16v1 is not covered:
-its pair refuses before a cell there reads the run. The same check over
-random circles on a sphere is a fast row.
+its pair refuses before a cell there reads the run. Committed is
+`a_run_presents_the_faces_part_of_the_cell_on_random_edges`: random edges
+on a cylinder, a cone, a sphere and a torus, held against their own
+control points.
 
-**What still refuses**, each a row in
-`presentation_rows::sphere_run_rows`: a decided angle a thousand times ε; a cusp;
-either edge past a turn; the overlap of a run past a turn, from either
-side; a run a turn long in the cell; a pole in the rectangle, and an arc through
-one; the partner on the same side; coarse brackets.
+**What still refuses**, each a row in `presentation_rows::sphere_run_rows`
+or `shared_run_rows`: a decided angle a thousand times ε; a cusp; either
+edge past a turn; the overlap of a run past a turn, from either side; a run
+a turn long in the cell; a next edge that folds inside the columns or comes
+back into the rectangle; a copy of either a turn on; a collapsed row in the
+rectangle, reached by the cell or by growth, and an arc through a pole; the
+partner on the same side; coarse brackets.
 
-**No row crosses near the junction.** Two faces that share both edges at a
-straight angle and are not tangent there have the section as their whole
-intersection near the vertex, so no crossing off it exists to build.
+**A second crossing near the junction.** Two faces that share both edges at
+a straight angle and are not tangent there have the section as their whole
+intersection *near enough* the vertex. A cell of finite size can hold more:
+where the two are nearly tangent the section's other branch passes close by.
+`a_second_crossing_beside_the_junction_is_not_parted` is such a pair, both
+faces presented by the run in cells that hold the second crossing, and it is
+not certified.
 
 **Mutants**, each red on a named row (switches in a scratch build):
 
@@ -347,14 +367,23 @@ intersection near the vertex, so no crossing off it exists to build.
 |---|---|
 | the read edge's reach under a turn | `a_spheres_two_shared_arcs_that_are_no_run_are_not_read` |
 | the other edge's reach under a turn | the same, and the cylinder's, cone's and torus's turn rows |
-| the lean undecided | the same |
-| the other edge's advance (a cusp) | `a_cylinders_two_shared_arcs_meeting_at_a_cusp_are_refused_at_the_vertex` |
+| the lean undecided | the same sphere row |
+| the other edge's advance, on every piece | `a_cusp_of_two_shared_edges_is_no_run` |
+| the same, on the pieces past the first | `a_next_edge_folding_inside_the_columns_is_no_run` |
 | `R` under a turn across the columns | `a_run_a_turn_long_in_the_cell_is_not_read` |
 | the read edge's other runs apart | `a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs` |
-| the other edge's other runs apart | `a_wedge_whose_other_arc_comes_back_into_r_is_read_by_no_run` |
-| off the poles | `a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole` |
-| the face's side flipped | `a_spheres_run_presents_the_faces_part_of_the_cell` |
+| the other edge's other runs apart | `a_next_edge_coming_back_into_r_is_no_run` |
+| a copy a turn either side, each of the four (`u`, `v`; up, down) | `a_strand_whose_copy_a_turn_on_is_in_r_is_no_run` |
+| off a collapsed row | `a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole` |
+| the same, asked before `R` grows | `a_run_grown_to_a_collapsed_row_is_not_read` |
+| a spindle's apexes | `a_spindles_run_is_read_off_its_apexes_only` |
+| the face's side flipped | `two_shared_arcs_of_a_sphere_are_one_run_on_the_loops_side` |
 | the other edge's lift through the vertex | `a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs` |
+
+The random-edge row goes red too on the advance, `R`'s turn, both edges'
+other runs, the collapsed row, the side and the lift. On the two it was
+written for, the later pieces' advance and the other edge's other runs, it
+was red on each of eight seeds, within 48 cases of the 120 it runs.
 
 **Time.** 660 s a solid. 22 of 30 stack samples are in cutting a section
 edge's net to a window:
