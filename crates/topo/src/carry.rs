@@ -320,6 +320,8 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
     // over equal places, no door changes on a face it leaves today.
     x.boundary.sense == y.boundary.sense
         && x.boundary.loops == y.boundary.loops
+        // Where an edge certifies a locus on the face, a surface that moved
+        // moves that too; alone, a face of plain chords tells it.
         && sx.shares_content_by(sy, same)
         // How the face meets itself (a seam's two uses, a closed edge): with
         // every place's geometry equal, it differs only where a door
@@ -522,11 +524,11 @@ mod tests {
     }
 
     /// The faces of `body` whose own pair is asked beside `operand`, both
-    /// read over the facts tier 3 keeps on `operand`: the bodies hold the
-    /// same keys, and nothing but what they store tells them apart.
-    fn asked_beside(body: &Body<f64>, operand: &Body<f64>) -> Vec<FaceKey> {
-        let facts = crate::geometric(operand, tol())
-            .expect("the operand passes tier 3")
+    /// read over the facts tier 3 keeps on `passes`: the three hold the same
+    /// keys, and nothing but what the first two store tells them apart.
+    fn asked_over(body: &Body<f64>, operand: &Body<f64>, passes: &Body<f64>) -> Vec<FaceKey> {
+        let facts = crate::geometric(passes, tol())
+            .expect("the body passes tier 3")
             .facts()
             .clone();
         let operands = [FinishedOperand::of(
@@ -541,6 +543,58 @@ mod tests {
                 .filter(|&f| pairs.contains(&(f, f)))
                 .collect(),
         }
+    }
+
+    /// [`asked_over`] the operand's own facts.
+    fn asked_beside(body: &Body<f64>, operand: &Body<f64>) -> Vec<FaceKey> {
+        asked_over(body, operand, operand)
+    }
+
+    /// **A face whose surface, a corner's point or an edge's direction
+    /// alone is another is asked**: a cube of plain chords, whose edges
+    /// certify no locus, so nothing else of a face moves with any of them.
+    /// Red if that value is left out of [`super::same_face`].
+    #[test]
+    fn a_face_with_one_stored_value_changed_is_asked() {
+        let plain = crate::test_support_fixtures::geometric_cube::<f64>(tol()).body;
+        let passes = described();
+        assert!(asked_over(&plain, &plain, &passes).is_empty(), "itself");
+        let faces_where = |hold: &dyn Fn(&crate::live::FaceView<'_, f64>) -> bool| -> Vec<_> {
+            (plain.face_views())
+                .filter(|f| hold(f))
+                .map(|f| f.key())
+                .collect()
+        };
+        let by = geom_core::Vec3::new(0.0, 0.0, 1e-3);
+
+        let (face, record) = plain.faces().next().expect("a face");
+        let Ok(&geom::Surface::Plane { frame }) = plain.face_surface(face) else {
+            panic!("a plane");
+        };
+        let mut body = plain.clone();
+        body.surfaces[record.surface] = crate::SurfaceSlot::plain(geom::Surface::Plane {
+            frame: geom::Frame::new(frame.origin() + by, frame.axis(), frame.u_ref()),
+        })
+        .expect("a plane is no approximation");
+        assert_eq!(asked_over(&body, &plain, &passes), [face], "the surface");
+
+        let (vertex, record) = plain.vertices.iter().next().expect("a vertex");
+        let mut body = plain.clone();
+        body.points[record.point] = body.points[record.point] + by;
+        let at = faces_where(&|f| f.boundary().any(|m| m.vertex() == vertex));
+        assert_eq!(at.len(), 3, "a cube's corner");
+        assert_eq!(asked_over(&body, &plain, &passes), at, "a corner's point");
+
+        let (edge, record) = plain.edges().next().expect("an edge");
+        let mut body = plain.clone();
+        (body.edges[edge].he_plus, body.edges[edge].he_minus) = (record.he_minus, record.he_plus);
+        let on = faces_where(&|f| f.edge_set().contains(&edge));
+        assert_eq!(on.len(), 2, "an edge's two faces");
+        assert_eq!(
+            asked_over(&body, &plain, &passes),
+            on,
+            "an edge's direction"
+        );
     }
 
     /// A cube, each edge described as its faces' intersection.
@@ -692,7 +746,9 @@ mod tests {
 
     /// Asserts that `whole` with its arm's `tip` pushed by `by` is refused
     /// as meeting itself at `crossed`, alone and beside `whole`, where only
-    /// the pairs of the arm's five faces are asked.
+    /// the pairs of the arm's five faces are asked. The counts are kept in a
+    /// build with debug assertions alone, as every gate run is; without them
+    /// this shows the refusals, not that anything was carried.
     fn assert_a_pushed_arm_refuses(
         whole: &crate::AtRestBody<f64>,
         (tip, crossed): (FaceKey, FaceKey),
@@ -809,19 +865,27 @@ mod tests {
 
     /// **A crossing between a carried cylinder and an arm grown through it
     /// refuses**: the arm of [`drum_and_arm`] pushed into the drum. The
-    /// wall is carried with its two rims' rows, joints and turns. Red as
-    /// the planar one is.
+    /// wall is carried with the rows, joints and turns of its whole top rim
+    /// and of the boundary the base cut in it. Red as the planar one is.
     #[test]
     fn a_crossing_of_a_carried_curved_face_with_a_new_one_refuses() {
         let (whole, wall) = drum_and_arm();
         let x = geom_core::Vec3::unit_x();
+        let whole_rims = (whole.proven_face(wall).edge_set().into_iter())
+            .filter(|&e| {
+                let (a, b) = crate::query::edge_ends(&whole, e);
+                a == b
+            })
+            .count();
+        assert_eq!(whole_rims, 1, "the base cut the lower rim, not the top one");
         let tip = plane_at(&whole, x, 1.5);
         assert_a_pushed_arm_refuses(&whole, (tip, wall), x * -1.0);
     }
 
     /// **A curved face with a row or a joint changed is asked**: a drum's
-    /// wall beside the same drum with one rim's row mirrored or dropped, or
-    /// the joint into it dropped. Red if the row or the joint is left out of
+    /// wall beside the same drum with its top rim's row mirrored or dropped,
+    /// or the joint into it dropped. The top rim is at `v = 1`, so the mirror
+    /// moves its row. Red if the row or the joint is left out of
     /// [`super::same_face`].
     #[test]
     fn a_curved_face_with_a_row_or_a_joint_changed_is_asked() {
@@ -829,7 +893,9 @@ mod tests {
         let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
         let drum = crate::finish(crate::Built::of(drum), tol()).expect("the drum finishes");
         let wall = curved_face(&drum);
-        let rim = drum.proven_face(wall).half_edges()[0];
+        let rim = (drum.proven_face(wall).half_edges().into_iter())
+            .find(|&he| drum.points[drum.vertices[drum.half_edges[he].start].point].z == 1.0)
+            .expect("the top rim");
         assert!(asked_beside(&drum, &drum).is_empty(), "beside itself");
         let changes: [(&str, Change); 3] = [
             ("the row mirrored", |b, he| {

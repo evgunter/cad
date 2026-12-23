@@ -12401,9 +12401,11 @@ mod edge_contact_tests {
 
     /// **An edge whose stored turn, interval or carrier is another is not
     /// read as this one** ([`EdgeCurve::reads_as`]): a whole circle
-    /// against itself with one stored field changed. The turn is altered
-    /// by hand, since check 2 derives it from the other two. The
-    /// certificate's part is `topo`'s
+    /// against itself with one stored field changed, each field and each
+    /// part of the turn alone. The turn is altered by hand, since check 2
+    /// derives it from the carrier and the interval. Then the two parts of
+    /// a certified error ([`EdgeError::same_as`]), each alone; that an
+    /// edge's is compared is `topo`'s
     /// `carry::tests::a_face_whose_edges_certify_another_error_is_asked`.
     #[test]
     fn an_edge_with_a_stored_field_changed_does_not_read_as_itself() {
@@ -12414,29 +12416,37 @@ mod edge_contact_tests {
                 geom_core::Size::new(radius).unwrap(),
             ))
         };
-        let edge = EdgeCurve::certify(
-            EdgeCurveSpec::arc_of_circle(circle(1.0), 0.0, std::f64::consts::TAU).unwrap(),
-            p,
-            p,
-            |_| Err(crate::SurfaceMiss::Stale),
-            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            band(),
-            NurbsLane::certified(),
-        )
-        .unwrap();
+        let arc = |t1: f64, end| {
+            EdgeCurve::certify(
+                EdgeCurveSpec::arc_of_circle(circle(1.0), 0.0, t1).unwrap(),
+                p,
+                end,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap()
+        };
+        let edge = arc(std::f64::consts::TAU, p);
+        let half = arc(std::f64::consts::PI, p + Vec3::unit_x() * 2.0);
         let on = Surface::Plane {
             frame: geom::Frame::new(p, Vec3::unit_z(), Vec3::unit_x()),
         };
         assert!(edge.reads_as(&on, &edge, &on), "itself");
         type Change = fn(&mut EdgeCurve<f64>);
-        let changes: [(&str, Change); 4] = [
+        let changes: [(&str, Change); 6] = [
             ("no turn", |e| e.turn = None),
             ("short of a turn", |e| {
                 e.turn.as_mut().unwrap().turn = Within::Short;
             }),
-            ("the turn's interval", |e| {
+            ("the turn's start", |e| {
                 e.turn.as_mut().unwrap().params.0 = -1.0;
             }),
+            ("the turn's end", |e| {
+                e.turn.as_mut().unwrap().params.1 = 6.0;
+            }),
+            ("the interval's start", |e| e.param_start = -1.0),
             ("the interval's end", |e| e.param_end = 6.0),
         ];
         for (what, change) in changes {
@@ -12448,10 +12458,32 @@ mod edge_contact_tests {
             );
         }
         let mut other = edge.clone();
+        other.turn.as_mut().unwrap().extent = half.turn.unwrap().extent;
+        assert!(!edge.reads_as(&on, &other, &on), "the turn's extent");
+        let mut other = edge.clone();
         other.stored = circle(2.0);
         assert!(!edge.reads_as(&on, &other, &on), "another stored carrier");
         let mut other = edge.clone();
         other.reading = Some(circle(1.0));
         assert!(!edge.reads_as(&on, &other, &on), "a reading of its own");
+        let error = EdgeError {
+            miss: 1e-9,
+            residual: 1e-10,
+        };
+        assert!(error.same_as(&error), "an error is itself");
+        assert!(
+            !error.same_as(&EdgeError {
+                miss: 2e-9,
+                ..error
+            }),
+            "miss"
+        );
+        assert!(
+            !error.same_as(&EdgeError {
+                residual: 2e-10,
+                ..error
+            }),
+            "residual"
+        );
     }
 }

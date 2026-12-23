@@ -26,8 +26,8 @@ run never reads them.
 
 1. `live::tests::the_public_surface_door_is_read_only_outside_the_crate`
    (`crates/topo/src/live.rs:2303`) names `carry.rs` and `validate.rs`.
-   The reads are `Body::face_surface(` at `crates/topo/src/carry.rs:174`
-   and `:272`, and at `crates/topo/src/validate.rs:12960`. None of the
+   The reads are `Body::face_surface(` in `crates/topo/src/carry.rs`
+   (`same_face` and `bucket`), and at `crates/topo/src/validate.rs:12960`. None of the
    three is on main (`git grep` on `origin/main`): they are the gate's
    own.
 2. `live::tests::production_reads_an_edges_curve_only_through_the_view`

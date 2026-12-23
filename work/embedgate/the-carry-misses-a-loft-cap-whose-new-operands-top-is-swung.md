@@ -16,7 +16,7 @@ cost: M
 
 The two bottom caps are the same face by every reading of the geometry: one plane, one sense, the same five line edges, ranges and points. Yet the finish asks all 28 of the 7 faces' pairs, the cap's own pair among them. With an unswung top (the pentagon shifted by `1/2`), the same holding loft has the cap's pair carried, and 27 of 28 are asked.
 
-`carry::same_face` (`crates/topo/src/carry.rs:172`) compares several inputs. Some are geometry, and are equal here: the surface, the sense, the loops and the slots' points, the edge carriers and ranges, and pcurve rows and joints. The others are tier 3's facts on the cap's boundary: each edge's `class` and `edge_run`, each vertex's `vertex_run` and ties, and the face's singular vertices. One of those differs, and which one is not known.
+`carry::same_face` (`crates/topo/src/carry.rs`) compares several inputs. Some are geometry, and are equal here: the surface, the sense, the loops and the slots' points, the edge carriers and ranges, and pcurve rows and joints. The others are tier 3's facts on the cap's boundary: each edge's `class` and `edge_run`, each vertex's `vertex_run` and ties, and the face's singular vertices. One of those differs, and which one is not known.
 - It is not `vertex_run`. Runs are kept only at a vertex with more than three faces at it, or a tied one (`rest_facts.rs:330-336`), and a loft cap's vertices have three, so both sides read `None`.
 - The candidates left are the edge `class` and the edge `edge_run` of the cap's five edges, read against walls that leave the edge at a different angle.
 

@@ -931,9 +931,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
 /// **Tier 3's facts at the cells of one face**: what the embedding
 /// question's facts are built from (`injective::Facts::of`), and what the
-/// carry compares ([`Self::same_as`]). It holds the face's facts and those
-/// of the edges and vertices it was made over, and answers nothing of any
-/// other cell. A fact is stored in [`Tier3Facts`], named in [`Self::of`],
+/// carry compares ([`Self::same_as`]). A class and a kept tie are of an
+/// edge or a vertex, whatever the face, so those are held for the cells it
+/// was made over alone and answer nothing of any other. The runs, the
+/// singular vertices and the edges read on the plane are kept under the face
+/// and held whole, so one kept at a cell that is no place of it still
+/// answers, and [`Self::same_as`] matches no face with one. A fact is stored in [`Tier3Facts`], named in [`Self::of`],
 /// and then compared or left out by name in [`Self::same_as`]: until it is,
 /// it does not compile, and until it is here, `Facts::of` cannot read it.
 #[derive(Clone, Debug)]
