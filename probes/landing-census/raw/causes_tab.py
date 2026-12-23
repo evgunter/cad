@@ -56,7 +56,7 @@ SAY={
 LANE={'LEMON':'accepted into the merge as red; row a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1)','V-TANGENT':'carry lane, diagnosis','ARC-RETURN':'embedgate/arc-return lane (files the row)','RUNCUTS':'embedgate/arc-return lane, after ARC-RETURN','TIE-curve':'line-and-arc lane, next','JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
 def st(row):
     if not row: return 'none'
-    for ref in (('HEAD','origin/main') if row.split('/')[1].startswith(('a-plane-horn-of-two','a-hole-cut')) else ('origin/main','HEAD'))+('origin/embedgate/merge-main','origin/embedgate/gate'):
+    for ref in (('HEAD','origin/embedgate/merge-main','origin/main') if row.split('/')[1].startswith(('a-plane-horn-of-two','a-hole-cut')) else ('origin/main','HEAD'))+('origin/embedgate/merge-main','origin/embedgate/gate'):
         r=subprocess.run(['git','-C','/home/user/cad','show',f'{ref}:work/{row}.md'],capture_output=True,text=True)
         if r.returncode==0:
             g=lambda k:(re.search(rf'^{k}: *(.*)$',r.stdout,re.M) or [0,'-'])[1]
@@ -82,12 +82,13 @@ m.ROW['JUNCTION-A']=('','embedchart/a-shared-section-edge-running-on-along-an-un
 m.ROW['JUNCTION-B']=('','embedchart/a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading')
 m.ROW['JUNCTION-C']=('','embedchart/a-hole-cut-tangent-to-its-rim-at-a-vertex-pinches-its-cap-and-wall-there-and-neither-is-read')
 m.ROW['JUNCTION-FREED']=('',None); m.ROW['CAP-CORNER']=('','embedcorner/a-plane-horn-of-two-arcs-is-read-by-no-corner')
-SAY.update({'JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 7, sphere 4, torus 2, cone 1)',
+m.ROW['STALL']=('','embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts')
+SAY.update({'STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 7, sphere 4, torus 2, cone 1)',
 'JUNCTION-B':'a torus face\'s corner between its own circle, shared, and an unshared section spline, at a decided angle',
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',
 'JUNCTION':'the same root refusal, corner not logged'})
-LANE.update({'CAP-CORNER':'arc-return lane, after RUNCUTS','JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'embedgate/torus-line-beside-a-row','JUNCTION-C':'carry lane, to compare','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
+LANE.update({'STALL':'accepted into the merge as red; the RUNCUTS prototype may fix it','CAP-CORNER':'arc-return lane, after RUNCUTS','JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'embedgate/torus-line-beside-a-row','JUNCTION-C':'carry lane, to compare','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
 C=collections.defaultdict(list)
 for r in R:
     if r[0]!='b': continue

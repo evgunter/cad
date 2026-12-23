@@ -62,13 +62,17 @@ EXTRA+=[(t,c,LANE,r,'never reached by the tip probes; reported by that lane 2026
 ('step-import::all tier_gate::every_corpus_import_passes_the_shared_gate','LUNES-SIDECUT','Budget/Pairs'),
 ('sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds','JUNCTION','Departure at Edge'),
 ('sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order','BALL-WALL','no verdict in 3600 s')]]
+for t in ('loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_class','projectbox::tests::the_coils_volume_gap_converges_at_least_at_second_order','projectbox::tests::the_round_coils_own_quadrature_is_the_pinned_oracle'):
+    rows.append(['b','STALL','other job','demo-tour::all '+t,'default (merged gate)','PR 9894 demos job 158300828346','BandGap','',"main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only"])
 for t,c,src,rf,why in EXTRA: rows.append(['b',c,'slow set',t,'default',src,rf,'',why])
 for r in rows:
     if r[0]=='b' and r[1]=='': r[1]='SINGLE'
     if 'a_bridged_rods_unrecorded' in r[3]: r[7]='Line Circle'
     if r[0]!='b': r[1]=''
+    if 'a_thin_lemon_meshes_at_its_poles' in r[3]:
+        r[1]='STALL'; r[3]='mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles'; r[4]='1e-6; default too on the merged gate'; r[5]+='; PR 9894 app job 158300828476'; r[8]="at the default eps, main's stall stop (PR 9669), placed by its refusal only"
     if 'a_thin_lemons_lune_and_half' in r[3]:
-        r[1]='LEMON'; r[8]='on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red'
+        r[1]='STALL'; r[8]='on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red'
 for l in ('a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal','e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers'):
     rows.append(['d','','slow set','editor-core::all '+l,'default','51186290472, 51201667754','runner lost at about 630 s','','killed with three others when the runner died; settled by running it alone'])
 if __name__=='__main__':
