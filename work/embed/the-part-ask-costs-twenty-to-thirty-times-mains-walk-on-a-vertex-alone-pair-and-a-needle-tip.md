@@ -21,7 +21,7 @@ rows in files this diff edits", from `2a4521e974`.
 | row | head | main |
 |---|---|---|
 | `topo clearance::vertex_alone_rows::two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified` | 2.26 s | 0.107 s |
-| `topo tongue_rows::at_interval::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds` | 1.31 s | 0.043 s |
+| `topo tongue_rows::at_interval::rows::the_control_tongue_is_embedded_in_each_pose_that_builds` | 1.31 s | 0.043 s |
 
 The verdicts are the same on both trees. Both rows were moved to the slow
 set, so main's fast set no longer runs them.
@@ -48,3 +48,7 @@ row says why the cost is the price of the asks' order (ruling B, PR
 a tip, could perhaps place fewer stations: the near run there narrows to
 a point. Related:
 `the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`.
+
+2026-12-23 (PR 8537): the tongue's row is renamed in the table. It now
+walks each pair and the body to `Embedded` instead of refusing at the
+tip, so its times above are not comparable with the row as it stands.
