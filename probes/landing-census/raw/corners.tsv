@@ -226,3 +226,4 @@ germ_radial_hole::a_radial_hole_through_the_tube_builds_at_its_volume	Torus	Cyli
 germ_radial_hole::a_radial_hole_through_the_tube_builds_at_its_volume	Torus	Cylinder	FaceKey(7v1)	VertexKey(14v1)	other ok	uses 2	angle 180.000000	S:Nurbs/noiso/out , u:Nurbs/noiso/in	5x
 a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	Cylinder	Cylinder	FaceKey(3v3)	VertexKey(7v1)	other ok	uses 2	angle 180.000000	S:Nurbs/noiso/out , u:Nurbs/noiso/in	3x
 a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	Cylinder	Cylinder	FaceKey(7v1)	VertexKey(10v1)	other ok	uses 2	angle 180.000000	S:Nurbs/noiso/in , u:Nurbs/noiso/out	3x
+a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	Cylinder	Cylinder	FaceKey(3v3)	VertexKey(7v1)	other ok	uses 2	angle 180.000000	S:Nurbs/noiso/out , u:Nurbs/noiso/in	3x
