@@ -70,9 +70,9 @@ sweep::all verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds
 sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						230.1
 sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						244.6
 sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						384.4
-sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	KISS-VOID	to be placed: main records the ruling, so the reader of recorded ties	still refused			Budget/Pairs	same stop		186.7
-sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	KISS-VOID	to be placed: main records the ruling, so the reader of recorded ties	still refused			Budget/Pairs	same stop		199.9
-sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	KISS-VOID	to be placed: main records the ruling, so the reader of recorded ties	still refused			Budget/Pairs	same stop		185.7
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	KISS-VOID	edge- and vertex-on-face ties lane	still refused			Budget/Pairs	same stop		186.7
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	KISS-VOID	edge- and vertex-on-face ties lane	still refused			Budget/Pairs	same stop		199.9
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	KISS-VOID	edge- and vertex-on-face ties lane	still refused			Budget/Pairs	same stop		185.7
 sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it	LUNE-ELLIPSE	merge lane	still refused	4v3/9v3	Edge 15v3	Departure at Edge	same stop		76.6
 sweep::all seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						5.2
 sweep::all seam_siblings_flipped_together::a_flip_of_one_seam_sibling_is_named_by_the_regions_side	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						13.9

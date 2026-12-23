@@ -124,7 +124,7 @@ LANE['LUNES-SIDECUT']='none; reread once PRs 9479 and 9774 are in the gate'
 LANE.update({'CONE-APEX':'cone lane, diagnosis first','SLIT-CONE':'cone lane, diagnosis first','HOLLOW-CONE':'cone lane, diagnosis first','TORUS-MERIDIAN':'torus-meridian lane, diagnosis first','TORUS-CUT-SMALL':'torus-meridian lane, diagnosis first','JUNCTION-A':'PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)','V-THROUGH':'PR 10025, in the gate since; the rest waits for the ties unit','NODE':'lens-node lane (second order, 4); cost lane (decision budget, 3)'})
 SAY['CUBIC-NET']='two planes that share a straight edge stored as a cubic net'; m.ROW['CUBIC-NET']=('',None)
 LANE['BALL-WALL']='cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)'; LANE['SPLINE-CUSP']='diagnosis lane, started 2026-12-23'
-LANE['REFLEX-CURVES']='reflex-corner lane, started 2026-12-23'; LANE['KISS-VOID']='to be placed: main records the ruling, so the reader of recorded ties'
+LANE['REFLEX-CURVES']='reflex-corner lane, started 2026-12-23'; LANE['KISS-VOID']='edge- and vertex-on-face ties lane'
 LANE.update({'TIE-edgeface-tied':'edge- and vertex-on-face ties lane','TIE-edgeface-end':'edge- and vertex-on-face ties lane','TIE-vertex-face':'edge- and vertex-on-face ties lane','TIE-unread-sides':'pinch-sides lane','TIE-in-band':'pinch-sides lane','TIE-offplanes':'line-and-arc lane','TIE-facepoint':'line-and-arc lane','STRIP2':'plane-vertex lane'})
 C=collections.defaultdict(list)
 for r in R:
