@@ -3669,3 +3669,14 @@ merge.** Ruled:
   corner, its joints are drawn as what the click can take. The button told a
   person to pick a corner no tube has.
 - What a pick can't be read for is said at the pointer.
+
+**02:21Z. 9816 (how many pieces a body is in) read on its delta: named fixes,
+then I merge.** "A holding count states exactly n" held in everything tried.
+Ruled: the viewer's button and Python's `assert_quieting` go through one
+kernel edit, which gives back an assertion that already says it and refuses
+as outdated where a count was written since; a note stands on the body its
+assertion counts, not on an earlier cut; `2 = solids(x)` is heard as
+`solids(x) = 2`.
+
+**9836 (a clearance costs what the clearance reads)**: last delta read,
+nothing to change; checks running on the merged tree.
