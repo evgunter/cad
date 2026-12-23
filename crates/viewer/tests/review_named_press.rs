@@ -415,20 +415,30 @@ fn product_in_world(doc: &Doc<ProfileProgram>) -> bool {
         .is_none_or(|n| doc.node_space(n) == Some(VarId::WORLD) && doc.space_fault(n).is_none())
 }
 
-/// `spec`'s operands forced into the first's space by raw edits, then
-/// the combine: whether it lands with nothing that was healthy red.
+/// `spec`'s operands forced into the space of any one of them by raw
+/// edits, then the combine: whether it lands with nothing that was
+/// healthy red.
 fn would_work(
     session: &DocSession,
     spec: &BooleanSpec,
     was: &BTreeMap<RecipeNodeId, String>,
 ) -> bool {
+    (0..spec.operands().len()).any(|home| would_work_in(session, spec, was, home))
+}
+
+fn would_work_in(
+    session: &DocSession,
+    spec: &BooleanSpec,
+    was: &BTreeMap<RecipeNodeId, String>,
+    home: usize,
+) -> bool {
     let tol = session.tol();
     let mut doc = session.committed_doc().clone();
     let ops = spec.operands();
-    let Some(home) = doc.operand_space(&ops[0].read) else {
+    let Some(home) = doc.operand_space(&ops[home].read) else {
         return false;
     };
-    for op in &ops[1..] {
+    for op in &ops {
         if op.is_indexed() || doc.operand_space(&op.read) == Some(home) {
             continue;
         }
@@ -462,9 +472,32 @@ fn would_work(
     }
     forced.pump();
     let now = healthy(&forced);
-    was.iter().all(|(n, r)| now.get(n) == Some(r))
+    // A reader the move strands is owed, red before it or not.
+    let strands = |doc: &Doc<ProfileProgram>| -> BTreeSet<RecipeNodeId> {
+        doc.ids()
+            .into_iter()
+            .filter(|&n| doc.space_fault(n).is_some())
+            .collect()
+    };
+    strands(forced.committed_doc()).is_subset(&strands(session.committed_doc()))
+        && was.iter().all(|(n, r)| now.get(n) == Some(r))
         && product_in_world(forced.committed_doc())
         && out.made.is_some_and(|made| now.contains_key(&made))
+}
+
+/// The spaces of `spec`'s operands, each once, in order.
+fn homes_of(doc: &Doc<ProfileProgram>, spec: &BooleanSpec) -> Vec<VarId> {
+    let mut homes = Vec::new();
+    for space in spec
+        .operands()
+        .iter()
+        .filter_map(|o| doc.operand_space(&o.read))
+    {
+        if !homes.contains(&space) {
+            homes.push(space);
+        }
+    }
+    homes
 }
 
 fn check(
@@ -502,7 +535,10 @@ fn check(
                 )
             } else {
                 count(&format!("no button {kind}"));
-                if would_work(session, spec, &was) {
+                // A raw edit reads no free move, so it says nothing of one.
+                if !matches!(&*refusal, Refusal::DrawnElsewhere { .. })
+                    && would_work(session, spec, &was)
+                {
                     count(&format!("no button {kind}, yet it works"));
                     faults.push(format!(
                         "WITHHELD {}: {refusal}\n   {log:#?}",
@@ -516,6 +552,43 @@ fn check(
             }
         }
     };
+    let homes = homes_of(&before, spec);
+    let into = match &op {
+        SessionOp::AddBoolean { relates, .. }
+        | SessionOp::EachMember(viewer::session::EachMember::Subtract { relates, .. }) => {
+            relates.first().map(viewer::session::Relation::into_space)
+        }
+        _ => None,
+    };
+    if let Some(into) = into {
+        let at = homes.iter().position(|&h| h == into);
+        count(&format!("  into the space of number {at:?}"));
+        let home = if into == VarId::WORLD {
+            "the world".to_owned()
+        } else {
+            before
+                .defined_by(into)
+                .and_then(|(n, _)| names.get(&n).cloned())
+                .unwrap_or_default()
+        };
+        if !words.contains(&home) || home.is_empty() {
+            faults.push(format!("HOME {home} not in {words:?}"));
+        }
+        // An earlier space was passed over because nothing lands there:
+        // put first, it is passed over again.
+        if let (Some(at), BooleanSpec::Union(reads)) = (at, spec) {
+            for &passed in &homes[..at] {
+                let mut reads = reads.clone();
+                reads.sort_by_key(|r| before.operand_space(&r.read) != Some(passed));
+                if let Ok(SessionOp::AddBoolean { relates, .. }) =
+                    session.combine_offer(&BooleanSpec::Union(reads)).op
+                    && relates.iter().any(|r| r.into_space() == passed)
+                {
+                    faults.push(format!("ORDER {words:?} passed over a space that lands"));
+                }
+            }
+        }
+    }
     let related: Vec<RecipeNodeId> = spec
         .operands()
         .iter()
@@ -672,8 +745,38 @@ fn the_button_and_the_press_agree_over_generated_documents() {
         for _ in 0..9 {
             grow(&mut session, &mut rng, &mut log);
         }
+        // Half the documents hold bodies in the product.
+        if seed % 2 == 1 {
+            for _ in 0..3 {
+                let all = bodies(&session);
+                if all.is_empty() {
+                    break;
+                }
+                let node = all[rng.below(all.len())];
+                attempt(
+                    &mut session,
+                    SessionOp::AddToProduct { node, body: None },
+                    &mut log,
+                    String::new(),
+                );
+            }
+        }
         let (mut session, names) = labelled(&session);
         let all = bodies(&session);
+        // One in four draws a body away from where the model has it.
+        if seed % 4 == 1 && !all.is_empty() {
+            let node = all[rng.below(all.len())];
+            for op in [
+                SessionOp::BeginFreeMove { node },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: common::drawn::translated([0.05, 0.0, 0.0]),
+                },
+                SessionOp::CommitFreeMove { node },
+            ] {
+                let _ = session.perform(op);
+            }
+        }
         let log = describe(&session, &names);
         for _ in 0..if all.is_empty() { 0 } else { 24 } {
             let n = 2 + rng.below(2);
@@ -1060,6 +1163,201 @@ fn of_several_moves_the_one_in_the_way_is_named() {
         panic!("{refusal}")
     };
     assert_eq!(*placement, Some(read), "{refusal}");
+}
+
+/// A plate two copies of a pin are combined with, the second read by a
+/// union with the pin through a shell of it. The plate is a copy its own
+/// mate holds, so no other space will do.
+fn read_through_a_shell(tag: &str, reads: bool) -> (DocSession, [RecipeNodeId; 3]) {
+    let (mut session, [plate, pin, _]) = plate_and_row(tag);
+    let [_, plate] = held_copy(&mut session, plate);
+    let mut place = |of| {
+        let op = common::place_named(session.committed_doc(), of, "copy");
+        common::placed_by(&mut session, op)
+    };
+    let (free, read) = (place(pin), place(pin));
+    let own = session.committed_doc().node_space(pin).expect("a space");
+    let (doc, shell) = common::inserted(
+        session.committed_doc(),
+        Node::shell(Operand::Node(read), common::len(0.001), Vec::new()),
+        session.tol(),
+    );
+    let doc = [free, read]
+        .into_iter()
+        .filter(|&copy| doc.node_space(copy) != Some(own))
+        .fold(doc.clone(), |doc, copy| {
+            doc.apply(
+                &DocEdit::SetParam {
+                    node: copy,
+                    slot: SlotId::Operand(OperandSlot::Space),
+                    value: SlotValue::Read(Operand::Var(own)),
+                    fresh: Vec::new(),
+                },
+                session.tol(),
+            )
+            .expect("moved")
+            .doc
+        });
+    let mut session = common::inline_without_door(doc, session.tol());
+    session.pump();
+    if reads {
+        common::session_insert(
+            &mut session,
+            SessionOp::AddBoolean {
+                spec: BooleanSpec::Union(vec![pin.into(), shell.into()]),
+                relates: Vec::new(),
+            },
+        );
+    }
+    let session = call(
+        &session,
+        &[(free, "Place 1"), (read, "Place 2"), (shell, "Shell 1")],
+    );
+    (session, [plate, free, read])
+}
+
+/// **Where several copies would move and the reader reads the second
+/// through a body built on it**, the second is still the one in the way.
+#[test]
+fn of_several_moves_the_one_read_through_a_shell_is_named() {
+    let (free_of_readers, ops) = read_through_a_shell("review-shell-free", false);
+    let spec = |[plate, free, read]: [RecipeNodeId; 3]| {
+        BooleanSpec::Union(vec![plate.into(), free.into(), read.into()])
+    };
+    assert!(
+        free_of_readers.combine_offer(&spec(ops)).op.is_ok(),
+        "the premise: with no reader both copies move"
+    );
+    let (session, ops) = read_through_a_shell("review-shell-read", true);
+    let refusal = session
+        .combine_offer(&spec(ops))
+        .op
+        .expect_err("a union reads the shell of Place 2");
+    let Refusal::SpaceStillRead { placement, .. } = refusal.as_ref() else {
+        panic!("{refusal}")
+    };
+    assert_eq!(*placement, Some(ops[2]), "{refusal}");
+}
+
+/// **What is said to be in the product is in it**: the product reads a
+/// shell of the copy, and the copy itself is not in it.
+#[test]
+fn what_is_said_to_be_in_the_product_is_in_it() {
+    let (mut session, [plate, pin, _]) = plate_and_row("review-shell-product");
+    let [_, plate] = held_copy(&mut session, plate);
+    let op = common::place_named(session.committed_doc(), pin, "copy");
+    let copy = common::placed_by(&mut session, op);
+    let add = |session: &mut DocSession, node| {
+        let out = session.perform(SessionOp::AddToProduct { node, body: None });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+    };
+    let world = session
+        .committed_doc()
+        .apply(
+            &DocEdit::SetParam {
+                node: copy,
+                slot: SlotId::Operand(OperandSlot::Space),
+                value: SlotValue::Read(Operand::Var(VarId::WORLD)),
+                fresh: Vec::new(),
+            },
+            session.tol(),
+        )
+        .expect("into the world")
+        .doc;
+    let (doc, shell) = common::inserted(
+        &world,
+        Node::shell(Operand::Node(copy), common::len(0.001), Vec::new()),
+        session.tol(),
+    );
+    let mut session = common::inline_without_door(doc, session.tol());
+    session.pump();
+    add(&mut session, shell);
+    let session = call(
+        &session,
+        &[(plate, "Place 4"), (copy, "Place 1"), (shell, "Shell 1")],
+    );
+    let doc = session.committed_doc();
+    let product = doc.product().and_then(|var| doc.operation_of(var));
+    let refusal = session
+        .combine_offer(&subtract(plate, copy))
+        .op
+        .expect_err("held both ways");
+    let said = refusal.to_string();
+    assert_eq!(product, Some(shell), "the premise: {said}");
+    assert!(
+        said.contains("Shell 1"),
+        "it names what the product holds: {said}"
+    );
+}
+
+/// **"Each member" brings the family whole to a tool that cannot
+/// move**: relating the one member read instead leaves the offer out,
+/// and the PR's own rows green.
+#[test]
+fn each_member_moves_the_family_to_a_held_tool() {
+    let (mut session, [plate, _, row]) = plate_and_row("review-each-moves");
+    let [_, held] = held_copy(&mut session, plate);
+    let home = session.committed_doc().node_space(held);
+    let refusal = session
+        .combine_offer(&subtract(row, held))
+        .op
+        .expect_err("a family at the body kept");
+    let Refusal::WrongNodeKind {
+        each: Some(each), ..
+    } = refusal.as_ref()
+    else {
+        panic!("each member is offered: {refusal}")
+    };
+    assert_eq!(
+        each.label,
+        "Each member: Move Pattern 1 into the space of Extrude 1 and subtract"
+    );
+    common::session_insert(&mut session, SessionOp::EachMember(each.creation.clone()));
+    assert_eq!(session.committed_doc().node_space(row), home);
+}
+
+/// **The boolean tool waiting behind the placement editor is not let go
+/// of without a word**: another door opened over the editor either keeps
+/// it waiting or says its picks went.
+#[test]
+fn a_boolean_tool_waiting_is_not_lost_without_a_word() {
+    use viewer::placement::PlacementEditor;
+    use viewer::tools::{ToolKind, Tools};
+    let (mut session, [plate, pin, _]) = plate_and_row("review-waiting");
+    let mut place = |of| {
+        let op = common::place_named(session.committed_doc(), of, "copy");
+        common::placed_by(&mut session, op)
+    };
+    let (one, two) = (place(pin), place(pin));
+    let doc = session.committed_doc();
+    let edit =
+        |tools: &mut Tools, node| tools.open_placement_or_news(PlacementEditor::edit(doc, node));
+    let doors: [(&str, &dyn Fn(&mut Tools)); 3] = [
+        ("the same placement again", &|tools| {
+            let _ = edit(tools, one);
+        }),
+        ("another placement", &|tools| {
+            let _ = edit(tools, two);
+        }),
+        ("another tool", &|tools| tools.open(ToolKind::Shell)),
+    ];
+    let mut lost = Vec::new();
+    for (door, open) in doors {
+        let mut tools = Tools::new();
+        tools.open(ToolKind::Boolean);
+        for pick in [plate, one] {
+            tools.boolean_mut().expect("open").pick(doc, pick);
+        }
+        let _ = tools.edit_in_the_way(|tools| edit(tools, one));
+        open(&mut tools);
+        let said = tools.has_dropped();
+        tools.close();
+        if tools.boolean().is_none() && !said {
+            lost.push(door);
+        }
+    }
+    assert!(lost.is_empty(), "picks lost without a word: {lost:?}");
 }
 
 /// The cost of one offer over every corpus document and over a wide
