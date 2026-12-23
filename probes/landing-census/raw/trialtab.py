@@ -34,8 +34,11 @@ BY={'JUNCTION-A':'PR 9967','ARC-RETURN':'PR 10028','JUNCTION-B':'PR 10091','LUNE
 BUDGET=('collapsed_rows::','the_seam_split_census_reads','a_tangent_joint_on_near_concentric_carriers::','a_narrow_sector_of_a_thin_rod','a_cone_cut_a_millionth_past','probe_the_dimple_lune_through','a_bore_just_over_a_band_wide','rounded_outlines_at_their_limits','a_loops_edges_read_simple_knots','a_sphere_face_bounded_by_a_spline_section','a_union_across_a_nurbs_edge_names')
 EDGE=('section_end_poses::a_section_end_','band_apart_partners_on_a_steep_ellipse','a_ball_across_a_lofted_wall','a_slab_round_the_prism_closes','a_trimmed_ball_crossing_the_cut_face','a_rod_down_the_tubes_inner_side','a_partner_tipped_off_the_face_builds','every_corpus_document_reads_alike','a_pierce_reads_a_dipping_edge','a_vertex_pair_reads_a_dipping_chord','a_boss_traced_on_a_hole_drilled','every_cut_clear_of_a_partial_turn','seams_lying_on_the_walls_read','a_box_along_an_inflection_ruling','a_finished_revolved_body_moved_rigidly','plates_at_the_exact_support')
 CARRY=('sheets_part_on_slanted_rims::',)
+SE={'a_finished_revolved_body_moved_rigidly':'PR 10102: passes with its formula standing in','plates_at_the_exact_support':'PR 10102: passes with its formula standing in','a_trimmed_ball_crossing_the_cut_face':'freed with embedgate/edge-on-its-surfaces','a_ball_across_a_lofted_wall':'freed with embedgate/edge-on-its-surfaces','a_rod_down_the_tubes_inner_side':'passes with embedgate/edge-on-its-surfaces and PRs 10151 and 10165','every_corpus_document_reads_alike':'passes with PRs 10151 and 10165','a_pierce_reads_a_dipping_edge':'a fix approved','a_vertex_pair_reads_a_dipping_chord':'a fix approved','a_partner_tipped_off_the_face_builds':'a fix approved','section_end_poses::a_section_end_':'a fix proposed'}
 def holder(r):
     t=r[0]; k=r[1]
+    for a,b in SE.items():
+        if a in t: return 'shared-edge lane; '+b
     if '::unions_through_ring_vertices' in t: return 'shared-edge lane'
     if '::a_near_tangent_two_run_pierce' in t: return 'budget lane'
     if '::a_curved_notch_at_a_corner_pinch' in t: return 'plane-and-corner-ball / pinch lane'
