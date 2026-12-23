@@ -917,6 +917,11 @@ fn cavity_refusal_said(
              other, and the certificate cannot part them there"
                 .into()
         }
+        R::TangencyUnread { .. } => {
+            "an edge of one wall leaves a corner tangent to another wall, and the validity check \
+             does not read how the two part there"
+                .into()
+        }
         R::CollapsedChart { .. } => {
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
@@ -957,6 +962,7 @@ fn cavity_refusal_ending(
         R::Unsupported { .. }
         | R::Uncertified { .. }
         | R::OpensWithinBand { .. }
+        | R::TangencyUnread { .. }
         | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.

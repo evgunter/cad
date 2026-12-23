@@ -48,3 +48,10 @@ not known. Run both over the census's curved rows before switching.
 
 Not done in the unit that filed this, which leaves topo's census as it
 stands.
+
+## A valid body it refuses (2026-12-22)
+
+A line and a quartic spline edge that leave a vertex along one ray, `z = 0` and `z ≈ 0.9·x²`, are refused `UnrecordedContact { EdgeEdgeCross }` beside that vertex. At the default ε the witness is at `x = 3.8e-6`, where the two are `1.3e-11` apart. The same happens at ε = 1e-6 and 1e-12. They part by up to 1.6 m further along, so by `[topology.census]`'s number the pair is legal.
+
+The body is `horn` in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`, at a dip of 30 ε or more. The embedding question refuses it first today; this was seen with a throwaway prototype of the reading it lacks
+(`work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md`).

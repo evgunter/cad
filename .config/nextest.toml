@@ -1691,13 +1691,25 @@ failure-output = "immediate-final"
 #   25.6 / 26.5 / 30.8 / 29.1 s  topo record_ties::a_recorded_span_is_shared_and_only_there
 #   24.4 / 29.5 / 30.5 / 56.3 s  topo record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else
 #   23.9 / 30.2 / 31.5 / 27.4 s  topo record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only
-# The pinned joint at v-degree 1. The order-two readings certify its
-# collapsed faces' self pairs, and the walk then spends the cell-pair budget
-# on the two-face pair 5v1 x 8v1 (local, gate env, opt 1, --profile ci, at
-# the head of embedgate/second-order-collapse). It stays red, asserting
-# main's build, on
-# work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md:
-#   248.1 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
+# The pinned joint at v-degree 1, whose faces beside a pinned apex are read one chart
+# order down at its collapsed sides and at order two across it, with a
+# two-footed neighbour, whose second foot is in the band or clear of it;
+# and the bodies whose edge leaves a vertex along a face and comes back to it
+# or hugs it. The in-band ones end on the walk's floor or its pair budget.
+# Each over the fast set's bar at every leg (local, CI's build settings,
+# taken alone; default, 1e-12, 1e-6):
+#   0.7 / 0.9 / 0.8 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
+#   1.9 / 2.1 / 2.6 s  sweep::all pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds
+#   9.2 / 2.5 / 155 s  sweep::all pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver
+#   5.4 / 1.7 / 244 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified
+#   0.8 / 0.8 / 0.8 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor
+#   0.6 / 0.5 / 0.5 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified
+# and the bodies tangent at a vertex to a face, a blade tied to an arc in
+# the floor's plane and a rod on two ellipses:
+#   66.1 / 65.5 / 73.0 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified
+#   57.0 / 57.3 / 63.8 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not
+#   1.5 / 1.4 / 1.8 s  step-import::all a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds
+#   2.2 / 2.3 / 2.6 s  step-import::all a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified
 # The thin frustum's wedge, revolved and finished, its cone wall's apex
 # 1e7 off
 # (work/embedgate/a-thin-frustum-revolve-refuses-the-gates-at-rest-question-on-mains-run-cut-budget.md),
@@ -1783,7 +1795,9 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_refused_at_the_cusp) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn))) |
-  (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |
+  (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one) | test(=pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds) | test(=pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver))) |
+  (binary_id(step-import::all) & (test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified))) |
+  (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |

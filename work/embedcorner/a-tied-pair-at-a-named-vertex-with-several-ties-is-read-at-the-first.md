@@ -2,10 +2,11 @@
 id: a-tied-pair-at-a-named-vertex-with-several-ties-is-read-at-the-first
 kind: issue
 title: tied_apart reads a pair of faces at the first tie tie_between finds at the vertex, where a named vertex keeps several ties between the two faces' edges
-status: open
+status: closed
 opened: 2026-12-17
 priority: P3
 cost: E
+closed: 2026-12-22
 ---
 
 ## Finding
@@ -41,3 +42,7 @@ not a soundness one.
 or curve's end, as `LensVertex::tied` does with its `at` ends), or try
 each tie between the two faces in turn, and a row with two ties at a named
 vertex where the second is the presented one.
+
+## Closed (2026-12-22)
+
+`tied_apart` tries every tie between the two faces at the vertex (`ties_between`): `tied_parted` proves the two sides apart on the plane the tie gives, whichever tie it is, so any one that parts them parts them. The row is `a_pair_is_read_at_whichever_of_its_ties_parts_it`, whose parting tie is stored second. The side read at order two off the other face's own surface is held to every tie of its edge, not to one (`held_to_ties`).
