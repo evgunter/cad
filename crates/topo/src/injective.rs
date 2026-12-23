@@ -61539,8 +61539,9 @@ mod posed_rows {
     /// asked near each choice of its edges and vertices, over and over from
     /// one store. Every answer is what presenting it afresh gives, on the
     /// same surface, the sphere's or a pose's, and each is presented once.
-    /// Red where the key leaves out either side of the cell, the edges or
-    /// the vertices: two that differ in that alone are presented apart. A
+    /// Red where the key leaves out any end of the cell's two sides, the
+    /// edges or the vertices: two asks that differ in that alone are
+    /// presented apart. A
     /// piece told to read toward an edge is presented afresh and not kept.
     /// What a level did not read is presented again after the next.
     #[test]
@@ -61548,10 +61549,10 @@ mod posed_rows {
         use kept::rows::{Tally, taken_by, words};
         let (s, b) = (sphere(), charted(triangle()));
         let faces = FacePoses::default();
-        let sides = |of: [(f64, f64); 2]| of.map(|side| side);
-        let cells: Vec<_> = sides([(1.29, 1.34), (0.2, 0.7)])
+        // `u`s and `v`s two that share an end and one that shares none.
+        let cells: Vec<_> = [(1.29, 1.34), (1.29, 1.31), (0.2, 0.7), (1.31, 1.34)]
             .into_iter()
-            .flat_map(|u| sides([(-0.03, 0.03), (0.1, 0.4)]).map(|v| (u, v)))
+            .flat_map(|u| [(-0.03, 0.03), (-0.03, 0.01), (0.1, 0.4), (0.01, 0.03)].map(|v| (u, v)))
             .collect();
         let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0], vec![1], vec![0, 1]]
             .into_iter()
@@ -61602,10 +61603,16 @@ mod posed_rows {
         );
         let (read, first) = taken_by(all);
         assert_eq!(first, fresh, "each is presented");
-        for (c, r) in cells.iter().zip(&read) {
-            for (n, w) in nears.iter().zip(r) {
-                eprintln!("{c:?} {n:?} {w}");
-            }
+        // Two asks that differ in one part of the key alone, presented apart.
+        for (part, one, other) in [
+            ("u's low end", (0, 0), (12, 0)),
+            ("u's high end", (0, 0), (4, 0)),
+            ("v's low end", (0, 0), (3, 0)),
+            ("v's high end", (0, 0), (1, 0)),
+            ("the edges", (0, 0), (0, 2)),
+            ("the vertices", (0, 0), (0, 1)),
+        ] {
+            assert_ne!(read[one.0][one.1], read[other.0][other.1], "{part}");
         }
         assert_eq!(taken_by(all).1, kept, "and then kept");
         store.age();
