@@ -8,6 +8,7 @@ priority: P3
 cost: E
 branch: ux/keyboard-menu
 closed: 2026-12-23
+pr: 10089
 ---
 
 
