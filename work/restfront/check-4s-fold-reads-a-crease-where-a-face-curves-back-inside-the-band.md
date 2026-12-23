@@ -2,7 +2,7 @@
 id: check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band
 kind: issue
 title: check 4's fold reads a crease where a face curves back inside the band
-status: spec
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H

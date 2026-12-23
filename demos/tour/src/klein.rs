@@ -728,7 +728,7 @@ fn volume<S: Scalar>(b: &Body<S>, tol: Tol) -> f64 {
 
 /// The lever arm every angular fillet predicate is metered against —
 /// the maximum pairwise chord over the battery's own per-link sample
-/// schedule (`sweep::blend::battery::CHAIN_SAMPLES`). Findings
+/// schedule (`sweep::blend::CHAIN_SAMPLES`). Findings
 /// entry 2 is a statement about this number: it stays ~the rim's
 /// diameter whether or not the rim closes.
 fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
@@ -740,7 +740,7 @@ fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
         .expect("a revolved rim carries a certified carrier");
     let (t0, t1) = c.params();
     let carrier = c.carrier();
-    let n = pncad::sweep::blend::battery::CHAIN_SAMPLES;
+    let n = pncad::sweep::blend::CHAIN_SAMPLES;
     let pts: Vec<_> = (0..n)
         .map(|i| {
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the

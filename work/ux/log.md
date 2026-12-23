@@ -3908,6 +3908,14 @@ row flaked there once at 1e-6 and then passed 6 of 6:
 `undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
 panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
 
+- 2026-12-23 — GRAPH closed (`docs/doc-ledger/graph-leaves-the-tracker.md`)
+  and its four live rows moved here: `the-graph-pane-starts-as-a-sliver`,
+  `graph-node-thumbnails`, `space-reads-drawn-as-their-own-arrow-class`
+  (parked) and `a-long-solid-arrow-from-a-chains-base-bends-the-chain`.
+  The same PR renames the viewer's `tree` module to `nodes`, `TreeRow`
+  to `NodeRow`, `tree_rows` to `node_rows` and `tests/tree_badges.rs` to
+  `tests/node_badges.rs`: a branch that merges main past it re-spells
+  its own new uses.
 **04:44Z. Where the six out stand.** Read, nothing to change:
 9873 at f7e4d2b771 (the coincidence door reads its replay only through
 checked reads, and both of its callers take the parts the run read), 9837 at
@@ -4124,3 +4132,45 @@ after that only comments changed, so I did not wait for the queued gate.
   lands on the frame which first draws the line above it is heard by
   **Delete**. It is with 9997, which had found the cause: egui names a widget
   by how many came before it.
+
+**09:42Z. 9981 lands: whether a mate is held, or follows from another, is
+decided off the poses.** An Opus review found no wrong yes and no wrong no in
+over 100,000 cases. What it did find: no test told a turn's held point apart
+(two plates with a mate on each of two holes, where a wrong yes would offer to
+drop a mate that is needed), so its row is taken; and lint was red, which I
+had missed, since the gate stops at its first red step.
+
+- **Found by it**: two viewer rows are red at 1e-12, on main too, since 9796.
+  Filed P2. The nightly of 12-23 is the first to run them.
+- **A class**: a row that judges a yes, no or can't-tell against a fixed
+  length is wrong at one of the three tolerances. Measure it in bands.
+- **9994's review (the P1)**: no MAJOR. `Pick X too` offered bodies that are
+  not drawn: one whose copy went into a union, one that was cut away. I ruled
+  one rule for them all: offer what the picture draws, or nothing. A frame
+  that ends on a hold block was 3 px taller, in 9997 as in 9994.
+- **9997 found more of the Delete fault**: `Take out of the product` stood
+  where `Add to the product` had, and took its name, so a fast second press
+  took the body straight out again. A button that loses something now has an id
+  of its own.
+- **Friction**: the account's limit on open sessions refused a reviewer for
+  nine minutes. I archive a reviewer once its report is saved, which made room.
+
+**10:20Z. 9989 lands: a button that puts a body into the world says so, and
+what is asked for is shown.** The product button names the bodies that its
+press places and no others. The placement panel says each thing once. Whatever
+a person asks for comes in front of the **View** tab: a tool, a new node, and
+(added at landing) the field that a failure's button opens.
+
+- **How it was checked**: one full review, whose three should-fix items are in;
+  I read the delta. Here, on the merge with main, the whole fast viewer suite
+  and the slow rows of the files it edits: 2498 pass. Clippy, wasm32, the gates
+  and the census are clean.
+- **The generated test found what a review and I had not**, twice: a label that
+  said "place" of a body the list already held. A sentence about what a press
+  writes is worth checking both ways against the write.
+- **9997's review**: a new leg was rounded at its end and not in its length, so
+  an outline off the grid came out skewed, by up to 3 degrees. And a quarter of
+  the shortest edge is a fillet's share and no wall: it is a tenth now. The
+  reviewer also found that a press lands its number on the release, so the
+  button acted on the document from before it.
+- **In flight**: 9997's and 9994's fixes, and 10006 in review.

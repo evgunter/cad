@@ -1425,7 +1425,7 @@ impl Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
+        crate::nodes::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
     /// [`Refusal::undeclared_wording`] as a sentence, the variable a
@@ -1467,6 +1467,12 @@ impl Refusal {
         out
     }
 
+    /// `edit`'s own words, in this layer's frame: an edit's refusal, or
+    /// what a surface leaves of it.
+    pub(crate) fn edit_said(edit: &impl pncad::document::Say, by: Speaker<'_>) -> Sentence {
+        pncad::document::sentence!("the edit was refused: ", Said(edit, by))
+    }
+
     /// This refusal's text ended at the door `at` reads it
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
@@ -1476,7 +1482,7 @@ impl Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
+        crate::nodes::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
     /// Writes each arm through its payload's OWN words wherever the
@@ -1605,7 +1611,7 @@ impl Refusal {
                 let text = fault.to_string();
                 say!(out, text)
             }
-            Self::Edit(error) => say!(out, "the edit was refused: ", Said(&**error, by)),
+            Self::Edit(error) => say!(out, Self::edit_said(&**error, by)),
             Self::Dimension(error) => {
                 let text = error.to_string();
                 say!(out, text)
@@ -1955,7 +1961,7 @@ impl core::fmt::Display for Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
+        f.write_str(&crate::nodes::said(&self.said(Speaker::TAG, None)))
     }
 }
 
