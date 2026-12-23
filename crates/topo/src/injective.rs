@@ -6656,7 +6656,9 @@ fn present_chart_in<'a>(
         let span = along.of((mx, my));
         let periodic_along = lines.periodic[along.index()];
         let near = geom::mid_param(span.0, span.1);
-        let joint = std::env::var_os("P24_POSS_JOINT").is_none()
+        // Only a side whose chart line is its edge's own line or circle.
+        let own = Along::of(piece.surface, b, &[ei]).whole;
+        let joint = own && (std::env::var_os("P24_POSS_JOINT").is_none()
             || ends.iter().any(|&(rl, cl, ch, rh)| {
                 if !(cl.is_finite() && ch.is_finite()) {
                     return false;
@@ -6675,7 +6677,7 @@ fn present_chart_in<'a>(
                         .into_iter()
                         .any(|(a, b)| a < b && a <= span.0 && span.1 <= b)
                 })
-            });
+            }));
         if std::env::var_os("P24_POSSPRINT").is_some() {
             eprintln!(
                 "P24P pend face={:?} edge={:?} side={side:?} span=({}, {}) ends={ends:?} named={joint} wide_only={wide_only}",
@@ -23159,6 +23161,16 @@ fn graph_pieces<'a>(
                 .then(|| along.ending(reached, end.as_ref()))?
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
+    if std::env::var_os("P24_PIECE").is_some() && piece != reached {
+        let z = |p: &Presented<'_>| match &p.zero {
+            Zero::Side(s, a) => format!("Side({s:?}) params={:?} whole={} on_edges={} stops={:?}", a.params, a.whole, a.on_edges, a.stops),
+            z => format!("{z:?}").chars().take(80).collect(),
+        };
+        p24::seen_always(&format!(
+            "piece edge={:?} span=({:?}) reached=({}, {}) piece=({}, {}) widened_by=along.ending | px x=({},{}) {} | py x=({},{}) {}",
+            e.key, span, reached.0, reached.1, piece.0, piece.1, px.x.0, px.x.1, z(px), py.x.0, py.x.1, z(py)
+        ));
+    }
     let middle = at(geom::mid_param(piece.0, piece.1));
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
