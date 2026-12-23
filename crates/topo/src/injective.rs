@@ -2448,6 +2448,10 @@ impl Departs {
 /// part's distance to the other face, and a face with no such part),
 /// read before the walk, and not this sign's.
 fn departing(sine: Interval) -> Option<Departs> {
+    if crate::review_mut("nostrict") {
+        let s = if sine.hi() > 0.0 { Sign::Positive } else { Sign::Negative };
+        return Some(Departs::At(s, sine.abs()));
+    }
     enclosure_sign_as(sine, SELF_INTERSECTION_DEPARTURE_SIDE).map(|s| Departs::At(s, sine.abs()))
 }
 
@@ -18036,7 +18040,10 @@ fn lens_leaves(
             far: matches!(ends, [_])
                 .then(|| end.flip().pick(span))
                 .filter(|&f| t.lo() <= f && f <= t.hi())
-                .map(|f| carrier.eval(at(f)) - carrier.eval(at(end.pick(span)))),
+                .map(|f| {
+                    let f = if crate::review_mut("horn_near") { end.pick(span) } else { f };
+                    carrier.eval(at(f)) - carrier.eval(at(end.pick(span)))
+                }),
         });
     }
     lens_parts(carrier, (n, face), &read, band)
@@ -18078,11 +18085,21 @@ fn lens_parts(
                 == Some(Sign::Positive)
                 && lens_bends(carrier, n, end.t, end.leaving, face, band)
                 && end.far.is_none_or(|chord| {
-                    definite_as(
-                        SELF_INTERSECTION_DEPARTURE,
-                        Margin::of(chord.dot(n) / n.norm() * face),
-                        band,
-                    ) == Some(Sign::Positive)
+                    if crate::review_mut("horn_none") {
+                        return true;
+                    }
+                    let mut hgt = chord.dot(n) / n.norm() * face;
+                    if crate::review_mut("horn_above") {
+                        hgt = at(hgt.hi());
+                    }
+                    if crate::review_mut("horn_unsigned") {
+                        hgt = hgt.abs();
+                    }
+                    if crate::review_mut("horn_zero") {
+                        return hgt.lo() > band.zero();
+                    }
+                    definite_as(SELF_INTERSECTION_DEPARTURE, Margin::of(hgt), band)
+                        == Some(Sign::Positive)
                 })
         })
 }

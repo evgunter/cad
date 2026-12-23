@@ -1900,3 +1900,8 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+
+/// Reviewer mutant switch: `REVIEW_MUT=<name>`.
+pub(crate) fn review_mut(name: &str) -> bool {
+    std::env::var("REVIEW_MUT").is_ok_and(|v| v == name)
+}

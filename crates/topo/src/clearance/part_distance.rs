@@ -2271,6 +2271,9 @@ pub(super) fn ask(
     // A shared cell no rule names (an edge index that does not resolve)
     // is named by the face, as the walk names it; the asks are asked all
     // the same.
+    if crate::review_mut("asks_off") {
+        return None;
+    }
     let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
     let sides = [
@@ -2288,6 +2291,12 @@ pub(super) fn ask(
                 b: y.face,
             });
         };
+        if parts.is_empty() && crate::review_mut("whole_off") {
+            continue;
+        }
+        if !parts.is_empty() && crate::review_mut("parts_off") {
+            continue;
+        }
         if parts.is_empty() {
             let at: Vec<Point3<Interval>> = mine
                 .vertices
