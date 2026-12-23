@@ -144,10 +144,10 @@ pub fn region_in_box<R: BoxReach, U>(
 }
 
 /// The largest `|coordinate|` of a cover: of its box along the world
-/// axes ([`crate::box_reach`]).
+/// axes ([`geom::cover::box_reach`]).
 #[must_use]
 pub fn cover_reach<T: Decide>(cover: &Cover<T>) -> T {
-    crate::box_reach(cover.box_in(&BoxAxes::World))
+    geom::cover::box_reach(cover.box_in(&BoxAxes::World))
 }
 
 /// **Why an edge's region has no cover** ([`edge_cover`]).
