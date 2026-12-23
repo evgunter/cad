@@ -3859,7 +3859,7 @@ pub(crate) fn boundary_edges<T: Real>(
 }
 
 /// The boolean's refusal for an edge its describer could not describe.
-/// Its line chord read in band of one of its faces is the input's (D9
+/// Its line read in band of one of its faces is the input's (D9
 /// row 1, [`crate::merge_faces::edge_on_faces_reading`]); every other
 /// failure is the kernel's.
 pub(super) fn of_describe(refusal: DescribeRefusal) -> BooleanError {
@@ -3904,7 +3904,7 @@ fn of_attachment(
 
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
-/// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
+/// the witness at the edge's middle; definitely smooth ⇒ the must-carry rule
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
@@ -3953,7 +3953,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
         let draft =
-            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band);
+            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band)
+                .map_err(|diag| DescribeRefusal::off_face(edge, diag))?;
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
             body,
@@ -4172,7 +4173,7 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
 ///   certifiable as neither (D2);
 /// - every station a corner ⇒ [`SeamRefusal::Mixed`] with no stations:
 ///   the corner refutes the smooth reading at the witness, which is not
-///   a station on every carrier (a line's is its vertices' midpoint), as
+///   a station on every carrier (a line's is the middle of its span), as
 ///   the smooth-premise doors refuse it;
 /// - in band at a station ⇒ [`SeamRefusal::Undecided`], worded as the
 ///   typed escalation of the reading that raised it
@@ -11155,7 +11156,7 @@ mod tests {
     /// (and at the witness too, so the describe pass's smooth arm would
     /// not ask these surfaces). The arm asks the rule of a seam it read
     /// smooth at the witness, which is not a station on every carrier (a
-    /// line's is its vertices' midpoint); where such a seam reads a corner
+    /// line's is the middle of its span); where such a seam reads a corner
     /// at every station, this is the refusal it gets, as the
     /// smooth-premise doors refuse it, rather than a panic.
     #[test]
@@ -11521,7 +11522,7 @@ mod tests {
     }
 
     /// **An attachment refusal at the describe pass tells its own
-    /// story, the same at both doors.** A line chord's residual against
+    /// story, the same at both doors.** A line's residual against
     /// one of its faces read in band (the near-tangent census's 12
     /// witnesses, `sweep`'s `near_tangent_pierce_poses`) is the input's,
     /// ending in the lever. The witness's residual, a definite miss, a

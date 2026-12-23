@@ -23,7 +23,12 @@
 //!    boundary. A cone's generator toward the apex ENDS there: past it the
 //!    line runs on the other nappe, which a path reaches only through the
 //!    apex, and nothing about a face's side carries across that point.
-//! 2. Every edge meets a leg where it crosses the leg's plane
+//! 2. A line edge beside a ruling leg is read first for standing on one
+//!    side of the leg's plane all along the leg
+//!    ([`region::Course::clear_of`]): two rulings of a cone cross at its
+//!    apex at a small angle, where no crossing's place is told, and an edge
+//!    that stands clear crosses nothing. Every other edge meets a leg where
+//!    it crosses the leg's plane
 //!    ([`region::landings`], through the plane door): a parallel's plane
 //!    cuts the surface in the parallel alone; a ruling's, through the
 //!    axis, cuts a cylinder in two rulings, the leg's and the opposite
@@ -92,9 +97,10 @@
 //! - `bool_ruled_region_order`: two crossings' places along the path.
 //! - `bool_ruled_region_cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the face's scale.
-//! - `bool_ruled_region_component`: which of a ruling leg's plane's
-//!   curves a root lies on, and an edge's offset from a leg's plane it is
-//!   parallel to.
+//! - `bool_ruled_region_component`: which curve of a leg's plane a root
+//!   lies on, and an edge's offset from that plane: anywhere on an edge
+//!   parallel to it, and beside a ruling leg a line edge's at its two ends
+//!   and at the two ends of its stretch along the leg.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
@@ -107,7 +113,10 @@
 //! every `Zero` below abandons the path and is never read as an answer,
 //! and so does an edge on the leg's own line or circle. Where a leg meets
 //! an edge is the plane door's root, sound under its own rows, on the
-//! curve the component reads.
+//! curve the component reads. That a line edge does not meet a ruling leg
+//! at all is the component's offset, sound by the band's top: along the
+//! edge the offset is affine, so past the band on one side at both ends of
+//! a stretch it is past it on that side between them.
 //!
 //! - **at, end, corner, order**: positions along the path, in metres.
 //! - **cross**: a sine times the face's scale (the cylinder's radius, a
@@ -314,6 +323,13 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         match self {
             Self::Parallel(round) => round.span(),
             Self::Ruling(line) => line.span(),
+        }
+    }
+
+    fn clear_of(&self, edge: &Edge<T>, end: Option<T>, row: &'static str, band: Band) -> bool {
+        match self {
+            Self::Parallel(round) => round.clear_of(edge, end, row, band),
+            Self::Ruling(line) => line.clear_of(edge, end, row, band),
         }
     }
 }

@@ -9,59 +9,77 @@ use geom_core::{Band, Tol};
 
 use super::emit::NamingError;
 
-/// The classification band (kernel-ambient tolerance) for the
-/// `name_frag_*` family.
+/// The classification band (kernel-ambient tolerance) the naming layer
+/// decides on.
 pub(crate) fn band(tol: Tol) -> Result<Band, NamingError> {
     Ok(Band::linear(tol)?)
 }
 
-/// The N2 discriminator family's predicate-name prefix. Every name
-/// this module hands the funnel starts with it, and consumers that
-/// ask "is this predicate the fragment's OWN qualifier vocabulary"
-/// — `resolve`'s diagnosis ladder — ask it with this.
-pub(crate) const FAMILY: &str = "name_frag_";
+geom_core::decisions! {
+    /// **What the naming layer decides**: where a point of a result lies
+    /// against an edge its name is read off.
+    pub enum NameRead {
+        /// Whether a point of a union's result lies on a member edge or
+        /// at a member vertex, and at which end (`emit_union`'s
+        /// `Flush`).
+        ///
+        /// **A discriminator** ([`NameRead::discriminates`]), unlike
+        /// [`NameRead::ChordOnRim`]. Its verdicts decide which member
+        /// edge a finished edge is a piece of, and which member vertex
+        /// or edge a finished vertex is named for, so they enter the
+        /// name, and a flip of one is an N2 discriminator flip.
+        /// `resolve`'s ladder reads such a flip on the path as the
+        /// name's own.
+        OnMemberEdge,
+        /// Whether a boolean's chord between two faces of one operand
+        /// lies within an edge those faces share (`emit_topo`'s
+        /// `chord_within`) — the rim a merged pair's key side reads it
+        /// through to, an unmerged pair's one shared rim, or, where the
+        /// pair shares several edges, each of them in turn
+        /// (`rim_holding`). On a straight rim it places the chord's ends
+        /// on the rim's segment; on a curved one it orders them along
+        /// the carrier (`Track::cover_as`).
+        ///
+        /// **No discriminator, and that is a choice with a cost.** A
+        /// discriminator is the fragment QUALIFIER vocabulary:
+        /// `resolve`'s diagnosis ladder reads its flip as the name's own
+        /// discriminator changing sign. This decision is not a qualifier
+        /// — its verdict picks which shared edge a chord descends to,
+        /// and adds nothing to the name's qualifiers — so it stays out.
+        /// The cost: when its flip is what makes a chord's name vanish
+        /// or move (the chord leaves its rim and the emitter refuses, or
+        /// lands in another shared edge), the ladder ranks that flip as
+        /// a generic one rather than as the name's own.
+        ChordOnRim,
+    }
+}
 
-/// The on-member-edge predicate's name (`emit_union`'s `Flush`): whether
-/// a point of a union's result lies on a member edge or at a member
-/// vertex, and at which end.
-///
-/// **In the [`FAMILY`], unlike [`CHORD_ON_RIM`].** Its verdicts decide
-/// which member edge a finished edge is a piece of, and which member
-/// vertex or edge a finished vertex is named for, so they enter the
-/// name, and a flip of one is an N2 discriminator flip. `resolve`'s
-/// ladder reads a family flip on the path as the name's own.
-pub(crate) const ON_MEMBER_EDGE: &str = "name_frag_on_member_edge";
-
-/// The chord-on-rim predicate's name (`emit_topo`'s `chord_within`):
-/// whether a boolean's chord between two faces of one operand lies
-/// within an edge those faces share — the rim a merged pair's key side
-/// reads it through to, an unmerged pair's one shared rim, or, where
-/// the pair shares several edges, each of them in turn
-/// (`rim_holding`). On a straight rim it places the chord's ends on the
-/// rim's segment; on a curved one it orders them along the carrier
-/// (`Track::cover_as`).
-///
-/// **Outside the [`FAMILY`], and that is a choice with a cost.** The
-/// family is the fragment QUALIFIER vocabulary: `resolve`'s diagnosis
-/// ladder reads a `name_frag_` flip as the name's own discriminator
-/// changing sign. This predicate is not a qualifier — its verdict
-/// picks which shared edge a chord descends to, and adds nothing to
-/// the name's qualifiers — so it stays out. The cost: when its flip is
-/// what makes a chord's name vanish or move (the chord leaves its rim
-/// and the emitter refuses, or lands in another shared edge), the
-/// ladder ranks that flip as a generic one rather than as the name's
-/// own.
-pub(crate) const CHORD_ON_RIM: &str = "name_chord_on_rim";
+impl NameRead {
+    /// Whether it is an N2 discriminator: a decision whose verdict
+    /// enters the name as a fragment's own qualifier.
+    pub(crate) const fn discriminates(self) -> bool {
+        match self {
+            Self::OnMemberEdge => true,
+            Self::ChordOnRim => false,
+        }
+    }
+}
 
 /// What each of the naming layer's decisions decides, in the words a
 /// refusal or a diagnosis states in place of the predicate's name
 /// (which is routing, kept to `Debug`): a clause with no colon or dash
 /// of its own.
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
-    (ON_MEMBER_EDGE, "a point's place along an edge"),
-    (CHORD_ON_RIM, "whether a chord lies on its rim"),
     (
-        crate::pose::SEL_PLANE_DISTANCE,
+        NameRead::OnMemberEdge.key(),
+        "a point's place along an edge",
+    ),
+    (
+        NameRead::ChordOnRim.key(),
+        "whether a chord lies on its rim",
+    ),
+    (
+        crate::pose::SelectionRead::PlaneDistance.key(),
         "which side of a selection's stated distance from a plane a point lies on",
     ),
 ];

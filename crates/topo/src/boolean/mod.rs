@@ -335,6 +335,19 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             }
         });
     }
+    // `geom`'s one-carrier reading, the carrier half of a point on a span.
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom::CarrierRead as C;
+        return match read {
+            C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
+                Some("whether a point lies on an edge's carrier")
+            }
+            // The same walk with a radius, read by the pose alone: whether
+            // the window about a crossing misses an edge's span.
+            C::PieceClearBy => Some("how two edges' carriers meet"),
+            C::Unadmitted | C::Speed => None,
+        };
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
@@ -383,6 +396,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
+        // Whether a line an edge held still holds it, read beside its faces
+        // where the edge is described again or joined.
+        "edge_line_holds" => BooleanDecision::EdgeOnFaces.subject(),
         crate::euler::VERTICES_JOIN => "whether two stored points are one point",
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         crate::session_box::SESSION_BOX_POINT => {
@@ -612,9 +628,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
              its tangent can be lifted through"
         }
         "bool_point_past_every_reach" => "whether a point stands past every face of the solid",
-        // The point-on-span reading's two halves, which the on-carrier
-        // crossing and the boundary pass read: `geom`'s one-carrier
-        // reading and `geom_brep::curve_pair`'s span reading.
+        // `geom_brep::curve_pair`'s span half of the point-on-span reading,
+        // which the on-carrier crossing and the boundary pass read
+        // (`geom::CarrierRead` is its carrier half, above).
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
         | "curve_pair_span_end_straddle"
@@ -640,14 +656,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // The order of that reading's probes along the edge
         // (`geom_brep::curve_face::stretch`).
         "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
-        "curve_carrier_gap"
-        | "curve_carrier_clear"
-        | "curve_carrier_straddle"
-        | "curve_carrier_piece_clear"
-        | "curve_carrier_piece" => "whether a point lies on an edge's carrier",
-        // The same walk with a radius, read by the pose alone: whether the
-        // window about a crossing misses an edge's span.
-        "curve_carrier_piece_clear_by" => "how two edges' carriers meet",
         // Every row of `geom_brep::curve_pair::pose`, by its prefix.
         p if p.starts_with("curve_pair_pose_") => "how two edges' carriers meet",
         "curve_pair_meet_same" | "curve_pair_meet_stretch" => "how two edges' carriers meet",
@@ -741,7 +749,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::spline_region::SPLINE_REGION_CARRIER => {
             "how far a point lies off a spline face's carrier"
         }
-        crate::spline_trim::SPLINE_TRIM_ARM | crate::spline_trim::SPLINE_TRIM_CLEAR => {
+        crate::spline_trim::SPLINE_TRIM_ARM
+        | crate::spline_trim::SPLINE_TRIM_CLEAR
+        | crate::spline_trim::SPLINE_TRIM_SIDE => {
             "whether a point of a spline face's carrier lies clear of the face's trim"
         }
         _ => return None,
@@ -5045,7 +5055,7 @@ pub enum BooleanError {
     /// attachment gate refused its description on a reading no move of
     /// the parts reaches. It ends in the defect ending (a kernel bug,
     /// loudly), or, on a fitted carrier, in the certification's own
-    /// last resort. A line chord read in band of one of its faces is an
+    /// last resort. A line read in band of one of its faces is an
     /// [`BooleanError::Escalated`] of
     /// [`BooleanDecision::EdgeOnFaces`].
     ///
@@ -6339,7 +6349,8 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position or its reach is not a number",
+                        "the corner's position or its reach is not a finite number, or not one \
+                         the scalar certifies",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
