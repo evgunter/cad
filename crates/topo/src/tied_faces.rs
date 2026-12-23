@@ -42,9 +42,9 @@
 //!   one at an apex.
 //!
 //! **What is no pair here**: two planes, and two faces on one surface, which
-//! lie on each other where they overlap and are a coincidence's to read; and corners that meet along one ray
-//! alone, tied there by [`crate::tied_vertex::tied`], whose sector has no
-//! width.
+//! lie on each other where they overlap and are a coincidence's to read; and
+//! corners that meet along one ray alone, tied there by
+//! [`crate::tied_vertex::tied`], whose sector has no width.
 
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
