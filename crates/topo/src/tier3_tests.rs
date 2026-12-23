@@ -2217,18 +2217,19 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
     }
 }
 
-/// A vertex's tied faces with the order of each pair taken out: the faces
-/// and each corner's half-edges in key order, the way the second of them
-/// stands past the first, the edges and the shared creases among the rims.
-fn tied_faces_at(
-    facts: &crate::Tier3Facts<f64>,
-    vertex: crate::VertexKey,
-) -> Vec<(
+/// One tied pair as [`tied_faces_at`] states it: the faces, each corner's
+/// half-edges, the way the second stands past the first, and the shared
+/// creases among the rims.
+type TiedPairStated = (
     [crate::FaceKey; 2],
     [[crate::HalfEdgeKey; 2]; 2],
     Vec3<f64>,
     Vec<crate::EdgeKey>,
-)> {
+);
+
+/// A vertex's tied faces with the order of each pair taken out: the lesser
+/// face first.
+fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Vec<TiedPairStated> {
     facts
         .tied_faces(vertex)
         .iter()

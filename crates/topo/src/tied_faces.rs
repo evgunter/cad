@@ -526,7 +526,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             return None;
         };
         let closes = self.facts.closes(x.edge)?;
-        let at = if x.from_start() {
+        let at = if x.at_start() {
             closes.start
         } else {
             closes.end

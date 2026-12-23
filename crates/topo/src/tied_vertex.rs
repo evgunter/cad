@@ -84,7 +84,7 @@ pub(crate) struct Leaving<T: geom_core::Real> {
 
 impl<T: geom_core::Real> Leaving<T> {
     /// Whether it leaves the vertex at its edge's start, else at its end.
-    pub(crate) fn from_start(&self) -> bool {
+    pub(crate) fn at_start(&self) -> bool {
         self.plus
     }
 
