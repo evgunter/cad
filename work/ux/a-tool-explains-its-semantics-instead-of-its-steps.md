@@ -2,11 +2,14 @@
 id: a-tool-explains-its-semantics-instead-of-its-steps
 kind: issue
 title: the blend tool opens on a paragraph about stored selections, and commits a fillet without asking its radius
-status: open
+status: closed
 opened: 2026-12-10
 priority: P2
 cost: E
 refs: [a-disabled-pane-control-says-why-only-on-hover]
+branch: ux/open-on-the-selection
+closed: 2026-12-23
+pr: 9994
 ---
 
 ## Finding
@@ -37,3 +40,13 @@ One instruction line ("click the edges to round, then set the
 radius"), the freeze note behind a "?" for those who care, a radius
 field in the form, and the committed node selected. A body selected in
 the graph is a body.
+
+## Closed (2026-12-23)
+
+PR 9994. The blend tool opens on its steps, "pick the edges, commit, then
+type the size". What happens if the body changes later is in a fold, there
+and in the shell tool. `Select all edges` takes a body selected in the graph
+where its node draws only one. The form has no radius field on purpose: a
+create gesture commits the node, and its number is typed on the node, which
+the commit selects (`crates/viewer/README.md`, "A create gesture commits the
+node").

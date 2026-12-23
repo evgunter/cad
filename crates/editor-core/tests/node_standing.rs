@@ -202,7 +202,7 @@ fn every_standing_renders_one_way_through_every_door() {
         assert_eq!(checks, ChecksError::Placement(standing));
         speaks(
             "the checks registry",
-            "checks: placement ",
+            "checks: a counted body: ",
             &checks,
             standing,
         );
@@ -347,7 +347,7 @@ fn the_checks_placement_refusal_names_the_node_the_repair_is_at() {
     assert_eq!(refusal, ChecksError::Placement(standing));
     speaks(
         "the checks registry",
-        "checks: placement ",
+        "checks: a counted body: ",
         &refusal,
         standing,
     );
@@ -492,7 +492,7 @@ fn reads(code: &str) -> usize {
 /// items are not read); a new reader reds, and the answer is to read
 /// through `Evaluation::usable` or to give the file its line here. A
 /// listed file that stops reading is not a red.
-const READERS: [(&str, &str); 29] = [
+const READERS: [(&str, &str); 30] = [
     (
         "crates/editor-core/src/eval/store.rs",
         "a drive's node store holds a node's result whole, value or refusal, as the run \
@@ -506,6 +506,12 @@ const READERS: [(&str, &str); 29] = [
         "crates/editor-core/src/checks/at_rest.rs",
         "a per-member gap assertion holds at each member: the rows read the result's \
          members (`NodeResult::members`), or the one value of an assertion evaluated once",
+    ),
+    (
+        "crates/editor-core/src/checks/pieces.rs",
+        "the connectedness walk counts every body of a finished evaluation, a family's member \
+         by member (`NodeResult::members`), and passes over a node with no value: a counted \
+         body's missing value is refused by its standing first (`Evaluation::built`)",
     ),
     (
         "crates/editor-core/src/checks.rs",
@@ -648,7 +654,7 @@ const READERS: [(&str, &str); 29] = [
          asks the family the `Members` standing names whether it is one of bodies",
     ),
     (
-        "crates/viewer/src/tree.rs",
+        "crates/viewer/src/nodes.rs",
         "the tree row renders a failed node's own error and links the node its error names \
          for repair, and a poisoned row renders its source's",
     ),

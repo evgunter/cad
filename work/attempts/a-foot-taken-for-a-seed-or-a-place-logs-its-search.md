@@ -4,7 +4,7 @@ kind: issue
 title: A foot taken for a seed or a place logs its search, so two lanes can part on how it was found
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 refs: [a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record, a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
 ---
@@ -22,24 +22,38 @@ no counterpart for. `cut_cylinder`'s `Assemble` node held 304
 `splitting::containment`'s `hit`.
 
 Where the foot is a step of a question the reader door records
-(`Curve3::on_carrier`, `Span::read`, `Span::place`) the search leaves
-with its attempt. These readers take the foot itself and still log its
-search (read, none shown to part):
+(`Curve3::on_carrier`, `Span::read`, `Span::place`, and the rays of
+`solid_contain::curved_edges`, whose attempts leave no step) the search
+leaves with its attempt. The readers below take the foot itself and still
+log its search. **Any of them can part the lanes now** where one lane
+admits a foot and the other holds an end or finds none, with the same
+answer above it: the search is the one that parted in `cut_cylinder`. By
+reading, none shown to part a document at its own site.
 
-- `edge_join`'s `Piece::walk`;
-- `pair_section`'s site readings (`foot_within` over the tube's pieces,
-  and two `settle_foot` calls);
-- `curve_pair`'s `walk` (a return's foot, a run's seed), `pose` (a
-  seed) and `pose::window`;
-- `offset_derive`'s gap and `certify`'s re-anchored ends.
+**The foot is a means** (a seed, a start, a bound; the answer is another
+reading's, and which foot was found is a heuristic's choice, which
+records nothing, DESIGN `[verdicts.consumers]`):
 
-`Foot::seed` certifies nothing, so a reader that takes only a seed makes
-a heuristic's choice, which records nothing (DESIGN
-`[verdicts.consumers]`). A reader that takes a place rests on the
-admission, and its question is whether there is a foot.
+- `curve_pair::pose`'s `foot`: a seed the pose reads on;
+- `curve_pair::walk`'s `polished_feet`: places `Span::contact` then reads;
+- `curve_pair::pose::window`'s on reading: an anchor, any point of the
+  carrier serves;
+- `Span::beside`: a start for the closest pair's polish;
+- `curve_face::store`'s `stored_beside`: a place whose tangent is read;
+- `boolean/edge_join`'s `walk`, for the next station's seed.
+
+**The foot is the question's answer, or what it is decided on**:
+
+- `boolean/edge_join`'s `walk`, for the stations `one_carrier` reads
+  (`Foot::on_carrier`, of a foot found outside the question) and for the
+  joined edge's far parameter;
+- `pair_section`'s `witness` (which component a point lies on),
+  `polished` (a site's place, `settle_foot`);
+- `certify`'s re-anchored ends (`SplineFoot`, `settle_foot`);
+- `curve_pair::walk`'s `return_in`: the meeting's parameter;
+- `offset_derive`'s `nearest`: the gap ranks the candidates.
 
 ## What a unit owes
 
-Each reader sorted as one or the other, the first kind off the record and
-the second asked once; or an argument at the site why both lanes admit
-alike.
+The first kind off the record; the second asked once, the search inside
+its question. Or an argument at the site why both lanes admit alike.

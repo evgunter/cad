@@ -34,12 +34,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use pncad::document::{
-    DocRef, DocumentId, PartResolver, PersistError, ProfileDoc, Recourse, ResolveFailure, Staged,
-    load,
+    ContentPin, DocRef, DocumentId, PartResolver, PersistError, ProfileDoc, Recourse,
+    ResolveFailure, Staged, load,
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::{
-    HistoryArea, Missing, Replaces, Scan, VersionSource, Workspace, WorkspaceError,
+    HistoryArea, Missing, Replaces, Scan, Version, VersionSource, Workspace, WorkspaceError,
 };
 
 use crate::history::{History, HistoryNotice};
@@ -203,7 +203,7 @@ impl core::fmt::Display for DocIoError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),
-            Self::Persist { said, .. } => f.write_str(&crate::tree::said(said)),
+            Self::Persist { said, .. } => f.write_str(&crate::nodes::said(said)),
             Self::History(error) => write!(f, "{error}"),
         }
     }
@@ -222,11 +222,39 @@ impl core::error::Error for DocIoError {}
 /// for a file the document layer refuses, [`DocIoError::History`] for
 /// a head the shared validator refuses.
 pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), DocIoError> {
+    History::open(
+        HistoryArea::open(file_dir(path)),
+        document_at(path, tol)?,
+        tol,
+    )
+    .map_err(|e| DocIoError::History(Box::new(e)))
+}
+
+/// **Whether the file at `path` reads as a document**, with nothing
+/// opened.
+///
+/// # Errors
+///
+/// As [`open`], the history aside.
+pub fn reads(path: &Path, tol: Tol) -> Result<(), DocIoError> {
+    document_at(path, tol).map(|_| ())
+}
+
+/// The document the file at `path` holds.
+fn document_at(path: &Path, tol: Tol) -> Result<ProfileDoc, DocIoError> {
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
-    History::open(HistoryArea::open(file_dir(path)), loaded(&text, tol)?, tol)
-        .map_err(|e| DocIoError::History(Box::new(e)))
+    loaded(&text, tol)
+}
+
+/// **The version of document `id` the file at `path` holds**, and
+/// `None` where no version of it can be read there.
+pub fn version_at(path: &Path, id: DocumentId, tol: Tol) -> Option<ContentPin> {
+    let doc = document_at(path, tol).ok()?;
+    (doc.id() == id)
+        .then(|| Version::of(&doc, tol).ok())?
+        .map(|version| version.pin())
 }
 
 /// The document `text` spells.

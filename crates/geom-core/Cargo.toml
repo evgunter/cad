@@ -24,9 +24,10 @@ workspace = true
 # and `k_stats::margin_watch`, the funnel's reading of a margin a row
 # names, bit for bit, with no branch in the funnel when this is off;
 # and `sym::NodeRecord::read`, the reach of a record's `over` that
-# editor-core's node-store rows read.
-# Enabled by `topo`'s, `profile`'s, `sweep`'s and `editor-core`'s
-# `test-support` and by geom-brep's and editor-core's dev-dependencies.
+# editor-core's node-store rows read; and `spline::restrictions`, the
+# count of a net's cuts that geom's, geom-brep's and topo's rows read.
+# Enabled by the `test-support` of geom, geom-brep, topo, profile, sweep
+# and editor-core, and by their dev-dependencies here.
 test-support = ["dep:strum"]
 # K-telemetry recording scalar (`k_stats::Probe`), opt-in. Probe is a
 # `Real` instantiation like `Interval`, so every generic-over-`Real` body
@@ -123,6 +124,9 @@ rayon = { workspace = true }
 quantity = { path = "../quantity" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+dev-externals = { path = "../dev-externals" }
 proptest = { workspace = true }
 # Shared fuzz harness for this crate's randomized sweeps (one RNG, the
 # per-run seed, the CAD_FUZZ_EFFORT dial). A dependency-free leaf crate
@@ -140,7 +144,7 @@ num-dual = { workspace = true }
 # integration tests under `cargo test -p` (scripts/gates/test-support-self-edge.sh),
 # and `sym-revalue-testing` for the contradiction instrument's planted
 # rows (`sym::contradiction`), which read the recorder.
-geom-core = { path = ".", features = ["test-support", "sym-revalue-testing"] }
+geom-core = { path = ".", features = ["test-support", "sym-revalue-testing", "identity-pass-testing", "sym-profile-testing"] }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.

@@ -1576,6 +1576,49 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }))
 }
 
+/// **[`read_in_turn_with`] for a question one attempt answers**: the
+/// attempt runs `readings` whole, whatever it reads in what order, and the
+/// record holds the answer and none of them. Where it does not answer, the
+/// reader's own refusal comes back, with whether an escalation was
+/// recorded for it (`ending`'s, or the first the attempt caught).
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+) -> Result<Answered<A, V>, Refused<E>> {
+    let read = read_in_turn_with(name, [readings], |readings, _| {
+        Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
+            ending: ending(&report),
+            report,
+        }))
+    });
+    let unanswered = match read {
+        Ok(Ok(answered)) => return Ok(answered),
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    let escalated = matches!(unanswered, Unanswered::Escalated { .. });
+    let Some((_, refusal)) = unanswered.into_attempts().pop() else {
+        unreachable!("the question's one attempt ended")
+    };
+    Err(Refused { refusal, escalated })
+}
+
+/// Why a question of [`ask`] was not answered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Refused<E> {
+    /// The reader's refusal.
+    pub refusal: E,
+    /// Whether the record holds an escalation for it. One that ended on no
+    /// margin leaves none, and the caller says so on the record or argues
+    /// why it need not.
+    pub escalated: bool,
+}
+
 /// The one classification funnel of the kernel: notes `name` for the
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
@@ -2081,11 +2124,39 @@ pub fn decide_across<T: Decide, N: Names>(
 ///
 /// As [`decide_across`].
 pub fn decide_across_reported<T: Decide, N: Names>(
-    [far, floor]: [N; 2],
+    names: [N; 2],
     datum: T,
     swing: T,
     band: Band,
 ) -> Result<(Sign, MarginDiag), N::Escalation> {
+    across(names, datum, swing, band).map(|(served, far)| (served.sign, far))
+}
+
+/// [`decide_across`] with the margin its sign was decided on: the far
+/// row's for a Zero, the floor's for a definite sign, which carries that
+/// sign (the far row's is a magnitude). For a reader that agrees two such
+/// readings and hands a pair that differs to [`straddle`].
+///
+/// # Errors
+///
+/// As [`decide_across`].
+pub fn decide_across_served<T: Decide, N: Names>(
+    names: [N; 2],
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    across(names, datum, swing, band).map(|(served, _)| served)
+}
+
+/// [`decide_across`]'s one body: the sign with the margin it was decided
+/// on, and the far row's margin.
+fn across<T: Decide, N: Names>(
+    [far, floor]: [N; 2],
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<(Decided, MarginDiag), N::Escalation> {
     let swing = swing.abs();
     let far_key = far.predicate().name();
     let Decided { sign, margin } =
@@ -2094,13 +2165,15 @@ pub fn decide_across_reported<T: Decide, N: Names>(
         })
         .map_err(|e| far.escalation(e, Mint(())))?;
     match sign {
-        Sign::Zero => Ok((Sign::Zero, margin)),
+        Sign::Zero => Ok((Decided { sign, margin }, margin)),
         Sign::Positive => {
             let near = (datum - swing).max(T::zero()) + (datum + swing).min(T::zero());
-            Ok(match decide_nonzero(floor, Margin::of(near), band)? {
-                NonzeroSign::Positive => (Sign::Positive, margin),
-                NonzeroSign::Negative => (Sign::Negative, margin),
-            })
+            let (side, near) = decide_nonzero_reported(floor, Margin::of(near), band)?;
+            let sign = match side {
+                NonzeroSign::Positive => Sign::Positive,
+                NonzeroSign::Negative => Sign::Negative,
+            };
+            Ok((Decided { sign, margin: near }, margin))
         }
         Sign::Negative => unreachable!(
             "`{far_key}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \
@@ -2609,6 +2682,45 @@ pub fn splice(recording: Detached) {
 /// would read, to the driver, as a node that decided.
 pub fn splice_superseded(recording: Detached) {
     splice_channels(recording, false);
+}
+
+/// **[`splice_superseded`], saying why** the outcome does not rest on what
+/// `recording` left undecided: the form a step of a question asked through
+/// the reader door uses, where the verdicts go with the attempt and an
+/// escalation dropped is all that is left to get wrong.
+pub fn supersede(recording: Detached, why: &'static str) {
+    let _ = why;
+    splice_superseded(recording);
+}
+
+/// **A step whose undecided readings stay unless `settled` says its
+/// outcome does not rest on them**, and then `why` ([`supersede`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a step's run, its escalations kept unless its caller says why not"
+)]
+pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce(&R) -> bool) -> R {
+    let (out, recording) = detached(work);
+    if settled(&out) {
+        supersede(recording, why);
+    } else {
+        splice(recording);
+    }
+    out
+}
+
+/// **Whether `margin` is proved positive** ([`prove`]), as a step of a
+/// question that holds an answer either way: "not proved" is no refusal,
+/// and `why` says what answers then ([`step`]).
+pub fn proved<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    why: &'static str,
+) -> bool {
+    matches!(
+        step(why, || prove(name, margin), |_| true),
+        Ok(Sign::Positive)
+    )
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for
@@ -3254,6 +3366,7 @@ impl crate::real::CertifiedEnclosure for Probe {
 
     fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         value: C,
+        _: crate::real::door::AdmitDoor,
     ) -> crate::real::Admission<C> {
         crate::real::Admission::of(value)
     }

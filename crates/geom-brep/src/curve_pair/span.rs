@@ -6,9 +6,10 @@
 //!
 //! **Two readings, one composition.** Whether a point is on a span is two
 //! questions, each read at the point's foot over the span
-//! ([`Span::foot`], [`geom::Curve3::foot_within`], found here from the
-//! point and a seed, so a foot is never another point's). Whether the point lies on the carrier
-//! is the carrier's own reading ([`geom::Foot::on_carrier`]): on by the
+//! ([`Span::foot`], [`geom::Curve3::foot_within`], found from the point
+//! and a seed as a step of the question, so a foot is never another
+//! point's). Whether the point lies on the carrier is the carrier's own
+//! reading ([`geom::Foot::on_carrier`]): on by the
 //! foot's gap, off only by a lower bound on the distance from the whole
 //! carrier. Where the foot sits against the span's ends is this module's
 //! reading, [`Span::place`], which decides no carrier membership.
@@ -173,17 +174,17 @@
 //! (`curve_pair_span_on`), within the ends or past them
 //! (`curve_pair_span_within`), and where on it (`curve_pair_span_at`).
 //! The parameter and the margin handed back beside it are values: the
-//! foot is found before the question is asked, and a parameter that is a
-//! restart's instead (`geom`'s `Foot::on_carrier`) is said to be
+//! foot is the search's, the same whichever reading answers, and a
+//! parameter that is a restart's instead (`geom`'s `Foot::on_carrier`) is said to be
 //! (`curve_pair_span_restarted`).
 
 use geom::cover::Cover;
-use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, OnCarrier};
-use geom_core::k_stats::{
-    self, Answer, Answered, AttemptEnd, Ended, Says, decide_reported, straddle,
-};
+use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
+use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
+
+use crate::curve_face::carrier_distance::Run;
 
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
@@ -292,18 +293,25 @@ pub enum Reading<T> {
     Off,
 }
 
-/// **Where a point stands against a span**, the answer [`Span::read`]
-/// records.
+/// **What [`Span::read`] answers**: [`Reading`] without the values it
+/// hands back, since an answer holds nothing the record does not
+/// ([`Answer`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stands {
-    /// Inside, clear of both ends. `restarted` is the carrier's
-    /// ([`OnCarrier::On`]): the parameter handed back is the walk's kept
-    /// piece's foot and not the span's own.
-    Inside { restarted: bool },
-    /// Within the band of this end's point.
-    At(SpanEnd),
-    /// Off the span.
-    Off,
+struct Spot {
+    /// Where on the span the point is; [`Place::Past`] is off it.
+    place: Place,
+    /// The carrier's ([`OnCarrier::On`]): the parameter handed back is the
+    /// walk's kept piece's foot and not the span's own.
+    restarted: bool,
+}
+
+impl Spot {
+    const fn at(place: Place) -> Self {
+        Self {
+            place,
+            restarted: false,
+        }
+    }
 }
 
 /// A point's place on a span: `Zero` on it, `Positive` off it.
@@ -339,27 +347,25 @@ impl Answer for Place {
     }
 }
 
-impl Answer for Stands {
-    /// On the span or off it, and on it where ([`at_verdict`]) and
-    /// whether the parameter is a restart's
+impl Answer for Spot {
+    /// The place's verdicts, and whether the parameter is a restart's
     /// (`curve_pair_span_restarted`).
     fn says(self) -> Says {
-        let (sign, at, restarted) = match self {
-            Self::Off => (Sign::Positive, None, false),
-            Self::Inside { restarted } => (Sign::Zero, at_verdict(None), restarted),
-            Self::At(end) => (Sign::Zero, at_verdict(Some(end)), false),
-        };
+        let Says {
+            sign,
+            beside: [at, _],
+        } = self.place.says();
+        let restarted = self
+            .restarted
+            .then_some(("curve_pair_span_restarted", Sign::Positive));
         Says {
             sign,
-            beside: [
-                at,
-                restarted.then_some(("curve_pair_span_restarted", Sign::Positive)),
-            ],
+            beside: [at, restarted],
         }
     }
 
     fn carries(self) -> bool {
-        matches!(self, Self::Inside { .. })
+        self.place == Place::Inside
     }
 }
 
@@ -382,7 +388,7 @@ impl Walk {
     /// The walk over `span` from `q`, run on the first ask.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, door: inside the span's question, the span's clearance of a point, read once and kept for every foot read against it; held so each read splices or supersedes it as its answer falls"
+        reason = "reader door, door: a step of the span's question; the walk is read once for all its steps, so its escalations are held until one answers from it"
     )]
     fn of<T: Decide>(
         &mut self,
@@ -411,10 +417,11 @@ impl Walk {
         }
     }
 
-    /// The reading is done: a record no answer rested on is superseded.
-    fn done(mut self) {
+    /// The reading is done: where it answered past the walk, `why` the
+    /// answer does not rest on what the walk left undecided.
+    fn done(mut self, why: &'static str) {
         if let Some(record) = self.read.as_mut().and_then(|(_, r)| r.take()) {
-            k_stats::splice_superseded(record);
+            k_stats::supersede(record, why);
         }
     }
 }
@@ -956,7 +963,7 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
-        self.asked(
+        Self::asked(
             SPAN_WITHIN,
             || self.place_steps(q, near, band).map(Answered::<_, ()>::bare),
             |refused| *refused,
@@ -974,55 +981,38 @@ impl<'a, T: Decide> Span<'a, T> {
         let place = match self.ends_read(q, band) {
             Some(EndRule::At(which, _)) => Ok(Place::End(which)),
             Some(EndRule::Apart(chords)) => self
-                .place_apart(&foot, Some(chords), near, band, &mut walk)
+                .place_apart(&foot, Some(chords), Some(near), band, &mut walk)
                 .map(Place::from),
             None => self
-                .place_apart(&foot, None, near, band, &mut walk)
+                .place_apart(&foot, None, Some(near), band, &mut walk)
                 .map(Place::from),
         };
-        walk.done();
+        walk.done("a step that answered from the walk, or was refused on it, said so");
         place
     }
 
-    /// **One question about a point against this span**, its readings run
-    /// as the one attempt of the reader door
-    /// ([`k_stats::read_in_turn_with`]): the record holds the answer under
-    /// `name` and none of the readings, so a box that proves it by another
-    /// reading than its witness records alike. A refusal is the one
-    /// `readings` gives, ranked by `refused`, and the record holds one
-    /// escalation, `name`'s, on its margin.
+    /// **One question about a point against this span** ([`k_stats::ask`]):
+    /// the record holds the answer under `name` and none of the readings,
+    /// so a box that proves it by another reading than its witness records
+    /// alike. A refusal is the one `readings` gives, ranked by `refused`,
+    /// and the record holds one escalation, `name`'s, on its margin, or
+    /// says that a walk could not run (`curve_pair_span_unwalked`).
     fn asked<A: Answer, V: k_stats::Value, E>(
-        &self,
         name: &'static str,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
     ) -> Result<Answered<A, V>, E> {
-        let mut readings = Some(readings);
-        let read = k_stats::read_in_turn_with(name, [()], |(), _| {
-            let readings = readings
-                .take()
-                .unwrap_or_else(|| unreachable!("the question has one attempt"));
-            Ok::<_, core::convert::Infallible>(readings().map_err(|report| {
-                Ended {
-                    ending: refused(&report)
-                        .escalation()
-                        .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
-                    report,
-                }
-            }))
-        });
-        match read {
-            Ok(Ok(answered)) => Ok(answered),
-            Ok(Err(unanswered)) => {
-                // reader_door: refusal — the question's one attempt did not answer: its own refusal
-                let ended = unanswered.into_attempts().pop();
-                let Some((_, refusal)) = ended else {
-                    unreachable!("the question's one attempt ended")
-                };
-                Err(refusal)
+        k_stats::ask(name, readings, |refusal| {
+            refused(refusal)
+                .escalation()
+                .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
+        })
+        .map_err(|k_stats::Refused { refusal, escalated }| {
+            if !escalated {
+                k_stats::answered("curve_pair_span_unwalked", Sign::Zero);
             }
-            Err(never) => match never {},
-        }
+            refusal
+        })
     }
 
     /// **`q`'s foot over the span** (module docs), found from `near`
@@ -1040,70 +1030,123 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// **A parameter of this span where it comes close to `other`**,
+    /// searched from `near`: the closest pair's polish
+    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// never a decision: a reader that finds the span's point there on
+    /// `other` holds a point of both, and one that does not has learnt
+    /// nothing.
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> T
+    where
+        T: geom::StoresFoot,
+    {
+        let from = other
+            .foot(
+                self.carrier.eval(near),
+                geom::mid_param(other.t0, other.t1),
+                band,
+            )
+            .seed();
+        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
+        super::polish::pair_held(
+            |s| self.carrier.ders1(s),
+            |t| other.carrier.ders1(t),
+            (near, from),
+            |_| true,
+            (hold(self), hold(other)),
+        )
+        .0
+    }
+
     /// **Whether a foot inside the span is no place of `q` on it**: a
     /// foot that is not the nearest point (an ellipse's, a spiric's, a
-    /// spline's) whose gap is decided past the band
-    /// (`curve_pair_span_foot_gap`), of a point the walk over the span
-    /// clears (the walk over the span) and the whole carrier reads on
-    /// ([`Curve3::on_carrier`], from `near`). On the carrier and clear of
-    /// the span, `q` is on the carrier past the span; the foot over the
-    /// span is a stationary point inside it, the span's nearest to a
-    /// point elsewhere along the carrier, and its parameter's place says
-    /// nothing of `q`. A point off the carrier keeps its foot's place, as
-    /// a point beside the span does. The two readings are asked only
-    /// where the gap is past the band, and each record is spliced where
-    /// the answer rests on it and superseded otherwise. In [`Self::read`]
-    /// it all but never fires: a point the carrier does not read on has
-    /// met the span's early clearance first, and one it reads on at a far
-    /// foot is rare. It matters through [`Self::place`], where no
-    /// clearance comes first, and so for [`Self::past_by`]'s windows.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, door: inside the span's question, the foot's gap, then its carrier, each read in turn: the gap's run is superseded where the carrier answers past it"
-    )]
-    fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool
+    /// spline's) not proved within the band of `q`,
+    /// of a point the walk over the span clears and the whole carrier
+    /// reads on ([`Curve3::on_carrier`], from `near`). On the carrier and
+    /// clear of the span, `q` is on the carrier past the span; the foot
+    /// over the span is a stationary point inside it, the span's nearest
+    /// to a point elsewhere along the carrier, and its parameter's place
+    /// says nothing of `q`. A point off the carrier keeps its foot's
+    /// place, as a point beside the span does.
+    ///
+    /// The foot keeps its place only on a decided reading:
+    /// - the foot is not past the band from `q`, which a proof decides
+    ///   wherever it holds (`curve_pair_span_foot_near`, DESIGN
+    ///   `[verdicts]`, the band);
+    /// - the walk keeps a piece decided within the band of `q`, or in the
+    ///   band at every member of a box;
+    /// - or the carrier reads `q` off.
+    ///
+    /// # Errors
+    ///
+    /// The reading left undecided where none of these holds and the point
+    /// is not read past.
+    fn far_inside(
+        &self,
+        foot: &Foot<'_, T>,
+        near: T,
+        band: Band,
+        walk: &mut Walk,
+    ) -> Result<bool, CarrierRefusal>
     where
         T: geom::StoresFoot,
     {
         if !self.ended || foot.nearest().is_some() {
-            return false;
+            return Ok(false);
         }
         let q = foot.point();
-        let (gap, gap_record) = k_stats::detached(|| {
-            decide_reported("curve_pair_span_foot_gap", Margin::of(foot.gap()), band)
-        });
-        if !matches!(
-            gap,
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            })
+        let within = band.escalate_width().at::<T>() - foot.gap();
+        if k_stats::proved(
+            "curve_pair_span_foot_near",
+            Margin::of(within),
+            "a foot not proved near leaves the walk and the carrier to answer",
         ) {
-            k_stats::splice_superseded(gap_record);
-            return false;
+            return Ok(false);
         }
-        let mut records = vec![gap_record];
-        let on = walk.clears(self, q, band) && {
-            let (on, carrier) = k_stats::detached(|| {
-                matches!(
-                    self.carrier.on_carrier(q, near, band),
-                    Ok(OnCarrier::On { .. })
-                )
-            });
-            records.push(carrier);
-            on
-        };
-        if on {
-            walk.rests();
-        }
-        for record in records {
-            if on {
-                k_stats::splice(record);
-            } else {
-                k_stats::splice_superseded(record);
+        let kept = match walk.of(self, q, band) {
+            Ok(Clearance::Clear) => None,
+            Ok(Clearance::Near(Ok(_))) => return Ok(false),
+            Ok(Clearance::Near(Err(diag))) if geom_core::ladder::in_band(&diag) => {
+                return Ok(false);
             }
+            Ok(Clearance::Near(Err(diag))) => Some(diag.into()),
+            Err(refusal) => Some(refusal),
+        };
+        match (kept, self.carrier.on_carrier(q, near, band)) {
+            (_, Ok(OnCarrier::Off)) => Ok(false),
+            (None, Ok(OnCarrier::On { .. })) => {
+                walk.rests();
+                Ok(true)
+            }
+            (Some(refusal), _) | (None, Err(refusal)) => Err(refusal),
         }
-        on
+    }
+
+    /// **The place of a point at no end whose carrier answered by a
+    /// restart** ([`OnCarrier::On`]): the restart's `t` is the parameter
+    /// handed on, so its own sides place the point and not the span's
+    /// foot's. Inside, the point is on the span at `t`. Past, the point is
+    /// off the span where the walk clears it, and otherwise the carrier
+    /// may pass by it again inside the span, which nothing here has read.
+    ///
+    /// # Errors
+    ///
+    /// The sides' escalation, or the walk's reading of the piece it kept.
+    fn place_restarted(
+        &self,
+        q: Point3<T>,
+        t: T,
+        chords: Option<[Result<Decided, Indeterminate>; 2]>,
+        band: Band,
+        walk: &mut Walk,
+    ) -> Result<ApartPlace, CarrierRefusal> {
+        let Some(chords) = chords else {
+            return Ok(ApartPlace::Inside);
+        };
+        match self.past_side(self.branch(t), chords, band)? {
+            None => Ok(ApartPlace::Inside),
+            Some((chord, _)) => self.past_by_walk(q, chord, band, walk),
+        }
     }
 
     /// **The end `t` is held at**: `t` not decided apart from one of the
@@ -1114,34 +1157,18 @@ impl<'a, T: Decide> Span<'a, T> {
     /// no end and on an endless span. The held end's reading rests on its
     /// chord and on the span's walk, never on the order, so an undecided
     /// order's record is superseded.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, door: inside the span's question, whether a held end is the foot: an order read in turn with the walk's own end, spliced where it decides and superseded where the walk answers"
-    )]
     fn held_end(&self, t: T) -> Option<SpanEnd> {
         if !self.ended {
             return None;
         }
         let at = |end: T| {
-            let (order, record) =
-                k_stats::detached(|| k_stats::param_order("curve_pair_span_held_end", t, end));
-            match order {
-                Ok(Sign::Zero) => {
-                    k_stats::splice(record);
-                    true
-                }
-                Ok(_) => {
-                    k_stats::splice(record);
-                    false
-                }
-                // Undecided apart from the end, the foot is held there:
-                // the held arm's answers rest on the chord or the walk,
-                // never on the order.
-                Err(_) => {
-                    k_stats::splice_superseded(record);
-                    true
-                }
-            }
+            let order = k_stats::step(
+                "an order left undecided holds the foot at the end, whose answer rests on its \
+                 chord or the walk",
+                || k_stats::param_order("curve_pair_span_held_end", t, end),
+                Result::is_err,
+            );
+            !matches!(order, Ok(Sign::Negative | Sign::Positive))
         };
         if at(self.t0) {
             Some(SpanEnd::Start)
@@ -1198,7 +1225,7 @@ impl<'a, T: Decide> Span<'a, T> {
     pub fn place_root(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
+        mut joined: impl FnMut(SpanEnd, Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1332,7 +1359,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, (at, to)).then(|| EndRun {
+            let got = joined(end, Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });
@@ -1389,7 +1416,7 @@ impl<'a, T: Decide> Span<'a, T> {
             if refuse {
                 k_stats::splice(record);
             } else {
-                k_stats::splice_superseded(record);
+                k_stats::supersede(record, "the regions the side allows agree");
             }
             why = why.or(Some(side_why));
         }
@@ -1510,11 +1537,14 @@ impl<'a, T: Decide> Span<'a, T> {
     /// ([`Self::ends_read`]), `None` on a span with no ends. A foot held at
     /// an end (module docs, "The held end") is past the span by the chord
     /// to the end it is held at, which the certificate below stands on.
+    /// `near` is the seed a foot inside the span is checked from
+    /// ([`Self::far_inside`]), `None` where the caller has read that the
+    /// point is not past it.
     fn place_apart(
         &self,
         foot: &Foot<'_, T>,
         chords: Option<[Result<Decided, Indeterminate>; 2]>,
-        near: T,
+        near: Option<T>,
         band: Band,
         walk: &mut Walk,
     ) -> Result<ApartPlace, CarrierRefusal>
@@ -1523,11 +1553,7 @@ impl<'a, T: Decide> Span<'a, T> {
     {
         let (q, t) = (foot.point(), self.branch(foot.seed()));
         let Some(chords) = chords else {
-            return Ok(if self.far_inside(foot, near, band, walk) {
-                ApartPlace::Past
-            } else {
-                ApartPlace::Inside
-            });
+            return self.kept_inside(foot, near, band, walk);
         };
         let held = foot
             .nearest()
@@ -1543,14 +1569,44 @@ impl<'a, T: Decide> Span<'a, T> {
                 }
             }
             None => match self.past_side(t, chords, band)? {
-                None if self.far_inside(foot, near, band, walk) => return Ok(ApartPlace::Past),
-                None => return Ok(ApartPlace::Inside),
+                None => return self.kept_inside(foot, near, band, walk),
                 Some((chord, _)) => chord,
             },
         };
         if foot.nearest().is_some() {
             return Ok(ApartPlace::Past);
         }
+        self.past_by_walk(q, chord, band, walk)
+    }
+
+    /// A foot read inside the span: its place, or past it
+    /// ([`Self::far_inside`]).
+    fn kept_inside(
+        &self,
+        foot: &Foot<'_, T>,
+        near: Option<T>,
+        band: Band,
+        walk: &mut Walk,
+    ) -> Result<ApartPlace, CarrierRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        match near {
+            Some(near) if self.far_inside(foot, near, band, walk)? => Ok(ApartPlace::Past),
+            _ => Ok(ApartPlace::Inside),
+        }
+    }
+
+    /// **Past the span on the walk's certificate** (module docs, "Past
+    /// needs a nearest foot"): `q` clear of the span itself, `chord` its
+    /// chord to the end it is read past.
+    fn past_by_walk(
+        &self,
+        q: Point3<T>,
+        chord: Decided,
+        band: Band,
+        walk: &mut Walk,
+    ) -> Result<ApartPlace, CarrierRefusal> {
         let cleared = walk.of(self, q, band);
         walk.rests();
         match cleared? {
@@ -1605,7 +1661,7 @@ impl<'a, T: Decide> Span<'a, T> {
         if clear {
             k_stats::splice(record);
         } else {
-            k_stats::splice_superseded(record);
+            k_stats::supersede(record, "a ball not cleared is no answer");
         }
         clear
     }
@@ -1703,16 +1759,16 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
-        let Answered { answer, value } = self.asked(
+        let Answered { answer, value } = Self::asked(
             SPAN_ON,
             || self.read_steps(q, near, band),
             SpanRefusal::refused,
         )?;
-        Ok(match (answer, value) {
-            (Stands::At(which), _) => Reading::End(which),
-            (Stands::Off, _) => Reading::Off,
-            (Stands::Inside { .. }, Some((t, margin))) => Reading::On { t, margin },
-            (Stands::Inside { .. }, None) => {
+        Ok(match (answer.place, value) {
+            (Place::End(which), _) => Reading::End(which),
+            (Place::Past, _) => Reading::Off,
+            (Place::Inside, Some((t, margin))) => Reading::On { t, margin },
+            (Place::Inside, None) => {
                 unreachable!("the door holds an answer to the value it carries")
             }
         })
@@ -1733,7 +1789,7 @@ impl<'a, T: Decide> Span<'a, T> {
         q: Point3<T>,
         near: T,
         band: Band,
-    ) -> Result<Answered<Stands, (T, MarginDiag)>, SpanRefusal>
+    ) -> Result<Answered<Spot, (T, MarginDiag)>, SpanRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -1743,7 +1799,7 @@ impl<'a, T: Decide> Span<'a, T> {
             // point may be at that end too.
             Some(EndRule::At(which, _)) => {
                 k_stats::splice(chord_record);
-                return Ok(Answered::bare(Stands::At(which)));
+                return Ok(Answered::bare(Spot::at(Place::End(which))));
             }
             Some(EndRule::Apart(chords)) => Some(chords),
             None => None,
@@ -1752,15 +1808,11 @@ impl<'a, T: Decide> Span<'a, T> {
         let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
+                k_stats::supersede(chord_record, "off the carrier no end is within the band");
                 k_stats::splice(carrier);
-                return Ok(Answered::bare(Stands::Off));
+                return Ok(Answered::bare(Spot::at(Place::Past)));
             }
-            Ok(OnCarrier::On {
-                t,
-                margin,
-                restarted,
-                ..
-            }) => Ok((t, margin, restarted)),
+            Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
             Err(refused) => Err(refused),
         };
         // Neither on nor off the carrier: the point may be on it past the
@@ -1768,23 +1820,40 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut walk = Walk::new();
         if on.is_err() && self.ended && foot.nearest().is_none() && walk.clears(self, q, band) {
             walk.rests();
-            return Ok(Answered::bare(Stands::Off));
+            k_stats::supersede(chord_record, "clear of the span, clear of its ends");
+            k_stats::supersede(carrier, "clear of the span, on its carrier or not");
+            return Ok(Answered::bare(Spot::at(Place::Past)));
         }
         k_stats::splice(chord_record);
-        let place = self.place_apart(&foot, chords, near, band, &mut walk);
-        walk.done();
-        // Past the span is an answer the carrier's reading does not
-        // decide.
-        if !(matches!(place, Ok(ApartPlace::Past)) && on.is_err()) {
+        let place = match on {
+            Ok((FootParam::Restarted(t), _)) => self.place_restarted(q, t, chords, band, &mut walk),
+            Ok((FootParam::Own(_), _)) => {
+                self.place_apart(&foot, chords, Some(near), band, &mut walk)
+            }
+            // The walk has not cleared the span, so a foot inside it is not
+            // past, and the refusal is the carrier's.
+            Err(_) => self.place_apart(&foot, chords, None, band, &mut walk),
+        };
+        walk.done("a step that answered from the walk, or was refused on it, said so");
+        if matches!(place, Ok(ApartPlace::Past)) {
+            k_stats::supersede(carrier, "past the span, on its carrier or not");
+        } else {
             k_stats::splice(carrier);
         }
         match (place, on) {
-            (Ok(ApartPlace::Inside), Ok((t, margin, restarted))) => Ok(Answered::with(
-                Stands::Inside { restarted },
-                (self.branch(t), margin),
-            )),
+            (Ok(ApartPlace::Inside), Ok((t, margin))) => {
+                let (t, restarted) = match t {
+                    FootParam::Own(t) => (t, false),
+                    FootParam::Restarted(t) => (t, true),
+                };
+                let place = Place::Inside;
+                Ok(Answered::with(
+                    Spot { place, restarted },
+                    (self.branch(t), margin),
+                ))
+            }
             (Ok(ApartPlace::Inside), Err(carrier)) => Err(SpanRefusal::Carrier(carrier)),
-            (Ok(ApartPlace::Past), _) => Ok(Answered::bare(Stands::Off)),
+            (Ok(ApartPlace::Past), _) => Ok(Answered::bare(Spot::at(Place::Past))),
             (Err(place), Ok(_)) => Err(SpanRefusal::Place(place)),
             (Err(_), Err(carrier)) => Err(SpanRefusal::Both(carrier)),
         }

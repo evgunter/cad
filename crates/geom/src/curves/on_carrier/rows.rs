@@ -343,7 +343,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     );
     let narrow = ci.on_carrier(boxed(p, 1e-11), seed, band());
     assert!(
-        matches!(narrow, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.08 - 1e-6 && t.hi() < 0.08 + 1e-6),
+        matches!(narrow, Ok(OnCarrier::On { t: super::FootParam::Own(t) | super::FootParam::Restarted(t), .. }) if t.lo() > 0.08 - 1e-6 && t.hi() < 0.08 + 1e-6),
         "±1e-11: on at the near branch, not the seed's: {narrow:?}"
     );
 }
@@ -362,7 +362,7 @@ fn a_box_reads_on_from_a_seed_on_the_far_branch() {
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
-        matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9 && t.lo() == t.hi()),
+        matches!(on, Ok(OnCarrier::On { t: super::FootParam::Own(t) | super::FootParam::Restarted(t), .. }) if (t.lo() - 0.08).abs() < 1e-9 && t.lo() == t.hi()),
         "on at the point's own branch, at a point parameter: {on:?}"
     );
 }
@@ -380,7 +380,7 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.125), band());
     assert!(
-        matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9),
+        matches!(on, Ok(OnCarrier::On { t: super::FootParam::Own(t) | super::FootParam::Restarted(t), .. }) if (t.lo() - 0.08).abs() < 1e-9),
         "on at the point's own branch: {on:?}"
     );
 }
@@ -456,11 +456,11 @@ fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval()
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
-        matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
+        matches!(on, Ok(OnCarrier::On { t: super::FootParam::Own(t) | super::FootParam::Restarted(t), .. }) if t.lo() > 0.5),
         "On's t is the seed's branch below the band at Interval: {on:?}"
     );
     assert!(
-        matches!(c.on_carrier(p, 0.92, band()), Ok(OnCarrier::On { t, .. }) if t > 0.5),
+        matches!(c.on_carrier(p, 0.92, band()), Ok(OnCarrier::On { t: super::FootParam::Own(t) | super::FootParam::Restarted(t), .. }) if t > 0.5),
         "at f64 too, On at the seed's branch"
     );
 }
@@ -503,7 +503,7 @@ fn a_splines_point_reads_on_at_its_own_branch_from_any_seed() {
     for seed in [0.0, 0.3, 0.5, 1.0] {
         let read = c.foot(p, seed, band()).on_carrier(band());
         assert!(
-            matches!(read, Ok(OnCarrier::On { t, .. }) if (t - 0.35).abs() < 1e-6),
+            matches!(read, Ok(OnCarrier::On { t: super::FootParam::Own(t) | super::FootParam::Restarted(t), .. }) if (t - 0.35).abs() < 1e-6),
             "seed {seed}: on at the point's own branch: {read:?}"
         );
     }
@@ -569,7 +569,7 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
     const READERS: &[(&str, usize, &str)] = &[
         (
             "geom/src/curves/on_carrier/rows.rs",
-            10,
+            11,
             "the foot's own rows",
         ),
         (
@@ -592,14 +592,30 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            2,
+            3,
             "`Span::place` reads the ends' sides at the seed, and whether the foot over \
              the span was held at an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`",
+             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
+             closest pair's polish at it",
+        ),
+        (
+            "geom-brep/src/curve_face/store.rs",
+            1,
+            "`stored_beside` reads the member's tangent at the seed, for a dual's slope \
+             alone: the stored value does not move with it. Another branch's seed would \
+             give a wrong slope, which \
+             `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` \
+             holds",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "a row's chord takes its ends at points of the edge, near the places it asks \
+             for: any point of the edge will do",
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
-            11,
+            16,
             "the held-end row reads that the foot over the span stopped exactly at an \
              end, the far-foot rows that it stopped at a stationary point inside the \
              span, and the axis-point row that the chosen parameter is the seed: each \
@@ -1212,6 +1228,105 @@ fn a_direction_whose_squares_underflow_still_has_an_angle() {
     );
 }
 
+/// **A point on a line or a circle reads on its carrier over a box of
+/// real width**, whichever of the two moves: its foot is in closed form,
+/// so no other candidate lengthens its gap, and the gap is zero at every
+/// member. A point held off the carrier reads off over the same box. Red
+/// if the gap's reading takes the closed foot's reach as an unknown.
+#[test]
+fn a_point_on_a_closed_kind_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Size, Sym, SymBudget, UnitVec3};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
+    let up = Vec3::new(f(0.0), f(0.0), f(1.0));
+    let along = Vec3::new(f(1.0), f(0.0), f(0.0));
+    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        let read = |case: &str| {
+            with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("closed_foot_radius")),
+                    Interval::from_bounds(0.5 - w, 0.5 + w),
+                    0.5 - w,
+                    0.5 + w,
+                );
+                let origin = at(f(0.0), 0.0, 0.0);
+                let (carrier, q, near) = match case {
+                    "a point slides on a line" => (line(origin, along), at(r, 0.0, 0.0), 0.5),
+                    "a line moves with its point" => {
+                        (line(at(r, 0.0, 0.0), up), at(r, 0.0, 0.5), 0.5)
+                    }
+                    "a circle grows with its point" => (
+                        Curve3::circle(origin, up, Size::fixture(r), along),
+                        at(r, 0.0, 0.0),
+                        0.0,
+                    ),
+                    "off the line" => (line(at(r, 0.0, 0.0), up), at(r, 1e-3, 0.5), 0.5),
+                    _ => unreachable!("a named case"),
+                };
+                name(carrier.on_carrier(q, f(near), band()))
+            })
+            .0
+        };
+        for case in [
+            "a point slides on a line",
+            "a line moves with its point",
+            "a circle grows with its point",
+        ] {
+            assert_eq!(read(case), "on", "{case}, box ±{w:e}");
+        }
+        assert_eq!(read("off the line"), "off", "off the line, box ±{w:e}");
+    }
+}
+
+/// **A point at a spline's held end reads on over a box**: the end is the
+/// model's own parameter, so its gap is read alone as a closed form's is,
+/// and where the net moves with the point it is zero at every member. Red
+/// if only a line's and a circle's foot is read alone.
+#[test]
+fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        for off in [0.0, 1e-3] {
+            let got = with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("held_end_slide")),
+                    Interval::from_bounds(-w, w),
+                    -w,
+                    w,
+                );
+                let c: Curve3<Boxed> = spline().fixture_at(geom_core::lift::Embed);
+                let Curve3::Nurbs(net) = c else {
+                    unreachable!("a spline")
+                };
+                let slide = Vec3::new(r, f(0.0), f(0.0));
+                let c = Curve3::Nurbs(std::sync::Arc::new(net.map_points(|p| p + slide)));
+                // Beyond the start, against the end's tangent.
+                let q = Point3::new(r - f(off), f(0.0), f(0.0));
+                let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
+                assert!(matches!(foot.held, super::Held::Model), "{:?}", foot.held);
+                name(foot.on_carrier(band()))
+            })
+            .0;
+            let want = if off == 0.0 { "on" } else { "off" };
+            assert_eq!(got, want, "off {off:e}, box ±{w:e}");
+        }
+    }
+}
+
 /// What a reading of a point on a carrier records: its verdicts, then its
 /// escalations' names.
 fn recorded<R>(
@@ -1273,7 +1388,7 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
 }
 
 /// **Two restarts of one question answer at one place, whatever pieces
-/// their walks keep** ([`super::Foot::restart`]). The hairpin's branches
+/// their walks keep** ([`Curve3::restart`]). The hairpin's branches
 /// lie about `11.5` zeros apart, so the walk clears the near one at `f64`
 /// and, over a wide enough box, keeps a piece of it. Points of the far
 /// branch are read from a seed on the near one, whose foot is past the
@@ -1291,14 +1406,15 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
     for step in 0..12 {
         let q = c.eval(0.915 + 1e-9 * f64::from(step));
         let kept = c
-            .walk_kept(q, c.domain(), super::Clear::Point, band(), |m| m)
+            .walk_kept(q, c.domain(), super::Clear::Point, band(), |p| p.mid)
             .unwrap()
             .1
             .expect("the point is on the carrier");
         assert!(kept > 0.5, "f64 clears the near branch: {kept}");
         let (at_f64, f64_log, _) = recorded(|| c.on_carrier(q, 0.08, band()));
         let Ok(OnCarrier::On {
-            t, restarted: true, ..
+            t: super::FootParam::Restarted(t),
+            ..
         }) = at_f64
         else {
             panic!("a restart answers at f64: {at_f64:?}");
@@ -1314,7 +1430,7 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
         for width in [0.05, 0.2, 0.4, 0.9] {
             let over = boxed(q, width * ZERO);
             let boxed_kept = ci
-                .walk_kept(over, ci.domain(), super::Clear::Point, band(), |m| m)
+                .walk_kept(over, ci.domain(), super::Clear::Point, band(), |p| p.mid)
                 .unwrap()
                 .1
                 .expect("the point is on the carrier");
@@ -1322,20 +1438,14 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
                 recorded(|| ci.on_carrier(over, Interval::from_bounds(0.08, 0.08), band()));
             let near = boxed_kept.hi() < 0.5;
             across += usize::from(near);
-            if let Ok(OnCarrier::On {
-                t: boxed_t,
-                restarted,
-                ..
-            }) = got
-            {
-                assert!(restarted, "the seed's own foot is on the near branch");
+            if let Ok(OnCarrier::On { t: boxed_t, .. }) = got {
+                let super::FootParam::Restarted(boxed_t) = boxed_t else {
+                    panic!("the seed's own foot is on the near branch: {boxed_t:?}");
+                };
                 assert!(!near, "answered from the near branch's piece");
                 let arc = crate::carrier_speed::length_hi(&c, t, boxed_t.lo())
                     .max(crate::carrier_speed::length_hi(&c, t, boxed_t.hi()));
-                assert!(
-                    arc < 2.0 * super::RESTART_ARC * band().escalate(),
-                    "one place: {t} against {boxed_t:?}"
-                );
+                assert!(arc < 3.0 * ZERO, "one place: {t} against {boxed_t:?}");
                 assert_eq!(log, f64_log, "one record");
                 both += 1;
                 apart += usize::from(boxed_kept.lo() > kept || boxed_kept.hi() < kept);
@@ -1349,22 +1459,79 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
     );
 }
 
-/// **A restart that leaves its piece is no answer**
-/// ([`super::Foot::restart`]): the hairpin's point on the near branch,
-/// settled from a middle a tenth of the domain along from it, is found
-/// and is on, and is not taken. Red without
-/// `curve_carrier_restart_along`.
+/// A piece of `c` of which `mid` is the middle, from `start`, as
+/// [`Curve3::point_walk`] reads it from `q`.
+fn piece(c: &Curve3<f64>, q: Point3<f64>, (start, mid): (f64, f64)) -> super::PieceRead<f64> {
+    super::PieceRead {
+        span: (start, 2.0 * mid - start),
+        mid,
+        gap: (c.eval(mid) - q).norm(),
+        reach: ZERO,
+    }
+}
+
+/// **A restart the carrier turns before is no answer**
+/// ([`Curve3::restart`]): the hairpin's point on the near branch, settled
+/// from a piece's middle a tenth of the domain along, is found and is on,
+/// and is not taken, since the carrier's velocity changes by more than a
+/// quarter on the way; settled from beside it, it is. Red without
+/// `curve_carrier_one_way`.
 #[test]
-fn a_restart_that_leaves_its_piece_is_no_answer() {
+fn a_restart_the_carrier_turns_before_is_no_answer() {
     let (c, p) = hairpin(0.2);
-    let foot = c.foot(p, 0.08, band());
-    let settled = c.foot(p, 0.18, band());
+    for (start, mid, taken) in [(0.07, 0.18, false), (0.08 - 1e-8, 0.08 + 1e-8, true)] {
+        assert!(
+            c.foot(p, mid, band()).gap() < ZERO,
+            "the search from {mid} finds the point"
+        );
+        let got = c.restart(p, piece(&c, p, (start, mid)), band());
+        assert_eq!(got.is_some(), taken, "from {mid}");
+    }
+}
+
+/// **A restart is held to the carrier from its piece's start on**
+/// ([`Curve3::restart`]): a piece that starts past the point's foot has
+/// none to settle, though the search finds the point close behind it.
+#[test]
+fn a_restart_does_not_run_back_past_its_piece() {
+    let (c, p) = hairpin(0.2);
+    let step = 5.0 * ZERO / c.deriv(0.08).norm();
+    let from = |start: f64| {
+        c.restart(p, piece(&c, p, (start, start + step)), band())
+            .is_some()
+    };
+    assert!(from(0.08 - step), "the foot is ahead of the start");
+    assert!(!from(0.08 + step), "the foot is behind the start");
+}
+
+/// **A carrier no walk can read says so on the record**
+/// ([`super::Foot::on_carrier`]): a spline all of whose points are one,
+/// whose greatest speed is zero, refuses, and the record holds that and
+/// not nothing.
+#[test]
+fn a_carrier_no_walk_can_read_says_so_on_the_record() {
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point3::new(1.0, 0.0, 0.0); 2],
+            vec![1.0; 2],
+        )
+        .unwrap(),
+    ));
+    let (got, verdicts, escalations) =
+        recorded(|| c.on_carrier(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(
-        settled.gap() < ZERO,
-        "the search from there finds the point"
+        matches!(
+            got,
+            Err(CarrierRefusal::Unwalked(super::PieceWalkRefusal::Unbounded))
+        ),
+        "{got:?}"
     );
-    assert!(foot.restart(0.18, band()).is_none(), "it left the piece");
-    assert!(foot.restart(0.08, band()).is_some(), "it stands by it");
+    assert_eq!(
+        verdicts,
+        [("curve_carrier_unwalked", geom_core::Sign::Zero)]
+    );
+    assert!(escalations.is_empty(), "{escalations:?}");
 }
 
 /// **The search for a point's foot is part of the question**
@@ -1391,16 +1558,95 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
     }
 }
 
-// Review rows of PR 9931, never merged from this branch.
+/// **Two restarts on a closed spline answer at one place** ([`Curve3::restart`]'s
+/// argument). A figure eight whose seam stands about ten zeros past its
+/// crossing: at the crossing, `f64` clears the seam's piece and restarts
+/// on the other pass, while a box a tenth of a zero wide keeps the seam's
+/// piece. Red where a restart on a closed carrier is held to nothing: the
+/// seam piece's foot runs back past the seam, and the two answer half a
+/// turn apart under one record.
+#[test]
+fn two_restarts_on_a_closed_spline_answer_at_one_place() {
+    use geom_core::{Bounds, Interval};
+    let mut apart = Vec::new();
+    for k in 0..15 {
+        let d = (10.16 + 0.02 * f64::from(k)) * ZERO;
+        let points: Vec<Point3<f64>> = (0..24)
+            .map(|i| {
+                let a = d / 5.0_f64.sqrt() + core::f64::consts::TAU * f64::from(i) / 24.0;
+                Point3::new(a.sin(), (2.0 * a).sin(), 0.0)
+            })
+            .collect();
+        let net = crate::PeriodicNurbs3::interpolate(&points).unwrap();
+        let (u0, u1) = net.base_span();
+        let c = Curve3::Periodic(std::sync::Arc::new(net));
+        let (mut lo, mut hi) = (u0 - 1e-6 * (u1 - u0), u0);
+        for _ in 0..80 {
+            let m = 0.5 * (lo + hi);
+            if c.eval(m).x < 0.0 {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        let (p, seed) = (c.eval(lo), u0 + 0.27 * (u1 - u0));
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let (at, log, _) = recorded(|| c.on_carrier(p, seed, band()));
+        let over = boxed(p, 0.1 * ZERO);
+        let (got, boxed_log, _) =
+            recorded(|| ci.on_carrier(over, Interval::from_bounds(seed, seed), band()));
+        if let (Ok(OnCarrier::On { t, .. }), Ok(OnCarrier::On { t: boxed_t, .. })) = (at, got)
+            && (boxed_t.recorded().lo() - t.recorded()).abs() > 0.1 * (u1 - u0)
+            && log == boxed_log
+        {
+            apart.push((d / ZERO, t.recorded(), boxed_t.recorded().lo()));
+        }
+    }
+    assert!(apart.is_empty(), "two places, one record: {apart:?}");
+}
+
+/// **A right restart by a slow end is not refused**: a spline whose
+/// doubled end point slows it there, and a point of it at `t = 1e-3`,
+/// about ten zeros of arc from the kept piece's middle. Red where the arc
+/// between them is charged the greatest speed of the net's whole first
+/// piece ([`crate::carrier_speed::length_hi`]).
+#[test]
+fn a_right_restart_by_a_slow_end_is_taken() {
+    let points = [
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 2.0),
+        (1.0, 3.0),
+        (2.0, 0.5),
+        (2.5, 0.0),
+    ];
+    let mut knots = vec![0.0; 4];
+    knots.extend([0.25, 0.5, 0.75]);
+    knots.extend([1.0; 4]);
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+            points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 7],
+        )
+        .unwrap(),
+    ));
+    let q = c.eval(1e-3);
+    let lost: Vec<_> = (0..20)
+        .map(|s| f64::from(s) / 19.0)
+        .filter(|&seed| name(c.on_carrier(q, seed, band())) != "on")
+        .collect();
+    assert!(lost.is_empty(), "seeds not read on: {lost:?}");
+}
 
 /// **A point on a spline is read on where its foot stands by the kept
 /// piece**, however fast the spline runs elsewhere in the speed bound's
 /// piece. At each point the first foot is off, and the foot settled from
 /// the walk's kept piece is on, its chord to the piece about 1.1
 /// escalations. The speed there changes several-fold within one of the
-/// speed bound's pieces, so `length_hi` reads that stretch as 13 to 16
-/// escalations and `curve_carrier_restart_along` refuses it. RED at
-/// 3dd4b37b5 (escalated); on at c401d23d9.
+/// speed bound's pieces, and the carrier runs one way over the stretch
+/// itself. Red where the stretch is charged that piece's greatest speed.
 #[test]
 fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
     let slow = Curve3::Nurbs(std::sync::Arc::new(
@@ -1427,7 +1673,7 @@ fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
             "{what}: a restart alone answers"
         );
         let mid = c
-            .walk_kept(q, c.domain(), super::Clear::Point, band(), |m| m)
+            .walk_kept(q, c.domain(), super::Clear::Point, band(), |p| p.mid)
             .unwrap()
             .1
             .expect("the point is on the carrier");
@@ -1443,10 +1689,10 @@ fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
 }
 
 /// **A restart that leaves its piece is no answer on a loop run back, nor
-/// past a loop's seam**: `length_hi` reads a periodic cubic's stretch in
-/// its base opening's stored parameter, so a reversed loop's stretch, and
-/// one past the turn, is no length, and the check passes whatever the
-/// distance. RED at 3dd4b37b5.
+/// past a loop's seam** ([`Curve3::restart`]): on a periodic cubic, on the
+/// same loop reversed, and from the end of a turn to a point past the
+/// seam. Red where the stretch is read in the base opening's stored
+/// parameter, which a reversed loop's is not.
 #[test]
 fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     let (forward, _) = periodic_loop();
@@ -1460,8 +1706,8 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
         let (a, b) = c.domain();
         let of = |f: f64| a + f * (b - a);
         let q = c.eval(of(at));
-        let foot = c.foot(q, of(at), band());
-        if let Some((t, ..)) = foot.restart(of(from), band()) {
+        let from_piece = piece(c, q, (a, of(from)));
+        if let Some((t, ..)) = c.restart(q, from_piece, band()) {
             let chord = (c.eval(of(from)) - c.eval(t)).norm();
             taken.push(format!("{what}: taken {chord:.3} m from its piece"));
         }
