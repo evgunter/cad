@@ -2,10 +2,12 @@
 id: tier-3-keeps-no-tie-at-a-lens-node
 kind: issue
 title: Tier 3 keeps no tie at a lens node: two faces tangent at a vertex between the same two shared arcs are no pair of sides tied_vertex reads
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: H
+branch: embedgate/tied-faces
+closed: 2026-12-23
 ---
 
 
@@ -107,3 +109,28 @@ relative curvature is about 0.15 to 0.50 per metre at the sector's rims and
 zero along the ruling alone, which is outside the sector at every tilt. The
 same bodies hold a second pair at that vertex whose corners do not overlap,
 which is not this contact.
+
+## Built (EMBEDGATE, 2026-12-23)
+
+`crates/topo/src/tied_faces.rs` reads the side and keeps it as
+`topo::TiedFaces`; `injective`'s three pencils look it up. Settled while
+building, by the program's orchestrator under the ruling above:
+
+- **Tier 3 refuses only what it read and found wrong**: a relative curvature
+  of two signs in the sector, or one decided Zero with no shared crease to
+  give the side. A reading that does not answer (in band, a crease that
+  closes at order two or whose ends check 4 did not read, a spline face)
+  keeps no fact, and the question refuses, naming the vertex.
+- **One crease that closes gives the side though the open rim reads Zero.**
+  The fact says that the rim read Zero, and the question reads its own depth
+  there. Tier 3 would else refuse valid bodies whose open rim is micrometres
+  long. The Zero is a length: what the wrong side could reach along that rim
+  over its edge as trimmed.
+- **No fact, and no refusal, for a coincidence or a sector of no width**:
+  two edges on one line that are not one shared edge are handed on, and two
+  corners that meet along one ray alone are tied there by `tied_vertex`.
+
+The two pairs of "What PR 9903 leaves to it" certify
+(`rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall`).
+The rods' crossing rims do not:
+`two-walls-tangent-along-a-ruling-share-a-node-alone-and-no-separator-reads-them`.

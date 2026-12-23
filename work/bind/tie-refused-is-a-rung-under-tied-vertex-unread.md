@@ -28,3 +28,9 @@ which one out of the sentence.
 As `WedgeCheck`'s row says for its rung: add `TieRefused` to the
 prelude's validation `pub use`, extend the carried-payloads row, and
 give `ValidationError.findings` a word for the cause.
+
+`ValidationError::TiedFacesUnparted { cause: TiedFacesRefused }`
+(`crates/topo/src/tied_faces.rs`) is a second rung of the same kind: `Cross`
+(two faces pass through each other at a vertex; a defect) or `Narrow` (they
+stand within the tolerance of each other there; move them apart). Its
+disposition cites this row.

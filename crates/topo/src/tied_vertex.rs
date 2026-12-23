@@ -53,7 +53,9 @@
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
 //! than along its edge: a face tangent at the vertex to another's edge is
-//! not a pair of sides, and no row reaches it.
+//! not a pair of sides. Where the two faces are tangent there, their side is
+//! read over the sector they share ([`crate::tied_faces`]); where they are
+//! not, no row reaches it.
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
 use slotmap::SecondaryMap;

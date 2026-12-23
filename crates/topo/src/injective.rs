@@ -45,12 +45,14 @@
 //!   two quadric faces between the same two conic arcs, tangent there,
 //!   the pencil ([`pencil`]): on one face the other's quadric is the
 //!   product of the two arcs' planes, each signed at first order, up to a
-//!   residual decided within the band. A lens it does not read refuses
-//!   typed, naming it. Where the two share one conic arc and each has an
-//!   edge of its own there, the second plane is no edge's and is read off
-//!   the two carriers ([`arc_pencil`]), on tier 3's tie between the two
-//!   own edges; with no tie, walls tangent there whose corners stand on
-//!   one side of the arc refuse, naming the vertex.
+//!   residual decided within the band. Where the two share one conic arc
+//!   and each has an edge of its own there, the second plane is no edge's
+//!   and is read off the two carriers ([`arc_pencil`]); where they share
+//!   the vertex alone, neither plane is a shared edge's
+//!   ([`vertex_pencil`]). Each rests on tier 3's side of the two faces
+//!   there ([`crate::TiedFaces`]): the side it proves is held to that one,
+//!   and with none kept it parts nothing. Across a shared arc the two then
+//!   refuse, naming the vertex.
 //! - **One chart** ([`one_sphere_meets_on_shared`]), two faces on one
 //!   sphere record: read in their one chart, the pair's cells are cut only along
 //!   meridians both faces bound, and each column between them is placed
@@ -448,8 +450,7 @@ pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
 /// The funnel site of a pencil's residual at a node ([`one_pencil`]),
 /// metres: one carrier's quadric less the other's and the product of the
 /// pencil's two planes, over the first carrier's radius. `Zero` is "one
-/// pencil to within the band". A lens's pencil decides its sagitta at
-/// [`SELF_INTERSECTION_SECOND_ORDER`].
+/// pencil to within the band".
 pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// The funnel site of a wedge-0/2π shared edge: the length of the sum of
 /// the two faces' unit outward normals at the shared side's middle,
@@ -49707,6 +49708,9 @@ mod presentation_rows {
         reflex: bool,
         /// Both faces' normals point one way, `b`'s material on `a`'s side.
         one_way: bool,
+        /// The two faces share the node alone: `b`'s other edge is its own
+        /// too, edge 13, leaving at this angle.
+        alone: Option<f64>,
         h: f64,
     }
 
@@ -49727,7 +49731,18 @@ mod presentation_rows {
                 held_apart: true,
                 reflex: false,
                 one_way: false,
+                alone: None,
                 h,
+            }
+        }
+
+        /// [`Self::tied`]'s walls with `b`'s corner from `own` round to
+        /// `to`, inside `a`'s and beside none of its edges.
+        fn alone([own, to]: [f64; 2], h: f64) -> Self {
+            Self {
+                own: [-0.6, own],
+                alone: Some(to),
+                ..Self::tied(0.0, h)
             }
         }
 
@@ -49752,27 +49767,44 @@ mod presentation_rows {
                 let (true, Some(side)) = (self.tied, side) else {
                     return b;
                 };
+                let other = edge(if self.alone.is_some() { 13 } else { 10 });
                 let corners = [
                     (face(1), [edge(10), edge(11)]),
-                    (face(2), [edge(12), edge(10)]),
+                    (face(2), [edge(12), other]),
                 ];
                 b.with_tied_faces(vertex(1), corners, (normal, side), self.held_apart)
             };
-            let face = |w: NodeWall, n, own, along| {
-                w.face(n, self.arc, own, geom_brep::FaceSense::of_same_sense(along))
+            let face = |w: NodeWall, n, (arc, own), along| {
+                w.face(n, arc, own, geom_brep::FaceSense::of_same_sense(along))
             };
-            let mut fb = face(self.b, 12, own[1], self.outside_b == self.one_way);
+            let arcs = [self.arc, self.alone.unwrap_or(self.arc)];
+            let mut fb = face(
+                self.b,
+                12,
+                (arcs[1], own[1]),
+                self.outside_b == self.one_way,
+            );
+            if self.alone.is_some() {
+                fb.edges[0].key = edge(13);
+            }
             if self.reflex {
                 fb.sense = geom_brep::FaceSense::of_same_sense(self.outside_b);
             }
-            let (fa, fb) = (facts(face(self.a, 11, own[0], self.outside_b)), facts(fb));
+            let (fa, fb) = (
+                facts(face(self.a, 11, (arcs[0], own[0]), self.outside_b)),
+                facts(fb),
+            );
             let (sa, sb) = (self.a.surface(), self.b.surface());
             let local = Local {
                 edges: vec![0, 1],
                 vertices: vec![vertex(1)],
             };
             let near = Near {
-                edges: vec![(0, 0)],
+                edges: if self.alone.is_some() {
+                    vec![]
+                } else {
+                    vec![(0, 0)]
+                },
                 vertices: vec![vertex(1)],
             };
             let (u, v) = ((1.0 - self.h, 1.0 + self.h), (0.5 - self.h, 0.5 + self.h));
@@ -49935,6 +49967,75 @@ mod presentation_rows {
             ),
             "{got:?}"
         );
+    }
+
+    /// **Two walls sharing the node alone are parted by the same pencil,
+    /// where tier 3 kept their side** ([`vertex_pencil`]): `b`'s corner
+    /// inside `a`'s, between two edges of its own, whose ellipse neither
+    /// is. At every reach. With no fact, or a rim tier 3 read Zero along
+    /// walls that do hug, it certifies nothing; with the side turned over
+    /// it is a contradiction at the node; and a corner reaching past either
+    /// ellipse, where the walls have crossed, is never parted, nor walls a
+    /// few of the band's zeros off the pencil. Red if the pair is asked of
+    /// no pencil, or its side is not held to tier 3's.
+    #[test]
+    fn two_walls_sharing_the_node_alone_are_parted_by_the_same_pencil() {
+        for h in REACHES {
+            for corner in [[-0.4, 0.3], [0.1, 0.5], [-0.5, 0.0]] {
+                let got = NodeWalls::alone(corner, h).ask();
+                assert!(certifies(&got), "{corner:?}, reach {h}: {got:?}");
+            }
+        }
+        let inside = NodeWalls::alone([-0.4, 0.3], 0.02);
+        let unkept = NodeWalls {
+            tied: false,
+            ..inside
+        }
+        .ask();
+        assert!(!certifies(&unkept), "no fact: {unkept:?}");
+        let turned = NodeWalls {
+            side: Some(Sign::Positive),
+            ..inside
+        }
+        .ask();
+        assert!(
+            matches!(
+                turned,
+                Outcome::Refuse(EngineRefusal::TurnContradicted {
+                    shared: SharedCell::Vertex(v),
+                    ..
+                }) if v == vertex(1)
+            ),
+            "turned over: {turned:?}"
+        );
+        for corner in [[-0.9, 0.0], [0.0, 0.9], [-1.0, 1.0]] {
+            for h in REACHES {
+                let got = NodeWalls::alone(corner, h).ask();
+                assert!(!certifies(&got), "past an ellipse, {corner:?}: {got:?}");
+            }
+        }
+        let off = 20.0 * band().zero();
+        let moved = NodeWalls {
+            b: NodeWall {
+                moved: [off, 0.0, 0.0],
+                ..NodeWall::unit(0.0)
+            },
+            ..inside
+        }
+        .ask();
+        assert!(!certifies(&moved), "off the pencil: {moved:?}");
+        let theta = 10.0 * band().zero();
+        let hugging = NodeWalls {
+            b: NodeWall::unit(core::f64::consts::FRAC_PI_2 - theta),
+            arc: -theta / 2.0,
+            own: [-0.9, -0.8],
+            alone: Some(-0.5),
+            outside_b: true,
+            held_apart: false,
+            ..inside
+        }
+        .ask();
+        assert!(!certifies(&hugging), "hugging: {hugging:?}");
     }
 
     /// **An untied pair at a vertex like it, whose corners do not overlap
