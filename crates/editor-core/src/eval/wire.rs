@@ -2318,9 +2318,48 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         written: pre.written.clone(),
         pieces: pre.pieces.clone(),
         edge_radii: edge_radii(program, pre),
+        forms: written_forms(program, pre),
         frame,
         frame_datum,
     }))
+}
+
+/// **How each canonical loop is written** ([`ProfileValue::forms`]), a
+/// block's as the loop it repeats.
+fn written_forms(
+    program: &ProfileProgram,
+    pre: &ProfilePre,
+) -> Vec<(sweep::LoopForm, Option<usize>)> {
+    use crate::program::LoopProgram as L;
+    fn form<S>(program: &L<S>) -> sweep::LoopForm {
+        match program {
+            L::Circle { .. } => sweep::LoopForm::Circle,
+            L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
+            L::Rectangle { .. } => sweep::LoopForm::Rectangle,
+            L::Chain(_) => sweep::LoopForm::Path,
+            L::Each { body, .. } => form(body),
+        }
+    }
+    pre.naming
+        .loops
+        .iter()
+        .map(|anchor| {
+            let written = pre
+                .written
+                .loop_(anchor.kernel_loop as usize)
+                .map(|at| at.loop_() as usize);
+            match written.and_then(|at| Some((at, program.loops.get(at)?))) {
+                Some((at, program_loop)) => {
+                    (form(program_loop), (program.loops.len() > 1).then_some(at))
+                }
+                None => unreachable!(
+                    "kernel loop {} has no written loop: the anchor names a loop the program \
+                     drew",
+                    anchor.kernel_loop
+                ),
+            }
+        })
+        .collect()
 }
 
 /// **The per-edge radius expressions, in the sweep's own indexing** —
@@ -6335,7 +6374,10 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
     let built = sweep::loft_profiles::<T>(&sections, v_degree, tol).map_err(|e| match e {
-        sweep::LoftError::Skin(s) => NodeErrorKind::Skin(s),
+        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+            error: Box::new(as_written(error, &values)),
+            sections: profiles.to_vec(),
+        },
         other => NodeErrorKind::Loft(other),
     })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. The
@@ -6347,6 +6389,40 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         ValuePayload::Body(values[0].framed(Arc::new(built.body), id, tol)?),
         table,
     ))
+}
+
+/// `error`, its loops told as they are written ([`ProfileValue::forms`]),
+/// which the kernel does not hold (`circle` and `circle_split` in two are
+/// the same two arcs to it) and which decides the pair that is said.
+fn as_written<T: Decide>(
+    error: sweep::SkinError,
+    values: &[Arc<ProfileValue<T>>],
+) -> sweep::SkinError {
+    use sweep::{SectionMismatch, SkinError};
+    let SkinError::SectionShapeMismatch {
+        section,
+        mismatch: SectionMismatch::Vertices { loop_index, .. },
+    } = error
+    else {
+        return error;
+    };
+    let outlines: Vec<sweep::LoopOutline> = values
+        .iter()
+        .enumerate()
+        .map(|(section, value)| {
+            let (form, number) = value.forms[loop_index];
+            sweep::LoopOutline {
+                section,
+                vertices: value.validated.loops()[loop_index].vertices().len(),
+                form,
+                number,
+            }
+        })
+        .collect();
+    let Some(mismatch) = SectionMismatch::among(loop_index, &outlines) else {
+        unreachable!("the kernel refused loop {loop_index}'s counts, and they agree")
+    };
+    SkinError::SectionShapeMismatch { section, mismatch }
 }
 
 /// **Section `section`'s plane**: the first section's, carried by the

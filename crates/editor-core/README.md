@@ -30,7 +30,9 @@
   reads its `f64` rebuild and an instance its part's run, each outside the
   list and held by its own guard), poisons only a
   failed node's descendants, and is generic over the scalar lane `T` (the `f64`
-  build lane; the `Interval` and `Dual` analysis lanes).
+  build lane; the `Interval` and `Dual` analysis lanes). `evaluate_reads`
+  runs only the nodes it is asked for and what they read, and answers a
+  `ReadEvaluation`, which no door takes for an evaluation of the document.
 - **Persistence** is `src/persist/`.
 
 This page holds the witness mechanism (W1–W9), the group boolean, and the

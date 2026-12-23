@@ -319,7 +319,7 @@ impl<H: Headed> Headed for &H {
 /// `None` exactly where [`member_of`] answers `None`.
 pub fn member_reading<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
-    head: &crate::node::SitedFace,
+    head: &impl Headed,
 ) -> Option<(Member, crate::names::StableName)> {
     walked(doc, head).map(|w| (w.member, w.placed))
 }

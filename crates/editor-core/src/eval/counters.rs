@@ -11,6 +11,7 @@ thread_local! {
     static RIGID_MAPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static JUDGEMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static EVALUATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static NODES_RUN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// One body the evaluator mapped by a rigid motion into another frame
@@ -29,10 +30,16 @@ pub(crate) fn judgements(n: usize) {
     let _ = n;
 }
 
-/// One run of [`crate::evaluate`] over a whole document.
+/// One run of [`crate::evaluate`] or [`crate::eval::evaluate_reads`].
 pub(crate) fn evaluation() {
     #[cfg(debug_assertions)]
     EVALUATIONS.with(|n| n.set(n.get().saturating_add(1)));
+}
+
+/// One node a run evaluated rather than took from its memo.
+pub(crate) fn node_run() {
+    #[cfg(debug_assertions)]
+    NODES_RUN.with(|n| n.set(n.get().saturating_add(1)));
 }
 
 /// **The evaluator's builds on this thread so far.**
@@ -44,8 +51,13 @@ pub struct EvalCounters {
     /// Pairwise judgements of a union's or an intersect's members. A
     /// pair certified apart is not judged.
     pub judgements: u64,
-    /// Runs of [`crate::evaluate`], each over a whole document.
+    /// Runs of [`crate::evaluate`], each over a whole document, and of
+    /// [`crate::eval::evaluate_reads`], each over what its readers read.
     pub evaluations: u64,
+    /// Nodes evaluated rather than taken from a memo, in every
+    /// evaluation this thread ran: one of its own, the `f64` rebuild
+    /// beside it, and a part's, whichever worker the node ran on.
+    pub nodes_run: u64,
 }
 
 impl EvalCounters {
@@ -57,6 +69,7 @@ impl EvalCounters {
             rigid_maps: RIGID_MAPS.with(std::cell::Cell::get),
             judgements: JUDGEMENTS.with(std::cell::Cell::get),
             evaluations: EVALUATIONS.with(std::cell::Cell::get),
+            nodes_run: NODES_RUN.with(std::cell::Cell::get),
         }
     }
 
@@ -67,6 +80,7 @@ impl EvalCounters {
             rigid_maps: self.rigid_maps - before.rigid_maps,
             judgements: self.judgements - before.judgements,
             evaluations: self.evaluations - before.evaluations,
+            nodes_run: self.nodes_run - before.nodes_run,
         }
     }
 }

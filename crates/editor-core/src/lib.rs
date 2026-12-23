@@ -192,18 +192,18 @@ pub use measure::{
 pub use meta::MetaVersionError;
 pub use mint::MintId;
 pub use names::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal, CrossingSensesShape,
-    CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName, EntityKind, EntityNamed,
-    FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole, MemberAt, MeridianEnd,
-    NameOrigin, NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup,
-    PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg,
-    RunLine, SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
-    SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName,
-    SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
-    all_vertices, attribute, band, band_rim, carried, denotation, edge_carrier_kind, edge_frame,
-    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
-    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
-    vertex_position,
+    BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
+    CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
+    EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
+    LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
+    NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
+    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SEL_PLANE_DISTANCE, SeamSidesShape,
+    SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense,
+    ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
+    all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
+    carried, denotation, edge_carrier_kind, edge_frame, face_carrier_kind, face_frame,
+    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
+    select, select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,

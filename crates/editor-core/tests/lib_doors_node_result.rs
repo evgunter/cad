@@ -328,7 +328,10 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
         }),
         K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
         K::Revolve(sweep::RevolveError::DegenerateAxis),
-        K::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
+        K::Skin {
+            error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
+            sections: Vec::new(),
+        },
         // The seam arm carries the iso-extraction refusal itself. A
         // control-count mismatch is the invariant
         // `geom_brep::boundary_iso_u` can break, and carrying it is
@@ -385,7 +388,7 @@ fn a_kernel_payload_arm_forwards_the_payloads_own_message() {
             K::WitnessBifurcation(e) => e.to_string(),
             K::Extrude(e) => e.render(geom_brep::recourse::Reading::Build),
             K::Revolve(e) => e.render(geom_brep::recourse::Reading::Build),
-            K::Skin(e) => e.to_string(),
+            K::Skin { error, .. } => error.to_string(),
             K::Loft(e) => e.render(geom_brep::recourse::Reading::Build),
             K::Blend { error, .. } => error.render(geom_brep::recourse::Reading::Build),
             K::Transform(e) => e.render(geom_brep::recourse::Reading::Build),
@@ -501,7 +504,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
     })
     .to_string();
     assert!(
-        with_slab.contains("sections 1 and 2"),
+        with_slab.contains("sections 2 and 3"),
         "the slab's pair did not reach the node message: {with_slab:?}"
     );
 }
