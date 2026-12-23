@@ -712,84 +712,50 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
     }
 }
 
-/// **A datum read off its point by a gap is one question, recorded
-/// once** (`decide_off_point`), in a band of `(1e-9, 1e-8)`:
-///
-/// - a decided sign is one verdict at a gap of zero, at a real one, and
-///   over an enclosure that holds zero;
-/// - one end undecided is the question's escalation, on that end's
-///   margin, though the other end is definite, and no verdict stands
-///   beside it;
-/// - two ends decided apart are one straddle under the second name;
-/// - an escalation is terminal only where the end it carries is wholly in
-///   band, and that end is the one carried where the other is not.
+/// **What a reading across a swing records does not depend on what the
+/// swing reads**, and the margin served carries the sign
+/// (`decide_across_served`), in a band of `(1e-9, 1e-8)`: a definite sign
+/// is the far row and the floor row, a Zero the far row alone, at a swing
+/// of zero, at a real one, and over an enclosure that holds zero.
 #[test]
-fn a_datum_off_its_point_records_its_answer_once() {
-    use geom_core::k_stats::{Bracket, decide_off_point};
-    use geom_core::{Band, Decide, Interval, Margin, Sign};
-
-    /// The sign, or the escalation's name and whether it is terminal,
-    /// after checking the frame holds that one record and nothing else.
-    fn read<T: Decide>(m: T, gap: T) -> Result<Sign, (&'static str, bool)> {
+fn a_swings_reading_sets_no_count_of_records() {
+    use geom_core::k_stats::{Bracket, decide_across_served};
+    use geom_core::{Band, Decide, Interval, Sign};
+    fn read<T: Decide>(datum: T, swing: T) -> (Sign, Vec<(&'static str, Sign)>) {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let bracket = Bracket::open();
-        let got = decide_off_point(["row", "row_straddle"], Margin::of(m), gap, band);
+        let served = decide_across_served(["row", "row_floor"], datum, swing, band).unwrap();
         let log = bracket.finish();
-        match got {
-            Ok(decided) => {
-                let kept: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
-                assert_eq!(kept, [("row", decided.sign)], "one verdict");
-                assert!(log.escalations.is_empty(), "no escalation beside it");
-                Ok(decided.sign)
-            }
-            Err(why) => {
-                assert!(log.verdicts.is_empty(), "no verdict beside an escalation");
-                assert_eq!(log.escalations.len(), 1, "one escalation");
-                assert_eq!(log.escalations[0].source, why, "the one returned");
-                Err((why.predicate.unwrap(), why.terminal_sliver))
-            }
-        }
+        assert!(log.escalations.is_empty());
+        let kept = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        (served.sign, kept)
     }
-    let boxed = Interval::from_bounds;
-
-    for gap in [0.0, 5e-9] {
-        assert_eq!(read(1.0, gap), Ok(Sign::Positive), "gap {gap:e}");
-        assert_eq!(read(-1.0, gap), Ok(Sign::Negative), "gap {gap:e}");
-    }
-    assert_eq!(read(0.0, 0.0), Ok(Sign::Zero));
-    assert_eq!(read(0.0, 9e-10), Ok(Sign::Zero));
     for (m, sign) in [
         (1.0, Sign::Positive),
         (-1.0, Sign::Negative),
         (0.0, Sign::Zero),
     ] {
-        assert_eq!(read(boxed(m, m), boxed(0.0, 9e-10)), Ok(sign), "{m}");
+        let want = if sign == Sign::Zero {
+            vec![("row", Sign::Zero)]
+        } else {
+            vec![("row", Sign::Positive), ("row_floor", sign)]
+        };
+        for swing in [0.0, 9e-10] {
+            assert_eq!(read(m, swing), (sign, want.clone()), "{m} across {swing:e}");
+        }
+        let boxed = read(
+            Interval::from_bounds(m, m),
+            Interval::from_bounds(0.0, 9e-10),
+        );
+        assert_eq!(boxed, (sign, want), "{m} over a box");
     }
-
-    // The end nearer zero in band, the other definite; either way round.
-    assert_eq!(read(1.2e-8, 5e-9), Err(("row", false)));
-    assert_eq!(read(-1.2e-8, 5e-9), Err(("row", false)));
-    // Zero below, Positive above.
-    assert_eq!(read(1.05e-8, 1e-8), Err(("row_straddle", false)));
-    assert_eq!(
-        read(boxed(1.05e-8, 1.05e-8), boxed(1e-8, 1e-8)),
-        Err(("row_straddle", false)),
-        "a narrower box may narrow the gap"
-    );
-
-    // One end reaches out of the band: a narrower box may decide it.
-    assert_eq!(
-        read(boxed(1.2e-8, 1.2e-8), boxed(0.0, 5e-9)),
-        Err(("row", false))
-    );
-    // One end wholly in band at every member: none can.
-    assert_eq!(
-        read(boxed(1.2e-8, 1.2e-8), boxed(4e-9, 5e-9)),
-        Err(("row", true))
-    );
-    // The end from below is curable and the one from above is not.
-    assert_eq!(
-        read(boxed(4e-9, 5e-9), boxed(3.5e-9, 4.5e-9)),
-        Err(("row", true))
-    );
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    for (m, near) in [(1.0, 1.0 - 0.25), (-1.0, 0.25 - 1.0)] {
+        let served = decide_across_served(["row", "row_floor"], m, 0.25, band).unwrap();
+        assert_eq!(
+            served.margin.diagnostic_f64_for_error_text(),
+            geom_core::ErrorTextReading::Value(near),
+            "{m}: the reading nearest the flip, on the sign's own side"
+        );
+    }
 }
