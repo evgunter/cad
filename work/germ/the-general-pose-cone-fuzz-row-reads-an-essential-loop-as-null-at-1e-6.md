@@ -8,8 +8,7 @@ opened: 2026-12-23
 
 
 Met by SECTARMS's torus gap lane (2026-12-23) running topo's section rows
-at ε 1e-6 on 9f0a21b5e7. That lane's change is to the torus pairs' gap,
-which a pair of cones does not read. It was not re-run on main.
+at ε 1e-6. It fails alike, with 4 mismatches, on main `9daae21df7`.
 
 `topo boolean::section_cert::cone_pair_search::the_general_pose_cone_rows_agree_with_the_traced_section`
 (`crates/topo/src/boolean/section_cert/cone_pair_search.rs:1274`) fails

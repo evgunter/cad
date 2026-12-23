@@ -56,6 +56,7 @@ fn rotation(frame: &geom::Frame<f64>) -> [V3; 2] {
 /// sweep is plain `f64`, so a gap this near an edge of the band may be read
 /// on either side of that edge. It is no share of ε: at a metre it is some
 /// `10⁻¹⁵`. The pose's distance from the world origin is not in it.
+#[allow(clippy::unwrap_used)] // a torus and its three partners each have an axis
 pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
     let extent = |s: &Surface<f64>| match s {
         Surface::Torus { ring, .. } => ring.major_radius() + ring.minor_radius(),
