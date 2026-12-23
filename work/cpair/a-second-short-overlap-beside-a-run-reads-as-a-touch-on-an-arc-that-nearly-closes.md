@@ -22,7 +22,8 @@ ends are meetings of one stretch.
 Two arcs of one circle can overlap twice. Where one overlap is a run and the
 other is 10 to 20 ε long, the second's middle is held undecided, and refuses
 the pair, unless a listed meeting rings it. That takes the long arc's own two
-ends 10 to 20 ε apart too, in 104 of 104 silent reads out of 76,214. The
+ends about as near each other: 8 to 22 ε, by the second review's derivation.
+In the 104 silent reads out of 76,214 they stand 9.1 to 19.6 ε apart. The
 answer is then `Ok`: the run, and one point where the second overlap is.
 
 A circle of radius 0.5, one arc from 0 to a turn less 15 ε, the other from a
@@ -30,8 +31,8 @@ turn less 1 rad to a turn and 15 ε.
 
 ## How bad
 
-The pair is still read as sharing a run (`Meetings::shares_a_run`), so no
-reader takes the two for clear. What goes unsaid is that they overlap in two
+**P2, because** the pair is still read as sharing a run
+(`Meetings::shares_a_run`), so no reader takes the two for clear. What goes unsaid is that they overlap in two
 places. No body is known to have such an arc.
 
 ## Owed

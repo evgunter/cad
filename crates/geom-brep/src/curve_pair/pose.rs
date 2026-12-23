@@ -940,60 +940,26 @@ pub fn pose<T: geom::StoresFoot>(
 ) -> Result<Pose<T>, PoseRefusal> {
     let (ka, kb) = (a.carrier().kind(), b.carrier().kind());
     match super::method(ka, kb) {
-        Method::Closed(arm) => closed(arm, a, b, &Known::none(), band).map_err(PoseRefusal::Closed),
+        Method::Closed(arm) => closed(arm, a, b, &[], band).map_err(PoseRefusal::Closed),
         Method::Walk => Err(PoseRefusal::Walked { a: ka, b: kb }),
     }
 }
 
-/// **The meetings the spans' ends found.** An end left undecided is not
-/// among them, and refuses the pair on its own ("On the spans", in the
-/// module docs).
-pub(super) struct Known<T: geom_core::Real> {
-    found: Vec<Candidate<T>>,
-}
-
-impl<T: geom_core::Real> Known<T> {
-    /// No end read.
-    const fn none() -> Self {
-        Self { found: Vec::new() }
-    }
-
-    /// The meetings `read` holds of `a` and `b`, once both spans' ends are
-    /// read into it.
-    pub(super) fn of(a: &Span<'_, T>, b: &Span<'_, T>, read: &super::Found<T>) -> Self
-    where
-        T: Decide,
-    {
-        Self {
-            found: read
-                .points
-                .iter()
-                .map(|m| super::candidate(a, b, m))
-                .collect(),
-        }
-    }
-
-    /// The list with the spans' roles swapped.
-    fn flipped(&self) -> Self {
-        Self {
-            found: self.found.iter().copied().map(flip).collect(),
-        }
-    }
-}
-
-/// [`pose`] for a closed-form arm.
+/// [`pose`] for a closed-form arm, `known` the meetings the spans' ends
+/// found. An end left undecided is not among them, and refuses the pair on
+/// its own (module docs, "On the spans").
 pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     // Where one side is a circle and the other an ellipse, the ellipse
     // comes first, so in one plane the reading against the circle is at
     // its exact foot. Across planes the two-conic arm picks the conic it
     // reads by its crossing, whatever the kinds (`conic_conic`).
-    let flipped = known.flipped();
+    let flipped: Vec<_> = known.iter().copied().map(flip).collect();
     match arm {
         Arm::LineLine => line_line(a, b, band),
         Arm::LineConic => line_conic(a, b, known, band),
@@ -1698,7 +1664,7 @@ fn line_line<T: Decide>(
 fn line_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
@@ -1731,7 +1697,7 @@ fn line_conic<T: geom::StoresFoot>(
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
-            if !known.found.is_empty() && one_stretch(k, den, band) {
+            if !known.is_empty() && one_stretch(k, den, band) {
                 return Ok(Pose::Generic(Vec::new()));
             }
             // The line's height above the plane runs `|d̂·n̂|` per metre,
@@ -1812,7 +1778,7 @@ fn line_conic<T: geom::StoresFoot>(
         }))
     };
     if flat
-        && let [j] = &known.found[..]
+        && let [j] = known
         && level.found_run(j, (k.speed_hi(), swing), band)
     {
         return Ok(Pose::Generic(Vec::new()));
@@ -1822,7 +1788,7 @@ fn line_conic<T: geom::StoresFoot>(
     // deflation"): then both roots are read (`Slant::roots`, which
     // decides no gap between them), and ringing drops the one within the
     // band of the found meeting's point.
-    let harmonic = match &known.found[..] {
+    let harmonic = match known {
         [j] if !reflected(&k, &range, j, e, band) => {
             let (lo, hi) = level.roots();
             Harmonic::Cross(vec![lo, hi])
@@ -1830,7 +1796,7 @@ fn line_conic<T: geom::StoresFoot>(
         _ => owed(
             &k,
             &range,
-            &known.found.iter().map(|c| c.tb).collect::<Vec<_>>(),
+            &known.iter().map(|c| c.tb).collect::<Vec<_>>(),
             band,
         )?,
     };
@@ -1890,6 +1856,11 @@ fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indet
 /// that meets lies on (`curve_pair_pose_found_one`, a proof's inequality;
 /// module docs, "A found meeting that is all of them"):
 /// `den²/(2κ) > e + 2e/|den|`, `κ` the conic's tightest bend.
+///
+/// It reads the carriers alone. That the ends found list every meeting of
+/// the spans rests on [`super::Found::finish`], which refuses the pair on an
+/// end left undecided (`one_curve_rows`'
+/// `an_end_in_the_gap_is_not_passed_over_for_another` goes red without it).
 fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
     let two = T::from_f64(2.0);
     let e = band.escalate_width().at::<T>();
@@ -2084,7 +2055,7 @@ fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     coplanar: Coplanar,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
@@ -2143,7 +2114,8 @@ fn conic_conic<T: geom::StoresFoot>(
             Pick::Negative | Pick::Tie => false,
         };
         if across_b {
-            let read = transverse((b, &kb, &ka, a), &hb, arm, &known.flipped(), band);
+            let flipped: Vec<_> = known.iter().copied().map(flip).collect();
+            let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
             return Ok(swapped(read?));
         }
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
@@ -2224,7 +2196,7 @@ fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
     lever: Lever<T>,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let range = Range::over(h);
@@ -2236,7 +2208,6 @@ fn transverse<T: geom::StoresFoot>(
         height: h.h,
     };
     let joints: Vec<_> = known
-        .found
         .iter()
         .map(|c| window::Joint {
             point: c.point,
@@ -2369,7 +2340,7 @@ fn coplanar_circles<T: Decide>(
     kb: &dyn Conic<T>,
     slant: T,
     place: &impl Fn(T) -> Candidate<T>,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ra, rb) = (ka.speed_hi(), kb.speed_hi());
@@ -2405,7 +2376,7 @@ fn coplanar_circles<T: Decide>(
             cross_hi: hi * (far + rb) / swing,
         },
     };
-    let found: Vec<T> = known.found.iter().map(|c| c.ta).collect();
+    let found: Vec<T> = known.iter().map(|c| c.ta).collect();
     Ok(match owed(ka, &range, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
@@ -2910,7 +2881,10 @@ fn reflected<T: Decide>(
         super::Ring::Out => return true,
         // Which branch a ring that may hold the reflection is on, the angle
         // below reads, and an angle it leaves undecided reads both roots.
-        super::Ring::In | super::Ring::Open(_) => {}
+        super::Ring::In => {}
+        super::Ring::Open(open) => {
+            let _ = open.stands();
+        }
     }
     let tau = T::pi() + T::pi();
     let turn = mirror - j.tb;

@@ -27,6 +27,11 @@ falling span (`walk.rs`, `falls`), and `Curve3::foot_within` sorts the two;
 the side of an end (`curve_pair_span_end_side`) looks to be read as if
 they rise.
 
+**Since PR 10022** the same read lists one point, an end, where it listed
+none. `shared` is still set with no run, so the answer is as wrong.
+`Span::witness_params` holds a foot to a falling span as to a rising one; no
+row asks it to, since which order a span takes is this row's to say.
+
 ## Whether a caller makes one (2026-12-23, by reading)
 
 **None found among the callers of `curve_pair::meet`.** Looked for: every

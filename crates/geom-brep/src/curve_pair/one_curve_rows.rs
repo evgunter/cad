@@ -475,6 +475,84 @@ fn an_overlap_past_the_escalation_is_a_run_or_a_refusal() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// **Nor where a witness stands just inside the overlap**: the short span
+/// starts within the zero of the long one's middle, a witness that reads as
+/// that end, up to the zero nearer the far one. Red where the witnesses are
+/// listed before the ends: the witness's ring then holds the far end of an
+/// overlap up to eleven times the zero long.
+#[test]
+fn a_witness_just_inside_an_overlap_hides_neither_end() {
+    let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+    let round = circle([0.0; 3], [0.0, 0.0, 1.0], 0.5);
+    let z = band().zero();
+    for (what, c, r) in [("line", &line, 1.0), ("circle", &round, 0.5)] {
+        let long = Span::new(c, (-1.0, 1.0));
+        for (off, l) in [(0.9, 10.8), (0.5, 10.2), (0.9, 10.1)] {
+            let short = Span::new(c, (-off * z / r, (l - off) * z / r));
+            for met in either_way(&long, &short) {
+                assert!(
+                    met.as_ref().map_or(true, Meetings::shares_a_run),
+                    "{what}, {l} long, {off} before the middle: {met:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Two touches either side of a gap are asked about along both spans**: an
+/// arc comes round to fourteen times the zero from its start, and a sliver
+/// lies over the gap, on both ends. Along the arc the two are most of a
+/// turn apart; along the sliver, the gap's middle is on neither side
+/// decided, and the pair refuses in either order. Red where the stretch rule
+/// is asked along one span alone.
+#[test]
+fn two_touches_over_a_narrow_gap_refuse_in_either_order() {
+    let r = 0.5;
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], r);
+    let turn = core::f64::consts::TAU;
+    let z = band().zero() / r;
+    let arc = Span::new(&c, (0.0, turn - 14.0 * z));
+    let sliver = Span::new(&c, (turn - 14.5 * z, turn + 0.5 * z));
+    for met in either_way(&arc, &sliver) {
+        assert!(
+            matches!(&met, Err(why) if matches!(why.fault, MeetFault::Escalated(_))),
+            "{met:?}"
+        );
+    }
+}
+
+/// **A stretch is read across the seam of a span with no ends**: a circle
+/// with no ends and its tangent, two meetings ten microns apart either side
+/// of the seam, with the tangent in the zero between them, are one stretch;
+/// a chord's two crossings there are two. Red where the last meeting is not
+/// next to the first.
+#[test]
+fn a_stretch_is_read_across_the_seam() {
+    let r = 0.5;
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], r);
+    let endless = Span::new(&c, (0.0, core::f64::consts::TAU)).endless();
+    let read = |half: f64, x: f64| {
+        let up = geom_core::UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0));
+        let l = Curve3::line(Point3::new(x, 0.0, 0.0), up);
+        let b = Span::new(&l, (-0.4, 0.4));
+        let on = |t| super::Hit::On {
+            t,
+            margin: geom_core::MarginDiag::value(0.0),
+        };
+        let at = |angle: f64| super::Meeting {
+            point: c.eval(angle),
+            on_a: on(angle.rem_euclid(core::f64::consts::TAU)),
+            on_b: on(r * angle.sin()),
+        };
+        super::stretches(&endless, &b, &[at(half), at(-half)], band())
+    };
+    assert!(
+        matches!(read(1e-5, r), Err(MeetFault::Escalated(_))),
+        "one stretch over the seam"
+    );
+    assert_eq!(read(0.1, r * 0.1_f64.cos()), Ok(()), "two crossings");
+}
+
 /// **An end in the gap of the other span's refuses the pair, though another
 /// end meets**: a sliver of a line, seven times the zero long, that starts
 /// five times the zero inside a long span. Red where the ends' undecided
@@ -535,9 +613,9 @@ fn off_an_end(rng: &mut Rng) -> f64 {
 /// about the first's ([`off_an_end`]), so that no two ends stand in the
 /// band's gap of each other. By the overlap's true length: past the
 /// escalation it is a run or a refusal, and no longer than the zero it is no
-/// run. A refusal is owed only between one and two escalations: of the
+/// run. A refusal is owed only between one and about two escalations: of the
 /// overlap, or of an end inside the other span, halfway to which is in the
-/// gap. Red where a witness is taken from a foot past its span (halfway to
+/// gap. About two, since a touch's point stands up to the zero off. Red where a witness is taken from a foot past its span (halfway to
 /// one just outside is in the gap of the end), and where a short overlap is
 /// answered by its ends alone.
 #[test]
@@ -545,7 +623,7 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
     let mut rng = fuzz::start("two_spans_of_one_curve_are_read_as_they_overlap");
     let (z, e) = (band().zero(), band().escalate());
     let settled = |d: f64| d.abs() < 0.9 * z || d.abs() > 1.02 * e;
-    let halfway_in_the_gap = |d: f64| d > e && d < 2.1 * e;
+    let halfway_in_the_gap = |d: f64| d > e && d < 2.3 * e;
     let (mut runs, mut none, mut short) = (0, 0, 0);
     for draw in 0..fuzz::scaled(600) {
         let r = rng.log_uniform(0.3, 10.0);
@@ -553,7 +631,12 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
         let round = draw % 2 == 1;
         // The first span is `[0, long]` metres along its curve.
         let long = rng.range(1.0, 2.5) * r;
-        let (lo, hi) = match rng.below(4) {
+        let (lo, hi) = match rng.below(5) {
+            // An end within twice the zero of the first span's middle.
+            4 => {
+                let lo = 0.5 * long + z * rng.range(-2.0, 2.0);
+                (lo, lo + e * rng.range(1.02, 2.5))
+            }
             3 => {
                 let lo = rng.range(0.1, 0.9) * long;
                 (lo, lo + e * rng.range(1.05, 6.0))

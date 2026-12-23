@@ -440,6 +440,21 @@ fn two_circles_boxed_from_a_kiss_to_a_crossing_refuse() {
     }
 }
 
+/// A list with one meeting on it, at the origin.
+fn found_at_the_origin() -> Found<Boxed> {
+    let on = Hit::On {
+        t: Boxed::zero(),
+        margin: MarginDiag::value(0.0),
+    };
+    let mut found = Found::default();
+    found.points.push(Meeting {
+        point: Point3::origin(),
+        on_a: on,
+        on_b: on,
+    });
+    found
+}
+
 /// **A candidate in an open ring is held or off a span, by either door**,
 /// so an end a ring leaves out refuses the pair: the found meeting is the
 /// origin of the line along `x`, the candidate a line's own crossing of it
@@ -457,16 +472,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                 Span::new(&x, (k(-1.0), k(1.0))),
                 Span::new(&y, (k(-1.0), k(1.0))),
             );
-            let mut found = Found::default();
-            let on = Hit::On {
-                t: k(0.0),
-                margin: MarginDiag::value(0.0),
-            };
-            found.points.push(Meeting {
-                point: Point3::origin(),
-                on_a: on,
-                on_b: on,
-            });
+            let mut found = found_at_the_origin();
             let c = Candidate {
                 point: Point3::new(p, k(0.0), k(0.0)),
                 ta: p,
@@ -497,20 +503,54 @@ fn a_ring_is_read_past_an_open_distance() {
     over_a_box(5e-4, 5e-4, |p| {
         let k = Boxed::from_f64;
         let at = |x| Point3::new(x, k(0.0), k(0.0));
-        let read = |found: [Point3<Boxed>; 2]| {
+        for found in [[at(p), at(k(0.0))], [at(k(0.0)), at(p)]] {
             let bracket = Bracket::open();
             let ring = ring(found, Point3::origin(), band());
-            (ring, bracket.finish().escalations.len())
-        };
-        for found in [[at(p), at(k(0.0))], [at(k(0.0)), at(p)]] {
-            let (ring, left) = read(found);
+            let left = bracket.finish().escalations.len();
             assert!(matches!(ring, Ring::In), "{ring:?}");
             assert_eq!(left, 0, "an answered ring leaves nothing open");
         }
-        let (alone, left) = read([at(p), at(k(1.0))]);
-        assert!(matches!(alone, Ring::Open(_)), "{alone:?}");
-        assert_eq!(left, 1, "an open ring is on the log");
     });
+}
+
+/// **An open ring stays on the log only where the pair refuses on it**: the
+/// line's own crossing at `p` in `[0, 1e-3]` from the found meeting, on both
+/// spans and held, or a metre over the other and off it, as a point and as a
+/// pair whose window clears it. Red where the open distance is on the log
+/// before the reading that decides past it, and where a held one is on none.
+#[test]
+fn an_open_ring_passed_leaves_no_escalation() {
+    let left = |height: f64, floor: Option<f64>| {
+        over_a_box(5e-4, 5e-4, |p| {
+            let k = Boxed::from_f64;
+            let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
+            let y = line(Point3::new(p, k(0.0), k(height)), [0.0, 1.0, 0.0]);
+            let whole = (k(-1.0), k(1.0));
+            let (a, b) = (Span::new(&x, whole), Span::new(&y, whole));
+            let mut found = found_at_the_origin();
+            let c = Candidate {
+                point: Point3::new(p, k(0.0), k(0.0)),
+                ta: p,
+                tb: k(0.0),
+                bound: floor.map(|floor| WindowBound {
+                    floor: k(floor),
+                    reach: k(f64::INFINITY),
+                    bend: k(f64::INFINITY),
+                    spans: WindowSpans::Held,
+                }),
+            };
+            let bracket = Bracket::open();
+            posed(&mut found, &a, &b, c, band());
+            let same = |e: &geom_core::k_stats::Escalation| {
+                e.source.predicate == Some("curve_pair_meet_same")
+            };
+            let log = bracket.finish().escalations;
+            (found.held.len(), log.iter().filter(|e| same(e)).count())
+        })
+    };
+    assert_eq!(left(0.0, None), (1, 1), "on both spans");
+    assert_eq!(left(1.0, None), (0, 0), "off one");
+    assert_eq!(left(1.0, Some(0.5)), (0, 0), "its window clears it");
 }
 
 /// Whether `row` answered `sign` for the line through the conic's vertex

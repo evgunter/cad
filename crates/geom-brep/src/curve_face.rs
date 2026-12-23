@@ -282,8 +282,9 @@ pub struct BoundaryReading<T: geom_core::Real> {
     pub meetings: Vec<BoundaryMeeting<T>>,
     /// The edges, by index in the walk, whose carrier the meeting reader
     /// read as the span's own curve ([`Meetings::shared`]), each with
-    /// whether they share a run of positive length ([`crate::curve_pair::Meetings::shares_a_run`]). The
-    /// run's witnesses are not in `meetings`.
+    /// whether they share a run of positive length
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
+    /// are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
