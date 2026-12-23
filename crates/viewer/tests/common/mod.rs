@@ -351,7 +351,7 @@ use viewer::session::{DocSession, FaceSelection, SessionOp};
 
 /// Whether the two are one document, their product slots included, which
 /// `Doc::bit_eq` does not read
-/// (`work/ux/doc-bit-eq-does-not-read-the-product-slot.md`).
+/// (`work/doctail/doc-bit-eq-does-not-read-the-product-slot.md`).
 pub fn same_document(a: &Doc<ProfileProgram>, b: &Doc<ProfileProgram>) -> bool {
     a.product() == b.product() && a.bit_eq(b)
 }

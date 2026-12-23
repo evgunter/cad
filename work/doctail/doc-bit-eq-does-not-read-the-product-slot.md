@@ -4,6 +4,8 @@ kind: issue
 title: Doc::bit_eq, the replay-identity comparator, answers equal for two documents that differ only in their product slot
 status: open
 opened: 2026-12-23
+priority: P3
+cost: E
 ---
 
 ## Finding
