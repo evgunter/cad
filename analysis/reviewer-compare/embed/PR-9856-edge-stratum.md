@@ -25,3 +25,5 @@
 | Style: whole_net/project_seed outside geom, Vec per call, FOOT_STEPS' doc, the 130-column line, the doc's length, poses matched by name | TAKEN | |
 | Style: a second foot search beside `foot_within` | put to the fix pass as a question to answer | |
 | Style: the lens row at 21.6 s cannot say which pose is slow | ARGUED DOWN: each assertion names its pose; one fixture | |
+- Implementer's tokens, session_018u3gVJKKk79NRtmaA1dSTJ, read 2026-12-23T03:04Z: input 342, output 224,719, cache write 649,168, cache read 86,394,518 on Opus 5.6, and input 76, output 10,691, cache write 109,747, cache read 5,560,211 on Opus 5.5 before a switch. The session also did PR 9718's fix pass, so the count spans both.
+- The implementer pushed 779a26a972 after the review's frozen head (an uncertified distance reads none, one sentence, one slow row). No reviewer saw it; the orchestrator read it and the fix pass merges it.
