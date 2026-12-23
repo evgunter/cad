@@ -1208,10 +1208,12 @@ impl ChartPhi<'_> {
     }
 
     /// `first`, a reading of `φ`'s slope along the fixed chart direction
-    /// `e` over the window `w` cut to the wall's knot rectangle, met with
-    /// its readings about the middle of that cut window
-    /// ([`ChartPhi::about_middle`]): limb 3's transverse slope, read as
-    /// [`ChartPhi::met`] reads a partial.
+    /// `e` over the window `w` cut to the wall's knot rectangle, and,
+    /// where it holds zero, met with its readings about the middle of that
+    /// cut window ([`ChartPhi::about_middle`]): limb 3's transverse slope,
+    /// read as [`ChartPhi::met`] reads a partial. A first reading clear of
+    /// zero answers alone, for its cost: the jet over a window costs
+    /// several times the first reading.
     fn met_along<T: CertifiedBounds>(
         self,
         boxes: &NurbsBoxes<'_, T>,
@@ -1219,6 +1221,9 @@ impl ChartPhi<'_> {
         e: [Interval; 2],
         first: Interval,
     ) -> Interval {
+        if super::exhaust::excludes_zero(first) {
+            return first;
+        }
         self.about_middle(boxes, boxes.clamped(w))
             .map_or(first, |a| {
                 let g = a.over.gradient;
@@ -1317,8 +1322,8 @@ impl ChartMargin {
 /// so a rigid map that carries the partner with the wall moves them by
 /// their rounding width. That slope's width follows each surface's own
 /// curvature over the window, where the slope itself follows the two
-/// surfaces' relative curvature, so against a curved partner it is met
-/// with the slope read about the window's middle through `φ`'s Hessian
+/// surfaces' relative curvature, so against a curved partner a slope that
+/// holds zero is met with the slope read about the window's middle through `φ`'s Hessian
 /// ([`ChartPhi::met_along`]). That reading's boxes are the world's, so a
 /// rigid map can move its width, and the meet keeps the narrower.
 ///
