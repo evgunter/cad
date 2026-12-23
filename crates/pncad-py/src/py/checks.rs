@@ -28,15 +28,15 @@
 //!
 //! # The knobs are two types, and that is DS6's waiver rule
 //!
-//! `connectedness` and `at_rest` take a `Severity`
-//! (`Off`/`Warn`/`Error`); `unproven_coincidence` and `unused` take
+//! `at_rest` takes a `Severity` (`Off`/`Warn`/`Error`);
+//! `connectedness`, `unproven_coincidence` and `unused` take
 //! an `Advisory` (`Off`/`Warn`). DS6 lets
-//! a check offer `error` **iff** it ships a per-finding acknowledgment
-//! record with a staleness direction. Connectedness and the at-rest
-//! check have one, the assertion that quiets a count of pieces or an
-//! interference, which stops holding when it goes stale. The advisory
-//! residents ship
-//! nothing analogous, so their refusing position is UNREPRESENTABLE
+//! a check offer `error` only if it ships a per-finding acknowledgment
+//! record with a staleness direction. The at-rest
+//! check has one, the assertion that quiets an
+//! interference, which stops holding when it goes stale. The
+//! connectedness count reports and never refuses by design, and the
+//! other two cannot quiet every finding, so their refusing position is UNREPRESENTABLE
 //! rather than merely undocumented, in Python exactly as in Rust.
 
 use std::borrow::Cow;
@@ -219,14 +219,14 @@ impl ChecksConfig {
     #[new]
     #[pyo3(signature = (connectedness = None, unproven_coincidence = None, at_rest = None, unused = None))]
     fn new(
-        connectedness: Option<Severity>,
+        connectedness: Option<Advisory>,
         unproven_coincidence: Option<Advisory>,
         at_rest: Option<Severity>,
         unused: Option<Advisory>,
     ) -> Self {
         let defaults = d::ChecksConfig::default();
         Self(d::ChecksConfig {
-            connectedness: connectedness.map_or(defaults.connectedness, Severity::to_kernel),
+            connectedness: connectedness.map_or(defaults.connectedness, Advisory::to_kernel),
             unproven_coincidence: unproven_coincidence
                 .map_or(defaults.unproven_coincidence, Advisory::to_kernel),
             at_rest: at_rest.map_or(defaults.at_rest, Severity::to_kernel),
@@ -234,11 +234,12 @@ impl ChecksConfig {
         })
     }
 
-    /// The connectedness check's knob — a full `Severity`: the
-    /// assertion `solids(x) = n` quiets a count that is meant.
+    /// The connectedness check's knob — an `Advisory`: the check
+    /// reports and never refuses. A count that must hold is said in the
+    /// document, `solids(x) = n`.
     #[getter]
-    fn connectedness(&self) -> Severity {
-        Severity::from_kernel(self.0.connectedness)
+    fn connectedness(&self) -> Advisory {
+        Advisory::from_kernel(self.0.connectedness)
     }
 
     /// The `unproven-coincidence` lint's knob — an `Advisory`: an

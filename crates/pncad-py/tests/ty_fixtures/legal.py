@@ -709,7 +709,7 @@ on_the_face_level: NodeId = doc.draw_on_face(
 # opens at the other, and the subject a finding names.
 report: ChecksReport = run_checks(doc, seamed)
 strict: ChecksConfig = ChecksConfig(
-    connectedness=Severity.Error,
+    connectedness=Advisory.Warn,
     unproven_coincidence=Advisory.Warn,
     at_rest=Severity.Error,
 )

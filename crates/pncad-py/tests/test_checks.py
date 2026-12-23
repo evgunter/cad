@@ -172,20 +172,17 @@ class TestTheConnectednessResident(unittest.TestCase):
     def test_the_assertion_a_finding_carries_is_the_acknowledgment(self):
         """A count that is meant is said in the document: the finding
         carries `solids(union) = 2`, and once authored it is quiet,
-        naming the assertion, and passes at `Error`."""
+        naming the assertion."""
         doc, union, _ = disjoint_union()
         assemble_world_copies(doc)
-        strict = ChecksConfig(connectedness=Severity.Error)
-        (finding,) = run_checks(doc, evaluate(doc), strict).findings
+        (finding,) = run_checks(doc, evaluate(doc)).findings
         claim = finding.evidence.quieting
         self.assertEqual((claim.measure, claim.bound), ("solids", 2))
         (counted,) = claim.references
         self.assertEqual((counted.read, counted.name), (doc.output(union), None))
         assertion = doc.assert_quieting(claim)
-        report = run_checks(doc, evaluate(doc), strict)
-        (told,) = report.findings
+        (told,) = run_checks(doc, evaluate(doc)).findings
         self.assertEqual((told.node, told.quiet), (union, assertion))
-        self.assertIsNone(enforce_checks(report, strict))
 
 
 class TestTheAtRestResident(unittest.TestCase):
@@ -213,16 +210,18 @@ class TestTheAtRestResident(unittest.TestCase):
         assemble_world_copies(doc)
         self.assertEqual(run_checks(doc, evaluate(doc)).findings, [])
 
-    def test_only_the_at_rest_knob_of_the_two_can_express_error(self):
+    def test_only_the_at_rest_knob_can_express_error(self):
         """DS6's waiver rule as a TYPE, not as a comment asking
         callers not to reach: the at-rest check's acknowledgment is the
         assertion that quiets an overlap, so its knob is a `Severity`;
-        the unproven-coincidence lint's is an `Advisory`, whose
-        refusing position does not exist."""
+        the unproven-coincidence lint's and the connectedness count's are
+        an `Advisory`, whose refusing position does not exist."""
         self.assertEqual(ChecksConfig(at_rest=Severity.Error).at_rest, Severity.Error)
         self.assertFalse(hasattr(Advisory, "Error"))
         with self.assertRaises(TypeError):
             ChecksConfig(unproven_coincidence=Severity.Error)
+        with self.assertRaises(TypeError):
+            ChecksConfig(connectedness=Severity.Error)
 
 
 class TestTheReportGateSplit(unittest.TestCase):
@@ -242,11 +241,11 @@ class TestTheReportGateSplit(unittest.TestCase):
     def test_severity_moves_only_the_gate(self):
         """`Warn` and `Error` produce IDENTICAL findings; the only
         difference is whether `enforce_checks` refuses on them."""
-        doc, union, _ = disjoint_union()
+        doc, _, _ = two_placed(0.5)
         assemble_world_copies(doc)
         ev = evaluate(doc)
-        warn = ChecksConfig(connectedness=Severity.Warn)
-        error = ChecksConfig(connectedness=Severity.Error)
+        warn = ChecksConfig(at_rest=Severity.Warn)
+        error = ChecksConfig(at_rest=Severity.Error)
         warned = run_checks(doc, ev, warn)
         errored = run_checks(doc, ev, error)
         self.assertEqual(warned.findings, errored.findings)
@@ -256,7 +255,7 @@ class TestTheReportGateSplit(unittest.TestCase):
             enforce_checks(errored, error)
         (refusing,) = caught.exception.findings
         self.assertEqual(refusing, errored.findings[0])
-        self.assertEqual(refusing.node, union)
+        self.assertEqual(refusing.census, doc.product)
         self.assertIsInstance(caught.exception, pncad.PncadError)
 
     def test_the_default_configuration_can_never_refuse(self):
@@ -272,13 +271,13 @@ class TestTheReportGateSplit(unittest.TestCase):
         doc, _, _ = disjoint_union()
         assemble_world_copies(doc)
         ev = evaluate(doc)
-        off = ChecksConfig(connectedness=Severity.Off)
+        off = ChecksConfig(connectedness=Advisory.Off)
         report = run_checks(doc, ev, off)
         self.assertEqual(report.findings, [])
         self.assertEqual(
             report.skipped, [CheckId.Connectedness]
         )
-        both = ChecksConfig(connectedness=Severity.Off, at_rest=Severity.Off)
+        both = ChecksConfig(connectedness=Advisory.Off, at_rest=Severity.Off)
         self.assertEqual(
             run_checks(doc, ev, both).skipped,
             [CheckId.Connectedness, CheckId.AtRest],
@@ -297,7 +296,7 @@ class TestTheRegistryVocabulary(unittest.TestCase):
         every resident at `Warn`. Each knob spelled `None` is the knob not
         given."""
         default = ChecksConfig()
-        self.assertEqual(default.connectedness, Severity.Warn, "connectedness")
+        self.assertEqual(default.connectedness, Advisory.Warn, "connectedness")
         self.assertEqual(default.unproven_coincidence, Advisory.Warn, "unproven_coincidence")
         self.assertEqual(default.at_rest, Severity.Warn, "at_rest")
         self.assertEqual(default.unused, Advisory.Warn, "unused")
@@ -318,30 +317,30 @@ class TestTheRegistryVocabulary(unittest.TestCase):
 
     def test_the_configuration_reads_one_severity_vocabulary(self):
         cfg = ChecksConfig(
-            connectedness=Severity.Error,
-            at_rest=Severity.Off,
+            connectedness=Advisory.Off,
+            at_rest=Severity.Error,
             unproven_coincidence=Advisory.Off,
         )
-        self.assertEqual(cfg.connectedness, Severity.Error)
-        self.assertEqual(cfg.at_rest, Severity.Off)
+        self.assertEqual(cfg.connectedness, Advisory.Off)
+        self.assertEqual(cfg.at_rest, Severity.Error)
         self.assertEqual(cfg.unproven_coincidence, Advisory.Off)
         # The Advisory widening: one vocabulary at the read door.
-        self.assertEqual(cfg.severity(CheckId.Connectedness), Severity.Error)
-        self.assertEqual(cfg.severity(CheckId.AtRest), Severity.Off)
+        self.assertEqual(cfg.severity(CheckId.Connectedness), Severity.Off)
+        self.assertEqual(cfg.severity(CheckId.AtRest), Severity.Error)
         self.assertEqual(cfg.severity(CheckId.UnprovenCoincidence), Severity.Off)
         self.assertEqual(ChecksConfig().at_rest, Severity.Warn, "the default")
         self.assertEqual(
             cfg,
             ChecksConfig(
-                connectedness=Severity.Error,
-                at_rest=Severity.Off,
+                connectedness=Advisory.Off,
+                at_rest=Severity.Error,
                 unproven_coincidence=Advisory.Off,
             ),
         )
 
     def test_a_report_speaks_its_placements_from_the_evaluated_document(self):
         """`str()` of the report, of a finding and of the refusal says
-        each placement as the evaluated document holds it — kind, label and
+        each node as the evaluated document holds it — kind, label and
         tag — and `repr()` keeps the full id. A label set after
         `evaluate` is not the evaluated document's, so it is not said."""
         doc, union, _ = disjoint_union()
@@ -349,8 +348,7 @@ class TestTheRegistryVocabulary(unittest.TestCase):
         doc.apply(DocEdit.set_label(union, "joined"))
         evaluation = evaluate(doc)
         doc.apply(DocEdit.set_label(union, "renamed"))
-        strict = ChecksConfig(connectedness=Severity.Error)
-        report = run_checks(doc, evaluation, strict)
+        report = run_checks(doc, evaluation)
         (finding,) = report.findings
         spoken = 'check connectedness: "joined" ('
         self.assertIn(spoken, str(report))
@@ -359,10 +357,15 @@ class TestTheRegistryVocabulary(unittest.TestCase):
         full = repr(union).removeprefix("NodeId(").removesuffix(")")
         self.assertNotIn(f"operation {full[:12]}", str(finding))
         self.assertIn(f"node {full},", repr(finding))
+        copies, first, _ = two_placed(0.5)
+        assemble_world_copies(copies)
+        copies.apply(DocEdit.set_label(first, "joined"))
+        strict = ChecksConfig(at_rest=Severity.Error)
+        overlapping = run_checks(copies, evaluate(copies), strict)
         with self.assertRaises(CheckRefusal) as caught:
-            enforce_checks(report, strict)
-        self.assertIn(spoken, str(caught.exception))
-        self.assertIn(spoken, str(caught.exception.findings[0]))
+            enforce_checks(overlapping, strict)
+        self.assertIn('"joined" (', str(caught.exception))
+        self.assertIn('"joined" (', str(caught.exception.findings[0]))
 
     def test_equal_means_the_same_findings_over_the_same_document(self):
         """Another document holding the same ids as other nodes reports
@@ -604,7 +607,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         self.assertTrue(all(name is not None for _, name in row.cells))
 
         cfg = ChecksConfig(
-            connectedness=Severity.Off,
+            connectedness=Advisory.Off,
             at_rest=Severity.Off,
             unproven_coincidence=Advisory.Warn,
             unused=Advisory.Off,
@@ -643,7 +646,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         upper = slab(doc, 0.25, 0.75, 0.25, 0.75, 1.0, 1.5, on=lower)
         glued = doc.insert(Node.union([lower, upper]))
         cfg = ChecksConfig(
-            connectedness=Severity.Off,
+            connectedness=Advisory.Off,
             at_rest=Severity.Off,
             unproven_coincidence=Advisory.Warn,
             unused=Advisory.Off,
@@ -700,7 +703,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         placed(part, glued, Frame.translation((0 * m, 0 * m, 0 * m)))
         assemble_world_copies(part)
         cfg = ChecksConfig(
-            connectedness=Severity.Off,
+            connectedness=Advisory.Off,
             at_rest=Severity.Off,
             unproven_coincidence=Advisory.Warn,
         )

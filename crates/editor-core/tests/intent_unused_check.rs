@@ -555,7 +555,7 @@ fn a_product_refusal_discards_the_unused_findings() {
     assert!(doc.unused().vars.contains(&spare), "the premise");
     let ev = fixture::run(&doc, &opts);
     let alone = ChecksConfig {
-        connectedness: editor_core::Severity::Off,
+        connectedness: editor_core::Advisory::Off,
         unproven_coincidence: editor_core::Advisory::Off,
         at_rest: editor_core::Severity::Off,
         ..ChecksConfig::default()

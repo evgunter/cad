@@ -28,7 +28,7 @@
 use pncad::document::{
     Bodies, CancelToken, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId,
     EvalOptions, Evaluation, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Severity, apply, enforce_checks, evaluate, run_checks,
+    apply, enforce_checks, evaluate, run_checks,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::AuthoredNode;
@@ -157,21 +157,9 @@ pub fn narration(tol: Tol) {
     println!("   {}", report.spoken(&doc));
     assert_eq!(report.findings.len(), 1);
 
-    // The severity knob changes only what is ACCEPTED, and only at
-    // the enforcement door the CALLER places: the same report refuses
-    // at Error, passes at the default Warn.
-    let strict = ChecksConfig {
-        connectedness: Severity::Error,
-        ..ChecksConfig::default()
-    };
+    // The check REPORTS: its knob is an `Advisory`, so no
+    // configuration makes the enforcement door refuse the count.
     assert!(enforce_checks(&report, &cfg).is_ok());
-    match enforce_checks(&report, &strict) {
-        Ok(()) => panic!("Error severity refuses at enforce_checks"),
-        Err(refusal) => println!(
-            "   at Severity::Error, enforce_checks refuses: {}",
-            refusal.spoken(&doc)
-        ),
-    }
 
     // (b) The same document with the disjointness said in it: the
     // finding carries the assertion, and its edits author it.
@@ -181,11 +169,10 @@ pub fn narration(tol: Tol) {
     let doc = claim.edits(&doc, tol).expect("the assertion applies").doc;
     let ev = evaluated(&doc, tol);
     let report =
-        run_checks(&doc, &ev, &strict, &pncad::document::Stop::default(), tol).expect("checks run");
+        run_checks(&doc, &ev, &cfg, &pncad::document::Stop::default(), tol).expect("checks run");
     println!("   the same document, asserting the two pieces it means:");
     println!("   {}", report.spoken(&doc));
     assert!(report.findings.iter().all(|f| f.quiet.is_some()));
-    assert!(enforce_checks(&report, &strict).is_ok());
 
     // (c) The void birth: A ∖ B with B strictly inside. Two shells,
     // ONE piece — a cavity is boundary, not a piece.

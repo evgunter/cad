@@ -910,7 +910,7 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
     let b = tag(base.0.digest());
     let p = tag(pair.0.digest());
     let strict = ChecksConfig {
-        connectedness: Severity::Error,
+        at_rest: Severity::Error,
         ..ChecksConfig::default()
     };
     let report =
@@ -942,16 +942,17 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
         "with no document at hand each placement is its tag: {bare}"
     );
 
-    let refusal = enforce_checks(&report, &strict).expect_err("connectedness is at Error");
+    let refusal = enforce_checks(&report, &strict).expect_err("the at-rest check is at Error");
     let spoken = refusal.spoken(&doc);
     assert!(
-        spoken
-            .to_string()
-            .contains(&format!("check connectedness: \"pair\" ({p}):")),
-        "the refusal speaks its operation from the document: {spoken}"
+        spoken.to_string().contains(&format!("\"base\" ({b})")),
+        "the refusal speaks its placement from the document: {spoken}"
     );
     assert!(
-        refusal.to_string().contains(&format!("operation {p}:")),
+        refusal.to_string().contains(&format!(
+            "read {}",
+            tag(base_out.expect("a body").0.digest())
+        )) && !refusal.to_string().contains("\"base\""),
         "and its own Display says the tag: {refusal}"
     );
 }

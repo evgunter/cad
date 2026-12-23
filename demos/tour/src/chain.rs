@@ -272,7 +272,7 @@ pub fn bent(chain: &Chain, angles: &[f64], tol: Tol) -> (ProfileDoc, Evaluation<
 pub fn census(chain: &Chain, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> JointCensus {
     use pncad::document::{Advisory, CheckEvidence, ChecksConfig, Severity, Stop, run_checks};
     let census_only = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         unproven_coincidence: Advisory::Off,
         unused: Advisory::Off,
         at_rest: Severity::Warn,

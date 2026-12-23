@@ -55,7 +55,8 @@ level enum consulted at the finding sink — one macro's worth); the
 design content is the invariant, not the mechanism.
 
 A check carries **off / warn / error**, or **off / warn** where it
-ships no way to quiet a finding (DS6).
+ships no way to quiet a finding or reports by design, as the
+connectedness count does (DS6).
 
 ## DS6 — Checks, and the certified/heuristic split
 
@@ -69,7 +70,7 @@ by this doc; what this doc fixes is the shape they graduate *into*.
 **First resident SHIPPED (round 4): the connectedness check.**
 `editor_core::checks::run_checks` / `enforce_checks` (exported via
 `pncad::document`, mixed_pins' reports-never-gates posture), resident
-`CheckId::Connectedness`, kind Certified, default Warn; components =
+`CheckId::Connectedness`, kind Certified, its knob `Advisory`, default Warn; components =
 count of `Outer` shells per subject via `topo::classify_shells`. Its
 subjects are what the document says is separate: each `⊔`'s arrivals
 and the product (Ev's framing of #328, LONGTERM-IDEAS I1(0b): assembly

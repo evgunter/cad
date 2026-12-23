@@ -169,21 +169,21 @@ fn disjoint_union_is_one_finding() {
 }
 
 /// **The assertion a count of pieces carries quiets it**: authored, the
-/// same finding is quiet, naming the assertion, offers nothing and passes
-/// at `Error`. A family's count is quieted member by member.
+/// same finding is quiet, naming the assertion, and offers nothing. A
+/// family's count is quieted member by member.
 ///
 /// *Breaks if* the walk reads another body than the one the claim counts.
 #[test]
 fn the_assertion_a_count_carries_quiets_it() {
-    let strict = ChecksConfig {
-        connectedness: Severity::Error,
-        ..ChecksConfig::default()
-    };
+    let cfg = ChecksConfig::default();
     let (row, each) = cut_row(&[0.0, 3.0, 6.0]);
     let (whole, union) = disjoint_union();
     for (what, doc, at) in [("one body", whole, union), ("a family", row, each)] {
-        let report = checks(&doc, &strict);
-        assert!(enforce_checks(&report, &strict).is_err(), "{what}");
+        let report = checks(&doc, &cfg);
+        assert!(
+            report.findings.iter().all(CheckFinding::is_loud),
+            "{what}: {report}"
+        );
         let claim = report
             .findings
             .iter()
@@ -196,7 +196,7 @@ fn the_assertion_a_count_carries_quiets_it() {
         let (after, assertion) =
             crate::a_check_carries_the_assertion_that_quiets_it::authored(what, &doc, claim);
         assert_eq!(claim.held_in(&after), Some(assertion), "{what}");
-        let told = checks(&after, &strict);
+        let told = checks(&after, &cfg);
         assert_eq!(told.findings.len(), report.findings.len(), "{what}: {told}");
         for finding in &told.findings {
             assert_eq!(finding.quiet, Some(assertion), "{what}: {finding:?}");
@@ -206,7 +206,6 @@ fn the_assertion_a_count_carries_quiets_it() {
             );
             assert!(finding.carried_assertion().is_none(), "{what}");
         }
-        assert!(enforce_checks(&told, &strict).is_ok(), "{what}: {told}");
     }
 }
 
@@ -435,10 +434,10 @@ fn interior_void_is_not_a_component() {
 
 #[test]
 fn severity_error_refuses_at_enforce_only() {
-    let (doc, _root) = disjoint_union();
+    let (doc, _, _) = two_placements(0.5);
     let warn = ChecksConfig::default();
     let error = ChecksConfig {
-        connectedness: Severity::Error,
+        at_rest: Severity::Error,
         ..ChecksConfig::default()
     };
     // The severity knob changes NOTHING about what is found (DS3):
@@ -449,7 +448,7 @@ fn severity_error_refuses_at_enforce_only() {
     // Warn passes enforcement; Error refuses with the findings.
     assert!(enforce_checks(&report_warn, &warn).is_ok());
     let refusal = enforce_checks(&report_error, &error).unwrap_err();
-    assert_eq!(refusal.findings, report_error.findings);
+    assert_eq!(refusal.findings, at_rest(&report_error));
     assert!(
         refusal
             .to_string()
@@ -458,11 +457,29 @@ fn severity_error_refuses_at_enforce_only() {
     );
 }
 
+/// **A count of pieces reports and never refuses**: loud, and accepted by
+/// the strictest configuration there is.
+#[test]
+fn a_body_in_pieces_never_refuses() {
+    let (doc, _root) = disjoint_union();
+    let strictest = ChecksConfig {
+        at_rest: Severity::Error,
+        ..ChecksConfig::default()
+    };
+    let report = checks(&doc, &strictest);
+    let [finding] = report.findings.as_slice() else {
+        panic!("one finding: {report}")
+    };
+    assert_eq!(finding.check, CheckId::Connectedness);
+    assert!(finding.is_loud(), "{report}");
+    assert!(enforce_checks(&report, &strictest).is_ok(), "{report}");
+}
+
 #[test]
 fn off_is_visibly_skipped() {
     let (doc, _root) = disjoint_union();
     let off = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         ..ChecksConfig::default()
     };
     let report = checks(&doc, &off);
@@ -482,6 +499,65 @@ fn reports_are_deterministic() {
     let a = checks(&doc, &ChecksConfig::default());
     let b = checks(&doc, &ChecksConfig::default());
     assert_eq!(a, b);
+}
+
+/// **An `∩` states the product of what its operands state**: two plates
+/// fused apart meet two posts fused apart in four pieces, each plate in
+/// each post, as the document says.
+///
+/// *Breaks if* an `∩` states the most any one operand does, which is two.
+#[test]
+fn two_bodies_in_pieces_meet_in_every_pair() {
+    let doc = ProfileDoc::empty_derived("dsc-checks-meet", Tol::witness());
+    let fuse = |doc, a: RecipeNodeId, b: RecipeNodeId| {
+        insert(
+            doc,
+            Node::Union {
+                members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+            },
+        )
+    };
+    let (doc, low) = slab(doc, 0.0, 4.0, 1.0);
+    let (doc, high) = slab_on(doc, low, 0.0, 4.0, 3.0, 1.0);
+    let (doc, left) = slab_on(doc, low, -2.0, 0.5, -0.5, 5.0);
+    let (doc, right) = slab_on(doc, low, 2.0, 0.5, -0.5, 5.0);
+    let (doc, plates) = fuse(doc, low, high);
+    let (doc, posts) = fuse(doc, left, right);
+    let (doc, met) = insert(
+        doc,
+        Node::Intersect {
+            members: editor_core::Bodies::spelled(vec![plates.into(), posts.into()]),
+        },
+    );
+    let (mut doc, _) = fixture::place(doc, met);
+    let cfg = ChecksConfig::default();
+    // Said of each fused operand, two pieces are what the document means.
+    for union in [plates, posts] {
+        let (placed, _) = fixture::place(doc.clone(), union);
+        let report = checks(&placed, &cfg);
+        let claim = report
+            .findings
+            .iter()
+            .find(|f| matches!(f.subject, FindingSubject::Output { node, .. } if node == union))
+            .and_then(CheckFinding::carried_assertion)
+            .unwrap_or_else(|| panic!("the fused operand is a finding: {report}"));
+        let editor_core::CarriedAssertion::Claim(claim) = claim else {
+            panic!("a whole claim: {claim:?}")
+        };
+        (doc, _) =
+            crate::a_check_carries_the_assertion_that_quiets_it::authored("meet", &doc, claim);
+    }
+    let ev = run(&doc);
+    let (body, _) = subject_body(&ev, met, 0).expect("a body");
+    assert_eq!(body.body().solids().count(), 4, "the premise");
+    let report = checks(&doc, &cfg);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.check != CheckId::Connectedness || !f.is_loud()),
+        "{report}"
+    );
 }
 
 #[test]
@@ -800,7 +876,7 @@ fn at_rest_off_is_visibly_skipped_and_independent() {
     // dispatch returned early on a single `Off`, which would have
     // silently taken the second one with it.
     let cfg = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         ..ChecksConfig::default()
     };
     let report = checks(&doc, &cfg);
@@ -821,7 +897,7 @@ fn at_rest_off_is_visibly_skipped_and_independent() {
         "the premise: this document's gather refuses"
     );
     let off = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         unproven_coincidence: Advisory::Off,
         at_rest: Severity::Off,
         ..ChecksConfig::default()

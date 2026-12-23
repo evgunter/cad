@@ -22,7 +22,7 @@ use topo::{DecisionSite, Relation};
 /// The `unproven-coincidence` check alone, over `ev`.
 fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
     let cfg = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         at_rest: Severity::Off,
         unproven_coincidence: Advisory::Warn,
         unused: Advisory::Off,

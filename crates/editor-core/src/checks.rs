@@ -205,8 +205,9 @@ pub enum Severity {
 /// A severity knob for a resident that may not refuse — [`Severity`]
 /// minus `Error`.
 ///
-/// DS6 lets a check offer `error` only if it ships a waiver
-/// vocabulary. A resident without one needs a knob whose refusing
+/// DS6 gives it to a check that ships no way to quiet every finding it
+/// reports, and to one that reports by design (the connectedness count).
+/// Such a resident needs a knob whose refusing
 /// position does not exist, rather than a full [`Severity`] and a
 /// comment asking callers not to use it: the check registry is a
 /// public API, and "cannot be spelled" is the only form of that rule
@@ -236,10 +237,11 @@ impl Advisory {
 /// plain argument to the door, no ambient state, nothing persisted).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChecksConfig {
-    /// [`CheckId::Connectedness`]'s severity. Default `Warn` (the
-    /// I1(0b) charter). A count that is meant is said in the document,
+    /// [`CheckId::Connectedness`]'s severity — [`Advisory`], default
+    /// `Warn`: the check reports and never refuses (DS6). A count that is
+    /// meant, or that must hold, is said in the document,
     /// `assert(solids(x) = n)`, which quiets the finding.
-    pub connectedness: Severity,
+    pub connectedness: Advisory,
     /// [`CheckId::UnprovenCoincidence`]'s severity — [`Advisory`], so
     /// `Error` is unrepresentable. An assertion quiets a row, an
     /// operation's or an at-rest one, under [`mod@at_rest`]'s contact rule,
@@ -266,7 +268,7 @@ pub struct ChecksConfig {
 impl Default for ChecksConfig {
     fn default() -> Self {
         Self {
-            connectedness: Severity::Warn,
+            connectedness: Advisory::Warn,
             unproven_coincidence: Advisory::Warn,
             at_rest: Severity::Warn,
             unused: Advisory::Warn,
@@ -279,7 +281,7 @@ impl ChecksConfig {
     /// closed enum walks a new check to).
     pub fn severity(&self, check: CheckId) -> Severity {
         match check {
-            CheckId::Connectedness => self.connectedness,
+            CheckId::Connectedness => self.connectedness.severity(),
             CheckId::AtRest => self.at_rest,
             CheckId::UnprovenCoincidence => self.unproven_coincidence.severity(),
             CheckId::Unused => self.unused.severity(),
@@ -316,8 +318,7 @@ pub enum CheckEvidence {
         expected: u32,
         /// The assertion that would say the count is meant,
         /// `solids(x) = actual`. `None` for a member of a family whose
-        /// members count differently, which one claim cannot say; its
-        /// finding never refuses ([`Self::never_refuses`]).
+        /// members count differently, which one claim cannot say.
         quieting: Option<quieting::Quieting>,
     },
     /// A shell's orientation could not be read (an in-band or zero
@@ -2350,14 +2351,10 @@ mod tests {
         };
         let could_not_look = report(vec![at(malformed(), None)]);
         assert!(super::enforce_checks(&could_not_look, &error).is_ok());
-        let loud = report(vec![finding(super::CheckId::Connectedness, 2)]);
-        let connectedness_error = super::ChecksConfig {
-            connectedness: super::Severity::Error,
-            ..super::ChecksConfig::default()
-        };
-        assert!(super::enforce_checks(&loud, &connectedness_error).is_err());
-        let mut quiet = finding(super::CheckId::Connectedness, 2);
+        let loud = report(vec![finding(super::CheckId::AtRest, 2)]);
+        assert!(super::enforce_checks(&loud, &error).is_err());
+        let mut quiet = finding(super::CheckId::AtRest, 2);
         quiet.quiet = Some(RecipeNodeId::new(0, 1));
-        assert!(super::enforce_checks(&report(vec![quiet]), &connectedness_error).is_ok());
+        assert!(super::enforce_checks(&report(vec![quiet]), &error).is_ok());
     }
 }

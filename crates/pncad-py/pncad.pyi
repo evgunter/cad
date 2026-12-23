@@ -7978,10 +7978,11 @@ class Advisory:
     """The knob of a resident that may not refuse — `Severity` minus
     `Error`.
 
-    DS6's waiver rule is an *iff*: a check may offer `error` only if it
-    ships a per-finding acknowledgment record with a staleness
-    direction. The unproven-coincidence and unused residents ship none,
-    so their refusing position is not merely discouraged, it is
+    DS6 lets a check offer `error` only if it ships a per-finding
+    acknowledgment record with a staleness direction. The
+    unproven-coincidence and unused residents ship none for every
+    finding, and the connectedness count reports by design, so their
+    refusing position is not merely discouraged, it is
     UNSPELLABLE."""
 
     Off: Final[Advisory]
@@ -7996,22 +7997,22 @@ class ChecksConfig:
     assertion `solids(x) = n` the finding carries
     (`CheckEvidence.quieting`), never per run.
 
-    Two of the knobs are `Advisory` rather than `Severity`, which is
-    DS6's waiver rule made static: neither `unproven_coincidence` nor
-    `unused` can be set to `Severity.Error`. `at_rest` is
+    Three of the knobs are `Advisory` rather than `Severity`, which is
+    DS6 made static: `connectedness`, `unproven_coincidence` and
+    `unused` cannot be set to `Severity.Error`. `at_rest` is
     a `Severity`, because an assertion quiets every interference the
     kernel can bound; at `Error`, `enforce_checks` refuses a loud
     interference and nothing else the check reports."""
 
     def __init__(
         self,
-        connectedness: Optional[Severity] = None,
+        connectedness: Optional[Advisory] = None,
         unproven_coincidence: Optional[Advisory] = None,
         at_rest: Optional[Severity] = None,
         unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
-    def connectedness(self) -> Severity: ...
+    def connectedness(self) -> Advisory: ...
     @property
     def unproven_coincidence(self) -> Advisory: ...
     @property
