@@ -126,11 +126,14 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// - `topo::LoopWindingRead::RingRun` — the planar-boundary check decides it
 ///   through the one winding predicate the boolean's ring-run test also
 ///   reads (`topo::loop_winding`).
-/// - the point-in-solid walk's planar family — check 10 (shell winding)
+/// - the point-in-solid walk's two — check 10 (shell winding)
 ///   probes a vertex of each shell of a multi-shell solid against the
 ///   other shells through `topo::solid_contain::point_in_solid_faces`,
-///   the boolean's containment fallback, and on these planar fixtures that walk
-///   decides only its planar predicates, listed below. It is a
+///   the boolean's containment fallback. On these planar fixtures it logs
+///   two names: `topo::SolidPointRead::OnPlane`, whether the point lies on a
+///   face's plane, and `topo::SolidPointRead::Read`, which side of the
+///   shell a point off every face lies on, the one answer its rays leave
+///   (`topo::ray_walk::walk` records nothing of a ray). It is a
 ///   containment read, never a crossing.
 ///
 /// That the validator shares these names is exactly why a silent prefix
@@ -147,12 +150,7 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 const VALIDATOR_SHARED: &[&str] = &[
     topo::LoopWindingRead::RingRun.key(),
     topo::SolidPointRead::OnPlane.key(),
-    topo::SolidPointRead::Denom.key(),
-    topo::SolidPointRead::Clearance.key(),
-    topo::SolidPointRead::Beside.key(),
-    topo::SolidPointRead::Advance.key(),
-    topo::SolidPointRead::Order.key(),
-    topo::SolidPointRead::AtInfinity.key(),
+    topo::SolidPointRead::Read.key(),
 ];
 
 #[test]

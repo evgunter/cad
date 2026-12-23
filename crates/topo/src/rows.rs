@@ -657,6 +657,8 @@ geom_core::decisions! {
     /// What the test-only readers of a boundary decide under.
     pub(crate) enum TestRead {
         /// A test reading.
+        RayWalkRead,
+        /// A test reading.
         RayWalkSegment,
         /// A test reading.
         RayWalkBoundary,

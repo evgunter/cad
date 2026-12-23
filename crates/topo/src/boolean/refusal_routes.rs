@@ -3629,6 +3629,7 @@ pub(in crate::boolean) mod tests {
                     face,
                     edge: EdgeKey::default(),
                     band: b,
+                    trim: None,
                 },
                 None,
             ),
@@ -3673,6 +3674,7 @@ pub(in crate::boolean) mod tests {
             face,
             edge: EdgeKey::default(),
             band: b,
+            trim: None,
         }
         .render(geom_brep::recourse::Reading::Build);
         assert!(

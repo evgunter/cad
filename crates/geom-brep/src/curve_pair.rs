@@ -585,7 +585,7 @@ fn ring<T: Decide>(
         match geom_core::k_stats::decide(MeetRead::Same, geom_core::Margin::norm3(m - point), band)
         {
             Ok(geom_core::Sign::Positive) => {}
-            Err(diag) if diag.edge_reach().above => return Ring::Open,
+            Err(diag) if diag.source().edge_reach().above => return Ring::Open,
             Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => return Ring::In,
         }
     }

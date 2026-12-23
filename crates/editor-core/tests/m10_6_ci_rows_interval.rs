@@ -904,7 +904,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
             Tol::witness(),
         );
         let full = VerdictVector::of(&ev);
-        let certifying = certifying_vector(d, &ev);
+        let certifying = certifying_vector(d, &ev).expect("the evaluation is of the document");
         assert_ne!(
             full.key().0,
             certifying.key().0,

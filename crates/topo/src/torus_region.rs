@@ -154,6 +154,9 @@ use crate::spiric_oval::SpiricOval;
 geom_core::decisions! {
     /// Where a point lies against a torus face's boundary.
     pub enum TorusRegionRead {
+        /// Whether a point off the boundary is in the face, whichever ray
+        /// read it.
+        Read,
         /// The point stands off the axis, so its azimuth is one.
         FrameRadius,
         /// A leg meets a boundary corner.
@@ -527,6 +530,8 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
     type Row = TorusRegionRead;
 
     const AT: TorusRegionRead = TorusRegionRead::At;
+
+    const READ: TorusRegionRead = TorusRegionRead::Read;
 
     const COMPONENT: TorusRegionRead = TorusRegionRead::Component;
 

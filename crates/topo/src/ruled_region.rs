@@ -127,12 +127,16 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 geom_core::decisions! {
     /// Where a point lies against a cylinder or cone face's boundary, in
     /// its chart.
     pub enum RuledRegionRead {
+        /// Whether a point off the boundary is in the face, whichever ray
+        /// read it.
+        Read,
         /// The point is at a leg's end.
         End,
         /// The point stands off the axis, so its azimuth is one.
@@ -505,14 +509,16 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
-            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
-            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
+                <Self as region::Legs<T>>::READ,
                 targets(&self.edges),
-                |target| region::read_leg(self, &self.apex_generator(target, band)?, band),
+                |target| {
+                    region::read_leg(self, &self.apex_generator(target, band)?, band)
+                        .map(Strict::of_inside)
+                },
                 exhausted,
             )
-            .map(Some);
+            .map(|side| Some(side == Strict::In));
         }
         if let Ruled::Cone { .. } = self.surface
             && !self.reaches_nappe(foot.at(), band)?
@@ -785,6 +791,8 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
     type Row = RuledRegionRead;
 
     const AT: RuledRegionRead = RuledRegionRead::At;
+
+    const READ: RuledRegionRead = RuledRegionRead::Read;
 
     const COMPONENT: RuledRegionRead = RuledRegionRead::Component;
 

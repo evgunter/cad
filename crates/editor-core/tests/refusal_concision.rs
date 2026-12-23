@@ -249,6 +249,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 face,
                 edge,
                 band,
+                trim: None,
             },
         ),
         (

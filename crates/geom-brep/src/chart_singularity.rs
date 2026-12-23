@@ -279,7 +279,9 @@ pub fn sheet_apex_copy<T: Decide>(
             ChartSingularityRead::SheetApexCopy,
             Margin::metered_sup(v, minor),
             band,
-        )? {
+        )
+        .map_err(geom_core::Escalation::erased)?
+        {
             Sign::Positive => Some(NonzeroSign::Positive),
             Sign::Negative => Some(NonzeroSign::Negative),
             Sign::Zero => None,

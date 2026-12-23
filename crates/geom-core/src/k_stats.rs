@@ -1290,7 +1290,7 @@ impl<R> Unanswered<R> {
 /// key: a `name` equal to a funnel predicate's would put the door's
 /// answer and escalation under that predicate, two questions under one
 /// name, so a caller names its question for itself (`topo`'s
-/// `side_reader::SIDE`). An attempt may end [`AttemptEnd::Undecided`]
+/// `side_reader::SideAtInfinityRead::Side`). An attempt may end [`AttemptEnd::Undecided`]
 /// on an [`Indeterminate`] the funnel did not mint (built by hand, or
 /// carried from another run): the door takes it at its word, as the
 /// ending and, where it is the first, as the question's escalation's

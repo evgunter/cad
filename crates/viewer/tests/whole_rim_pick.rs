@@ -17,12 +17,12 @@ use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::select::RoleSeg;
 use viewer::blend::{BlendEvent, BlendTool};
+use viewer::nodes::DrawnBody;
 use viewer::pickcache::NotIndexed;
 use viewer::pickindex::PickIndex;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, EdgeSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, ToolNotice, Tools};
-use viewer::tree::DrawnBody;
 
 const SIDE: f64 = 0.01;
 

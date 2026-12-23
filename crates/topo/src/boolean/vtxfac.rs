@@ -868,7 +868,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .map_err(|e| match e {
                     SplineNormalError::At(refusal) => refused(refusal),
                     // A pending face has no surface: the kind has no arm.
-                    SplineNormalError::PlaceholderChart => unbuilt(),
+                    SplineNormalError::PendingChart => unbuilt(),
                     SplineNormalError::StaleFace | SplineNormalError::NotSpline => {
                         BooleanError::ClassificationInvariant {
                             what: "a pierced face the point door read no arm for is not a \
