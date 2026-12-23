@@ -117,7 +117,7 @@ fn a_stated_side_holds_the_length_it_was_given() {
         // stated sides are other canonical sides, their directors
         // negated and their lengths kept.
         let vp = validated(vec![lp]);
-        let sides = vp.loops()[0].segments();
+        let sides = vp.regions()[0].outer().segments();
         for (given, what) in [(first, "the directed leg"), (more, "the continuation")] {
             assert!(
                 sides
@@ -139,7 +139,9 @@ fn a_stated_side_holds_the_length_it_was_given() {
                 "rectangle side {k} records its authored extent"
             );
             assert_eq!(
-                stride(vp.loops()[0].segments()[k].kind).length().node(),
+                stride(vp.regions()[0].outer().segments()[k].kind)
+                    .length()
+                    .node(),
                 given.node(),
                 "rectangle side {k}: validation carries it"
             );
@@ -189,7 +191,7 @@ fn a_stride_reaches_its_end_as_a_form() {
             ("the rectangle's top side", &rect, 2),
             ("the directed sloped leg", &sloped, 0),
         ] {
-            let side = vp.loops()[0].segments()[k];
+            let side = vp.regions()[0].outer().segments()[k];
             let s = stride(side.kind);
             let reached = s.end_from(side.start);
             for (axis, miss) in [("x", reached.x - side.end.x), ("y", reached.y - side.end.y)] {
@@ -227,7 +229,8 @@ fn a_stride_handed_to_validation_is_kept() {
             .loop_;
         let handed: Vec<Stride<Lane>> = lp.segments().iter().map(|&s| recorded(s)).collect();
         let vp = validated(vec![lp]);
-        let kept: Vec<Stride<Lane>> = vp.loops()[0]
+        let kept: Vec<Stride<Lane>> = vp.regions()[0]
+            .outer()
             .segments()
             .iter()
             .map(|s| stride(s.kind))

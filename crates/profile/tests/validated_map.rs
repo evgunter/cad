@@ -168,12 +168,11 @@ fn lift_equals_revalidation<U: Real + Decide + geom_core::PlaneUnitTarget>(
         // The structural claims, read through the accessors against
         // the f64 form's answers.
         assert_eq!(
-            lifted.loops().len(),
-            at_f64.loops().len(),
+            lifted.loops().count(),
+            at_f64.loops().count(),
             "{name}: loop count"
         );
-        for (li, (lu, lf)) in lifted.loops().iter().zip(at_f64.loops()).enumerate() {
-            assert_eq!(lu.role(), lf.role(), "{name} loop {li}: role");
+        for (li, (lu, lf)) in lifted.loops().zip(at_f64.loops()).enumerate() {
             assert_eq!(
                 lu.tangent_joints(),
                 lf.tangent_joints(),
@@ -289,19 +288,16 @@ fn the_carried_decisions_are_the_f64_ones() {
             .clone()
             .lift_onto::<Dual64>(SketchPlane::xy())
             .expect("a finite plane lifts");
-        assert_eq!(
-            lifted.loops()[0].role(),
-            LoopRole::Outer,
-            "{name}: outer first"
-        );
-        for (li, lu) in lifted.loops().iter().enumerate() {
+        let roles = profile::test_support::loop_roles(&lifted);
+        assert_eq!(roles, profile::test_support::loop_roles(&at_f64), "{name}");
+        for (li, (lu, role)) in lifted.loops().zip(roles).enumerate() {
             if lu
                 .segments()
                 .iter()
                 .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
             {
                 let twice_area = shoelace(lu.vertices());
-                match lu.role() {
+                match role {
                     LoopRole::Outer => {
                         assert!(twice_area > 0.0, "{name} loop {li}: outer runs CCW");
                     }
@@ -323,7 +319,7 @@ fn the_carried_decisions_are_the_f64_ones() {
         .unwrap()
         .lift_onto::<Dual64>(SketchPlane::xy())
         .expect("a finite plane lifts");
-    for s in ring.loops()[1].segments() {
+    for s in ring.regions()[0].holes()[0].segments() {
         assert!(
             matches!(
                 s.kind,
@@ -345,12 +341,12 @@ fn the_plane_is_the_callers_and_nothing_else_moves_with_it() {
     let vp = profile(vec![rounded_rect(4.0, 2.0, 0.5)])
         .validate(tol())
         .unwrap();
-    let before = format!("{:?}", vp.loops());
+    let before = format!("{:?}", vp.regions());
     let plane =
         SketchPlane::from_frame(geom_core::RigidMotion::axes_yz(Point3::new(1.0, 2.0, 3.0)));
     let moved = vp.lift_onto::<f64>(plane).expect("a finite plane lifts");
     assert_eq!(format!("{:?}", moved.plane()), format!("{plane:?}"));
-    assert_eq!(format!("{:?}", moved.loops()), before);
+    assert_eq!(format!("{:?}", moved.regions()), before);
     // The plane places; the 2-D data does not move with it.
     let origin = moved.plane().to_world(Point2::new(0.0, 0.0));
     assert_eq!((origin.x, origin.y, origin.z), (1.0, 2.0, 3.0));

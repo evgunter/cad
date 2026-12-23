@@ -59,8 +59,8 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
     for (sweep, turn) in [(TAU, Sign::Positive), (-TAU, Sign::Negative)] {
         let lp = circle(0.25, -0.5, 1.5, sweep);
         let vp = validate(vec![lp]).unwrap_or_else(|e| panic!("sweep {sweep}: {e}"));
-        let out = &vp.loops()[0];
-        assert_eq!(out.role(), LoopRole::Outer);
+        let out = vp.regions()[0].outer();
+        assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
         assert_eq!(out.vertices().len(), 1, "one vertex");
         assert_eq!(out.segments().len(), 1, "one segment");
         let seg = out.segments()[0];
@@ -89,13 +89,13 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
     let lp = circle(0.25, -0.5, 1.5, TAU);
     let at_i = lp.fixture_at(geom_core::Interval::from_f64);
     let vi = validate(vec![at_i]).expect("the lifted circle validates at Interval");
-    assert_eq!(vi.loops()[0].segments().len(), 1);
+    assert_eq!(vi.regions()[0].outer().segments().len(), 1);
     let vf = validate(vec![lp]).expect("the circle validates at f64");
     let lifted = vf
         .lift_onto(SketchPlane::<Interval>::xy())
         .expect("the xy plane is finite");
     for vp in [&vi, &lifted] {
-        let SegmentKind::Arc { arc, turn, .. } = vp.loops()[0].segments()[0].kind else {
+        let SegmentKind::Arc { arc, turn, .. } = vp.regions()[0].outer().segments()[0].kind else {
             panic!("an arc");
         };
         let lohi = |x: Interval| (x.lo(), x.hi());
@@ -142,16 +142,23 @@ fn crossings_copy_a_one_segment_circles_carrier() {
 fn a_one_segment_circle_is_a_hole_and_holds_one() {
     let vp = validate(vec![square(2.0), circle(0.0, 0.0, 1.0, TAU)])
         .expect("a circular hole in a square validates");
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
-    let SegmentKind::Arc { turn, .. } = vp.loops()[1].segments()[0].kind else {
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
+    let SegmentKind::Arc { turn, .. } = vp.regions()[0].holes()[0].segments()[0].kind else {
         panic!("an arc");
     };
     assert_eq!(turn, ArcSweep::Cw, "a hole runs clockwise");
 
     let vp = validate(vec![square(0.5), circle(0.0, 0.0, 2.0, -TAU)])
         .expect("a square hole in a one-segment circle validates");
-    assert_eq!(vp.loops()[0].segments().len(), 1, "the circle is the outer");
-    assert_eq!(vp.loops()[1].segments().len(), 4);
+    assert_eq!(
+        vp.regions()[0].outer().segments().len(),
+        1,
+        "the circle is the outer"
+    );
+    assert_eq!(vp.regions()[0].holes()[0].segments().len(), 4);
 
     let at_i: Vec<ProfileLoop<Interval>> = [square(2.0), circle(0.0, 0.0, 1.0, TAU)]
         .iter()

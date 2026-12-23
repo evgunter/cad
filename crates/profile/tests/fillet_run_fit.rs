@@ -242,7 +242,10 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
                 "{what}: no run"
             );
             let vp = validated(&c, &what);
-            assert!(vp.loops()[0].decided_joints().is_empty(), "{what}");
+            assert!(
+                vp.regions()[0].outer().decided_joints().is_empty(),
+                "{what}"
+            );
         }
         assert_eq!(
             escalated_on(

@@ -47,7 +47,7 @@ fn square(h: f64) -> ProfileLoop<f64> {
 fn roles(loops: Vec<ProfileLoop<f64>>) -> Result<Vec<LoopRole>, String> {
     Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(Tol::witness())
-        .map(|vp| vp.loops().iter().map(|l| l.role()).collect())
+        .map(|vp| profile::test_support::loop_roles(&vp))
         .map_err(|e| format!("{e}"))
 }
 

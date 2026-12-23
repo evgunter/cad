@@ -24,10 +24,10 @@ type Skeleton = Vec<(bool, Vec<(u64, u64, u64, i8)>)>;
 
 fn skeleton_f64(vp: &ValidatedProfile<f64>) -> Skeleton {
     vp.loops()
-        .iter()
-        .map(|lp| {
+        .zip(profile::test_support::loop_roles(vp))
+        .map(|(lp, role)| {
             (
-                lp.role() == LoopRole::Outer,
+                role == LoopRole::Outer,
                 lp.vertices()
                     .iter()
                     .zip(lp.segments())
@@ -50,10 +50,10 @@ fn skeleton_f64(vp: &ValidatedProfile<f64>) -> Skeleton {
 
 fn skeleton_dual(vp: &ValidatedProfile<Dual64>) -> Skeleton {
     vp.loops()
-        .iter()
-        .map(|lp| {
+        .zip(profile::test_support::loop_roles(vp))
+        .map(|(lp, role)| {
             (
-                lp.role() == LoopRole::Outer,
+                role == LoopRole::Outer,
                 lp.vertices()
                     .iter()
                     .zip(lp.segments())

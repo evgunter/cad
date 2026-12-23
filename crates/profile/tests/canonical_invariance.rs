@@ -123,7 +123,7 @@ proptest! {
             // Every input loop's authored vertex 0 is some canonical
             // loop's vertex 0 — the start is the author's.
             let bits = |p: geom_core::Point2<f64>| (p.x.to_bits(), p.y.to_bits());
-            let starts: Vec<_> = canon2.loops().iter().map(|cl| bits(cl.vertices()[0])).collect();
+            let starts: Vec<_> = canon2.loops().map(|cl| bits(cl.vertices()[0])).collect();
             for (i, lp) in turned.iter().enumerate() {
                 prop_assert!(
                     starts.contains(&bits(lp.vertices()[0])),
@@ -201,7 +201,7 @@ fn canonical_vertex_lands_on_the_authored_vertex() {
                             .canonical_vertex(l, v)
                             .unwrap_or_else(|| panic!("{name}: loop {l} vertex {v} maps"));
                         assert_eq!(
-                            bits(canon.loops()[cl].vertices()[cv]),
+                            bits(canon.loops().nth(cl).expect("a canonical loop").vertices()[cv]),
                             bits(p),
                             "{name} (reversals {pattern:b}, backward {backward}): authored \
                              loop {l} vertex {v} maps to canonical ({cl}, {cv})"

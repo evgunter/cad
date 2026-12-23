@@ -410,7 +410,7 @@ fn a_continuation_off_an_arc_is_a_constructed_tangency() {
     let vp = profile::ConstructedProfile::new(SketchPlane::xy(), vec![loop_])
         .validate(Tol::witness())
         .expect("the continuation constructed the joint, so the gate verifies it");
-    assert!(vp.loops()[0].decided_joints().is_empty());
+    assert!(vp.regions()[0].outer().decided_joints().is_empty());
 }
 
 /// **BOOL-8's measured residual, accepted.** The corner of lily's kite

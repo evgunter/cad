@@ -500,7 +500,8 @@ fn probe_hunt_an_off_arc_continuation_the_gate_decides_from_values() {
                 // a sliver, a non-simple loop, a degenerate segment
                 // at the extreme lengths this sweep walks — is a
                 // different fact and not this probe's subject.
-                if vp.loops()[0]
+                if vp.regions()[0]
+                    .outer()
                     .decided_joints()
                     .iter()
                     .any(|d| d.carriers == profile::JointCarriers::Tangent)

@@ -118,8 +118,8 @@ fn a_bare_fillet_keeps_the_straight_legs_end() {
     assert_eq!(c.loop_.constructed_joints(), &[1, 2, 3]);
     assert_replays(&c);
     let v = validated(&c).expect("validates");
-    assert_eq!(v.loops()[0].tangent_joints(), &[1, 2, 3]);
-    assert!(v.loops()[0].cusp_joints().is_empty());
+    assert_eq!(v.regions()[0].outer().tangent_joints(), &[1, 2, 3]);
+    assert!(v.regions()[0].outer().cusp_joints().is_empty());
 }
 
 /// `.tangent()` before the fillet declares the same joint the bare
@@ -215,7 +215,7 @@ fn cusp_then_fillet_at_an_exact_fit_validates_its_cusp() {
     assert_eq!(c.loop_.constructed_joints(), &[1, 2]);
     assert_replays(&c);
     let v = validated(&c).expect("validates");
-    let l = &v.loops()[0];
+    let l = v.regions()[0].outer();
     let cusps: Vec<Point2<f64>> = l.cusp_joints().iter().map(|&j| l.vertices()[j]).collect();
     assert_eq!(bits(&cusps), bits(&[Point2::new(2.0, 0.0)]));
 }

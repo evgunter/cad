@@ -717,11 +717,9 @@ impl core::fmt::Display for SegmentShape {
 /// The structure one validation selected, for one loop.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoopCanonical {
-    /// Outer or hole — the containment forest's verdict for this loop.
-    pub role: LoopRole,
     /// The loops of the profile that contain this one, by input index
     /// and ascending — the containment forest's row for this loop, and
-    /// so its depth. Recorded pairwise rather than as a count because
+    /// so its depth and [`Self::role`]. Recorded pairwise rather than as a count because
     /// the count alone cannot say WHICH answer moved when a lane
     /// disagrees.
     pub inside: Vec<usize>,
@@ -745,14 +743,81 @@ pub struct LoopCanonical {
     pub cusp_joints: Vec<usize>,
 }
 
+impl LoopCanonical {
+    /// Whether the loop bounds a region from outside or a hole in one:
+    /// read off how many loops contain it ([`Self::inside`]), and
+    /// stored nowhere.
+    #[must_use]
+    pub fn role(&self) -> LoopRole {
+        role_at(self.inside.len())
+    }
+}
+
+/// **The even-odd rule**: what a loop that `depth` others contain
+/// bounds. Material and hole alternate from the outside in.
+pub(crate) fn role_at(depth: usize) -> LoopRole {
+    if depth.is_multiple_of(2) {
+        LoopRole::Outer
+    } else {
+        LoopRole::Hole
+    }
+}
+
+/// **The loops that bound one region**, by number: the outer boundary
+/// and its holes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionLoops {
+    /// The loop the region is inside.
+    pub outer: usize,
+    /// The loops the region is outside of, ascending.
+    pub holes: Vec<usize>,
+}
+
+impl RegionLoops {
+    /// The outer loop, then the holes.
+    pub fn loops(&self) -> impl Iterator<Item = usize> + '_ {
+        core::iter::once(self.outer).chain(self.holes.iter().copied())
+    }
+}
+
+/// **The regions a containment forest bounds**: `inside[i]` is the
+/// loops that contain loop `i`. One region per loop of even depth,
+/// ascending; a loop of odd depth `d` is a hole in the region of the
+/// one loop of depth `d - 1` that contains it.
+///
+/// # Errors
+///
+/// The first loop of odd depth that not exactly one loop of the depth
+/// above contains: such an `inside` is no nesting.
+pub(crate) fn nest(inside: &[Vec<usize>]) -> Result<Vec<RegionLoops>, usize> {
+    let depth = |i: usize| inside.get(i).map(Vec::len);
+    let mut holes: Vec<Vec<usize>> = vec![Vec::new(); inside.len()];
+    for (i, around) in inside.iter().enumerate() {
+        if role_at(around.len()) == LoopRole::Outer {
+            continue;
+        }
+        let mut next_out = around
+            .iter()
+            .filter(|&&j| depth(j) == Some(around.len() - 1));
+        match (next_out.next(), next_out.next()) {
+            (Some(&j), None) => holes[j].push(i),
+            _ => return Err(i),
+        }
+    }
+    Ok(holes
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, _)| depth(i).map(role_at) == Some(LoopRole::Outer))
+        .map(|(outer, holes)| RegionLoops { outer, holes })
+        .collect())
+}
+
 /// The structure one validation selected, for a whole profile.
 ///
-/// There is deliberately no `outer_loop` field. The containment
-/// forest's verdict is already in each loop's [`LoopCanonical::role`],
-/// so a profile-level copy of it would be a second spelling of one
-/// fact — the kind that stays right until the day it does not, and
-/// that a reader then has to decide between. Callers that want the
-/// index read it off the roles.
+/// It stores each loop's containment row and nothing drawn from it:
+/// the regions ([`Self::regions`]) and the canonical order
+/// ([`Self::canonical_order`]) are read off the rows, so no second
+/// spelling of either can disagree with them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CanonicalStructure {
     /// Per input loop, in input order.
@@ -760,25 +825,47 @@ pub struct CanonicalStructure {
 }
 
 impl CanonicalStructure {
-    /// **Which canonical loop input loop `loop_` became**: the outer
-    /// loop first, then the holes in input order
-    /// ([`crate::ValidatedProfile`]'s canonical form), so the outer loop
-    /// is canonical loop 0 and a hole is one past the holes input before
-    /// it. The loop half of [`Self::canonical_vertex`].
+    /// **The regions the loops bound**, by input index: the grouping
+    /// and order of [`crate::ValidatedProfile::regions`].
     ///
-    /// `None` where `loop_` is past what was input.
+    /// # Errors
+    ///
+    /// The input index of the first loop of odd depth that not exactly
+    /// one loop of the depth above contains. No validation records one
+    /// ([`crate::ProfileError::NestingContradicted`]); a record made
+    /// any other way may.
+    pub fn regions(&self) -> Result<Vec<RegionLoops>, usize> {
+        let inside: Vec<Vec<usize>> = self.loops.iter().map(|l| l.inside.clone()).collect();
+        nest(&inside)
+    }
+
+    /// **The input loops in canonical order**
+    /// ([`crate::ValidatedProfile::loops`]): entry `k` is the input
+    /// index of canonical loop `k`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::regions`].
+    pub fn canonical_order(&self) -> Result<Vec<usize>, usize> {
+        Ok(self
+            .regions()?
+            .iter()
+            .flat_map(RegionLoops::loops)
+            .collect())
+    }
+
+    /// **Which canonical loop input loop `loop_` became**: its place in
+    /// [`Self::canonical_order`]. The loop half of
+    /// [`Self::canonical_vertex`].
+    ///
+    /// `None` where `loop_` is past what was input, or the record
+    /// orders no loops.
     #[must_use]
     pub fn canonical_loop(&self, loop_: usize) -> Option<usize> {
-        let rec = self.loops.get(loop_)?;
-        Some(match rec.role {
-            LoopRole::Outer => 0,
-            LoopRole::Hole => {
-                1 + self.loops[..loop_]
-                    .iter()
-                    .filter(|l| l.role == LoopRole::Hole)
-                    .count()
-            }
-        })
+        self.canonical_order()
+            .ok()?
+            .iter()
+            .position(|&i| i == loop_)
     }
 
     /// **Where the author's vertex `vertex` of input loop `loop_` sits
@@ -797,7 +884,8 @@ impl CanonicalStructure {
     /// is the recorded reversal ([`crate::ProfileLoop::reversed`]),
     /// which takes vertex `k` of `n` to [`crate::structure::reversed_joint`]`(k, n)`.
     ///
-    /// `None` where `loop_` or `vertex` is past what was input.
+    /// `None` where `loop_` or `vertex` is past what was input, or the
+    /// record orders no loops.
     #[must_use]
     pub fn canonical_vertex(&self, loop_: usize, vertex: usize) -> Option<(usize, usize)> {
         let rec = self.loops.get(loop_)?;
@@ -875,11 +963,6 @@ pub enum Decision {
         /// The loop it was tested against.
         against: usize,
     },
-    /// A loop's outer/hole role.
-    Role {
-        /// The loop's input index.
-        loop_: usize,
-    },
     /// One canonical segment's shape.
     SegmentShape {
         /// The loop's input index.
@@ -954,8 +1037,6 @@ pub enum DecisionValue {
     /// size with different members are a real disagreement, and a
     /// refusal that reported only the sizes would call them equal.
     Set(Vec<usize>),
-    /// A loop role.
-    Role(LoopRole),
     /// Which segment one authored radius drew.
     Emission(RadiusEmission),
     /// Which piece one segment is.
@@ -1076,7 +1157,6 @@ impl core::fmt::Display for Decision {
             Self::Containment { loop_, against } => {
                 write!(f, "whether loop {loop_} lies inside loop {against}")
             }
-            Self::Role { loop_ } => write!(f, "loop {loop_}'s role"),
             Self::SegmentShape { loop_, segment } => {
                 write!(f, "loop {loop_}'s canonical segment {segment}")
             }
@@ -1126,7 +1206,6 @@ impl core::fmt::Display for DecisionValue {
             Self::Shape(s) => write!(f, "{s}"),
             Self::Inside(b) => write!(f, "inside = {b}"),
             Self::Set(v) => write!(f, "indices {}", index_list(v)),
-            Self::Role(r) => write!(f, "{r}"),
             Self::Emission(e) => write!(f, "{e}"),
             Self::Piece(p) => write!(f, "{p}"),
         }

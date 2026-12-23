@@ -54,7 +54,9 @@ fn raw_lune() -> ProfileLoop<f64> {
 
 /// The canonical index of the vertex at `at`.
 fn index_of(v: &ValidatedProfile<f64>, li: usize, at: Point2<f64>) -> usize {
-    v.loops()[li]
+    v.loops()
+        .nth(li)
+        .expect("a canonical loop")
         .vertices()
         .iter()
         .position(|q| q.equals_exactly(at))
@@ -64,8 +66,8 @@ fn index_of(v: &ValidatedProfile<f64>, li: usize, at: Point2<f64>) -> usize {
 #[test]
 fn the_cusp_door_records_its_joint_and_the_tangent_door_does_not() {
     let v = validated(vec![lune()]);
-    assert_eq!(v.loops()[0].tangent_joints(), &[2]);
-    assert_eq!(v.loops()[0].cusp_joints(), &[2]);
+    assert_eq!(v.regions()[0].outer().tangent_joints(), &[2]);
+    assert_eq!(v.regions()[0].outer().cusp_joints(), &[2]);
 
     // A rounded rectangle: eight tangent joints, every one smooth.
     let q = 0.25;
@@ -81,9 +83,9 @@ fn the_cusp_door_records_its_joint_and_the_tangent_door_does_not() {
         (Point2::new(0.0, q), b),
     ]);
     let v = validated(vec![rounded]);
-    assert_eq!(v.loops()[0].tangent_joints().len(), 8);
-    assert_eq!(v.loops()[0].cusp_joints(), &[] as &[usize]);
-    assert_eq!(v.loops()[0].blend_arcs().len(), 4);
+    assert_eq!(v.regions()[0].outer().tangent_joints().len(), 8);
+    assert_eq!(v.regions()[0].outer().cusp_joints(), &[] as &[usize]);
+    assert_eq!(v.regions()[0].outer().blend_arcs().len(), 4);
 }
 
 /// The kind travels with its vertex through the canonical reversal —
@@ -93,7 +95,10 @@ fn the_cusp_door_records_its_joint_and_the_tangent_door_does_not() {
 fn a_reversed_loop_keeps_its_cusp_at_the_same_vertex() {
     let kiss = Point2::new(0.0, 0.0);
     let v = validated(vec![raw_lune()]);
-    assert_eq!(v.loops()[0].cusp_joints(), &[index_of(&v, 0, kiss)]);
+    assert_eq!(
+        v.regions()[0].outer().cusp_joints(),
+        &[index_of(&v, 0, kiss)]
+    );
     let plate = bulge_loop(vec![
         (Point2::new(-1.0, -1.0), 0.0),
         (Point2::new(3.0, -1.0), 0.0),
@@ -102,8 +107,11 @@ fn a_reversed_loop_keeps_its_cusp_at_the_same_vertex() {
     ]);
     for hole in [lune(), raw_lune()] {
         let v = validated(vec![plate.clone(), hole]);
-        assert_eq!(v.loops()[0].cusp_joints(), &[] as &[usize]);
-        assert_eq!(v.loops()[1].cusp_joints(), &[index_of(&v, 1, kiss)]);
+        assert_eq!(v.regions()[0].outer().cusp_joints(), &[] as &[usize]);
+        assert_eq!(
+            v.regions()[0].holes()[0].cusp_joints(),
+            &[index_of(&v, 1, kiss)]
+        );
     }
 }
 
@@ -118,12 +126,12 @@ fn an_arbelos_has_three_cusps_and_no_blend_arc() {
         (Point2::new(2.0, 0.0), 1.0),
     ]);
     let v = validated(vec![arbelos]);
-    assert_eq!(v.loops()[0].tangent_joints(), &[0, 1, 2]);
-    assert_eq!(v.loops()[0].cusp_joints(), &[0, 1, 2]);
+    assert_eq!(v.regions()[0].outer().tangent_joints(), &[0, 1, 2]);
+    assert_eq!(v.regions()[0].outer().cusp_joints(), &[0, 1, 2]);
     assert!(
-        v.loops()[0].blend_arcs().is_empty(),
+        v.regions()[0].outer().blend_arcs().is_empty(),
         "an arc between cusps is not a blend: {:?}",
-        v.loops()[0].blend_arcs()
+        v.regions()[0].outer().blend_arcs()
     );
 }
 
@@ -134,7 +142,10 @@ fn the_lift_carries_the_cusps() {
         .clone()
         .lift_onto(SketchPlane::xy())
         .expect("the xy plane is finite");
-    assert_eq!(lifted.loops()[0].cusp_joints(), v.loops()[0].cusp_joints());
+    assert_eq!(
+        lifted.regions()[0].outer().cusp_joints(),
+        v.regions()[0].outer().cusp_joints()
+    );
 }
 
 /// The heading is re-decided under guidance, so the guided pass
@@ -155,8 +166,8 @@ fn the_guided_pass_compares_the_cusps_against_the_record() {
         .validate_guided(Tol::witness(), &canonical)
         .unwrap();
     assert_eq!(
-        guided.loops()[0].cusp_joints(),
-        recorded.loops()[0].cusp_joints()
+        guided.regions()[0].outer().cusp_joints(),
+        recorded.regions()[0].outer().cusp_joints()
     );
     canonical.loops[0].cusp_joints.clear();
     match replayed.validate_guided(Tol::witness(), &canonical) {

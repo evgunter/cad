@@ -19,7 +19,9 @@ fn ok(p: &profile::Profile<f64>) -> ValidatedProfile<f64> {
 }
 
 fn kinds(vp: &ValidatedProfile<f64>, li: usize) -> Vec<char> {
-    vp.loops()[li]
+    vp.loops()
+        .nth(li)
+        .expect("a canonical loop")
         .segments()
         .iter()
         .map(|s| match s.kind {
@@ -38,9 +40,9 @@ fn kinds(vp: &ValidatedProfile<f64>, li: usize) -> Vec<char> {
 #[test]
 fn rectangle_canonical_form() {
     let vp = ok(&profile(vec![rect(0.0, 0.0, 2.0, 2.0)]));
-    assert_eq!(vp.loops().len(), 1);
-    let lp = &vp.loops()[0];
-    assert_eq!(lp.role(), LoopRole::Outer);
+    assert_eq!(vp.loops().count(), 1);
+    let lp = vp.regions()[0].outer();
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
     // Canonical start = the authored start (0, 0); CCW input
     // preserved verbatim.
     let vs = lp.vertices();
@@ -67,8 +69,8 @@ fn clockwise_rectangle_canonicalizes_to_the_same_form() {
 #[test]
 fn l_profile_validates_with_canonical_start() {
     let vp = ok(&profile(vec![l_profile()]));
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
-    let v0 = vp.loops()[0].vertices()[0];
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
+    let v0 = vp.regions()[0].outer().vertices()[0];
     assert_eq!((v0.x, v0.y), (0.0, 0.0));
     assert_eq!(kinds(&vp, 0), vec!['L'; 6]);
 }
@@ -76,8 +78,8 @@ fn l_profile_validates_with_canonical_start() {
 #[test]
 fn circle_as_two_arcs_is_the_minimal_closed_carrier() {
     let vp = ok(&profile(vec![circle_h(0.0, 0.0, 2.0)]));
-    let lp = &vp.loops()[0];
-    assert_eq!(lp.role(), LoopRole::Outer);
+    let lp = vp.regions()[0].outer();
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
     // Canonical start: the authored start (−2, 0).
     let v0 = lp.vertices()[0];
     assert_eq!((v0.x, v0.y), (-2.0, 0.0));
@@ -101,24 +103,26 @@ fn circle_as_two_arcs_is_the_minimal_closed_carrier() {
 #[test]
 fn annulus_roles_and_hole_reorientation() {
     let vp = ok(&annulus());
-    assert_eq!(vp.loops().len(), 2);
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
+    assert_eq!(vp.loops().count(), 2);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
     // Outer stays counterclockwise (positive sweeps), the hole is
     // re-oriented clockwise (sweeps negated by the reversal).
     assert_eq!(kinds(&vp, 0), vec!['+', '+']);
     assert_eq!(kinds(&vp, 1), vec!['-', '-']);
     assert!(
         matches!(
-            vp.loops()[1].segments()[0].kind,
+            vp.regions()[0].holes()[0].segments()[0].kind,
             profile::SegmentKind::Arc { arc, .. } if arc.sweep == -std::f64::consts::PI
         ),
         "the hole's first semicircle, reversed: {:?}",
-        vp.loops()[1].segments()[0]
+        vp.regions()[0].holes()[0].segments()[0]
     );
     // Canonical starts: each circle's authored start.
-    let o0 = vp.loops()[0].vertices()[0];
-    let h0 = vp.loops()[1].vertices()[0];
+    let o0 = vp.regions()[0].outer().vertices()[0];
+    let h0 = vp.regions()[0].holes()[0].vertices()[0];
     assert_eq!((o0.x, o0.y), (-2.0, 0.0));
     assert_eq!((h0.x, h0.y), (-1.0, 0.0));
 }
@@ -138,8 +142,8 @@ fn annulus_loop_discovery_order_puts_outer_first() {
 #[test]
 fn rounded_rectangle_alternates_lines_and_ccw_arcs() {
     let vp = ok(&profile(vec![rounded_rect(4.0, 3.0, 0.5)]));
-    let lp = &vp.loops()[0];
-    assert_eq!(lp.role(), LoopRole::Outer);
+    let lp = vp.regions()[0].outer();
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
     // The authored start: (0.5, 0) — the input's first vertex — so the
     // canonical chain starts with the bottom side, then its corner arc.
     let v0 = lp.vertices()[0];
@@ -163,8 +167,8 @@ fn rounded_rectangle_alternates_lines_and_ccw_arcs() {
 #[test]
 fn lens_two_vertex_loop_with_distinct_carriers() {
     let vp = ok(&profile(vec![lens()]));
-    let lp = &vp.loops()[0];
-    assert_eq!(lp.role(), LoopRole::Outer);
+    let lp = vp.regions()[0].outer();
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
     assert_eq!(kinds(&vp, 0), vec!['+', '-']);
     let v0 = lp.vertices()[0];
     assert_eq!((v0.x, v0.y), (0.0, 0.0));

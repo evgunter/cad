@@ -73,7 +73,7 @@ fn dxf_quarter_arc_center_left_apex_right() {
         (0.0, 2.0, 0.0),
     ]);
     let vp = ok(&profile(vec![lp]));
-    let seg0 = vp.loops()[0].segments()[0];
+    let seg0 = vp.regions()[0].outer().segments()[0];
     match seg0.kind {
         SegmentKind::Arc {
             arc: Arc2 { centre, radius, .. },
@@ -123,8 +123,10 @@ fn two_arc_circle_is_ccw_and_winding_invisible() {
     // containment must classify the hole at depth 1.
     let hole = rect(-0.1, -0.1, 0.2, 0.2);
     let vp = ok(&profile(vec![circle.clone(), hole.clone()]));
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
     let vp_rev = ok(&profile(vec![circle.reversed(), hole]));
     assert_eq!(format!("{vp:?}"), format!("{vp_rev:?}"));
 }
@@ -154,7 +156,7 @@ fn one_ulp_leftmost_tie_keeps_the_authored_start() {
                 .collect::<Vec<_>>(),
         );
         let canon = ok(&profile(vec![rotated.clone()]));
-        let v0 = canon.loops()[0].vertices()[0];
+        let v0 = canon.regions()[0].outer().vertices()[0];
         let want = rotated.vertices()[0];
         assert_eq!(
             (v0.x.to_bits(), v0.y.to_bits()),
@@ -186,7 +188,7 @@ fn origin_centered_square_keeps_each_authored_start() {
                 .collect::<Vec<_>>(),
         );
         let canon = ok(&profile(vec![rotated.clone()]));
-        let v0 = canon.loops()[0].vertices()[0];
+        let v0 = canon.regions()[0].outer().vertices()[0];
         let want = rotated.vertices()[0];
         assert_eq!((v0.x, v0.y), (want.x, want.y), "rot {r}");
         starts.push((v0.x.to_bits(), v0.y.to_bits()));
@@ -366,11 +368,12 @@ fn near_tangent_join_escalates() {
     // phi = 0: exact carrier tangency at the shared vertex -> smooth
     // join, accepted when CONSTRUCTED (verified, never trusted)...
     let built = build(0.0, true).expect("constructed exact tangency accepts");
-    assert!(built.loops()[0].decided_joints().is_empty());
+    assert!(built.regions()[0].outer().decided_joints().is_empty());
     // ...and accepted when the same exact tangency is no construction's:
     // decided from values, and recorded.
     let decided = build(0.0, false).expect("a value-decided tangency accepts");
-    let joints: Vec<usize> = decided.loops()[0]
+    let joints: Vec<usize> = decided.regions()[0]
+        .outer()
         .decided_joints()
         .iter()
         .map(|d| d.joint)
@@ -419,8 +422,10 @@ fn forced_first_ray_graze_retries_deterministically() {
     let p = profile(vec![outer, hole]);
     let vp1 = ok(&p);
     let vp2 = ok(&p);
-    assert_eq!(vp1.loops()[0].role(), LoopRole::Outer);
-    assert_eq!(vp1.loops()[1].role(), LoopRole::Hole);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp1),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
     assert_eq!(format!("{vp1:?}"), format!("{vp2:?}"));
 }
 
@@ -448,8 +453,8 @@ fn sixteen_spoke_alignment_exhausts_ray_casting() {
 
 /// A ray entering and exiting the SAME arc segment counts 2 crossings:
 /// a rect outside the circle whose first ray passes through the lower
-/// semicircular arc twice must classify as outside (parity 0), giving
-/// MultipleOuterLoops.
+/// semicircular arc twice must classify as outside (parity 0), a
+/// region of its own.
 #[test]
 fn ray_through_one_arc_twice_counts_two() {
     // Ray 0 from (-1.038, -1.466) at 0.5 rad crosses the unit circle's
@@ -458,12 +463,11 @@ fn ray_through_one_arc_twice_counts_two() {
     // lower arc of circle_h, so one segment yields both crossings.
     let circle = common::circle_h(0.0, 0.0, 1.0);
     let outsider = rect(-1.038, -1.466, 0.3, 0.3);
-    match err(&profile(vec![circle, outsider])) {
-        ProfileError::MultipleOuterLoops { outer_loops } => {
-            assert_eq!(outer_loops, vec![0, 1]);
-        }
-        other => panic!("expected two outers, got {other:?}"),
-    }
+    let vp = ok(&profile(vec![circle, outsider]));
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Outer]
+    );
 }
 
 // --------------------------------------------------- far-from-origin --
@@ -476,15 +480,18 @@ fn far_from_origin_rectangle_and_l_profile_validate() {
     let big = 1.0e8;
     let r = rect(big, big, 2.0, 1.0);
     let vp = ok(&profile(vec![r]));
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
-    let v0 = vp.loops()[0].vertices()[0];
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
+    let v0 = vp.regions()[0].outer().vertices()[0];
     assert_eq!((v0.x, v0.y), (big, big));
     // With a hole (ray casting + orientation of both loops far away).
     let vp = ok(&profile(vec![
         rect(big, big, 10.0, 4.0),
         rect(big + 4.0, big + 1.5, 1.0, 1.0),
     ]));
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
 }
 
 /// Arcs at 1e4 m, ten times the 1 km session box (D4 ¶4), whose
@@ -497,8 +504,10 @@ fn annulus_at_ten_kilometers_validates() {
         common::circle_h(c, c, 2.0),
         common::circle_h(c, c, 1.0),
     ]));
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
 }
 
 // --------------------------------------------------- near-full arcs --
@@ -522,7 +531,8 @@ fn near_full_arc_with_chord_closure_validates() {
     let vp = ok(&profile(vec![lp]));
     // The canonical start is the authored one, `a`, so the arc is
     // segment 0; the search below does not depend on it.
-    let arc = vp.loops()[0]
+    let arc = vp.regions()[0]
+        .outer()
         .segments()
         .iter()
         .find(|s| matches!(s.kind, SegmentKind::Arc { .. }))

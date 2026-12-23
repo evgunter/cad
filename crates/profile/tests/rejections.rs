@@ -33,32 +33,32 @@ fn sref(loop_index: usize, segment_index: usize) -> SegmentRef {
 fn a_profile_with_no_loops_validates_to_the_empty_region() {
     let p = profile::Profile::<f64>::new(SketchPlane::xy(), vec![]);
     let validated = p.validate(tol()).expect("validate admits no loops");
-    assert!(validated.loops().is_empty(), "validate: {validated:?}");
+    assert!(validated.regions().is_empty(), "validate: {validated:?}");
     let (recorded, structure) = p
         .validate_recording(tol())
         .expect("validate_recording admits no loops");
     assert!(
-        recorded.loops().is_empty(),
+        recorded.regions().is_empty(),
         "validate_recording: {recorded:?}"
     );
     assert!(structure.loops.is_empty(), "the record: {structure:?}");
     let guided = p
         .validate_guided(tol(), &structure)
         .expect("validate_guided admits no loops");
-    assert!(guided.loops().is_empty(), "validate_guided: {guided:?}");
+    assert!(guided.regions().is_empty(), "validate_guided: {guided:?}");
 
     // The constructed twins: a replay of no loops.
     let replayed = profile::ConstructedProfile::<f64>::new(SketchPlane::xy(), vec![]);
     let validated = replayed.validate(tol()).expect("constructed validate");
-    assert!(validated.loops().is_empty(), "constructed validate");
+    assert!(validated.regions().is_empty(), "constructed validate");
     let (recorded, structure) = replayed
         .validate_recording(tol())
         .expect("constructed validate_recording");
-    assert!(recorded.loops().is_empty() && structure.loops.is_empty());
+    assert!(recorded.regions().is_empty() && structure.loops.is_empty());
     let guided = replayed
         .validate_guided(tol(), &structure)
         .expect("constructed validate_guided");
-    assert!(guided.loops().is_empty(), "constructed validate_guided");
+    assert!(guided.regions().is_empty(), "constructed validate_guided");
 }
 
 /// A plane that is not finite refuses at every validation door, and at
@@ -316,33 +316,6 @@ fn doubled_arc_digon_is_an_overlap() {
             first: sref(0, 0),
             second: sref(0, 1),
             kind: ContactKind::Overlap,
-        }
-    );
-}
-
-#[test]
-fn hole_outside_outer_means_two_outer_loops() {
-    let p = profile(vec![rect(0.0, 0.0, 2.0, 2.0), rect(5.0, 0.0, 1.0, 1.0)]);
-    assert_eq!(
-        err(&p),
-        ProfileError::MultipleOuterLoops {
-            outer_loops: vec![0, 1],
-        }
-    );
-}
-
-#[test]
-fn nesting_deeper_than_holes_is_rejected() {
-    let p = profile(vec![
-        rect(0.0, 0.0, 10.0, 10.0),
-        rect(1.0, 1.0, 8.0, 8.0),
-        rect(2.0, 2.0, 6.0, 6.0),
-    ]);
-    assert_eq!(
-        err(&p),
-        ProfileError::NestingTooDeep {
-            loop_index: 2,
-            depth: 2,
         }
     );
 }
@@ -1470,7 +1443,7 @@ fn a_tangent_cusp_on_near_concentric_carriers_validates_its_long_stretch() {
         let p = joint_loop(near_concentric(d, g), 0.0, sweep);
         assert_eq!(validate_both(&p), Ok(()), "{label}");
         let v = p.validate(tol()).expect("validated above");
-        let lp = &v.loops()[0];
+        let lp = v.regions()[0].outer();
         assert_eq!(
             (lp.tangent_joints(), lp.cusp_joints()),
             (&[1][..], &[1][..]),
@@ -1523,7 +1496,7 @@ fn a_cusp_on_crossing_carriers_95_eps_apart_validates() {
     ])]);
     assert_eq!(validate_both(&p), Ok(()), "the 95ε witness validates");
     let v = p.validate(tol()).expect("validated above");
-    let lp = &v.loops()[0];
+    let lp = v.regions()[0].outer();
     assert_eq!(
         (lp.tangent_joints(), lp.cusp_joints()),
         (&[1][..], &[1][..]),
@@ -1589,9 +1562,9 @@ fn a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner() {
             assert_eq!(validate_both(&p), Ok(()), "{label}");
             let v = p.validate(tol()).expect("validated above");
             assert!(
-                v.loops()[0].tangent_joints().is_empty(),
+                v.regions()[0].outer().tangent_joints().is_empty(),
                 "{label}: the joint is a corner, got tangent joints {:?}",
-                v.loops()[0].tangent_joints()
+                v.regions()[0].outer().tangent_joints()
             );
         }
     }

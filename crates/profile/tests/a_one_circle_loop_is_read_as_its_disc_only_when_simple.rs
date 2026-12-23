@@ -12,7 +12,7 @@ use profile::LoopRole;
 fn roles(loops: Vec<profile::ProfileLoop<f64>>) -> Result<Vec<LoopRole>, String> {
     profile(loops)
         .validate(tol())
-        .map(|vp| vp.loops().iter().map(|l| l.role()).collect())
+        .map(|vp| profile::test_support::loop_roles(&vp))
         .map_err(|e| format!("{e:?}"))
 }
 

@@ -51,19 +51,17 @@ fn probe_canonical_form_is_bit_identical_to_f64() {
         let q = lift::<Probe>(&p).validate(tol()).expect("probe validates");
         let fb: Vec<(u64, u64)> = f
             .loops()
-            .iter()
             .flat_map(|l| l.vertices())
             .map(|v| (v.x.to_bits(), v.y.to_bits()))
             .collect();
         let qb: Vec<(u64, u64)> = q
             .loops()
-            .iter()
             .flat_map(|l| l.vertices())
             .map(|v| (v.x.0.to_bits(), v.y.0.to_bits()))
             .collect();
         assert_eq!(fb, qb);
         // And identical arc geometry down to carrier bits.
-        for (lf, lq) in f.loops().iter().zip(q.loops()) {
+        for (lf, lq) in f.loops().zip(q.loops()) {
             for (sf, sq) in lf.segments().iter().zip(lq.segments()) {
                 match (&sf.kind, &sq.kind) {
                     (

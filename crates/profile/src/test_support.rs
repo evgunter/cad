@@ -147,18 +147,30 @@ pub fn stored_scalars<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<T> {
     out
 }
 
-/// **Every fact a validated profile decided**, rendered per loop: its
-/// role, its tangent, cusp and decided joints, and each segment's kind
+/// **What each canonical loop bounds**, in canonical order: outer or
+/// hole, by where the loop stands in its region.
+#[must_use]
+pub fn loop_roles<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<crate::LoopRole> {
+    vp.regions()
+        .iter()
+        .flat_map(|r| {
+            core::iter::once(crate::LoopRole::Outer)
+                .chain(r.holes().iter().map(|_| crate::LoopRole::Hole))
+        })
+        .collect()
+}
+
+/// **Every fact a validated profile decided**, rendered per loop: what
+/// it bounds, its tangent, cusp and decided joints, and each segment's kind
 /// and turn.
 #[must_use]
 pub fn decided_facts<T: Real>(vp: &crate::ValidatedProfile<T>) -> String {
     use core::fmt::Write as _;
     let mut out = String::new();
-    for lp in vp.loops() {
+    for (lp, role) in vp.loops().zip(loop_roles(vp)) {
         let _ = write!(
             out,
-            "{:?} {:?} {:?} {:?}:",
-            lp.role(),
+            "{role:?} {:?} {:?} {:?}:",
             lp.tangent_joints(),
             lp.cusp_joints(),
             lp.decided_joints()

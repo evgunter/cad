@@ -31,13 +31,17 @@ fn oblique() -> ValidatedProfile<f64> {
 #[test]
 fn a_lifted_direction_holds_a_unit_vector() {
     let vp = oblique();
-    let rounded = vp.loops()[0].segments().iter().any(|s| match s.kind {
-        SegmentKind::Line { stride } => {
-            let d = stride.director().get();
-            gram_sign(d.x, d.y) != 0.0
-        }
-        SegmentKind::Arc { .. } => false,
-    });
+    let rounded = vp.regions()[0]
+        .outer()
+        .segments()
+        .iter()
+        .any(|s| match s.kind {
+            SegmentKind::Line { stride } => {
+                let d = stride.director().get();
+                gram_sign(d.x, d.y) != 0.0
+            }
+            SegmentKind::Arc { .. } => false,
+        });
     assert!(
         rounded,
         "a director whose f64 numbers are a unit only to rounding (the row's premise)"
@@ -45,7 +49,7 @@ fn a_lifted_direction_holds_a_unit_vector() {
     let lifted = vp
         .lift_onto(SketchPlane::<Interval>::xy())
         .expect("the lift");
-    for (k, s) in lifted.loops()[0].segments().iter().enumerate() {
+    for (k, s) in lifted.regions()[0].outer().segments().iter().enumerate() {
         let dirs = match s.kind {
             SegmentKind::Line { stride } => vec![stride.director().get()],
             SegmentKind::Arc { radials, .. } => radials.iter().map(|r| r.get()).collect(),

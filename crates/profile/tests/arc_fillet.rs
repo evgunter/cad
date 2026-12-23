@@ -61,8 +61,14 @@ fn validates_with_constructed_joints(lp: ConstructedLoop<f64>, expected: &[usize
     let vp = ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
         .validate(tol())
         .expect("the fillet-authored loop must validate");
-    assert_eq!(vp.loops()[0].tangent_joints().len(), expected.len());
-    assert!(vp.loops()[0].decided_joints().is_empty(), "nothing decided");
+    assert_eq!(
+        vp.regions()[0].outer().tangent_joints().len(),
+        expected.len()
+    );
+    assert!(
+        vp.regions()[0].outer().decided_joints().is_empty(),
+        "nothing decided"
+    );
     profile(vec![lp.into_loop()])
 }
 
@@ -621,7 +627,8 @@ fn an_arc_arc_radius_larger_than_both_carriers_refuses_as_the_enclosing_class() 
 fn picked_fillet_circle(lp: ConstructedLoop<f64>, r: f64) -> (Point2<f64>, f64) {
     let p = validates_with_constructed_joints(lp, &[1, 2]);
     let vp = p.validate(tol()).expect("validates");
-    vp.loops()[0]
+    vp.regions()[0]
+        .outer()
         .segments()
         .iter()
         .find_map(|s| match s.kind {

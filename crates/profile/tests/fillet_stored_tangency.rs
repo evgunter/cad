@@ -778,7 +778,7 @@ fn an_exact_outgoing_fit_leaves_its_joint_unconstructed_and_still_validates() {
         .validate(tol())
         .expect("and the loop the door built validates");
     assert!(
-        vp.loops()[0].decided_joints().is_empty(),
+        vp.regions()[0].outer().decided_joints().is_empty(),
         "and validation decides no joint tangent from values"
     );
 }

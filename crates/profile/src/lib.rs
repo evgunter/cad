@@ -115,10 +115,11 @@
 //! canonical form is invariant under input traversal order of every
 //! loop (under test — D9-load-bearing, since recipes replay this) and
 //! keeps each loop's authored start. It is **not** invariant under
-//! reordering the input's loop list: the outer is hoisted first, but
-//! holes keep their discovery (input) order — a D9 recipe replays the
-//! loop order it recorded, so reordering loops is a *different*
-//! recipe, deliberately.
+//! reordering the input's loop list: each region's outer loop comes
+//! before its holes, but regions and holes keep their input order — a
+//! D9 recipe replays the loop order it recorded, so reordering loops is
+//! a *different* recipe, deliberately. What the regions are does not
+//! depend on the order ([`CanonicalStructure::regions`]).
 //!
 //! **Deferred (named): session-box enforcement (D4 ¶4).** Nothing in
 //! this crate rejects geometry outside the documented model size range
@@ -206,7 +207,7 @@ pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,
     LoopCanonical, Piece, PieceRole, ProfileStructure, RECTANGLE_PIECES, RadiusEmission,
-    RadiusRole, ReplayStructure, RoleList, SegmentShape, StepSpan, StructureRefusal,
+    RadiusRole, RegionLoops, ReplayStructure, RoleList, SegmentShape, StepSpan, StructureRefusal,
     StructureRefusalKind, carrier_pieces,
 };
 pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
@@ -215,7 +216,8 @@ pub use validate::scene::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
     ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
     FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
-    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedRegion, ValidatedSegment,
+    ValueNotAPoint,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed

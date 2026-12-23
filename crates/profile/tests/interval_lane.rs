@@ -21,16 +21,17 @@ fn rectangle_validates_at_interval() {
     let vp = lift::<Interval>(&profile(vec![rect(0.0, 0.0, 2.0, 2.0)]))
         .validate(tol())
         .expect("rectangle must validate at Interval");
-    assert_eq!(vp.loops().len(), 1);
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
+    assert_eq!(vp.loops().count(), 1);
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
     assert!(
-        vp.loops()[0]
+        vp.regions()[0]
+            .outer()
             .segments()
             .iter()
             .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
     );
     // The canonical start's enclosure is the exact point (0, 0).
-    let v0 = vp.loops()[0].vertices()[0];
+    let v0 = vp.regions()[0].outer().vertices()[0];
     use geom_core::Bounds;
     assert_eq!((v0.x.lo(), v0.x.hi()), (0.0, 0.0));
     assert_eq!((v0.y.lo(), v0.y.hi()), (0.0, 0.0));
@@ -41,10 +42,12 @@ fn annulus_validates_at_interval_with_roles_and_turns() {
     let vp = lift::<Interval>(&annulus())
         .validate(tol())
         .expect("annulus must validate at Interval");
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
     for (li, want) in [(0usize, ArcSweep::Ccw), (1, ArcSweep::Cw)] {
-        for s in vp.loops()[li].segments() {
+        for s in vp.loops().nth(li).expect("a canonical loop").segments() {
             match s.kind {
                 SegmentKind::Arc { turn, .. } => assert_eq!(turn, want),
                 SegmentKind::Line { .. } => panic!("annulus segments are arcs"),
@@ -143,9 +146,9 @@ fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() 
                 .iter()
                 .map(|e| e.predicate())
                 .collect();
-            (vp.loops()[1].role(), escalations)
+            (profile::test_support::loop_roles(&vp), escalations)
         });
-    assert_eq!(role, LoopRole::Hole);
+    assert_eq!(role, [LoopRole::Outer, LoopRole::Hole]);
     assert!(escalations.is_empty(), "escalated: {escalations:?}");
 }
 
@@ -184,7 +187,8 @@ fn tangent_joints_are_derived_alike_at_interval() {
     // joints are decided and recorded at both scalars alike, and a
     // contradicted construction refuses at both variant-for-variant.
     fn decided<T: Real>(vp: &profile::ValidatedProfile<T>) -> Vec<usize> {
-        vp.loops()[0]
+        vp.regions()[0]
+            .outer()
             .decided_joints()
             .iter()
             .map(|d| d.joint)
@@ -270,7 +274,7 @@ fn arc_leg_fillet_constructs_and_validates_at_interval() {
         .validate(tol())
         .expect("the arc-leg fillet validates at Interval");
     assert!(
-        vp.loops()[0].decided_joints().is_empty(),
+        vp.regions()[0].outer().decided_joints().is_empty(),
         "both constructed"
     );
 }
@@ -316,7 +320,7 @@ fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
         .validate(tol())
         .expect("the half disc validates at Interval");
     assert!(
-        vp.loops()[0].decided_joints().is_empty(),
+        vp.regions()[0].outer().decided_joints().is_empty(),
         "both constructed"
     );
 }
@@ -436,7 +440,8 @@ fn the_value_channel_refuses_a_value_with_no_single_point() {
     let point = quad(Interval::from_f64(2.5), Interval::from_f64(1.0))
         .value_channel()
         .expect("a form of points has a value channel");
-    let corner = point.loops()[0]
+    let corner = point.regions()[0]
+        .outer()
         .vertices()
         .iter()
         .find(|v| v.y == 1.0 && v.x > 0.0)
@@ -486,7 +491,8 @@ fn the_value_channel_refuses_an_arc_carrier_at_its_segment() {
     )
     .validate(Tol::witness())
     .expect("the arc-capped chord validates at Interval");
-    let arc = form.loops()[0]
+    let arc = form.regions()[0]
+        .outer()
         .segments()
         .iter()
         .position(|s| matches!(s.kind, SegmentKind::Arc { .. }))

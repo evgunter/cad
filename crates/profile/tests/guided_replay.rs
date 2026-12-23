@@ -126,13 +126,10 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
             .expect("and is guided");
         for (li, ((a, b), c)) in plain
             .loops()
-            .iter()
             .zip(recorded.loops())
             .zip(guided.loops())
             .enumerate()
         {
-            assert_eq!(a.role(), b.role(), "{name} loop {li}: recorded role");
-            assert_eq!(a.role(), c.role(), "{name} loop {li}: guided role");
             for (k, ((u, v), w)) in a
                 .vertices()
                 .iter()
@@ -629,9 +626,11 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
             "the interval lane reached {name}, which it is not supposed to be asked"
         );
     }
-    assert_eq!(vp.loops().len(), 2);
-    assert_eq!(vp.loops()[0].role(), profile::LoopRole::Outer);
-    assert_eq!(vp.loops()[1].role(), profile::LoopRole::Hole);
+    assert_eq!(vp.loops().count(), 2);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [profile::LoopRole::Outer, profile::LoopRole::Hole]
+    );
 }
 
 /// The three consistency checks D1 puts on a stored arc
@@ -816,16 +815,19 @@ fn structure_refusal_renders_its_payloads_as_words_not_debug() {
     // The composed sentence: a `Flipped` refusal names both sides, and
     // each side is a `DecisionValue` arm rendering through the above.
     let refusal = StructureRefusal {
-        decision: Decision::Role { loop_: 1 },
+        decision: Decision::Containment {
+            loop_: 1,
+            against: 0,
+        },
         kind: StructureRefusalKind::Flipped {
-            recorded: DecisionValue::Role(LoopRole::Outer),
-            found: DecisionValue::Role(LoopRole::Hole),
+            recorded: DecisionValue::Inside(true),
+            found: DecisionValue::Inside(false),
         },
     };
     let rendered = refusal.to_string();
     assert!(
-        rendered.contains("selected outer, this binding gives hole"),
-        "the roles did not reach the sentence as words: {rendered}"
+        rendered.contains("selected inside = true, this binding gives inside = false"),
+        "the containment answers did not reach the sentence: {rendered}"
     );
 
     // The index-set arm keeps a `Debug` list — its members are

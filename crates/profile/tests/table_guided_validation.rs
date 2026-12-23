@@ -45,13 +45,18 @@ fn a_tables_guided_validation_at_dual_keeps_the_record_and_the_derivative() {
     let starts = |segs: &[profile::ValidatedSegment<f64>]| -> Vec<f64> {
         segs.iter().flat_map(|s| [s.start.x, s.start.y]).collect()
     };
-    let lane: Vec<f64> = guided.loops()[0]
+    let lane: Vec<f64> = guided.regions()[0]
+        .outer()
         .segments()
         .iter()
         .flat_map(|s| [s.start.x.value, s.start.y.value])
         .collect();
-    assert_eq!(values(lane), values(starts(nominal.loops()[0].segments())));
-    let sweeps: Vec<f64> = guided.loops()[0]
+    assert_eq!(
+        values(lane),
+        values(starts(nominal.regions()[0].outer().segments()))
+    );
+    let sweeps: Vec<f64> = guided.regions()[0]
+        .outer()
         .segments()
         .iter()
         .filter_map(|s| match s.kind {

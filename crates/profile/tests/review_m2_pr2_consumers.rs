@@ -53,11 +53,11 @@ fn pr4_dry_run_rounded_rect_arc_frames_on_a_tilted_plane() {
     let base = rounded_rect(4.0, 3.0, 0.5);
     let p = Profile::new(plane, vec![base]);
     let vp = p.validate(tol()).expect("rounded rect validates");
-    assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
+    assert_eq!(profile::test_support::loop_roles(&vp), [LoopRole::Outer]);
 
     let normal = u.cross(v);
     let mut arcs_seen = 0;
-    for seg in vp.loops()[0].segments() {
+    for seg in vp.regions()[0].outer().segments() {
         let SegmentKind::Arc {
             arc: Arc2 { centre, radius, .. },
             turn,
@@ -114,8 +114,11 @@ fn pr4_dry_run_hole_arcs_flip_axis() {
         ],
     );
     let vp = p.validate(tol()).expect("plate with hole validates");
-    let hole = &vp.loops()[1];
-    assert_eq!(hole.role(), LoopRole::Hole);
+    let hole = &vp.regions()[0].holes()[0];
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [LoopRole::Outer, LoopRole::Hole]
+    );
     for seg in hole.segments() {
         let SegmentKind::Arc {
             arc: Arc2 { centre, radius, .. },
@@ -188,7 +191,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
     let vp = profile(vec![rounded_rect(4.0, 3.0, 0.5)])
         .validate(tol())
         .expect("validates");
-    let segs = vp.loops()[0].segments();
+    let segs = vp.regions()[0].outer().segments();
     let n = segs.len();
     for k in 0..n {
         let t_out = tangent_at_end(&segs[k]);
@@ -204,7 +207,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
     let vp = profile(vec![common::l_profile()])
         .validate(tol())
         .expect("validates");
-    let segs = vp.loops()[0].segments();
+    let segs = vp.regions()[0].outer().segments();
     let n = segs.len();
     for k in 0..n {
         let t_out = tangent_at_end(&segs[k]);

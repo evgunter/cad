@@ -253,7 +253,7 @@ fn a_recorded_radial_points_at_its_own_vertex_at_f64() {
         let vp = ConstructedProfile::new(SketchPlane::xy(), vec![lp])
             .validate(tol())
             .unwrap_or_else(|e| panic!("{name}: validation refused {e:?}"));
-        for (k, s) in vp.loops()[0].segments().iter().enumerate() {
+        for (k, s) in vp.regions()[0].outer().segments().iter().enumerate() {
             if let SegmentKind::Arc { arc, radials, .. } = s.kind {
                 for (which, (d, v)) in radials.into_iter().zip([s.start, s.end]).enumerate() {
                     let miss = (arc.on_radial(d) - v).norm();

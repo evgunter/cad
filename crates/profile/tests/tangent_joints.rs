@@ -49,7 +49,8 @@ fn constructed(loops: Vec<ConstructedLoop<f64>>) -> Result<ValidatedProfile<f64>
 
 /// Loop 0's decided joints, as `(joint, carriers)`.
 fn decided(vp: &ValidatedProfile<f64>) -> Vec<(usize, JointCarriers)> {
-    vp.loops()[0]
+    vp.regions()[0]
+        .outer()
         .decided_joints()
         .iter()
         .map(|d| (d.joint, d.carriers))
@@ -72,12 +73,12 @@ fn a_tangency_no_constructor_made_is_derived_and_recorded() {
         .expect("a value-decided tangency validates");
     // Canonical start is (0, 0) = input vertex 0, outer loop already
     // counterclockwise: canonical indices coincide with input's.
-    assert_eq!(vp.loops()[0].tangent_joints(), &[3, 4]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[3, 4]);
     assert_eq!(
         decided(&vp),
         vec![(3, JointCarriers::Tangent), (4, JointCarriers::Tangent)]
     );
-    for d in vp.loops()[0].decided_joints() {
+    for d in vp.regions()[0].outer().decided_joints() {
         let margin = d.margin.diagnostic_f64_for_error_text().value();
         assert!(
             margin.is_some_and(|m| m.abs() <= tol().eps()),
@@ -106,7 +107,7 @@ fn a_constructed_joint_the_carriers_cross_is_contradicted() {
     let free = profile(vec![common::l_profile()])
         .validate(tol())
         .expect("transversal joints are free geometry");
-    assert!(free.loops()[0].tangent_joints().is_empty());
+    assert!(free.regions()[0].outer().tangent_joints().is_empty());
 }
 
 /// **One carrier continuing is a tangent joint** (every zero-turn
@@ -127,11 +128,11 @@ fn a_collinear_joint_is_a_tangent_joint_decided_or_constructed() {
     let table = profile(vec![redundant()])
         .validate(tol())
         .expect("collinear continuation validates");
-    assert_eq!(table.loops()[0].tangent_joints(), &[1]);
+    assert_eq!(table.regions()[0].outer().tangent_joints(), &[1]);
     assert_eq!(decided(&table), vec![(1, JointCarriers::Same)]);
     let built = constructed(vec![ConstructedLoop::fixture(redundant(), vec![1])])
         .expect("a constructed collinear joint is a tangent joint");
-    assert_eq!(built.loops()[0].tangent_joints(), &[1]);
+    assert_eq!(built.regions()[0].outer().tangent_joints(), &[1]);
     assert!(decided(&built).is_empty(), "a construction is not recorded");
 }
 
@@ -143,7 +144,7 @@ fn a_cocircular_joint_is_a_tangent_joint_decided_or_constructed() {
     let table = profile(vec![circle_h(0.0, 0.0, 1.0)])
         .validate(tol())
         .expect("the two-arc circle validates");
-    assert_eq!(table.loops()[0].tangent_joints(), &[0, 1]);
+    assert_eq!(table.regions()[0].outer().tangent_joints(), &[0, 1]);
     assert_eq!(
         decided(&table),
         vec![(0, JointCarriers::Same), (1, JointCarriers::Same)]
@@ -151,7 +152,7 @@ fn a_cocircular_joint_is_a_tangent_joint_decided_or_constructed() {
     let form = profile::circle(Point2::new(0.0, 0.0), 1.0, tol()).expect("a circle");
     assert_eq!(form.loop_.constructed_joints(), &[0, 1]);
     let built = constructed(vec![form.loop_]).expect("the circle form validates");
-    assert_eq!(built.loops()[0].tangent_joints(), &[0, 1]);
+    assert_eq!(built.regions()[0].outer().tangent_joints(), &[0, 1]);
     assert!(
         decided(&built).is_empty(),
         "the form's joints are constructed"
@@ -204,7 +205,7 @@ fn external_arc_arc_tangency_is_decided_and_recorded() {
     let vp = profile(vec![s_curve()])
         .validate(tol())
         .expect("the S-curve validates");
-    assert_eq!(vp.loops()[0].tangent_joints(), &[0, 3, 4]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[0, 3, 4]);
     assert_eq!(
         decided(&vp),
         vec![
@@ -235,12 +236,13 @@ fn internal_arc_arc_tangency_is_decided_and_recorded() {
     let vp = profile(vec![internal_tangent_loop()])
         .validate(tol())
         .expect("the internal tangency validates");
-    let kiss = vp.loops()[0]
+    let kiss = vp.regions()[0]
+        .outer()
         .vertices()
         .iter()
         .position(|v| v.x == 0.0 && v.y == 2.0)
         .expect("the kiss survives canonicalization");
-    assert!(vp.loops()[0].tangent_joints().contains(&kiss));
+    assert!(vp.regions()[0].outer().tangent_joints().contains(&kiss));
     assert!(decided(&vp).contains(&(kiss, JointCarriers::Tangent)));
 }
 
@@ -266,7 +268,7 @@ fn fillet_computes_exact_tangent_points_and_constructs_its_joints() {
     // Constructs its two joints, and validation verifies them.
     assert_eq!(lp.constructed_joints(), &[3, 4]);
     let vp = constructed(vec![lp]).expect("fillet-authored bracket validates");
-    assert_eq!(vp.loops()[0].tangent_joints(), &[3, 4]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[3, 4]);
     assert!(decided(&vp).is_empty(), "a construction is not recorded");
 }
 
@@ -425,7 +427,7 @@ fn largest_fitting_radius_succeeds_with_exact_tangency() {
     assert_eq!(lp.vertices().len(), 4);
     assert_eq!(lp.constructed_joints(), &[2]);
     let vp = constructed(vec![lp]).expect("exact-fit fillet validates with verified tangency");
-    assert_eq!(vp.loops()[0].tangent_joints(), &[2]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[2]);
 }
 
 #[test]
@@ -608,12 +610,12 @@ fn the_cusp_verb_constructs_a_joint_the_gate_would_otherwise_record() {
         "the kiss, constructed once"
     );
     let vp = constructed(vec![built.clone()]).expect("a constructed cusp joint validates");
-    assert_eq!(vp.loops()[0].cusp_joints(), &[2]);
+    assert_eq!(vp.regions()[0].outer().cusp_joints(), &[2]);
     assert!(decided(&vp).is_empty(), "a construction is not recorded");
     let table = profile(vec![built.into_loop()])
         .validate(tol())
         .expect("the same table validates");
-    assert_eq!(table.loops()[0].cusp_joints(), &[2]);
+    assert_eq!(table.regions()[0].outer().cusp_joints(), &[2]);
     assert_eq!(decided(&table), vec![(2, JointCarriers::Tangent)]);
 }
 
@@ -664,9 +666,9 @@ fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
             }
         };
         assert!(
-            vp.loops()[0].decided_joints().is_empty(),
+            vp.regions()[0].outer().decided_joints().is_empty(),
             "corpus row {i}: a joint the lattice built was decided from values: {:?}",
-            vp.loops()[0].decided_joints()
+            vp.regions()[0].outer().decided_joints()
         );
     }
     let refused: Vec<(usize, &str)> = refused.iter().map(|(i, k)| (*i, k.as_str())).collect();
