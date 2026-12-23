@@ -30,6 +30,6 @@ Whether that is the E6 certificate's intended meaning, and if so where the leaf 
 **2026-12-23, how often it happens (BOXFINISH's sweep, measured at `f64` on main `070c2daef1`).** Of
 the 88 corpus variables that certify `± 1e-4` m both on main and with the box-scalar switch deleted,
 eight have members that record another `canonical_order_x` than the nominal (Zero at the nominal,
-Negative or Positive at every member of six): `declared_tangency#v0`, `#v13`, `#v16`, `#v27`;
+Negative or Positive at each of the six members tried): `declared_tangency#v0`, `#v13`, `#v16`, `#v27`;
 `die_chamfer#v0`, `#v6`; `measured_web#v1`, `#v7`. The finish's record and the document's findings
-are the nominal's at every member. No other certified variable has a member whose record differs.
+are the nominal's at every member. None of the other 80 has a member, of the six, whose record differs.
