@@ -100,7 +100,7 @@ impl<T: Real> Circle<T> {
 }
 
 /// K name: how far two candidate axes part two points of the faces they
-/// were read off (metres): the chord between them at those faces' reach.
+/// were read off (metres): the sine between them at those faces' reach.
 const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 
 /// **The candidate axes `faces` give**: each planar face's outward
@@ -108,29 +108,30 @@ const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 /// read, or a face with no certified boundary edge, is left out, which
 /// only drops a candidate.
 ///
-/// **Two normals are one direction where telling them apart moves no
-/// gap by more than ε**: the chord from one to the other or to its
-/// negation, levered at the diameter of a ball holding every face given
-/// ([`reach`]), reads Zero. A gap along `−n` is the gap along `n`. The
-/// earlier normal is kept, and each later one is read against the kept
-/// ones alone, so no chain of near pairs merges two axes that are not
-/// themselves near.
+/// **Two normals are one direction where the sine between them, levered
+/// at the diameter of a ball about the faces given ([`reach`]), reads
+/// Zero.** The sine is blind to sign, and so is a gap: along `−n` it is
+/// the gap along `n`. The earlier normal is kept, and each later one is
+/// read against the kept ones alone, so no chain of near pairs merges
+/// two axes that are not themselves near. Undecided keeps both.
 ///
-/// **What a merge can lose.** The gap of two items along an axis is
+/// **What a merge can move.** The gap of two items along an axis is
 /// `(q − p)·n` for a point of each, so for two items in the ball it
-/// moves by at most the levered chord, at most ε, between the axis
-/// dropped and the one kept. A pair the dropped axis parts by more than
-/// ε past the band is parted by the kept one. For a point farther off
-/// than the ball's diameter the loss grows with its distance.
+/// moves by at most ε (to second order in the angle) between the axis
+/// dropped and the one kept. A pair parted by less than that past the
+/// band can read "not apart", and never the other way: a gap decided
+/// along any axis is the certificate, so the merge is taken off the log
+/// (ledger row F59).
 ///
-/// The merge is a choice of what to read, taken off the log (ledger row
-/// F59): a gap decided along any axis is the certificate. Where the band
-/// does not decide the chord, both axes are kept. Zero is read on the
-/// chord itself, not as a chord less ε, so a leaf over a wide box still
-/// merges two normals proved one.
+/// **Where the set is the same at every scalar**: over a nominal
+/// (zero-width) box, but for a sine on the band's own edge. Over a wide
+/// box it is the witness's where the symbolic tier proves the merged
+/// normals one direction. Where it proves nothing (a plain enclosure, a
+/// spent budget, a true tilt under ε), the leaf keeps axes its witness
+/// merges.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F59): an undecided chord keeps both axes, each sound to read"
+    reason = "reader door, dropped (ledger row F59): an undecided sine keeps both axes, each sound to read"
 )]
 pub(crate) fn face_axes<'b, T: Decide + 'b>(
     faces: impl IntoIterator<Item = (&'b Body<T>, FaceKey)>,
@@ -144,19 +145,15 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
     if normals.len() < 2 {
         return normals;
     }
-    let Some(reach) = reach(&faces) else {
+    let Some(lever) = reach(&faces) else {
         return normals;
     };
-    let is_zero = |m| {
+    let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
+        let parted = Margin::levered(n.get().cross(k.get()).norm(), lever);
         matches!(
-            check_unlogged(PAIR_SAME_AXIS, m, band, "F59"),
+            check_unlogged(PAIR_SAME_AXIS, parted.value(), band, "F59"),
             Ok(Sign::Zero)
         )
-    };
-    let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
-        [n.get() - k.get(), n.get() + k.get()]
-            .into_iter()
-            .any(|chord| is_zero(Margin::levered(chord.norm(), reach).value()))
     };
     unlogged("F59", || {
         let mut kept: Vec<UnitVec3<T>> = Vec::new();
@@ -169,16 +166,17 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
     })
 }
 
-/// The diameter of a ball holding every one of `faces` that has a
-/// region, whatever part of its carrier the face keeps: a sphere's face
-/// is held with its whole ball, so an [`Item::Circle`] or
-/// [`Item::Ball`] read off it is too. A face with no region has no
-/// cover, and no axis parts it from anything. `None` where no face has
-/// one.
+/// The diameter of a ball about `faces`: it holds the region of each
+/// one that its carrier and boundary bound
+/// ([`crate::cover::face_ball_unproven`]), a sphere's face with its
+/// whole ball. A face they do not bound is left out. The ball need not
+/// hold the cover of a spline edge between two curved faces, whose net
+/// may reach past both, so what a merge moves there is ε scaled by how
+/// far past it reaches. `None` where no face is bounded.
 fn reach<T: Decide>(faces: &[(&Body<T>, FaceKey)]) -> Option<geom_core::Lever<T>> {
     let balls: Vec<_> = faces
         .iter()
-        // cover-reader: refuses — the lever two candidate axes are read as one direction at: a looser cover levers the chord longer and merges fewer axes, so more are read
+        // cover-reader: refuses — the lever two candidate axes are read as one direction at: a looser cover levers the sine longer and merges fewer axes, so more are read
         .filter_map(|&(body, face)| crate::cover::face_ball_unproven(body, face))
         .collect();
     Some(geom_brep::ExtentBall::enclosing(&balls)?.diameter())
@@ -427,7 +425,7 @@ mod tests {
     use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol};
 
     use super::*;
-    use crate::test_support_fixtures::{brick, geometric_cube};
+    use crate::test_support_fixtures::{brick, geometric_cube, mapped_cube};
 
     /// The axes read off every face of `a` and of `b`.
     fn axes_of<T: geom_brep::ScalarLanes>(a: &Body<T>, b: &Body<T>, band: Band) -> usize {
@@ -457,6 +455,18 @@ mod tests {
         axes_of(&turned(&cube, about, angle), &copy, band)
     }
 
+    /// `read` at the scalar a drive's leaves run at, over a wide box.
+    fn leaf<R>(read: impl FnOnce(Sym<Interval>) -> R) -> R {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let (lo, hi) = (0.7, 0.701);
+        let symbol = ParamSymbol::new(test_utils::symbol_id("driven"));
+        let over = Interval::from_bounds(lo, hi);
+        with_session(budget, || read(Sym::param_over(symbol, over, lo, hi))).0
+    }
+
     /// **The axis set is the same at every scalar over a nominal box**:
     /// two cubes turned alike read three directions, and six where one is
     /// turned further by far more than the band, at `f64` and at a
@@ -480,17 +490,75 @@ mod tests {
     /// a box wide.
     #[test]
     fn a_leafs_box_of_turns_reads_the_axes_its_witness_does() {
-        let budget = SymBudget {
-            max_terms: 256,
-            max_degree: 16,
+        assert_eq!(leaf(|t| two_turned_cubes(t, 0.0)), 3);
+    }
+
+    /// **What the merge tells apart**, each case five axes: bricks that
+    /// share the axis they are tilted about, and no other.
+    ///
+    /// - A tilt under ε a metre is read at the bricks' reach. Red where
+    ///   the lever is dropped.
+    /// - A tilt the band does not decide keeps both. Red where it merges.
+    /// - Three normals in a row, each within ε of the next at the reach:
+    ///   the second goes into the first and the third stays. Red where a
+    ///   normal is read against one already dropped.
+    #[test]
+    fn the_merge_reads_the_tilt_at_the_reach_against_the_kept_axes() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let tilted = |half: f64, tilt: f64| {
+            let span = (-half, half);
+            let cube = brick::<f64>(span, span, span, tol);
+            crate::transform::transform_rigid(&cube, &turn((0.0, 1.0, 0.0), tilt, band)).unwrap()
         };
-        let (lo, hi) = (0.7, 0.701);
-        let (axes, _) = with_session(budget, || {
-            let turn = ParamSymbol::new(test_utils::symbol_id("turn"));
-            let over = Interval::from_bounds(lo, hi);
-            two_turned_cubes(Sym::param_over(turn, over, lo, hi), 0.0)
-        });
-        assert_eq!(axes, 3);
+        let faces = |bodies: &[Body<f64>]| -> usize {
+            let faces = bodies
+                .iter()
+                .flat_map(|b| b.faces().map(move |(f, _)| (b, f)));
+            face_axes(faces, band).len()
+        };
+        let level = tilted(0.5, 0.0);
+        let level_faces: Vec<_> = level.faces().map(|(f, _)| (&level, f)).collect();
+        let at = eps / reach(&level_faces).unwrap().length();
+        for (what, half, tilts) in [
+            ("ε/2 a metre over 100 m", 50.0, &[0.0, 0.5 * eps][..]),
+            ("3ε at the reach, in band", 0.5, &[0.0, 3.0 * at]),
+            ("0.8ε, then 0.8ε", 0.5, &[0.0, 0.8 * at, 1.6 * at]),
+        ] {
+            let bodies: Vec<_> = tilts.iter().map(|&t| tilted(half, t)).collect();
+            assert_eq!(faces(&bodies), 5, "{what}");
+        }
+    }
+
+    /// **A limit, not a rule: over a wide box a leaf may keep axes its
+    /// witness merges.** Each pair reads three axes at `f64`. The
+    /// symbolic tier proves equal normals one direction, not a true tilt
+    /// under ε, whether the two turn with the variable or stand still
+    /// while it drives their size; a plain enclosure proves nothing. A
+    /// count here that falls to three is the limit lifting.
+    #[test]
+    fn a_wide_box_keeps_axes_its_witness_merges() {
+        fn sized<T: crate::props::AtRestPolicy>(size: T, tilt: f64) -> usize {
+            let tol = Tol::witness();
+            let cube = |angle: f64| {
+                let (sin, cos) = T::from_f64(angle).sin_cos();
+                let at = move |x: f64, y: f64, z: f64| {
+                    let p = Point3::new(x, y, z).map(T::from_f64);
+                    let (x, y) = (p.x * cos - p.y * sin, p.x * sin + p.y * cos);
+                    Point3::new(x * size, y * size, p.z * size)
+                };
+                mapped_cube::<T>(at, tol)
+            };
+            axes_of(&cube(0.3), &cube(0.3 + tilt), Band::linear(tol).unwrap())
+        }
+        let tilt = Band::linear(Tol::witness()).unwrap().zero() * 1e-2;
+        assert_eq!(two_turned_cubes(0.7, tilt), 3, "turning, at the witness");
+        assert_eq!(sized(0.7, tilt), 3, "sized, at the witness");
+        assert_eq!(leaf(|t| two_turned_cubes(t, tilt)), 6, "turning, at a leaf");
+        assert_eq!(leaf(|t| sized(t, tilt)), 5, "sized, at a leaf");
+        let plain = two_turned_cubes(Interval::from_bounds(0.7, 0.701), 0.0);
+        assert_eq!(plain, 12, "turning with no tilt, at a plain enclosure");
     }
 
     /// **Two nearly parallel axes are both read where only one of them

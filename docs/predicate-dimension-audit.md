@@ -2623,29 +2623,31 @@ Flagged, NOT fixed here (dispositions):
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
 - **F59** (added by BOXES' axis-key unit) `topo/src/separating.rs`
-  `face_axes`, under `bool_pair_same_axis`: the chord between two
-  candidate axes, or from one to the other's negation, levered at the
-  diameter of a ball holding every face they were read off (metres: how
-  far reading one for the other moves the gap of two points there). A
-  length, so `Margin::levered` fits it dimensionally. What keeps it off
-  the logged doors is WHAT it decides: which directions are read.
+  `face_axes`, under `bool_pair_same_axis`: the sine between two
+  candidate axes, levered at the diameter of a ball about the faces they
+  were read off (metres: how far reading one for the other moves the gap
+  of two points there). A length, so `Margin::levered` fits it
+  dimensionally. What keeps it off the logged doors is WHAT it decides:
+  which directions are read.
   - Zero, the later axis is dropped. Otherwise both are kept.
-  - No answer rests on it. A pair is apart only on a gap decided on the
-    log along an axis read (`bool_pair_gap`), and any axis is sound to
-    read. A dropped axis moves a gap by at most ε, so it can leave
-    unparted only a pair whose gap clears the band by no more than that.
+  - It can move an answer one way only. A pair is apart on a gap decided
+    on the log along an axis read (`bool_pair_gap`), so a merge parts
+    nothing; a pair the dropped axis parts by less than ε past the band
+    can read "not apart", the caller's conservative verdict.
   - Logged, an undecided pair of directions over a wide box would hand
     the driver a cue, where both axes are read and the gaps decide.
 
-  It is not `k_stats::choose`'s: that door reads a sign, and the chord
-  less ε is no zero of the symbolic tier, so a leaf over a wide box
+  It is not `k_stats::choose`'s: that door reads a sign, and the levered
+  sine less ε is no zero of the symbolic tier, so a leaf over a wide box
   would keep two axes its witness merges. **Carried as
   `k_stats::check_unlogged(.., "F59")` inside `k_stats::unlogged("F59",
-  ..)`**, so an undecided chord reaches no attempt around the merge
+  ..)`**, so an undecided sine reaches no attempt around the merge
   either. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
-  move. Rows: `topo`
-  `separating::tests::the_axes_of_a_turned_pair_are_the_same_at_every_scalar`
-  and `a_leafs_box_of_turns_reads_the_axes_its_witness_does`.
+  move. Rows: `topo` `separating::tests`,
+  `the_axes_of_a_turned_pair_are_the_same_at_every_scalar`,
+  `the_merge_reads_the_tilt_at_the_reach_against_the_kept_axes`,
+  `a_leafs_box_of_turns_reads_the_axes_its_witness_does` and
+  `a_wide_box_keeps_axes_its_witness_merges`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

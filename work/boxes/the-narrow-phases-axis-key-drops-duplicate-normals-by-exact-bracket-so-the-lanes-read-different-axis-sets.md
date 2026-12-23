@@ -63,13 +63,12 @@ the pin, the pin moves there.
 
 ## Closed (2026-12-23)
 
-`topo`'s `separating::face_axes` now keeps one axis per direction at
-every scalar and for every caller. Two normals are one direction where
-the chord from one to the other or to its negation, levered at the
-diameter of a ball holding every face given, reads Zero: reading one
-for the other moves no gap there by more than ε. The reading is a choice
-of what to read, off the log (ledger row F59). The key and its function
-pointer are gone.
+`topo`'s `separating::face_axes` now keeps one axis per direction, for
+every caller, and reads the same set at every scalar over a nominal box.
+Two normals are one direction where the sine between them, levered at
+the diameter of a ball about the faces given, reads Zero: reading one
+for the other moves a gap there by at most ε. The reading is off the log
+(ledger row F59). The key and its function pointer are gone.
 
 Both leads were dropped. A normal read at the scalar's own point still
 has to be compared, and an enclosure's middle and the `f64` value differ
@@ -82,11 +81,18 @@ before). Its next difference is a crossing's stretch, and the parity
 test's pin moved to
 `work/splice/a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently.md`.
 
-What it does not do: a leaf over a wide box keeps two axes that its
-witness merges where the two normals turn with the driven variable and
-truly differ by less than ε. The symbolic tier proves two normals one
-direction where they are equal over the reals, but not a small tilt that
-is itself turned. Such a leaf parts from its witness. None is known in
-the corpus;
+**A limit, over a wide box.** A leaf keeps axes its witness merges
+wherever the symbolic tier does not prove the normals one direction, and
+such a leaf parts from its witness:
+
+- two normals that truly differ by less than ε, whether they turn with
+  the driven variable or stand still while it drives only a size (a
+  constant tilt of ε/100 reads 5 axes where `f64` reads 3);
+- any pair where nothing is proved: a plain wide `Interval`, or the
+  symbolic scalar past its budget. One turned cube taken twice reads 12
+  axes there, where the bracket key read 3.
+
+`separating::tests::a_wide_box_keeps_axes_its_witness_merges` pins it.
+None is known in the corpus;
 `work/attempts/a-parted-leaf-panics-once-its-known-causes-are-closed.md`
 names the class.

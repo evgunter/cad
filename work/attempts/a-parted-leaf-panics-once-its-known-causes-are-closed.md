@@ -93,7 +93,9 @@ pose's clear screen behind it (`axis_projection`).
 
 **The axis-key row closed (BOXES, 2026-12-23).** `axis_projection` parts
 next in a crossing's stretch, so that row takes its place among the
-blockers. One class is left that no row here drives: two faces whose
-normals truly differ by less than ε and turn with the driven variable are
-one axis at the witness, and a leaf over a wide box may keep both
-(`topo` `separating::face_axes`).
+blockers. One class is left that no blocker holds: over a wide box a leaf
+keeps axes its witness merges wherever the symbolic tier does not prove
+two normals one direction. That is a true tilt under ε between them,
+turning or not (a driven size is enough), or a spent budget (`topo`
+`separating::face_axes`; pinned by
+`separating::tests::a_wide_box_keeps_axes_its_witness_merges`).
