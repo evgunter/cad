@@ -1418,40 +1418,60 @@ pub(super) fn stretch_clear(
 /// `m / s` from it, `s` the steepest `φ` changes per metre across `r`
 /// (`|∇f·S⊥| / ‖S⊥‖`, never above 1 where `φ` is a plane distance). So
 /// where that bound exceeds `eps` at the stretch's two ends or its
-/// middle, no cover over `r` is within `eps`. It only skips work: a
+/// middle, no cover over `r` is within `eps`. Nor is one where `|φ| ≤ sup`
+/// along the stretch and `sup` over the slope across at such a point,
+/// times the wall's speed across there, exceeds `eps`: whatever pieces
+/// the cover is read on, the one holding the point pairs a slope no
+/// steeper with a speed no less ([`strip_reach`]). It only skips work: a
 /// stretch it passes is read in full.
 fn beyond_reach<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across: Across<'_>,
     reader: &super::section::SectionReader,
     (side, r): (ChartSide, UvRect),
-    eps: f64,
+    (sup, eps): (f64, f64),
 ) -> bool {
     let Some(w) = r.window() else {
         return false;
     };
-    let d = boxes.deriv_box(w, side.fixed == ChartAxis::U);
-    if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
-        return false;
-    }
-    let rise = magnitude(across(Some(w), side.fixed == ChartAxis::U));
-    let mig = |i: Interval| {
-        Certification::powi(Interval::point(super::enclose::zero_free_lower_bound(i)), 2)
+    let across_u = side.fixed == ChartAxis::U;
+    // The steepest slope across and the least speed across over a window.
+    let rates = |w: UvWindow| {
+        let d = boxes.deriv_box(w, across_u);
+        if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
+            return None;
+        }
+        let rise = magnitude(across(Some(w), across_u));
+        let mig = |i: Interval| {
+            Certification::powi(Interval::point(super::enclose::zero_free_lower_bound(i)), 2)
+        };
+        let run = super::enclose::zero_free_lower_bound(Certification::sqrt(
+            mig(d.x) + mig(d.y) + mig(d.z),
+        ));
+        (rise.is_finite() && run > 0.0).then_some((rise, run))
     };
-    let run =
-        super::enclose::zero_free_lower_bound(Certification::sqrt(mig(d.x) + mig(d.y) + mig(d.z)));
-    if !(rise.is_finite() && run > 0.0) {
+    let Some((rise, run)) = rates(w) else {
         return false;
-    }
+    };
     let steepest = if reader.is_distance() {
         (rise / run).next_up().min(1.0)
     } else {
         (rise / run).next_up()
     };
     let (a, b) = along(side, r);
-    [a, geom::mid_param(a, b), b].into_iter().any(|t| {
+    let at = [a, geom::mid_param(a, b), b];
+    at.into_iter().any(|t| {
         let least = super::enclose::zero_free_lower_bound(reader.over((t, t)));
         least / steepest > eps
+    }) || at.into_iter().any(|t| {
+        let c = super::one_arc::edge_at(side, r);
+        let point = match side.fixed {
+            ChartAxis::U => UvWindow::new(c, c, t, t),
+            ChartAxis::V => UvWindow::new(t, t, c, c),
+        };
+        point
+            .and_then(rates)
+            .is_some_and(|(rise, run)| rise > 0.0 && div_down(sup, div_up(rise, run)) > eps)
     })
 }
 
@@ -1473,7 +1493,7 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
         return false;
     };
     let covered = || {
-        !beyond_reach(boxes, across, reader, (side, r), band.zero())
+        !beyond_reach(boxes, across, reader, (side, r), (sup, band.zero()))
             && matches!(
                 side_cover(
                     boxes,

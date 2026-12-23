@@ -608,8 +608,9 @@ pub enum SsiError {
     /// spanning the carrier and nothing else, and the narrowest such rung
     /// is the narrowest probed. Its `cause` says what that rung found.
     TubeNotOneArc {
-        /// How many rungs were graphs over their chain but not proved
-        /// one arc.
+        /// How many rungs were read as graphs over their chain but not
+        /// proved one arc. A rung passed by, for a window over a stretch
+        /// one of them refused, is not counted, but for the narrowest.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,

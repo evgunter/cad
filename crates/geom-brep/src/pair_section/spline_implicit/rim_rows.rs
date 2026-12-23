@@ -92,17 +92,24 @@ fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
 /// its end. The slope of the wall out of the partner along the rim is
 /// `lean`'s over [`TALL`].
 fn leaning(rim: &Rim, lean: [f64; 3]) -> NurbsSurface<f64> {
+    standing_off(rim, lean, [0.0; 3])
+}
+
+/// [`leaning`], its row `v = 0` standing off the rim by `off` metres along
+/// the partner's normal, at the same three places.
+fn standing_off(rim: &Rim, lean: [f64; 3], off: [f64; 3]) -> NurbsSurface<f64> {
     let k2 = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let k1 = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let out = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     let (sin, cos) = rim.rise.sin_cos();
     let control = out
         .into_iter()
-        .zip(lean)
-        .flat_map(|((x, y), lean)| {
+        .zip(lean.into_iter().zip(off))
+        .flat_map(|((x, y), (lean, off))| {
+            let near = R + off * cos;
             let far = R - TALL * sin + lean * cos;
             let up = TALL * cos + lean * sin;
-            [pt(R * x, R * y, 0.0), pt(far * x, far * y, up)]
+            [pt(near * x, near * y, off * sin), pt(far * x, far * y, up)]
         })
         .collect();
     let weights = [1.0, std::f64::consts::FRAC_1_SQRT_2, 1.0]
@@ -116,13 +123,22 @@ fn leaning(rim: &Rim, lean: [f64; 3]) -> NurbsSurface<f64> {
 /// `(0, R)` between `rim`'s partner and the wall leaning by `lean`, the
 /// three moved by `by`; or its refusal.
 fn read(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> Result<(), CertifyError> {
+    read_wall(rim, &leaning(rim, lean), by)
+}
+
+/// [`read`] of the wall `wall`.
+fn read_wall(
+    rim: &Rim,
+    wall: &NurbsSurface<f64>,
+    by: &RigidMotion<f64>,
+) -> Result<(), CertifyError> {
     let circle = Curve3::circle(
         by.transform_point(pt(0.0, 0.0, 0.0)),
         by.transform_vec(Vec3::unit_z()),
         geom_core::Size::fixture(R),
         by.transform_vec(Vec3::unit_x()),
     );
-    let wall = leaning(rim, lean).map_points(|p| by.transform_point(p));
+    let wall = wall.map_points(|p| by.transform_point(p));
     at_rest(
         &circle,
         (0.0, std::f64::consts::FRAC_PI_2),

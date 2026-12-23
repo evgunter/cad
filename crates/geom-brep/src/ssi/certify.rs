@@ -2232,6 +2232,9 @@ pub(crate) struct Rung {
     /// the ℝ³ arm ([`CoverStop`]); `None` on the chart arms, whose
     /// chains are not halved.
     pub(crate) stop: Option<CoverStop>,
+    /// On the chart arm, the window whose own piece the one-arc proof
+    /// refused ([`super::one_arc::NotOneArc`]).
+    pub(crate) refused_window: Option<ChartWindow>,
 }
 
 impl Rung {
@@ -2269,6 +2272,7 @@ impl Rung {
             boxes: 0,
             one_arc: None,
             stop: None,
+            refused_window: None,
         }
     }
 }
@@ -2359,6 +2363,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         boxes: padded.len() as u32,
         one_arc,
         stop: cover.stop,
+        refused_window: None,
     })
 }
 
@@ -2859,6 +2864,15 @@ fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
+/// Test-only: how many chart-lane rungs `read` reads whole
+/// ([`probe_tube_chart`]).
+#[cfg(test)]
+pub(crate) fn chart_probes(read: impl FnOnce()) -> usize {
+    tests::CHART_PROBES.with(|n| n.set(0));
+    read();
+    tests::CHART_PROBES.with(core::cell::Cell::get)
+}
+
 /// Limb 3's enclosure probe for the **plane × NURBS** arm: the same
 /// criterion in the NURBS chart, where the locus is
 /// `φ(u,v) = n·(S(u,v) − p₀) = 0` and `∇φ = (n·S_u, n·S_v)`.
@@ -2961,13 +2975,15 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
         // from that arm's own in-band readings, which are indeterminate.
         one_arc(boxes, phi, (domain, band), pcurve, &probed, ends)
     });
+    let refused_window = one.and_then(|o| o.err()?.window);
     #[allow(clippy::cast_possible_truncation)]
     Ok(Some(Rung {
         tube,
         clearance: Some(worst),
         boxes: probed.len() as u32,
-        one_arc: one,
+        one_arc: one.map(|o| o.map_err(|e| e.shortfall)),
         stop: None,
+        refused_window,
     }))
 }
 
@@ -3117,6 +3133,7 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
         boxes: boxes.len() as u32,
         one_arc: one,
         stop: None,
+        refused_window: None,
     })
 }
 
@@ -3501,21 +3518,48 @@ impl core::fmt::Display for OneArcRefusal {
 /// that certifies records the layout that proved it
 /// ([`probe_tube_chart`]).
 ///
-/// A pose that refuses on both layouts pays for both ladders.
+/// A pose that refuses on both layouts pays for both ladders, so each
+/// climb reads a rung where the last one failed first. Where the one-arc
+/// proof refused a window's own piece, the window a later rung lays over
+/// that stretch of the pcurve is laid by `windows` and read alone by
+/// `refuses`; a rung whose window it refuses is not one arc, whatever its
+/// others hold, and is passed by ([`climb`]). Beside a node the pad is the
+/// node's share of the distance until the rung is narrower, so the same
+/// window comes back at rung after rung, and is not read again.
 fn chart_ladder<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
+    windows: impl Fn(f64, ChartLayout) -> Option<Vec<ChartWindow>>,
+    refuses: impl Fn(UvRect) -> bool,
     mut probe: impl FnMut(f64, ChartLayout) -> Result<Option<Rung>, SsiError>,
 ) -> Result<(Rung, T), SsiError> {
-    match limb_three((widest, extent), band, |radius| {
-        probe(radius, ChartLayout::Runs)
-    }) {
+    // The last window refused, across both layouts: its piece is a
+    // reading of the window alone.
+    let mut last: Option<(f64, UvRect)> = None;
+    let mut climbed = |layout| {
+        climb((widest, extent), band, |radius, read| {
+            if let (RungRead::Unrefused, Some((mid, rect))) = (read, last) {
+                let over = windows(radius, layout).and_then(|ws| {
+                    ws.into_iter()
+                        .find(|w| !w.node && w.ends.0 <= mid && mid <= w.ends.1)
+                });
+                if let Some(w) = over.filter(|w| w.rect == rect || refuses(w.rect)) {
+                    last = Some((mid, w.rect));
+                    return Ok(Probed::PassedBy);
+                }
+            }
+            let rung = probe(radius, layout)?;
+            if let Some(w) = rung.and_then(|r| r.refused_window) {
+                last = Some((w.mid, w.rect));
+            }
+            Ok(Probed::Read(rung))
+        })
+    };
+    match climbed(ChartLayout::Runs) {
         Err(e) if layout_can_change(&e) => {
             #[cfg(test)]
             tests::LADDER_FALLBACKS.with(|n| n.set(n.get() + 1));
-            limb_three((widest, extent), band, |radius| {
-                probe(radius, ChartLayout::Spans)
-            })
+            climbed(ChartLayout::Spans)
         }
         answered => answered,
     }
@@ -3794,9 +3838,43 @@ pub(crate) enum ChartProofMiss {
 /// A narrower rung is the more specific reading of the same carrier, so
 /// it speaks over every wider one.
 fn limb_three<T: Decide>(
-    (widest, extent): (f64, T),
+    span: (f64, T),
     band: Band,
     mut probe: impl FnMut(f64) -> Result<Option<Rung>, SsiError>,
+) -> Result<(Rung, T), SsiError> {
+    climb(span, band, |radius, _| probe(radius).map(Probed::Read))
+}
+
+/// Which rungs a probe is asked to read ([`climb`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RungRead {
+    /// Any but one whose chain holds a window it reads refused.
+    Unrefused,
+    /// This one, whatever it holds: a refusal reports it.
+    Reported,
+}
+
+/// What a probe made of a rung ([`climb`]).
+enum Probed {
+    /// The rung, read.
+    Read(Option<Rung>),
+    /// Not read whole: its chain holds a window refused, so it is not one
+    /// arc.
+    PassedBy,
+}
+
+/// [`limb_three`] over a probe that may pass a rung by. A rung passed by
+/// is never proved, so what is taken is what reading every rung takes;
+/// where none is, the narrowest rung that answers is read whole for the
+/// refusal, as it would have been.
+///
+/// # Errors
+///
+/// As [`limb_three`].
+fn climb<T: Decide>(
+    (widest, extent): (f64, T),
+    band: Band,
+    mut probe: impl FnMut(f64, RungRead) -> Result<Probed, SsiError>,
 ) -> Result<(Rung, T), SsiError> {
     // The ladder is materialised so its EMPTINESS is a distinguishable
     // outcome. An empty ladder means every rung fell below the floor —
@@ -3813,9 +3891,16 @@ fn limb_three<T: Decide>(
     let mut not_one_arc = 0u32;
     let mut refused = 0u32;
     let mut narrowest: Option<(Rung, Clearance)> = None;
+    // The rungs passed by since the narrowest one read.
+    let mut passed: Vec<f64> = Vec::new();
     for radius in ladder.iter().copied() {
-        let Some(rung) = probe(radius)? else {
-            continue;
+        let rung = match probe(radius, RungRead::Unrefused)? {
+            Probed::Read(Some(rung)) => rung,
+            Probed::Read(None) => continue,
+            Probed::PassedBy => {
+                passed.push(radius);
+                continue;
+            }
         };
         let Some(clearance) = rung.clearance else {
             refused += 1;
@@ -3831,6 +3916,21 @@ fn limb_three<T: Decide>(
             not_one_arc += 1;
         }
         narrowest = Some((rung, clearance));
+        passed.clear();
+    }
+    for radius in passed.into_iter().rev() {
+        let Probed::Read(Some(rung)) = probe(radius, RungRead::Reported)? else {
+            continue;
+        };
+        let Some(clearance) = rung.clearance else {
+            refused += 1;
+            continue;
+        };
+        if clearance.clear().is_some() {
+            not_one_arc += 1;
+        }
+        narrowest = Some((rung, clearance));
+        break;
     }
     let Some((rung, clearance)) = narrowest else {
         // Rungs were offered and none answered. Structural, and it
@@ -4405,22 +4505,30 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 let form = chart_partner_form(partner)?;
                 let phi = ChartPhi(&form);
                 let nodes = node_ends(p, n, &form, band);
-                chart_ladder((widest, extent), band, |radius, layout| {
-                    // The pad per axis: the rung ÷ the operand's minted chart
-                    // speed along that axis. The padded windows are the
-                    // proved region and the certificate records them; the
-                    // rung is the ladder's label, not a metre bound on that
-                    // region (a window's corner can sit farther than the rung
-                    // from the carrier).
-                    let pad = n.speeds().pad(radius);
-                    probe_tube_chart(
-                        p,
-                        n.boxes(),
-                        phi,
-                        (radius, pad, nodes, layout),
-                        (ends, band),
-                    )
-                })?
+                let windows = |radius, layout| chart_tube(p, n.speeds().pad(radius), nodes, layout);
+                let refuses = |rect| super::one_arc::refuses_window(n.boxes(), phi, rect, band);
+                chart_ladder(
+                    (widest, extent),
+                    band,
+                    windows,
+                    refuses,
+                    |radius, layout| {
+                        // The pad per axis: the rung ÷ the operand's minted chart
+                        // speed along that axis. The padded windows are the
+                        // proved region and the certificate records them; the
+                        // rung is the ladder's label, not a metre bound on that
+                        // region (a window's corner can sit farther than the rung
+                        // from the carrier).
+                        let pad = n.speeds().pad(radius);
+                        probe_tube_chart(
+                            p,
+                            n.boxes(),
+                            phi,
+                            (radius, pad, nodes, layout),
+                            (ends, band),
+                        )
+                    },
+                )?
             }
             (SsiOperand::Nurbs(na), SsiOperand::Nurbs(nb)) => {
                 let (Some(pa), Some(pb)) = (pcurve_a, pcurve_b) else {
@@ -5644,8 +5752,11 @@ mod tests {
             });
             assert!(on_runs.is_err(), "runs refuse at every rung: {on_runs:?}");
             LADDER_FALLBACKS.with(|k| k.set(0));
-            let (rung, _) = chart_ladder((pose.extent, 1.0f64), pose.band, probe)
-                .expect("the ladder laid per span certifies");
+            let windows =
+                |r, layout| super::super::chart_tube(&pose.pcurve, (r, r), [None, None], layout);
+            let (rung, _) =
+                chart_ladder((pose.extent, 1.0f64), pose.band, windows, |_| false, probe)
+                    .expect("the ladder laid per span certifies");
             assert_eq!(
                 LADDER_FALLBACKS.with(core::cell::Cell::get),
                 1,
@@ -6734,6 +6845,7 @@ mod tests {
                 boxes: 4,
                 one_arc,
                 stop: None,
+                refused_window: None,
             }))
         })
     }
@@ -7465,6 +7577,7 @@ mod tests {
                 boxes,
                 one_arc,
                 stop: None,
+                refused_window: None,
             })
         };
         let asked = core::cell::RefCell::new(Vec::new());
