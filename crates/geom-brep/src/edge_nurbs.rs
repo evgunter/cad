@@ -5020,57 +5020,63 @@ mod tests {
     /// holds the reader's one answer a plane. Red with the stage left out.
     #[test]
     fn a_line_two_planes_cut_is_read_in_two_parts_where_the_whole_stalls() {
-        fn certified<T>(a: T) -> (Result<(), AnalyticRung3Refusal>, Vec<(&'static str, Sign)>)
-        where
-            T: Decide + Bounds + geom_core::CertifiedEnclosure,
-        {
-            let at = |[x, y, z]: [f64; 3]| geom_core::Point3::new(x, y, z).map(T::from_f64);
-            let corners = [
-                [
-                    0.123_456_789_012_345_67,
-                    0.765_432_109_876_543_2,
-                    0.314_159_265_358_979_3,
-                ],
-                [
-                    0.271_828_182_845_904_5,
-                    0.577_215_664_901_532_9,
-                    1.693_147_180_559_945_3,
-                ],
-                [
-                    1.442_249_570_307_408,
-                    0.932_050_807_568_877_2,
-                    0.236_067_977_499_789_7,
-                ],
-            ]
-            .map(at);
-            let sides = [corners[1] - corners[0], corners[2] - corners[0]];
-            let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
-            let lean = at([
-                0.324_717_957_244_746,
-                0.259_921_049_894_873_2,
-                0.902_585_092_994_045_7,
-            ]);
-            let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
-            let through = corners[0] + geom_core::Vec3::unit_z() * a;
-            let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
-            let start = corners[0] + sides[0] * (near / (near - far));
-            let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
-            let planes = [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
-                frame: geom::Frame::new(o, n.get(), along.get()),
-            });
-            let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-            let log = geom_core::k_stats::Bracket::open();
-            let run = (T::zero(), T::from_f64(2.0));
-            let line = geom::Curve3::line(start, along);
-            let result = analytic_edge_limbs(&line, run, &planes[0], &planes[1], band);
-            let log = log.finish();
-            assert_eq!(log.escalations.is_empty(), result.is_ok());
-            let log = log.verdicts.iter().map(|v| (v.predicate, v.sign));
-            (result, log.collect())
+        // One body at both scalars, and no bound of its own to name them by.
+        macro_rules! certified {
+            ($scalar:ty, $a:expr) => {{
+                let at = |[x, y, z]: [f64; 3]| {
+                    geom_core::Point3::new(x, y, z).map(<$scalar as geom_core::Real>::from_f64)
+                };
+                let corners = [
+                    [
+                        0.123_456_789_012_345_67,
+                        0.765_432_109_876_543_2,
+                        0.314_159_265_358_979_3,
+                    ],
+                    [
+                        0.271_828_182_845_904_5,
+                        0.577_215_664_901_532_9,
+                        1.693_147_180_559_945_3,
+                    ],
+                    [
+                        1.442_249_570_307_408,
+                        0.932_050_807_568_877_2,
+                        0.236_067_977_499_789_7,
+                    ],
+                ]
+                .map(at);
+                let sides = [corners[1] - corners[0], corners[2] - corners[0]];
+                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let lean = at([
+                    0.324_717_957_244_746,
+                    0.259_921_049_894_873_2,
+                    0.902_585_092_994_045_7,
+                ]);
+                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let through = corners[0] + geom_core::Vec3::unit_z() * $a;
+                let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
+                let start = corners[0] + sides[0] * (near / (near - far));
+                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let planes =
+                    [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
+                        frame: geom::Frame::new(o, n.get(), along.get()),
+                    });
+                let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+                let log = geom_core::k_stats::Bracket::open();
+                let run = (
+                    <$scalar as geom_core::Real>::zero(),
+                    <$scalar as geom_core::Real>::from_f64(2.0),
+                );
+                let line = geom::Curve3::line(start, along);
+                let result = analytic_edge_limbs(&line, run, &planes[0], &planes[1], band);
+                let log = log.finish();
+                assert_eq!(log.escalations.is_empty(), result.is_ok());
+                let log = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+                (result, log.collect())
+            }};
         }
         let mut boxed = None;
         let (result, limb2) = over_the_box(|a| {
-            let (result, log) = certified(a);
+            let (result, log): (_, Vec<_>) = certified!(SymI, a);
             boxed = Some(log);
             result
         });
@@ -5079,7 +5085,7 @@ mod tests {
             limb2.iter().any(|d| d.sign.is_none()),
             "the premise, that the whole stalls: {limb2:?}"
         );
-        let point = certified(1.0);
+        let point: (_, Vec<_>) = certified!(f64, 1.0);
         assert_eq!(point, (Ok(()), vec![("within_band", Sign::Zero); 2]));
         assert_eq!(boxed, Some(point.1), "one record");
     }

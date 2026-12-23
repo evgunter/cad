@@ -60,6 +60,22 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&RigidMotion::squared(origin, axis, u_ref))
     }
 
+    /// **The frame of a plane held by a point and its normal alone**: its
+    /// axis the normal, held bit for bit, and its `u_ref` the first of the
+    /// normal's own orthonormal basis ([`crate::cover::BoxAxes::aimed`]),
+    /// for a reader that needs the plane as a surface and never its chart.
+    /// The frame is the one they state about the held normal
+    /// ([`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+    /// read at an enclosure scalar kept, with nothing left to decide.
+    #[must_use]
+    pub fn aimed(origin: Point3<T>, normal: UnitVec3<T>) -> Self {
+        Self::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            origin,
+            normal,
+            crate::cover::BoxAxes::aimed(normal).rows()[1],
+        ))
+    }
+
     /// **The frame a motion places**: its origin, `w` as the axis and
     /// `u` as the first axis, so the derived `v_ref` is the motion's `v`
     /// to rounding.

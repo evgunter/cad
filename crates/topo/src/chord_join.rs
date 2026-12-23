@@ -1497,14 +1497,11 @@ pub(crate) struct SectionCtx<T: Real> {
 }
 
 impl<T: Real> SectionCtx<T> {
-    /// The section plane as a surface, in the plane's own chart
-    /// ([`crate::splitting::SplitPlane::surface`]).
+    /// The section plane as a surface ([`geom::Frame::aimed`]).
     fn surface(&self) -> geom::Surface<T> {
-        crate::splitting::SplitPlane {
-            origin: self.origin,
-            normal: self.normal,
+        geom::Surface::Plane {
+            frame: geom::Frame::aimed(self.origin, self.normal),
         }
-        .surface()
     }
 }
 

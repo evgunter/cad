@@ -125,26 +125,16 @@ impl<T: Real> SplitPlane<T> {
     /// The plane as a surface, for the curve × face reading, charted in
     /// the plane's own frame ([`geom::cover::BoxAxes::aimed`], the frame
     /// the carrier gate reads reaches in).
-    pub(crate) fn surface(&self) -> geom::Surface<T> {
+    pub(in crate::splitting) fn surface(&self) -> geom::Surface<T> {
         geom::Surface::Plane {
             frame: self.frame(),
         }
     }
 
-    /// The plane's frame for reading loops in it: its axis the normal,
-    /// the witness the caller minted, held bit for bit, and its `u_ref`
-    /// the normal's own orthonormal basis's first row, the one
-    /// [`Self::surface`] charts with. The frame is the one they state
-    /// about the held normal
-    /// ([`geom_core::RigidMotion::squared_about_stated`]), its
-    /// stated-point read at an enclosure scalar kept, with nothing left
-    /// to decide.
+    /// The plane's frame for reading loops in it, the one
+    /// [`Self::surface`] charts with ([`geom::Frame::aimed`]).
     pub(in crate::splitting) fn frame(&self) -> geom::Frame<T> {
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-            self.origin,
-            self.normal,
-            geom::cover::BoxAxes::aimed(self.normal).rows()[1],
-        ))
+        geom::Frame::aimed(self.origin, self.normal)
     }
 }
 
