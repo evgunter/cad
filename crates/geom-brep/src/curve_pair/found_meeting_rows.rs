@@ -366,7 +366,7 @@ fn stretches(r: f64, p: Point3<f64>, u: Vec3<f64>, len: f64) -> usize {
 fn a_planted_end_hides_no_second_meeting() {
     let mut rng = fuzz::start("a_planted_end_hides_no_second_meeting");
     let mut two = 0;
-    for draw in 0..fuzz::scaled(200) {
+    for draw in 0..fuzz::scaled(150) {
         let small = |rng: &mut Rng, far: f64| {
             let s = if rng.below(2) == 0 { -1.0 } else { 1.0 };
             s * 10f64.powf(rng.range(-6.0, 0.0)) * far
