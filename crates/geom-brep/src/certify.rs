@@ -5031,12 +5031,23 @@ pub fn planes_segment<T: Decide>(
     let across = one.normal().cross(other.normal());
     let chord = (ends.1 - ends.0).norm();
     let conditioned = (across.norm() - T::from_f64(PLANES_LINE_SINE)) * chord;
-    let sine = geom_core::k_stats::prove("chord_planes_sine", Margin::of(conditioned))?;
+    let mode = std::env::var("ZZ_SEC").unwrap_or_default();
+    let sine = if mode == "noguard" { Sign::Positive } else if mode == "chord" { Sign::Negative } else {
+        geom_core::k_stats::prove("chord_planes_sine", Margin::of(conditioned))? };
     let line = (sine == Sign::Positive).then(|| geom::Line {
         origin: ends.0,
         dir: geom_core::UnitVec3::squared(across),
     });
-    segment_on(line, ends, planes, band)
+    let out = segment_on(line, ends, planes, band);
+    if std::env::var("ZZ_COUNT").is_ok() {
+        let w = |v: geom_core::Vec3<T>| [v.x, v.y, v.z].into_iter().map(|c| c.told_reading().ends().map_or(f64::NAN, |(l, h)| h - l)).fold(0.0_f64, |a, b| if b.is_nan() || b > a { b } else { a });
+        let e = |x: T| x.told_reading().ends().unwrap_or((f64::NAN, f64::NAN));
+        let n = e(across.norm());
+        let (ch, _) = geom::Line::chord(ends.0, ends.1);
+        let took = out.as_ref().ok().and_then(|s| s.as_ref()).and_then(|s| s.carrier.as_line()).map_or(f64::NAN, |l| w(l.dir.get()));
+        println!("ZZSEC sine [{:.5},{:.5}] line {:.1e} chord {:.1e} took {:.1e} len {:.2e} {} {}", n.0, n.1, line.map_or(f64::NAN, |l| w(l.dir.get())), w(ch.dir.get()), took, e(chord).1, out.as_ref().err().and_then(|d| d.predicate).unwrap_or("ok"), std::any::type_name::<T>());
+    }
+    out
 }
 
 /// **The scaffold of a straight edge between `ends` along the ruling a

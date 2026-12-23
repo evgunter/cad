@@ -702,3 +702,55 @@ fn zz_ends() {
         println!("ENDS {name} t={t} done");
     }
 }
+
+/// A unit cube cut by a plane through `(0.5, 1, 0.5)` whose normal leans
+/// `slope` in x and `lean` radians in z off the wall `y = 1`: the wall's
+/// section edge is cut at a sine of about `√(slope² + lean²)`, and one end
+/// of the slope is a length that moves by `± half`.
+fn shallow_cut(slope: f64, lean: f64, half: f64) -> ProfileDoc {
+    use crate::fixture::{against, desc, insert};
+    use editor_core::{BodyRead, Operand};
+    let mut r = Recorder::new();
+    declare(&mut r, "m", Dimension::Length, -1.5 * slope, half);
+    let (doc, p_) = insert(
+        r.doc,
+        Node::Profile(desc(vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]])),
+    );
+    let (doc, stock) = insert(doc, Node::Extrude { profile: p_.into(), distance: len(1.0) });
+    let (doc, q) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon_expr([
+                [len(-1.5), p("m")],
+                [len(1.5), len(1.5 * slope)],
+                [len(1.5), len(3.0)],
+                [len(-1.5), len(3.0)],
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, tool) = insert(doc, Node::Extrude { profile: q.into(), distance: len(4.0) });
+    // Turned about x, then the tool's middle put on the wall's centre.
+    let (s, c) = lean.sin_cos();
+    let mid = [0.0, -2.0 * s, 2.0 * c];
+    let at = [0.5 - mid[0], 1.0 - mid[1], 0.5 - mid[2]];
+    let frame = editor_core::Frame::rotate_then_translate([1.0, 0.0, 0.0], lean, at, geom_core::Band::linear(geom_core::Tol::witness()).expect("a band")).expect("a frame");
+    let (doc, placed) = against(doc, stock, tool, &frame);
+    let (doc, _) = insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(Operand::Node(stock)),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::Node(placed))]),
+        },
+    );
+    doc
+}
+#[test]
+fn zz_shallow() {
+    // (slope, lean, half)
+    for case in std::env::var("ZZ_SHALLOW").unwrap().split(';') {
+        let v: Vec<f64> = case.split(',').map(|x| x.parse().unwrap()).collect();
+        one(0, &format!("shallow {case}"), &shallow_cut(v[0], v[1], v[2]));
+    }
+}
