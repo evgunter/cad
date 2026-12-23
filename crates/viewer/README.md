@@ -1481,7 +1481,15 @@ determines is one click. The viewport draws
 the headline at its site: a callout anchored on the lit entity names the
 failed node as a link and carries the headline and its offers, and the
 stand-in body is captioned with the node it shows in place of the
-failed one. The status section at the top of the Properties pane
+failed one. The callouts together leave most of the picture free
+(`CALLOUT_SHARE`), and the failures left out are said in one row in the
+viewport's top right corner, whose place only the viewport's size decides
+and whose hover names them all. Which failures are tried for a callout is
+decided by whether their site has a point on the model, those that have
+one first, and never by the camera. The order callouts dock in at the top
+edge is its own: those with no point on the model first, then those whose
+point has left the view, so a callout that loses its point never pushes a
+standing one. The status section at the top of the Properties pane
 (`pane::status::status_ui`) draws a selected node's whole row: its
 badge or what its value says, a failure's headline and account, the refusals they
 carry, its site (with `marks::say_unlit`'s word on each entry the
@@ -2939,25 +2947,22 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`). A graph pick of a family names the node, and
-reads the family whole at every seat. A click on one drawn member reads
-the family whole at a union's member and a subtract's tool, the seats
-that take a family as every member (`[repetition]`), so a click on one
-pin of a row cuts the row, never one hole of it silently. At an
-intersect's member and at a one-body seat the click reads the member
-clicked: a row intersected whole is empty wherever its members stand
-apart. Either read holds until the panel's member row chooses one
-member, or, where the seat takes every member, every member again. A
-change of operation decides a click again for its new seat and keeps
-the row's choice. The seat decides all of this in one place
+indices (`pattern[1]`). **A pick says which body, and never what the
+operation will do with it.** So a pick of a family reads it the same
+way at every seat that takes a family as every member (`[repetition]`:
+a union's member, an intersect's member, a subtract's tool), whether it
+is picked in the graph or by a click on one drawn member: it reads the
+family whole, until the panel's member row chooses one member, or every
+member again. At a one-body seat a click reads the member clicked, and
+a graph pick of a family there (a subtract's kept body) offers "each
+member", which writes a binder the graph shows. A row of separate pins
+intersected whole is empty: the operation's own box says so, and its
+status says why (`tree::EmptyWhy`). The seat decides all of this in one place
 (`seats::Members::picked`, which a pick and a re-seat both ask). A
-combine homes on its first operand's space (`session::in_one_space`):
-a family whole in another space is moved only by its pattern, so the
-combine is refused `SpaceMismatch` at the edit door, while a lone body
-in another space is placed into the first's. A graph pick of a family at a one-body seat
-(a subtract's kept body) offers "each member", which writes a binder
-the graph shows. A member read keeps its output, so a pick of a drawn
-half reads one half of one member. A family
+combine reads its operands in one space; how one that stands in another
+gets there is the Place paragraph's. A member
+read keeps its output, so a pick of a drawn half reads one half of one
+member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
@@ -3028,6 +3033,25 @@ the ground and the body in every palette (`tests/theme.rs`). A click that fills 
 leaves its entity in the seat's mark and not in the selection's. The
 mark is a list of entities, each with its role (`marks::Paired`), and
 knows nothing of mates.
+
+**What a relation takes of an entity is drawn beside it**
+(`marks::given`): a mate equates a plane, an axis, a point or a
+direction, which no part of the body is, so lighting a tube's wall does
+not say which axis it reads. A plane is a circle on its face, inside its
+corners and on no edge of a hole in it (`marks::clear_radius`), with the
+normal standing off it; an axis a line past both ends
+of the body, an arrowhead at the end it points to and a dot at each, so
+one seen end-on is still a mark; a point a dot. The pose drawn is the
+evaluator's own read of the entity (`pncad::select::entity_pose`), so
+the line is the one the mate equates: a ring's or an elbow's wall gives
+the axis the whole ring turns about, and the tube's own axis at one end
+is its end rim's. Of a datum it is the axis, plane or origin the mate
+reads its frame through, and of an entity a pose is built on, nothing
+but the entity. Each is thin and seen through the solid, edged in the
+body's colour so that it is read over a face striped in its own, and in
+its role's mark: solid for what a seat holds (`EdgeOverlay::given`), and
+dashed, its dots open, for what a click where the pointer is would give
+(`EdgeOverlay::offered`).
 
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
@@ -3218,7 +3242,8 @@ seen, at the angle and distance it was. Once the editor closes it is
 followed until the camera is moved. What
 reads the copy being placed moves with it, so a pick of it, body or
 datum, is no far side of its mates and is said
-(`PlacementEvent::MovesWithTheCopy`). **The opening pick only
+(`PlacementEvent::MovesWithTheCopy`); a hover over it draws nothing, and
+none of its corners is asked for. **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
@@ -3246,17 +3271,32 @@ says everything that fills it, read off the rule that admits the pick
 (`placement::MateReading`). A swatch stands for a mark the picture draws:
 a seat whose entity it does not draw says so instead, `gone from` the body
 or `hidden` (`marks::shown`). A swatch is on a plate of the body's colour
-while its row is the focused one. The `to` line links the body it is on;
+while its row is the one lit. The `to` line links the body it is on;
 the `on` line's is the copy the panel is about. **The focused row's seats are lit on their bodies**
 (`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
 mark, a point in the other, so what is brought together wears one
-colour on both bodies ("What the picture shows"). While a focused row
+colour on both bodies ("What the picture shows"), with the plane, axis
+or point each gives drawn beside it; the row a landing wrote stays lit
+until the next pick or another row takes the focus
+(`PlacementEditor::lit_row`). **Hovering an entity draws what a click on
+it would do** (`PlacementEditor::offered`), asked of the rule the click
+goes by: the seat it fills, under the focused row's kind or, with none
+focused, the kind of the row it starts. That is the kind the person last
+chose where it reads the pick, and otherwise the pick's own: a flat
+face's plane, an edge's or a round wall's axis, a corner's point, a
+datum's frame. A click that seats an entity the kind reads nothing off
+draws nothing, and the hover says what to pick instead; a click that
+fills no seat, as on the datum being placed, says and draws nothing. A kind's button says in its
+hover what the joint does (`placement::kind_does`). While a focused row
 has an empty seat a vertex can fill, the corners of that seat's side
 are drawn as dots (`PlacementEditor::point_candidates`) and picked from
 `SEAT_VERTEX_PICK_RADIUS_PX`. A vertex that only divides one curve, as
 the joints of a rim's arcs do, is no corner: it is drawn as no dot and
 picked from no further off than under any other row
-(`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
+(`NodePick::boundary_ends_dividing`), except where a frame's side has its
+rim, its point seat is empty and that rim has no corner. Its joints are
+then all of it that seat can take, so they are asked for as corners are
+(`PlacementEditor::rims_without_a_point`, `PickIndex::rim_joints`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or removed, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one
@@ -3376,8 +3416,9 @@ seat an edge fills and a point seat a vertex fills, written
 edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
-follows the focused row's kind (`placement::pick_kinds`). **Choosing a
-row's kind is as if everything given it were given again under that
+follows the focused row's kind (`placement::pick_kinds`), and with none
+focused takes what any kind reads (`PlacementEditor::pick_kinds`).
+**Choosing a row's kind is as if everything given it were given again under that
 kind.** The row holds what it was given, its picks or its sides as
 written, its sense and its offset, and nothing of the kind's reading of
 them: which entity fills a seat, which seat waits and what the row says
@@ -3389,9 +3430,9 @@ mate names it in, a family's member in that member. Where the evaluation
 says none there, as while the body fails, a mate that reads the entity
 one way or another by its carrier is held until it does, and names the
 failed node where there is one (`PlacementError::EntityUnknown`). The
-row says what a side was given that its kind does not read and what to pick instead
-(`PlacementEditor::let_go`), its seats empty and lighting nothing, until
-the side is picked again, which replaces it. The sense and the offset given
+row says what a side was given that its kind does not read
+(`PlacementEditor::let_go`), its seats empty and lighting nothing, each
+saying what to pick, until the side is picked again, which replaces it. The sense and the offset given
 stand under every kind that has one; under one with no offset the row
 says the offset is not used (`PlacementEditor::unused_offset`), and keeps
 it while the editor is open and the mate is in the bundle, through Undo
@@ -3581,10 +3622,28 @@ family it is the pattern's editor, where its spacing and step are its
 values; on a split picked whole it asks for the half. A profile, and
 anything else that is no body, opens nothing, said
 (`PlacementEvent::NotPlaceable`). Place refuses a copy (`Refusal::PlaceOnACopy`): a copy is
-edited by its own placement. A combine places an operand that is
-no copy into the first operand's space; it changes no existing
-placement's target, and refuses a copy in another space, naming that
-copy's into row. Nothing a place gesture writes reads the copy's geometry.
+edited by its own placement. **A relation between two spaces is written
+only by a press whose control names it**: a tool writes no placement,
+and changes no placement's target, that its control does not say (Ev,
+PRs 6269 and 6600). A combine whose operands stand in two spaces says so
+once both are picked, and its commit names what it will write as well as
+the boolean. Today's means: the operands are brought into the first
+operand's space, and where that would leave something owed into the
+space of the first of the others, in pick order, that lands. An operand
+that nothing places is placed there by the identity bundle ("Place
+Extrude 2 into the space of Extrude 1 and subtract"), and a copy or a
+family is moved there, its values kept ("Move Pattern 1 into the space
+of Extrude 1 and subtract"); either is one press and one undo step, and
+nothing drawn shifts. The commit is offered only where it lands with
+nothing left owed: no constraint of the moved placement and no other
+reader reads the space it leaves, the product included, and what is
+placed stands where it is drawn. Where no operand's space will do, the
+panel says what is in the way in the first's, by name, and opens the
+placement's editor on its into row; the Boolean tool comes back with its
+picks when that editor closes (`Tools::edit_in_the_way`), another
+placement's opened from it included; where another tool or another
+document opens instead, the status line says the picks went. Nothing a place gesture writes
+reads the copy's geometry.
 
 **A delete splices by continuation** (DM6,
 `crates/editor-core/REFERENCES.md`; `editor_core::continuation::splice`). The

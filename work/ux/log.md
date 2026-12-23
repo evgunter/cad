@@ -3813,3 +3813,199 @@ reviewer had seen two slow kernel rows red
 `the_migrated_world_is_the_pre_c_product`). They are main's, not 9796's: the
 values the tip computes are, all 132 placements and the one product, the
 pins that GREEN's PR 9840 put on main at the same hour.
+
+**03:49Z. 9796 and 9820 are merged; main is 5b766bc820.** All four of
+the stack are in, on local runs listed in each body; no hosted run was
+waited for. The waiting lanes (9153, 9782, 9783, 9810, 9816, 9837, 9873 and
+`ux/ask-before-replacing`) have been told to merge main, with the numbers
+`gesture_table.rs` has now. They land the same way: each lane gates its own
+head once, and I run the whole suite once over the ones that go in together.
+
+- Friction: from the first whole run to the merge took 75 minutes, 10 of them
+  one sweep now in the slow set, and about 25 a rebuild of the tests after
+  each merge of main. Main moved three times meanwhile. The next batch merges
+  main once, last, and only compiles after it.
+- Busy mode stays on: PR jobs waited a median of 14 minutes over the last two
+  hours, 38 at the 90th percentile.
+
+**03:50Z. 9783's second read is in: merge after named fixes**
+(`reviews/9783-delta.md` on `ux/briefs`). Its MAJOR, the united bolt, was
+fixed before the report came. About 250 random documents with every live
+product offer pressed, and 12 runs of the trial worker against a fresh
+session, found no wrong answer. Taken: words from the last answer are dimmed
+while a trial is out; two README sentences. Left to run: the neighbours of
+`held_together`.
+
+**9837: what moved the docked callouts was the order they dock in**, not the
+overflow line's row, as I had guessed. A fillet whose point left the view
+docked ahead of the standing ones and pushed them along. Which are tried and
+the order they dock in are two rules now. Jumps: 47 against main's 112 at
+1280 x 700, 36 against 35 at 1600 x 1000. Per callout of one kind it is no
+worse than main anywhere; accepted, both numbers go in the body.
+
+**03:57Z. 9887 is open: a door that would replace unsaved work asks
+first** (`ux/ask-before-replacing`, head 5fde8d4927). One window and one set
+of words for New…, Open…, the part chooser's open button, Reopen and closing
+the desktop window; each loss is named. Its lane found Reopen going past the
+gate, since a refusal's offers wait outside the frame's ops, so the reviewer
+is asked first to list every path that replaces or drops the document. Full
+review, on Opus: a door missed loses a person's work. Still to come here: the
+function 9782 holds for what an open tool would lose.
+
+**04:07Z. 9887's review: don't merge yet** (`reviews/9887.md` on
+`ux/briefs`). Every operation that replaces the document passes the gate.
+Two losses go unasked, both checked by me in the source:
+
+- **A minimised or covered window.** eframe runs `App::logic` and no `ui`
+  then, and the question was raised from `ui`. Main has this too, since
+  9804. The driver ran `ui` always, so no row could see it; it gets
+  eframe's hidden path as well.
+- **Another writer.** Whether the folder keeps a change was answered from
+  memory, so a file someone else saved, or a fork another window made, went
+  unasked until a Save found it. Ruled: the folder is read when a document
+  is about to be left, and one function answers from that.
+
+Also ruled in: the sentence names a way that works, Cancel puts the New…
+name and the part chooser back, a file that does not open is refused before
+anything is asked. The same reviewer reads the change. The class it leaves,
+a change past a fork that nothing reaches, is filed on VERSIONS.
+
+**04:13Z. 9873's review: no MAJOR, all five claims hold**
+(`reviews/9873.md` on `ux/briefs`). About 5800 rows of the coincidence
+door were answered both ways, whole document and only what is read, and
+agree but for the budget row. Ruled: the guard against a node left out goes
+into `ReadEvaluation`'s own reads, since three of the four lookups would
+have answered a miss quietly; the door takes the parts the run read, as the
+certify job does; an at-rest row's deciding node is not replayed. I read the
+change and land it.
+
+9783's last fixes (4c5dda1107, main merged) are read, nothing to change; its
+reviewer runs the neighbours of `held_together` next, then one full gate.
+
+**04:25Z. PR 9893 is merged: the fast-test bar's script reads
+nextest's report where nextest writes it.** With `CARGO_TARGET_DIR` set, as
+every lane sets it, the script looked in the wrong place, and answered "no
+report" or read an old one. 9887's lane found it. So a bar result a lane
+reported before this from a build directory of its own is weak evidence; the
+nightly's drift check is the one to go by for what has landed. Lanes are told
+at their next merge of main.
+
+9887's own gate was green on 7c6e84e862, before the review's six rulings,
+which the lane now builds.
+
+**04:40Z. 9153 goes in: a tool places or moves a body only by a
+button that says so.** Ev approved it on 2026-12-22. Read whole, its last
+merges and two clippy commits included. One slip fixed on landing: a rename
+had caught an unrelated test's name in `view_toggles.rs`. On the tip with
+current main: fmt, clippy at every feature and target, wasm32 clippy, 216
+rows of what it touches (216 passed), the script gates, the slow-set names.
+Closes `a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`;
+`a-row-of-holes-lights-the-checks` now waits on 9816 alone. The fork-log row
+is complete.
+
+9782 is ready too (9f2ddb32d7: 2474 of 2475, the red main's own). One more
+row flaked there once at 1e-6 and then passed 6 of 6:
+`undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
+panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
+
+**04:44Z. Where the six out stand.** Read, nothing to change:
+9873 at f7e4d2b771 (the coincidence door reads its replay only through
+checked reads, and both of its callers take the parts the run read), 9837 at
+0ddc53053c (gate green on 333289a3e6; its lane still owes the new body), and
+9810's two merges at dbb9315d0f (what moves with the copy is offered nothing,
+one rule for the click, the hover and the corners asked for). 9782 was green
+and met 9153 on landing: one function says what an open tool holds, 9782's,
+and it now has to count the boolean tool that waits behind the placement
+editor; its lane does that merge. Order: 9816 before 9783, whose lane has
+rehearsed it. 9783 waits on its reviewer's neighbour cases of
+`group::held_together`. New rows: `a-failure-callout-jumps-as-the-view-moves`
+(P2, with 9837) and `a-mate-implication-row-reds-at-the-1e-12-tolerance`
+(P2, with 9810; red at the nightly's 1e-12 row).
+
+**04:45Z. 9818's camera sweep is saved**: `ux/spaces-said-reviewer-sweep`
+at e4cda7b5a7 (never merges); how to run it and move it to a new head is in
+the comment above it in `captions.rs`. It prints counts and passes whatever
+they are. 9818 itself is still stopped and waits for the user.
+
+**04:47Z. 9887: the six rulings are built (f7c304411e), read, and
+with the reviewer who found them.** A seventh, and a correction of mine: I had
+said the close is answered in eframe's `logic` and nowhere else, which leaves
+out an edit arriving in the same frame as the close. The rule is that a close
+is judged on what stands once the frame's input is taken, so the same answer is
+given again after the frame's operations; `logic` alone serves a hidden window.
+Main is merged into it once, after 9782.
+
+**04:52Z. 9818 carries on: the user said yes in chat.** Its lane has
+the 03:08Z rulings unchanged (a body's bottom read from the drawn triangles; one
+place for a caption) and takes main for its last merge, which merges without
+textual conflicts. `captions.rs` goes to its reviewer's sweep before the gate.
+Messages to lanes go with priority `next`; `now` is only to stop one.
+
+**04:57Z. 9887's change read by its reviewer** (`reviews/9887-delta.md`
+on `ux/briefs`): one MAJOR, and it was a ruling of mine. "What opens after yes
+is what was read" is wrong for a file on disk: with the document's own file
+chosen, Save under the question lands and yes then opens the copy from before
+it. The rule is now that what opens is what the file holds when it opens; the
+read before asking only makes sure that it does open. I also took back that a
+write between the question and yes is accepted: yes looks again, and asks again
+only where a loss has appeared that the question did not name. A change counts
+as kept only where its state can be read, not its node alone. New row, from
+winit's source and not run: `quit-on-a-mac-may-close-the-window-without-asking`
+(P1; it needs a Mac). 9818's lane is building again.
+
+**05:03Z. 9818's caption fixes are in (f1ab8f8205), read, and with
+their reviewer** for the camera sweep and one judgement: its hollow row looks
+across the caption's whole width now, and by the old reading, straight up from
+the middle, 3 of 34 captions still count as wrong. The lane goes on to main,
+the body and one gate meanwhile.
+
+**05:05Z. 9783 holds main with 9153, read (0c556ca98,
+bf19dfccb).** Both had a check that a creation once per member lands; 9153's
+`DocSession::landing` stays and asks the saved document's check too. The lane
+found that `Doc::bit_eq` does not read the product slot, so every row that
+says "one undo puts it back" with it says nothing about the product. Its row
+goes to DOCTAIL, whose ground `doc.rs` is; 9783's own rows compare the product
+as well and pass. Still waits for 9816 (in its full checks) and the reviewer's
+neighbours.
+
+**05:12Z. A red on main that was this track's, fixed (PR 9901,
+c044a20810).** PR 9796 exported `boundary_corners` and `BoundaryEdge` from
+`pncad::select` without the binding census's entries, and I landed it on a
+local run that had not run that census; 9873's lane met it. Both are listed,
+the Python door is a PYDOOR row, and my two pre-landing checks run the census
+now (20 s, no build). Of the open branches, 9818 has three unlisted names of
+its own and is told; 9810 had listed main's two already, and main took its
+words.
+
+**05:17Z. PR 9837 lands: every callout's size is read before
+anything is placed.** The same failures, window and view draw the same
+picture; the callouts take at most a third of it, those with a point on the
+model first; the line for the rest has one row in the top right corner. It
+closes `a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from`. A hundred
+failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
+have a point on the model, seconds a frame on main at 1600 by 1000, are being
+measured on its head; a row follows if they are still slow.
+**05:33Z. 9837 is in; two reviews adjudicated.** A hundred failures
+that all have a point on the model, seconds a frame on main at 1600 by 1000 in
+the review's scene, take 16 ms with 9837, so no row is owed.
+**9783's neighbours:** no MAJOR, three should-fixes, all taken. A version of a
+body clicked takes the place of the version the group lists; the door asks
+"which one" only where the answers differ; a mate says nothing only where one
+side has nothing left outside the body that took both (my own wording had made
+a cut of the originals take two mated fillets apart).
+**9818:** a body over a caption's end alone does not make the caption its own;
+and a MAJOR, dense bodies over a caption cost 34 to 238 ms a frame at 100
+copies against a bar of 2, because every other face is read before the
+caption's own. The lane reads its own first, then only what can decide it, and
+looks at what one projection costs; the reviewer times it again.
+**9782's merge of 9153 read** (195db0706a): one rule says what each way out of
+a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
+change; its rows are running.
+
+**05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
+One conflict, the binding census: both it and 9901 listed main's two missing
+names, so main's family stays, beside its own for `entity_pose`, and its
+duplicate row in `work/pydoor/` goes. Closes
+`a-coaxial-mate-has-no-visible-path`; the kind buttons say their joints in
+words, with no picture.
