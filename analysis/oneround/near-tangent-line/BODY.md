@@ -66,7 +66,9 @@ Either can land first. The one place where a gap end makes an uncertified run re
 - **On `f7e0a9ec8d`, at ε 1e-6, 1e-9 and 1e-12:** the 94 line-run, end-rule, pose, slack-end and span rows of geom-brep pass.
 - **On the same text, before the last test-only edits:** the mutants above, and sweep's touch row at the three ε.
 - **On `f7e0a9ec8d`:** every gate, with `GATE_BASE` at the merge base `111c03afe`; the workspace doc pass; `work.py lint`; clippy with all targets and features on geom-brep.
-- **To fill:** clippy on topo and sweep, editor-core's pins, and the slow sets of geom-brep, topo and sweep.
+- **On `f7e0a9ec8d`:** clippy with `-D warnings`: geom-brep `--lib`, and topo and sweep with all targets and features. Clean.
+- **On `f7e0a9ec8d`, ε 1e-9:** the 16 rows of editor-core's `revalue_corpus`. 11 pass and 5 are red, each as recorded on main, which has since closed both rows. `boss_union` and `plate_param` (two rows each) count 18 and 36 escalated decisions (`main-red-a-near-surface-search-leaves-its-probes-on-the-log-…`), and `cut_cylinder` compares 3,094 decisions for 3,093 (`main-red-revalue-cut-cylinder-compares-one-decision-more-than-its-pin`). They are run again once main is merged.
+- **To fill:** the slow sets of geom-brep, topo and sweep.
 
 ## Deviations from the item
 
