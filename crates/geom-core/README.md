@@ -596,29 +596,29 @@ quantified over its points, and its name says how.
 
 - `AllZero`: every point's stand-off is Zero, proved by a bound from
   above over the cover, decided Zero.
-- `AllNonzero`: every point's is past the band on one side, proved by a
+- `AllOnSide`: every point's is past the band on one side, proved by a
   bound from below over the cover, decided past it.
-- `AllOnSide`: every point's is on one side or Zero, so none stands off
-  the other way by more than ε, proved by a bound from above over the
-  cover on how far the extent stands the other way, decided Zero or on
-  the side.
+- `AllOnSideOrZero`: every point's is on one side or Zero, so none
+  stands off the other way by more than ε, proved by a bound from above
+  over the cover on how far the extent stands the other way, decided
+  Zero or on the side.
 - `SomeNonzero`: a known point's is past the band.
 
 Each is a type that holds what proves it: an All claim its cover,
-`AllOnSide` its side besides, and `SomeNonzero` its point and a bound
-from below on that point's stand-off. `AllNonzero` proves `SomeNonzero`
-at any known point; `SomeNonzero` proves no All claim and refutes
-`AllZero`. `AllZero` is `AllOnSide` of both sides, `AllNonzero` proves
-it of its own side, and a `SomeNonzero` on the other side refutes it. An
-`AllOnSide` alone proves neither a contact nor a definite sign.
-`SomeZero`: a known point's is Zero. It proves no All claim, refutes
-`AllNonzero`, and is no type of its own. A number decided past the band
-that is neither a bound from below over the cover nor a known point's
-stand-off proves none of them. At one point the claims are the band's
-Zero and definite sign. Where none of the claims a verdict acts on is
-proved, the reading is refused, and its refusal says which: in band
-where a number it read lies in the band, unread where no point it needs
-is known.
+`AllOnSideOrZero` its side besides, and `SomeNonzero` its point and a
+bound from below on that point's stand-off. `AllOnSide` proves
+`SomeNonzero` at any known point; `SomeNonzero` proves no All claim and
+refutes `AllZero`. `AllZero` is `AllOnSideOrZero` of both sides,
+`AllOnSide` proves it of its own side, and a `SomeNonzero` on the other
+side refutes it. An `AllOnSideOrZero` alone proves neither a contact nor
+a definite sign. `SomeZero`: a known point's is Zero. It proves no All
+claim, refutes `AllOnSide`, and is no type of its own. A number decided
+past the band that is neither a bound from below over the cover nor a
+known point's stand-off proves none of them. At one point the claims are
+the band's Zero and definite sign. Where none of the claims a verdict
+acts on is proved, the reading is refused, and its refusal says which:
+in band where a number it read lies in the band, unread where no point
+it needs is known.
 
 **What a tilt proves.** A tilt moves a point by the tilt times its
 distance from the line it turns about, which passes through the site the
@@ -649,10 +649,10 @@ as a term of its reading at the second, in metres.
   ε of each other are one point here, and each edge is read where it
   stands. The side is proved on a part of that, from the point out to a
   point known on the shorter edge: the known point is `SomeNonzero` off
-  the other edge on that side, and the part is `AllOnSide` there. Such
-  parts are nested, so no two can disagree, and the verdict says nothing
-  past its part. The two run together only where the whole part where
-  both run is `AllZero`; a shorter one says nothing, since any two
+  the other edge on that side, and the part is `AllOnSideOrZero` there.
+  Such parts are nested, so no two can disagree, and the verdict says
+  nothing past its part. The two run together only where the whole part
+  where both run is `AllZero`; a shorter one says nothing, since any two
   curves out of one point are within ε near it. Where the two bound no
   common face, what is read is that they stand clear, and in which
   direction.
