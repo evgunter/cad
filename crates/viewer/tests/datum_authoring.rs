@@ -505,7 +505,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
     assert!(events.is_empty(), "{events:?}");
     assert_eq!(tool.rows(), before, "reconcile leaves the datum side");
     assert_eq!(tool.rows()[0].side(MateSide::To).datum(), Some(datum));
-    let picked = tool.line(0, Speaker::of(session.committed_doc()));
+    let picked = viewer::test_support::mate_line(&tool, 0, Speaker::of(session.committed_doc()));
     let (doc, ev) = session.landed_pair().expect("landed");
     let proposal = tool.proposal(doc, ev, tol).expect("proposes");
     let outcome = session.perform(proposal.op());
@@ -530,7 +530,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
         );
     }
     assert!(!loaded.differs_from_base() && loaded.pending().is_none());
-    let line = loaded.line(0, Speaker::of(session.committed_doc()));
+    let line = viewer::test_support::mate_line(&loaded, 0, Speaker::of(session.committed_doc()));
     eprintln!("datum, picked: {picked}");
     eprintln!("datum, landed: {line}");
     assert_eq!(line, picked, "the landed mate reads as its picks did");

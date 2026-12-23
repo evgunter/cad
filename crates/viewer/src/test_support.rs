@@ -1224,3 +1224,31 @@ pub fn refusal_commits(refusal: &crate::session::Refusal) -> Vec<crate::recourse
         })
         .collect()
 }
+
+/// **Row `row` of the placement editor's mates, its seats on one line**:
+/// each seat by its role (`on axis`) with what it holds, or that nothing
+/// is picked, in the seated tools' line (`seats::picks_line`) — the
+/// addresses the panel hangs on its swatches, for a row about what a
+/// seat holds.
+pub fn mate_line(
+    editor: &crate::placement::PlacementEditor,
+    row: usize,
+    by: pncad::document::Speaker<'_>,
+) -> pncad::document::Sentence {
+    use crate::placement::SeatHolds;
+    let two_seats = editor
+        .rows()
+        .get(row)
+        .is_some_and(|mate| crate::placement::MateSeat::of(mate.kind()).len() == 2);
+    crate::seats::picks_line(editor.seats(row, by).into_iter().map(|seat| {
+        let role = match seat.word.filter(|_| two_seats) {
+            Some(word) => format!("{} {word}", seat.side.name()),
+            None => seat.side.name().to_owned(),
+        };
+        let held = match seat.holds {
+            SeatHolds::Nothing(_) => None,
+            SeatHolds::This(said, _) => Some(said),
+        };
+        (role, held)
+    }))
+}
