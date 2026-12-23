@@ -372,6 +372,11 @@ pub enum SeatError {
         /// The plane's role.
         role: PlaneRole,
     },
+    /// The plane held is a curved face, which has no plane.
+    CurvedPlane {
+        /// The plane's role.
+        role: PlaneRole,
+    },
     /// A face the commit needs is not held yet — a form's or a tool's
     /// held face beside its seats, named by the role the panel line
     /// gives it.
@@ -447,6 +452,13 @@ impl core::fmt::Display for SeatError {
             } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
+            Self::CurvedPlane { role } => {
+                return write!(
+                    f,
+                    "a curved face has no plane: pick a flat one for the {}",
+                    role.name()
+                );
+            }
             Self::NoEdges { role } => (role.name(), ""),
             Self::HalfUnchosen { seat } => {
                 return write!(
