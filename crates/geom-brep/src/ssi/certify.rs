@@ -2849,18 +2849,6 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     }))
 }
 
-/// [`probe_tube_chart`] of the whole chain.
-#[cfg(test)]
-fn probe_whole_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
-    pcurve: &NurbsCurve2<T>,
-    boxes: &NurbsBoxes<'_, T>,
-    phi: impl Into<ChartPhi<'p>>,
-    tube: (f64, (f64, f64), NodeHalves, ChartLayout),
-    ends: ([Box3; 2], Band),
-) -> Result<Option<Rung>, SsiError> {
-    probe_tube_chart(pcurve, boxes, phi, tube, ends, ChainRead::Whole)
-}
-
 /// The most boxes a two-chart tube's chain has: consecutive span windows
 /// are hulled in runs of equal length to stay within it. A structure
 /// choice (C6's `f64` lane): the one-arc proof walks every box's eight
@@ -3637,12 +3625,13 @@ pub(crate) fn chart_proves(
             z: Interval::from_certified(p.z),
         }
     });
-    let probed = probe_whole_chart(
+    let probed = probe_tube_chart(
         pcurve,
         &NurbsBoxes::new(net),
         ChartPhi(form),
         (rung, (pad_u, pad_v), nodes, layout),
         (ends, band),
+        ChainRead::Whole,
     )
     .map_err(ChartProofMiss::Refused)?
     .ok_or(ChartProofMiss::NoChain)?;
@@ -5139,7 +5128,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Interval, Point2, Point3, Real, Vec3};
 
-        use super::super::probe_whole_chart;
+        use super::super::{ChainRead, probe_tube_chart};
         use crate::ssi::enclose::{Box3, NurbsBoxes};
         use crate::ssi::{SsiError, TubeDegeneracy};
 
@@ -5228,7 +5217,7 @@ mod tests {
         #[test]
         fn a_certified_normal_produces_its_margin() {
             let normal = Vec3::new(iv(0.0), iv(2.0), iv(0.0));
-            let probe = probe_whole_chart(
+            let probe = probe_tube_chart(
                 &u_line(),
                 &NurbsBoxes::new(&unit_patch()),
                 &plane_at(on_line(), normal),
@@ -5239,6 +5228,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             )
             .expect("the unit patch's chart is not degenerate")
             .expect("the probe must reach a verdict");
@@ -5390,7 +5380,7 @@ mod tests {
             )
             .expect("valid pcurve");
             let normal = Vec3::new(iv(0.0), iv(2.0), iv(0.0));
-            let verdict = probe_whole_chart(
+            let verdict = probe_tube_chart(
                 &pcurve,
                 &NurbsBoxes::new(&unit_patch()),
                 &plane_at(on_line(), normal),
@@ -5401,6 +5391,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(verdict, Ok(None)),
@@ -5427,7 +5418,7 @@ mod tests {
             )
             .expect("a patch a caller can build");
             let normal = Vec3::new(iv(0.0), iv(2.0), iv(0.0));
-            let verdict = probe_whole_chart(
+            let verdict = probe_tube_chart(
                 &u_line(),
                 &NurbsBoxes::new(&point_patch),
                 &plane_at(on_line(), normal),
@@ -5438,6 +5429,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(
@@ -5471,7 +5463,7 @@ mod tests {
             )
             .expect("a patch a caller can build");
             let normal = Vec3::new(iv(0.0), iv(2.0), iv(0.0));
-            let verdict = probe_whole_chart(
+            let verdict = probe_tube_chart(
                 &u_line(),
                 &NurbsBoxes::new(&ridge),
                 &plane_at(on_line(), normal),
@@ -5482,6 +5474,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(
@@ -5507,7 +5500,7 @@ mod tests {
             )
             .expect("a pcurve a caller can build");
             let normal = Vec3::new(iv(0.0), iv(2.0), iv(0.0));
-            let verdict = probe_whole_chart(
+            let verdict = probe_tube_chart(
                 &still,
                 &NurbsBoxes::new(&unit_patch()),
                 &plane_at(on_line(), normal),
@@ -5518,6 +5511,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(
@@ -5550,12 +5544,13 @@ mod tests {
             let phi = crate::ssi::enclose::ChartPhi(&form);
             let ends = pose.ends();
             let probe = |radius: f64, layout| {
-                probe_whole_chart(
+                probe_tube_chart(
                     &pose.pcurve,
                     &boxes,
                     phi,
                     (radius, (radius, radius), [None, None], layout),
                     (ends, pose.band),
+                    ChainRead::Whole,
                 )
             };
             let on_runs = limb_three((pose.extent, 1.0f64), pose.band, |radius| {
@@ -5694,12 +5689,13 @@ mod tests {
             let band = geom_core::Band::new(1e-9, 1e-8).expect("a valid band");
             let normal = Vec3::new(iv(0.0), iv(2.0), iv(0.0));
             for pad in [0.25, 0.05] {
-                let verdict = probe_whole_chart(
+                let verdict = probe_tube_chart(
                     &pc,
                     &NurbsBoxes::new(&unit_patch()),
                     &plane_at(on_line(), normal),
                     (0.0, (pad, pad), [None, None], crate::ssi::ChartLayout::Runs),
                     ([at(0.1), at(0.3)], band),
+                    ChainRead::Whole,
                 );
                 assert!(
                     matches!(&verdict, Ok(Some(r)) if r.clearance.is_some_and(|c| c.clear().is_some())),
@@ -6462,7 +6458,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Margin, Point3, Vec3};
 
-        use super::{Box3, Interval, NurbsBoxes, SsiTube, chart_tube, probe_whole_chart};
+        use super::{Box3, ChainRead, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
 
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
@@ -6548,12 +6544,13 @@ mod tests {
                 }
             });
             let ends = (ends, band);
-            let probe = probe_whole_chart(
+            let probe = probe_tube_chart(
                 pc,
                 &NurbsBoxes::new(&wall),
                 &crate::ssi::residual::ImplicitForm::of(&plane).unwrap(),
                 (rung, (pad_u, pad_v), nodes, layout),
                 ends,
+                ChainRead::Whole,
             )
             .unwrap()
             .expect("the recorded pad probes");
@@ -6582,12 +6579,13 @@ mod tests {
                 "branch {i}: the probe at the recorded pad is not the certificate's"
             );
             let folded = rung / su.max(sv);
-            let at_fold = probe_whole_chart(
+            let at_fold = probe_tube_chart(
                 pc,
                 &NurbsBoxes::new(&wall),
                 &crate::ssi::residual::ImplicitForm::of(&plane).unwrap(),
                 (rung, (folded, folded), nodes, layout),
                 ends,
+                ChainRead::Whole,
             )
             .unwrap();
             assert!(
