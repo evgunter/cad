@@ -2058,8 +2058,15 @@ impl ViewerApp {
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
         self.tools.document_replaced();
-        // It lists the folder of the document that went.
-        self.part_chooser = None;
+        // The chooser, still listing the folder of the document that
+        // went, has done its work where one of its parts is what came.
+        // Otherwise it stays, and follows (`PartChooser::follow`).
+        let came = self.session.path();
+        self.part_chooser = self.part_chooser.take().filter(|chooser| {
+            !chooser
+                .offered()
+                .is_ok_and(|parts| parts.iter().any(|part| Some(part.path.as_path()) == came))
+        });
     }
 
     /// **Undo takes back the placement editor's held draft first**
