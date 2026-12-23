@@ -19254,7 +19254,7 @@ mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Point3, Real, Vec3};
+    use geom_core::{Band, Bounds, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.

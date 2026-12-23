@@ -840,5 +840,6 @@ fn a_refuted_margin_is_read_on_its_normal_form() {
 
 /// The rows of a value's ends (`Sym::door_ends`), over the programs
 /// this probe draws.
+#[cfg(test)]
 #[path = "read_ends_rows.rs"]
 mod ends;

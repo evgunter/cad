@@ -103,17 +103,18 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
 }
 
 /// **The row's document, range-driven, certifies its leaves**: one leaf
-/// over `±0.01` rad, and over `±0.3` eight with the read door open (the
+/// over `±0.01` rad, and over `±0.3` six with the read door open (the
 /// shipped drive) and sixteen with it shut, each holding the witness's
 /// record at the taker, none refused. Before, every leaf was refused as
 /// parted at the taker, which held the gather's census twice. Red with
-/// the read door shut in the shipped drive (sixteen leaves at `±0.3`).
+/// the read door shut in the shipped drive (sixteen leaves at `±0.3`), and
+/// where a moving value's ends are its own number's (eight).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
     for (door, half, leaves) in [
         (true, 0.01, 1),
-        (true, 0.3, 8),
+        (true, 0.3, 6),
         (false, 0.01, 1),
         (false, 0.3, 16),
     ] {

@@ -431,21 +431,19 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
     assert_eq!(in_the_replay(&f), filleted_top(), "the replay");
 }
 
-/// **Over a box of width the filleted box does not build**, so its top
-/// is never read there: the fillet refuses at its finish, the volume of
-/// a blend face whose chart junction escalates
-/// (`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`).
-/// The measured answer at this lane, not a goal: when that row closes,
-/// this row fails, and the lane reads [`filleted_top`].
+/// **Over a box of width the filleted box builds, and its top reads the
+/// eight stored tangents it reads at `f64`.** The fillet's finish reads a
+/// blend face's chart junction, whose gap is zero at every member. Red
+/// where a moving value's ends are its own number's: the gap then reads
+/// as wide as the box and the fillet refuses at its volume.
 #[test]
-fn a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume() {
-    match over_the_box(&a_filleted_box()) {
-        Err(Refused::Node(said)) => assert!(
-            said.contains("VolumeUncomputable") && said.contains("props_chart_junction_closed"),
-            "the fillet refuses at a blend face's chart junction: {said}"
-        ),
-        other => panic!("the filleted box over its box: {other:?}"),
-    }
+fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
+    let f = a_filleted_box();
+    assert_eq!(
+        over_the_box(&f),
+        filleted_top(),
+        "Sym<Interval> over the box of its lengths"
+    );
 }
 
 /// **A drawn cusp is no tangent joint**: the lune's kiss stores a

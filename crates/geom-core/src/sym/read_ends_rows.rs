@@ -124,7 +124,7 @@ fn a_moving_values_ends_are_its_expressions() {
 fn a_value_invalid_at_its_interval_certifies_where_its_expression_is_defined() {
     let (own, reads) = session(|| {
         let x = bound("ends_v", 0.4, 0.6);
-        let root = (x * x - x + lit(0.3)).sqrt();
+        let root = (x.powi(2) - x + lit(0.3)).sqrt();
         assert!(root.bracket_read().is_certified(), "the lanes' lift");
         (root.value(), certified_reads(root))
     });
@@ -134,7 +134,7 @@ fn a_value_invalid_at_its_interval_certifies_where_its_expression_is_defined() {
         let (lo, hi) = (f64::from_bits(lo), f64::from_bits(hi));
         for k in 0..=16 {
             let x = 0.4 + 0.2 * f64::from(k) / 16.0;
-            let at = (x * x - x + 0.3_f64).sqrt();
+            let at = (x.powi(2) - x + 0.3_f64).sqrt();
             assert!(lo <= at && at <= hi, "member {x}: {at} in [{lo}, {hi}]");
         }
     }
@@ -148,7 +148,7 @@ fn a_value_invalid_at_its_interval_certifies_where_its_expression_is_defined() {
 fn a_value_with_an_undefined_member_refuses_every_certified_read() {
     session(|| {
         let x = bound("ends_u", 0.4, 0.6);
-        let root = (x * x - x + lit(0.249)).sqrt();
+        let root = (x.powi(2) - x + lit(0.249)).sqrt();
         assert_eq!(certified_reads(root), [None; 4]);
         assert!(!root.bracket_read().is_certified());
         assert_eq!(every_read(root), every_read_of_the_number(root.value()));
@@ -224,8 +224,16 @@ fn a_value_the_door_is_shut_for_reads_as_its_own_number() {
                 every_read_of_the_number(v.value()),
                 "{it}: {prog:?} at {at:?}"
             );
-            // The point lane speaks for no box.
-            let points: Vec<Sym<f64>> = at.iter().map(|&x| Sym::from_f64(x)).collect();
+            // The point lane speaks for no box, a parameter's own
+            // bracket wide or not.
+            let points: Vec<Sym<f64>> = at
+                .iter()
+                .enumerate()
+                .map(|(i, &x)| {
+                    let name = crate::ParamSymbol::new(test_utils::symbol_id(&format!("point{i}")));
+                    Sym::param_over(name, x, x - 1.0, x + 1.0)
+                })
+                .collect();
             let v = eval(&prog, &points, &|a, b| a.hull(b));
             assert_eq!(v.ends(), v.value().ends());
             assert_eq!(v.is_poison(), v.value().is_poison());
@@ -335,6 +343,7 @@ fn random_programs_ends_hold_every_member() {
             assert!(!against, "{}: {d:?} against [{lo:e}, {hi:e}]", what());
         }
         for m in &ms {
+            // from_f64: concrete — a member of the box, exactly
             let at: Vec<Interval> = m.iter().map(|&x| Interval::from_f64(x)).collect();
             let p = eval(&prog, &at, &|a, b| a.enclosure_hull(b));
             k.members += 1;
