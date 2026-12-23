@@ -899,7 +899,7 @@ fn a_door_of_scope_is_read_through_scope_and_cites_its_row() {
         planted(
             "caller.rs",
             "fn a() { geom_core::scope::unlogged(\"F999\", || ()); }\n\
-             fn b() { geom_core::scope::unlogged(\"F1\", || ()); }\n",
+             fn b() { geom_core::k_stats::unlogged(\"F1\", || ()); }\n",
         ),
     ];
     let roster = home_doors_but(Path::new(home), &files[0].1, &[]);

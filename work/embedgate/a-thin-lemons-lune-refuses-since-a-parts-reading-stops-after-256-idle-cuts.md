@@ -4,7 +4,7 @@ kind: issue
 title: A thin lemon's lune is certified in 77 s and refused since a part's reading stops at the band after 256 idle cuts
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 ---
 
 ## Finding
@@ -39,9 +39,21 @@ the rests); this body was not among them.
 Not measured: how long the paying idle run is here, which points need it, and
 the half lemon, which the row reaches only after the lune.
 
+It blocks the gate's landing at the default ε.
+
 ## What would close it
 
-Either a stop that this reading does not meet while it still pays (the search
-wants a point clear, so a stalled point is only a reason to try another), or a
-reading that clears a thin lemon's cap point in fewer cuts. Raising the
-constant alone moves the slit ring's cost, which it was set for.
+**What a fix has to keep: the stall stop.** It saves real time elsewhere
+(PR 9669 measured the slit ring's row at 29.8 s without it and 18.5 s with
+it), so switching it off, or raising the constant, is not the answer.
+
+**The question is the search's.** `a_point_clear_of` looks for one point of
+the face clear of the other. A stalled reading says nothing about whether the
+point is clear, and today the search treats it as an undecided reading: it
+halves the cell and goes on, and a cap whose every point stalls spends the
+budget. Two ways to ask it:
+
+- whether a stalled reading should count as an answer about the point at all,
+  or the search should come back to it with the cuts it has left;
+- whether the search should keep the best point seen so far and spend its
+  cuts there, rather than on new points that stall alike.

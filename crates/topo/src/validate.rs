@@ -13599,10 +13599,10 @@ where
         }
     };
     let (a, b) = faces;
-    let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
-    let (Ok(pa), Ok(pb)) = (at(a, stations[0]), at(b, stations[1])) else {
-        unreachable!("the engine names faces of the body it was asked about")
-    };
+    // The engine names faces of the body it was asked about, each read into a
+    // window off its surface: live, and described.
+    let at = |f: FaceKey, (u, v): (f64, f64)| body.proven_face(f).expect_described().eval_at(u, v);
+    let (pa, pb) = (at(a, stations[0]), at(b, stations[1]));
     Some(
         // reader_door: refusal — the witness's undecided gap is the pair's WitnessUnverified refusal, no answer read past it
         match geom_core::k_stats::decide(SELF_INTERSECTION_GAP, Margin::of((pa - pb).norm()), band)

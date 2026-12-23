@@ -453,11 +453,11 @@ fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
         let lined: std::collections::BTreeSet<crate::EdgeKey> =
             ties.edges.iter().flatten().map(|&(e, _)| e).collect();
         let (mut withheld, mut kept) = (0, 0);
-        for (face, boundary) in crate::clearance::gate_boundaries(&of) {
+        for (face, boundary) in crate::clearance::gate_boundaries(&of).expect("each face reads") {
             for rim in &boundary.edges {
                 // A piece of a cut rim is named by no edge of the body.
                 if of.body().edge(rim.key).is_none() {
-                    assert_eq!(boundary.pins_held(rim), [false; 2], "{what}: a piece");
+                    assert_eq!(boundary.pins_held(rim), Some([false; 2]), "{what}: a piece");
                     continue;
                 }
                 let ends = <[_; 2]>::from(crate::query::edge_ends(of.body(), rim.key));
@@ -467,7 +467,7 @@ fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
                 let free = ends.map(|v| whole && !tied.contains(&v));
                 assert_eq!(
                     boundary.pins_held(rim),
-                    free,
+                    Some(free),
                     "{what}: {face:?}'s rim {:?} from {ends:?}, tied {tied:?}",
                     rim.key
                 );
@@ -503,7 +503,7 @@ fn an_open_edge_with_tied_ends_is_read_by_no_lap() {
     facts.keep_record_ties(&body, ties, band());
     let of = crate::Geometric::new(&body, Arc::new(facts));
     let mut read = 0;
-    for (_, boundary) in crate::clearance::gate_boundaries(&of) {
+    for (_, boundary) in crate::clearance::gate_boundaries(&of).expect("each face reads") {
         for rim in &boundary.edges {
             let own = rim.key == edge;
             assert_eq!(rim.ends[0] == rim.ends[1], own, "closed by name: {rim:?}");

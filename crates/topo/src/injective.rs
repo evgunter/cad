@@ -1334,10 +1334,10 @@ impl Boundary {
 #[cfg(test)]
 impl Boundary {
     /// Whether each end of `rim` holds the end pin a composed corner read
-    /// takes ([`Facts::pin`]).
-    pub(crate) fn pins_held(&self, rim: &Rim) -> [bool; 2] {
-        let facts = self.facts.as_ref().expect("the boundary's facts");
-        rim.ends.map(|v| facts.pin(rim, v).is_some())
+    /// takes ([`Facts::pin`]); `None` for a boundary with no facts.
+    pub(crate) fn pins_held(&self, rim: &Rim) -> Option<[bool; 2]> {
+        let facts = self.facts.as_ref()?;
+        Some(rim.ends.map(|v| facts.pin(rim, v).is_some()))
     }
 
     /// **A fixture's boundary with the runs tier 3 keeps on every
@@ -17078,12 +17078,18 @@ fn curves_corner_in(
     };
     let (he, hf) = (harmonic(re)?, harmonic(rf)?);
     let lean = curves_lean(surface, b, v, [(re, &he), (rf, &hf)])?;
-    interval_sign_as(lean, SELF_INTERSECTION_CORNER, band)?;
-    Some(if re.key <= rf.key {
+    let corner = if re.key <= rf.key {
         (v, [e, f], [he, hf])
     } else {
         (v, [f, e], [hf, he])
-    })
+    };
+    // Leaning by no decided amount, only a horn ([`horn_axes`]).
+    if interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none() {
+        let (_, [e, f], [he, hf]) = &corner;
+        let pair = [(b.edges.get(*e)?, he), (b.edges.get(*f)?, hf)];
+        horn_axes(surface, b, v, pair).map(drop)?;
+    }
+    Some(corner)
 }
 
 /// **The two walls of a corner at a vertex the pair shares alone**: one
@@ -17241,11 +17247,10 @@ fn present_curves_corner<'a>(
         -1.0
     };
     let side = b.orientation().to_interior(traversed);
-    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
-        Some(Sign::Positive) => {}
+    let at_an_angle = match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
-        _ => return Err(Unpresented::Local(None)),
-    }
+        read => read.is_some(),
+    };
     let periodic = periodic_axes(surface);
     let cell_mid = [
         at(geom::mid_param(piece.u.0, piece.u.1)),
@@ -17253,36 +17258,84 @@ fn present_curves_corner<'a>(
     ];
     let raw = charts[0].at(first.1);
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
-    let axes = leaned_axes(
-        surface,
-        vc,
+    let horn = horn_axes(surface, b, v, [(e, &charts[0]), (f, &charts[1])]);
+    let [d1, d2] = [
         tangent_away(&charts[0], first.0, first.1),
         tangent_away(&charts[1], second.0, second.1),
-    )
-    .ok_or(Unpresented::Local(None))?;
+    ];
     let [c1, c2] = charts;
-    present_quadrant(
-        piece,
-        v,
-        &walls,
-        vc,
-        axes,
-        &[
-            Leg {
-                chart: c1,
-                end: first.0,
-                t_v: first.1,
-                span: first.2,
-            },
-            Leg {
-                chart: c2,
-                end: second.0,
-                t_v: second.1,
-                span: second.2,
-            },
-        ],
-        band,
-    )
+    let legs = [
+        Leg {
+            chart: c1,
+            end: first.0,
+            t_v: first.1,
+            span: first.2,
+        },
+        Leg {
+            chart: c2,
+            end: second.0,
+            t_v: second.1,
+            span: second.2,
+        },
+    ];
+    if at_an_angle {
+        let axes = leaned_axes(surface, vc, d1, d2).ok_or(Unpresented::Local(None))?;
+        present_quadrant(piece, v, &walls, vc, axes, &legs, band)
+    } else {
+        let axes = horn.ok_or(Unpresented::Local(None))?;
+        present_quadrant(piece, v, &walls, vc, axes, &legs, band)
+    }
+}
+
+/// **A quadrant's axes about a horn's one ray** ([`present_curves_corner`]):
+/// two curves leaving `v` along one ray, tied there by tier 3, the face
+/// between them. `A = d − λm` and `B = d + λm` for a lean `λ`, `d` the
+/// first's tangent away from `v` and `m` square to it, both unit in the
+/// surface's metric, so the ray both leave by is strictly inside `Q`.
+///
+/// **The face is between them, not round them**, where the tie's parting
+/// puts the second past the first on the first's face side, the side its
+/// traversal has the face on: turning from the first that way, the second
+/// is met at once. Where the parting puts it on the other side the face is
+/// the sector all round the two, which no quadrant holds: `None`, as where
+/// tier 3 kept no tie.
+fn horn_axes(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    v: VertexKey,
+    [(e, ce), (f, _)]: [(&Rim, &ChartCurve); 2],
+) -> Option<impl Fn(f64) -> ([Interval; 2], [Interval; 2]) + use<>> {
+    let ((e1, t1, _), (e2, _, _)) = (end_param(e, v)?, end_param(f, v)?);
+    let [ue] = e.uses.as_slice() else {
+        return None;
+    };
+    let w = ce.at(t1);
+    let tied = LensVertex::tied(b, v, w, (e.key, f.key), [Some(e1), Some(e2)])?;
+    let traversed = if ue.plus == (e1 == End::Start) {
+        1.0
+    } else {
+        -1.0
+    };
+    let side = b.orientation().to_interior(traversed);
+    let jet = surface.jet(w[0], w[1]);
+    let d = tangent_away(ce, e1, t1);
+    // Square to the first's tangent, turned as the chart's `u` to `v`.
+    let left = jet.du.cross(jet.dv).cross(jet.du * d[0] + jet.dv * d[1]);
+    let past = (tied.tie.parting_dir * at(tied.past)).dot(left) * at(side);
+    if enclosure_sign_as(past, SELF_INTERSECTION_DEPARTURE_SIDE) != Some(Sign::Positive) {
+        return None;
+    }
+    let (du, dv, left) = (vmid(jet.du), vmid(jet.dv), unit(vmid(left))?);
+    let d = d.map(mid);
+    let length = (du * d[0] + dv * d[1]).norm();
+    if !(length.is_finite() && length > 0.0) {
+        return None;
+    }
+    // `m` in the chart, whose two partials are square to one another on
+    // every chart a quadrant is read on ([`quadrant_chart`]).
+    let m = [left.dot(du) / du.dot(du), left.dot(dv) / dv.dot(dv)].map(|x| x * length);
+    let axis = move |lean: f64| core::array::from_fn(|i| at(d[i] + lean * m[i]));
+    Some(move |lean: f64| (axis(-lean), axis(lean)))
 }
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
@@ -71813,6 +71866,77 @@ mod lens_reading_rows {
                 assert!(
                     matches!(read(parting, &near), Err(Some(Unpresented::Local(None)))),
                     "{what}, shared {near:?}: not read"
+                );
+            }
+        }
+    }
+
+    /// **A plane horn of two arcs at a vertex shared alone is read between
+    /// them, about their one ray** ([`horn_axes`]): `O` (key 1) of curvature
+    /// `kappa` and `E` (key 2) of curvature two, both toward `+y`, leaving
+    /// `V` along `+x`. The loop runs out along `O` and back along `E`, the
+    /// face between them, and the presentation is the quadrant with its
+    /// corner at `V`, reaching forward along the ray and past neither side
+    /// of a quarter of it. Run the other way the loop bounds the
+    /// complement, all round the two: not read, as with the tie put the
+    /// other way or none kept. Red if the complement is read, or the horn's
+    /// side is read off anything but the tie and the loop.
+    #[test]
+    fn a_plane_horn_of_two_arcs_at_a_vertex_alone_is_read_between_them() {
+        use super::margin_rows::key;
+        let read = |kappa: f64, parting: f64, between: bool| {
+            let arc = |k: f64| {
+                let r = 1.0 / k.abs();
+                let c = circle_from((0.0, 1.0 / k), (0.0, 0.0), r, k.signum());
+                let far = (r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k);
+                ((c, (iv0(0.0), iv0(1.0))), far)
+            };
+            let ((o, o_far), (e, e_far)) = (arc(kappa), arc(2.0));
+            let ties = if parting == 0.0 {
+                Vec::new()
+            } else {
+                vec![(11, tie([1, 2], 1.0, parting, 0.5))]
+            };
+            let base = plane_piece(
+                vec![rim(1, [11, 13], o, between), rim(2, [11, 12], e, !between)],
+                &[(11, (0.0, 0.0)), (12, e_far), (13, o_far)],
+                ties,
+                ((-0.01, 0.02), (-0.01, 0.01)),
+            );
+            let local: &'static Local = Box::leak(Box::new(Local {
+                edges: vec![0, 1],
+                vertices: vec![key(11)],
+            }));
+            let piece = Piece { local, ..base };
+            match present_plane(&piece, &[], &[key(11)], band()) {
+                Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Point(_, _, v) if v == key(11)) =>
+                {
+                    let Map::Affine { a, b, .. } = q.map else {
+                        return None;
+                    };
+                    Some([a, b].map(|w| w.map(mid)))
+                }
+                _ => None,
+            }
+        };
+        for kappa in [-1.0, 1.0] {
+            let axes = read(kappa, 1.0, true);
+            assert!(
+                axes.is_some_and(|axes| {
+                    axes.iter().all(|w| w[0] > 0.0 && w[1].abs() <= 0.26 * w[0])
+                        && axes[0][1] * axes[1][1] < 0.0
+                }),
+                "curvature {kappa}: the quadrant about the ray: {axes:?}"
+            );
+            for (parting, between, why) in [
+                (1.0, false, "the complement"),
+                (-1.0, true, "tied away"),
+                (0.0, true, "no tie kept"),
+            ] {
+                assert_eq!(
+                    read(kappa, parting, between),
+                    None,
+                    "curvature {kappa}, {why}"
                 );
             }
         }
