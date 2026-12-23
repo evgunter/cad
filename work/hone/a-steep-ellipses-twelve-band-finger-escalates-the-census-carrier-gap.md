@@ -47,3 +47,13 @@ limit. The row's `k = 60` arm then reads `SOUND` or a named refusal.
 - **ε 1e-6**: the result measures `892.4802115 ± 5.68e-4` against the closed form `892.4802157`; the pad passes the row's ceiling of 1e-4 at that ε.
 
 It has been red on both legs on every night that reached it since 12-11. It was born red: a probe at 1e-12 on PR 8886's merge `bdd073645c`, which added the row, stops at `k = 60` too, on the union's volume (`VolumeUncomputable`, `props_chart_junction_closed` at `3.61e-12`); that stop has since moved to the census. The PR gate runs slow rows at the default ε only. The row is pinned at both stops at their ε (GREEN), so it goes red the day either leg passes or stops otherwise. This row's question now covers the census pair at 1e-12 and the pad at 1e-6 as well as the carrier gap.
+
+## 2026-12-23, later: since BOXFINISH PR 10022 the carrier gap no longer escalates (GREEN lane C)
+
+A first-parent bisect on main (local, `CAD_TOLERANCE_EPS` set, the row run unpinned) puts the move at PR 10022's merge `e57ad2f35bd` (`boxfinish/an-undecided-ring-is-no-ring`); its first parent `b88d684b71f` reads as the section above. On `e57ad2f35bd` and on PR 10198's head (`a19cf3ab808`, main `6981e98ca8c`), at `k = 60`:
+
+- **Default ε (1e-9)**: `validate_pseudomanifold` passes on all six ops (both orders), so each reads `SOUND`. On `b88d684b71f` each returned one escalation. This is what "Done when" above asks for at the witness ε. The row still passes there, now through its `SOUND` arm, so its `t3p=false` arm (`crates/sweep/tests/band_apart_partners_on_a_steep_ellipse.rs:242`) no longer runs at 1e-9.
+- **ε 1e-6**: the census passes too, so the union stops on its `SOUND` assertion (`:231`): `OK BAD t2=true t3p=true cert=true operand=true v=892.480211543 pad=5.7e-4 want=892.480215737`. The volume holds its closed form; the pad is past the row's 1e-4 ceiling at that ε, the one fault left.
+- **ε 1e-12**: tier 3′ escalates once, at `pm_census_ef_pierce_span_straddle` on `[0, 1.0992e-11]`. The `geom::CarrierRead::Gap` entry is gone.
+
+So the carrier-gap part of this row's question is answered at every ε. What remains is the pad at 1e-6 and the pierce-span straddle at 1e-12. The row's pins now read these two stops (GREEN, PR 10198).
