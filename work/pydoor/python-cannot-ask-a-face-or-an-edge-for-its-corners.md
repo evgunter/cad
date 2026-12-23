@@ -31,6 +31,6 @@ an edge with an end that has no name of its own; the Python docstring
 says so too.
 
 The binding census carries the debt meanwhile, as `gap:` entries under
-the family `B-BOUNDARY` in
+the family `B-BOUNDARY-CORNERS` in
 `crates/pncad-py/tests/test_binding_census.py`. Closing this row takes
 both entries and the charter off the roster.

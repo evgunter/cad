@@ -1797,21 +1797,14 @@ FAMILIES: dict[str, str] = {
         "row asking a box edge for `Line` and a face name for the "
         "refusal."
     ),
-    # The read of a selected face's or edge's own ends
-    # (`names::interrogate::boundary_corners`) reached the façade with
-    # the viewer's offer to put one mate in place of several. What a
-    # Python caller can ask for is every vertex of a body, not the ones
-    # round the face it holds;
-    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`
-    # carries the finding.
-    "B-BOUNDARY": (
-        "the boundary of a named face or edge, edge by edge — "
-        "`select::boundary_corners` and its rows, `BoundaryEdge`: each "
-        "edge's two ends by name with their positions, and the centre "
-        "of the circle it runs along. Closing it needs a method beside "
-        "`Evaluation.vertex_position` with the same refusals, a Python "
-        "shape for a row, a `pncad.pyi` entry, and one Python row "
-        "reading a box face's four corners and a round edge's centre."
+    # The finding is
+    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
+    "B-BOUNDARY-CORNERS": (
+        "the ends of the edges round a named face, or of a named edge — "
+        "`select::boundary_corners` and the `BoundaryEdge` it answers "
+        "with. Closing it needs a method beside `Evaluation.face_frame`, "
+        "a Python shape for the edge, a `pncad.pyi` entry and one Python "
+        "row asking a box's face for its four corners."
     ),
     # THE FOURTH ARRIVED WITH THE VARIABLE TABLE (INTENT-VARS-1 PR 2):
     # a document's variables are keyed by a minted id with the name a
@@ -2754,8 +2747,6 @@ NOT_BOUND = {
     "FailureLever": f"{GAP}: B-FAILURE what a failure offers to change, resolved to the document",
     "WrittenUnits": f"{GAP}: B-FAILURE the units a failure is told in, as its author wrote them",
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
-    "BoundaryEdge": f"{GAP}: B-BOUNDARY one edge of a boundary, its named ends and its centre",
-    "boundary_corners": f"{GAP}: B-BOUNDARY the boundary of a named face or edge, edge by edge",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -3798,6 +3789,8 @@ NOT_BOUND = {
     # exactly the one whose face twin it can. Not blocked on anything
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
+    "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
+    "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
