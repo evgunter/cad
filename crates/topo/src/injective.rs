@@ -11266,6 +11266,15 @@ fn curved_walls<'a>(
             ),
         },
         _ => {
+            if let Some((e, v)) = pinched(piece.surface, b, walls, near_edges)
+                && piece.local.vertices.contains(&v)
+            {
+                return Some(if curved(&e) {
+                    present_curved(piece, e, None, near_edges, near_vertices, band)
+                } else {
+                    present_line_run(piece, e, v, walls, sheet, near_edges, near_vertices, band)
+                });
+            }
             let at_corner = |c: Corner| {
                 lens_or_on(
                     c,
@@ -11295,6 +11304,150 @@ fn curved_walls<'a>(
             })
         }
     })
+}
+
+/// Probe: a shared closed edge whose join is `v`, every other wall ending
+/// there. `PROBE_PINCH`: `cap`, `wall` or `both`.
+fn pinched(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    walls: &[usize],
+    near_edges: &[usize],
+) -> Option<(usize, VertexKey)> {
+    let on = std::env::var("PROBE_PINCH").ok()?;
+    let kind = match s {
+        Surface::Plane { .. } => "cap",
+        Surface::Cylinder { .. } => "wall",
+        _ => return None,
+    };
+    if on != "both" && on != kind {
+        return None;
+    }
+    let &e = walls
+        .iter()
+        .find(|&&i| near_edges.contains(&i) && b.edges.get(i).is_some_and(closed))?;
+    let v = b.edges.get(e)?.ends[0];
+    (walls.len() > 1
+        && walls.iter().all(|&w| {
+            w == e
+                || b.edges
+                    .get(w)
+                    .is_some_and(|r| !closed(r) && r.ends.contains(&v))
+        }))
+    .then_some((e, v))
+}
+
+/// Probe: the join of the closed edge `ei`, where the cell holds it and
+/// another wall ending there.
+fn pinch_of(piece: &Piece<'_>, ei: usize) -> Option<VertexKey> {
+    std::env::var_os("PROBE_PINCH")?;
+    let b = piece.boundary;
+    let e = b.edges.get(ei).filter(|r| closed(r))?;
+    let v = e.ends[0];
+    (piece.local.vertices.contains(&v)
+        && piece
+            .local
+            .edges
+            .iter()
+            .any(|&w| w != ei && b.edges.get(w).is_some_and(|r| r.ends.contains(&v))))
+    .then_some(v)
+}
+
+/// Probe: a shared closed coordinate line through its join `v`, the other
+/// walls leaving `v` onto its face side ([`beside_line`] with a vertex).
+#[allow(clippy::too_many_arguments)]
+fn present_line_run<'a>(
+    piece: &Piece<'a>,
+    e: usize,
+    v: VertexKey,
+    walls: &[usize],
+    sheet: [Sheet; 2],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let local_only = || Unpresented::Local(None);
+    let (b, surface) = (piece.boundary, piece.surface);
+    if piece.local.vertices.iter().any(|&w| w != v) {
+        return Err(local_only());
+    }
+    let arm = |i: usize| i != e && walls.contains(&i);
+    let local = Local {
+        edges: piece
+            .local
+            .edges
+            .iter()
+            .copied()
+            .filter(|&i| !arm(i))
+            .collect(),
+        vertices: piece.local.vertices.clone(),
+    };
+    let alone = Piece {
+        local: &local,
+        toward: piece.toward.filter(|&i| !arm(i)),
+        ..*piece
+    };
+    let read = present_chart_in(&alone, near_edges, near_vertices, band, false)?;
+    let Presentation::Of(r) = &read else {
+        return Err(local_only());
+    };
+    if !matches!(r.map, Map::Chart) {
+        return Err(local_only());
+    }
+    let cell = (piece.u, piece.v);
+    let re = b.edges.get(e).ok_or_else(local_only)?;
+    let [u] = re.uses.as_slice() else {
+        return Err(local_only());
+    };
+    let (Some(iso), Some([i0, _])) = (u.iso, u.image) else {
+        return Err(local_only());
+    };
+    let (held, moving) = (iso.held, iso.held.other());
+    let (sigma, line) = placed_line(surface, u, iso, b.orientation(), sheet, held.of(cell))
+        .map_err(|_| local_only())?;
+    let (hx, hy) = hull_of((r.x, r.y), cell);
+    if wraps(periodic_axes(surface), [hx, hy]) || !chart_regular(surface, hy) {
+        return Err(local_only());
+    }
+    let walked = Presented::corner_rect(surface, Map::Chart, (hx, hy));
+    let (mlo, mhi) = moving.of(cell);
+    let m = iso.moving(i0);
+    let m = if periodic(surface, moving) {
+        m + turns(turns_toward(m, geom::mid_param(mlo, mhi)))
+    } else {
+        m
+    };
+    let vertex = match held {
+        Axis::U => [line, m],
+        Axis::V => [m, line],
+    };
+    for &w in walls.iter().filter(|&&w| w != e) {
+        let o = b.edges.get(w).ok_or_else(local_only)?;
+        let paths = wall_paths(surface, o, band).ok_or_else(local_only)?;
+        let [(h, span)] = paths.as_slice() else {
+            return Err(local_only());
+        };
+        let end = End::of(o, v).ok_or_else(local_only)?;
+        let leaves = [Sign::Positive, Sign::Negative].into_iter().any(|way| {
+            leaves_line(
+                v,
+                &walked,
+                false,
+                h,
+                *span,
+                end,
+                (held, sigma),
+                Some(way),
+                vertex,
+                band,
+            )
+            .is_ok()
+        });
+        if !leaves {
+            return Err(local_only());
+        }
+    }
+    Ok(rebind(read, piece.surface))
 }
 
 /// **Whether a corner is asked of the quadrant before its own reading**
@@ -11694,6 +11847,7 @@ fn unread_corners(
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || far_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                    || pinched(s, cb, &at_v, near_edges).is_some_and(|(_, w)| w == v)
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -18985,7 +19139,10 @@ fn graph_read(
         };
         (place(column), place(other))
     };
-    let vertex = through.map(|th| place_at(th.t));
+    let pinch = through.is_none().then(|| pinch_of(piece, ei)).flatten();
+    let vertex = through
+        .map(|th| place_at(th.t))
+        .or_else(|| pinch.and_then(|_| Some(place_at(p.t.first()?.lo()))));
     let far_end_at = through.and_then(|th| th.far).map(|f| place_at(f.t));
     let at_v = |(vc, vo): (Interval, Interval)| match column {
         Axis::U => [vc, vo],
@@ -19013,6 +19170,25 @@ fn graph_read(
         let (_, [n, _]) = straight(surface, o, v).filter(|_| th.stops)?;
         let n = [n.x, n.y];
         Some(shifted(n, turns_to(periodic_axes(surface), n, at_v)))
+    });
+    let near = near.or_else(|| {
+        // Probe: the arms' own ends at the join, hulled.
+        let (v, at_v) = (pinch?, at_v(vertex?));
+        let mut out = at_v;
+        for &w in piece.local.edges.iter().filter(|&&w| w != ei) {
+            let o = piece.boundary.edges.get(w)?;
+            if !o.ends.contains(&v) {
+                continue;
+            }
+            if let Some((_, [n, _])) = straight(surface, o, v) {
+                let n = [n.x, n.y];
+                let n = shifted(n, turns_to(periodic_axes(surface), n, at_v));
+                out = [hull(out[0], n[0]), hull(out[1], n[1])];
+            } else if let Some(n) = NextAt::of(surface, o, v, at_v, band) {
+                out = [hull(out[0], n.at[0]), hull(out[1], n.at[1])];
+            }
+        }
+        Some(out)
     });
     let cell = match vertex.map(at_v) {
         Some([vu, vv]) => {
@@ -19154,7 +19330,91 @@ fn graph_read(
         rect: (x, y),
         above,
     };
-    let (ending, beside_rest) = ending_at(piece, &beside, through.map(|th| th.corner.vertex));
+    let (ending, beside_rest) = match pinch {
+        Some(v) => beside.iter().copied().partition(|&w| {
+            piece
+                .boundary
+                .edges
+                .get(w)
+                .is_some_and(|r| r.ends.contains(&v))
+        }),
+        None => ending_at(piece, &beside, through.map(|th| th.corner.vertex)),
+    };
+    if let Some(v) = pinch.filter(|_| !ending.is_empty()) {
+        let ends = Ends::of(p, &run, rising, (a0, a1));
+        let (t0, t1) = (p.t.first()?.lo(), p.t.last()?.hi());
+        let tv = [-2.0, -1.0, 0.0, 1.0, 2.0]
+            .map(|n| t0 + (t1 - t0) * n)
+            .into_iter()
+            .find(|&t| ta <= t && t <= tb && within(ends.along(t), (a0, a1)))?;
+        let held = nearest(p.chart.on(other, at(tv)));
+        let vertex = match column {
+            Axis::U => [ends.along(tv), held],
+            Axis::V => [held, ends.along(tv)],
+        };
+        let ts = Interval::from_bounds(ta, tb);
+        let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
+        let leaves = |w: usize| {
+            let straight = piece
+                .boundary
+                .edges
+                .get(w)
+                .is_some_and(|o| straight(surface, o, v).is_some());
+            // The run holds both sides of the vertex, so an arm may leave
+            // either way along it.
+            [Sign::Positive, Sign::Negative].into_iter().any(|way| {
+                let jet = Jet::of(p.chart, column, tv, ts, (a0, a1));
+                if straight {
+                    leaving_edge(
+                        piece,
+                        (w, v),
+                        column,
+                        tau,
+                        Some(((jet, way), OnShared::Read)),
+                        rising,
+                        above,
+                        vertex,
+                        (x, y),
+                        band,
+                    )
+                    .is_some_and(|l| l.leaves == Leaves::Face)
+                } else {
+                    let th = Through {
+                        corner: Corner {
+                            vertex: v,
+                            read: ei,
+                            other: w,
+                            on: OnShared::Read,
+                            lens: false,
+                        },
+                        end: End::Start,
+                        t: tv,
+                        span: (ta, tb),
+                        conic: false,
+                        stops: false,
+                        notch: false,
+                        one_run: None,
+                        far: None,
+                    };
+                    leaves_curve(
+                        piece,
+                        &th,
+                        column,
+                        tau,
+                        (jet, way),
+                        rising,
+                        above,
+                        vertex,
+                        (x, y),
+                        band,
+                    ) == Some(Leaves::Face)
+                }
+            })
+        };
+        if !ending.iter().all(|&w| leaves(w)) {
+            return None;
+        }
+    }
     if !beside_rest
         .iter()
         .all(|&w| graph_beside(piece, &read, w, band))
