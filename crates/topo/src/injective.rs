@@ -725,7 +725,8 @@ pub(crate) struct Rim {
     /// tied. It is closed by its names ([`closed`]) and its carrier's two
     /// ends lie apart by the tie's own distance, which no end tolerance of
     /// the edge bounds, so its carrier is not read by laps
-    /// ([`CarrierLaps`]).
+    /// ([`CarrierLaps`]), nor a zero's parameters on it
+    /// ([`Params::of_curve`]).
     pub(crate) tied_ends: bool,
     /// **A plane line edge's chart image at the pair**: at the curve's
     /// start then its end, each chart coordinate `(p − origin)·u_ref`,
@@ -2801,16 +2802,14 @@ impl<'c> CarrierLaps<'c> {
         Self { c, span, closed }
     }
 
-    /// An edge's carrier, closed where its ends are one vertex of the body
-    /// ([`closed`], and not by a tie alone, [`Rim::tied_ends`]); `None` for
+    /// An edge's carrier, closed where its ends are one vertex
+    /// ([`closed`]), and off a conic, which no lap closes, one vertex of the
+    /// body and not two a tie names as one ([`Rim::tied_ends`]); `None` for
     /// null scaffolding.
     fn of_rim(e: &'c Rim) -> Option<Self> {
         let (c, span) = e.arc.as_ref()?;
-        Some(Self::of(
-            c,
-            (span.0.lo(), span.1.hi()),
-            closed(e) && !e.tied_ends,
-        ))
+        let laps = closed(e) && (is_conic(c) || !e.tied_ends);
+        Some(Self::of(c, (span.0.lo(), span.1.hi()), laps))
     }
 
     /// Whether it is read by laps: a closed edge whose carrier is no
@@ -12216,7 +12215,12 @@ fn present_curved_as<'a>(
                             edges: vec![e.key],
                             vertex: None,
                             whole: is_conic(carrier),
-                            params: Some(Params::of_curve(t, carrier, (t0, t1), continued)),
+                            params: Some(Params::of_curve(
+                                t,
+                                carrier,
+                                (t0, t1),
+                                continued && !e.tied_ends,
+                            )),
                             on_edges: false,
                             stops: ends_at.into_iter().collect(),
                             open: false,
