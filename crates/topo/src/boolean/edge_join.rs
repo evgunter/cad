@@ -42,7 +42,12 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`tangent_second_order`).
+//!   one order up (`tangent_second_order`). A spline face has no implicit
+//!   form to read its normal off, so beside one the pair is read as the
+//!   describer of its edges reads it, at the vertex's place on the face's
+//!   own chart, off each edge's image there ([`class_beside_a_spline`]).
+//!   A face with no one normal there refuses typed
+//!   ([`JoinReading::SplineFace`]).
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
@@ -263,6 +268,10 @@ impl JoinUndecided {
                 JoinEscalation::Margin(diag)
             }
             JoinReading::CarrierUnwalked(why) => JoinEscalation::Unwalked(*why),
+            JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))) => {
+                JoinEscalation::Margin(diag)
+            }
+            JoinReading::SplineFace(_) => JoinEscalation::SplineFace,
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
                 JoinEscalation::Image(e)
             }
@@ -276,13 +285,16 @@ impl JoinUndecided {
     pub fn diag(&self) -> Option<&Indeterminate> {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Some(diag),
-            JoinEscalation::Unwalked(_) | JoinEscalation::Image(_) => None,
+            JoinEscalation::Unwalked(_)
+            | JoinEscalation::SplineFace
+            | JoinEscalation::Image(_) => None,
         }
     }
 
     /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]):
     /// a margin in band ranked by it, an unwalked carrier by its own
-    /// standing, an image's refusal an abort. A reader at rest ends a
+    /// standing, a spline face not read a limit, an image's refusal an
+    /// abort. A reader at rest ends a
     /// margin that could not be read in its lever and a note, and stands
     /// it as a ladder keeps it ([`geom_core::ladder::Kept::of`]).
     ///
@@ -293,6 +305,7 @@ impl JoinUndecided {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             JoinEscalation::Unwalked(why) => Ok(why.refusal()),
+            JoinEscalation::SplineFace => Ok(geom_core::ladder::Refusal::Limit),
             JoinEscalation::Image(_) => Err(geom_core::ladder::Aborts),
         }
     }
@@ -310,7 +323,9 @@ impl JoinUndecided {
         match self.escalation() {
             // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
-            JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
+            JoinEscalation::Margin(_)
+            | JoinEscalation::Unwalked(_)
+            | JoinEscalation::SplineFace => self.refusal(),
         }
     }
 }
@@ -321,6 +336,8 @@ enum JoinEscalation<'a> {
     Margin(&'a Indeterminate),
     /// A spline carrier's piece walk that could not run.
     Unwalked(geom::PieceWalkRefusal),
+    /// A spline face not read at the vertex, with no margin to decide.
+    SplineFace,
     /// An image's chart class refused.
     Image(&'a geom_brep::PcurveCertifyError),
 }
@@ -350,6 +367,45 @@ pub enum JoinReading {
     /// Whether an edge lies on the other's carrier: a spline's walk that
     /// could not run.
     CarrierUnwalked(geom::PieceWalkRefusal),
+    /// Whether the edges' two faces cross at the vertex: a spline face
+    /// among them that could not be read there.
+    SplineFace(SplineFaceUnread),
+}
+
+/// Why a spline face was not read at a join's vertex
+/// ([`JoinReading::SplineFace`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SplineFaceUnread {
+    /// Its chart has no one normal at the vertex: the vertex lies on, or
+    /// within the band of, a crease of the chart, the line where a closed
+    /// chart's two ends meet, or a point where the chart's normal vanishes.
+    NoNormal(geom_brep::CreaseReading),
+    /// It has no image of the edge in its chart to read the vertex's
+    /// place off.
+    Unplaced,
+    /// The faces read as meeting smoothly at a place read off a fit,
+    /// which is not every admitted fit's reading.
+    SmoothAtAFit,
+}
+
+impl core::fmt::Display for SplineFaceUnread {
+    /// The whole sentence: which edge, and what of its face could not be
+    /// read. A distance in the band ends in the lever its margin sizes;
+    /// every other arm is a limit of the reading, "not yet".
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use crate::merge_faces::EdgeDescribeFailure as Failure;
+        let failure = match self {
+            Self::NoNormal(_) => Failure::Crease,
+            Self::Unplaced => Failure::Unplaced,
+            Self::SmoothAtAFit => Failure::SmoothAtAFit,
+        };
+        write!(
+            f,
+            "{JOIN_SUBJECT} could not be read at one of them: {}. {}",
+            failure.clause(),
+            geom_core::NOT_YET_ENDING
+        )
+    }
 }
 
 /// The whole refusal: a regularity reading asks [`JOIN_SUBJECT`], a
@@ -370,12 +426,14 @@ impl JoinUndecided {
         match &self.reading {
             JoinReading::Regularity(diag)
             | JoinReading::Crease(diag)
-            | JoinReading::Carrier(diag) => write!(
+            | JoinReading::Carrier(diag)
+            | JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))) => write!(
                 f,
                 "{}",
                 diag.undecided(JOIN_SUBJECT, diag.ending(geom_core::COINCIDENCE_RECOURSE))
             ),
             JoinReading::CarrierUnwalked(why) => write!(f, "{}", UnwalkedCarrier(*why)),
+            JoinReading::SplineFace(why) => write!(f, "{why}"),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => write!(
                 f,
                 "{}",
@@ -642,7 +700,7 @@ fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
-fn joinable<T: geom_brep::ScalarLanes>(
+fn joinable<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -849,9 +907,14 @@ fn joinable<T: geom_brep::ScalarLanes>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
-    let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
-        .map_err(|e| regularity(e.diag()))?
-        .class();
+    let class = if [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some()) {
+        class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band)
+            .map_err(undecided)?
+    } else {
+        geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
+            .map_err(|e| regularity(e.diag()))?
+            .class()
+    };
     let regular = match (locus, class) {
         (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
         (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
@@ -869,6 +932,55 @@ fn joinable<T: geom_brep::ScalarLanes>(
     } else {
         Ok(None)
     }
+}
+
+/// **The class of a pair with a spline face at the join's vertex `w`**,
+/// at its point `p`: read once from each of `edges`, a spline face at
+/// that edge's own parameter of `w` on its image in the face's chart
+/// ([`crate::pcurves::seam_face_at`]), the reading the pair's edges were
+/// described by at their middles. Transverse only where both edges read
+/// it so.
+///
+/// # Errors
+///
+/// Either edge's reading undecided, or a spline face not read there.
+fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    edges: [(EdgeKey, crate::readback::EdgeSides); 2],
+    p: geom_core::Point3<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<geom_brep::DihedralClass, JoinReading> {
+    use crate::pcurves::SeamUnread;
+    use geom_brep::DihedralClass::{Smooth, Transverse};
+    let mut class = Transverse;
+    for (e, sides) in edges {
+        let at_w = Piece::of(body, e, w).map(|piece| piece.at_w);
+        let face = |side: crate::readback::EdgeSide| {
+            let surface = body.proven_face(side.face).expect_described();
+            crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
+                .ok_or(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
+        };
+        let read = crate::pcurves::seam_reading(
+            [face(sides.plus)?, face(sides.minus)?],
+            p,
+            reach,
+            band,
+        );
+        match read {
+            Ok(Transverse) => {}
+            Ok(Smooth) => class = Smooth,
+            Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),
+            Err(SeamUnread::Crease(reading)) => {
+                return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(reading)));
+            }
+            Err(SeamUnread::SmoothAtAFit) => {
+                return Err(JoinReading::SplineFace(SplineFaceUnread::SmoothAtAFit));
+            }
+        }
+    }
+    Ok(class)
 }
 
 /// One edge of a join at `w`, read off the arena once: its certified
@@ -1076,7 +1188,7 @@ fn tangent_at<T: Decide>(
 ///
 /// [`JoinUndecided`] for the first vertex, in arena order, whose
 /// reading lands in `band`.
-pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
+pub fn joinable_vertices<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
@@ -1097,7 +1209,7 @@ pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
 /// (`Err`). A finished body holds neither: every finisher ends with the
 /// join, and a reading in the band is a size the run's tolerance cannot
 /// tell from a regular point, which a tighter tolerance can.
-pub(crate) fn joinable_at_rest<T: geom_brep::ScalarLanes>(
+pub(crate) fn joinable_at_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {
@@ -1261,7 +1373,8 @@ impl JoinRefusal {
                 reading:
                     JoinReading::Regularity(diag)
                     | JoinReading::Crease(diag)
-                    | JoinReading::Carrier(diag),
+                    | JoinReading::Carrier(diag)
+                    | JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))),
                 ..
             })
             | Self::Undecided(JoinUndecided {
@@ -1283,6 +1396,10 @@ impl JoinRefusal {
                 reading: JoinReading::CarrierUnwalked(why),
                 ..
             }) => write!(f, "{}", UnwalkedCarrier(*why)),
+            Self::Undecided(JoinUndecided {
+                reading: JoinReading::SplineFace(why),
+                ..
+            }) => write!(f, "{why}"),
             Self::Undecided(JoinUndecided {
                 reading: JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)),
                 ..
