@@ -3004,7 +3004,7 @@ pub enum NodeErrorKind {
     /// it was asked about (E3's honest v1 scope).
     MeasureUnsupported(measure::MeasureUnsupported),
     /// A node's PAYLOAD expression failed to evaluate — a value
-    /// claim's value ([`crate::node::payload_exprs`]), which has no slot
+    /// claim's value ([`crate::node::payload_expr`]), which has no slot
     /// address. A claim's bound is a slot, and fails as [`Self::Expr`]
     /// at it.
     PayloadExpr {
