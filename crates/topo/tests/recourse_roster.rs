@@ -300,9 +300,6 @@ const CARRIERS: &[NameCarrier] = &[
     // `offset_axial::classify`'s two `(name, straddle)` pairs, handed to
     // its sine closure and on to `validate::decide_levered`.
     NameCarrier::Const("ALIGNMENT"),
-    // The row `parallel_face::face_alignment` refuses on where a face's
-    // two reaches straddle the band.
-    NameCarrier::Const("COPLANAR_STRADDLE"),
     NameCarrier::Const("AXIS_PARALLEL"),
     // The `geom_brep::ReachRows` of the readings decided at a wedge's
     // reach (`geom_brep::decide_at_reach`): each a row and its straddle

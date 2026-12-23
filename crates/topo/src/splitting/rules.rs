@@ -13,11 +13,10 @@
 //! going Above leaves the material — the material is Below, so both
 //! bounding edges of the sector reclassify **Below**; `Enters` ⇒
 //! **Above**. The face is held parallel to the plane by its claim (an
-//! `AllZero` over its region), so the sense is read through
-//! the nonzero gate ([`geom_brep::parallel_sense`], the read
-//! `ParallelNormal::sense` makes of a curved wall) and has no `Tangent`: a
-//! sense decided zero is a face too short to read it at this ε, and
-//! escalates. This reproduces the
+//! `AllZero` over its region), so the sense is read through the nonzero
+//! gate ([`geom_brep::parallel_sense`]) and has no `Tangent`: a sense
+//! decided zero is a face too short to read it at this ε, and escalates.
+//! This reproduces the
 //! book's printed `dot(feq, SP) > 0 ⇒ BELOW`, which TOG §2's
 //! outward-normal convention already suggested is correct *for us* —
 //! but the sign above is **derived**, and the mirror test pins it both
