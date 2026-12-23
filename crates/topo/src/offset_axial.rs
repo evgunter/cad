@@ -317,12 +317,13 @@ use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{decide, decide_reported};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
+use geom_core::scalar_map::resting_on;
 use geom_core::{
-    Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, SpanLocate,
-    SupSpeed, Tol, Vec3,
+    Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, MarginDiag, Point3, Real, Sign,
+    SpanLocate, SupSpeed, Tol, Vec3,
 };
 
 use crate::attach::Rechart;
@@ -1841,9 +1842,9 @@ fn solve_corner<T: Decide>(
     // LINE profile as for a circle, with the azimuth carried too. ----
     let mut carried: Option<(T, T)> = None;
     if profiles.len() < 2 {
-        let mut pole = match decide("offset_axial_pole", Margin::of(rho_old), band) {
-            Ok(Sign::Zero) => true,
-            Ok(_) => false,
+        // The Zero that puts the corner on the axis, where one does.
+        let mut pole = match decide_reported("offset_axial_pole", Margin::of(rho_old), band) {
+            Ok(on) => (on.sign == Sign::Zero).then_some(on.margin),
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
         };
         let [only] = profiles[..] else {
@@ -1867,52 +1868,11 @@ fn solve_corner<T: Decide>(
                 frame,
                 band,
             )? {
-                Some(point) => return Ok(point),
-                None => pole = true,
+                Ok(point) => return Ok(point),
+                Err(on_axis) => pole = Some(on_axis),
             }
         }
-        if !pole {
-            // The carried arm: the corner's `(ρ, h)` is the OLD corner's
-            // profile point under the one profile's OWN offset —
-            // concentric with its circle, centre fixed and radius the
-            // moved circle's own, or the perpendicular foot on the
-            // moved line. The azimuth is solved below exactly as every
-            // corner's is: carried when no plane parallel to the axis
-            // meets it (a seam corner, the seam's own datum), from the
-            // moved cap when one does (a rim corner, the wedge's law).
-            // Carrying a circle corner's angle about its centre beside
-            // a moved cap, and NOT carrying a line corner's station
-            // beside one, is a convention this door chooses rather
-            // than a geometric necessity — both are datums the operand
-            // fixed — and the line case refuses rather than guesses.
-            match (only, &meridians[..]) {
-                (_, []) | (Profile::Circle { .. }, [_]) => {}
-                (Profile::Line { .. }, [_, ..]) => {
-                    return Err(refuse(
-                        "a line profile and a plane parallel to the axis meet here off the axis: \
-                         the plane fixes an azimuth and the line one coordinate, and nothing \
-                         records where along the line the corner stands",
-                    ));
-                }
-                (Profile::Circle { .. }, [_, _, ..]) => {
-                    return Err(refuse(
-                        "a circle profile meets more than two planes parallel to the axis \
-                         here, so the corner is neither the caps' meeting line nor a carried \
-                         point",
-                    ));
-                }
-            }
-            carried = Some(
-                only.image_of(rho_old, h_old, band)
-                    .map_err(|source| ReplaceFaceError::Escalated { source })?
-                    .ok_or_else(|| {
-                        refuse(
-                            "a corner standing at its own profile circle's centre, which fixes no \
-                             direction to carry it along",
-                        )
-                    })?,
-            );
-        } else {
+        if let Some(on_axis) = pole {
             let h = match only {
                 Profile::Line { n, c } => {
                     match pole_station(n.1, frame, band) {
@@ -1956,7 +1916,48 @@ fn solve_corner<T: Decide>(
                     )? * r
                 }
             };
-            return Ok(frame.axis.at(h));
+            return Ok(resting_on(&frame.axis.at(h), on_axis));
+        } else {
+            // The carried arm: the corner's `(ρ, h)` is the OLD corner's
+            // profile point under the one profile's OWN offset —
+            // concentric with its circle, centre fixed and radius the
+            // moved circle's own, or the perpendicular foot on the
+            // moved line. The azimuth is solved below exactly as every
+            // corner's is: carried when no plane parallel to the axis
+            // meets it (a seam corner, the seam's own datum), from the
+            // moved cap when one does (a rim corner, the wedge's law).
+            // Carrying a circle corner's angle about its centre beside
+            // a moved cap, and NOT carrying a line corner's station
+            // beside one, is a convention this door chooses rather
+            // than a geometric necessity — both are datums the operand
+            // fixed — and the line case refuses rather than guesses.
+            match (only, &meridians[..]) {
+                (_, []) | (Profile::Circle { .. }, [_]) => {}
+                (Profile::Line { .. }, [_, ..]) => {
+                    return Err(refuse(
+                        "a line profile and a plane parallel to the axis meet here off the axis: \
+                         the plane fixes an azimuth and the line one coordinate, and nothing \
+                         records where along the line the corner stands",
+                    ));
+                }
+                (Profile::Circle { .. }, [_, _, ..]) => {
+                    return Err(refuse(
+                        "a circle profile meets more than two planes parallel to the axis \
+                         here, so the corner is neither the caps' meeting line nor a carried \
+                         point",
+                    ));
+                }
+            }
+            carried = Some(
+                only.image_of(rho_old, h_old, band)
+                    .map_err(|source| ReplaceFaceError::Escalated { source })?
+                    .ok_or_else(|| {
+                        refuse(
+                            "a corner standing at its own profile circle's centre, which fixes no \
+                             direction to carry it along",
+                        )
+                    })?,
+            );
         }
     }
 
@@ -2136,7 +2137,7 @@ fn solve_corner<T: Decide>(
 /// plane equations, so the projection is a solving convenience and not
 /// a trusted convention.
 ///
-/// Answers `None` when the moved caps meet on the axis (`ρ_L = 0`):
+/// Answers that Zero when the moved caps meet on the axis (`ρ_L = 0`):
 /// the corner is then an axis pole — one it already stood on, or one a
 /// lift that puts both caps back through the axis moves it onto — and
 /// the pole arm answers it.
@@ -2150,7 +2151,7 @@ fn cap_pair_corner<T: Decide>(
     arms: &[LeverBounds<T>],
     frame: &Frame<T>,
     band: Band,
-) -> Result<Option<Point3<T>>, ReplaceFaceError<T>> {
+) -> Result<Result<Point3<T>, MarginDiag>, ReplaceFaceError<T>> {
     let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialCorner {
         vertex,
         surfaces,
@@ -2187,13 +2188,15 @@ fn cap_pair_corner<T: Decide>(
     let (alpha, beta) = pair.foot((c0, c1), frame);
     let (e1, e2) = (pair.e1, pair.e2);
     let rho_line = Vec3::new(alpha, beta, T::zero()).norm();
-    match decide("offset_axial_cap_line", Margin::of(rho_line), band) {
-        // The caps still hold the axis: the pole arm's territory.
-        Ok(Sign::Zero) => return Ok(None),
-        Ok(Sign::Positive) => {}
-        Ok(Sign::Negative) => {
-            unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
-        }
+    match decide_reported("offset_axial_cap_line", Margin::of(rho_line), band) {
+        Ok(off) => match off.sign {
+            // The caps still hold the axis: the pole arm's territory.
+            Sign::Zero => return Ok(Err(off.margin)),
+            Sign::Positive => {}
+            Sign::Negative => {
+                unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
+            }
+        },
         Err(source) => return Err(ReplaceFaceError::Escalated { source }),
     }
     let e = (e1 * alpha + e2 * beta) / rho_line;
@@ -2278,7 +2281,7 @@ fn cap_pair_corner<T: Decide>(
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
         }
     }
-    Ok(Some(p))
+    Ok(Ok(p))
 }
 
 /// Two planes parallel to the axis, `m̂·x = c`, read in the axis's
@@ -2399,8 +2402,11 @@ fn tangent_foot<T: Decide>(
     let Some((r, d, foot)) = line_circle(a, b) else {
         return Ok(None);
     };
-    match decide("offset_axial_tangency", Margin::of(r - d.abs()), band) {
-        Ok(Sign::Zero) => Ok(Some(foot)),
+    match decide_reported("offset_axial_tangency", Margin::of(r - d.abs()), band) {
+        Ok(tangent) if tangent.sign == Sign::Zero => Ok(Some((
+            foot.0.resting_on(tangent.margin),
+            foot.1.resting_on(tangent.margin),
+        ))),
         Ok(_) => Ok(None),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
     }

@@ -313,7 +313,7 @@ pub(crate) fn decide_passing<T: Decide>(
     margin: Margin<T>,
     band: Band,
     passes: geom_core::SizedPass,
-) -> Result<Sign, Escalation> {
+) -> Result<Decided, Escalation> {
     gate.read(|name| geom_core::k_stats::decide_passing(name, margin, band, passes))
 }
 
