@@ -2912,20 +2912,73 @@ fn tied_apart(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
-    let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
-        return false;
-    };
-    if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
-        return false;
-    }
-    let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
-    let Some((tie, toward)) = tie_between(x.boundary, v, |e| has(x, e), |e| has(y, e)) else {
+    let Some((v, tie, toward)) = tie_alone(x, y, near) else {
         return false;
     };
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
     on_its_tie(x, qx, tie) && on_its_tie(y, qy, tie) && tied_parted(qx, qy, v, q, tie, toward, band)
+}
+
+/// **The vertex the pair shares alone, both cells holding it, and the tie
+/// tier 3 kept there between an edge of each face** ([`tie_between`]):
+/// what [`tied_apart`] reads the pair at. `None` where any is missing.
+fn tie_alone<'a>(x: &Piece<'a>, y: &Piece<'_>, near: &Near) -> Option<(VertexKey, &'a Tie, Sign)> {
+    let v = vertex_alone(&near.edges, &near.vertices)?;
+    if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
+        return None;
+    }
+    let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
+    let (tie, toward) = tie_between(x.boundary, v, |e| has(x, e), |e| has(y, e))?;
+    Some((v, tie, toward))
+}
+
+/// **Two faces each presented by one curve read on past the vertex the
+/// pair shares alone, with a tie between them there** ([`tie_alone`]):
+/// the one pair of parts stuck at a common vertex ([`stuck`]) that an arm
+/// can still part, so [`first_order`] does not refuse it unasked.
+///
+/// **Why the arm may be asked where [`past_read`] may not.** A separator
+/// of the first-order arms reads a past curve only against a partner whose
+/// zero is on the shared cell: that is how it concludes a point of both
+/// zeros is a shared one. Two past curves give neither the other's. The
+/// tied arm concludes it from the two curves themselves
+/// ([`tied_parted`]), and rests on this much of each presentation:
+/// - the face's part of its cell lies in the rectangle on the curve's face
+///   side, the curve read on past the vertex included. That is the
+///   presentation's own claim ([`present_curved`]), made without a
+///   partner; the stretch read on is the next edge's own, on one conic
+///   with this one ([`continues`], [`join_of`]);
+/// - the curve is the zero over the whole of the span it is read over, the
+///   stretch past the vertex too: [`tied_curve`] reads both arms, each
+///   over its own parameters, and [`tied_parted`] asks every arm of one
+///   against every arm of the other.
+///
+/// So a common point of the two parts lies on both curves, or, on one side
+/// of `ψ`, past neither; and the curves meet at the vertex alone. No step
+/// asks that either zero is on the shared cell. A curve run on along a
+/// next edge of another carrier ([`RunOn`]) is not read by the arm
+/// ([`tied_curve`]), so a face presented by one stays stuck.
+///
+/// A pair the arm does not part here is split as any other: a smaller cell
+/// may narrow the curves' bends. The tie admits the pair and proves
+/// nothing.
+fn past_at_a_tie(
+    (x, px): (&Piece<'_>, &Result<Presentation<'_>, Unpresented>),
+    (y, py): (&Piece<'_>, &Result<Presentation<'_>, Unpresented>),
+    near: &Near,
+) -> bool {
+    let Some((v, ..)) = tie_alone(x, y, near) else {
+        return false;
+    };
+    let past = |p: &Result<Presentation<'_>, Unpresented>| match p {
+        Ok(Presentation::Of(q)) => {
+            matches!(&q.zero, Zero::Curve(_, c) if c.run.is_none() && c.past == Some(v))
+        }
+        _ => false,
+    };
+    past(px) && past(py)
 }
 
 /// **A tied side that is a curve read past the vertex lies on its tie's
@@ -22417,7 +22470,8 @@ fn first_order(
     // ([`unsigned_by_row`]; that every smaller cell is read so is read
     // off the code, not shown). A pair stuck together is refused, or read
     // at a lens's node by the pencil, which may certify it: a certificate
-    // there rests on the pencil's own argument, not on the loci.
+    // there rests on the pencil's own argument, not on the loci. Two past
+    // curves tied at the vertex are left to the tied-vertex arm below.
     let unpresented =
         |p: &Result<Presentation<'_>, Unpresented>| matches!(p, Err(Unpresented::Structural(_)));
     let against = |p: &Piece<'_>,
@@ -22444,6 +22498,7 @@ fn first_order(
     };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
+        && !past_at_a_tie((x, &px), (y, &py), near)
     {
         let Some(v) = lens(x, y, near, band) else {
             return Outcome::Refuse(EngineRefusal::Uncertified {
@@ -23047,7 +23102,9 @@ fn held_to_turns(
 /// is read past the shared cell again or not at all, and a past curve
 /// is read only against a presented partner whose zero set is on the
 /// shared cell ([`past_read`]), which no partner stuck at that vertex
-/// is.
+/// is. The one exception is a pair of such curves tied at the vertex,
+/// which [`first_order`] leaves to the tied-vertex arm
+/// ([`past_at_a_tie`]).
 /// A curve run on along the next edge ([`RunOn`]) is not stuck where
 /// the pair shares an edge: where that edge is not shared, a smaller
 /// cell may decide it onto the face's side and read the curve alone,
@@ -71568,6 +71625,72 @@ mod crease_rows {
             ),
             "both arms bend toward +y"
         );
+    }
+
+    /// Two curves, each read past the vertex, at the tie: circles of radii
+    /// `rx` and `ry` leaving along `hx` and `hy`, bending toward `+y` where
+    /// the radius is positive and `−y` where it is negative, the second
+    /// tangent `tilt` off the ray, decided at `arm`.
+    fn read_two(
+        (hx, hy): ((f64, f64), (f64, f64)),
+        (rx, ry): (f64, f64),
+        tilt: f64,
+        arm: f64,
+    ) -> bool {
+        let (sx, sy) = (plane(dir(hx.0, hx.1)), plane(dir(hy.0, hy.1)));
+        let x = curve(&sx, rx.abs(), rx.signum(), 0.0);
+        let y = curve(&sy, ry.abs(), ry.signum(), tilt);
+        tied_parted(
+            &x,
+            &y,
+            key(1),
+            origin(),
+            &tie(arm, 1.0),
+            Sign::Positive,
+            band(),
+        )
+    }
+
+    /// Straight up and straight down off `ψ`.
+    const UP: (f64, f64) = (0.0, 1.0);
+    const DOWN: (f64, f64) = (0.0, -1.0);
+
+    /// **Two faces each read past the vertex are read apart** where their
+    /// curves part toward the tie's side ([`past_at_a_tie`]): a wall above
+    /// the plane of both rims and one below it, the rims bending away from
+    /// each other or the second bending faster the same way; and on one
+    /// side of the plane where the leans are in the curves' order. Red if
+    /// the arm reads one past curve only.
+    #[test]
+    fn two_curves_read_past_the_vertex_are_read_apart() {
+        assert!(read_two((UP, DOWN), (-1.0, 1.0), 0.0, 1.0), "outside");
+        assert!(read_two((UP, DOWN), (2.0, 1.0), 0.0, 1.0), "inside");
+        assert!(read_two((CAP, WALL), (-1.0, 1.0), 0.0, 1.0), "a crease");
+    }
+
+    /// **Two faces read past the vertex that only look tied are not read
+    /// apart**, though a tie admits the pair to the arm:
+    /// - the leans of two faces on one side of the plane cross;
+    /// - the second curve bends to the first's side of it, against the tie;
+    /// - the two are one circle, or part under the band at the arm;
+    /// - the second leaves off the ray, so the two cross at the vertex.
+    ///
+    /// Red if the tie stands for any of them, or if a guard of
+    /// [`tied_parted`] asks one curve and not the other.
+    #[test]
+    fn two_curves_past_the_vertex_that_only_look_tied_are_not_read_apart() {
+        assert!(!read_two((WALL, CAP), (-1.0, 1.0), 0.0, 1.0), "leans cross");
+        assert!(!read_two((UP, DOWN), (1.0, -1.0), 0.0, 1.0), "bent across");
+        assert!(!read_two((UP, DOWN), (1.0, 2.0), 0.0, 1.0), "bent slower");
+        assert!(!read_two((UP, DOWN), (1.0, 1.0), 0.0, 1.0), "one circle");
+        assert!(!read_two((UP, DOWN), (-1.0, 1.0), 1e-3, 1.0), "off the ray");
+        // The two curvatures sum to 2: the sagitta at the arm is its square.
+        let arm = |f: f64| (band().escalate() * f).sqrt();
+        assert!(
+            !read_two((UP, DOWN), (-1.0, 1.0), 0.0, arm(0.99)),
+            "in band"
+        );
+        assert!(read_two((UP, DOWN), (-1.0, 1.0), 0.0, arm(1.01)), "past it");
     }
 
     /// **The tie's edge lies on the curve's own conic**: a curve read past
