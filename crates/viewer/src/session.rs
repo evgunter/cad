@@ -6767,16 +6767,10 @@ impl DocSession {
     /// draft, neither solved again at each landing nor taken away; asked
     /// otherwise while the picture answers an older document than the
     /// committed one, which it would be judged against, it is empty.
-    pub fn way_out(
-        &self,
-        tool: &crate::placement::PlacementEditor,
-    ) -> crate::one_mate::WayOut {
+    pub fn way_out(&self, tool: &crate::placement::PlacementEditor) -> crate::one_mate::WayOut {
         let key = (tool.proposal_inputs(), tool.pending().is_some());
         if self.gesture.held().is_some() {
-            return self
-                .ways_out
-                .last(|kept| *kept == key)
-                .unwrap_or_default();
+            return self.ways_out.last(|kept| *kept == key).unwrap_or_default();
         }
         if self.busy() {
             return crate::one_mate::WayOut::default();
