@@ -27,11 +27,11 @@
 //!   side, and narrower on the other;
 //! - a negative angle is the reverse of each: an undercut;
 //! - **angle zero** makes a wall parallel to the pull. On a wall that
-//!   already is, it changes nothing.
+//!   already is, it changes nothing beyond rounding.
 //!
 //! A wall that was parallel to the pull, with a neutral plane square to
 //! it, turns by exactly the angle. A wall that leaned already turns by
-//! the difference, and a wall already at its angle holds, bit for bit.
+//! the difference.
 //! Where the neutral plane is not square to the pull, or a wall runs
 //! askew of both, the wall still turns about its pivot line and still
 //! ends at the angle with the pull. A wall whose pivot line leans on the
@@ -101,7 +101,16 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::offset_together::{CornerMiss, corner_arms, solve_planar_corner};
 use crate::replace_face::ReplaceFaceError;
-use crate::splitting::SplitPlane;
+
+/// **The neutral plane**: a point of it and its unit normal (DR4). A
+/// draft reads the plane alone, so the normal may point either way.
+#[derive(Clone, Copy, Debug)]
+pub struct NeutralPlane<T: Real> {
+    /// A point of the plane.
+    pub origin: Point3<T>,
+    /// Its unit normal.
+    pub normal: UnitVec3<T>,
+}
 
 /// **What a draft asks for**: the pull direction, the neutral plane and
 /// the angle (module docs, "What the angle means").
@@ -109,10 +118,8 @@ use crate::splitting::SplitPlane;
 pub struct Draft<T: Real> {
     /// The direction the part is pulled out of its mould in.
     pub pull: UnitVec3<T>,
-    /// The plane whose section of the part stays fixed: a point and a
-    /// normal, as a split's plane is (DR4). The draft reads the plane
-    /// alone, so its normal may point either way.
-    pub neutral: SplitPlane<T>,
+    /// The plane whose section of the part stays fixed.
+    pub neutral: NeutralPlane<T>,
     /// The angle each wall makes with the pull afterwards: positive
     /// turns its outward normal toward the pull.
     pub angle: Angle<T>,
@@ -383,6 +390,7 @@ pub enum DraftError<T: Real> {
     /// A touch the body records could not be carried onto the result.
     Carry {
         /// The carry's refusal.
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         refusal: crate::boolean::CarryRefusal,
     },
     /// The drafted body did not finish, so it was discarded.
@@ -580,9 +588,6 @@ impl<T: Real> std::error::Error for DraftError<T> {}
 /// On a kernel bug: a link of the operand that does not resolve.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the door finishes what it built and
 // asks the clearance verdict door of it; reads no bracket
-// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
-// that entry's terms
-// tier1: survives — a pipeline of asserting operators on a staging clone, closed gated and finished
 pub fn draft_faces<F: crate::FinishedBody>(
     body: &F,
     walls: &[FaceKey],
@@ -632,20 +637,21 @@ fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>
     let band = Band::linear(tol).map_err(|error| DraftError::Band { error })?;
 
     // ---- Decide: the walls, their neighbours and their new planes. ----
-    let groups = selection(body, selected)?;
-    let mut walls: Vec<Wall<T>> = Vec::new();
-    for faces in groups {
-        if let Some(wall) = turned(body, faces, &draft, band)? {
-            walls.push(wall);
-        }
-    }
+    let walls = selection(body, selected)?
+        .into_iter()
+        .map(|faces| turned(body, faces, &draft, band))
+        .collect::<Result<Vec<_>, _>>()?;
     let plan = Plan::of(body, walls, draft.neutral, band)?;
-    untouched_records(body, crate::FinishedBody::records(operand), &plan)?;
+    untouched_records(
+        body,
+        crate::FinishedBody::records(operand).cell_pairs(),
+        &plan,
+    )?;
 
     // ---- Mutation, on a clone. ----
     let source = crate::SourceGeometry::of(body);
     let mut staged = body.clone();
-    if !plan.walls.is_empty() {
+    {
         let restate = |error| DraftError::Restate {
             edge: None,
             error: Box::new(error),
@@ -757,9 +763,8 @@ fn selection<T: Decide>(
 
 /// The vertices on `face`'s boundary, each once, loop by loop.
 fn vertices_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<VertexKey> {
-    let record = proven(&body.faces, face, EntityId::Face);
     let mut out: Vec<VertexKey> = Vec::new();
-    for lp in core::iter::once(record.outer).chain(record.rings.iter().copied()) {
+    for (lp, ..) in body.proven_face(face).loops() {
         for vertex in loop_vertices(body, lp) {
             if !out.contains(&vertex) {
                 out.push(vertex);
@@ -781,8 +786,7 @@ fn point_at<T: Real>(body: &Body<T>, vertex: VertexKey) -> Point3<T> {
     body.point_of(vertex, proven(&body.vertices, vertex, EntityId::Vertex))
 }
 
-/// **A wall turned to the draft angle**, or `None` where it is there
-/// already.
+/// **A wall turned to the draft angle.**
 ///
 /// With `t` the pivot line's direction and `q` the pull's part square to
 /// `t`, of length `ρ`, every plane through the pivot line has a normal in
@@ -802,7 +806,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     faces: Vec<FaceKey>,
     draft: &Draft<T>,
     band: Band,
-) -> Result<Option<Wall<T>>, DraftError<T>> {
+) -> Result<Wall<T>, DraftError<T>> {
     let wall = faces[0];
     let record = proven(&body.faces, wall, EntityId::Face);
     let geom::Surface::Plane { frame } = body.proven_face(wall).expect_described().clone() else {
@@ -823,16 +827,19 @@ fn turned<T: geom_brep::ScalarLanes>(
     };
 
     // ---- The pivot line crosses the wall. ----
-    let points: Vec<Point3<T>> = faces
+    // cover-reader: two-sided — the wall's height range over the neutral plane, off its faces' covers: on a face bounded by lines, as every wall here is, the cover's range is its vertices' own
+    let cover = faces
         .iter()
-        .flat_map(|&f| vertices_of(body, f))
-        .map(|v| point_at(body, v))
-        .collect();
-    let mut heights = points.iter().map(|&x| (x - o).dot(m));
-    let first = heights
-        .next()
-        .unwrap_or_else(|| unreachable!("{wall:?} is a bounded plane face, so it has vertices"));
-    let (low, high) = heights.fold((first, first), |(lo, hi), h| (lo.min(h), hi.max(h)));
+        .map(|&face| {
+            crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
+                unreachable!("{face:?} is a plane face at rest bounded by lines, so it is covered")
+            })
+        })
+        .reduce(geom::cover::Cover::hull)
+        .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
+    let (low, high) = cover.range_along(m);
+    let level = (o - Point3::origin()).dot(m);
+    let (low, high) = (low - level, high - level);
     match decide("draft_wall_rise", Margin::of(high - low), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(DraftError::ParallelToNeutral { wall }),
@@ -847,12 +854,12 @@ fn turned<T: geom_brep::ScalarLanes>(
     }
 
     // ---- The pivot line, and how far the wall reaches from it. ----
-    let across = n.cross(m);
-    let square = across.norm_squared();
-    let pivot = points[0] - (m - n * n.dot(m)) * (first / square);
-    let t = across / square.sqrt();
+    let (t, slope) = n.cross(m).direction_and_length();
+    let near = point_at(body, vertices_of(body, wall)[0]);
+    let pivot = near - (m - n * n.dot(m)) * ((near - o).dot(m) / slope.powi(2));
     let mut arms: Vec<Lever<T>> = Vec::with_capacity(faces.len());
     for &face in &faces {
+        // cover-reader: two-sided — each face's reach from the pivot line, from below, levers the sines below, each of which clears only on a definite sign: a shorter arm refuses sooner
         arms.push(
             crate::cover::boundary_reach_below(body, face, pivot).unwrap_or_else(|unread| {
                 unreachable!(
@@ -862,7 +869,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         );
     }
     let clears = |name: &'static str, sine: T, question| {
-        farthest_positive(name, sine, &arms, band).map_err(undecided(question))
+        clears_at_every_arm(name, sine, &arms, band).map_err(undecided(question))
     };
 
     // ---- The angle is one a wall can have. ----
@@ -880,7 +887,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // ---- The wall can lean that far about that line. ----
     let along = p.dot(t);
     let q = p - t * along;
-    let rho = q.norm();
+    let (q, rho) = q.direction_and_length();
     let (sin, _) = draft.angle.sin_cos();
     if !clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
         return Err(DraftError::TooSteep {
@@ -888,7 +895,6 @@ fn turned<T: geom_brep::ScalarLanes>(
             steepest_sine: rho,
         });
     }
-    let q = q / rho;
     let h = q.cross(t);
     let faced = n.dot(h);
     if !clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
@@ -897,19 +903,6 @@ fn turned<T: geom_brep::ScalarLanes>(
     let h = h.turned_toward(n);
     let s = sin / rho;
     let after = q * s + h * ((T::one() - s) * (T::one() + s)).sqrt();
-
-    // ---- The wall is not there already. ----
-    let turn = (after - n).norm();
-    let mut holds = true;
-    for &arm in &arms {
-        holds &= matches!(
-            decide("draft_wall_turn", Margin::levered(turn, arm), band),
-            Ok(Sign::Zero)
-        );
-    }
-    if holds {
-        return Ok(None);
-    }
 
     // ---- It did not turn into the neutral plane or past it. ----
     if !clears(
@@ -933,36 +926,33 @@ fn turned<T: geom_brep::ScalarLanes>(
     let surface = geom::Surface::Plane {
         frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(pivot, axis, turned_u)),
     };
-    Ok(Some(Wall {
+    Ok(Wall {
         faces,
         pivot,
         was: n,
         outward,
         surface,
-    }))
+    })
 }
 
-/// Whether `sine`, levered by the farthest of `arms`, is decided
-/// positive: positive at any one of them is positive at the farthest.
+/// Whether `sine` is decided positive levered by each of `arms`: the far
+/// end of every face of the wall stands clear.
 ///
 /// # Errors
 ///
-/// The escalation, where none decides positive and one is in band.
-fn farthest_positive<T: Decide>(
+/// The first escalation.
+fn clears_at_every_arm<T: Decide>(
     name: &'static str,
     sine: T,
     arms: &[Lever<T>],
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let mut undecided = None;
     for &arm in arms {
-        match decide(name, Margin::levered(sine, arm), band) {
-            Ok(Sign::Positive) => return Ok(true),
-            Ok(_) => {}
-            Err(source) => undecided = Some(source),
+        if decide(name, Margin::levered(sine, arm), band)? != Sign::Positive {
+            return Ok(false);
         }
     }
-    undecided.map_or(Ok(false), Err)
+    Ok(true)
 }
 
 /// **Everything the draft writes, decided**: the walls that turn, the
@@ -994,7 +984,7 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
     fn of(
         body: &Body<T>,
         walls: Vec<Wall<T>>,
-        neutral: SplitPlane<T>,
+        neutral: NeutralPlane<T>,
         band: Band,
     ) -> Result<Self, DraftError<T>> {
         let mut plan = Self {
@@ -1150,46 +1140,31 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
     }
 }
 
-/// **Whether an edge still runs the way it ran**, from one end's faces to
-/// the other's, with a length: `now` its chord after the draft and `old`
-/// its chord before.
+/// **Whether an edge still runs the way it ran**, with a length: `now` its
+/// chord after the draft and `old` its chord before.
 ///
 /// An edge of a drafted wall turns about the point where it meets the
 /// neutral plane, and no wall turns through that plane, so an edge that
-/// climbs from the plane goes on climbing. That reads its way however far
-/// it turned. An edge that runs level with the plane does not turn at
-/// all, and its old chord reads it.
+/// climbs from the plane goes on climbing, however far it turned: its
+/// climb, signed the way it climbed, is a length it still has. An edge
+/// level with the plane does not turn at all, and its length along its
+/// old chord is read.
 ///
 /// # Errors
 ///
-/// The escalation of the length, where it is in the band.
+/// The escalation of a climb or a length in the band.
 fn runs_forward<T: Decide>(
     now: Vec3<T>,
     old: Vec3<T>,
     up: Vec3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let climb = old.dot(up);
-    let climbs = |x: T| decide("draft_edge_climb", Margin::of(x), band);
-    let way = match (climbs(climb), climbs(now.dot(up))) {
-        (Ok(a @ (Sign::Positive | Sign::Negative)), Ok(b @ (Sign::Positive | Sign::Negative))) => {
-            if a == b {
-                T::one()
-            } else {
-                -T::one()
-            }
-        }
-        // Level with the plane, before or after, to the band: read along
-        // the old chord.
-        _ => {
-            let (dir, _) = UnitVec3::chord(old);
-            return Ok(
-                decide("draft_edge_length", Margin::of(now.dot(dir.get())), band)?
-                    == Sign::Positive,
-            );
-        }
+    let kept = match decide("draft_edge_climb", Margin::of(old.dot(up)), band)? {
+        Sign::Positive => now.dot(up),
+        Sign::Negative => -now.dot(up),
+        Sign::Zero => now.dot(UnitVec3::chord(old).0.get()),
     };
-    Ok(decide("draft_edge_length", Margin::of(now.norm() * way), band)? == Sign::Positive)
+    Ok(decide("draft_edge_length", Margin::of(kept), band)? == Sign::Positive)
 }
 
 /// The two faces that pass each other where `edge` lost its length: one
@@ -1233,7 +1208,7 @@ fn passed_at<T: Real>(
 /// on one point part, is not decided here.
 fn untouched_records<T: Real>(
     body: &Body<T>,
-    records: &crate::boolean::ContactRecords,
+    mut touches: impl Iterator<Item = (Cell, Cell)>,
     plan: &Plan<T>,
 ) -> Result<(), DraftError<T>> {
     let Some(wall) = plan.walls.first().map(|w| w.faces[0]) else {
@@ -1244,10 +1219,8 @@ fn untouched_records<T: Real>(
         Cell::Edge(e) => plan.specs.iter().any(|(f, _)| *f == e),
         Cell::Face(f) => plan.changed.contains(&f),
     };
-    for (a, b) in records.cell_pairs() {
-        if let Some(cell) = [a, b].into_iter().find(changes) {
-            return Err(DraftError::RecordedTouch { wall, cell });
-        }
+    if let Some(cell) = touches.find_map(|(a, b)| [a, b].into_iter().find(changes)) {
+        return Err(DraftError::RecordedTouch { wall, cell });
     }
     let groups =
         crate::replace_face::group_by_point(body, body.vertices().map(|(vertex, _)| vertex));
@@ -1295,7 +1268,11 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
 ) -> Result<(), DraftError<T>> {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     let partition = crate::offset_together::Scope::whole(staged);
-    let faces = crate::shell::moved_walls(staged, &partition);
+    let mut faces = crate::shell::moved_walls(staged, &partition);
+    // Drafted walls first, so a refusal names one wherever one interferes.
+    faces.sort_by_key(|f| plan.wall_of(f.face).is_none());
+    let mut changed = plan.changed.clone();
+    changed.sort_by_key(|&f| plan.wall_of(f).is_none());
     for (i, a) in faces.iter().enumerate() {
         for b in &faces[i + 1..] {
             if !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
@@ -1325,11 +1302,13 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     }
     let pad = crate::boxes::sweep_pad(band);
     let mut geometric = None;
-    for (curved, _) in staged.faces() {
-        if staged.proven_face(curved).expect_described().kind() == geom::SurfaceKind::Plane {
-            continue;
-        }
-        for &face in &plan.changed {
+    let curved_faces: Vec<FaceKey> = staged
+        .face_views()
+        .filter(|f| f.expect_described().kind() != geom::SurfaceKind::Plane)
+        .map(|f| f.key())
+        .collect();
+    for face in changed {
+        for &curved in &curved_faces {
             if crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
                 continue;
             }
@@ -1388,24 +1367,28 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
     tol: Tol,
 ) -> Result<(), DraftError<T>> {
     use crate::containment::{LoopContainment, point_in_loop};
-    // The wall that now stands on the other side of `vertex`, or, where
-    // none reads so, the first drafted.
-    let passed_by = |vertex: VertexKey| {
+    // The first wall that now stands on the other side of `vertex`, or,
+    // where none does, the first drafted.
+    let passed_by = |vertex: VertexKey| -> Result<FaceKey, DraftError<T>> {
         let (was, is) = (point_at(before, vertex), point_at(after, vertex));
-        plan.walls
-            .iter()
-            .find(|w| {
-                let side = |n: Vec3<T>, x: Point3<T>| {
-                    decide("draft_feature_side", Margin::of(n.dot(x - w.pivot)), band).ok()
-                };
-                match (side(w.was, was), side(w.outward.get(), is)) {
-                    (Some(a), Some(b)) => a != b,
-                    _ => false,
-                }
-            })
-            .or(plan.walls.first())
-            .map(|w| w.faces[0])
-            .unwrap_or_else(|| unreachable!("a plan that changed the body drafts a wall"))
+        for wall in &plan.walls {
+            let side = |n: Vec3<T>, x: Point3<T>| {
+                decide(
+                    "draft_feature_side",
+                    Margin::of(n.dot(x - wall.pivot)),
+                    band,
+                )
+                .map_err(|source| DraftError::Undecided {
+                    wall: Some(wall.faces[0]),
+                    question: DraftQuestion::Interference,
+                    source,
+                })
+            };
+            if side(wall.was, was)? != side(wall.outward.get(), is)? {
+                return Ok(wall.faces[0]);
+            }
+        }
+        Ok(plan.walls[0].faces[0])
     };
     // A face of the feature `vertex` is on, other than `than`.
     let feature = |vertex: VertexKey, than: FaceKey| {
@@ -1417,27 +1400,36 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
     };
 
     for &face in &plan.changed {
-        let record = proven(&after.faces, face, EntityId::Face);
+        let (outer, _) = after.proven_face(face).outer();
+        let rings: Vec<LoopKey> = after
+            .proven_face(face)
+            .loops()
+            .map(|(lp, ..)| lp)
+            .filter(|&lp| lp != outer)
+            .collect();
         let geom::Surface::Plane { frame } = after.proven_face(face).expect_described() else {
             unreachable!("{face:?} meets a drafted wall, and every such face was read a plane")
         };
-        for &ring in &record.rings {
+        for &ring in &rings {
             let vertex = loop_vertices(after, ring)[0];
             let at = point_at(after, vertex);
-            let others = record.rings.iter().filter(|&&other| other != ring);
-            let wants = core::iter::once((record.outer, LoopContainment::In))
+            let others = rings.iter().filter(|&&other| other != ring);
+            let wants = core::iter::once((outer, LoopContainment::In))
                 .chain(others.map(|&other| (other, LoopContainment::Out)));
             for (lp, want) in wants {
-                let stands = point_in_loop(after, lp, *frame, at, band).map_err(|error| {
-                    DraftError::PassUnread {
-                        wall: passed_by(vertex),
-                        other: feature(vertex, face),
-                        error: Box::new(error.into()),
+                let stands = match point_in_loop(after, lp, *frame, at, band) {
+                    Ok(stands) => stands,
+                    Err(error) => {
+                        return Err(DraftError::PassUnread {
+                            wall: passed_by(vertex)?,
+                            other: feature(vertex, face),
+                            error: Box::new(error.into()),
+                        });
                     }
-                })?;
+                };
                 if stands != want {
                     return Err(DraftError::Interfere {
-                        wall: passed_by(vertex),
+                        wall: passed_by(vertex)?,
                         other: feature(vertex, face),
                         how: Interference::Pass,
                     });
@@ -1465,18 +1457,21 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
             let vertex = vertices_of(after, face)[0];
             let mut stands = Vec::with_capacity(2);
             for (body, faces) in &reads {
-                stands.push(
-                    crate::point_in_solid_faces(body, faces, point_at(body, vertex), band, tol)
-                        .map_err(|error| DraftError::PassUnread {
-                            wall: passed_by(vertex),
+                let at = point_at(body, vertex);
+                match crate::point_in_solid_faces(body, faces, at, band, tol) {
+                    Ok(side) => stands.push(side),
+                    Err(error) => {
+                        return Err(DraftError::PassUnread {
+                            wall: passed_by(vertex)?,
                             other: face,
                             error: Box::new(error),
-                        })?,
-                );
+                        });
+                    }
+                }
             }
             if stands[0] != stands[1] {
                 return Err(DraftError::Interfere {
-                    wall: passed_by(vertex),
+                    wall: passed_by(vertex)?,
                     other: face,
                     how: Interference::Pass,
                 });

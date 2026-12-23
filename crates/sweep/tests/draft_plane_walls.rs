@@ -9,13 +9,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Angle, Bounds, Interval, Point2, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Angle, Interval, Point2, Point3, Real, Tol, UnitVec3, Vec3};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{corners, extruded, finished, sketch_at};
-use topo::splitting::SplitPlane;
 use topo::{
     Body, CornerFault, Draft, DraftError, DraftQuestion, EdgeKey, FaceKey, Interference,
-    draft_faces,
+    NeutralPlane, draft_faces,
 };
 
 fn tol() -> Tol {
@@ -116,7 +115,7 @@ fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> FaceKey {
 fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
     Draft {
         pull: UnitVec3::exact_z(),
-        neutral: SplitPlane {
+        neutral: NeutralPlane {
             origin: Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
             normal: UnitVec3::exact_z(),
         },
@@ -274,19 +273,16 @@ fn a_drafted_part_can_be_filleted_at_interval() {
 
 // ---- The angle and the neutral plane. ----
 
-/// Angle zero leaves an upright wall bit for bit, and stands a leaning
+/// Angle zero leaves an upright wall where it was, and stands a leaning
 /// one up: a draft and then a draft by zero gives the box back.
 #[test]
 fn angle_zero_makes_a_wall_parallel_to_the_pull() {
     let operand = at_rest(block::<f64>());
     let walls = upright(&operand);
     let still = draft_faces(&operand, &walls, from_level(0.0, 0.0), tol()).unwrap();
-    let points = |b: &Body<f64>| -> Vec<[u64; 3]> {
-        b.points()
-            .map(|(_, p)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
-            .collect()
-    };
-    assert_eq!(points(&operand), points(&still.body));
+    for ((_, was), (_, is)) in operand.points().zip(still.body.points()) {
+        assert!((*was - *is).norm() < 1e-14);
+    }
     let leaning = draft_faces(&operand, &walls, from_level(0.5, TWO), tol()).unwrap();
     let back = draft_faces(&leaning.body, &walls, from_level(0.5, 0.0), tol()).unwrap();
     volume_is::<f64>(&back.body, 24.0);
@@ -344,7 +340,7 @@ fn a_tilted_neutral_plane_still_sets_the_angle_with_the_pull() {
     let walls = upright(&operand);
     let m = Vec3::new(-0.25, 0.0, 1.0);
     let draft = Draft {
-        neutral: SplitPlane {
+        neutral: NeutralPlane {
             origin: Point3::new(0.0, 0.0, 1.0),
             normal: UnitVec3::new(m, "test_axis", geom_core::Band::linear(tol()).unwrap()).unwrap(),
         },
@@ -376,7 +372,7 @@ fn a_leaning_pivot_line_caps_the_angle() {
     let operand = at_rest(block::<f64>());
     let wall = facing(&operand, [0.0, -1.0, 0.0], [2.0, 0.0, 1.0]);
     let draft = Draft {
-        neutral: SplitPlane {
+        neutral: NeutralPlane {
             origin: Point3::new(0.0, 0.0, 0.5),
             normal: UnitVec3::new(
                 Vec3::new(-0.25, 0.0, 1.0),
@@ -539,7 +535,7 @@ fn a_wall_facing_the_pull_refuses() {
     let operand = at_rest(block::<f64>());
     let top = facing(&operand, [0.0, 0.0, 1.0], [1.0, 1.0, 2.0]);
     let draft = Draft {
-        neutral: SplitPlane {
+        neutral: NeutralPlane {
             origin: Point3::new(2.0, 0.0, 0.0),
             normal: UnitVec3::exact_x(),
         },
@@ -615,10 +611,12 @@ fn a_bore_elsewhere_in_the_part_does_not_stop_a_draft() {
     volume_is::<f64>(&out.body, block_volume(0.0, TWO) - bore);
     // From the base the x = 4 wall is in to 2.5 at the top at 36.9°.
     let near = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.0, 1.0]);
-    assert!(matches!(
-        draft_faces(&operand, &[near], from_level(0.0, 40.0 * DEG), tol()),
-        Err(DraftError::Interfere { wall, how: Interference::Cross, .. }) if wall == near
-    ));
+    match draft_faces(&operand, &[near], from_level(0.0, 40.0 * DEG), tol()) {
+        Err(DraftError::Interfere { wall, how, .. }) => {
+            assert_eq!((wall, how), (near, Interference::Cross));
+        }
+        other => panic!("the wall reaches the bore: {other:?}"),
+    }
 }
 
 /// The block with a slot across its `x = 4` wall, which leaves that wall

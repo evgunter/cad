@@ -1860,7 +1860,7 @@ pub use containment::{
 };
 #[cfg(debug_assertions)]
 pub use draft::{
-    CornerFault, Draft, DraftError, DraftQuestion, Drafted, Interference, draft_faces,
+    CornerFault, Draft, DraftError, DraftQuestion, Drafted, Interference, NeutralPlane, draft_faces,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::{

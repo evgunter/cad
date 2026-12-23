@@ -953,10 +953,9 @@ which is what actually moves the number.
 | draft.rs (`turned`) | draft_angle_range | `π/2 − \|α\|`, radians, levered at how far the wall reaches from its pivot line, read from below | rad·m → m | OK |
 | draft.rs (`turned`) | draft_angle_reach | `ρ − \|sin α\|`, `ρ` the sine of the pivot line's angle with the pull, levered as above | sine·m → m | OK |
 | draft.rs (`turned`) | draft_wall_facing | the wall normal's part square to the pull and the pivot line, a sine, levered as above | sine·m → m | OK |
-| draft.rs (`turned`) | draft_wall_turn | the chord between the wall's two unit normals, levered as above. Zero at every arm holds the wall; anything else turns it | sine·m → m | OK |
 | draft.rs (`turned`) | draft_wall_clear_of_neutral | the sine from the drafted wall to the neutral plane, signed about the pivot line, levered as above | sine·m → m | OK |
-| draft.rs (`runs_forward`) | draft_edge_climb | the height an edge climbs from the neutral plane between its ends, before and after. It picks which way the length is signed; undecided or zero reads the length along the old chord | m | OK |
-| draft.rs (`runs_forward`) | draft_edge_length | the edge's length after the draft, signed by whether it still runs the way it ran | m | OK |
+| draft.rs (`runs_forward`) | draft_edge_climb | the height an edge climbed from the neutral plane between its ends before the draft. Its sign says which way the edge has to climb after it, and zero reads the edge along its old chord | m | OK |
+| draft.rs (`runs_forward`) | draft_edge_length | the edge's climb after the draft, signed the way it climbed before, or, on an edge level with the neutral plane, its length along its old chord. Only Positive keeps the edge | m | OK |
 | draft.rs (`passed_features`) | draft_feature_side | a feature vertex's offset from a wall's plane. It picks which wall a refusal names, and decides nothing else | m | OK |
 | stands.rs (`across_edges`) | stands_across_meeting | `s`, where the inward line `m + s·w` from an edge's midpoint meets a line or conic carrier of the face's loops; `w` is a unit vector, so `s` is the distance along the line | m | OK (JOIN, `join/annular-tube-roles`) |
 
