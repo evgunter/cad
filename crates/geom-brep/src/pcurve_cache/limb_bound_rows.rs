@@ -64,13 +64,15 @@ fn poses(g: &mut test_utils::fuzz::Rng) -> Vec<Pose> {
     // and sheets either side of a horn.
     let kind = g.below(3);
     let minor = g.range(0.3, 3.0);
-    let hole = g.log_uniform(5e-8, 0.5) * minor;
+    // The fixtures refuse a hole that the run's band does not decide.
+    let tol = geom_core::Tol::witness();
+    let least = 1.01 * Band::linear(tol).unwrap().escalate();
+    let hole = g.log_uniform((least / minor).max(5e-8), 0.5) * minor;
     let (major, name) = match kind {
         0 => (minor + hole, "ring"),
         1 => (minor - hole, "apple"),
         _ => (-(minor - hole), "lemon"),
     };
-    let tol = geom_core::Tol::witness();
     let torus = if kind == 0 {
         Surface::Torus {
             frame: frame(),
@@ -147,9 +149,10 @@ fn poses(g: &mut test_utils::fuzz::Rng) -> Vec<Pose> {
 }
 
 /// **No bound that limb 2 reads is under the carrier's true distance**,
-/// at 601 samples of its window. The one pose left out is a cone's
-/// ruling across the apex read at the face's locus, whose bound is the
-/// double cone's
+/// at 601 samples of its window. A cone read at the face's locus is read
+/// on the nappe of its window's middle, and the distance is from that
+/// one. The one pose left out there is a carrier with a point on each
+/// side of the apex's plane, whose bound is the double cone's
 /// (`work/pcert/a-face-limb-two-reading-clears-a-carrier-on-the-other-nappe.md`).
 #[test]
 fn limb_twos_bound_is_over_the_true_distance() {
@@ -164,7 +167,11 @@ fn limb_twos_bound_is_over_the_true_distance() {
                     Surface::Cone { half_angle, .. } => Some(half_angle.get()),
                     _ => None,
                 };
-                if half_angle.is_some() && locus == Limb2Locus::Face && p.window.0 < 0.0 {
+                // The carrier beside a cone is a line, so its ends' heights
+                // are the window's.
+                let (z0, z1) = (p.carrier.eval(p.window.0).z, p.carrier.eval(p.window.1).z);
+                let faced = half_angle.is_some() && locus == Limb2Locus::Face;
+                if faced && (z0 > 0.0) != (z1 > 0.0) {
                     continue;
                 }
                 let Ok(got) = limb2_offset_sup(&p.carrier, p.window, &p.surface, locus, band)
@@ -183,6 +190,9 @@ fn limb_twos_bound_is_over_the_true_distance() {
                     let (rho, z) = (q.x.hypot(q.y), q.z);
                     let far = match (half_angle, locus) {
                         (Some(alpha), Limb2Locus::Carrier) => cone_distance(alpha, true, rho, z),
+                        (Some(alpha), Limb2Locus::Face) if z0 <= 0.0 => {
+                            cone_distance(alpha, false, rho, -z)
+                        }
                         _ => (p.distance)(rho, z),
                     };
                     assert!(
