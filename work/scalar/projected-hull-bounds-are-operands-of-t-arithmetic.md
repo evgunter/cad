@@ -29,3 +29,100 @@ the box or slab gap at every scalar, with no read or cut charge and no
 `T::from_computed` (`topo`'s `Patch::floor` likewise). What is left of
 this row is `pcurve_cache/projected.rs`.
 
+
+## Measured, 2026-12-23: the route holds for limb 2 and not for check 4
+
+Read on main at `ad43d286`. Nothing was built. All 13 sites are still
+there, in `crates/geom-brep/src/pcurve_cache/projected.rs`. They fall
+into three groups by who reaches them, and the row's route ("run it at
+`Interval`, hand back `f64` bounds, decide through the `Margin` doors")
+fits the first two.
+
+**1. Reached at `Interval` only in production (2 markers):**
+`sheet_apex_reach`, `sheet_at_height`. Their one caller is
+`Meters::certified`, whose one production caller is `part_bound`, on
+`Meters<Interval>`. The generic `S` is what makes them sites. Written on
+`Meters<Interval>` the lift is an exact embed. The rows that call
+`certified` at `f64` (`envelope_lemma_fuzz/projected.rs`) would move to
+`Interval`.
+
+**2. Limb 2's (3 markers):** `offset_rounds` (`Offset::Miss`'s floor),
+`apex_part`, and `over_at`'s spindle arm, which check 4 never reaches
+(it refuses a sheet). Here the bound *is* read twice:
+`SpanHull::meters` is each part's reading in certification arithmetic
+(`part_bound`), the rounds stop on its sup, and then `net_incidence`
+computes the same parts again at `T` and that second number is decided.
+
+The two were compared part by part, with a temporary print in
+`net_incidence_past`. The sample is not the whole suite: the first 480
+or so of `geom-brep`'s 3,885 tests, then 417 of the 456 whose names
+suggest this code (413 passed; the other 4 were still running when the
+run was cut off at 110 s), and the 19 tests of `sweep`'s
+`the_football_revolves`, which passed. No `topo` test was run:
+
+| Limb 2 parts | `meters` against the `T` reading |
+|---|---|
+| `f64`, about 117,600 in `geom-brep` | never below it. Largest excess `1.7e-7` of the band's zero, and `4.9e-5` of the reading; every relative excess past `1e-12` is a sheet's |
+| `Interval`, about 21,400 in `geom-brep` | equal to its upper end, bit for bit |
+| `f64`, about 18,900 in `sweep` | below it on 10 sheet parts, by at most `3.4e-5` of the band's zero: `certified` takes the least of three readings, `net_incidence` the lever's |
+| `Interval`, about 7,100 in `sweep` | equal to its upper end |
+
+No part stood on different sides of the band's zero in the two, though
+about 13,900 levers did not decide positive and took a fallback. So no
+floor widens by an amount that matters, and `Offset` can hold `f64`
+bounds read off `SpanHull::meters`, decided by `Margin::bound`. Two
+things come with it:
+
+- `net_incidence` escalates a lever in the band at
+  `pcurve_projected_lever`. Limb 2 would stop taking that decision. Off
+  the cone and the sheet (a torus) an escalated or refused lever refuses
+  the limb, where `part_bound` takes any lever whose lower end is
+  positive. No part measured shows the difference. It is a verdict that
+  can move.
+- `ssi::certify::analytic_limbs` returns the bound into
+  `SsiCertificate::hull_sup: T`, so the lift would only move there until
+  `certificate-bound-fields-hold-limb-bounds-as-t` lands. That row goes
+  first, or with it.
+
+**3. Check 4's (8 markers):** `net_incidence`'s three, `axial_floor`'s
+three (a cone's lever, through `over`; limb 2 shares these six),
+`part_reach_of` and `apex_reading`. **This is the lever door's
+question** (`lever-arms-read-as-f64-bounds-still-enter-lever-t`), so the
+unit stopped here. The per-part incidence is `SpanHull::meters` again
+(at `f64` within `2e-15` of the reading, at `Interval` equal, but for
+two readings of a row that edits its hull), so the bound
+can stay `f64` up to `projected_envelope`. There it has to enter
+arithmetic whose other operands are honestly `T` (`d`, the stored net's
+gap from its twin; the chart's scalars; the chart box's `v` reach):
+
+- the envelope is a sum, `EnvelopeTerms::total`, decided by
+  `envelope_verdict` as `Margin::of`: frame, incidence, fidelity,
+  placement. One additive bound could ride as `Margin::less`;
+- the bound is also in the fidelity terms, not additively:
+  `r/(r − incidence − d)` on a cylinder and a sphere, two such quotients
+  on a torus, and a third in its tube drift; on a cone
+  `(v_reach + d)·|sin α|/(ρ_lo − d)` and `drift·(v_reach + incidence +
+  d)`; and with an apex end `(ρ_hi·s + z_hi·c + d)/(ρ_lo − d)` times
+  `d`. No allowance on one margin spells these;
+- the total is stored: `PcurveCertificate::envelope: T`. In `topo`,
+  `props::quad_lane` reads it mostly by its bracket and
+  `clearance::measured_allowance` folds it at `T`. The edge certificate
+  folds it into its own `T` bounds (`certify::stated_bound`,
+  `PlaneNurbsIncidence::hull_sup`).
+
+Two ways out, neither settled by the ratified text:
+
+- check 4 of a *net* runs whole at `Interval`, as its hull does. It has
+  the fitted door in hand, and that door already crosses the image and
+  the twin. The envelope is then a bound, decided by `Margin::bound`,
+  and `PcurveCertificate::envelope` an `f64`. This changes a public
+  field on every lane's certificate, and the closed-form lanes, whose
+  terms are honestly `T`, would read a bracket to fill it. At `Sym` a
+  net's envelope already has an unknown in it and proves nothing by
+  identity;
+- a margin door that carries a bound through more than one operation,
+  which is the lever door grown.
+
+**A split that is ready to build:** groups 1 and 2 as one unit, after or
+with `certificate-bound-fields-hold-limb-bounds-as-t`, and group 3 as
+the design question above.
