@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 83;
+const OP_COUNT: usize = 84;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -306,6 +306,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: node.into(),
@@ -474,6 +475,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AssertQuieting {
             quieting: minted_rest(),
         },
+        // A failing count's new number, as the kernel minted it.
+        SessionOp::Recount {
+            recount: minted_recount(),
+        },
         // A value claim, the op's two-node arm: the measure and the
         // assertion over its output.
         SessionOp::AddAssertion {
@@ -518,6 +523,13 @@ fn minted_rest() -> pncad::document::Quieting {
                 .expect("the blocks' rest carries its claim")
         })
         .clone()
+}
+
+/// **The change a failing count of pieces carries**, as the kernel minted
+/// it ([`crate::offers::miscounted`]); checked once per process.
+fn minted_recount() -> pncad::document::Recount {
+    static MINTED: std::sync::OnceLock<pncad::document::Recount> = std::sync::OnceLock::new();
+    MINTED.get_or_init(|| crate::offers::miscounted().2).clone()
 }
 
 /// The answers, restated by hand: `(index, permitted mid-drag)`.
@@ -676,6 +688,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddAssertion { .. } => (45, false),
         // The same insert door, from a finding's value.
         SessionOp::AssertQuieting { .. } => (64, false),
+        // A failing assertion's number written: a document edit, fenced
+        // for `SetVariable`'s reason.
+        SessionOp::Recount { .. } => (83, false),
         // The same insert door, over one body's count.
         SessionOp::AssertSolids { .. } => (74, false),
     }
@@ -1169,6 +1184,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }

@@ -4,7 +4,7 @@ kind: issue
 title: "Placement reads no trim error on a moved body, or at Sym or Probe: the locus is matched to the face's carrier by value, which those never are, so placement falls back to the band"
 status: open
 opened: 2026-12-20
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -22,33 +22,10 @@ Found by the review of PR 9642 (`placement-decides-at-the-trims-certified-error-
 
 Either must keep the bound a fact about this edge and this face, not a value assumed.
 
-## A third case: faces with a chart singularity (2026-12-20)
+## It refuses a valid moved body once the rest ask is wired (2026-12-23)
 
-The fix pass also places every face whose carrier has a chart singularity at the verdict band, whatever its trims carry. This covers spheres, tori and spindles, and any carrier `chart_singularity::singular_points` names: a cone's apex, a spline's collapsed side. The site is `placement_band` in `crates/topo/src/cell_region.rs`, pinned by `a_face_with_a_chart_singularity_is_placed_at_the_band`.
+Raised to P1. On the coaxial seam's `A ∪ B`, turned or mirrored, every stop of the torus face reads the bare band. A piece of an edge leaving that face at a sine near a half stands `c` from the vertex and about `c/2` off the face, so it clears the vertex by `K·ε` only past `c = 2e-8`, while the vertex's own stratum ends at 1.1e-8. The head stops between, and the valid body is refused. The trace, and the second gap that holds the same two poses, are in `a-head-stops-at-its-vertex-on-a-carrier-whose-chart-has-a-singular-point`.
 
-This is conservative and safe, but it narrows the mend's reach again. R2's delta check of the fix noted it, and it is in the same family as the two cases above. A mend would read the trim's error away from the singular set and keep the band only in cells that hold a singular point.
+## A third case: spindle sheets and collapsed splines
 
-## It costs valid bodies once the rests are asked (2026-12-23, `embed/rest-ask-wired`)
-
-"The direction is safe" holds of the placement and not of what stands on
-it. An edge's head (`part_distance::within_by_surface`) is placed by this
-reading, so beside a stop read at the band its foot is not placed inside
-until it stands a band from the stop, and the head stops short of where
-the edge leaves the level. The rest then starts in the band and the pair
-refuses. With the rest ask wired, at `f64`, these `sweep::all` rows of
-bodies that hold refuse so (the last stop the placement left undecided is
-`StopError::Band`, and the closed-form leave is past where the head
-stopped):
-- `self_intersection_proves_injectivity::the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`:
-  a line over a plane face trimmed by ellipses, stopped at 1.1e-8 of a
-  leave at 1.6e-8;
-- `…::a_split_cone_holds_through_its_wall_and_out_through_its_cap`: 1.1e-8
-  of 1.46e-8;
-- `…::a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`:
-  1.1e-8 of 1.6e-8;
-- `split_section_rings::a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose`:
-  1.4e-8 of 4.8e-8.
-
-It holds up
-`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`
-(P1). Which of the cases above each body is was not traced.
+A face on a spindle sheet, or on a spline with a collapsed side, is placed at the verdict band whatever its trims carry (`placed_at_the_band`, `crates/topo/src/cell_region.rs`). A sphere, a ring torus and a cone are placed at their trim's error, pinned by `a_face_is_placed_at_its_trims_error_whatever_its_charts_singular_points`.

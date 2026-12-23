@@ -15,8 +15,8 @@
 
 ## Review posture
 
-INTENT's, unchanged (the repo-wide tiers; rows in
-`docs/dual-review-log/rows/`; short readouts at each M-tier miss).
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## Exit criteria
 
@@ -60,7 +60,8 @@ SELECT-DESIGN, so a fork goes to Ev). The E rows are one unit.
 
 ### Review posture
 
-Inherits WIRE's (WIRE's plan, recoverable by `docs/doc-ledger/wire-leaves-the-tracker.md`): protocol v7, single reviews.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 **From EMIT's close (2026-10-19).** The four label rows above came from
 `work/emit/` by `git mv` (+7 points). So did the parked
@@ -95,6 +96,8 @@ Opened 2026-10-20 by WIRE's cut. Nothing dispatched.
 
 ### Review posture
 
-Inherits WIRE's (WIRE's plan, recoverable by `docs/doc-ledger/wire-leaves-the-tracker.md`): protocol v7, single reviews; FULL where a check could pass vacuously.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A unit whose
+check could pass vacuously takes a FULL review.
 
 **Class note from WIRE's 2026-10-20 sitting:** a check that cannot go red is the commonest failure here. PR 5460's VACUOUS lists, and its admission lists that red in both directions, are the precedent. Every new check is shown red by a mutant before it merges.

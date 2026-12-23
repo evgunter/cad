@@ -4,7 +4,7 @@ kind: issue
 title: The cone poses the value reads elsewhere answer NoArm at the germ frame: a sphere on a cone's axis, a coaxial torus, two cones of one aperture on parallel axes
 status: open
 opened: 2026-11-24
-priority: P2
+priority: P1
 cost: M
 refs: [cone-germ-pairs-against-a-curved-face-have-no-section-frame]
 ---
@@ -66,3 +66,6 @@ poses.
   arm, so a fix here reads these poses on the value as plane × cone does.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): The frame lane's turn ordering is gone (`the-turn-lane-retires-and-conic-edge-germs-order-by-foot`): no pair has a curved frame (`join::pair_section_frame_at` proves straightness or refuses), so a frame for these poses has nothing to order their germs by. The remedy is the poses' components on the section value, ordered by foot parameter; until then they answer `NoArm` as before.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and a
+  ball sunk into a countersink refuses.
