@@ -1505,7 +1505,10 @@ mod apex_rows {
         let coaxial = table((&a, fa), (&b, fb), Some((&cone, &ball)));
         assert!(
             !coaxial.read_elsewhere((&a, fa), (&b, fb))
-                && coaxial.read_through_a_door((&a, fa), (&b, fb)),
+                && matches!(
+                    coaxial.held((&a, fa), (&b, fb)),
+                    Some(Ok(s)) if matches!(s.pose(), geom_brep::PairPose::Door(_))
+                ),
             "the coaxial ball is held through its door"
         );
         assert!(

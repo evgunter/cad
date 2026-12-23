@@ -205,10 +205,6 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// lists no components on the value: held nowhere above, and no
     /// desync ([`Self::read_elsewhere`]).
     elsewhere: BTreeSet<PairKey>,
-    /// The pairs held through their door
-    /// ([`geom_brep::ClosedDoor::on_the_value`]), their section or its
-    /// refusal ([`Self::read_through_a_door`]).
-    doors: BTreeSet<PairKey>,
 }
 
 /// **The table's one reader**: it reads pairs into a table at the band
@@ -229,7 +225,6 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
             elsewhere: BTreeSet::new(),
-            doors: BTreeSet::new(),
         }
     }
 }
@@ -264,10 +259,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
                     // own: its pose read once, where the value decided it.
                     Ok(geom_brep::SectionRead::Elsewhere(door)) => {
                         match door.on_the_value(sa, sb, region, band) {
-                            Some(read) => {
-                                self.table.doors.insert(key);
-                                read
-                            }
+                            Some(read) => read,
                             None => {
                                 self.table.elsewhere.insert(key);
                                 return None;
@@ -364,18 +356,6 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// needing the value's section refuses typed.
     pub(super) fn read_elsewhere(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> bool {
         self.elsewhere.contains(&Self::key(a, b))
-    }
-
-    /// **Whether the table holds A's face `fa` against B's `fb` through
-    /// the pair's door** ([`geom_brep::ClosedDoor::on_the_value`]): a
-    /// cone pair the value reads elsewhere, its section listed from the
-    /// door's closed form or the refusal of that listing.
-    pub(super) fn read_through_a_door(
-        &self,
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-    ) -> bool {
-        self.doors.contains(&Self::key(a, b))
     }
 
     /// The section held for A's face `fa` against B's `fb`, by their

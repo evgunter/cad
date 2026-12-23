@@ -359,11 +359,14 @@ fn a_ball_holding_a_conical_holes_whole_wall_builds_every_op_in_either_order() {
     );
 }
 
+/// A ball on the axis, `(c, r)`, and its four named points.
+type AxialBall = ((f64, f64), [Point3<f64>; 4]);
+
 /// **Each ball `((c, r), named)` on the axis against the plate whose floor
 /// is at station `lo`, less the countersink tool**, every op in both
 /// orders, in place and moved, held to the oracle: `named` holds a point
 /// in both, in the ball alone, in the plate alone and in neither.
-fn balls_in_the_plate(lo: f64, balls: &[((f64, f64), [Point3<f64>; 4])], tol: Tol) {
+fn balls_in_the_plate(lo: f64, balls: &[AxialBall], tol: Tol) {
     let sunk = countersunk(lo, tol);
     let plate = countersunk_depth(lo);
     for &((c, r), named) in balls {

@@ -4074,6 +4074,7 @@ fn coaxial_cone_torus<T: Decide>(
             }
             Ok(station.sign == Sign::Positive)
         };
+        // question-mark: not-a-search — the reach on each nappe; the section needs both.
         let reached =
             decide_reported(KOT_REACH, Margin::of(reach), band).map_err(SectionError::Escalated)?;
         match reached.sign {

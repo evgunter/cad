@@ -417,3 +417,13 @@ Single tier, FULL (Fable), letter M.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+## 2026-12-23 — PR 10139: fix pass after the single FULL review (implementer)
+- The review found APPROVE-WITH-FIXES, with no MAJOR. Each finding was taken:
+  - The interior-loop guard now reads a door-held pair on the section that the table holds (`ops::pair_verdict`), so two parallel equal cones' plane is derived once and charged. The `read_through_a_door` set went with that change. A ball holding a conical hole's whole wall builds; its circles lie off the face, so the guard alone reads it, and it pins that reading (mutant `door-loops-inessential` turns it red, and is green again with the guard's old filter put back). The certificate's own classifier still derives the plane uncharged for pairs that no table holds. Filed as `the-certificates-own-parallel-cone-plane-is-derived-again-uncharged` (P3, E).
+  - The README links the open-conic item.
+  - A coaxial partner's apex touch is named by its root station's row: new `Coincident::SphereThroughApex` (`kos_apex_station`) and `TorusThroughApex` (`kot_apex_station`).
+  - The apex item now names the touch in the air under a conical hole. Its two balls are pinned to their refusals in the sweep file.
+  - The row names are shared constants, the join doc is wrapped, a charge row's bound is set by hand (four ulps), and the rod row is renamed to `a_ball_on_the_cones_axis_builds_in_every_order`.
+- Merged main twice.
+(SECTCONE implementer, elsewhere-cone-poses)
