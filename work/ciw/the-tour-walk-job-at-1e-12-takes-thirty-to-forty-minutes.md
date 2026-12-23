@@ -36,3 +36,18 @@ The bar (`memories/orchestration-model.md`, "Friction is a finding") is 25
 minutes for a PR that seeds geom-core, time queued excluded. On the second
 run every other job had finished by 12:29Z, so this job alone held `gate ok`
 for a further 14 minutes.
+
+## Per section, locally (2026-12-21, SECTARMS, PR 9744)
+
+The walk alone (`demo-tour <outdir>` at ε 1e-12, `ci-tour`), on one
+4-core box shared with other builds. Main at `ffbf7a45e4` ran twice:
+1373 s beside other builds (load 2–4) and 1273 s nearly alone (load 1–2).
+Its hosted figure is 814 s, so this box runs 1.7 and 1.56 times slower.
+PR 7537's head took 4993 s, and PR 9744 on that head 1378 s (built at
+`c7fecb6`, load 1–2). Main's largest sections, loaded and then quiet:
+the teapot 356 and 346 s, the Klein bottle's walls 276 and 273 s, the
+MC density chain 249 and 259 s, the project box 186 and 141 s, the
+lily's walls 152 and 145 s. Those five are 89% and 91% of the two runs,
+so a walk under the bar's share of 25 minutes needs cuts there, below
+main.
+

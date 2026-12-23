@@ -689,7 +689,8 @@ struct CarrierEnd {
     /// The slice's direction in the chart.
     e: (f64, f64),
     /// A chart direction pointing back along the carrier from its end:
-    /// its tangent at its end span's middle.
+    /// its tangent at its end window's middle (a run's, or the end
+    /// span's).
     tau: (f64, f64),
     /// The carrier's point there, enclosed.
     at: Box3,
@@ -866,7 +867,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         return Err(Shortfall::Undecided);
     };
     let n = windows.len() - 1;
-    // The tangent at a span's middle is `e⊥` turned back: `(e.1, −e.0)`.
+    // The tangent at a window's middle is `e⊥` turned back: `(e.1, −e.0)`.
     let back = |e: (f64, f64), sense: f64| (sense * e.1, -sense * e.0);
     let carrier_ends = [
         (
@@ -1625,7 +1626,7 @@ mod tests {
     use geom_core::{Band, Interval, Point2, Point3, Vec3};
 
     use super::super::ChartAxis;
-    use super::super::certify::chart_tube_windows;
+    use super::super::certify::chart_tube;
     use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
@@ -1756,11 +1757,16 @@ mod tests {
     /// The probe's windows with their `e⊥`, for a straight pcurve along
     /// `v`: `e⊥ = (−1, 0)`.
     fn windows(pc: &NurbsCurve2<f64>, pad: (f64, f64)) -> Vec<(super::ChartWindow, (f64, f64))> {
-        chart_tube_windows(pc, pad)
-            .unwrap()
-            .into_iter()
-            .map(|w| (w, (-1.0, 0.0)))
-            .collect()
+        chart_tube(
+            pc,
+            pad,
+            [None, None],
+            super::super::certify::ChartLayout::Runs,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|w| (w, (-1.0, 0.0)))
+        .collect()
     }
 
     /// **The count is two, not "some" or "at least two".** The fold's
@@ -1935,8 +1941,10 @@ mod tests {
             let near = biq(g, h);
             let thick = |x: f64| Interval::from_bounds(x + far - pad, x + far + pad);
             let moved = NurbsSurface::new(
-                near.knot_values_u().lift(|x| Interval::from_bounds(x, x)),
-                near.knot_values_v().lift(|x| Interval::from_bounds(x, x)),
+                near.knot_values_u()
+                    .fixture_at(|x| Interval::from_bounds(x, x)),
+                near.knot_values_v()
+                    .fixture_at(|x| Interval::from_bounds(x, x)),
                 near.control()
                     .iter()
                     .map(|p| Point3::new(thick(p.x), thick(p.y), thick(p.z)))
@@ -2630,8 +2638,21 @@ mod tests {
         pts: &[(f64, f64)],
         pad: f64,
     ) -> Vec<(super::ChartWindow, (f64, f64))> {
-        chart_tube_windows(pc, (pad, pad))
-            .unwrap()
+        let windows = chart_tube(
+            pc,
+            (pad, pad),
+            [None, None],
+            super::super::certify::ChartLayout::Runs,
+        )
+        .unwrap();
+        // One window per segment: a pad that let spans hull would pair
+        // a run with its first segment's direction.
+        assert_eq!(
+            windows.len(),
+            pts.len() - 1,
+            "a window per segment at this pad"
+        );
+        windows
             .into_iter()
             .zip(pts.windows(2))
             .map(|(w, p)| {

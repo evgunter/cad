@@ -2,11 +2,11 @@
 id: a-row-of-holes-lights-the-checks
 kind: issue
 title: a row of holes made with the Pattern and Boolean tools lights one warning and eight cautions, in kernel words, on a correct part
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
-design: true
+branch: ux/connectedness
 ---
 
 
@@ -165,3 +165,7 @@ and 3 show three holes and a clean edge. The checks do speak of it,
 but only as four unproven-coincidence cautions (item 1); none says
 that a member of the tool removes nothing, or that it only grazes the
 part.
+
+## 2026-12-21 — the bottom-plane cautions are gone (COINCIDE)
+
+`work/coincide/two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero.md` closed on `coincide/flush-caps-on-one-plane`: the door now proves a cap flush with another on one plane where one is bounded by a circle. The item 1 script, re-run through `crates/viewer/examples/drive.rs` on that branch, reads `checks: 1 warning, 4 cautions, 1 note`. The four cautions left are member 3 grazing the plate's side wall (item 4); the warning is unchanged. (COINCIDE, cross-program sitting)

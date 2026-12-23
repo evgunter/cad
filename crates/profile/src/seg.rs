@@ -1005,7 +1005,7 @@ impl ArcRead {
 /// door's read-back ([`read_back_arc`]).
 fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
     // Unsourced lever: the chord `|b − a|`, a length of the consumed segment, but `profile`
-    // has no 2D point door (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
+    // has no 2D point door (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
     Margin::levered(bow * T::from_f64(0.5), geom_core::Lever::unsourced(len))
 }
 
@@ -1314,7 +1314,11 @@ fn chord_side_reported<T: Decide>(
 /// **`circle_side`** — which side of an arc's carrier circle a point
 /// lies on. Margin: |q − c| − r, as [`Arc2::off_carrier`] spells it
 /// (meters; positive = outside).
-fn circle_side<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, band: Band) -> Result<Sign, Escalation> {
+pub(crate) fn circle_side<T: Decide>(
+    g: &ArcGeom<T>,
+    q: Point2<T>,
+    band: Band,
+) -> Result<Sign, Escalation> {
     decide(Gate::CircleSide, Margin::of(g.arc.off_carrier(q)), band)
 }
 
@@ -1466,7 +1470,7 @@ pub(crate) fn junction_reverses<T: Decide>(
             Gate::PathJunctionSide,
             // Unsourced lever: the leg's arm ([`Seg::arm`]: a line's length, an arc's lesser of
             // radius and chord), a length of the consumed leg with no 2D door
-            // (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
+            // (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
             Margin::levered(arriving.dot(departing), geom_core::Lever::unsourced(arm)),
             band
         )?,
@@ -1592,7 +1596,7 @@ pub(crate) fn junction_turn<T: Decide>(
             gate,
             // Unsourced lever: the shorter leg's arm ([`Seg::arm`]: a line's length, an arc's
             // lesser of radius and chord), a length of the consumed legs with no 2D door
-            // (`work/oneround/profile-has-no-lever-door-a-2d-crate-can-call.md`).
+            // (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
             Margin::levered(read, geom_core::Lever::unsourced(arm)),
             band,
         )?,
@@ -2578,7 +2582,7 @@ fn arc_arc<T: Decide>(
 /// The two carriers as [`arc_arc`] and [`joint_tangency`] read them.
 /// The margins and the crossings read one [`Circles2`], so each factor
 /// the crossings take is a margin the caller decided.
-fn carrier_pair<T: Real>(g1: &ArcGeom<T>, g2: &ArcGeom<T>) -> Circles2<T> {
+pub(crate) fn carrier_pair<T: Real>(g1: &ArcGeom<T>, g2: &ArcGeom<T>) -> Circles2<T> {
     Circles2::new(
         (g1.arc.centre, g1.arc.radius),
         (g2.arc.centre, g2.arc.radius),

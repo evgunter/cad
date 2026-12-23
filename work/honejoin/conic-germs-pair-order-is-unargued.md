@@ -2,10 +2,11 @@
 id: conic-germs-pair-order-is-unargued
 kind: issue
 title: The free pair order (first_pair) is argued for straight germs only: two conic-germ poses still escalate on bool_join_nearest between mutual pairs
-status: open
+status: closed
 opened: 2026-10-12
 priority: P2
 cost: M
+closed: 2026-12-21
 ---
 
 
@@ -46,3 +47,7 @@ absorbs), and `first_pair` admits conic germs with a conic row in
 matching, and the escalation is pinned as honest.
 
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-21, SECTCONE U4, `sectcone/turn-lane-retires`)
+
+Settled: the ranking this row questioned (`nearer_along`'s `turned_past`, read from the incumbent's site and cleared of `off_conic_slack`) is gone. Every conic germ's candidates are now ranked by one number each, its foot's travel along the germ's carrier, each comparison the difference of two such travels (`join::along_sign`, `bool_join_foot_travel`): a carried section's component, or the closed conic of the circle or ellipse edge a germ runs along (`join::edge_facing`). Straight germs rank by their feet on the germ's line (`bool_join_line_travel`). And `first_pair`'s all-mutual freeness no longer rests on the straight premise: it is the involution theorem (`work/onecopy/an-argmin-by-decided-comparison-is-spelled-three-ways.md`), which reads no ranking, and `first_pair_rows` holds conic rows, each read on the germs' feet on an ellipse of aspect 10: `an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order` (an all-mutual round whose two pairs' chords read in band commits in either scan order, red where the round is free of nothing or the feet are read the wrong way round or unwrapped), the counterexample `a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses`, and two rounds not all mutual that the retired half-turn ordered otherwise (`two_pairs_of_one_chord_the_half_turn_parted_tie_and_refuse`, `a_round_not_all_mutual_commits_by_the_chord_where_the_half_turn_chose_otherwise`; added in PR 9734's fix pass, which also deleted the earlier circle block of `an_in_band_order_is_free_exactly_where_the_round_is_all_mutual`: it read only the chord, so it could not fail as conic). The two poses named above ride the carried lane since PRs 7354 and 9507 and are held by their own rows (`band_apart_partners_on_a_steep_ellipse`, `germ_plane_torus_frame`'s pinned tie row); this unit did not re-measure them.

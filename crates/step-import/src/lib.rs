@@ -260,6 +260,7 @@ mod units;
 pub use error::{
     AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
 };
+pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
 
 use geom_core::Tol;
@@ -639,19 +640,6 @@ impl SnapRelation {
         }
     }
 }
-
-/// The K row a placement frame's two directions are decided under where
-/// `build_axes` mints it ([`NormalizationKind::PlacementReMinted`]).
-pub const STEP_PLACEMENT_AXES: &str = "step_placement_axes";
-
-/// The decision whether an assembly placement pair places anything: the
-/// farthest a point of the session box moves under its motion, read at
-/// the file's band (Zero takes the identity).
-pub const STEP_PLACEMENT_IDENTITY: &str = "step_placement_identity";
-
-/// The K row a line's frame is built under where its direction triple is
-/// read for unit length within its rounding.
-pub const STEP_LINE_DIRECTION_UNIT: &str = "step_line_direction_unit";
 
 /// Where a file put a chart singularity that is not a vertex of the
 /// face holding it ([`NormalizationKind::ChartSingularityVertex`]).
@@ -1302,7 +1290,7 @@ fn gate3_findings(
             ..topo::FlushAtRest::default()
         },
     };
-    findings.extend(flush.findings);
+    topo::with_flush_findings(&mut findings, flush.findings);
     if findings.is_empty() {
         rows.extend(flush.rows);
         Ok(rows)
@@ -1312,6 +1300,63 @@ fn gate3_findings(
             errors: findings,
             file,
         })
+    }
+}
+
+/// **The aggregate gate holds each pair's finding once.** A unit cube
+/// and one stacked on it a gap inside the band above, two instances: the
+/// caps read one carrier in band, and each pair of side walls lies on one
+/// plane facing the same way with its boundaries a band apart, so where
+/// they meet does not read. The census's aligned face-pair arm and the
+/// flush door both read each wall pair, by one reading, and the gate's
+/// refusal names it once. Red if the gate adds the flush door's finding
+/// beside the census's own.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod gate3_rows {
+    use super::*;
+    use topo::test_support::prism_z;
+
+    #[test]
+    fn a_pair_both_doors_name_is_one_finding_of_the_gate() {
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("the witness band");
+        let gap = (band.zero() * band.escalate()).sqrt();
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let mut body = prism_z::<f64>(&square, 0.0, 1.0, tol).body;
+        topo::graft_disjoint(
+            &mut body,
+            &prism_z::<f64>(&square, 1.0 + gap, 2.0 + gap, tol).body,
+        )
+        .expect("the cube grafts above the other");
+        let file = geom_core::FileCoincidence::new(tol.eps());
+        let Err(StepImportError::TierInvalid { errors, .. }) = gate3(body, tol, file) else {
+            panic!("the stacked cubes' undecided pairs refuse the gate");
+        };
+        let pairs: Vec<[topo::FaceKey; 2]> = errors
+            .iter()
+            .filter_map(|e| match *e {
+                topo::ValidationError::CensusUndecidable {
+                    a: topo::EntityId::Face(a),
+                    b: topo::EntityId::Face(b),
+                    ..
+                } => Some([a.min(b), a.max(b)]),
+                _ => None,
+            })
+            .collect();
+        let mut once = pairs.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(
+            once.len(),
+            5,
+            "the caps' pair and the four walls' are each named: {errors:?}"
+        );
+        assert_eq!(
+            pairs.len(),
+            once.len(),
+            "each pair is one finding: {errors:?}"
+        );
     }
 }
 

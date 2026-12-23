@@ -611,13 +611,15 @@ impl NotDecided {
     #[getter]
     fn budget(&self) -> Option<&'static str> {
         match self.inner.reason() {
-            a::Unproven::Floor(a::RefusalReason::Budget(kind)) => Some(budget_kind_tag(kind)),
+            a::Unproven::Floor(a::RefusalReason::Budget { kind, .. }) => {
+                Some(budget_kind_tag(kind))
+            }
             a::Unproven::Floor(
                 a::RefusalReason::SliverTerminal { .. }
                 | a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
-                | a::RefusalReason::ReadsNoVariable { .. }
+                | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Infeasible,
             )
             | a::Unproven::Unfinished { .. }
@@ -636,8 +638,8 @@ impl NotDecided {
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
                 | a::RefusalReason::Infeasible
-                | a::RefusalReason::ReadsNoVariable { .. }
-                | a::RefusalReason::Budget(_),
+                | a::RefusalReason::ReadsNoVariable(_)
+                | a::RefusalReason::Budget { .. },
             )
             | a::Unproven::Unfinished { .. }
             | a::Unproven::Stalled { .. } => None,

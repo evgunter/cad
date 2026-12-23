@@ -13,8 +13,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::analysis::{
-    BudgetKind, CertifiedRange, DifferenceKind, PartedAt, Parting, RangeField, RangeRefusal,
-    RangeSide, RefusalReason, Unproven, Unsettled, range::STALL_LEVELS,
+    BudgetKind, CertifiedRange, Deciding, DifferenceKind, PartedAt, Parting, RangeField,
+    RangeRefusal, RangeSide, RefusalReason, Unproven, Unsettled, range::STALL_LEVELS,
 };
 use pncad::document::{
     Doc, FreeVar, ProfileProgram, RecipeNodeId, Say, Sentence, SlotId, Speaker, SpokenVar, VarId,
@@ -462,17 +462,24 @@ impl Say for Reason<'_> {
                 RefusalReason::Infeasible => {
                     out.write_str("the solver may have no solution over part of this ground")
                 }
-                RefusalReason::Budget(BudgetKind::Depth { max_depth }) => write!(
+                RefusalReason::Budget {
+                    kind: BudgetKind::Depth { max_depth },
+                    ..
+                } => write!(
                     out,
                     "the search halved this side as finely as it may ({max_depth} halvings)"
                 ),
-                RefusalReason::Budget(BudgetKind::Leaves { max_leaves }) => {
+                RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves },
+                    ..
+                } => {
                     write!(out, "the search spent its {max_leaves} leaves")
                 }
-                RefusalReason::Budget(BudgetKind::Resolution) => {
-                    out.write_str("the ground is as narrow as the number grid allows")
-                }
-                RefusalReason::ReadsNoVariable { node, unsettled } => {
+                RefusalReason::Budget {
+                    kind: BudgetKind::Resolution,
+                    ..
+                } => out.write_str("the ground is as narrow as the number grid allows"),
+                RefusalReason::ReadsNoVariable(Deciding { node, unsettled }) => {
                     out.node(by.node(*node))?;
                     match unsettled {
                         Unsettled::Undecided => {
@@ -498,7 +505,7 @@ mod tests {
     #![allow(clippy::panic)]
 
     use pncad::analysis::{
-        BudgetKind, PartedAt, Parting, RangeRefusal, RefusalReason, Unproven, Unsettled,
+        BudgetKind, Deciding, PartedAt, Parting, RangeRefusal, RefusalReason, Unproven, Unsettled,
     };
     use pncad::document::{
         Doc, DocEdit, FreeVar, NodeErrorClass, ProfileProgram, RecipeNodeId, Speaker, VarDecl,
@@ -600,7 +607,13 @@ mod tests {
                     side: Side::Above,
                     past: 0.003,
                     nominal: 0.002,
-                    reason: Unproven::Floor(RefusalReason::Budget(BudgetKind::Resolution)),
+                    reason: Unproven::Floor(RefusalReason::Budget {
+                        kind: BudgetKind::Resolution,
+                        stopped_on: Some(Deciding {
+                            node,
+                            unsettled: Unsettled::Undecided,
+                        }),
+                    }),
                     more_time_helps: false,
                 },
                 "above: not decided past 3 mm: the ground is as narrow as the number grid \
@@ -760,15 +773,30 @@ mod tests {
                 "the solver may have no solution over part of this ground",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 32 })),
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Depth { max_depth: 32 },
+                    stopped_on: Some(Deciding {
+                        node,
+                        unsettled: Unsettled::Undecided,
+                    }),
+                }),
                 "the search halved this side as finely as it may (32 halvings)",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget(BudgetKind::Leaves { max_leaves: 9 })),
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves: 9 },
+                    stopped_on: None,
+                }),
                 "the search spent its 9 leaves",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget(BudgetKind::Resolution)),
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Resolution,
+                    stopped_on: Some(Deciding {
+                        node,
+                        unsettled: Unsettled::Undecided,
+                    }),
+                }),
                 "the ground is as narrow as the number grid allows",
             ),
         ] {
@@ -788,10 +816,10 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                said(Unproven::Floor(RefusalReason::ReadsNoVariable {
+                said(Unproven::Floor(RefusalReason::ReadsNoVariable(Deciding {
                     node,
                     unsettled
-                })),
+                }))),
                 format!(
                     "{} {tail}",
                     editor_core::sentence!(Speaker::of(&doc).node(node))

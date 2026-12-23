@@ -20,21 +20,19 @@
 //! edge-plane lane rather than the parallel pair's radical plane. That
 //! lane copies its edge on the edge's own side, the ellipse's own curve.
 //! Past the copy, at every spin pinned, every op builds a sound body at
-//! its closed form, the walls' own section riding the carried lane. Above
-//! ε = 1e-12 the certified enclosure is wider than `differential`'s
-//! budget (to `1.1e-5` m³ at ε = 1e-9, `5.7e-5` at 1e-6), so it is
-//! judged against [`PAD_CEILING`]. An op that refuses `UnpairedLooseEnds`
-//! (`honejoin/the-edge-plane-lane-copies-no-ellipse-edge`), as every op
-//! off spins `(0, 0)` did under the retired bisector lane, moves the
-//! pins.
+//! its closed form, the walls' own section riding the carried lane, its
+//! volume enclosure held to `differential`'s budget, or `ε·AREA/2` where
+//! ε is too coarse to reach it ([`pad_ceiling`]). The live check is
+//! `|v − want| ≤ 1e-7 + pad`: the pad's own ceiling holds by
+//! construction when the measurement's stop is `Met`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI};
+use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
 
-use crate::common::differential::{VOLUME_PAD_BUDGET, Verdict, judged_within, outcome};
+use crate::common::differential::{Verdict, finest_pad, judged_within};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished};
-use topo::{AtRestBody, BooleanError, BooleanResult, JoinError};
+use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// A rod of radius 1 about `z` over `z ∈ [z0, z1]`, spun `spin` about
 /// `z`.
@@ -98,52 +96,30 @@ fn shared(x0: f64) -> f64 {
     f(1.0) - f(x0)
 }
 
-/// How one op ends past the edge-plane lane's copy of `A`'s ellipse
-/// edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ending {
-    /// A body `differential` judges `SOUND` against an enclosure no
-    /// wider than [`PAD_CEILING`].
-    Builds,
-    /// The join's loose ends left unpaired.
-    LooseEnds,
-}
-
-/// The lines of the six ops at `(spin A, spin B, x0)` that do not end
-/// as `want`, each with what it did against its closed form.
-fn not_ending((sa, sb, x0): (f64, f64, f64), want: Ending) -> Vec<String> {
+/// The lines of the six ops at `(spin A, spin B, x0)` that do not build
+/// a sound body at their closed form ([`held`]).
+fn not_building((sa, sb, x0): (f64, f64, f64)) -> Vec<String> {
     let tol = Tol::witness();
     let (a, b) = (mitred(sa), crossing(sb, x0));
     let (va, vb, s) = (3.0 * PI, (3.0 - x0) * PI, shared(x0));
-    let mut lines = Vec::new();
-    for (op, r, volume) in [
+    [
         ("A ∪ B", topo::union(&a, &b, tol), va + vb - s),
         ("B ∪ A", topo::union(&b, &a, tol), va + vb - s),
         ("A ∩ B", topo::intersect(&a, &b, tol), s),
         ("B ∩ A", topo::intersect(&b, &a, tol), s),
         ("A ∖ B", topo::subtract(&a, &b, tol), va - s),
         ("B ∖ A", topo::subtract(&b, &a, tol), vb - s),
-    ] {
-        let loose = matches!(
-            &r,
-            Err(BooleanError::Join(j)) if matches!(j.error(), JoinError::UnpairedLooseEnds { .. })
-        );
-        let (ending, line) = if loose {
-            (Some(Ending::LooseEnds), outcome(r, volume, tol))
-        } else {
-            let j = judged_within(r, Some(volume), tol, PAD_CEILING);
-            (
-                (j.verdict == Verdict::Sound).then_some(Ending::Builds),
-                j.line,
-            )
-        };
-        if ending != Some(want) {
-            lines.push(format!(
-                "spins ({sa}, {sb}), B from x = {x0} | {op} | {line}"
-            ));
-        }
-    }
-    lines
+    ]
+    .into_iter()
+    .filter_map(|(op, r, want)| {
+        held(
+            &format!("spins ({sa}, {sb}), B from x = {x0} | {op}"),
+            r,
+            want,
+            tol,
+        )
+    })
+    .collect()
 }
 
 /// **The crossing pair is not read as parallel**: at the row's pose
@@ -153,7 +129,7 @@ fn not_ending((sa, sb, x0): (f64, f64, f64), want: Ending) -> Vec<String> {
 /// that refuses moves this pin.
 #[test]
 fn crossing_rods_build_past_the_ellipse_edge_copy() {
-    let moved = not_ending((0.4, 0.3, 0.2), Ending::Builds);
+    let moved = not_building((0.4, 0.3, 0.2));
     assert!(
         moved.is_empty(),
         "every op builds at its closed form\n{}",
@@ -166,14 +142,10 @@ fn crossing_rods_build_past_the_ellipse_edge_copy() {
 /// `x = 0.5`: every op builds.
 #[test]
 fn crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin() {
-    let moved: Vec<String> = [
-        ((1.0, -0.7, 0.2), Ending::Builds),
-        ((0.0, 0.0, 0.2), Ending::Builds),
-        ((0.4, 0.3, 0.5), Ending::Builds),
-    ]
-    .into_iter()
-    .flat_map(|(pose, want)| not_ending(pose, want))
-    .collect();
+    let moved: Vec<String> = [(1.0, -0.7, 0.2), (0.0, 0.0, 0.2), (0.4, 0.3, 0.5)]
+        .into_iter()
+        .flat_map(not_building)
+        .collect();
     assert!(
         moved.is_empty(),
         "each pose builds at its closed form\n{}",
@@ -214,63 +186,37 @@ fn the_shared_closed_form_agrees_with_a_slicing() {
     }
 }
 
-/// The widest certified volume enclosure (`volume_pad`, m³) these
-/// bodies are judged against at any ε the suite runs, in place of
-/// `differential::VOLUME_PAD_BUDGET`, which they do not meet above
-/// ε = 1e-12: measured at review of PR 5940 (2026-10-28) at most
-/// `5.7e-5` for the rods and `4.3e-4` for the halves (ε = 1e-6),
-/// `1.1e-5` and `6.6e-6` at 1e-9.
-const PAD_CEILING: f64 = 1e-3;
+/// An upper bound on the surface area (m²) of any body [`held`] reads:
+/// a result's boundary lies on its operands'. `A` (wall `6π`, mitre
+/// ellipse `π√2`, cap `π`) with `B` from `x = 0.2` (wall `5.6π`, caps
+/// `2π`) come to 50.3; the rod's two halves, each of `A`'s area, are
+/// the most (52.87).
+const AREA: f64 = 2.0 * (7.0 + SQRT_2) * PI;
 
-/// How far the enclosure's midpoint may sit from the closed form, m³:
-/// measured at review at most `1.4e-6` (the rods' intersection, ε =
-/// 1e-6) and under `1e-7` everywhere else.
-const MIDPOINT: f64 = 1e-5;
+/// **The volume half-width (m³) a body here is held to at `tol`**
+/// ([`finest_pad`] over [`AREA`]). At ε = 1e-6 the re-measure asks
+/// `len = ε·AREA/A_body`, so the half-width measures up to about
+/// `1.75e-5` there.
+fn pad_ceiling(tol: Tol) -> f64 {
+    finest_pad(tol, AREA)
+}
 
-/// `r` judged `SOUND` against [`PAD_CEILING`], its enclosure's midpoint
-/// within [`MIDPOINT`] of `want`, and at ε ≤ 1e-12 its enclosure within
-/// `differential`'s own budget. The failing line otherwise.
+/// `r` judged `SOUND` against [`pad_ceiling`]. The failing line,
+/// headed `what`, otherwise.
 fn held(
     what: &str,
     r: Result<BooleanResult<f64>, BooleanError>,
     want: f64,
     tol: Tol,
 ) -> Option<String> {
-    let j = judged_within(r, Some(want), tol, PAD_CEILING);
-    let midpoint = j.volume.is_some_and(|v| (v - want).abs() <= MIDPOINT);
-    let tight = tol.eps() > 1e-12 || j.pad.is_some_and(|pad| pad <= VOLUME_PAD_BUDGET);
-    (!(j.verdict == Verdict::Sound && midpoint && tight)).then(|| format!("{what} | {}", j.line))
-}
-
-/// **At spins `(0, 0)` the six ops hold their closed forms to a
-/// bounded enclosure** (review of PR 5940): what
-/// [`crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin`] reads
-/// as `Builds`, held here to [`MIDPOINT`] as well.
-#[test]
-fn crossing_rods_at_rest_spins_hold_a_bounded_enclosure() {
-    let tol = Tol::witness();
-    let x0 = 0.2;
-    let (a, b) = (mitred(0.0), crossing(0.0, x0));
-    let (va, vb, s) = (3.0 * PI, (3.0 - x0) * PI, shared(x0));
-    let bad: Vec<String> = [
-        ("A ∪ B", topo::union(&a, &b, tol), va + vb - s),
-        ("B ∪ A", topo::union(&b, &a, tol), va + vb - s),
-        ("A ∩ B", topo::intersect(&a, &b, tol), s),
-        ("B ∩ A", topo::intersect(&b, &a, tol), s),
-        ("A ∖ B", topo::subtract(&a, &b, tol), va - s),
-        ("B ∖ A", topo::subtract(&b, &a, tol), vb - s),
-    ]
-    .into_iter()
-    .filter_map(|(op, r, want)| held(op, r, want, tol))
-    .collect();
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let j = judged_within(r, Some(want), tol, pad_ceiling(tol));
+    (j.verdict != Verdict::Sound).then(|| format!("{what} | {}", j.line))
 }
 
 /// **The rod cut by `z = x` and glued back is the rod** (review of PR
 /// 5940): the two halves' rims are one plane section of one cylinder,
 /// so the germ join reads them as one segment
-/// (`sectors::same_construction`), at two spins and in both orders
-/// (six unions at three spins took about 240 s in debug at review).
+/// (`sectors::same_construction`), at two spins and in both orders.
 /// The halves' intersection and differences are not this row's: they
 /// refuse `FallbackExtentUnsupported` upstream of the join.
 #[test]
@@ -598,17 +544,20 @@ fn sloped_off(shift: f64) -> AtRestBody<f64> {
     }
 }
 
-/// **A rim whose bisector-plane window `cross` refuses escalates on it**
-/// (the factored read's refused window): `A`'s rim on the plane
-/// `z = ½x + ½`, moved `±ζ` along its normal, against `B` from `x = ½`. The
-/// rim's crossing of the `z = x` bisector plane falls within the band of its
-/// end, where `cross` cannot place it against the end
-/// (`curve_pair_span_end_chord`), and the factored read refuses as the
-/// planar lane does: the crossing's interiority escalates.
+/// **A rim whose end stands on a bisector plane and off the partner's band
+/// escalates on that end**: `A`'s rim on the plane `z = ½x + ½`, moved
+/// `±ζ` along its normal, against `B` from `x = ½`. The rim's crossing of
+/// the `z = x` bisector plane falls within the band of its end and is
+/// joined to it by a run on the plane, so it is that end's meeting (C5's
+/// end rule), and the endpoint posture reads the end on the partner wall:
+/// its distance from the plane times the plane's lever, about `1.1ζ`, in
+/// the gap (`bool_factored_end_on_partner`). The factored read refuses on
+/// it, typed.
 ///
-/// Red where a refused bisector-plane window is read as no factored pair
-/// (`Ok(None)`): the edge then reaches the curved lane's frontier,
-/// `CurvedPierceUnsupported`.
+/// Red where the joined root is read at its own place (a window on the
+/// end's chord), and where the end is held on the partner wall by its
+/// plane distance alone: the containment's held reading of the wall then
+/// meets the end `1.1ζ` off.
 #[test]
 fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
     let tol = Tol::witness();
@@ -620,11 +569,14 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
             matches!(
                 &r,
                 Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge),
+                    decision: topo::BooleanDecision::Coincidence(
+                        topo::Coincide::VertexOnCurvedFace,
+                        _
+                    ),
                     diag,
-                }) if diag.predicate == Some("curve_pair_span_end_chord")
+                }) if diag.predicate == Some("bool_factored_end_on_partner")
             ),
-            "shift {shift:e}: A ∪ B escalates on the crossing's place at the rim's end, got {r:?}"
+            "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );
     }
 }

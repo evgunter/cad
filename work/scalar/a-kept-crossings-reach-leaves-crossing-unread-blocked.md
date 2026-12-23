@@ -32,3 +32,7 @@ Measured (the unit and both delta reviews reproduce it exactly): a sine-`10⁻³
 
 Not measured. The whole-turn read on a circle leg (`crates/topo/src/region.rs` `Places::spread`) costs 140 more `landings` refusals over the 270 region rows (1,452 with a temporary switch restoring the bounded span, 1,592 without), no row's verdict moving but the torus row that pins it. The same count over `demos/tour` needs that switch rebuilt and two builds of the tour's own workspace; the unit's one attempt ran the session's disk allowance out (`No space left on device` compiling `editor-core`), and its fix pass did not repeat it.
 
+
+## 2026-12-21: one sharer fewer
+
+SPLICE's `one-owner-of-an-end` (PR 9688) deletes `cross::own_place`, so `Along::decide_every` is shared by `cross::place` (`clear_of_ends`), `topo::boolean::face_reading`, the composite walk and the storing door. The row is otherwise unchanged.

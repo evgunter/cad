@@ -39,7 +39,7 @@
 //! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
 //! On a curved edge the middle is off the tangent line at the stations
 //! the normals are read at
-//! (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+//! (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;

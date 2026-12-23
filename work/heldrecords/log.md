@@ -676,3 +676,17 @@
   - The slow job adds a 16 GB swap file: this diff's four slow-set test crates compiling at once ran the hosted runner out of memory (exit 143; runs 50173121924, 50176681920).
 - 2026-12-17: filed `a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision` (P1), reported by EMBEDGATE; it blocks EMBEDGATE's edge–face point unit.
 - 2026-12-17: closed `a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision` as not a defect (no op mints a face; carriage backs the touch, per D1). EMBEDGATE told its gate should accept Carried.
+- 2026-12-20: PR 9565 merged (`3e0f38e604`): a glued tangency's sector readings lever the touch's second order at the faces' shared run, read per side. A true Zero run abstains for that bound. A pair that shares no length of the locus (`SharedRun::NoLength`) is not a Zero run.
+  - Ev approved the two tier 3′ sentences on the PR ("sounds good!", 2026-12-18). The fork was weighed by two Opus designers during the Fable outage (rule 8: no draw, no fork-log row).
+  - Closes `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach` and the P1 `two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`.
+  - Filed open on the branch:
+    - `a-touch-at-a-point-of-the-locus-levers-its-sector-readings-at-a-bounds-own-reach`;
+    - `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell` (the interim On, per caller);
+    - `an-oblique-bound-is-levered-short-at-the-bare-run`.
+  - The pierce-lane and Unkept rows were extended.
+  - Per-test diff against the merge base, topo/editor-core/sweep at default and 1e-12: no test moved between built and refused.
+  - Merged over the gate's only red, green's main-red `offer_rows` row.
+
+- 2026-12-21 — **Seam (RESTFRONT):** added a section to `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`: a bare `finish` of a body whose solids overlap finishes silently at `Bar::Tier3`, and variant (ii) of the flip would leave it so. Pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs` (two flip with it). (RESTFRONT orchestrator)
+
+- 2026-12-22 — **Seam (EMBED):** Ev approved PR 9621: within one solid the embedding question is the one search for a meeting no tie states, and the census searches only between solids. Plan step 5's in-solid half is therefore not built through the census; a section on `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build` says what is left of that row. (EMBED orchestrator)

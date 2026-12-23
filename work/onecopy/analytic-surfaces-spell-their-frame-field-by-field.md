@@ -2,11 +2,10 @@
 id: analytic-surfaces-spell-their-frame-field-by-field
 kind: issue
 title: Plane, Cylinder, Cone (and sphere, torus) each spell the placement (point, axis, u_ref) field by field, beside the geom::Frame the conics hold
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [6371]
 ---
 
 Found by the ONEHOME orchestrator while adjudicating PR 6328's style review (2026-11-02).
@@ -126,3 +125,15 @@ PR 6665 gave the doors and holders below a `geom::Line`. Where the line came fro
 - `topo/src/vertex_section.rs`: `read_kind`
 
 - 2026-11-24 (sectcone, PR 7637): `topo/src/boolean/section_cert/ruling.rs` in the list above is deleted.
+
+## Un-parked (2026-12-22)
+
+PRs 6371 and 6443 merged (2026-11-08, 2026-11-03). The ground has moved
+since: PR 7131 gave each `Surface` variant a `frame: geom::Frame` held as a
+`RigidMotion`, so the title's field-by-field spelling is gone from the
+surfaces. Not built: the named struct per kind, the gate against
+struct-like variants, and some holders of loose fields (seen on main:
+`chord_join.rs` `WallChart`, `section_cert.rs` `Cone`,
+`square_search.rs` `Ring`). Re-scope stage 3 against main first, since
+PR 7131 decided what this row's "Final state" had rejected (carriers
+holding a `RigidMotion`).

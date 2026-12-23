@@ -210,6 +210,8 @@ pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
+#[cfg(test)]
+mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
 pub mod solid_contain;
@@ -410,6 +412,20 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The side a spline face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// `Ok(sign)` where it decides a side, else why not
+    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn spline_chart_side<T: geom_core::Decide>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> Result<geom_core::Sign, String> {
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
+    }
+
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
@@ -427,7 +443,9 @@ pub mod test_support {
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
         match confirm.edges_meet(a, b).ok()?.meeting {
             crate::census::EdgesMeeting::Point(met) => Some(met.point),
-            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along { .. } => {
+                None
+            }
         }
     }
 
@@ -779,9 +797,12 @@ pub mod test_support {
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
         mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references, volume_role_reading,
+        quadrature_rounds, read_points, region_carries_of, shell_references,
+        volume_role_door_reading, volume_role_reading,
     };
     pub use crate::star::with_ring_root;
+    #[cfg(debug_assertions)]
+    pub use crate::test_support_fixtures::asking;
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::{
@@ -791,8 +812,8 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        mapped_cube, mef_unit_circle, pairs, plane, plane_every_face, plant_disc_face,
+        plant_ring_face, prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
         tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
@@ -1681,10 +1702,14 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod loop_joints;
+pub use loop_joints::{
+    JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+};
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1748,7 +1773,7 @@ pub use census::{
     CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
     census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
     census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest,
+    record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};

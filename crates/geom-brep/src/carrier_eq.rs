@@ -149,9 +149,11 @@ pub enum CarrierEqError {
         diag: Indeterminate,
     },
     /// A pair whose coincidence did not decide: a datum, or the
-    /// displacement's bound, in band (a sliver, F6) or poisoned, or the
+    /// displacement's bound, in band (a sliver, F6), over an enclosure
+    /// spanning past the band (a box wider than it), or poisoned, or the
     /// data decided `Zero` beside a bound decided past the band (a
-    /// straddle). Carries
+    /// straddle). Which of these a reading is, its margin says
+    /// ([`geom_core::Indeterminate::edge_reach`]). Carries
     /// the orientation the data rungs had ALREADY decided before the
     /// refusal (alignment is settled before the coincidence margins are
     /// taken), so a refusal can name the class a glue would take without
@@ -182,8 +184,11 @@ impl CarrierEqError {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CoincidenceMeasure {
     /// A datum, or the displacement over the pair's extent, did not
-    /// decide: in band, or read `Zero` from below and past the band from
-    /// above, a straddle ([`geom_core::ladder::data_beneath_sum`]).
+    /// decide: in band; over an enclosure spanning past the band; or read
+    /// `Zero` from below and past the band from above, a straddle
+    /// ([`geom_core::ladder::data_beneath_sum`]). The first lies inside
+    /// both of the band's edges; the other two reach one
+    /// ([`geom_core::Indeterminate::edge_reach`]).
     Undecided(Indeterminate),
     /// A datum is not finite: poisoned input, which no move of the
     /// faces reads.
@@ -450,7 +455,7 @@ impl PairDoorReading {
     /// The reading as the ladder's verdict: the ring apart is two
     /// carriers, on its datum's reading.
     #[must_use]
-    pub(crate) const fn verdict(self) -> CarrierVerdict {
+    pub const fn verdict(self) -> CarrierVerdict {
         match self {
             Self::Verdict(verdict) => verdict,
             Self::RingApart { by, .. } => CarrierVerdict::Apart(by),
@@ -597,7 +602,9 @@ pub fn pair_door_reading<T: Decide>(
 /// faces' regions, read here. Two planes whose faces read decide their
 /// coincidence on that reading, under the same rows; with no faces
 /// ([`FacesReach::none`]), on the ball's bound. Every other kind reads
-/// the ball's bound, its displacement not affine in the point.
+/// the ball's bound, its displacement not affine in the point. A
+/// displacement that does not decide `Zero` (in band, spanning past the
+/// band, or a straddle) is [`CarrierEqError::Undecided`].
 ///
 /// The region a verdict is used over is the faces' regions, read as
 /// their covers; the ball is that region's payload (`crates/geom-core/README.md`,

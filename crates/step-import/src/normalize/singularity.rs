@@ -53,6 +53,7 @@ use super::valences;
 use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
 use crate::interpret::FileBand;
+use crate::interpret::Reading;
 use crate::{FaceCensus, NormalizationKind, SingularityFound, StructureNormalization};
 
 /// The surface data the pass reads: the axis through the singular
@@ -161,10 +162,6 @@ enum Action {
     },
 }
 
-/// A point the pass reads coincident with another (a singular point, a
-/// boundary vertex, a carrier's foot): Zero at the pass's band.
-const STEP_SINGULARITY_POINT: &str = "step_singularity_point";
-
 /// The pass (module docs).
 pub(super) fn singularity_vertices(
     solid: &mut SolidSpec,
@@ -221,7 +218,7 @@ impl Read {
 
     /// Whether the finite distance `d` does not read apart at the pass's
     /// band under `name` (Zero or in band): a candidate the band keeps.
-    fn not_apart(&self, name: &'static str, d: f64) -> bool {
+    fn not_apart(&self, name: Reading, d: f64) -> bool {
         d.is_finite() && self.file.read(name, d) != crate::interpret::Read::Apart
     }
 
@@ -662,6 +659,7 @@ fn first_hit(
                 curve_pair::Meetings {
                     shared: why.shared,
                     points: why.found,
+                    beside: why.beside,
                 },
                 true,
             ),
@@ -732,6 +730,8 @@ fn landings(
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
+        // The ray is a meridian, a line or a circle, which meets no curve
+        // beside a run of itself ([`curve_pair::Meetings::beside`]).
         return (out, undecided);
     }
     for m in &met.points {
@@ -1001,12 +1001,12 @@ fn wrap_azimuth(
                 // distance itself spans the difference of their roots.
                 let (a, b) = ((x - o).norm_squared() + r.powi(2), 2.0 * r * w.norm());
                 let spread = 2.0 * b / ((a + b).sqrt() + (a - b).max(0.0).sqrt());
-                let toward = if read.not_apart(STEP_SINGULARITY_POINT, spread) {
+                let toward = if read.not_apart(Reading::SingularityPoint, spread) {
                     u_ref - n * u_ref.dot(n)
                 } else {
                     w
                 };
-                if !read.not_apart(STEP_SINGULARITY_POINT, toward.norm()) {
+                if !read.not_apart(Reading::SingularityPoint, toward.norm()) {
                     let q = o + toward.normalize() * r;
                     if spans(q) {
                         offered.push(q);
@@ -1022,8 +1022,8 @@ fn wrap_azimuth(
         .fold(f64::INFINITY, f64::min);
     let chosen = offered
         .into_iter()
-        .filter(|p| read.not_apart(STEP_SINGULARITY_POINT, (*p - x).norm() - nearest))
-        .filter(|p| !read.not_apart(STEP_SINGULARITY_POINT, radial(*p).norm()))
+        .filter(|p| read.not_apart(Reading::SingularityPoint, (*p - x).norm() - nearest))
+        .filter(|p| !read.not_apart(Reading::SingularityPoint, radial(*p).norm()))
         .min_by(|p, q| {
             let (a, b) = (turn(*p), turn(*q));
             a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))

@@ -2,12 +2,11 @@
 id: pair-doors-outside-the-three-do-not-check-document-identity
 kind: unit
 title: drive::certifying_vector takes a (document, evaluation) pair it does not check
-status: parked
+status: open
 opened: 2026-09-04
 refs: [1808]
 priority: P1
 cost: E
-blocked_on: [8455]
 ---
 
 
@@ -234,3 +233,9 @@ to the document, since `AnalyzedBox` carries no `DocumentId` (the channel
 
 Parked on PR 8455 (BOXFINISH, `boxfinish/parted-gate`), which rewrites
 much of `drive.rs`.
+
+## Un-parked (2026-12-22)
+
+PR 8455 merged on 2026-12-13. Read on main: `drive::certifying_vector`
+(`crates/editor-core/src/drive.rs:564`) still takes `(doc, ev)` and runs
+no `ident::mispaired`, so what the re-scoping names is what is left.

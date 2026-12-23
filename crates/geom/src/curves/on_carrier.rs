@@ -877,7 +877,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        use super::one_foot::{FootSearch, FootUnsettled, Settled, search};
+        use super::one_foot::{EndJet, FootSearch, FootUnsettled, HeldEnd, Reads, Settled, search};
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
@@ -887,7 +887,20 @@ impl<T: Decide> Curve3<T> {
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
+        let at_end = hold.map(|(lo, hi)| {
+            let view = &view;
+            move |which: HeldEnd| {
+                view.ders1(value(match which {
+                    HeldEnd::Lo => lo,
+                    HeldEnd::Hi => hi,
+                }))
+            }
+        });
         let found = super::one_foot::with_reads(&view, |reads| {
+            let reads = &Reads {
+                end: at_end.as_ref().map(|f| f as EndJet<'_, _>),
+                ..*reads
+            };
             search(reads, qv, place(seed), hold_at, band, rounding_reach)
         });
         let found = match found {

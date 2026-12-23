@@ -2437,6 +2437,15 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// **The end pins, held** ([`Recorded`](crate::Recorded)): the
+    /// carrier's distance from the vertex at its start and at its end,
+    /// each with how its zero was decided: the certificate's endpoint
+    /// pinning. Certificate interior: a
+    /// certificate is built only where the scalar certifies, so no number
+    /// here carries a derivative (the `geom-core` README, DL5.3). Not in
+    /// the `Debug` form, whose bytes the replay pins read: they are
+    /// folded into [`Self::max_residual`].
+    ends: [crate::Recorded<T>; 2],
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
     /// description.
@@ -2448,6 +2457,7 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
         let Self {
             samples,
             max_residual,
+            ends: _,
             locus: _,
         } = self;
         f.debug_struct("Certificate")
@@ -2467,6 +2477,14 @@ impl<T: Real> Certificate<T> {
     pub fn locus(&self) -> Option<&LocusCertificate<T>> {
         self.locus.as_ref()
     }
+
+    /// **The end pins, held** (`[start, end]`, the carrier's parameter
+    /// order): each the carrier's distance from its vertex at
+    /// that end, with how its zero was decided.
+    #[must_use]
+    pub fn ends(&self) -> [crate::Recorded<T>; 2] {
+        self.ends
+    }
 }
 
 /// **An edge's turn**: its parameter interval, its extent decided
@@ -2481,6 +2499,22 @@ pub struct SpanTurn<T> {
     params: (T, T),
     extent: Extent<T>,
     turn: Within,
+}
+
+impl<T: Real> SpanTurn<T> {
+    /// Whether `other` is this turn, each scalar by [`Real::same_value`].
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self {
+            params: (t0, t1),
+            extent,
+            turn,
+        } = *self;
+        t0.same_value(other.params.0)
+            && t1.same_value(other.params.1)
+            && extent.get().same_value(other.extent.get())
+            && turn == other.turn
+    }
 }
 
 impl<T: Copy> SpanTurn<T> {
@@ -3009,7 +3043,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// stored there. An `OnPair` on a plane × NURBS pair whose wall is
     /// that surface certifies its wall side through that image as it
     /// stands, rather than one derived here
-    /// ([`crate::plane_nurbs_incidence`]); any other description ignores
+    /// ([`crate::plane_nurbs_incidence`]): an image its certificate
+    /// refuses definitely refuses the edge
+    /// ([`crate::PlaneNurbsRefusal::StatedImage`]), so `Ok` never covers
+    /// a stated image that was refused. Any other description ignores
     /// it.
     ///
     /// # Errors
@@ -3249,12 +3286,14 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         Band,
     ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`NurbsLane::tangent_touch`] at `T`.
-    tangent_touch: fn(
-        &Curve3<T>,
-        (T, T),
-        [(&Surface<T>, bool); 2],
-        Band,
-    ) -> Result<geom_core::Interval, crate::edge_nurbs::AnalyticRung3Refusal>,
+    tangent_touch:
+        fn(
+            &Curve3<T>,
+            (T, T),
+            [(&Surface<T>, bool); 2],
+            Band,
+        )
+            -> Result<crate::edge_nurbs::TouchMargin<T>, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
     incidence: fn(
         &Curve3<T>,
@@ -3777,7 +3816,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         params: (T, T),
         operands: [(&Surface<T>, bool); 2],
         band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
         (self.tangent_touch)(carrier, params, operands, band)
     }
 
@@ -3955,7 +3994,7 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         params: (T, T),
         operands: [(&Surface<T>, bool); 2],
         band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal>;
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal>;
 }
 
 impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
@@ -4002,7 +4041,7 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         params: (T, T),
         operands: [(&Surface<T>, bool); 2],
         band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
         Self::tangent_touch(self, carrier, params, operands, band)
     }
 }
@@ -4051,7 +4090,7 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _params: (T, T),
         _operands: [(&Surface<T>, bool); 2],
         _band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
         match self {}
     }
 }
@@ -4634,6 +4673,97 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     }
 }
 
+/// **How far an edge's certificate bounds it from one surface**
+/// ([`EdgeCurve::error_off`]).
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeError<T> {
+    /// The bound the carrier's distance from the surface was decided
+    /// within ([`LocusCertificate::decided_miss`]).
+    pub miss: f64,
+    /// The edge's own worst residual, its pinned ends' among them
+    /// ([`Certificate::max_residual`]).
+    pub residual: T,
+}
+
+impl<T: Real> EdgeError<T> {
+    /// Whether `other` is this error, by value.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self { miss, residual } = *self;
+        miss.to_bits() == other.miss.to_bits() && residual.same_value(other.residual)
+    }
+}
+
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
+    /// **The error this edge's certificate bounds off `surface`**, `None`
+    /// where its locus was not certified on that surface: the one reading
+    /// of a certificate beside a face, which the face's trim is placed by
+    /// (`topo`'s `cell_region`) and [`Self::reads_as`] compares.
+    #[must_use]
+    pub fn error_off(&self, surface: &Surface<T>) -> Option<EdgeError<T>> {
+        let Certificate {
+            samples: _, // how many the schedule ran, no bound
+            max_residual,
+            // The end pins, which no reader of an edge takes off its
+            // certificate: check 2 hands them to `topo`'s tier-3 facts
+            // (`Tier3Facts::end_pins`), where the carry compares them.
+            ends: _,
+            locus,
+        } = T::held(&self.certificate);
+        Some(EdgeError {
+            miss: locus.as_ref()?.miss_on(surface)?,
+            residual: *max_residual,
+        })
+    }
+
+    /// **Whether a reader of this edge beside a face on `on` reads what it
+    /// reads of `other` beside a face on `other_on`**, each scalar by
+    /// [`Real::same_value`]: the carrier as stored and as read, the
+    /// interval, the turn, and of the certificate the error it bounds off
+    /// that face's surface: whether its locus was certified on it, the
+    /// bound that was decided within and, there, `max_residual`. Every stored field is named here,
+    /// compared or left out by name, so a new one does not compile until
+    /// it is one or the other.
+    ///
+    /// Left out: the description and its authority, which say how the
+    /// locus was determined (a reader asks [`Self::description`] or
+    /// [`Self::authority`]), and what [`Self::error_off`] leaves out of the
+    /// certificate.
+    #[must_use]
+    pub fn reads_as(&self, on: &Surface<T>, other: &Self, other_on: &Surface<T>) -> bool {
+        let same = T::same_value;
+        let Self {
+            description: _,
+            authority: _,
+            stored,
+            reading,
+            param_start,
+            param_end,
+            turn,
+            certificate: _, // `error_off`, below
+        } = self;
+        let errors = match (self.error_off(on), other.error_off(other_on)) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same_as(&b),
+            _ => false,
+        };
+        stored.same_content_by(&other.stored, same)
+            && match (reading, &other.reading) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_content_by(b, same),
+                _ => false,
+            }
+            && same(*param_start, other.param_start)
+            && same(*param_end, other.param_end)
+            && match (turn, &other.turn) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_as(b),
+                _ => false,
+            }
+            && errors
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Which of this edge's stored fields differ from `other`'s**,
@@ -4766,9 +4896,8 @@ pub(crate) fn schedule_fraction(i: u32, samples: u32) -> geom_core::Share {
 /// reads this: the certification schedule ([`sample_param`], and
 /// through it the SSI certificate's limb 1, tier 3, the contact
 /// verifier, the importer's plane and arc-rim checks and the blend
-/// battery), the plane × NURBS chart image's foot schedule and the
-/// parameter its refusals report, and the ellipse-on-cylinder pcurve
-/// fit. A tessellation's chords and a quadrature's pieces partition an
+/// battery), the schedule the plane × NURBS lanes read a chart image's
+/// transversality at, and the ellipse-on-cylinder pcurve fit. A tessellation's chords and a quadrature's pieces partition an
 /// interval rather than sample it, and assign their ends themselves.
 ///
 /// # Panics
@@ -5045,6 +5174,26 @@ fn mapped_source<T: Decide>(
     )
 }
 
+/// **The pin of one end**, [`check_residual`]'s read with the residual
+/// held ([`Recorded`](crate::Recorded)): the carrier's distance from the
+/// vertex at that end, with how its zero was decided.
+fn end_residual<T: geom_core::Certifies>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: T,
+    band: Band,
+    max_residual: &mut T,
+) -> Result<crate::Recorded<T>, CertifyError> {
+    *max_residual = max_residual.max(residual.abs());
+    let decided = residual_verdict(
+        check,
+        sample,
+        decide_reported(name, Margin::of(residual), band),
+    )?;
+    Ok(crate::Recorded::of(residual, &decided))
+}
+
 fn check_residual<T: Decide>(
     name: &'static str,
     check: CertCheck,
@@ -5067,10 +5216,23 @@ fn decide_residual<T: Decide>(
     residual: Margin<T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    match decide_reported(name, residual, band) {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+    residual_verdict(check, sample, decide_reported(name, residual, band)).map(drop)
+}
+
+/// [`decide_residual`]'s verdict on a residual already decided: `Zero`
+/// passes, with its decision, a sign is the residual exceeded, and an
+/// undecided one escalates.
+fn residual_verdict(
+    check: CertCheck,
+    sample: u32,
+    decided: Result<Decided, geom_core::Indeterminate>,
+) -> Result<Decided, CertifyError> {
+    match decided {
+        Ok(
+            decided @ Decided {
+                sign: Sign::Zero, ..
+            },
+        ) => Ok(decided),
         Ok(Decided { margin, .. }) => Err(CertifyError::ResidualExceeded {
             check: crate::pcurve_cache::general(check),
             sample,
@@ -5857,6 +6019,8 @@ fn stated_refusal<T: Real>(
             SsiLimb::HullValueChart | SsiLimb::ImageMiss => missed(NOT_A_SAMPLE, Some(margin)),
             _ => gap(LaneGap::Envelope),
         },
+        // The wall's image stopped: no image, so no envelope to read.
+        PcurveCertifyError::WallImage(_) => gap(LaneGap::Envelope),
         PcurveCertifyError::FittedEscalated {
             decision: SsiDecision::Limb(_) | SsiDecision::Trace(_),
             cause,
@@ -6024,6 +6188,7 @@ fn mint_refusal<T: Real>(
         | PcurveCertifyError::IsoUnsupported { .. }
         | PcurveCertifyError::ChartRow { .. }
         | PcurveCertifyError::FittedLimb { .. }
+        | PcurveCertifyError::WallImage(_)
         | PcurveCertifyError::FittedCertificate { .. }
         | PcurveCertifyError::CarrierDomain(_)
         | PcurveCertifyError::CarrierEnclosure(_)
@@ -6162,22 +6327,24 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
-    check_residual(
-        "carrier_endpoint_start",
-        CertCheck::EndpointStart,
-        0,
-        Margin::of(spec.carrier.eval(t0).distance(start)),
-        band,
-        &mut max_residual,
-    )?;
-    check_residual(
-        "carrier_endpoint_end",
-        CertCheck::EndpointEnd,
-        CERT_SAMPLES - 1,
-        Margin::of(spec.carrier.eval(t1).distance(end)),
-        band,
-        &mut max_residual,
-    )?;
+    let ends = [
+        end_residual(
+            "carrier_endpoint_start",
+            CertCheck::EndpointStart,
+            0,
+            spec.carrier.eval(t0).distance(start),
+            band,
+            &mut max_residual,
+        )?,
+        end_residual(
+            "carrier_endpoint_end",
+            CertCheck::EndpointEnd,
+            CERT_SAMPLES - 1,
+            spec.carrier.eval(t1).distance(end),
+            band,
+            &mut max_residual,
+        )?,
+    ];
 
     // A stated image's bound over the span, the description's sampled
     // checks and C2's limbs.
@@ -6582,12 +6749,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             band,
         )
         .map_err(CertifyError::AnalyticRung3)?;
-        decide_residual(
-            "tangent_gap_hull_sup",
+        residual_verdict(
             CertCheck::TangentHull,
             NOT_A_SAMPLE,
-            Margin::of(touch),
-            band,
+            touch.decide("tangent_gap_hull_sup", band),
         )?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each
@@ -6935,6 +7100,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
+        ends,
         locus,
     })
 }
@@ -12294,5 +12460,93 @@ mod edge_contact_tests {
             "{touch:?}"
         );
         assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+    }
+
+    /// **An edge whose stored turn, interval or carrier is another is not
+    /// read as this one** ([`EdgeCurve::reads_as`]): a whole circle
+    /// against itself with one stored field changed, each field and each
+    /// part of the turn alone. The turn is altered by hand, since check 2
+    /// derives it from the carrier and the interval. Then the two parts of
+    /// a certified error ([`EdgeError::same_as`]), each alone; that an
+    /// edge's is compared is `topo`'s
+    /// `carry::tests::a_face_whose_edges_certify_another_error_is_asked`.
+    #[test]
+    fn an_edge_with_a_stored_field_changed_does_not_read_as_itself() {
+        let p = Point3::new(-2.0, 0.5, 7.0);
+        let circle = |radius: f64| {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(p + Vec3::unit_x() * radius, Vec3::unit_z(), -Vec3::unit_x()),
+                geom_core::Size::new(radius).unwrap(),
+            ))
+        };
+        let arc = |t1: f64, end| {
+            EdgeCurve::certify(
+                EdgeCurveSpec::arc_of_circle(circle(1.0), 0.0, t1).unwrap(),
+                p,
+                end,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap()
+        };
+        let edge = arc(std::f64::consts::TAU, p);
+        let half = arc(std::f64::consts::PI, p + Vec3::unit_x() * 2.0);
+        let on = Surface::Plane {
+            frame: geom::Frame::new(p, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        assert!(edge.reads_as(&on, &edge, &on), "itself");
+        type Change = fn(&mut EdgeCurve<f64>);
+        let changes: [(&str, Change); 6] = [
+            ("no turn", |e| e.turn = None),
+            ("short of a turn", |e| {
+                e.turn.as_mut().unwrap().turn = Within::Short;
+            }),
+            ("the turn's start", |e| {
+                e.turn.as_mut().unwrap().params.0 = -1.0;
+            }),
+            ("the turn's end", |e| {
+                e.turn.as_mut().unwrap().params.1 = 6.0;
+            }),
+            ("the interval's start", |e| e.param_start = -1.0),
+            ("the interval's end", |e| e.param_end = 6.0),
+        ];
+        for (what, change) in changes {
+            let mut other = edge.clone();
+            change(&mut other);
+            assert!(
+                !edge.reads_as(&on, &other, &on) && !other.reads_as(&on, &edge, &on),
+                "{what}: read as the same edge"
+            );
+        }
+        let mut other = edge.clone();
+        other.turn.as_mut().unwrap().extent = half.turn.unwrap().extent;
+        assert!(!edge.reads_as(&on, &other, &on), "the turn's extent");
+        let mut other = edge.clone();
+        other.stored = circle(2.0);
+        assert!(!edge.reads_as(&on, &other, &on), "another stored carrier");
+        let mut other = edge.clone();
+        other.reading = Some(circle(1.0));
+        assert!(!edge.reads_as(&on, &other, &on), "a reading of its own");
+        let error = EdgeError {
+            miss: 1e-9,
+            residual: 1e-10,
+        };
+        assert!(error.same_as(&error), "an error is itself");
+        assert!(
+            !error.same_as(&EdgeError {
+                miss: 2e-9,
+                ..error
+            }),
+            "miss"
+        );
+        assert!(
+            !error.same_as(&EdgeError {
+                residual: 2e-10,
+                ..error
+            }),
+            "residual"
+        );
     }
 }

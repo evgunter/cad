@@ -76,8 +76,6 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
-#[path = "a_carried_face_pair_hides_no_crossing.rs"]
-mod a_carried_face_pair_hides_no_crossing;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -178,6 +176,8 @@ mod a_move_through_a_neighbour_inverts_the_body;
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
+#[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
+mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
@@ -234,6 +234,8 @@ mod a_ring_on_a_cone_face;
 mod a_ring_on_a_sphere_face;
 #[path = "a_rod_crossing_a_cones_side_at_a_tangency.rs"]
 mod a_rod_crossing_a_cones_side_at_a_tangency;
+#[path = "a_rod_down_the_donuts_tube_answers_its_chord_integral.rs"]
+mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_ruling_lying_on_a_wall.rs"]
@@ -588,6 +590,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_new_walls_crossing_refuse_beside_an_operand.rs"]
+mod two_new_walls_crossing_refuse_beside_an_operand;
 #[path = "two_rims_review_probes.rs"]
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
@@ -1020,6 +1024,8 @@ mod shell_general_door;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
 
+#[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
+mod a_curved_pair_parting_beside_a_shared_arc;
 #[path = "a_lens_cell_wide_past_its_ball.rs"]
 mod a_lens_cell_wide_past_its_ball;
 #[path = "run_walls_built.rs"]
@@ -1430,6 +1436,8 @@ mod shell8_r1_probes;
 #[path = "shell8_r2_probes.rs"]
 mod shell8_r2_probes;
 
+#[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
+mod a_lone_flipped_spline_face_is_refused_at_it;
 #[path = "shell7_seam_corner.rs"]
 mod shell7_seam_corner;
 #[path = "spiric_rim.rs"]
@@ -1642,6 +1650,8 @@ mod the_football_revolves;
 
 #[path = "a_ball_with_no_room_at_its_rim_refuses_typed.rs"]
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
+#[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
+mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
@@ -1662,6 +1672,8 @@ mod a_station_frame_is_minted_to_its_floor;
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
 mod check_1_reads_no_frame_on_a_turned_disc;
+#[path = "check_seven_over_a_box_review.rs"]
+mod check_seven_over_a_box_review;
 #[path = "completion_keeps_what_a_face_stores.rs"]
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
