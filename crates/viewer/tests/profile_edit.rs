@@ -321,7 +321,7 @@ fn every_verb_the_editor_offers_loads_back_as_itself() {
                 on: None,
             },
         );
-        sketch::held_program(pncad::document::SpokenNode::absent(node), &program)
+        sketch::held_program(pncad::document::SpokenNode::absent(node).into(), &program)
             .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
         let held = sketch::held_rows(&sketch::written_program(&doc, &program));
         let back = written_back(&held, MM);
