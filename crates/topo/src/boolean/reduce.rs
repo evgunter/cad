@@ -4535,7 +4535,7 @@ pub(super) fn disagree() -> BooleanError {
 /// **Whether the swept span is an edge of `y`**: one whose two ends are
 /// the vertices of `y` at the span's ends and which the curve-pair
 /// reading reads as one curve with it over a run of positive length
-/// ([`geom_brep::curve_face::shares_a_run`]).
+/// ([`geom_brep::curve_pair::Meetings::shares_a_run`]).
 ///
 /// Its use rests on an edge of `y` meeting a face of `y` it does not
 /// bound at most at its own vertices. That is the boolean's
@@ -4566,7 +4566,7 @@ fn twin_edge<T: geom::StoresFoot>(
     [(_, pu), (_, pv)]: [End<T>; 2],
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_face::{BoundaryRefusal, shares_a_run};
+    use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
     use geom_brep::curve_pair::{Span, meet};
     let vertex = |p| {
@@ -4605,7 +4605,7 @@ fn twin_edge<T: geom::StoresFoot>(
                 }
             },
         };
-        if !shares_a_run(&met) {
+        if !met.shares_a_run() {
             continue;
         }
         if [e.record().he_plus, e.record().he_minus]

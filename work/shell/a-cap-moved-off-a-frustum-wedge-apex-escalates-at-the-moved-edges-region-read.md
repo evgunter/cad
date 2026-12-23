@@ -32,3 +32,7 @@ Hosted probe run 47926387714 on main `d8600e4374` (`sweep`, slow set, default ε
 - The predicate it refuses at, `offset_moved_edge_in_region`, entered `crates/topo` with PR 8677 (`git log -S`: `0b3219ce6a`, `8147c0356c`), merged 2026-12-07 11:25Z, after that nightly's head.
 
 The move is 9e-10 m, under the zero band, and the margin read is 1.8e-9, inside the band (1e-9, 1e-8). Whether the row's pose should refuse there now (and its expectation move) or the moved-edge read should decide it is this program's call; `a-moved-edges-region-reads-the-dihedral-at-one-point` is on the same read.
+
+**2026-12-23 (NEARPOINT, PR 10168).** Still red on main `08d1119f6` at the
+default ε, and red the same way at 1e-6: `offset_moved_edge_in_region`
+escalates there with a margin of `1.7999e-6`, `1.8ε` as at 1e-9.
