@@ -1593,6 +1593,31 @@ impl Drafts {
         }
     }
 
+    /// **`op` was performed, and answered with `refusal`: what its field
+    /// holds after it.** Text that would not parse stays in the field it
+    /// was typed into, so that acting on the refusal does not cost it
+    /// (answered `true`). Any other entry at the field holding such text, a
+    /// number or a text, landed or refused for any reason but its parse,
+    /// releases it back to the document, which now says what became of
+    /// what the person asked for. An entry at another field leaves it
+    /// standing.
+    pub(crate) fn entered(
+        &mut self,
+        op: &SessionOp,
+        refusal: Option<&crate::session::Refusal>,
+    ) -> bool {
+        if let Some((node, slot, text)) = crate::frame::retype_draft(op, refusal) {
+            self.expr_target = Some((node, slot));
+            self.expr_text = text;
+            return true;
+        }
+        if self.expr_target.is_some() && op.field_entry() == self.expr_target {
+            self.expr_target = None;
+            self.expr_text.clear();
+        }
+        false
+    }
+
     /// **What the fields holding text not entered are of**, spoken by
     /// `doc`, before an op that may take them away
     /// ([`Self::fields_gone`]).

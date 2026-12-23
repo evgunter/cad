@@ -80,13 +80,12 @@ pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event]) {
             egui::Event::Text(_)
                 | egui::Event::Paste(_)
                 | egui::Event::Cut
-                | egui::Event::Ime(_)
                 | egui::Event::Key {
                     key: egui::Key::Backspace | egui::Key::Delete,
                     pressed: true,
                     ..
                 }
-        )
+        ) || matches!(event, egui::Event::Ime(ime) if composes(ime))
     });
     ctx.data_mut(|data| {
         if let Some(mut was) = data.get_temp::<Typing>(home()) {
@@ -94,6 +93,17 @@ pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event]) {
             data.insert_temp(home(), was);
         }
     });
+}
+
+/// **Whether an input method's `ime` types anything**: it also reports
+/// that it is there with nothing composed.
+pub(crate) fn composes(ime: &egui::ImeEvent) -> bool {
+    match ime {
+        egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text) => !text.is_empty(),
+        egui::ImeEvent::DeleteSurrounding { .. } => true,
+        // The two egui no longer sends.
+        _ => false,
+    }
 }
 
 /// **Whether the field with the keyboard holds text a person typed**, and

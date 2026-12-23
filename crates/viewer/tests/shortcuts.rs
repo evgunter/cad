@@ -284,6 +284,89 @@ fn a_click_after_a_key_lands_on_nothing_else() {
     }
 }
 
+/// **What says nothing does not part the repeats of a held key**: the
+/// pointer moved or gone, another key let go of, an input method with
+/// nothing composed. A scroll does part them.
+#[test]
+fn only_what_a_person_did_parts_the_repeats() {
+    let quiet = [
+        vec![Event::MouseMoved(Vec2::new(1.0, 0.0))],
+        vec![Event::PointerGone],
+        vec![event(Key::X, Modifiers::COMMAND, false)],
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: String::new(),
+            active_range_chars: None,
+        })],
+    ];
+    let scroll = vec![Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: Vec2::new(0.0, 1.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::COMMAND,
+    }];
+    let undone = |between: &[Event]| {
+        let mut d = plate("keys-parted");
+        let steps = at(&d);
+        assert!(steps >= 3, "the premise: {steps}");
+        let mut events = Vec::new();
+        for _ in 0..3 {
+            events.push(event(Key::Z, Modifiers::COMMAND, true));
+            events.extend_from_slice(between);
+        }
+        events.push(event(Key::Z, Modifiers::COMMAND, false));
+        d.step(events);
+        d.settle().expect("settles");
+        steps - at(&d)
+    };
+    for between in &quiet {
+        assert_eq!(undone(between), 2, "{between:?}");
+    }
+    assert_eq!(undone(&scroll), 3, "a scroll");
+}
+
+/// **A press that can only move the camera is aimed at no document**: a
+/// drag of the middle button that comes with an Undo turns the picture, and
+/// nothing is said of it. Red where it is dropped as a click is.
+#[test]
+fn a_drag_of_the_camera_after_a_key_is_not_dropped() {
+    let mut d = plate("keys-camera");
+    let steps = at(&d);
+    let from = d.in_viewport(0.4, 0.5).expect("drawn");
+    d.move_to(from);
+    let middle = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Middle,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let mut events = tap(Key::Z, Modifiers::COMMAND).to_vec();
+    events.push(middle(from, true));
+    d.step(events);
+    d.settle().expect("settles");
+    assert_eq!(at(&d), steps - 1, "{}", d.dump());
+    assert!(!d.dump().contains("click again"), "{}", d.dump());
+    d.step(vec![middle(from, false)]);
+}
+
+/// **An input method that has composed nothing has typed nothing**: a Redo
+/// after it, in a field whose caret moved, is the document's. Red where its
+/// empty report counts as typing.
+#[test]
+fn an_empty_composition_is_not_typing() {
+    let mut d = plate("keys-ime");
+    into_the_distance(&mut d, "0.003 m");
+    let mut events = tap(Key::End, Modifiers::NONE).to_vec();
+    events.push(Event::Ime(egui::ImeEvent::Preedit {
+        text: String::new(),
+        active_range_chars: None,
+    }));
+    events.extend(tap(Key::Z, SHIFTED));
+    d.step(events);
+    d.settle().expect("settles");
+    assert!(d.dump().contains("nothing to redo"), "{}", d.dump());
+    assert!(!d.dump().contains("in the field"), "{}", d.dump());
+}
+
 /// **The repeats that pile up behind a slow frame are one**: the document
 /// does not go on stepping after the key is let go. Red where each is a
 /// step.

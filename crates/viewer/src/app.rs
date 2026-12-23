@@ -2263,6 +2263,8 @@ impl ViewerApp {
         // module docs).
         let mut performed: Vec<SessionOp> = Vec::with_capacity(ops.len());
         let mut answered_save_choice = false;
+        // Whether a field holds, or held, text this batch refused.
+        let mut retyped = false;
         // The document the kept refusal was raised over.
         let mut refused_over = None;
         for (i, op) in ops.into_iter().enumerate() {
@@ -2305,6 +2307,9 @@ impl ViewerApp {
                 },
             );
             answered_save_choice |= answers && outcome.refusal.is_none();
+            // Here and not after the batch, so that an op after it that
+            // takes the field away finds the text in it.
+            retyped |= self.drafts.entered(&accepted_op, outcome.refusal.as_ref());
             // **Where an outcome's news reaches the user**: what this
             // operation's document transition took out of the display
             // state, and what its committed edits did that nobody
@@ -2468,39 +2473,17 @@ impl ViewerApp {
             notices.extend(dropped.iter().map(crate::offer::Dropped::notice));
         }
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
-        let retyped = frame::retype_draft(&performed, refusal.as_ref());
         // A parse refusal held in its field is said under the field
-        // (`pane::properties::refused_words`), and not again here.
+        // (`pane::properties::refused_words`), and not again here. Where
+        // a later op of the batch took that field away, what went is said.
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref().filter(|_| retyped.is_none()),
+            refusal
+                .as_ref()
+                .filter(|refused| !(retyped && refused.parse_error().is_some())),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
-        // The refuse-then-offer pair for a parse refusal: hold the
-        // refused text in the field it was typed into so acting on the
-        // refusal does not cost it, and — for an unknown variable
-        // name — prefill the add-variable affordance with the name it
-        // offers to create (dimension deliberately left unpicked). Any
-        // other entry at the field holding the text — a number or a
-        // text, landed or refused for any reason but its parse —
-        // releases it back to the document, which now says what became
-        // of what the user asked for. An entry at another field leaves
-        // it standing.
-        match retyped {
-            Some((node, slot, text)) => {
-                self.drafts.expr_target = Some((node, slot));
-                self.drafts.expr_text = text;
-            }
-            None if self.drafts.expr_target.is_some_and(|target| {
-                performed.iter().any(|op| op.field_entry() == Some(target))
-            }) =>
-            {
-                self.drafts.expr_target = None;
-                self.drafts.expr_text.clear();
-            }
-            None => {}
-        }
         // A refusal that offers a save stands it up; a save, fork or
         // replacement that LANDED answers it; any other refusal leaves
         // the standing one where it is. Its leads were taken as each

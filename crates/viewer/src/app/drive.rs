@@ -542,11 +542,15 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 }
 
 /// **Nothing the toolbar's progress read names can change before the
-/// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), the index attempt is answered, and every act
-/// a control offers has been tried.
+/// next op**: every key and click that arrived is done, no wait is
+/// outstanding (so the document landed and its evaluation is current), the
+/// index attempt is answered, and every act a control offers has been
+/// tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app) && !app.session.trying()
+    app.pressed.is_done()
+        && app.progress().is_none()
+        && index_answered(app)
+        && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the
@@ -595,8 +599,9 @@ fn settled<T>(
 /// Why the app has not settled, in the words a stuck run is read in.
 fn unsettled(app: &ViewerApp) -> String {
     format!(
-        "the app did not settle in {SETTLE_FRAMES} frames: progress {:?}, index held {}, \
-         refusal held {}, checks pending {:?}",
+        "the app did not settle in {SETTLE_FRAMES} frames: keys done {}, progress {:?}, \
+         index held {}, refusal held {}, checks pending {:?}",
+        app.pressed.is_done(),
         app.progress(),
         app.picks.index().is_some(),
         app.picks.error().is_some(),
