@@ -6869,27 +6869,25 @@ mod wavy_loft {
     //! edges are NURBS curves, which a plane across them meets three
     //! times, the first and third crossings with one sense.
     //!
-    //! No body the kernel builds puts a face across such an edge yet: the
-    //! boolean's sweep splits the corners where a face of the other
-    //! operand crosses them, the sector walk reads the spline walls
-    //! around each crossing vertex, the spline walls' trims place the
-    //! pierce points past the sweep's null edges, the join reads each
-    //! spline wall × plane pair on its section value, each arc carried,
-    //! and the union stops at the chord the join mints, whose image
-    //! misses it at rest
-    //! ([`a_union_across_a_nurbs_edge_stops_at_its_chords_image_at_rest`],
-    //! which reds the day that image holds).
+    //! A union puts a box's face across two such edges and names every
+    //! crossing by its edge, its face and its sense, so those two tie
+    //! ([`a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense`]).
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use crate::edit::DocEdit;
-    use crate::eval::{CancelToken, EvalOptions, ValuePayload, evaluate};
+    use crate::eval::{
+        BooleanValue, CancelToken, EvalOptions, NodeErrorKind, ValuePayload, evaluate,
+    };
     use crate::ident::DocumentId;
-    use crate::names::table::NameTable;
+    use crate::names::emit::{edge_ends, ent, vertex_point};
+    use crate::names::role::{RoleSeg, Sense};
+    use crate::names::table::{EntityKey, Entry, NameTable};
     use crate::node::{Node, RecipeNodeId};
     use crate::program::{LoopProgram, ProfileProgram};
     use crate::{Formula, ProfileDoc};
     use geom_core::Tol;
-    use topo::{Body, EdgeKey};
+    use std::collections::BTreeSet;
+    use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
     fn ins(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
         let a = crate::apply(
@@ -7008,33 +7006,66 @@ mod wavy_loft {
         roots
     }
 
-    /// **A tripwire, not the end-to-end row**: the wavy loft (`a = 0.3`)
+    /// The one vertex of `body` at `p`.
+    fn vertex_at(body: &Body<f64>, p: [f64; 3]) -> VertexKey {
+        let p = geom_core::Point3::new(p[0], p[1], p[2]);
+        let at: Vec<VertexKey> = body
+            .vertices()
+            .map(|(v, _)| v)
+            .filter(|&v| (vertex_point(body, v) - p).norm() < 1e-6)
+            .collect();
+        let [v] = at.as_slice() else {
+            panic!("one vertex at {p:?}: {at:?}");
+        };
+        *v
+    }
+
+    /// The one edge of `body` between `ends`.
+    fn edge_between(body: &Body<f64>, ends: [VertexKey; 2]) -> EdgeKey {
+        let on: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| BTreeSet::from(<[_; 2]>::from(edge_ends(body, e))) == ends.into())
+            .collect();
+        let [e] = on.as_slice() else {
+            panic!("one edge between {ends:?}: {on:?}");
+        };
+        *e
+    }
+
+    /// The two faces across `e`.
+    fn sides(body: &Body<f64>, e: EdgeKey) -> BTreeSet<FaceKey> {
+        let (f0, f1) = super::live_edge_sides(body, e, "a live edge of a body at rest");
+        BTreeSet::from([f0, f1])
+    }
+
+    /// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`).
+    const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
+
+    /// **Every crossing of a NURBS edge is named by its edge, its face and
+    /// its sense, and two of one sense tie**: the wavy loft (`a = 0.3`)
     /// united through the recipe with a box over `x ∈ [1, 3]`,
     /// `z ∈ [−½, 3½]`, whose face `x = 1` crosses each of the loft's two
-    /// corner edges at `x = dx + 1` three times, the first and third with
-    /// one sense (asserted on the carriers). The boolean's sweep reads
-    /// each corner against the face through the curve × face table's
-    /// ring-composite arm and splits it at all three (`sweep`'s
-    /// `a_face_across_a_wavy_corner` pins the splits), the sector walk
-    /// reads the spline walls each crossing vertex lies between
-    /// (`topo::sector_face`'s spline arm), and `vtxfac::faces_holding_pierce`
-    /// reads the loft's walls at the box's pierce points, each spline
-    /// wall's trim lifted past the sweep's null edges
-    /// (`topo::null::Scaffolding::Skipped`). The join reads the loft's
-    /// side wall `y = −1` against the face `x = 1` on the pair's section
-    /// value, whose two arcs, two and a half rungs apart, are each read
-    /// in their own cells and carried. The join mints a chord on them,
-    /// and the plane × NURBS lane's own image of it misses it at rest
-    /// (`DescriptionUncertified`, `PlaneNurbs`, `ImageMiss`;
-    /// `work/sectarms/a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest.md`).
+    /// corner edges at `x = dx + 1` three times.
     ///
-    /// It reds the day that image holds. The end-to-end row, the
-    /// crossings named through the boolean (the first and third, of one
-    /// sense, tie), is
-    /// `work/splice/a-spline-wall-cannot-say-whether-it-holds-a-pierce-point.md`'s,
-    /// carried on that stop's row.
+    /// The truth is worked by hand. The degree-2 interpolant of
+    /// `−a, a, −a, a` at even stations has its one inner knot at the
+    /// middle, so with `z = 3(1 + s)/2` it is `dx = a(6s|s| − 5s)`, zero
+    /// at `s = 0, ±5/6`: the crossings stand at `z = ¼, 1½, 2¾`. The loft
+    /// holds 12, the box 48, and their common part, two metres across in
+    /// `y` and `max(0, dx)` in `x`, holds `71a/36 = 71/120`.
+    ///
+    /// The first and third crossings of a corner tie, and with them what
+    /// they alone tell apart: the two seam edges that join them across the
+    /// wall, and the wall's two pieces left outside the box, each beside
+    /// the box's one face. Nothing else ties.
+    ///
+    /// At `ε = 1e-12` the union stops at its result's volume, a trim image
+    /// holding more knot spans than the trimmed lane measures a face under
+    /// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
     #[test]
-    fn a_union_across_a_nurbs_edge_stops_at_its_chords_image_at_rest() {
+    fn a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense() {
+        let t = Tol::witness();
         let (doc, loft) = wavy_doc(0.3);
         let (doc, profile) = ins(
             doc,
@@ -7097,33 +7128,162 @@ mod wavy_loft {
                  {senses:?}"
             );
         }
-        let refusal = ev.node_error(union).map(|e| &e.kind);
-        let chord = match refusal {
-            Some(crate::eval::NodeErrorKind::Boolean { error, .. }) => match &**error {
-                topo::BooleanError::Join(join) => match join.error() {
-                    topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-                        error,
+        if t.eps() == 1e-12 {
+            let stop = ev.node_error(union).map(|e| &e.kind);
+            let Some(NodeErrorKind::Boolean { error, .. }) = stop else {
+                panic!("the union stops in its boolean: {stop:?}");
+            };
+            assert!(
+                matches!(&**error, topo::BooleanError::ResultInvalid { findings } if matches!(
+                    findings.as_slice(),
+                    [topo::ValidationError::VolumeUncomputable {
+                        source: topo::MassPropsError::Face {
+                            source: geom_brep::PropsError::QuadratureUnsupported { what },
+                            ..
+                        },
                         ..
-                    }) => Some(error),
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
+                    }] if what.contains(SPAN_LIMIT)
+                )),
+                "the union stops at its result's volume, on a trim image's knot spans: {error:?}"
+            );
+            return;
+        }
+
+        let value = ev
+            .value(union)
+            .unwrap_or_else(|| panic!("the union builds: {:?}", ev.node_error(union)));
+        let ValuePayload::Boolean(BooleanValue::Body { body: held, .. }) = &value.payload else {
+            panic!("the union is a body");
         };
-        assert!(
-            matches!(
-                chord,
-                Some(geom_brep::CertifyError::PlaneNurbs(
-                    geom_brep::PlaneNurbsRefusal::Limb {
-                        limb: geom_brep::SsiLimb::ImageMiss,
-                        ..
-                    }
-                ))
-            ),
-            "the carry holds the two arcs of the loft's wall against the box's face apart, \
-             and the union stops at the chord's image at rest, got {refusal:?}"
+        let measured = topo::mass_properties(
+            &*held.holding().finished(t).expect("a finished body"),
+            t,
+            topo::test_support::pinned_resolution(t),
+        )
+        .expect("the union measures")
+        .met()
+        .expect("the measure settles");
+        topo::test_support::assert_volume_near(
+            "the union",
+            measured.volume,
+            measured.volume_pad,
+            12.0 + 48.0 - 71.0 / 120.0,
+            1e-9,
         );
+        // Four times the half-width measured at each ε.
+        let guard = if t.eps() == 1e-9 { 2.8e-5 } else { 7e-4 };
+        assert!(
+            measured.volume_pad <= guard,
+            "the volume's half-width {:e} is past its guard {guard:e}",
+            measured.volume_pad
+        );
+
+        let table = ev.table_at(union).expect("the union's table");
+        let loft_table = ev.table_at(loft).expect("the loft's table");
+        let joined = held.body();
+        // The box's face `x = 1`, by the extrude's own name for it.
+        let block_body = body_of(ev.value(block).expect("the extrude evaluates"));
+        let face = block_body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (a, b) = edge_ends(block_body, e);
+                [a, b]
+                    .iter()
+                    .all(|&v| (vertex_point(block_body, v).x - 1.0).abs() < 1e-9)
+            })
+            .map(|e| sides(block_body, e))
+            .reduce(|a, b| &a & &b)
+            .expect("the box has edges on x = 1");
+        assert_eq!(face.len(), 1, "one face holds every edge on x = 1");
+        let face = ev
+            .table_at(block)
+            .expect("the extrude's table")
+            .name_of(&ent(0, EntityKey::Face(*face.first().unwrap())))
+            .expect("the box's face is named");
+
+        let mut ties = BTreeSet::new();
+        let mut outer = Vec::new();
+        for &e in &near {
+            let corner = loft_table
+                .name_of(&ent(0, EntityKey::Edge(e)))
+                .expect("the corner is named");
+            let start = vertex_point(body, edge_ends(body, e).0);
+            let c = carrier(body, e);
+            let (t0, t1) = super::certified_curve(body, e).params();
+            let along = (start - c.eval(t0)).norm() < (start - c.eval(t1)).norm();
+            let mut at: Vec<(f64, bool)> = crossings_of(body, e)
+                .into_iter()
+                .map(|(t, rising)| (c.eval(t).z, rising))
+                .collect();
+            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut named = Vec::new();
+            for ((z, rising), want_z) in at.into_iter().zip([0.25, 1.5, 2.75]) {
+                assert!(
+                    (z - want_z).abs() < 1e-9,
+                    "the corner's carrier crosses x = 1 at z = {want_z}: {z}"
+                );
+                let v = vertex_at(joined, [1.0, start.y, want_z]);
+                let name = table
+                    .name_of(&ent(0, EntityKey::Vertex(v)))
+                    .expect("the crossing is named");
+                let sense = if rising == along {
+                    Sense::Enters
+                } else {
+                    Sense::Leaves
+                };
+                let [
+                    RoleSeg::Crossing {
+                        edge,
+                        face: across,
+                        sense: read,
+                    },
+                ] = name.path.as_slice()
+                else {
+                    panic!("the vertex at z = {want_z} is a crossing: {name:?}");
+                };
+                assert!(
+                    matches!(edge.path.as_slice(), [RoleSeg::From { of, .. }] if **of == *corner),
+                    "the crossing at z = {want_z} cites the loft's corner {corner:?}: {edge:?}"
+                );
+                assert!(
+                    matches!(across.path.as_slice(), [RoleSeg::From { of, .. }] if **of == *face),
+                    "the crossing at z = {want_z} cites the box's face {face:?}: {across:?}"
+                );
+                assert_eq!(*read, sense, "the corner's sense at z = {want_z}");
+                named.push((v, name));
+            }
+            let [(first, a), (mid, m), (third, b)] = named.as_slice() else {
+                panic!("three crossings: {named:?}");
+            };
+            assert_eq!(a, b, "the crossings of one sense have one name");
+            assert_eq!(
+                table.lookup(m),
+                Some(&Entry::Unique(ent(0, EntityKey::Vertex(*mid)))),
+                "the middle crossing is alone in its sense"
+            );
+            ties.insert(BTreeSet::from(
+                [first, third].map(|&v| EntityKey::Vertex(v)),
+            ));
+            outer.push([*first, *third]);
+        }
+        let [[a1, a3], [b1, b3]] = outer.as_slice() else {
+            panic!("two corners: {outer:?}");
+        };
+        let seams = [[*a1, *b1], [*a3, *b3]].map(|ends| edge_between(joined, ends));
+        ties.insert(seams.map(EntityKey::Edge).into());
+        ties.insert(
+            (&sides(joined, seams[0]) ^ &sides(joined, seams[1]))
+                .into_iter()
+                .map(EntityKey::Face)
+                .collect(),
+        );
+        let tied: BTreeSet<BTreeSet<EntityKey>> = table
+            .iter()
+            .filter(|(_, entry)| matches!(entry, Entry::Tied(_)))
+            .map(|(_, entry)| entry.entities().iter().map(|e| e.key).collect())
+            .collect();
+        assert_eq!(tied, ties, "what ties, and nothing else");
     }
 }
 
@@ -8593,8 +8753,7 @@ mod rim_holding_rows {
     /// the wavy loft's corner edges are NURBS curves, whose carrier
     /// places no point, so an edge runs with neither itself nor another,
     /// and two of them are two lines at a vertex, as before the curved
-    /// reading. No union reaches such an edge today: the boolean refuses
-    /// it where it meets the other operand (`EdgeCarrierUnsupported`).
+    /// reading.
     #[test]
     fn a_spline_edge_is_a_line_of_its_own() {
         use super::{EdgeCarrier, sets_per_line};
