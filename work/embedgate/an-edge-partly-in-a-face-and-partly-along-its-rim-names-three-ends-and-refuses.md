@@ -26,3 +26,7 @@ The ends are named by records and keys, never by where a point lies. The census 
 On the current gate the question refuses this body before it gets here, so nothing waits on this until that refusal is fixed.
 
 Not checked: whether the edge's two stretches, one a span with a rim edge and one a slit, are then taken together, or refuse `EdgeFaceOnTiedEdge`.
+
+## When it is built
+
+After the plane-vertex lane's gate PR lands, since the question refuses this body first until then. The ends come from the overlap cell's own cuts, each cut carrying the vertex that made it. It needs a row that must still refuse: three named ends that do contradict each other.
