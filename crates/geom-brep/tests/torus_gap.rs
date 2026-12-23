@@ -1228,7 +1228,7 @@ fn a_box_logs_what_the_f64_build_logs() {
 /// (`Sweep::cell`'s reading of `D` against `|ρ₁ − ρ₂|`) dropped.
 #[test]
 fn a_pipe_joint_reads_tangent_over_a_box_inside_the_band() {
-    use geom_core::Interval;
+    use geom_core::{Interval, Real};
     let n = Interval::from_f64;
     let half = 0.1 * band().zero();
     let about = |x: f64, by: f64| Interval::from_bounds(x - by, x + by);

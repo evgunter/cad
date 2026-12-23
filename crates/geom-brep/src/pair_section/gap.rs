@@ -842,6 +842,11 @@ mod tests {
                     let here = sweep.read(far, phi);
                     let lean = lean_at(&sweep, &here);
                     let said = || format!("{spine:?} far {far}, {phi} in {m} ± {w}: {here:?}");
+                    // The same slope leans least by the cell's pull.
+                    if smooth.is_some() {
+                        let (over, at) = (sweep.lean(&r, 1.0, w), sweep.lean(&here, 1.0, 0.0));
+                        assert!(over <= at * (1.0 + 1e-12), "{over} past {at}: {}", said());
+                    }
                     assert!(free <= lean + 1e-12, "free {free} past {lean}: {}", said());
                     if let Some((least, (lo, hi))) = smooth {
                         assert!(least <= lean + 1e-12, "{least} past {lean}: {}", said());
@@ -878,6 +883,95 @@ mod tests {
         }
     }
 
+    /// The core and the spine once the partner is shifted by `step` along
+    /// `way`, or turned by `step` metres at the lever `R` about the core's
+    /// point at `phi`. The anchor is brought back to the origin by the
+    /// core's own shift.
+    fn moved(
+        spine: Spine<f64>,
+        phi: f64,
+        way: Vec3<f64>,
+        turned: bool,
+        step: f64,
+    ) -> (Core<f64>, Spine<f64>) {
+        let p = core().circle.point_at(phi);
+        let angle = step / 2.0;
+        let turn = |v: Vec3<f64>| {
+            v * angle.cos() + way.cross(v) * angle.sin() + way * (way.dot(v) * (1.0 - angle.cos()))
+        };
+        let (Spine::Line(line) | Spine::Circle { axis: line, .. } | Spine::Cone { axis: line, .. }) =
+            spine;
+        let (dir, anchor) = if turned {
+            (turn(line.dir.get()), p + turn(Point3::origin() - p))
+        } else {
+            (line.dir.get(), Point3::origin() + way * step)
+        };
+        let about = axis(dir);
+        let to = match spine {
+            Spine::Line(_) => Spine::Line(about),
+            Spine::Circle { radius, .. } => Spine::Circle {
+                axis: about,
+                radius,
+            },
+            Spine::Cone { cos, sin, .. } => Spine::Cone {
+                axis: about,
+                cos,
+                sin,
+            },
+        };
+        let mut there = core();
+        there.circle = there
+            .circle
+            .placed(|frame| frame.with_origin(frame.origin() - (anchor - Point3::origin())));
+        (there, to)
+    }
+
+    /// **`pull` is the most a metre of move changes `(p − q)·p′` by**: its
+    /// gradient over the three shifts and the three turns, by central
+    /// differences, is no longer than the pull the lean divides by, and
+    /// comes within a hundredth of it somewhere about each spine. A cone's
+    /// is `D` times the gradient of `D′` (module docs). Mutants: the turn's
+    /// term dropped, the swing's dropped.
+    #[test]
+    fn no_move_changes_the_slope_by_more_than_the_pull() {
+        let step = 1e-5;
+        // The first three stand clear of the core.
+        for spine in spines().into_iter().take(3) {
+            let sweep = sweep(spine);
+            for far in [false, true] {
+                let mut nearest = 0.0_f64;
+                for k in 0..40 {
+                    let phi = 0.157 * f64::from(k);
+                    let r = read(core(), spine, far, phi);
+                    let slope = |way, turned, step| {
+                        let (there, to) = moved(spine, phi, way, turned, step);
+                        let r_there = read(there, to, far, phi);
+                        match spine {
+                            Spine::Cone { .. } => r_there.g1 / (2.0 * r_there.d) * r.d,
+                            _ => r_there.g1 / 2.0,
+                        }
+                    };
+                    let gradient = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+                        .into_iter()
+                        .flat_map(|way| [(way, false), (way, true)])
+                        .map(|(way, turned)| {
+                            (slope(way, turned, step) - slope(way, turned, -step)) / (2.0 * step)
+                        })
+                        .map(|by: f64| by * by)
+                        .sum::<f64>()
+                        .sqrt();
+                    let pull = 1.0 / (2.0 * sweep.lean(&r, 1.0, 0.0));
+                    assert!(
+                        gradient <= pull * (1.0 + 1e-8),
+                        "{spine:?} far {far} at {phi}: {gradient} past {pull}"
+                    );
+                    nearest = nearest.max(gradient / pull);
+                }
+                assert!(nearest > 0.99, "{spine:?} far {far}: {nearest}");
+            }
+        }
+    }
+
     /// **The lean moves by no more than about what the partner does**: each
     /// spine shifted, or turned about the core point at the lever `R`, by
     /// `1e-6` moves it by at most twice that. The line that crosses the core
@@ -891,41 +985,8 @@ mod tests {
         for spine in spines().into_iter().take(3).chain([near]) {
             for k in 0..60 {
                 let phi = 0.11 * f64::from(k % 10);
-                let p = core().circle.point_at(phi);
                 let way = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][k as usize % 3];
-                let half = step / 2.0;
-                let turn = |v: Vec3<f64>| {
-                    v * half.cos()
-                        + way.cross(v) * half.sin()
-                        + way * (way.dot(v) * (1.0 - half.cos()))
-                };
-                // The partner moved about a core held still, its anchor
-                // brought back to the origin by the core's own move.
-                let (Spine::Line(line)
-                | Spine::Circle { axis: line, .. }
-                | Spine::Cone { axis: line, .. }) = spine;
-                let (dir, anchor) = if k % 2 == 0 {
-                    (line.dir.get(), Point3::origin() + way * step)
-                } else {
-                    (turn(line.dir.get()), p + turn(Point3::origin() - p))
-                };
-                let moved = axis(dir);
-                let to = match spine {
-                    Spine::Line(_) => Spine::Line(moved),
-                    Spine::Circle { radius, .. } => Spine::Circle {
-                        axis: moved,
-                        radius,
-                    },
-                    Spine::Cone { cos, sin, .. } => Spine::Cone {
-                        axis: moved,
-                        cos,
-                        sin,
-                    },
-                };
-                let mut there = core();
-                there.circle = there.circle.placed(|frame| {
-                    frame.with_origin(frame.origin() - (anchor - Point3::origin()))
-                });
+                let (there, to) = moved(spine, phi, way, k % 2 != 0, step);
                 let sweep = sweep(spine);
                 let from = lean_at(&sweep, &read(core(), spine, false, phi));
                 let by = (lean_at(&sweep, &read(there, to, false, phi)) - from).abs();
