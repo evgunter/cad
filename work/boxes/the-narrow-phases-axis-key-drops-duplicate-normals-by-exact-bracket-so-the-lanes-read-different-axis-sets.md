@@ -77,9 +77,9 @@ brackets did. Joining coplanar faces' records leaves a box's opposite
 caps two axes, which are one direction on two planes.
 
 `axis_projection` reads 326 `bool_pair_gap` at both lanes (326 and 485
-before). Its next difference is a crossing's stretch, and the parity
+before). The one difference left there is a re-chart's dropped rows, and the parity
 test's pin moved to
-`work/splice/a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently.md`.
+`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them.md`.
 
 **A limit, over a wide box.** A leaf keeps axes its witness merges
 wherever the symbolic tier does not prove the normals one direction, and

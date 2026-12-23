@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them]
 ---
 
 
@@ -92,8 +92,8 @@ pose's clear screen behind it (`axis_projection`).
   pinned by `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
 
 **The axis-key row closed (BOXES, 2026-12-23).** `axis_projection` parts
-next in a crossing's stretch, so that row takes its place among the
-blockers. One class is left that no blocker holds: over a wide box a leaf
+next, and last, where a re-chart drops rows at the symbolic scalar alone,
+so that row takes its place among the blockers. One class is left that no blocker holds: over a wide box a leaf
 keeps axes its witness merges wherever the symbolic tier does not prove
 two normals one direction. That is a true tilt under ε between them,
 turning or not (a driven size is enough), or a spent budget (`topo`

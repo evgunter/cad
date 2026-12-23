@@ -689,4 +689,4 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
 - 2026-12-23 — **`boxes/axis-key` lands (PR 10046).** (BOXES orchestrator)
   - Two face normals are one axis where the sine between them, levered at the faces' reach, reads Zero. `f64` and the box lane read the same set over a nominal box, and `bool_pair_gap` counts agree on the 36 parity documents measured.
   - The review (single, FULL) raised no MAJOR. Three mutants of the rule survived its first rows and are red now. Over a wide box a leaf can still keep axes its witness merges; that is pinned as a limit and recorded on the attempts row for parted leaves.
-  - The parity test's own reds are main's: twelve documents part at `curve_face_stretch_order` (SPLICE, P1) and `loft_prism` is BOXFINISH's.
+  - The parity test's twelve reds at `curve_face_stretch_order` were main's, and PR 10097 repaired them. `loft_prism` is still red, BOXFINISH's. `axis_projection` has one difference left, a re-chart's rows dropped at the symbolic scalar alone, filed on TOPO's slate (P1).

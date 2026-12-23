@@ -37,9 +37,9 @@ use crate::corpus::{self, CorpusDoc};
 /// alone.
 const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
-/// The row that holds a stretch's halving, which stops on a tie its own
-/// steps build.
-const STRETCH_TIE: &str = "work/splice/a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently.md";
+/// The row that holds the rows a re-chart drops at the symbolic scalar
+/// alone.
+const RECHART_ROWS: &str = "work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them.md";
 
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
@@ -174,8 +174,7 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "curve_face_stretch_order:Negative:Choice", "curve_face_stretch_order:Zero:Choice",
-        STRETCH_TIE,
+        "pcurve_cylinder_chart_incident:Zero:Choice", "dihedral_arm:Positive:Choice", RECHART_ROWS,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
