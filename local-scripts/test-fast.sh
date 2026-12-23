@@ -45,7 +45,7 @@
 #
 # GENERICS-BUILD-COST.md is the third thing here and IS a dated write-up
 # with no register behind it. What this script SETS is matched by hand to
-# ci.yml's test job — its opt level, and the same RUSTC_WORKSPACE_WRAPPER —
+# ci.yml's test job — its opt level, its lto, and the same RUSTC_WORKSPACE_WRAPPER —
 # and nothing checks the two agree, so a drifted timing
 # costs a reader accuracy, and a drifted opt level costs the script its
 # whole contract; the second is the one to check when you touch either.
@@ -62,6 +62,9 @@ if [ -z "${BUILD_SLOT_HELD:-}" ]; then
 fi
 export CARGO_PROFILE_DEV_OPT_LEVEL=1
 export CARGO_PROFILE_TEST_OPT_LEVEL=1
+# Without this, opt-level 1 runs ThinLTO inside every crate, as ci.yml says.
+export CARGO_PROFILE_DEV_LTO=off
+export CARGO_PROFILE_TEST_LTO=off
 RUSTC_WORKSPACE_WRAPPER="$(cd "$(dirname "$0")/.." && pwd)/scripts/rustc-test-crates-opt0.sh"
 export RUSTC_WORKSPACE_WRAPPER
 # Opt-0 frames need a larger test thread stack (the wrapper says why).

@@ -41,8 +41,8 @@
 //! and a refusal held at such a point is no refusal of the answer
 //! (`ring`). Over a box that ring can be open, a point in it at one
 //! member and out of it at another: the point is then read, and refuses
-//! the answer unless it is off a span. A stretch holding one meeting is reported as that
-//! meeting; two meetings in one stretch escalate (`stretches`). A
+//! the answer unless it is off a span. A stretch holding one meeting is
+//! reported as that meeting; two meetings in one stretch escalate (`stretches`). A
 //! closed form whose equation is the meeting's own divides the roots of
 //! the meetings its ends found out of it; one across a plane, whose roots
 //! are crossings of the plane and not meetings, divides nothing out
@@ -435,13 +435,10 @@ fn closed<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for (c, at) in pose::end_candidates(a, b, band) {
-        found.read_at(a, b, (c, at), band);
+    for c in pose::end_candidates(a, b, band) {
+        found.read(a, b, c, band);
     }
-    let known = pose::Known::of(
-        found.points.iter().map(|m| candidate(a, b, m)).collect(),
-        found.whole(),
-    );
+    let known = pose::Known::of(a, b, &found);
     let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
         fault,
         found: found.points.clone(),
@@ -511,44 +508,6 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
     }
 }
 
-/// **Which end of each span a candidate is at**, where that is known
-/// before its distance to anything is asked: by its construction (a span's
-/// own end) or by its parameter's place ([`PlaceRead`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct AtEnds {
-    a: Option<SpanEnd>,
-    b: Option<SpanEnd>,
-}
-
-impl AtEnds {
-    /// At `end` of `a`, as `a`'s own end is.
-    fn of_a(end: SpanEnd) -> Self {
-        Self {
-            a: Some(end),
-            b: None,
-        }
-    }
-
-    /// At `end` of `b`, as `b`'s own end is.
-    fn of_b(end: SpanEnd) -> Self {
-        Self {
-            a: None,
-            b: Some(end),
-        }
-    }
-
-    /// Known at no end.
-    const UNREAD: Self = Self { a: None, b: None };
-
-    /// **Whether the candidate is `m`**: at the span end `m` is at. An end
-    /// is one point, so the two are one meeting whatever a box reads of the
-    /// distance between their points.
-    fn is<T: geom_core::Real>(self, m: &Meeting<T>) -> bool {
-        let same = |hit: Hit<T>, end| matches!((hit, end), (Hit::End(h), Some(e)) if h == e);
-        same(m.on_a, self.a) || same(m.on_b, self.b)
-    }
-}
-
 /// **Where a point stands to the ring of the meetings already found**
 /// (`curve_pair_meet_same`): nearer one than the band's escalation width
 /// it cannot be decided distinct from that meeting, so it is not read
@@ -562,7 +521,9 @@ enum Ring {
     /// point reading in the band's gap is within it.
     In,
     /// Neither: some member may stand past the band and another within it.
-    /// With the distance's undecided reading.
+    /// With the distance's undecided reading. A decided or in-band point
+    /// reading is never open, since the gap itself is within the
+    /// escalation. A poisoned reading is, the side that claims nothing.
     Open(Indeterminate),
 }
 
@@ -650,19 +611,6 @@ enum CandidateRead {
 }
 
 impl CandidateRead {
-    /// The span ends the pair's places read it at.
-    fn at_ends(&self) -> AtEnds {
-        let (Self::Pair(places) | Self::Posed(places)) = self;
-        let end = |read: &PlaceRead| match read.place {
-            Ok(Place::End(which)) => Some(which),
-            Ok(Place::Inside | Place::Past) | Err(_) => None,
-        };
-        AtEnds {
-            a: end(&places.0),
-            b: end(&places.1),
-        }
-    }
-
     /// A pair's place records superseded, where the candidate reads
     /// nothing: their verdicts and samples stay in the log as superseded,
     /// no escalation of theirs left that no answer rests on.
@@ -757,32 +705,17 @@ impl<T: Decide> Found<T> {
     where
         T: geom::StoresFoot,
     {
-        self.read_at(a, b, (c, AtEnds::UNREAD), band);
-    }
-
-    /// [`Self::read`] of a candidate known to be at the ends `at`: a span
-    /// whose end it is at is not asked where it is.
-    fn read_at(
-        &mut self,
-        a: &Span<'_, T>,
-        b: &Span<'_, T>,
-        (c, at): (Candidate<T>, AtEnds),
-        band: Band,
-    ) where
-        T: geom::StoresFoot,
-    {
         if c.bound.is_some() {
             self.held.push((c.point, MeetFault::Desync));
             return;
         }
         self.offer(
-            (c.point, at),
+            c.point,
             || {
-                let side = |s: &Span<'_, T>, end: Option<SpanEnd>, t| match end {
-                    Some(end) => Ok(Some(Hit::End(end))),
-                    None => s.contact(c.point, t, band).map_err(|r| r.refused()),
-                };
-                both(side(a, at.a, c.ta), side(b, at.b, c.tb))
+                both(
+                    a.contact(c.point, c.ta, band).map_err(|r| r.refused()),
+                    b.contact(c.point, c.tb, band).map_err(|r| r.refused()),
+                )
             },
             band,
         );
@@ -852,16 +785,15 @@ impl<T: Decide> Found<T> {
         T: geom::StoresFoot,
     {
         let posed = matches!(how, CandidateRead::Posed(_));
-        let at = how.at_ends();
         let on_both = |how: CandidateRead| -> (Both<T>, GapRead) {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
             pair_both(a, b, c, *places, band)
         };
         let Some(bound) = c.bound else {
-            self.offer((c.point, at), || on_both(how).0, band);
+            self.offer(c.point, || on_both(how).0, band);
             return;
         };
-        match self.ring((c.point, at), band) {
+        match self.ring(c.point, band) {
             Ring::In => {
                 how.supersede();
                 return;
@@ -885,7 +817,7 @@ impl<T: Decide> Found<T> {
             return;
         }
         self.offer(
-            (c.point, at),
+            c.point,
             || match on_both(how) {
                 (Ok(None), gap) => window_off(a, b, c, bound, (floor, gap), posed, band),
                 (read, _) => read.map_err(MeetFault::from),
@@ -894,33 +826,29 @@ impl<T: Decide> Found<T> {
         );
     }
 
-    /// [`ring`] of a candidate at `point` about the meetings found: one at
-    /// a meeting's own span end is in it, and no distance is read
-    /// ([`AtEnds::is`]).
-    fn ring(&self, (point, at): (Point3<T>, AtEnds), band: Band) -> Ring {
-        if self.points.iter().any(|m| at.is(m)) {
-            return Ring::In;
-        }
+    /// Where `point` stands to the ring of the meetings found.
+    fn ring(&self, point: Point3<T>, band: Band) -> Ring {
         ring(points_of(&self.points), point, band)
     }
 
     /// Whether every candidate read so far was decided: none held as
-    /// undecided or refused. An open ring is among the held.
+    /// undecided or refused. A candidate in an open ring is held
+    /// ([`Self::offer`]), so a list that a ring leaves short is not whole.
     fn whole(&self) -> bool {
         self.held.is_empty()
     }
 
     /// **`point` read on both spans by `read`**, unless it is a meeting
-    /// already found ([`Self::ring`]). Where the ring is open the point is read, and one not decided
-    /// off a span is held as undecided: it is a found meeting at one member
-    /// and may be another at the next.
+    /// already found ([`Self::ring`]). Where the ring is open the point is
+    /// read, and one not decided off a span is held as undecided: it is a
+    /// found meeting at one member and may be another at the next.
     fn offer<E: Into<MeetFault>>(
         &mut self,
-        (point, at): (Point3<T>, AtEnds),
+        point: Point3<T>,
         read: impl FnOnce() -> Result<Option<Sides<T>>, E>,
         band: Band,
     ) {
-        let open = match self.ring((point, at), band) {
+        let open = match self.ring(point, band) {
             Ring::In => return,
             Ring::Out => None,
             Ring::Open(diag) => Some(diag),

@@ -1,7 +1,8 @@
 //! **A meeting the span ends found is not solved for again where it is
 //! the only one, and a second one never goes unread** (`pose`'s module
-//! docs, "A found meeting that is all of them"): a circle's arc and a
-//! line with one end on the other, at `f64`, `Interval` and over a box.
+//! docs, "A found meeting that is all of them"): a circle's or an
+//! ellipse's arc and a line with one end on the other, at `f64`,
+//! `Interval` and over a box.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -331,17 +332,22 @@ fn ellipse<T: Real>(a: f64, b: f64) -> Curve3<T> {
     Curve3::Ellipse(Ellipse::new(at, size(a), size(b)))
 }
 
-/// The meetings of `conic` run from its end `(at, 0)` nearly a turn, short
-/// of it by `gap`, with the line through that end in the tangent there,
-/// `tilt` out of the plane. `None` where it refuses.
-fn beside<T: StoresFoot>(conic: &Curve3<T>, at: f64, gap: T, tilt: f64) -> Option<usize> {
+/// The meetings of `conic` over `arc`, one end of it at `(at, 0)`, with the
+/// line through that end in the tangent there, `tilt` out of the plane.
+/// `None` where it refuses.
+fn beside<T: StoresFoot>(conic: &Curve3<T>, at: f64, arc: (T, T), tilt: f64) -> Option<usize> {
     let k = T::from_f64;
     let from = Point3::new(k(at), T::zero(), T::zero());
     let l = line(from, [0.0, tilt.cos(), tilt.sin()]);
-    let arc = Span::new(conic, (T::zero(), k(TAU) - gap));
+    let arc = Span::new(conic, arc);
     meet(&arc, &Span::new(&l, (k(-0.08), k(0.08))), band())
         .ok()
         .map(|m| m.points.len())
+}
+
+/// Nearly a turn from the conic's end at the angle zero, short by `gap`.
+fn round_to<T: Real>(gap: T) -> (T, T) {
+    (T::zero(), T::from_f64(TAU) - gap)
 }
 
 /// **An arc come round to a boxed gap is not one meeting**: an ellipse's
@@ -355,9 +361,28 @@ fn an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting() {
     let (a, b, tilt) = (27.78576550413983, 0.2882194814065944, 0.0256);
     let mid = TAU - 6.283185231764024;
     let (lo, hi) = (mid - 5.29e-8, mid + 5.29e-8);
-    let member = |gap: f64| beside::<f64>(&ellipse(a, b), a, gap, tilt);
+    let member = |gap: f64| beside::<f64>(&ellipse(a, b), a, round_to(gap), tilt);
     assert_eq!((member(lo), member(hi)), (Some(1), Some(2)), "the members");
-    let boxed = over_a_box(mid, 5.29e-8, |gap| beside(&ellipse(a, b), a, gap, tilt));
+    let boxed = over_a_box(mid, 5.29e-8, |gap| {
+        beside(&ellipse(a, b), a, round_to(gap), tilt)
+    });
+    assert_eq!(boxed, None, "a box whose members part is refused");
+}
+
+/// **An end held undecided leaves the list short**: the same ellipse run
+/// the other way, so the moving end is read first, reads neither on nor
+/// off, and is held with no ring open. Red where a list is called whole
+/// with an end held.
+#[test]
+fn an_end_held_undecided_leaves_the_list_short() {
+    let (a, b, tilt) = (27.78576550413983, 0.2882194814065944, 0.0256);
+    let (lo, hi) = (0.9 * E / b, 3.0 * E / b);
+    let member = |gap: f64| beside::<f64>(&ellipse(a, b), a, (gap - TAU, 0.0), tilt);
+    assert_eq!((member(lo), member(hi)), (Some(1), Some(2)), "the members");
+    let boxed = over_a_box(0.5 * (lo + hi), 0.5 * (hi - lo), |gap| {
+        let arc = (gap - Boxed::from_f64(TAU), Boxed::zero());
+        beside(&ellipse(a, b), a, arc, tilt)
+    });
     assert_eq!(boxed, None, "a box whose members part is refused");
 }
 
@@ -367,11 +392,11 @@ fn an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting() {
 fn a_circle_come_round_to_a_boxed_gap_is_not_one_meeting() {
     for (tilt, lo, hi) in [(0.0, 1e-8, 1e-7), (0.02, 1e-8, 9e-8)] {
         let c = circle(0.0, 0.0, 0.5);
-        let member = |gap: f64| beside::<f64>(&c, 0.5, gap, tilt);
+        let member = |gap: f64| beside::<f64>(&c, 0.5, round_to(gap), tilt);
         assert_eq!((member(lo), member(hi)), (Some(1), Some(2)), "{tilt}");
         let boxed = over_a_box(0.5 * (lo + hi), 0.5 * (hi - lo), |gap| {
             let k = Boxed::from_f64;
-            beside(&circle(k(0.0), k(0.0), k(0.5)), 0.5, gap, tilt)
+            beside(&circle(k(0.0), k(0.0), k(0.5)), 0.5, round_to(gap), tilt)
         });
         assert_eq!(boxed, None, "tilt {tilt}: the members part");
     }
@@ -445,6 +470,69 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
     };
     assert!(one(1.1 * edge), "steeper");
     assert!(!one(0.9 * edge), "shallower");
+}
+
+/// **The crossing's bound counts the escalation beside its run**: a line
+/// square to the plane of a circle a few escalations across, at either side
+/// of `r/2 = 3e`. Red where the bound is `2e/|ν|` alone.
+#[test]
+fn a_crossing_counts_the_escalation_beside_its_run() {
+    let one = |r: f64| {
+        let (c, square) = (circle(0.0, 0.0, r), [0.0, FRAC_PI_2]);
+        answered(&c, r, square, "curve_pair_pose_found_one", Sign::Positive)
+    };
+    assert!(one(7.0 * E), "wider");
+    assert!(!one(5.0 * E), "tighter");
+}
+
+/// **The run is read by the greatest speed over the residual's swing**, not
+/// by the slope alone: at an ellipse's flat vertex the two are `20` apart.
+/// On a circle they are equal, so no circle's row can tell.
+#[test]
+fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
+    let (near, far) = (0.1_f64, 2.0_f64);
+    let zero = |run: f64| {
+        // The angle turns `far/near` faster than the line does there.
+        let turn = [run * near / (PI * far * far), 0.0];
+        let row = "curve_pair_pose_found_run";
+        answered(&ellipse(near, far), near, turn, row, Sign::Zero)
+    };
+    assert!(zero(0.7 * Z), "inside the zero");
+    assert!(!zero(1.4 * Z), "past it");
+}
+
+/// **Beside the crossing's threshold the box's record parts from its
+/// member's**, pinned as it stands: the member answers by
+/// `curve_pair_pose_found_one`, the box straddles the row and solves, and
+/// both read the one meeting with nothing undecided. An answering reading
+/// that a box cannot take is
+/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
+#[test]
+fn both_runs_leave_one_record_beside_the_crossings_threshold() {
+    fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(&'static str, Sign)>, usize) {
+        let k = T::from_f64;
+        let from = Point3::new(k(0.5), k(0.0), k(0.0));
+        let dir = Vec3::new(k(0.0), (k(1.0) - tilt.powi(2)).sqrt(), tilt);
+        let l = Curve3::line(from, UnitVec3::squared(dir));
+        let c = circle(k(0.0), k(0.0), k(0.5));
+        let (arc, run) = ((k(0.0), k(1.5)), (k(0.0), k(0.5)));
+        let bracket = Bracket::open();
+        let met = meet(&Span::new(&c, arc), &Span::new(&l, run), band());
+        let log = bracket.finish();
+        let verdicts = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        let met = met.ok().map(|m| m.points.len());
+        (met, verdicts, log.escalations.len())
+    }
+    // Just steep enough: `ν³ = 4eκ` is the threshold.
+    let steep = 1.005 * (4.0 * E / 0.5_f64).cbrt();
+    let member = read(steep);
+    let boxed = over_a_box(steep, 0.01 * steep, read);
+    assert_eq!((member.0, member.2), (Some(1), 0), "the member answers");
+    assert_eq!((boxed.0, boxed.2), (Some(1), 0), "and so does the box");
+    let what = "two records of one crossing";
+    test_utils::pinned_red::row(1e-9, &[1e-9], what, &["one record"], || {
+        assert_eq!(boxed.1, member.1, "one record");
+    });
 }
 
 /// **The run in the plane counts `π` and the conic's speed**: through a

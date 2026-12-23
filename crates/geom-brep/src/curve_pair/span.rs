@@ -208,9 +208,6 @@ pub enum SpanEnd {
     Stop,
 }
 
-/// Both ends, in the order [`Span::ends`] gives them.
-pub(super) const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
-
 /// **Which speed bound [`Span::end_gap`] meters a gap at**: the one whose
 /// reading the caller will act on is sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -872,13 +869,23 @@ impl<'a, T: Decide> Span<'a, T> {
     /// at**: this span's middle, and halfway between each of its ends and
     /// each of `feet`, the feet on this carrier of the other span's ends,
     /// each named about the middle ([`Self::branch`]) and held to the span.
-    /// A positive-length overlap of the two spans holds one of them: it
-    /// ends at ends of this span and at feet inside it, and where both are
-    /// feet it is the other span, whose own middle is read. A foot past
-    /// the span ends no overlap, and the points halfway to it would be
-    /// this span's by accident of where that end lies. An endless span has no
-    /// ends, so its middle alone: the overlap with an ended span is that
-    /// span, whose own middle holds it.
+    /// A positive-length overlap of two spans of one curve holds one of
+    /// either span's: it ends at ends of this span and at feet inside it.
+    ///
+    /// - No foot inside: the overlap is this span, and holds its middle.
+    /// - One inside: the overlap runs from it to one of this span's ends.
+    /// - Both inside: it is the other span, which reads its own middle, or
+    ///   on a closed curve the two pieces from this span's ends.
+    ///
+    /// Holding a foot inside changes nothing, so no overlap loses its
+    /// point. **A foot past the span ends no overlap**: unheld, the points
+    /// halfway to it lie on this span by accident of where that end lies,
+    /// and over a box can fall on a joint at some members alone. Held, it
+    /// is this span's end, and so is one point halfway. That point says
+    /// nothing of a run: it reads at the end ([`Hit::End`]), and a run is
+    /// read from a point inside. An endless span has no ends, so its middle
+    /// alone: the overlap with an ended span is that span, whose own middle
+    /// holds it.
     ///
     /// The naming's one tie is a foot at the middle's antipode. On a span
     /// short of a turn that is past the span on either copy; a foot at an
@@ -1384,6 +1391,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
+        const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];
         for (which, chord) in ENDS.into_iter().zip(&mut chords) {
             let read = decide_reported(

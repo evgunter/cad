@@ -700,18 +700,21 @@
 //! are one stretch. So a near miss in the band's gap adjoins the found
 //! meeting and is its stretch (C5).
 //!
-//! **On the spans.** The stretch lies within a quarter turn, so a line's
-//! foot on it is monotone, and a part of it on both spans that the found
-//! meeting is not on ends at a span's end in it, within `z` of the other
-//! span. That end is a meeting the ends' readings found, so it is on the
-//! list, *if the list is whole*: every end read, and every ring by which
-//! one was taken for another decided. Over a box a ring can be undecided,
-//! the arc's gap parting the spans at some member and not at another, so
-//! only a list so decided is read ([`Every`]); any other is solved for.
+//! **On the spans.** Walk the stretch by the conic's angle, each of its
+//! points with its foot on the line. A part of it on both spans, parted
+//! from the found meeting's by points off one of them, stops where the
+//! walk crosses a span's end: the arc's own, or the line's as the foot
+//! passes it. That end is on both spans within `c`, so its own reading
+//! met it. Read in the zero it is a meeting on the list, and read in the
+//! gap (a near miss the end cuts off) it is held. So the found meeting is
+//! all there is *if the list is whole*: every end read, none held, and
+//! every ring by which one was taken for another decided. Over a box a
+//! ring can be undecided, the arc's gap parting the spans at some member
+//! and not at another, so only a list so decided is read ([`Every`]); any
+//! other is solved for.
 //!
 //! **In one plane** (`curve_pair_pose_found_run`), the pair read flat
-//! (`curve_pair_pose_level_flat`; what a lean below the zero leaves is the
-//! item "In one plane" above names). `R = c₀ + A·cos(θ − θ_hi)`, and the
+//! (`curve_pair_pose_level_flat`). `R = c₀ + A·cos(θ − θ_hi)`, and the
 //! one root the found meeting `J` leaves owed is its reflection. With `δ ≤
 //! π/2` the angle from `θ_J` to `R`'s nearer extreme, `|R′(θ_J)| = A·sin δ`
 //! and `δ ≤ (π/2)·sin δ`, so the reflection is an arc of at most
@@ -732,7 +735,13 @@
 //! distance `g² = (νs)² + σ²` has
 //! `(g²)″/2 = ν² + σ′² + σσ″ ≥ ν² − 2κm`. Where `ν²/(2κ) > m`,
 //! which gives `m ≤ 1/(2κ)`, `g²` is convex, and its points within `c` are
-//! one stretch. Shallower than about `|ν|³ = 4eκ` the inequality is false.
+//! one stretch. The conic's side of it is one stretch too. Its points
+//! within `c` of the line's at `s` are one arc, since a disc of radius
+//! `c < 1/κ` meets a convex curve of bend at most `κ` in one, and that arc
+//! holds the conic's nearest point, which moves continuously with `s`; so
+//! the arcs join up over the stretch, and every conic point within `c` of
+//! the line is in the arc at its foot. Shallower than about `|ν|³ = 4eκ`
+//! the inequality is false.
 //!
 //! A reading that does not answer leaves nothing on the log, and the pose
 //! solves for the rest.
@@ -759,8 +768,8 @@ use geom_core::k_stats::{Pick, choose, decide, straddle};
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 
-use super::span::{ENDS, Span};
-use super::{Arm, AtEnds, MeetFault, Method};
+use super::span::Span;
+use super::{Arm, MeetFault, Method};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
@@ -940,8 +949,9 @@ pub fn pose<T: geom::StoresFoot>(
 /// **The meetings the spans' ends found**, and whether that is every end
 /// that meets the other span: `whole` where every end's reading, and its
 /// ring by the meetings before it, was decided. Over a box an end can be
-/// read as a found meeting's though some member parts the two, and the
-/// list is then short.
+/// left undecided, and the list is then short. Each meeting on it is one
+/// all the same, so its root is divided out of a short list too; that
+/// they are all there are is [`Known::every`]'s to say.
 pub(super) struct Known<T: geom_core::Real> {
     found: Vec<Candidate<T>>,
     whole: bool,
@@ -961,9 +971,20 @@ impl<T: geom_core::Real> Known<T> {
         }
     }
 
-    /// The meetings `found`, `whole` where no end was left undecided.
-    pub(super) const fn of(found: Vec<Candidate<T>>, whole: bool) -> Self {
-        Self { found, whole }
+    /// The meetings `read` holds of `a` and `b`, once both spans' ends are
+    /// read into it. The one way to a list that is whole.
+    pub(super) fn of(a: &Span<'_, T>, b: &Span<'_, T>, read: &super::Found<T>) -> Self
+    where
+        T: Decide,
+    {
+        Self {
+            found: read
+                .points
+                .iter()
+                .map(|m| super::candidate(a, b, m))
+                .collect(),
+            whole: read.whole(),
+        }
     }
 
     /// The list with the spans' roles swapped.
@@ -997,8 +1018,8 @@ pub(super) fn closed<T: geom::StoresFoot>(
         Arm::LineLine => line_line(a, b, band),
         Arm::LineConic => line_conic(a, b, known, band),
         Arm::ConicLine => Ok(swapped(line_conic(b, a, &flipped, band)?)),
-        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, &known.found, band),
-        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, known, band),
+        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, known, band),
         Arm::CircleEllipse => Ok(swapped(conic_conic(
             b,
             a,
@@ -1006,7 +1027,7 @@ pub(super) fn closed<T: geom::StoresFoot>(
             &flipped.found,
             band,
         )?)),
-        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, known, band),
     }
 }
 
@@ -1105,25 +1126,23 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
-) -> Vec<(Candidate<T>, AtEnds)> {
+) -> Vec<Candidate<T>> {
     let mut out = Vec::with_capacity(4);
-    for ((ta, point), end) in a.ends().zip(ENDS) {
-        let c = Candidate {
+    for (ta, point) in a.ends() {
+        out.push(Candidate {
             point,
             ta,
             tb: foot(b, point, band),
             bound: None,
-        };
-        out.push((c, AtEnds::of_a(end)));
+        });
     }
-    for ((tb, point), end) in b.ends().zip(ENDS) {
-        let c = Candidate {
+    for (tb, point) in b.ends() {
+        out.push(Candidate {
             point,
             ta: foot(a, point, band),
             tb,
             bound: None,
-        };
-        out.push((c, AtEnds::of_b(end)));
+        });
     }
     out
 }
@@ -1870,7 +1889,9 @@ fn line_conic<T: geom::StoresFoot>(
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
-/// reading leaves nothing beside the longer one's.
+/// reading leaves nothing on the log beside the longer one's. The symbolic
+/// tier's counts of the abandoned reading stay on the node: `detached`
+/// frames the log alone, as `k_stats::trial` does not.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, dropped where the pose solves for the rest instead"
@@ -2088,7 +2109,7 @@ fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     coplanar: Coplanar,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
@@ -2147,8 +2168,7 @@ fn conic_conic<T: geom::StoresFoot>(
             Pick::Negative | Pick::Tie => false,
         };
         if across_b {
-            let flipped: Vec<_> = known.iter().copied().map(flip).collect();
-            let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
+            let read = transverse((b, &kb, &ka, a), &hb, arm, &known.flipped(), band);
             return Ok(swapped(read?));
         }
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
@@ -2229,7 +2249,7 @@ fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
     lever: Lever<T>,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let range = Range::over(h);
@@ -2241,6 +2261,7 @@ fn transverse<T: geom::StoresFoot>(
         height: h.h,
     };
     let joints: Vec<_> = known
+        .found
         .iter()
         .map(|c| window::Joint {
             point: c.point,
@@ -2373,7 +2394,7 @@ fn coplanar_circles<T: Decide>(
     kb: &dyn Conic<T>,
     slant: T,
     place: &impl Fn(T) -> Candidate<T>,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ra, rb) = (ka.speed_hi(), kb.speed_hi());
@@ -2409,7 +2430,7 @@ fn coplanar_circles<T: Decide>(
             cross_hi: hi * (far + rb) / swing,
         },
     };
-    let found: Vec<T> = known.iter().map(|c| c.ta).collect();
+    let found: Vec<T> = known.found.iter().map(|c| c.ta).collect();
     Ok(match owed(ka, &range, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
@@ -3083,8 +3104,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
             };
-            let known = Known::of(vec![j], true);
-            slant.found_run(&known.every().unwrap(), (1.0, r.swing()), band)
+            slant.found_run(&Every(&[j]), (1.0, r.swing()), band)
         };
         assert!(run(0.0), "in the plane");
         assert!(!run(5e-9), "over it by half the gap");

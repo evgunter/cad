@@ -34,6 +34,17 @@ that unit leaves outside the door:
   question's escalation where no attempt answers, and hands back only a
   sign. So the site drops its own detached record, and under `probe` that
   record's samples with it.
+  **An answering reading parts the lanes**: where a box straddles the
+  first reading's threshold, `f64` answers and logs it and the box goes on
+  to the solve, both reading the one meeting, and the records differ, so
+  the leaf is refused as `Parted` and never bisected. Measured (PR 9951's
+  second review, ε 1e-9): a line across a circle of radius 0.5 at 1.005 of
+  the threshold's slope, boxed by a hundredth of it; pinned by `geom-brep`
+  `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+  With the first reading off the two records are equal there, though the
+  solve's own routes part elsewhere. The census drops `meet`'s verdicts;
+  `curve_face.rs` logs them. No document in the 1e-4 screens lost a
+  certificate by it.
 
 For each: what the question is, what the reader hands back (all of it
 recorded, nothing else escaping), and a row that drives a document
