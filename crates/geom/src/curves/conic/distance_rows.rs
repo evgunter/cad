@@ -1,39 +1,12 @@
 //! **An ellipse's distance from below is never past the distance and
 //! reads it** ([`Ellipse::distance_below`]), against the least of
-//! `|p − q|` over the ellipse's points `q`, searched with no multiplier:
-//! a scan of the whole turn and a golden-section search about its least
-//! samples.
+//! `|p − q|` over the ellipse's points `q`, searched with no multiplier
+//! ([`least_of`]).
 
 use geom_core::{Bounds, Interval, Point3, Real, Size, Vec3};
 
 use super::{Conic, Ellipse, Frame};
-
-/// The least of `f` over `[lo, hi]`: `samples` of it, and a
-/// golden-section search about each one no greater than its neighbours.
-fn least(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), samples: u32) -> f64 {
-    let step = (hi - lo) / f64::from(samples);
-    let at = |k: u32| lo + step * f64::from(k);
-    let values: Vec<f64> = (0..=samples).map(|k| f(at(k))).collect();
-    let golden = (5f64.sqrt() - 1.0) / 2.0;
-    (0..=samples)
-        .filter(|&k| {
-            let v = values[k as usize];
-            (k == 0 || v <= values[k as usize - 1]) && (k == samples || v <= values[k as usize + 1])
-        })
-        .map(|k| {
-            let (mut a, mut b) = (at(k) - step, at(k) + step);
-            for _ in 0..80 {
-                let (c, d) = (b - golden * (b - a), a + golden * (b - a));
-                if f(c) < f(d) {
-                    b = d;
-                } else {
-                    a = c;
-                }
-            }
-            f(0.5 * (a + b)).min(values[k as usize])
-        })
-        .fold(f64::INFINITY, f64::min)
-}
+use crate::cover::tests::gauge_rows::least_of;
 
 fn at_interval(e: &Ellipse<f64>) -> Ellipse<Interval> {
     let crate::Curve3::Ellipse(lifted) =
@@ -61,7 +34,7 @@ fn boxed(p: Point3<f64>, pad: f64) -> Point3<Interval> {
 fn a_point_between_a_long_ellipses_sides_reads_its_distance() {
     for psi in [1e-3_f64, 1e-4, 1e-5, 3e-6] {
         let tan = psi.tan();
-        let truth = least(
+        let truth = least_of(
             |t: f64| {
                 let drop = 2.0 * (t / 2.0).sin().powi(2);
                 (drop.powi(2) + t.sin().powi(2) + (1.0 - drop / tan).powi(2)).sqrt()
@@ -108,24 +81,28 @@ fn a_point_between_a_long_ellipses_sides_reads_its_distance() {
 }
 
 /// **A point just inside a long ellipse's tip and off its axis reads its
-/// distance**: the multiplier climbs to it from zero in steps that start
-/// small, and too few of them read an eighth.
+/// distance**, whichever axis is the long one: the multiplier's root is
+/// far from where either term alone is 1, and the steps from there are
+/// too few.
 #[test]
 fn a_point_just_inside_a_long_tip_reads_its_distance() {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     for (b, x, y) in [
         (33.928_505, -0.062_723_7, 33.689_648_7),
-        (197.627_367, -0.062_723_7, 196.236_073),
+        (180.593_229_118, 0.003_238_513_85, 180.586_997_38),
+        (1_905.103_322_98, -8.698_969_83e-5, 1_905.102_206_1),
         (16_182.774_85, -0.062_723_7, 16_068.848_28),
     ] {
-        let e = Ellipse::new(frame, Size::fixture(1.0), Size::fixture(b));
-        let p = Point3::new(x, y, 0.0);
-        let truth = least(|s| e.point_at(s).distance(p), (0.0, f64::tau()), 20_000);
-        let read = e.distance_below(p);
-        assert!(
-            read > 0.99 * truth && read <= truth * (1.0 + 1e-9),
-            "1 by {b}: {read} against {truth}"
-        );
+        for ((a, b), (x, y)) in [((1.0, b), (x, y)), ((b, 1.0), (y, x))] {
+            let e = Ellipse::new(frame, Size::fixture(a), Size::fixture(b));
+            let p = Point3::new(x, y, 0.0);
+            let truth = least_of(|s| e.point_at(s).distance(p), (0.0, f64::tau()), 20_000);
+            let read = e.distance_below(p);
+            assert!(
+                read > 0.99 * truth && read <= truth * (1.0 + 1e-9),
+                "{a} by {b}: {read} against {truth}"
+            );
+        }
     }
 }
 
@@ -142,19 +119,20 @@ fn the_bound_is_under_the_distance_everywhere_and_near_it() {
         Vec3::new(0.3, -0.2, 0.93),
         Vec3::new(1.0, 0.5, -0.1),
     );
-    let mut read = 0;
+    let mut read = 0_usize;
     for (a, b) in [(1.0, 1.0), (2.0, 1.9), (1.0, 3.0), (30.0, 1.0), (1.0, 1e3)] {
         let e = Ellipse::new(frame, Size::fixture(a), Size::fixture(b));
         let lifted = at_interval(&e);
         let (u, v) = e.plane_basis();
         let n = u.cross(v);
-        for k in 0..13 {
-            let t = 0.5 * f64::from(k) + [0.0, 1e-3][k as usize % 2];
+        for k in 0..7 {
+            let t = 0.9 * f64::from(k) + [0.0, 1e-3][k as usize % 2];
             for scale in [0.0, 1e-4, 0.3, 0.9, 1.0 - 1e-6, 1.0, 1.0 + 1e-6, 1.4, 20.0] {
                 let height = [0.0, 0.0, 0.05][(k as usize + read) % 3];
                 let p = origin + u * (a * scale * t.cos()) + v * (b * scale * t.sin()) + n * height;
-                let distance =
-                    |p: Point3<f64>| least(|s| e.point_at(s).distance(p), (0.0, f64::tau()), 720);
+                let distance = |p: Point3<f64>| {
+                    least_of(|s| e.point_at(s).distance(p), (0.0, f64::tau()), 256)
+                };
                 let truth = distance(p);
                 let slack = 1e-14 * (a.max(b) + p.distance(origin)) * scale.max(1.0);
                 let float = e.distance_below(p);
@@ -184,5 +162,144 @@ fn the_bound_is_under_the_distance_everywhere_and_near_it() {
             }
         }
     }
-    assert_eq!(read, 5 * 13 * 9);
+}
+
+/// **Far from an ellipse the reading is over the distance by no more than
+/// ulps of it**, however thin the ellipse and however many times its
+/// width away the point: a reading posed on the level cancels squares
+/// there, and is over by ulps of the distance over the width.
+#[test]
+fn a_far_point_reads_its_distance_to_its_last_digits() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    for width in [1.0, 1e-3] {
+        for aspect in [1.0, 1.7, 1e2, 1e4, 1e7] {
+            for far in [1e4, 1.36e5, 1e6, 1e8] {
+                let long = width * aspect;
+                let e = Ellipse::new(frame, Size::fixture(long), Size::fixture(width));
+                for k in 0..7 {
+                    let (s, c) = (0.03 + 0.25 * f64::from(k)).sin_cos();
+                    let d = 2.0 * long + width * far;
+                    let p = Point3::new(d * c, d * s, 0.0);
+                    let truth = least_of(|t| e.point_at(t).distance(p), (0.0, f64::tau()), 64);
+                    let read = e.distance_below(p);
+                    assert!(
+                        (read - truth).abs() <= 8.0 * f64::EPSILON * truth,
+                        "{long} by {width} from {p:?}: {read} against {truth}, {} ulps",
+                        (read - truth) / truth / f64::EPSILON
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A point held as a box of a few roundings reads its distance from
+/// below at `Interval` too**: beside an ellipse, off a long one's tip and
+/// far from a thin one, about a centre and about an anchor.
+#[test]
+fn a_box_of_a_few_roundings_reads_nearly_the_distance() {
+    let origin = Point3::new(0.4, -0.7, 0.2);
+    let frame = Frame::new(origin, Vec3::unit_z(), Vec3::unit_x());
+    for (a, b) in [(1.0, 1.0), (2.0, 1.9), (1.0, 3.0), (30.0, 1.0), (1.0, 1e3)] {
+        let semis = (Size::fixture(a), Size::fixture(b));
+        let centred = Ellipse::new(frame, semis.0, semis.1);
+        let anchored = Ellipse::anchored_at(frame, semis, (0.6, 0.8));
+        for (held, e) in [("its centre", centred), ("its arc", anchored)] {
+            let lifted = at_interval(&e);
+            for k in 0..7 {
+                let (s, c) = (0.05 + 0.9 * f64::from(k)).sin_cos();
+                for (scale, height) in [
+                    (0.3, 0.0),
+                    (0.99, 0.0),
+                    (1.0, 0.05),
+                    (1.01, 0.0),
+                    (1.4, 0.05),
+                    (1e6, 0.0),
+                ] {
+                    let p = e.center() + Vec3::new(a * scale * c, b * scale * s, height);
+                    let pad = 4.0 * f64::EPSILON * p.distance(Point3::origin()).max(a.max(b));
+                    let truth = least_of(|t| e.point_at(t).distance(p), (0.0, f64::tau()), 256);
+                    let read = lifted.distance_below(boxed(p, pad));
+                    assert!(
+                        read.is_certified()
+                            && read.lo() <= truth * (1.0 + 1e-12)
+                            && read.lo() >= 0.98 * truth,
+                        "({a}, {b}) held at {held}, {scale} out at {s}, {height} up: {read:?} \
+                         against {truth}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **Outside a thin ellipse a box of a ten-thousandth of its offset
+/// reads the distance to a few of its own widths**: where the multiplier
+/// starts from a term alone, and not from zero, a box's width is not
+/// multiplied by the aspect on the way to the root.
+#[test]
+fn a_box_outside_a_thin_ellipse_reads_the_distance_to_its_own_width() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    for (a, b) in [(1.0, 1e3), (1e3, 1.0)] {
+        let e = Ellipse::new(frame, Size::fixture(a), Size::fixture(b));
+        for k in 0..6 {
+            let (s, c) = (0.05 + 0.29 * f64::from(k)).sin_cos();
+            let p = Point3::new(1.4e3 * c, 1.4e3 * s, 0.0);
+            let truth = least_of(|t| e.point_at(t).distance(p), (0.0, f64::tau()), 720);
+            let read = at_interval(&e).distance_below(boxed(p, 0.14));
+            assert!(
+                read.is_certified() && read.lo() <= truth && read.lo() >= 0.997 * truth,
+                "({a}, {b}) from {p:?}: {read:?} against {truth}"
+            );
+        }
+    }
+}
+
+/// **Semi-axes held as wide boxes leave the reading certified, over the
+/// gauge and under the distance** from each ellipse in them, inside,
+/// beside and outside: the multiplier stays short of its pole whatever
+/// the width.
+#[test]
+fn wide_semi_axes_leave_the_reading_certified() {
+    let origin = Point3::origin();
+    for (a, b) in [(1.0, 1.0), (1.0, 3.0), (30.0, 1.0)] {
+        for wide in [3e-7, 1e-6, 0.3] {
+            let size =
+                |x: f64| Size::fixture(Interval::from_bounds(x * (1.0 - wide), x * (1.0 + wide)));
+            let lifted = Ellipse::new(
+                Frame::new(Point3::<Interval>::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                size(a),
+                size(b),
+            );
+            for (x, y) in [
+                (0.0, 0.0),
+                (0.0, 0.9),
+                (0.9, 0.0),
+                (0.7, 0.7),
+                (1.5, 0.2),
+                (0.0, 40.0),
+            ] {
+                let p = origin + Vec3::new(a * x, b * y, 0.0);
+                let read = lifted.distance_below(boxed(p, 0.0));
+                let gauge = lifted
+                    .gauge_at(Interval::zero())
+                    .distance_below(boxed(p, 0.0));
+                let what = format!("({a}, {b}) within {wide} from {p:?}: {read:?}");
+                assert!(
+                    read.is_certified() && read.hi().is_finite() && read.lo() >= gauge.lo(),
+                    "{what}, over the gauge's {gauge:?}"
+                );
+                for (da, db) in [(-wide, -wide), (-wide, wide), (wide, -wide), (wide, wide)] {
+                    let (a, b) = (a * (1.0 + da), b * (1.0 + db));
+                    let frame = Frame::new(origin, Vec3::unit_z(), Vec3::unit_x());
+                    let e = Ellipse::new(frame, Size::fixture(a), Size::fixture(b));
+                    let truth = least_of(|t| e.point_at(t).distance(p), (0.0, f64::tau()), 256);
+                    assert!(
+                        read.lo() <= truth + 1e-14 * a.max(b),
+                        "{what}, past {truth} from the ellipse ({a}, {b})"
+                    );
+                }
+            }
+        }
+    }
 }

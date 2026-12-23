@@ -76,6 +76,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Table("Row"),
     NameCarrier::Table("TorusDatum"),
     NameCarrier::Table("Meter"),
+    // A piece of a spline wall decided off its partner, by the sweep and
+    // the sides alike.
+    NameCarrier::Const("EXCLUDED"),
     NameCarrier::Const("SQUARE_ORDER"),
     NameCarrier::Const("RADII"),
     // The cone × torus pose's apex rows (`pair_section/cone_torus.rs`).

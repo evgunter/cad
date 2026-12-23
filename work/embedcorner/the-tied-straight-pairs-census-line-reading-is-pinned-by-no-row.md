@@ -2,10 +2,9 @@
 id: the-tied-straight-pairs-census-line-reading-is-pinned-by-no-row
 kind: issue
 title: Tier 3's census line reading of a tied straight pair is pinned by no row: dropping it reds nothing over topo and sweep
-status: closed
+status: open
 opened: 2026-12-12
 priority: P3
-closed: 2026-12-12
 ---
 
 
@@ -34,12 +33,20 @@ with
 `a-short-arm-straight-pair-passes-tier-3-silently-though-its-sense-is-undecided`,
 whose ruling decides whether that silent pass stands.
 
-## Closed (2026-12-12, PR 8844's fix pass)
+## A row pinned it (2026-12-12, PR 8844's fix pass)
 
 PR 8844's reviewers built the row. It is the prism with a sliver corner
 at an in-band angle (R2's fixture), pinned as
-`a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle`.
+`a_doubled_line_does_not_revert::a_sliver_corner_refuses_at_its_wall_edges_wedge`.
 It is red under M10, where the census's line reading is dropped and the
 in-band corner is handed on and refused. Whether that pair's silent pass
 is legal is
 `a-short-arm-straight-pair-passes-tier-3-silently-though-its-sense-is-undecided`.
+
+## Reopened (2026-12-23, the wedge read by the faces' parting)
+
+That row's corner is now refused at tier 3 by its wall edge's wedge
+before the tie is asked, in both of its groups: a prism's walls part by
+the margin the tie's sine is levered to. So the census reading has no
+row again. A body that reaches it needs two edges at an in-band angle
+whose own faces part past the band.

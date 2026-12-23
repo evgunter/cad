@@ -4166,22 +4166,19 @@ mod tests {
             // costs milliseconds a station there).
             let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
-            {
-                let pad = 1e-3;
-                let at = points[index % points.len()];
-                let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
-                let one =
-                    BoundaryStations(vec![Point3::new(boxed(at.x), boxed(at.y), boxed(at.z))]);
-                let (run, reference) = (
-                    one.run_from_edge(&lifted, span).length(),
-                    one.run_from_edge_by_covers(&lifted, span).length(),
-                );
-                assert_eq!(
-                    ends(run),
-                    ends(reference),
-                    "Interval, pad {pad}, carrier {index}: {run:?} against {reference:?}"
-                );
-            }
+            let pad = 1e-3;
+            let at = points[index % points.len()];
+            let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
+            let one = BoundaryStations(vec![Point3::new(boxed(at.x), boxed(at.y), boxed(at.z))]);
+            let (run, reference) = (
+                one.run_from_edge(&lifted, span).length(),
+                one.run_from_edge_by_covers(&lifted, span).length(),
+            );
+            assert_eq!(
+                ends(run),
+                ends(reference),
+                "Interval, pad {pad}, carrier {index}: {run:?} against {reference:?}"
+            );
         }
     }
 

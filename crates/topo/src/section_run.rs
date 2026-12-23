@@ -42,12 +42,12 @@
 //! point, which is the distance `s` a parting is read over
 //! ([`geom_brep`]'s parting meter), so it is a run from below.
 //!
-//! No verdict is taken: a piece of boundary counts where its cover's
-//! range of `h` reaches zero, which is a lattice choice between two
-//! values and not a branch, so an undecided piece counts.
+//! No verdict is taken: a piece of boundary counts unless its cover's
+//! range of `h` is read clear of zero, so an undecided piece counts, and
+//! counting one more only shortens the run.
 
 use geom::cover::{ParamWindow, Pieced, Site};
-use geom::{Curve3, carrier_speed};
+use geom::{Conic, Curve3, carrier_speed};
 use geom_brep::Station;
 use geom_core::{Decide, Lever, Point3};
 
@@ -121,8 +121,8 @@ impl<T: Decide> Rim<T> {
     }
 
     /// **How far the face runs from `station` of its edge `own` straight
-    /// across it**, from below (module docs). `None` where the face does not use `own` an odd
-    /// number of times or the reading is poisoned.
+    /// across it**, from below (module docs). `None` where the face does not
+    /// use `own` an odd number of times or the reading is poisoned.
     ///
     /// **The edge's own touch at the station is left out by argument.**
     /// With `c` the edge's curve, `c(t₀) = p`, `v = |c′(t₀)|` and `M` no
@@ -132,7 +132,8 @@ impl<T: Decide> Rim<T> {
     /// edge meets `N` at `p` alone, `h` monotone. A line has `M = 0` and
     /// is its window whole. A spline with a crease bounds no `M`: its
     /// window is empty, and the edge's own piece at the station reads a
-    /// run of zero.
+    /// run of zero. A conic meets the plane once more on its whole
+    /// carrier, in closed form ([`RimEdge::conic_again`]).
     pub(crate) fn run_across(&self, own: EdgeKey, station: &Station<T>) -> Option<Lever<T>> {
         let p = station.point();
         let tau = station.tangent().normalize();
@@ -148,7 +149,7 @@ impl<T: Decide> Rim<T> {
                         // Off the plane by more than the readings' own
                         // rounding: counted otherwise.
                         let pad = (lo.abs() + hi.abs() + level.abs()) * T::from_f64(ROUNDING);
-                        ((lo - level).max(level - hi) - pad).select_le_zero(near, far)
+                        counted((lo - level).max(level - hi) - pad, near)
                     }
                     // A piece nothing covers may be anywhere.
                     _ => T::zero(),
@@ -162,16 +163,36 @@ impl<T: Decide> Rim<T> {
             .filter(|edge| edge.key != own.key)
             .map(|edge| nearest(&edge.pieces))
             .fold(far, T::min);
-        let rest = own.rest_beside(station);
-        let run = if rest.is_empty() {
-            others
-        } else {
-            others.min(nearest(&own.carrier.pieces_over(&rest)))
+        let again = match &own.carrier {
+            Curve3::Line(_) => far,
+            Curve3::Circle(c) => own.conic_again(c, station),
+            Curve3::Ellipse(e) => own.conic_again(e, station),
+            Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+                nearest(&own.carrier.pieces_over(&own.rest_beside(station)))
+            }
         };
+        let run = others.min(again);
         // The boundary meets the plane again wherever the edge leaves it
         // once, so a run no crossing ends is a reading that missed one.
-        let run = (run - far / T::integer(2)).select_le_zero(run, T::zero());
+        let run = if run
+            .structure_bracket()
+            .is_some_and(|(_, hi)| hi >= f64::MAX)
+        {
+            T::zero()
+        } else {
+            run
+        };
         (!run.is_poison()).then(|| Lever::of_consumed_extent(run))
+    }
+}
+
+/// A crossing at `at`, or none, as far as can be, where the plane stands
+/// clear of it by `gap`. One whose gap is not read positive counts whole,
+/// so no enclosure of the run spans the two answers.
+fn counted<T: Decide>(gap: T, at: T) -> T {
+    match gap.structure_bracket() {
+        Some((lo, _)) if lo > 0.0 => T::from_f64(f64::MAX),
+        _ => at,
     }
 }
 
@@ -181,52 +202,95 @@ impl<T: Decide> Rim<T> {
 const ROUNDING: f64 = 1.0 / (1_u64 << 40) as f64;
 
 impl<T: Decide> RimEdge<T> {
+    /// **Where a conic edge meets the plane across it again**: how far
+    /// from the station, or as far as can be where the edge ends before it.
+    ///
+    /// With `r = c(t₀) − C` off the centre and `c′` the derivative,
+    /// `h(c(t₀ + u)) = v·sin u − k·(1 − cos u)`, `v = |c′|`, `k = r·τ`: a
+    /// sinusoid with one more zero, at `tan(u/2) = v/k`. There
+    /// `c − p = 2v(k·c′ − v·r)/(v² + k²)`, square to `τ`, of length
+    /// `2v·|r × τ|/(v² + k²) = 2ab/(v² + k²)` on semi-axes `a` and `b`,
+    /// whose product is the constant `|r × c′|`. A crossing a rounding
+    /// past the edge's end counts as the edge's.
+    fn conic_again(&self, conic: &impl Conic<T>, station: &Station<T>) -> T {
+        let two = T::integer(2);
+        let c1 = station.tangent();
+        let v = c1.norm();
+        let k = (station.point() - conic.frame().origin()).dot(c1) / v;
+        let (a, b) = conic.semi_axes();
+        let again = two * a * b / (v.powi(2) + k.powi(2));
+        let u = two * v.atan2(k);
+        let (start, end) = self.span;
+        let t = station.param();
+        // Past the edge's end going on, and short of its start coming back.
+        let past = (u - (end - t)).min((start - t) + T::tau() - u);
+        counted(
+            past - T::tau() * T::from_f64(ROUNDING),
+            again * (T::one() - T::from_f64(ROUNDING)),
+        )
+    }
+
     /// The edge's own parameters past the window about `station` in which
     /// it crosses the plane there alone ([`Rim::run_across`]), in pieces:
     /// cut at doublings of the window, so a piece near the station is as
-    /// short as it is near, then evenly. Empty for a line.
+    /// short as it is near, then evenly.
+    ///
+    /// Nearness is counted both ways round the span, so the far end of a
+    /// closed edge, which comes back to the station, is cut as finely as
+    /// the near one. Past the span's ends the window says nothing, since
+    /// the two may meet at a corner: what of it wraps round is among the
+    /// pieces.
     fn rest_beside(&self, station: &Station<T>) -> Vec<ParamWindow<T>> {
-        if matches!(self.carrier, Curve3::Line(_)) {
-            return Vec::new();
-        }
         let (start, end) = self.span;
+        let period = end - start;
         let speed = station.tangent().norm();
-        // No wider than the span: a curve that does not bend is all window.
-        let window = speed / carrier_speed::accel_hi(&self.carrier).max(speed / (end - start));
+        // No wider than the period: a curve that does not bend is all
+        // window.
+        let window = speed / carrier_speed::accel_hi(&self.carrier).max(speed / period);
+        let half = period / T::integer(2);
         let mut pieces = Vec::new();
-        for (stop, back) in [(end, false), (start, true)] {
-            let at = |u: T| {
-                if back {
-                    (station.param() - u).max(stop)
-                } else {
-                    (station.param() + u).min(stop)
+        for back in [false, true] {
+            // The offsets `[near, far]` off the station, on this side, a
+            // turn of the period either way, as far as they are the edge's.
+            let mut push = |near: T, far: T, wrapped: &[i64]| {
+                for &turns in wrapped {
+                    let at = |u: T| {
+                        let u = if back { -u } else { u };
+                        (station.param() + u + period * T::integer(turns))
+                            .max(start)
+                            .min(end)
+                    };
+                    let (lo, hi) = if back {
+                        (at(far), at(near))
+                    } else {
+                        (at(near), at(far))
+                    };
+                    // Offsets past the edge's end are none of it.
+                    if !matches!(
+                        (lo.structure_bracket(), hi.structure_bracket()),
+                        (Some((lo, _)), Some((_, hi))) if lo >= hi
+                    ) {
+                        pieces.push(ParamWindow::new(lo, hi));
+                    }
                 }
             };
-            let mut push = |near: T, far: T| {
-                let (lo, hi) = if back { (far, near) } else { (near, far) };
-                // An empty piece past the edge's end is no piece.
-                if !matches!(
-                    (lo.structure_bracket(), hi.structure_bracket()),
-                    (Some((lo, _)), Some((_, hi))) if lo >= hi
-                ) {
-                    pieces.push(ParamWindow::new(lo, hi));
-                }
-            };
+            push(T::zero(), window.min(half), &[-1, 1]);
             let mut near = window;
             for _ in 0..OWN_DOUBLINGS {
                 let step = near / T::integer(i64::from(OWN_CUTS));
                 for k in 0..OWN_CUTS {
                     let from = near + step * T::integer(i64::from(k));
-                    push(at(from), at(from + step));
+                    push(from.min(half), (from + step).min(half), &[-1, 0, 1]);
                 }
                 near = near * T::integer(2);
             }
-            let from = at(near);
-            let step = (stop - from) / T::integer(i64::from(OWN_REST));
+            let from = near.min(half);
+            let step = (half - from) / T::integer(i64::from(OWN_REST));
             for k in 0..OWN_REST {
                 push(
                     from + step * T::integer(i64::from(k)),
                     from + step * T::integer(i64::from(k + 1)),
+                    &[-1, 0, 1],
                 );
             }
         }

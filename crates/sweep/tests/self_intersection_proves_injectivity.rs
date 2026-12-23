@@ -11801,7 +11801,8 @@ fn a_section_seam_is_chosen_without_refusing_at_interval() {
 
 /// **Tier 3's kept runs are the reading against each piece's whole
 /// cover, bit for bit, at every slot** of bodies whose edges lie on
-/// every pieced kind: a lens wall's splines and a torus cut off its axis's spiric ovals, at both scalars
+/// every pieced kind: a lens wall's splines and a torus cut off its
+/// axis's spiric ovals, at both scalars
 /// ([`topo::Geometric::edge_runs_beside_their_reference`]). A kept run
 /// past its reference levers a pair further than the covers support.
 #[test]
