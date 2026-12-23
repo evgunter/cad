@@ -646,8 +646,16 @@
 //! the extreme between the roots is past the band's zero, the meetings on
 //! one side are parted by it from every point near the other root, so two on
 //! one side leave the other owed: two spans' ends can both meet the other
-//! span at one root. Where the extreme is within the zero, the reflection
-//! offered is in the found meeting's stretch.
+//! span at one root. Where the extreme is within the zero, nothing is owed
+//! ("A found meeting that is all of them", below).
+//!
+//! **A reflection in the zero and decided past a span's end is not owed**
+//! either, for a pair read flat. It is as far from the other carrier as the
+//! found meeting is, so it lies in the stretch about the other root, and a
+//! part of that stretch on both spans is parted from it by a span's end,
+//! whose own reading answers for the part (below, "On the spans"). Two
+//! circles' reflection carries no window, and one read off a span is no
+//! meeting on the same argument.
 //!
 //! **A found meeting need not be a root.** A meeting the ends find is a
 //! span's end within the zero band of the other span, which need not lie
@@ -732,6 +740,12 @@
 //! ring rule, and the extreme, on that arc, has `|R| ≤ z`. The other is
 //! `2A` from it, and `A > e` was read first (`curve_pair_pose_swing`), so
 //! `|R| ≤ c` is one arc about the nearer extreme.
+//!
+//! **At a touch** (`curve_pair_pose_touch_zero`), for the same flat pair and
+//! for two circles in one plane, whichever and however many meetings are
+//! found: the distance at an extreme is proved within the zero, and the other
+//! extreme is past it. The points within the zero are then one arc about that
+//! extreme, every root and every found meeting on it.
 //!
 //! **Across the plane** (`curve_pair_pose_found_one`). The line's unit
 //! direction makes the cosine `ν` with the conic's axis, and `κ` is the
@@ -1787,29 +1801,25 @@ fn line_conic<T: geom::StoresFoot>(
             }),
         }))
     };
+    // What the found meetings leave owed (module docs, "A found meeting that
+    // is all of them" and "The spans' ends, and deflation").
     let ends_all = |j| level.found_run(j, (k.speed_hi(), swing), band);
-    let touch = |at: T| level.within_zero(at);
-    if flat
-        && !known.is_empty()
-        && (known.iter().any(ends_all) || touch(range.at_hi) || touch(range.at_hi + T::pi()))
-    {
+    let touch = |at: T| in_zero(level.gap(at), band);
+    let one_stretch =
+        || known.iter().any(ends_all) || touch(range.at_hi) || touch(range.at_hi + T::pi());
+    if flat && !known.is_empty() && one_stretch() {
         return Ok(Pose::Generic(Vec::new()));
     }
-    // A found meeting is deflated, its reflection offered, unless the
-    // reflection is shown no root (module docs, "The spans' ends, and
-    // deflation"): then both roots are read (`Slant::roots`, which
-    // decides no gap between them), and ringing drops the one within the
-    // band of the found meeting's point.
+    let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
+    // Where a reflection is shown no root, both roots are read
+    // (`Slant::roots`, which decides no gap between them), and ringing drops
+    // the one within the band of the found meeting's point.
     let harmonic = match owed(&range, known, |c| c.tb) {
         Owed::Both => all_roots(&k, &range, band)?,
         Owed::Other(j) if reflected(&k, &range, j, e, band) => {
             let mirror = range.mirror(j.tb);
-            let past =
-                |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
-            if flat
-                && level.within_zero(mirror)
-                && (past(a, line.param(k.point_at(mirror))) || past(b, mirror))
-            {
+            let on_a = line.param(k.point_at(mirror));
+            if flat && touch(mirror) && (past(a, on_a) || past(b, mirror)) {
                 return Ok(Pose::Generic(Vec::new()));
             }
             Harmonic::Cross(vec![mirror])
@@ -1872,6 +1882,17 @@ fn first_road<R: PartialEq>(
         geom_core::k_stats::splice(record);
     }
     answers
+}
+
+/// Whether a distance `gap` is proved within the band's zero
+/// (`curve_pair_pose_touch_zero`), read as a [`first_road`].
+fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
+    first_road(Sign::Positive, || {
+        geom_core::k_stats::prove(
+            row::TOUCH_ZERO,
+            Margin::of(band.zero_width().at::<T>() - gap),
+        )
+    })
 }
 
 /// **Whether a line whose direction's cosine with `k`'s axis is `den`
@@ -2397,15 +2418,7 @@ fn coplanar_circles<T: Decide>(
             cross_hi: hi * (far + rb) / swing,
         },
     };
-    let touch = |extreme: T| {
-        let gap = (extreme.powi(2) + slant.powi(2)).sqrt();
-        first_road(Sign::Positive, || {
-            geom_core::k_stats::prove(
-                row::TOUCH_ZERO,
-                Margin::of(band.zero_width().at::<T>() - gap),
-            )
-        })
-    };
+    let touch = |extreme: T| in_zero((extreme.powi(2) + slant.powi(2)).sqrt(), band);
     if !known.is_empty() && (touch(lo) || touch(hi)) {
         return Ok(Pose::Generic(Vec::new()));
     }
