@@ -80,7 +80,7 @@ use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
-use super::ruling::{self, End, Form, RuledCone, Swept};
+use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
