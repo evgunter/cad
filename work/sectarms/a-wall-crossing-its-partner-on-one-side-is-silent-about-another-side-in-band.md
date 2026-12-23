@@ -31,20 +31,68 @@ touch listed beside a side in band.
 
 `never_empty_in_band` (`crates/geom-brep/src/pair_section/spline_implicit.rs`)
 lets any answer but the empty stand, and the sides are not asked
-(`side_in_band`) where the boundary pass found an end. The pass itself
+(`sides::past_the_band`) where the section has a component. The pass itself
 reads such a corner as `CornerClass::Empty` and reports nothing
 (`crates/geom-brep/src/ssi/boundary.rs`). A critical point in band inside
 the rectangle escalates whatever else the section holds
 (`Declined::InBand`), so a side's approach is read more loosely than an
 interior one.
 
-It is not known whether a boolean ever reads this wrongly: the corner is a
-vertex of an untrimmed face, whose own reading against the partner may
-escalate first.
+## Who reads the pass's "clear"
+
+`corner_class` and `side_region` still read an in-band corner or side as
+clear, and the pass hands its strip to its readers as holding no section
+(`BoundaryPass::clear`). Only the two certified empties of
+`spline_implicit::section` and `curved::section` ask the sides
+themselves. Every other reader is unprotected:
+
+- the pass itself, which drops a root inside a clear cell
+  (`Pass::run`);
+- `ImplicitSection::all`, whose accounting excludes the clear cells
+  (`crates/geom-brep/src/ssi/implicit_chart.rs`), and through it
+  `plane_nurbs_ssi` (public), `PairSection::read_whole`
+  (`spline_implicit::whole` and `curved::whole`; the boolean reads it in
+  `section_cert.rs`'s `of_listed` and `section_table.rs`), and
+  `read_crossing`. `read_whole` is asked only of a section already
+  classified, so a pose with no component has met the sides there;
+- `ImplicitSection::branch_at`, which `crates/topo/src/offset_derive.rs`
+  reads a moved plane's section through: it answers what holds a seed,
+  and says nothing of a side in band beside it.
+
+## Measured on a boolean
+
+No op built a body with a side or corner in band (2026-12-22, probes, not
+committed). A box of side 2 lofted at degree 1, its four walls bilinear
+splines, against a ball; union, intersection and subtraction, each in
+both orders; the ball's radius set so the sphere stands at `k` of the
+escalation from a corner or a side, `k` at ±0.05, ±0.5 and ±0.95, with
+±1.5 and ±20 outside the band; ε 1e-6, 1e-9 and 1e-12. All six ops answer
+alike at each in-band pose:
+
+| pose | decided Zero (±0.05) | in band (±0.5, ±0.95) |
+|---|---|---|
+| the sphere crosses the wall on two sides, a corner in band (ball centred outside the box, and inside) | `GermSectionUnbuilt`, the carry | `Escalated`, `bool_vertex_face_side`: the corner is a vertex, read against the sphere |
+| an interior loop, a side in band | `CurvedPierceEscalated`, `spline_composite_past_the_band`: the side is an edge, read against the sphere | the same |
+| the first pose, the corner cut off the face | `GermSectionUnbuilt`, the carry | `ResultInvalid`, the result's volume not computed, as at ±1.5 and ±20 |
+| the second pose, the side cut off the face | `GermSectionUnbuilt` | `GermSectionUnbuilt`, at ±1.5 and ±20 too |
+
+So where the side bounds the face, the boolean's own vertex and edge
+readings escalate, or read the corner on the sphere and the join then
+refuses it. Where the face does not reach the side, there is
+no contact to report, and an escalation of the side would be a refusal
+the pose does not owe.
+
+PR 9800's review measured the same on another body: a lofted cylinder
+against a ball, a corner and a ruling at several fractions of the band,
+three ops, every one refused typed at the vertex or edge reading first.
+
+Not measured: a sheet body, a touch listed beside a side in band, and a
+trimmed face whose op builds at rest (the trimmed poses above stop
+elsewhere at every gap, so they show no wrong body and no right one).
 
 ## Next
 
-Measure a boolean on the pose above. If it answers wrongly, tell a side's
-approach (`φ` growing inward from a stretch in band that holds no root)
-from the points in band beside a crossing, and escalate on the first. A
-trimmed face may not use the side at all, so weigh the refusals it adds.
+Nothing wrong is known to come of it, so this stays P2. If a reader above
+is found to answer wrongly, tell a side's approach (`φ` growing inward
+from a stretch in band that holds no root) from the points in band beside
+a crossing, and escalate on the first where the face reaches the side.
