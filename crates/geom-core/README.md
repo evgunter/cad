@@ -501,6 +501,15 @@ hand-written slack. At `Interval` an ill-posed formula is loud: its
 enclosure lands in the band, which is terminal. The lane does not
 certify around it.
 
+Rounding must be accounted for in a selection (a side, a sign, which case
+holds) that is itself well determined, but is read through a quantity
+whose rounding, as the length it is decided as, the run's admission rule
+does not bound and no re-posing brings within it. Such a selection is
+made whole over the enclosure of its inputs, and every build scalar takes
+that one answer. Today code generic over the deciding scalars reaches the
+reading through a method of the scalar's lanes, which returns the
+selection alone (DL5.3).
+
 The backstop is a tree gate on bare `f64::EPSILON` and on every use of
 `running`'s charge doors (its `pub` items, and every call of a `with_…`
 method that adds a charge to a `Rounded`'s bound) outside this crate, in
