@@ -556,7 +556,10 @@ reader.
   the edge, seen along the edge's own tangent. A copy that strays from
   the edge within ε leaves a gap and no angle, so it is not read as one,
   and whether two stored copies agree decides nothing. Every reading of
-  the class reads this angle, a station's too.
+  the class reads this angle, a station's too. *Not yet*: the turn
+  bound, the last of the methods below, carries the sign of the stored
+  charts' normals between the stations
+  (`work/embedsmooth/the-turn-bound-carries-the-stored-charts-normals-not-the-angle-about-the-edge.md`).
 - **A tangency is a closed condition**, so no bound on a rate can carry
   it from a point. It is proved only by a bound that holds that angle
   within the band over the whole edge. *Not yet*: along a curve that was

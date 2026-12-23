@@ -111,6 +111,15 @@ pub const CONTACT_END_ORDER: &str = "contact_end_order";
 /// bounded over each stretch, within the band.
 pub const CONTACT_ROW_ON_PLANE: &str = "contact_row_on_plane";
 
+/// The decision of which way an edge runs along a spline wall's row
+/// ([`net_cover`]): the length it runs, signed.
+pub const CONTACT_ROW_WAY: &str = "contact_row_way";
+
+/// The decision of a breakpoint's place on the edge, against an end of it
+/// or another curve's breakpoint ([`net_cover`]): the length of the edge
+/// between them.
+pub const CONTACT_ROW_SPAN: &str = "contact_row_span";
+
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
 
@@ -588,6 +597,10 @@ pub(crate) struct Piece<T> {
     down: Vec<Bern<T>>,
     /// Each cone's arm along the ruling the piece lies on.
     rulings: Vec<Ruling<T>>,
+    /// Whether it is one of several pairings of the pieces beside an open
+    /// cut ([`stretches`]), not all of which the edge holds: it stands only
+    /// where it reads as the pieces on either side do.
+    open: bool,
 }
 
 /// **A cone's arm along a ruling, over a piece** ([`AlongFaces`]): the
@@ -619,6 +632,7 @@ impl<T: Real> Piece<T> {
             up,
             down,
             rulings: Vec::new(),
+            open: false,
         }
     }
 
@@ -657,6 +671,7 @@ impl<T: Real> Piece<T> {
             up,
             down,
             rulings,
+            open: self.open,
         };
         [
             half(2 * self.num, s0, u0, d0, r0),
@@ -1199,6 +1214,28 @@ fn record<T: Decide>(
     }
 }
 
+/// **A pairing that reads otherwise than the pieces beside its cut decides
+/// nothing** ([`Piece::open`]): the edge may not hold it, so it refutes no
+/// class, and it may, so none is established over it.
+fn settle_open<T: Decide>(read: &mut [(Piece<T>, PieceRead)], band: Band) {
+    for k in 0..read.len() {
+        if !read[k].0.open {
+            continue;
+        }
+        let beside = [
+            read[..k].iter().rev().find(|(p, _)| !p.open),
+            read[k + 1..].iter().find(|(p, _)| !p.open),
+        ];
+        let agree = beside
+            .into_iter()
+            .flatten()
+            .all(|(_, got)| got.same(read[k].1));
+        if !agree {
+            read[k].1 = PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_ROW_SPAN, band));
+        }
+    }
+}
+
 /// **The contact over a cover** (module docs): every first cut read,
 /// each piece that decides nothing halved up to [`DEPTH`] times within
 /// [`READS`] reads in all, a piece that touches an end of the edge read
@@ -1256,6 +1293,7 @@ pub(crate) fn decide_cover<T: Decide>(
         }
     }
     read.sort_by_key(|(p, _)| p.key());
+    settle_open(&mut read, band);
     // A piece's decisions recorded in the caller's frame (`record`), a
     // touch's by the factor found aside to decide it.
     let take = |p: &Piece<T>, got: PieceRead| {
@@ -1873,8 +1911,7 @@ impl<T: Decide> WallRow<T> {
     /// # Errors
     ///
     /// Which way the image runs along the row, in band
-    /// (`"contact_row_way"`), read as the length the edge runs along it,
-    /// its parameter's change at the row's fastest span.
+    /// ([`CONTACT_ROW_WAY`]), read as the length the edge runs along it.
     fn of(
         chart: &geom::NurbsSurface<T>,
         image: &crate::Pcurve<T>,
@@ -1894,19 +1931,10 @@ impl<T: Decide> WallRow<T> {
             ChartEnd::Low => (chart, false),
             ChartEnd::High => (chart.reversed_v(), true),
         };
-        let row = homogeneous_spans(chart.knot_values_u(), &net_row(&chart, 0))?;
-        let fastest = row
-            .iter()
-            .zip(
-                chart
-                    .knot_values_u()
-                    .breakpoints()
-                    .zip(chart.knot_values_u().breakpoints().skip(1)),
-            )
-            .map(|(span, (b0, b1))| Some(span_length(span)? / (b1 - b0)))
-            .try_fold(T::zero(), |most, speed| Some(most.max(speed?)))?;
-        let run = Margin::of(rate * (t1 - t0) * fastest);
-        let way = match crate::dihedral::decide_nonzero("contact_row_way", run, band) {
+        let speeds = row_speeds(&chart)?;
+        let breaks: Vec<T> = chart.knot_values_u().breakpoints().collect();
+        let run = run_between(&breaks, &speeds, (at0 + rate * t0, at0 + rate * t1));
+        let way = match crate::dihedral::decide_nonzero(CONTACT_ROW_WAY, Margin::of(run), band) {
             Ok(way) => way,
             Err(cause) => return Some(Err(cause)),
         };
@@ -1993,17 +2021,43 @@ fn homogeneous_spans<T: Decide>(
         .collect()
 }
 
-/// **How long a spline curve runs over one knot span, from above**: the
-/// greatest length of its derivative's numerator's coefficients over the
-/// least weight squared, `|C′| = |a′w − aw′| / w²` in the span's own
-/// `[0, 1]` (a form lies in its coefficients' hull). `None` past the
-/// degree a product is exact at.
-fn span_length<T: Real>((a, w): &HomogeneousSpan<T>) -> Option<T> {
-    let numerator = row_derivative(a, w)?;
-    let most = (0..numerator[0].0.len())
-        .map(|i| Vec3::new(numerator[0].0[i], numerator[1].0[i], numerator[2].0[i]).norm())
-        .reduce(T::max)?;
-    Some(most / w.hull().0.powi(2))
+/// The `v`-start row of `chart`'s greatest speed over each of its nonempty
+/// knot spans, in ascending order, in metres per unit of `u`
+/// ([`geom::NurbsCurve3::span_speed_upper_bounds`]). `None` where the row's
+/// degree is past that bound's.
+fn row_speeds<T: Decide>(chart: &geom::NurbsSurface<T>) -> Option<Vec<T>> {
+    let (_, nv) = chart.control_counts();
+    let row = geom::NurbsCurve3::new(
+        chart.knot_values_u().clone(),
+        chart.control().iter().step_by(nv).copied().collect(),
+        chart.weights().iter().step_by(nv).copied().collect(),
+    )
+    .ok()?;
+    span_speeds(&row)
+}
+
+fn span_speeds<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<T>> {
+    let spans = curve.span_speed_upper_bounds()?;
+    Some(spans.into_iter().map(|(_, speed)| speed).collect())
+}
+
+/// **How long a curve runs from `from` to `to`, from above** and signed by
+/// the way it runs: the part of each span between them, `breaks` its
+/// breakpoints, times its greatest speed there (`speeds`). Past its ends a
+/// curve is measured at its end spans' speeds.
+fn run_between<T: Real>(breaks: &[T], speeds: &[T], (from, to): (T, T)) -> T {
+    let last = speeds.len() - 1;
+    speeds
+        .iter()
+        .enumerate()
+        .map(|(j, &speed)| {
+            let within = |t: T| {
+                let t = if j == 0 { t } else { t.max(breaks[j]) };
+                if j == last { t } else { t.min(breaks[j + 1]) }
+            };
+            (within(to) - within(from)) * speed
+        })
+        .fold(T::zero(), |run, part| run + part)
 }
 
 /// The numerator of a homogeneous curve's derivative over its weight
@@ -2016,20 +2070,27 @@ fn row_derivative<T: Real>(a: &BVec<T>, w: &Bern<T>) -> Option<BVec<T>> {
 }
 
 /// **The edge's own curve**, as a row is read along it: its breakpoints
-/// on its parameter, and on each stretch between two of them its
-/// homogeneous point, its derivative's numerator and its greatest speed.
+/// on its parameter, its greatest speed between each two of them, and there
+/// its homogeneous point and its derivative's numerator.
 struct EdgeSpans<T> {
     breaks: Vec<T>,
+    speeds: Vec<T>,
     spans: Vec<EdgeSpan<T>>,
 }
 
 struct EdgeSpan<T> {
     point: HomogeneousSpan<T>,
     tangent: BVec<T>,
-    speed: T,
 }
 
 impl<T: Decide> EdgeSpans<T> {
+    /// Where the length of the edge from `from` to `to`, signed, lies
+    /// against the band ([`CONTACT_ROW_SPAN`]).
+    fn place(&self, from: T, to: T, band: Band) -> Result<geom_core::Sign, Indeterminate> {
+        let run = run_between(&self.breaks, &self.speeds, (from, to));
+        crate::dihedral::decide(CONTACT_ROW_SPAN, Margin::of(run), band)
+    }
+
     /// `carrier` over the edge `(t0, t1)`: a line over the edge alone, a
     /// spline on its own knot spans. `None` for a carrier of another kind,
     /// along which no chart's iso line runs at a constant rate.
@@ -2045,10 +2106,10 @@ impl<T: Decide> EdgeSpans<T> {
                 let dir = line.dir.get();
                 Some(Self {
                     breaks: vec![t0, t1],
+                    speeds: vec![T::one()],
                     spans: vec![EdgeSpan {
                         point: (point, Bern::constant(T::one())),
                         tangent: bvec_const(dir),
-                        speed: T::one(),
                     }],
                 })
             }
@@ -2060,74 +2121,93 @@ impl<T: Decide> EdgeSpans<T> {
                     .zip(curve.weights())
                     .map(|(&p, &w)| homogeneous(p, w))
                     .collect();
-                let breaks: Vec<T> = knots.breakpoints().collect();
                 let spans = homogeneous_spans(knots, &net)?
                     .into_iter()
-                    .zip(breaks.windows(2))
-                    .map(|(point, b)| {
-                        Some(EdgeSpan {
-                            tangent: row_derivative(&point.0, &point.1)?,
-                            speed: span_length(&point)? / (b[1] - b[0]),
-                            point,
-                        })
+                    .map(|point| {
+                        let tangent = row_derivative(&point.0, &point.1)?;
+                        Some(EdgeSpan { point, tangent })
                     })
                     .collect::<Option<_>>()?;
-                Some(Self { breaks, spans })
+                Some(Self {
+                    breaks: knots.breakpoints().collect(),
+                    speeds: span_speeds(curve)?,
+                    spans,
+                })
             }
             _ => None,
         }
     }
 }
 
-/// **A cut of the edge**: its parameter, and for each curve cut there,
+/// **A cut of the edge**: where it lies on the edge's parameter, from `t`
+/// to `upto` where the order of its curves' breakpoints there is not
+/// decided (`open`) and one place otherwise, and for each curve cut there,
 /// which of its breakpoints it is.
 #[derive(Clone)]
 struct Cut<T> {
     t: T,
+    upto: T,
+    open: bool,
     of: Vec<Option<usize>>,
 }
 
 /// **The edge's cuts, at every breakpoint of every curve read along it**
 /// (`curves`, each its breakpoints on the edge's parameter, increasing).
 ///
-/// Two breakpoints of two curves are one cut where the edge between them,
-/// at its greatest `speed`, is decided within the band, a curve's nearest
-/// one with it: each curve is then read up to its own, so no stretch pairs
-/// one curve before the cut with another past it. Two breakpoints of one curve are never one cut, so no
-/// span of a curve is passed over, however short.
-///
-/// # Errors
-///
-/// Where two breakpoints lie apart by a length in band
-/// (`"contact_row_span"`).
-fn cuts_along<T: Decide>(
-    curves: &[Vec<T>],
-    speed: T,
-    band: Band,
-) -> Result<Vec<Cut<T>>, Indeterminate> {
+/// **Two breakpoints of two curves are one cut where the edge between them
+/// is decided within the band**, each curve read up to its own. That moves
+/// one wall along the edge by less than the band, as the correction of its
+/// copy moves it across, so a kink that both walls take there is one kink:
+/// read in the order the breakpoints fall in, the stretch between them
+/// pairs one wall before it with the other past it, a crease that is no
+/// wider than the band. Where the length between them is undecided the
+/// cut is left open ([`stretches`]), and a definite one is two cuts. Two
+/// breakpoints of one curve are never one cut, so no span of a curve is
+/// passed over, however short.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the length between two breakpoints, spliced where it is decided and superseded where it is not, since every pair of the pieces beside them is then read in its place"
+)]
+fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
     use geom_core::Sign;
+    use geom_core::k_stats::{detached, splice, splice_superseded};
     let mut cuts: Vec<Cut<T>> = Vec::new();
     for (k, breaks) in curves.iter().enumerate() {
         let cut_at = |j: usize| {
             let mut of = vec![None; curves.len()];
             of[k] = Some(j);
-            Cut { t: breaks[j], of }
+            Cut {
+                t: breaks[j],
+                upto: breaks[j],
+                open: false,
+                of,
+            }
         };
         let mut merged = Vec::with_capacity(cuts.len() + breaks.len());
         let mut next = 0;
         for mut cut in cuts {
             while next < breaks.len() {
-                match place((breaks[next] - cut.t) * speed, band)? {
-                    Sign::Negative => merged.push(cut_at(next)),
+                let (placed, log) = detached(|| edge.place(cut.t, breaks[next], band));
+                match placed {
+                    Ok(_) => splice(log),
+                    Err(_) => splice_superseded(log),
+                }
+                match placed {
+                    Ok(Sign::Negative) => merged.push(cut_at(next)),
+                    Ok(Sign::Positive) => break,
                     // The next one may lie nearer still, as the curve's end
                     // does past a last span shorter than the band.
-                    Sign::Zero if nearer(breaks, next + 1, cut.t) => merged.push(cut_at(next)),
-                    Sign::Zero => {
+                    _ if nearer(breaks, next + 1, cut.t) => merged.push(cut_at(next)),
+                    _ => {
                         cut.of[k] = Some(next);
+                        if cut.open || placed.is_err() {
+                            cut.open = true;
+                            cut.t = cut.t.min(breaks[next]);
+                            cut.upto = cut.upto.max(breaks[next]);
+                        }
                         next += 1;
                         break;
                     }
-                    Sign::Positive => break,
                 }
                 next += 1;
             }
@@ -2136,32 +2216,28 @@ fn cuts_along<T: Decide>(
         merged.extend((next..breaks.len()).map(cut_at));
         cuts = merged;
     }
-    Ok(cuts)
+    cuts
 }
 
 /// Whether breakpoint `j` lies nearer `t` than the one before it. Which of
-/// two breakpoints within the band is one cut with another curve's is a
-/// choice, sound either way, so it is read off the values' middles.
+/// two breakpoints beside another curve's is one cut with it is a choice,
+/// sound either way, so it is read off the values' middles.
 fn nearer<T: Decide>(breaks: &[T], j: usize, t: T) -> bool {
     let away = |j: usize| Some((breaks.get(j)?.middle()? - t.middle()?).abs());
     matches!((away(j), away(j - 1)), (Some(this), Some(before)) if this < before)
 }
 
-/// Where a length along the edge lies against the band.
-fn place<T: Decide>(length: T, band: Band) -> Result<geom_core::Sign, Indeterminate> {
-    crate::dihedral::decide("contact_row_span", Margin::of(length), band)
-}
-
 /// **One stretch of the edge between two cuts**, on which each curve read
 /// along it keeps to one of its knot spans.
 struct Stretch<T> {
-    /// Its place among the edge's stretches.
-    index: usize,
     /// Its ends on the edge's parameter.
     ends: (T, T),
     /// For each curve, its knot span and where in it the stretch starts and
     /// ends, in the span's own `[0, 1]`, `None` at its own breakpoint.
     parts: Vec<(usize, [Option<T>; 2])>,
+    /// Whether it is one pairing of the pieces beside an open cut, which
+    /// says nothing by itself ([`Piece::open`]).
+    open: bool,
 }
 
 impl<T: Decide> Stretch<T> {
@@ -2188,9 +2264,14 @@ impl<T: Decide> Stretch<T> {
 /// is left to its neighbour, a length and never a difference of
 /// parameters. The edge's own end cuts any other.
 ///
+/// Across an open cut, whose curves' breakpoints lie apart by a length that
+/// is not decided, every pairing of the pieces before and past them is
+/// read over all of it, a piece run on past its own breakpoint by no more
+/// than that length: whichever order they fall in is among them.
+///
 /// # Errors
 ///
-/// As [`cuts_along`], and where a length at an end is in band.
+/// Where a length at an end of the edge is in band ([`CONTACT_ROW_SPAN`]).
 fn stretches<T: Decide>(
     edge: &EdgeSpans<T>,
     rows: &[&WallRow<T>],
@@ -2201,8 +2282,7 @@ fn stretches<T: Decide>(
     let curves: Vec<Vec<T>> = core::iter::once(edge.breaks.clone())
         .chain(rows.iter().map(|row| row.breaks()))
         .collect();
-    let speed = edge.spans.iter().map(|s| s.speed).fold(T::zero(), T::max);
-    let cuts = cuts_along(&curves, speed, band)?;
+    let cuts = cuts_along(edge, &curves, band);
     // Which span of each curve the stretch before cut `i + 1` keeps to:
     // that of its last breakpoint at or before cut `i`. A stretch off the
     // end of a curve is off the edge, which every curve holds whole.
@@ -2220,29 +2300,30 @@ fn stretches<T: Decide>(
         );
     }
     let within: Vec<usize> = (0..spans.len()).filter(|&i| spans[i].is_some()).collect();
-    // Whether stretch `i` is the edge's, asked from one of the edge's ends:
+    // Whether a stretch is the edge's, asked from one of the edge's ends:
     // `held` is how much of it lies on the edge's side of that end, `past`
-    // how far it runs on. Read, it is cut at the edge's end where it runs on
-    // past the band, and otherwise read from its own.
-    let speed_on = |i: usize| spans[i].as_ref().map_or(speed, |s| edge.spans[s[0]].speed);
-    let read = |i: usize, held: T, past: T| -> Result<Option<bool>, Indeterminate> {
-        let speed = speed_on(i);
-        let held = place(held * speed, band)?;
+    // how far it runs on, each by its two places. Read, it is cut at the
+    // edge's end where it runs on past the band, and otherwise read from
+    // its own.
+    let read = |held: (T, T), past: (T, T)| -> Result<Option<bool>, Indeterminate> {
+        let held = edge.place(held.0, held.1, band)?;
         if held == Sign::Negative {
             return Ok(None);
         }
-        let cut = place(past * speed, band)? == Sign::Positive;
+        let cut = edge.place(past.0, past.1, band)? == Sign::Positive;
         Ok((held == Sign::Positive || !cut).then_some(cut))
     };
     let (mut first, mut last) = (None, None);
     for &i in &within {
-        first = read(i, cuts[i + 1].t - t0, t0 - cuts[i].t)?.map(|cut| (i, cut));
+        let (from, to) = (cuts[i].t, cuts[i + 1].t);
+        first = read((t0, to), (from, t0))?.map(|cut| (i, cut));
         if first.is_some() {
             break;
         }
     }
     for &i in within.iter().rev() {
-        last = read(i, t1 - cuts[i].t, cuts[i + 1].t - t1)?.map(|cut| (i, cut));
+        let (from, to) = (cuts[i].t, cuts[i + 1].t);
+        last = read((from, t1), (t1, to))?.map(|cut| (i, cut));
         if last.is_some() {
             break;
         }
@@ -2250,42 +2331,70 @@ fn stretches<T: Decide>(
     let (Some((first, cut_at_start)), Some((last, cut_at_end))) = (first, last) else {
         return Ok(Vec::new());
     };
-    Ok((first..=last)
-        .filter_map(|i| {
-            let held = spans[i].as_ref()?;
-            let part = |k: usize, j: usize| {
-                let breaks = &curves[k];
-                let along = |t: T| (t - breaks[j]) / (breaks[j + 1] - breaks[j]);
-                let own = |cut: usize, at: usize| cuts[cut].of[k] == Some(at);
-                let mut ends = [
-                    (!own(i, j)).then(|| along(cuts[i].t)),
-                    (!own(i + 1, j + 1)).then(|| along(cuts[i + 1].t)),
-                ];
-                if cut_at_start && i == first {
-                    ends[0] = Some(along(t0));
-                }
-                if cut_at_end && i == last {
-                    ends[1] = Some(along(t1));
-                }
-                (j, ends)
+    let along = |k: usize, j: usize, t: T| {
+        let breaks = &curves[k];
+        (t - breaks[j]) / (breaks[j + 1] - breaks[j])
+    };
+    let mut read = Vec::new();
+    for i in first..=last {
+        let Some(held) = spans[i].as_ref() else {
+            continue;
+        };
+        if i > first && cuts[i].open {
+            let before = spans[i - 1].as_ref();
+            read.extend(pairings(&cuts[i], before.unwrap_or(held), held, &along));
+        }
+        let own = |cut: usize, k: usize, at: usize| cuts[cut].of[k] == Some(at);
+        let (starts, ends) = (cut_at_start && i == first, cut_at_end && i == last);
+        let (from, to) = (cuts[i].t, cuts[i + 1].t);
+        let part = |(k, &j): (usize, &usize)| {
+            let from = match starts {
+                true => Some(along(k, j, t0)),
+                false => (!own(i, k, j)).then(|| along(k, j, from)),
             };
-            let start = if cut_at_start && i == first {
-                t0
-            } else {
-                cuts[i].t
+            let to = match ends {
+                true => Some(along(k, j, t1)),
+                false => (!own(i + 1, k, j + 1)).then(|| along(k, j, to)),
             };
-            let end = if cut_at_end && i == last {
-                t1
-            } else {
-                cuts[i + 1].t
+            (j, [from, to])
+        };
+        read.push(Stretch {
+            ends: (if starts { t0 } else { from }, if ends { t1 } else { to }),
+            parts: held.iter().enumerate().map(part).collect(),
+            open: false,
+        });
+    }
+    Ok(read)
+}
+
+/// Every pairing, over the open `cut`, of the spans its curves keep to
+/// `before` it and `past` it, but the two that are all before or all past,
+/// which the stretches beside it read.
+fn pairings<T: Decide>(
+    cut: &Cut<T>,
+    before: &[usize],
+    past: &[usize],
+    along: &dyn Fn(usize, usize, T) -> T,
+) -> Vec<Stretch<T>> {
+    let turning: Vec<usize> = (0..past.len()).filter(|&k| before[k] != past[k]).collect();
+    let all = 1_usize << turning.len();
+    (1..all.saturating_sub(1))
+        .map(|pick| {
+            let span = |k: usize| match turning.iter().position(|&t| t == k) {
+                Some(bit) if pick >> bit & 1 == 0 => before[k],
+                _ => past[k],
             };
-            Some(Stretch {
-                index: i,
-                ends: (start, end),
-                parts: held.iter().enumerate().map(|(k, &j)| part(k, j)).collect(),
-            })
+            let part = |k: usize| {
+                let j = span(k);
+                (j, [cut.t, cut.upto].map(|t| Some(along(k, j, t))))
+            };
+            Stretch {
+                ends: (cut.t, cut.upto),
+                parts: (0..past.len()).map(part).collect(),
+                open: true,
+            }
         })
-        .collect())
+        .collect()
 }
 
 /// **The cover of an edge that is a row of both faces' spline charts**
@@ -2348,7 +2457,7 @@ enum Partner<'a, T: Real> {
 /// (`normal`), the plus face's where `plane_plus`. A plane's normal is one
 /// vector everywhere, so this is the dihedral's sine all along the edge,
 /// which is decided within the band of the plane on each stretch
-/// (`"contact_row_on_plane"`).
+/// ([`CONTACT_ROW_ON_PLANE`]).
 ///
 /// `None` as [`net_cover`].
 ///
@@ -2396,7 +2505,7 @@ fn net_pieces<T: Decide>(
         Partner::Plane { .. } => vec![plus],
     };
     let mut pieces = Vec::new();
-    for stretch in stretches(edge, &rows, span, band)? {
+    for (index, stretch) in stretches(edge, &rows, span, band)?.into_iter().enumerate() {
         let on_edge = &edge.spans[stretch.parts[0].0];
         if let Partner::Plane { normal, origin, .. } = &partner {
             // The edge on the plane: its distance `(a − w·o)·n / w`, bounded
@@ -2444,12 +2553,12 @@ fn net_pieces<T: Decide>(
         let (raw, up, down) =
             formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
-        pieces.push(Piece::first(
-            u32::try_from(stretch.index).unwrap_or(u32::MAX),
-            ParamMap::Affine(stretch.ends.0, stretch.ends.1),
-            sine,
-            (up, down),
-        ));
+        let map = ParamMap::Affine(stretch.ends.0, stretch.ends.1);
+        let origin = u32::try_from(index).unwrap_or(u32::MAX);
+        pieces.push(Piece {
+            open: stretch.open,
+            ..Piece::first(origin, map, sine, (up, down))
+        });
     }
     Ok(pieces)
 }
@@ -3264,6 +3373,387 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// A row along `x` and an edge on it: its degree, its knots (each inner
+    /// one simple), its control points' `x` and weights, and the row's
+    /// parameters at the edge's two ends.
+    #[derive(Clone, Debug)]
+    struct Row {
+        degree: usize,
+        knots: Vec<f64>,
+        x: Vec<f64>,
+        weights: Vec<f64>,
+        ends: (f64, f64),
+    }
+
+    impl Row {
+        /// A row of degree 1 and equal weights.
+        fn of(knots: &[f64], x: &[f64], ends: (f64, f64)) -> Self {
+            Self {
+                degree: 1,
+                knots: knots.to_vec(),
+                x: x.to_vec(),
+                weights: vec![1.0; x.len()],
+                ends,
+            }
+        }
+
+        /// The wall stepping off the row by `step` at each control point.
+        fn wall<T: Decide>(&self, step: &[[f64; 3]]) -> geom::NurbsSurface<T> {
+            let runs = |knots: &[f64], degree: usize| {
+                let n = knots.len() - 1;
+                let run = |(i, &k): (usize, &f64)| {
+                    let times = if i == 0 || i == n { degree + 1 } else { 1 };
+                    (c(k), core::num::NonZeroUsize::new(times).unwrap())
+                };
+                geom_core::spline::Knots::new(knots.iter().enumerate().map(run).collect(), degree)
+                    .unwrap()
+            };
+            let control = self.x.iter().zip(step);
+            geom::NurbsSurface::new(
+                runs(&self.knots, self.degree),
+                runs(&[0.0, 1.0], 1),
+                control
+                    .flat_map(|(&x, &[dx, dy, dz])| [p([x, 0.0, 0.0]), p([x + dx, dy, dz])])
+                    .collect(),
+                self.weights.iter().flat_map(|&w| [c(w), c(w)]).collect(),
+            )
+            .unwrap()
+        }
+
+        /// The row's own curve on its own parameter, run the way the edge
+        /// runs along it, and the edge's span on it.
+        fn edge<T: Decide>(&self) -> (Curve3<T>, (T, T)) {
+            let wall = self.wall::<T>(&vec![[0.0, 1.0, 0.0]; self.x.len()]);
+            let backwards = self.ends.1 < self.ends.0;
+            let way = if backwards { -1.0 } else { 1.0 };
+            let wall = if backwards { wall.reversed_u() } else { wall };
+            let curve = geom::NurbsCurve3::new(
+                wall.knot_values_u().clone(),
+                wall.control().iter().step_by(2).copied().collect(),
+                wall.weights().iter().step_by(2).copied().collect(),
+            );
+            let span = (c(way * self.ends.0), c(way * self.ends.1));
+            (Curve3::Nurbs(std::sync::Arc::new(curve.unwrap())), span)
+        }
+
+        /// The two walls read along the edge, at a reach of one; `None`
+        /// where the edge is too short for its image to be certified.
+        fn read<T: Decide>(
+            &self,
+            steps: [&[[f64; 3]]; 2],
+        ) -> Option<Result<Contact<T>, Indeterminate>> {
+            let (carrier, span) = self.edge::<T>();
+            let ends = (c(self.ends.0), c(self.ends.1));
+            let image = crate::Pcurve::iso_row(T::zero(), ends, span);
+            let [plus, minus] =
+                steps.map(|step| Surface::Nurbs(std::sync::Arc::new(self.wall::<T>(step))));
+            let held = |wall: &Surface<T>| {
+                crate::PcurveCache::certify(image.clone(), span.0, span.1, &carrier, wall, band())
+                    .ok()
+            };
+            let (held_plus, held_minus) = (held(&plus)?, held(&minus)?);
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            contact_over(
+                [(&plus, Some(&held_plus)), (&minus, Some(&held_minus))],
+                &carrier,
+                span,
+                ContactArms {
+                    crossing: LazyArm::known(arm),
+                    touching: crate::ReachBounds::exact(arm),
+                },
+                band(),
+            )
+        }
+
+        /// The crease between a flat wall and one leaning up from it, read
+        /// along the edge.
+        fn crease<T: Decide>(&self) -> Option<Result<Contact<T>, Indeterminate>> {
+            let n = self.x.len();
+            self.read([&vec![[0.0, 1.0, 0.0]; n], &vec![[0.0, -1.0, 0.5]; n]])
+        }
+    }
+
+    /// The one sign `got` crosses at.
+    fn way<T: Decide>(got: &Result<Contact<T>, Indeterminate>) -> Option<NonzeroSign> {
+        match got {
+            Ok(Contact::Crossing(k)) => Some(k.sign),
+            _ => None,
+        }
+    }
+
+    /// **What is left out at an end is measured on its own spans**, not at
+    /// the speed of the span it is left out before: an edge that ends ε/2
+    /// past a knot, and one whose end span is ε/2 long, beside a span four
+    /// times as fast, or a parameter of 2ε long, each read their crossing.
+    /// Red (undecided) where the edge's end is placed against the first span
+    /// read as a signed difference.
+    #[test]
+    fn an_end_left_out_beside_a_fast_span_is_read() {
+        fn case<T: Decide + Debug>() {
+            let e = band().zero();
+            let knots = [0.0, 1.0, 2.0];
+            for row in [
+                Row::of(&knots, &[0.0, 1.0, 5.0], (1.0 - 0.5 * e, 2.0)),
+                Row::of(&knots, &[0.0, 4.0, 5.0], (0.0, 1.0 + 0.5 * e)),
+                Row::of(&[0.0, 0.5 * e, 1.0], &[0.0, 0.5 * e, 4.0], (0.0, 1.0)),
+                Row::of(&[0.0, 2.0 * e, 1.0], &[0.0, 0.5 * e, 1.0], (0.0, 1.0)),
+            ] {
+                let got = row.crease::<T>().expect("the edge is held");
+                assert_eq!(way(&got), Some(NonzeroSign::Positive), "{row:?}: {got:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **The way along a row is the length the edge runs, signed**: an edge
+    /// against the row reads the sine the other way.
+    #[test]
+    fn the_way_is_the_length_the_edge_runs() {
+        fn case<T: Decide + Debug>() {
+            let knots = [0.0, 1.0, 2.0];
+            let read = |x: &[f64], ends| {
+                let got = Row::of(&knots, x, ends).crease::<T>();
+                way(&got.unwrap_or_else(|| panic!("{x:?}, {ends:?}: the edge is held")))
+            };
+            let even = [0.0, 1.0, 2.0];
+            assert_eq!(read(&even, (0.0, 2.0)), Some(NonzeroSign::Positive));
+            assert_eq!(read(&even, (2.0, 0.0)), Some(NonzeroSign::Negative));
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// A row of degree one to three and up to four spans, weighted half the
+    /// time, its steps along `x` and its spans anywhere from a twentieth of
+    /// the band to a metre, with an edge on it, either way along, whose ends
+    /// lie at or near its knots or anywhere.
+    fn drawn(rng: &mut test_utils::fuzz::Rng) -> Row {
+        let e = band().zero();
+        let size = |rng: &mut test_utils::fuzz::Rng| match rng.below(3) {
+            0 => rng.log_uniform(0.05 * e, 20.0 * e),
+            _ => rng.log_uniform(1e-2, 1.0),
+        };
+        let climb = |rng: &mut test_utils::fuzz::Rng, steps: usize| {
+            let mut at = vec![0.0];
+            for _ in 0..steps {
+                at.push(at[at.len() - 1] + size(rng));
+            }
+            at
+        };
+        let (degree, spans) = (1 + rng.below(3), 1 + rng.below(4));
+        let knots = climb(rng, spans);
+        let x = climb(rng, spans + degree - 1);
+        let weighted = rng.below(2) == 0;
+        let weights = x
+            .iter()
+            .map(|_| {
+                if weighted {
+                    rng.log_uniform(0.3, 3.0)
+                } else {
+                    1.0
+                }
+            })
+            .collect();
+        let end = |rng: &mut test_utils::fuzz::Rng| {
+            let (knot, to) = (knots[rng.below(spans + 1)], knots[spans]);
+            let near = rng.log_uniform(0.1 * e, 30.0 * e);
+            [knot, knot - near, knot + near, rng.range(0.0, to)][rng.below(4)].clamp(0.0, to)
+        };
+        let ends = (end(rng), end(rng));
+        Row {
+            degree,
+            knots,
+            x,
+            weights,
+            ends,
+        }
+    }
+
+    /// **A class read along a row holds at the row's points**: the dihedral's
+    /// sine at samples past the band from both of the edge's ends is of the
+    /// sign a crossing is read at, and within the band under a touch. One
+    /// wall is flat and the other steps off it by the same lean throughout,
+    /// or by another at one control point. Red where a span is placed by its
+    /// parameters, and where the way along the row is lost.
+    #[test]
+    fn a_class_read_along_a_row_holds_at_its_points() {
+        let mut rng = test_utils::fuzz::start("contact_row_class");
+        let (zero, escalate) = (1.01 * band().zero(), 1.01 * band().escalate());
+        let mut read = [0; 2];
+        for _ in 0..test_utils::fuzz::scaled(1500) {
+            let row = drawn(&mut rng);
+            let n = row.x.len();
+            let (lean, odd) = [(0.5, 0.5), (0.5, -0.5), (0.0, 0.5)][rng.below(3)];
+            let mut step = vec![[0.0, -1.0, lean]; n];
+            step[rng.below(n)][2] = odd;
+            let flat = vec![[0.0, 1.0, 0.0]; n];
+            let Some(got) = row.read::<f64>([&flat, &step]) else {
+                continue;
+            };
+            let wrong = |sine: f64| match &got {
+                Ok(Contact::Crossing(k)) if k.sign == NonzeroSign::Positive => sine < -zero,
+                Ok(Contact::Crossing(_)) => sine > zero,
+                Ok(Contact::Touching) => sine.abs() > escalate,
+                _ => false,
+            };
+            read[0] += usize::from(crossing(&got));
+            read[1] += usize::from(touching(&got));
+            let walls = [&flat, &step].map(|step| row.wall::<f64>(step));
+            let (from, to) = (row.ends.0, row.ends.1);
+            let mut at = vec![from, to];
+            at.extend(row.knots.iter().filter(|&&k| (k - from) * (k - to) < 0.0));
+            at.sort_by(f64::total_cmp);
+            let x = |u: f64| walls[0].eval(u, 0.0).x;
+            for part in at.windows(2) {
+                for k in 0..8 {
+                    let u = part[0] + (part[1] - part[0]) * (f64::from(k) + 0.5) / 8.0;
+                    if (x(u) - x(from)).abs() <= zero || (x(u) - x(to)).abs() <= zero {
+                        continue;
+                    }
+                    let [a, b] = [&walls[0], &walls[1]].map(|wall| wall.ders(u, 0.0));
+                    let [m, n] = [&a, &b].map(|j| j.du.cross(j.dv).normalize());
+                    let along = a.du.normalize() * (to - from).signum();
+                    let sine = m.cross(n).dot(along);
+                    assert!(
+                        !wrong(sine),
+                        "{row:?}, {step:?}: {got:?}, the sine {sine:e} at {u} ({})",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+        assert!(read.iter().all(|&n| n > 0), "crossings, touches: {read:?}");
+    }
+
+    /// Two walls with a kink across the edge each, `kinks` along it, flat up
+    /// to it and one leaning after: the plus wall's leaves the plane by `up`
+    /// and the minus wall's by `down` a unit past the kink.
+    fn kinked(kinks: [f64; 2], [up, down]: [f64; 2]) -> [Strip; 2] {
+        let wall = |kink: f64, y: f64, z: f64| {
+            let mut wall = Strip::along(&[0.0, kink, 1.0], [0.0, y, 0.0]);
+            wall.steps[2][2] = z;
+            wall
+        };
+        [wall(kinks[0], 1.0, up), wall(kinks[1], -1.0, down)]
+    }
+
+    /// **Two walls' breakpoints are one cut within the band, and where the
+    /// length between them is undecided every pairing across it is read**,
+    /// at every scalar. Walls that crease stay a crease with their knots
+    /// apart by half the band, by five and by a hundred. Walls that turn
+    /// together past a kink touch where their knots agree within the band,
+    /// and where they climb there together, 45° in a tenth of the band. That
+    /// climb five bands apart leaves one wall flat beside the other steep, and
+    /// a pairing reads it, so the edge has no class; which pairing the edge
+    /// holds is not decided, so it is not refused as one that turns.
+    #[test]
+    fn two_walls_breakpoints_beside_each_other_are_read_either_way_round() {
+        let e = band().zero();
+        for apart in [0.5, 5.0, 100.0] {
+            let mut pair = [0.5, 0.5 + apart * e].map(|knot| {
+                let y = if knot > 0.5 { -1.0 } else { 1.0 };
+                Strip::along(&[0.0, knot, 1.0], [0.0, y, 0.0])
+            });
+            for step in &mut pair[1].steps {
+                step[2] = 0.5;
+            }
+            for (scalar, got) in at_every_scalar(&pair) {
+                assert_eq!(got, Some(true), "{apart} bands apart, at {scalar}");
+            }
+        }
+        // The lean past the kink grows with the distance from it, so the
+        // walls stay in one tangent plane: `z = ±y·s`.
+        for (apart, touches) in [(0.0, Some(false)), (0.5, Some(false))] {
+            let pair = kinked([0.5, 0.5 + apart * e], [0.5, -0.5]);
+            for (scalar, got) in at_every_scalar(&pair) {
+                assert_eq!(got, touches, "{apart} bands apart, at {scalar}");
+            }
+        }
+        // A climb: each wall flat up to a span a tenth of the band long, and
+        // steep past it.
+        let steep = |knot: f64, y: f64| {
+            let mut wall = Strip::along(&[0.0, knot, knot + 0.1 * e, 1.0], [0.0, y, 0.0]);
+            wall.steps[2][2] = 0.5 * y;
+            wall.steps[3][2] = 0.5 * y;
+            wall
+        };
+        for (apart, reads) in [(0.0, Some(false)), (0.5, Some(false)), (5.0, None)] {
+            let pair = [steep(0.5, 1.0), steep(0.5 + apart * e, -1.0)];
+            for (scalar, got) in at_every_scalar(&pair) {
+                assert_eq!(got, reads, "a climb {apart} bands apart, at {scalar}");
+            }
+        }
+        let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
+        let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
+        assert!(
+            matches!(&got, Err(cause) if cause.predicate == Some(CONTACT_ROW_SPAN)),
+            "{got:?}"
+        );
+    }
+
+    /// **An edge whose length moves is read over the box, its walls on
+    /// knots of their own**: a line of `1 ± 1e-3`, each wall's row
+    /// stretched with it, a touch and a crossing. Red where two breakpoints
+    /// have to be told apart before a stretch is read.
+    #[test]
+    fn a_moving_edges_walls_need_no_common_knots() {
+        let budget = geom_core::SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        type T = geom_core::Sym<Interval>;
+        let read = |step: [f64; 3]| {
+            let half = 1e-3;
+            let long = T::param_over(
+                geom_core::ParamSymbol::new(test_utils::symbol_id("a_moving_edge")),
+                Interval::from_bounds(1.0 - half, 1.0 + half),
+                1.0 - half,
+                1.0 + half,
+            );
+            let wall = |knots: &[f64], [dx, dy, dz]: [f64; 3]| {
+                let control = knots.iter().flat_map(|&k| {
+                    let x = long * c::<T>(k);
+                    [
+                        Point3::new(x, T::zero(), T::zero()),
+                        Point3::new(x + c(dx), c(dy), c(dz)),
+                    ]
+                });
+                let chart = geom::NurbsSurface::new(
+                    Strip::degree_one(knots),
+                    Strip::degree_one(&[0.0, 1.0]),
+                    control.collect(),
+                    vec![T::one(); 2 * knots.len()],
+                );
+                chart.unwrap()
+            };
+            let plus = wall(&[0.0, 0.5, 1.0], [0.0, 1.0, 0.0]);
+            let minus = wall(&[0.0, 0.2, 0.7, 1.0], step);
+            let edge = Curve3::line(p([0.0; 3]), geom_core::UnitVec3::exact_x());
+            let ends = (T::zero(), long);
+            // Each image as it is stated: certifying one over the box is
+            // `work/pcert/a-line-row-on-an-inner-knot-certifies-over-a-box-past-five-gigabytes.md`.
+            let image = crate::Pcurve::iso_row(T::zero(), (T::zero(), T::one()), ends);
+            let row = |chart: &geom::NurbsSurface<T>| {
+                WallRow::of(chart, &image, ends, band()).unwrap().unwrap()
+            };
+            let (plus, minus) = (row(&plus), row(&minus));
+            let along = EdgeSpans::of(&edge, ends).unwrap();
+            let cover = net_pieces(&along, &plus, Partner::Row(&minus), ends, band());
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            cover.and_then(|cover| decide_cover(cover, arms, None, band()))
+        };
+        let ((touch, cross), _) = geom_core::sym::with_session(budget, || {
+            (read([0.3, -1.0, 0.0]), read([0.0, 0.0, 1.0]))
+        });
+        assert!(touching(&touch), "{touch:?}");
+        assert!(crossing(&cross), "{cross:?}");
     }
 
     /// **Every span inside the edge is read, and one that runs on past its

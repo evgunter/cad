@@ -664,6 +664,14 @@ impl<T: Decide> SideImage<T> {
         }
     }
 
+    /// The image on the walk's own carrier's parameter, where it is one.
+    fn on_carrier(&self) -> Option<&crate::Pcurve<T>> {
+        match &self.0 {
+            Image::Held(_) | Image::Derived(_) => Some(self.pcurve()),
+            Image::Along(..) => None,
+        }
+    }
+
     /// The edge at `station` as the row of the chart this image runs along,
     /// where it is one: the walk's own edge, on `carrier`, or the face's
     /// along the rim.
@@ -2143,6 +2151,13 @@ mod tests {
     /// What the stations read, and what the whole edge does, of a wall
     /// beside the floor `z = 0` along the x axis, over a run of 0.1.
     fn beside_the_floor(wall: &Surface<f64>) -> (WedgeVerdict, WedgeVerdict) {
+        read_beside_the_floor(wall, true)
+    }
+
+    /// [`beside_the_floor`], on an image the contact reader may read the row
+    /// along (`held`) or on one it does not, where the turn bound is all
+    /// that carries a class.
+    fn read_beside_the_floor(wall: &Surface<f64>, held: bool) -> (WedgeVerdict, WedgeVerdict) {
         let floor = plane(Vec3::unit_z());
         let axis = line(0.0, 1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(0.1));
@@ -2153,8 +2168,12 @@ mod tests {
             &axis,
             -1.0,
             1.0,
-        )
-        .on_rows(Some(row), None)
+        );
+        let walk = if held {
+            walk.on_rows(Some(row), None)
+        } else {
+            walk.on_charts(Some(SideImage::derived(row)), None)
+        }
         .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
         let stations = read_stations(&walk, reach, band()).expect("every station read");
         let (check, bend) = (Role::Check, BendInBand::SeamStands);
@@ -2228,6 +2247,32 @@ mod tests {
             );
             assert!(
                 !matches!(whole, WedgeVerdict::Crease { .. } | WedgeVerdict::Mixed(_)),
+                "skew {skew}: {whole:?}"
+            );
+        }
+    }
+
+    /// **The turn bound gives a rippled wall no class its stations do not
+    /// read**: it carries the sign of the stored charts' normals, which the
+    /// ripple of [`a_row_rippling_along_the_edge_is_a_seam_to_every_station`]
+    /// tilts past the band at 45°, and it is asked only of a crease that every
+    /// station reads about the edge. With the row reader switched off, the
+    /// touching wall is left unread.
+    #[test]
+    fn the_turn_bound_reads_no_crease_off_a_ripple() {
+        let e = band().zero();
+        let ripple: Vec<f64> = (0..200)
+            .map(|i| if i % 2 == 0 { 0.4 * e } else { -0.4 * e })
+            .collect();
+        for skew in [0.0, 1.0] {
+            let (stations, whole) =
+                read_beside_the_floor(&wall_off_its_edge(1, 0.5, &ripple, skew), false);
+            assert!(
+                matches!(stations, WedgeVerdict::Seam { .. }),
+                "skew {skew}: {stations:?}"
+            );
+            assert!(
+                matches!(whole, WedgeVerdict::InBand(_)),
                 "skew {skew}: {whole:?}"
             );
         }
@@ -3007,9 +3052,9 @@ mod tests {
 
     /// **The wavy wall on a spline floor sharing its row turns at a
     /// knot** (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-    /// Where the floor is a spline chart holding the wall's row with the
-    /// same net, the row is one of both faces' charts, and the contact
-    /// reader's net identity reads `det(B′, D₊, D₋) = f(u)`, the wall's
+    /// Where the floor is a spline chart too, the edge is a row of both
+    /// faces' charts, and the contact reader reads `det(C′, D₊, D₋) = f(u)`,
+    /// the wall's
     /// lean, which changes sign at every interior knot: the stations read
     /// a tangency and the edge refuses as a turn of the crease's sign
     /// between the first two knot spans, the knot `u = 1/8`. On the
@@ -3069,9 +3114,9 @@ mod tests {
     /// its whole edge.** The two Bézier halves of the cylinder-like sheet
     /// `z = y²`, `y ∈ [−1, 0]` ending at its row `v = 1` and `y ∈ [0, 1]`
     /// starting at its row `v = 0`, meet along the x axis with one tangent
-    /// plane: the net identity reads the touch over the whole row and the
+    /// plane: the contact reader reads the touch over the whole row and the
     /// edge is a seam. Folded to `z = y` past the junction, the same row
-    /// is a crease the identity carries.
+    /// is a crease it carries.
     #[test]
     fn a_g1_junction_of_two_charts_reads_tangent_over_its_row() {
         let left = ruled_patch([[-1.0, 1.0], [-0.5, 0.0], [0.0, 0.0]]);
@@ -3275,7 +3320,7 @@ mod tests {
         let image = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).unwrap();
         let image = crate::Pcurve::General(std::sync::Arc::new(image));
         let walk = walk
-            .on_charts(Some(SideImage::of_edge(image)), None)
+            .on_charts(Some(SideImage::derived(image)), None)
             .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
         let read = (*crate::CellResolution::LADDER.last().unwrap(), 1.0);
         walk.spans()
@@ -3337,7 +3382,7 @@ mod tests {
                     0.0,
                     1.0,
                 )
-                .on_charts(Some(SideImage::of_edge(placed)), None)
+                .on_charts(Some(SideImage::derived(placed)), None)
                 .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
                 let reach = crate::ReachBounds::exact(fixture_lever(2.0));
                 let read = edge_wedge_over(&walk, reach, band());
