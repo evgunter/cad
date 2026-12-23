@@ -7333,6 +7333,9 @@ mod tests {
     #[test]
     fn a_selects_arm_is_read_anew_over_a_moved_bracket() {
         type S = Sym<Interval>;
+        /// What is asked, the arm and what it equals, and the attempts
+        /// and registrations its zero takes.
+        type Path<'a> = (&'a str, &'a dyn Fn() -> (S, S), [u64; 2]);
         let lit = <S as Real>::from_f64;
         let early = || (over("y", 0.0, 1.0), over("y", 0.0, 1.0));
         let door = || (over("y", 1.0, 1.0), over("w", 1.0, 1.0));
@@ -7341,17 +7344,17 @@ mod tests {
             let cubed = c() * c() * c();
             (c() * c() * c() * c() * c() * c(), cubed * cubed)
         };
-        let paths: [(&str, &dyn Fn() -> (S, S), [u64; 2]); 3] = [
+        let paths: [Path<'_>; 3] = [
             ("the early form", &early, [0, 0]),
             ("the door form", &door, [0, 1]),
             ("a retry's form", &retry, [1, 0]),
         ];
-        for (what, pair, [retried, door]) in paths {
+        for (what, pair, [retried, registered]) in paths {
             for settled_first in [true, false] {
                 let (proven, counts) =
                     with_session_retry(budget(), SymRules::shipped(), ring(512), || {
                         let (a, b) = pair();
-                        if door == 1 {
+                        if registered == 1 {
                             assert_eq!(
                                 a.register_equal(b, Tol::witness()),
                                 SymRegistration::Recorded
