@@ -40,9 +40,9 @@ struct Typing {
     left: Option<egui::Id>,
     /// What the frame was handed.
     now: Did,
-    /// Whether the one before it moved the keyboard: egui does a
-    /// Shift+Tab's move a frame late.
-    moved_before: bool,
+    /// What the one before it was: egui does a Shift+Tab's move, and
+    /// draws the field that an arrow key reaches, a frame late.
+    before: Did,
 }
 
 /// What one frame's keys and pointer did, as far as the rules ask.
@@ -170,17 +170,16 @@ pub(crate) fn between_frames(ctx: &egui::Context) {
     let was = record(ctx);
     let mut next = Typing {
         now: was.now,
-        moved_before: was.moved_before,
+        before: was.before,
         ..Typing::default()
     };
-    let by_a_key = was.now.moved || was.moved_before;
     if let Some(field) = focused(ctx) {
         next.field = Some(field);
         if was.field == Some(field) {
             next.typed = was.typed;
             next.reached = was.reached && !was.now.moved;
         } else {
-            next.reached = by_a_key && !was.now.pressed;
+            next.reached = (was.now.moved || was.before.moved) && !was.now.pressed;
             begin_undo(ctx, field);
             if next.reached {
                 tabbing::arrive(ctx, field);
@@ -195,7 +194,10 @@ pub(crate) fn between_frames(ctx: &egui::Context) {
                 begin_undo(ctx, field);
             }
             // Tab past the window's last control leaves for its first.
-            Some(field) => next.left = Some(field).filter(|_| !by_a_key),
+            Some(field) => {
+                let tabbed_past = was.now.moved || was.before.back;
+                next.left = (!tabbed_past).then_some(field);
+            }
             None => next.left = was.left,
         }
     }
@@ -215,7 +217,7 @@ fn begin_undo(ctx: &egui::Context, field: egui::Id) {
 /// that it goes on from the field the keyboard left ([`tabbing::go_on`]).
 pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event]) {
     let mut next = record(ctx);
-    next.moved_before = next.now.moved;
+    next.before = next.now;
     next.now = Did::of(events);
     next.typed |= next.field.is_some() && events.iter().any(types);
     if next.now.tabbed

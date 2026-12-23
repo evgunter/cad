@@ -268,6 +268,40 @@ fn a_slow_frame_does_what_its_keys_do_one_by_one() {
     assert_eq!(slides(vec![seven(), tab()]), [true, false, true]);
 }
 
+/// **Tab goes on from a field left in the very next frame after Tab
+/// reached it.** Red on `New…`.
+#[test]
+fn tab_goes_on_from_a_field_left_as_soon_as_it_was_reached() {
+    let mut d = three_slides("keyboard-at-once");
+    tab_to(&mut d, "4 mm");
+    d.step(vec![down(Key::Tab, Modifiers::NONE)]);
+    d.step(vec![down(Key::Escape, Modifiers::NONE)]);
+    d.settle().expect("settles");
+    assert_eq!(d.focused(), None, "the premise");
+    assert_eq!(walk(&mut d, &[TAB]), [Some("6 mm".to_owned())]);
+}
+
+/// **What is typed in the frame of the Enter that opens a field is the
+/// field's to undo**, and not the document's. Red on a step taken back
+/// from the history, or landed in it.
+#[test]
+fn a_character_typed_with_the_opening_enter_is_undone_in_the_field() {
+    let mut d = plate("keyboard-undo-opening");
+    let steps = d.session().history().len();
+    tab_to(&mut d, "30 mm");
+    d.step(vec![
+        down(Key::Enter, Modifiers::NONE),
+        egui::Event::Text("7".to_owned()),
+    ]);
+    d.settle().expect("settles");
+    assert_eq!(d.focused().as_deref(), Some("7"), "the premise");
+    d.key(Key::Z, Modifiers::CTRL | Modifiers::COMMAND)
+        .expect("pressed");
+    d.settle().expect("settles");
+    assert_eq!(d.focused().as_deref(), Some("30 mm"), "{}", d.dump());
+    assert_eq!(d.session().history().len(), steps, "{}", d.dump());
+}
+
 /// **An Escape in the frame after the Enter that opens a field is the
 /// field's**, and a floating window stays. Red on the window closed.
 #[test]
