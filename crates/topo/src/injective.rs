@@ -57934,6 +57934,83 @@ mod presentation_rows {
         );
     }
 
+    /// What [`joint_box`] says of the box about the reflex corner
+    /// `(½, ½)` of [`p24_notched_wide`]'s face, both its lines and both
+    /// its edges' ends `δ` wide, against a partner of the upright plane
+    /// `x = ½`, which crosses the face in the box. The corner's two edges
+    /// end at `ends`, the partner's vertices are `partner`'s, and the box
+    /// reaches `half` past the corner each way.
+    fn p25_box(ends: [u64; 2], partner: u64, d: f64, half: f64) -> Option<VertexKey> {
+        let wide = Interval::from_bounds(0.5 - d, 0.5 + d);
+        let mut b = p24_notched_wide(d);
+        b.edges[2].uses[0].iso.as_mut().unwrap().at = wide;
+        b.edges[2].uses[0].image.as_mut().unwrap()[1] = Point2::new(wide, wide);
+        b.edges[3].uses[0].image.as_mut().unwrap()[0] = Point2::new(wide, wide);
+        b.edges[2].ends[1] = vertex(ends[0]);
+        b.edges[3].ends[0] = vertex(ends[1]);
+        let mut q = staircase(&[(0.5, -1.0), (2.0, -1.0), (2.0, 1.0), (0.5, 1.0)]);
+        for (i, r) in q.edges.iter_mut().enumerate() {
+            r.key = edge(40 + i as u64);
+            r.ends = [vertex(40 + i as u64), vertex(40 + (i as u64 + 1) % 4)];
+        }
+        q.edges[0].ends[0] = vertex(partner);
+        q.edges[3].ends[1] = vertex(partner);
+        let (b, q) = (b.with_runs(), q.with_runs());
+        let s = floor();
+        let upright = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            ),
+        };
+        let at = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let la = Local { edges: vec![2, 3], vertices: vec![vertex(ends[0])] };
+        let lb = Local { edges: vec![], vertices: vec![vertex(partner)] };
+        let span = (0.5 - half, 0.5 + half);
+        let x = Piece {
+            face: face(1), surface: &s, whole: false, boundary: &b, u: span, v: span,
+            local: &la, ball: Ball::holding(at(0.5, 0.5), Point3::new(
+                Interval::from_bounds(span.0, span.1),
+                Interval::from_bounds(span.0, span.1), iv0(0.0))),
+        };
+        let y = Piece {
+            face: face(2), surface: &upright, whole: false, boundary: &q,
+            u: (0.5, 0.75), v: (-0.25, 0.25), local: &lb,
+            ball: Ball::holding(at(0.5, 0.5), at(0.5, 0.75)),
+        };
+        let near = Near { edges: vec![], vertices: vec![vertex(ends[0])] };
+        joint_box(&x, &y, &near, band())
+    }
+
+    /// **Probe r25, the corner box**: a cell whole inside the enclosures
+    /// of both lines at a vertex the partner holds is that vertex's joint.
+    /// Each other box is read like any cell: a partner that crosses in it
+    /// and does not hold the vertex (red with `P25_MUT_PARTNER`), two
+    /// lines whose edges end at two vertices (red with `P25_MUT_ENDS`), a
+    /// box past the lines' enclosures, a box wider than the joint
+    /// concedes in metres.
+    #[test]
+    fn p25_the_corner_box_is_its_vertexs_joint() {
+        assert_eq!(p25_box([4, 4], 4, 1e-14, 1e-14), Some(vertex(4)));
+    }
+    #[test]
+    fn p25_a_box_whose_partner_lacks_the_vertex_is_no_joint() {
+        assert_eq!(p25_box([4, 4], 40, 1e-14, 1e-14), None);
+    }
+    #[test]
+    fn p25_a_box_of_two_edges_ends_is_no_joint() {
+        assert_eq!(p25_box([4, 30], 4, 1e-14, 1e-14), None);
+    }
+    #[test]
+    fn p25_a_box_past_the_lines_enclosures_is_no_joint() {
+        assert_eq!(p25_box([4, 4], 4, 1e-14, 2e-14), None);
+    }
+    #[test]
+    fn p25_a_box_wider_than_the_joint_concedes_is_no_joint() {
+        assert_eq!(p25_box([4, 4], 4, 1e-3, 1e-3), None);
+    }
+
     /// **Probe r25, two faces that meet past the vertex are never
     /// certified by the edge they share before it.** Two rectangles of the
     /// plane abut along the whole of `v = ½` and share only its part past
