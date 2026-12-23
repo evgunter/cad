@@ -147,6 +147,9 @@ rows.append(['a','','slow set','sweep::all a_sheath_grafted_on_its_blade::a_shea
 _h={r[3] for r in rows}
 for _z in re.finditer(r'^\s+TIMEOUT \[\s*[\d.]+s\] \([ \d/]+\) (\S+ \S+)$',open('logs/hosted_h1.txt',errors='replace').read(),re.M):
     if _z[1] not in _h: _h.add(_z[1]); rows.append(['t','UNTRACED','slow set',_z[1],'default',H1,'no verdict in 900 s','','green on main' if f.main.get(_z[1]+'|default') else 'not among the times read from main nightlies'])
+MM='merge lane, PR 10038 (merge-main-2 with main 7f0c81b154), 2026-12-23'
+rows.append(['t','GRAZE-CYL','slow set','sweep::all a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width','default',MM,'no verdict: 25 CPU min there, 44 on the old gate','Cylinder Plane','new on main and green there; splits the slivers of a_turned_sliver_validates_and_measures_its_own_volume; row embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver'])
+rows.append(['b','CUBIC-NET','fast set','topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds','default; 1e-6 and 1e-12 not run',MM,'Departure at Edge','Plane Plane Nurbs','new on main and green there; the operand does not finish, 1v1/3v1 across Edge(7v1); main\'s own clearance::embedded refuses the same body the same way; row, in that lane\'s next push, embedgate/two-planes-meeting-at-a-straight-edge-stated-as-a-cubic-net-are-not-parted'])
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
