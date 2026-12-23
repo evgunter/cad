@@ -1410,6 +1410,29 @@ mod wedge_reach_rows {
         }
     }
 
+    /// **A face its rim's edges close about runs from an end of one what it
+    /// runs from the middle**: a sphere cap and its lid, on a rim of two
+    /// half circles, whose shared vertex the other half leaves from. Read
+    /// there, neither face runs at all.
+    #[test]
+    fn a_disc_on_a_rim_of_two_arcs_runs_its_width_at_their_vertex() {
+        let (cap, face) = crate::test_support_fixtures::sphere_cap(-0.5, Tol::witness());
+        for (edge, _) in cap.edges() {
+            let curve = cap.proven_edge(edge).certified().unwrap();
+            let end = geom_brep::Station::on(curve.carrier(), curve.params().0);
+            let reach = super::edge_wedge_reach(&cap, edge, band()).unwrap();
+            let there = reach.runs_at(&end).map(|run| run.length());
+            assert!(there.iter().all(|run| *run < 1e-9), "{there:?}");
+            let read = reach.at_an_end();
+            let runs = read.runs_at(&end).map(|run| run.length());
+            let across = 3.0_f64.sqrt();
+            assert!(
+                runs.iter().all(|run| (run - across).abs() < 1e-9),
+                "{face:?}'s rim is {across} across: {runs:?}"
+            );
+        }
+    }
+
     /// **A far brick's plane covers hold its vertices, at every ε**
     /// (reviewer r1's `a_far_bricks_plane_covers_hold_their_vertices_r1`,
     /// as a suite row): a brick 0.3 × 0.7 × 1.1 at an odd offset from the

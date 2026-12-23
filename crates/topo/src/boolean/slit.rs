@@ -6558,3 +6558,80 @@ mod line_backing_rows {
         );
     }
 }
+
+/// A wall that bends beside the floor's plane, read by [`walls_inside`]:
+/// a prism whose edge at the origin lies in the plane `y = 0` of its floor,
+/// the profile's segment from `(2, 0)` to `(3, 0)`, material above. One wall
+/// of the edge leaves below the floor; the other is a unit cylinder's,
+/// bending down off the floor's plane from a tangent turned up by `tilt`,
+/// `along` far round it.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod bent_wall_rows {
+    use super::{BooleanError, EdgeInFaceGap, walls_inside};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn read(tilt: f64, along: f64) -> Result<Option<bool>, BooleanError> {
+        let tol = Tol::witness();
+        let (sin, cos) = tilt.sin_cos();
+        let end = (sin + (along - tilt).sin(), (along - tilt).cos() - cos);
+        let profile = [
+            (0.0, 0.0),
+            end,
+            (1.0, -1.0),
+            (2.0, -1.0),
+            (2.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 2.0),
+            (-1.0, 2.0),
+            (-1.0, -1.0),
+        ];
+        let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+        let (mut body, wall, floor) = (fx.body, fx.side_faces[0], fx.side_faces[4]);
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                [a, b] == [fx.bottom[0], fx.top[0]] || [b, a] == [fx.bottom[0], fx.top[0]]
+            })
+            .expect("the edge at the origin");
+        let slot = body.faces[wall].surface;
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(sin, -cos, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        assert!(body.describe_slot_for_tests(slot, cylinder), "a live slot");
+        let sense = body.faces[wall].sense;
+        body.faces[wall].sense = !sense;
+        walls_inside(&body, edge, floor, Band::linear(tol).unwrap())
+    }
+
+    /// Turned up by less than its bend turns it back inside the band, the
+    /// wall parts nowhere from the floor above it: its side is its bend's,
+    /// below. Red if its angle alone reads its side, past the band over its
+    /// half unit's run.
+    #[test]
+    fn a_wall_its_bend_turns_back_is_on_the_side_it_bends_to() {
+        let tilt = (0.1 * Tol::witness().eps()).sqrt();
+        assert!(matches!(read(tilt, 0.5), Ok(None)), "{:?}", read(tilt, 0.5));
+    }
+
+    /// Too narrow for its bend to leave the band, the wall lies on the
+    /// floor's own sheet and faces as it does. Red if the bend is read over
+    /// the floor's run, where it is metres clear.
+    #[test]
+    fn a_wall_too_narrow_to_bend_off_the_floor_lies_on_its_sheet() {
+        let got = read(0.0, Tol::witness().eps().sqrt());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::EdgeInFace {
+                    gap: EdgeInFaceGap::Tangent,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+}
