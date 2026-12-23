@@ -61,7 +61,7 @@ fn shift<T: Real>(x: T, y: T, z: T) -> Affine3<T> {
 }
 
 /// The edge of `body` a point `at` picks: the one whose middle is nearest.
-fn edge_near<T: Bounds + AtRestPolicy>(body: &Body<T>, at: [f64; 3]) -> EdgeKey {
+fn edge_near<T: Decide + AtRestPolicy>(body: &Body<T>, at: [f64; 3]) -> EdgeKey {
     let far = |e: EdgeKey| {
         let curve = super::certified(body.proven_edge(e)).unwrap();
         let (t0, t1) = curve.params();
@@ -69,7 +69,7 @@ fn edge_near<T: Bounds + AtRestPolicy>(body: &Body<T>, at: [f64; 3]) -> EdgeKey 
         [p.x, p.y, p.z]
             .iter()
             .zip(at)
-            .map(|(x, want)| (x.lo() - want).abs())
+            .map(|(x, want)| (x.structure_bracket().unwrap().0 - want).abs())
             .sum::<f64>()
     };
     body.edges()
@@ -86,7 +86,7 @@ fn cut<T: Decide + AtRestPolicy>(body: &Body<T>, edge: EdgeKey) -> T {
 /// The pierce `event` of `edge` of `a`, split into the body as the sweep
 /// splits it, and into the boundary edge of `b` it lands on where it lands
 /// on one: the parameters the bodies store.
-fn stored<T: Bounds + AtRestPolicy>(
+fn stored<T: Decide + AtRestPolicy>(
     event: CurvedEvent<T>,
     (a, edge): (&mut Body<T>, EdgeKey),
     b: &mut Body<T>,
@@ -142,7 +142,7 @@ macro_rules! stores {
 /// An edge lying on a face's carrier: the ruling at azimuth `0.4 + p` of a
 /// unit wall raised by `p`, crossing the bottom rim of a unit wall on the
 /// same axis.
-fn lying<T: Bounds + AtRestPolicy>(p: T) -> Vec<T> {
+fn lying<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), p);
     let (turned, _) = wall(1.0, (0.4, 1.4), (-0.5, 0.5), &turn);
     let motion = geom_core::test_support::rigid(&shift(T::zero(), T::zero(), p), Tol::witness());
@@ -179,7 +179,7 @@ fn an_edge_on_the_carrier_keeps_its_crossings_tangents() {
 /// ruling at azimuth `0.4 + p`; the second over the heights `vs`. With the
 /// unit wall's bottom rim, and the glue that says so.
 #[allow(clippy::type_complexity)]
-fn kissing<T: Bounds + AtRestPolicy>(
+fn kissing<T: Decide + AtRestPolicy>(
     p: T,
     vs: (f64, f64),
 ) -> ((Body<T>, EdgeKey), (Body<T>, FaceKey), GluedPairs<T>) {
@@ -203,7 +203,7 @@ fn kissing<T: Bounds + AtRestPolicy>(
 }
 
 /// The covered edge where its carrier meets the locus, inside the face.
-fn on_the_locus<T: Bounds + AtRestPolicy>(p: T) -> Vec<T> {
+fn on_the_locus<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
     let ((mut a, edge), (mut b, face), glue) = kissing(p, (-0.5, 0.5));
     let event = super::touch_on_glued_locus((&a, Operand::A, edge), (&b, face), &glue, band());
     stored(event.unwrap().unwrap(), (&mut a, edge), &mut b)
@@ -219,7 +219,7 @@ fn a_touch_on_a_glued_locus_keeps_its_tangent() {
 
 /// The covered edge where it touches the face's own rim, the two walls
 /// leaving their rims to either side.
-fn rims_touching<T: Bounds + AtRestPolicy>(p: T) -> Vec<T> {
+fn rims_touching<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
     let ((mut a, edge), (mut b, face), glue) = kissing(p, (-0.5, 0.0));
     let refused = || panic!("the boundary reads");
     let read = {
@@ -255,6 +255,8 @@ fn a_touch_of_two_rims_keeps_its_tangents() {
 
 /// The bottom rim of a unit wall about `(−1, p, 0)`, which touches the line
 /// `x = 0`, against a spline face that line bounds.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
+// carries the bound; reads no bracket of its own
 fn touching_a_spline_face<T: Bounds + AtRestPolicy>(p: T) -> Vec<T> {
     let by = shift(-T::one(), p, T::zero());
     let (mut a, _) = wall(1.0, (-0.4, 0.5), (0.0, 1.0), &by);
@@ -285,8 +287,11 @@ fn a_touch_on_a_spline_faces_boundary_keeps_its_tangents() {
 }
 
 /// Every number the body's edges and vertices store, on the value channel.
-fn stored_values<T: Bounds + AtRestPolicy>(body: &Body<T>) -> Vec<[u64; 2]> {
-    let bits = |x: T| [x.lo().to_bits(), x.hi().to_bits()];
+fn stored_values<T: Decide + AtRestPolicy>(body: &Body<T>) -> Vec<[u64; 2]> {
+    let bits = |x: T| {
+        let (lo, hi) = x.structure_bracket().unwrap();
+        [lo.to_bits(), hi.to_bits()]
+    };
     let mut out = Vec::new();
     for (e, _) in body.edges() {
         let curve = super::certified(body.proven_edge(e)).unwrap();
@@ -307,7 +312,7 @@ fn stored_values<T: Bounds + AtRestPolicy>(body: &Body<T>) -> Vec<[u64; 2]> {
 /// it into a value.
 #[test]
 fn a_tangent_that_is_not_real_moves_no_value() {
-    fn split<T: Bounds + AtRestPolicy>(t: T) -> Body<T> {
+    fn split<T: Decide + AtRestPolicy>(t: T) -> Body<T> {
         let (mut a, _) = wall(1.0, (0.0, 1.0), (0.0, 1.0), &Affine3::identity());
         let edge = edge_near(&a, [0.5_f64.cos(), 0.5_f64.sin(), 0.0]);
         let p = super::certified(a.proven_edge(edge))

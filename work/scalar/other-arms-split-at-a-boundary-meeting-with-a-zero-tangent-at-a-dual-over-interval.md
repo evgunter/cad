@@ -48,3 +48,7 @@ By throwaway probes on `9ae33103d` (PR 10047's head with main merged), whole Boo
 **No Boolean run at a dual reaches the last two arms.** Each needs a pair of faces glued tangent, and the glue's witness has no lane at a dual (`Uncertified::NoLane`, `contact_verify.rs`), so the op refuses first. Run on four kinds of touch: two rims, a slab on a rod's ruling, a slab ending on two, and a ball in a bore of its own radius. A row on either has to call the arm itself.
 
 **Another way to lose the tangent**: a coplanar ellipse and circle are read by subdivision, whose angle is a constant. Their tangents are wrong at `Dual<f64>` too. An ellipse of semi-axes 2 and 1 crossed by a circle of radius 1.5 sliding along the longer one reads 0 and 0.339, where the model has −0.873 and −0.436.
+
+## Where the tangent is read (2026-12-23)
+
+Not at the door, as "What would fix it" above has it. `curve_pair::meet` hands every meeting out with the tangents of the equations that it solves, a touch's by the contact's own (`crates/geom-brep/src/curve_pair/tangent.rs`), so the arms store what they are given. `carrier_cross::stored_meeting` is gone, and the storing door is left to the trim side. Each arm has a row at both duals: `crates/topo/src/boolean/stored_meeting_rows.rs`, and `crates/sweep/tests/a_parted_edge_keeps_its_tangent.rs` for the slit.
