@@ -2050,6 +2050,7 @@ failure-output = "immediate-final"
 #   0.259 s  sweep::all band_turn_overrun_fillet::the_witnesses_build_at_the_oracles_volumes
 #   0.256 s  sweep::all a_lofts_chart_ends_read_as_placed::a_split_rims_cut_is_never_read_as_a_chart_end
 #   0.253 s  sweep::all band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth
+#   0.256 s  editor-core::all p2_gauge_offsets_and_spaces::a_touch_between_copies_in_a_new_space_reaches_the_coincidence_check
 default-filter = """
 not (
   (binary_id(topo) & (test(=surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_f64) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_interval) | test(=surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_f64) | test(=surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_interval) | test(=surface_stratum_rows::no_sampled_point_of_a_placed_set_lies_across_the_trim))) |
@@ -2136,6 +2137,7 @@ not (
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole)) |
   (binary_id(sweep::all) & test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean)) |
   (binary_id(sweep::all) & test(=verbs_tubewall_r2_probes::certified::r2_interval_rows_over_varied_radii)) |
+  (binary_id(editor-core::all) & test(=p2_gauge_offsets_and_spaces::a_touch_between_copies_in_a_new_space_reaches_the_coincidence_check)) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
   (binary_id(sweep::all) & test(=shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_doors_census_reads_one_record_whoever_asks_first)) |
