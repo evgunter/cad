@@ -39,7 +39,10 @@
 //! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
 //! a cone), a distance to the whole carrier and so to any part of it from
 //! below; off a plane a straight piece is read exactly in any pose, where
-//! its box is as thick as it is long. The high end is a distance between a
+//! its box is as thick as it is long. Beside a spline face, which has no
+//! such form, a pair its boxes do not part is read hull against hull, the
+//! piece's cover and the cell's restricted net along one direction
+//! (`super::piece_off_cell`), and cut where it bends ([`cut_of`]). The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
@@ -49,7 +52,7 @@
 //! attained.
 //!
 //! Each reading is refined best-first (the pair holding the least low,
-//! its wider side halved) until its low end passes the band or its high
+//! cut in two by [`cut_of`]) until its low end passes the band or its high
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that. A reading
 //! whose low end is in the band and whose cuts have stopped paying (no
