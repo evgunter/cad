@@ -1525,6 +1525,7 @@ On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
 `the_embedding_question_names_lofted_holes_that_swap_sides`) take either
 answer, so the gate's merge leaves them green.
 
-Where the crossing reaches a planar cap, check 9 refuses it on every
-carrier
+Where the crossing reaches a planar cap along lines, circles and
+ellipses, check 9 refuses it; along a spline it still finishes, until
+`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`
 (`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).

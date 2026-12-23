@@ -8,6 +8,7 @@ closed: 2026-12-23
 priority: P0
 cost: M
 pr: 10188
+refs: [the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges, the-at-rest-gate-certifies-embedding]
 ---
 
 Found by the reviewer of PR 10130, 2026-12-23. Run on that PR's head,
@@ -67,18 +68,26 @@ and not this.
 `crates/sweep/tests/walls_of_one_solid_that_cross.rs` holds the bodies.
 The crossing passes for two reasons, and each has its own owner.
 
-**The face's half: closed here.** Check 9's contact arms skipped every
-pair of edges with an ellipse, spiric or spline in it, so a ring whose
-vertices all stand inside its outer loop was called nested. A sixth arm
-(`validate::spans_meet`) reads those pairs through
+**The face's half, on ellipses: closed here.** Check 9's contact arms
+skipped every pair of edges with an ellipse, spiric or spline in it, so a
+ring whose vertices all stand inside its outer loop was called nested. A
+sixth arm (`validate::spans_meet`) reads the pairs with an ellipse through
 `geom_brep::curve_pair::meet`, against the outer loop and against every
-other ring of the face. Any meeting refuses, a touch as well as a
-crossing (`RingMeetsOuter`, `RingMeetsRing`), because a face's cycles do
-not meet (DESIGN `[topology.tiers]`), and circles already answered so. A
-pair in band refuses `RingContactEscalated` or `RingPairContactEscalated`,
-and a reading that does not finish refuses `RingContactUnread` or
+other ring of the face. Any meeting refuses, a touch as well as a crossing
+(`RingMeetsOuter`, `RingMeetsRing`), because a face's cycles do not meet
+(DESIGN `[topology.tiers]`), and circles already answered so. A pair in
+band refuses `RingContactEscalated` or `RingPairContactEscalated`, and a
+reading that does not finish refuses `RingContactUnread` or
 `RingPairContactUnread`. The solid above refuses at its finish, on both
 caps, at every ε.
+
+**The face's half, on splines, spirics and periodic edges: RESTFRONT's**
+(`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`,
+P0). The same crossing with a spline rim on a flat cap still finishes, as
+does one spline ring through another. Which carriers are read is one
+function, `loop_crossing::reads_carrier`, for a loop against itself and
+for two loops alike, and that row widens it. Reading splines as the
+reader stands would refuse honest thin skins (measured there).
 
 **The walls' half: EMBEDGATE's**
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`). The finish

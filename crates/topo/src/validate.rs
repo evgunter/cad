@@ -7349,8 +7349,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`),
 ///     and along a `Spiric`, NURBS or periodic edge
 ///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
-///   - check 9's CONTACT half off a plane, where a ring crossing its
-///     outer loop at a point no vertex carries is not seen;
+///   - check 9's CONTACT half off a plane, and on a `Spiric`, NURBS or
+///     periodic edge, where a ring crossing its outer loop at a point no
+///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
 ///     NURBS faces; a torus face no closed form parses; a cylinder or
 ///     sphere face whose trims no closed form parses where the
@@ -10231,18 +10232,23 @@ pub(crate) fn tier3_local_checks_marked<
     // in closed form and each tested against both edges' trims
     // (`window`: a line's span; an arc's distances to its ends and
     // apexes, never an angle, which compresses near an end). On a
-    // planar face a pair of edges with an `Ellipse`, `Spiric`, NURBS or
-    // periodic carrier, which arms 2, 3 and 5 have no closed form for,
-    // is read by the reader of two spans' meetings (arm 6,
-    // `spans_meet`), which finds every one of the shapes above. Every
+    // planar face a pair of edges with an `Ellipse` in it, which arms 2,
+    // 3 and 5 have no closed form for, is read by the reader of two
+    // spans' meetings (arm 6, `spans_meet`), which finds every one of the
+    // shapes above, on the carriers `loop_crossing::reads_carrier` names. Every
     // margin escalates typed rather than reading as "disjoint", and
     // only where no gate has already cleared the pair; a reading of arm
     // 6 that does not finish refuses as `RingContactUnread`.
     //
-    // NOT matched: **a face on a non-planar surface** in arms 4 to 6.
-    // There is no plane to meet in, and arms 1-3 run there on `Line` and
-    // `Circle` edges alone
-    // (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+    // NOT matched, enumerated rather than gestured at:
+    //
+    // - **`Spiric`, NURBS and periodic carriers**, which arm 6 does not
+    //   read. Arm 1 still covers their endpoints
+    //   (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+    // - **A face on a non-planar surface** in arms 4 to 6. There is no
+    //   plane to meet in, and arms 1-3 run there on `Line` and `Circle`
+    //   edges alone
+    //   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
     //
     // The residue is a floor, not a ceiling: what it costs is that a
     // body carrying one of those shapes validates. The shapes this
@@ -10273,8 +10279,8 @@ pub(crate) fn tier3_local_checks_marked<
     // The queries are the ring's VERTICES, exact whatever curve joins
     // them, so an arc-bearing RING is decided as readily as a
     // polygonal one — on the PREMISE that the two loops do not cross,
-    // which the contact arms CHECK on every carrier; `ring_side`'s doc
-    // is the premise's one home. The queries lie in the face's plane because check
+    // which the contact arms CHECK on every carrier they read;
+    // `ring_side`'s doc is the premise's one home. The queries lie in the face's plane because check
     // 5 above certifies that they do (the boundary's incidence read),
     // which is the walk's stated precondition.
     //
@@ -11801,7 +11807,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
                 continue;
             };
             let Some((_, oseg)) = meet_segment(body, ohe) else {
-                continue; // arm 6's: a carrier with no closed form here
+                continue; // a carrier with no closed form here: arm 6's, or the residue
             };
             // The locus and the trim are two gates, and a sample
             // definitely failing EITHER clears it: one sample
@@ -11855,7 +11861,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
 /// Check 9's arm 2 for one pair: the edge under `he` if the vertex
 /// point `p` of the OTHER loop stands on that edge's interior, `None`
 /// if it does not — or if the edge is on a carrier with no closed form
-/// here, which arm 6 reads. Two gates, decided together:
+/// here, arm 6's or the residue. Two gates, decided together:
 /// `p`'s gap to the edge's locus, and the trim ([`edge_trim`]:
 /// strictly between a line's ends, or inside an arc's [`window`]). An
 /// end of the edge counts as inside
@@ -11932,6 +11938,8 @@ fn edge_trim<T: geom::StoresFoot>(
 /// - **Arm 6, every pair with another carrier in it**
 ///   ([`spans_meet`]): the two edges' spans read against each other,
 ///   their ends included, since arms 2 and 3 have no closed form there.
+///   A pair with a carrier [`crate::loop_crossing::reads_carrier`] leaves
+///   out is not read: check 9's recorded residue.
 ///
 /// They run in the plane with `normal` (`outer`'s face's, under
 /// [`ring_outer_contact`]) and are silent without one, check 9's
@@ -12035,11 +12043,16 @@ struct RingEdge<'a, T: Real> {
 }
 
 impl<'a, T: Decide> RingEdge<'a, T> {
-    /// The edge under `he`; `None` on scaffolding, which is check 2's.
+    /// The edge under `he`; `None` on scaffolding, which is check 2's, and
+    /// on a carrier check 9 does not read
+    /// ([`crate::loop_crossing::reads_carrier`]).
     fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
         use geom_brep::curve_pair::{Span, SpanEnd};
         let edge = body.half_edges.get(he)?.edge;
         let curve = certified_carrier(body, edge)?;
+        if !crate::loop_crossing::reads_carrier(curve.carrier().kind()) {
+            return None;
+        }
         let (from, to) = body.edge_vertices(edge)?;
         let span = Span::new(curve.carrier(), curve.params())
             .joined(SpanEnd::Start, vertex_point(body, from)?, band)
@@ -12208,7 +12221,7 @@ enum MeetSegment<T: Real> {
 }
 
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
-/// arm 5 has no meeting point for (arm 6 reads it) or an
+/// arm 5 has no meeting point for (arm 6's, or the residue) or an
 /// edge it cannot resolve.
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
@@ -12700,7 +12713,9 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
 /// ring's one vertex included), along a shared arc (arm 3), or at a
 /// point that is a vertex of neither (arm 4 for two whole circles, arm
 /// 5 for every other pair of `Line` and `Circle` edges), and any of
-/// those on another carrier (arm 6). A lone vertex on such a carrier's
+/// those on an `Ellipse` (arm 6). On a `Spiric`, NURBS or periodic edge
+/// the premise is assumed but for the vertices arm 1 reads (check 9's
+/// banner lists the residue). A lone vertex on such a carrier's
 /// edge alone reaches the walk, having no edge for arm 6 to read, and
 /// the walk's boundary pass reads it on that edge's own carrier and
 /// window.
@@ -12804,7 +12819,7 @@ fn certified_carrier<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<&geom_bre
 
 /// The distance from `p` to a carrier's INFINITE locus, in closed
 /// form and without a single comparison. `None` for a kind this
-/// inversion does not implement, which arm 6 reads ([`spans_meet`]).
+/// inversion does not implement: arm 6's ([`spans_meet`]) or the residue.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"

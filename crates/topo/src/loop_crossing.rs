@@ -106,6 +106,18 @@ const LOOP_EDGE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::Query
     "the edges of one loop whose boxes meet an edge's",
 );
 
+/// **The carriers check 9 hands to [`geom_brep::curve_pair::meet`]**, for a
+/// loop against itself here and for two loops of one planar face
+/// (`validate::RingEdge`). An edge on another is not read: its method is a
+/// walk, whose cost no closed form bounds
+/// (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+pub(crate) fn reads_carrier(kind: CurveKind) -> bool {
+    match kind {
+        CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse => true,
+        CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => false,
+    }
+}
+
 /// One edge of the loop's surface boundary as the arm reads it.
 struct Read<'a, T: geom_core::Real> {
     he: HalfEdgeKey,
@@ -217,11 +229,11 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         let Some(curve) = body.proven_edge(edge).certified() else {
             continue; // scaffolding: check 2's
         };
-        let straight = match curve.carrier().kind() {
-            CurveKind::Line => true,
-            CurveKind::Circle | CurveKind::Ellipse => false,
-            CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => continue, // the residue
-        };
+        let kind = curve.carrier().kind();
+        if !reads_carrier(kind) {
+            continue; // the residue
+        }
+        let straight = matches!(kind, CurveKind::Line);
         let (from, to) = crate::query::edge_ends(body, edge);
         let ends = [from, to].map(|v| (v, proven(&body.vertices, v, EntityId::Vertex).point));
         let [p0, p1] = [from, to].map(|v| body.linked_vertex_point(v, EntityId::Edge(edge), "end"));

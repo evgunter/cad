@@ -360,16 +360,15 @@ impl<K> UnplacedHole<K> {
 /// Whether two loops in the section plane, with `normal`, are DECIDED
 /// disjoint: `true` only where every pair of their edges is.
 ///
-/// - **Every edge pair**: tier 3's check 9 contact reading
-///   ([`ring_outer_contact_about_as`]), which on loops in one plane
-///   decides every shared point — at a vertex of either loop, along an
-///   arc, or where two edges cross.
-/// - **A pair with an ellipse edge**, once more: the curve-pair meeting
+/// - **Line, circle and ellipse edges**: tier 3's check 9 contact reading
+///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
+///   carry only these kinds decides every shared point — at a vertex of
+///   either loop, along an arc, or where two edges cross.
+/// - **A pair with an ellipse edge**, once more
+///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
 ///   reader over the two edges' spans ([`edges_clear`]).
 /// - **A spiric, spline or periodic edge, or an edge with no certified
-///   curve**: `false`. The contact reading decides the first three, and
-///   nothing here rests on it yet
-///   (`work/restfront/the-split-calls-two-section-loops-with-a-spline-edge-undecided-though-check-9-reads-them.md`).
+///   curve**: nothing decides it, so `false`.
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.

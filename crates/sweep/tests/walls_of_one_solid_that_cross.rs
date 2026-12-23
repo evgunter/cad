@@ -2,10 +2,10 @@
 //! here is wrong by construction (a hole that runs out through the plate's
 //! side, or through another hole) and has an honest twin beside it.
 //!
-//! Where a crossing reaches a planar cap, two of the cap's loops meet, and
-//! tier 3's check 9 refuses it on every carrier. Where it does not, only
-//! the embedding question ([`topo::clearance::embedded`]) names it; a door
-//! that refuses such a body first answers as well.
+//! Where a crossing reaches a planar cap along lines, circles and ellipses,
+//! two of the cap's loops meet and tier 3's check 9 refuses it. Elsewhere
+//! only the embedding question ([`topo::clearance::embedded`]) names it; a
+//! door that refuses such a body first answers as well.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -324,10 +324,12 @@ fn a_hole_through_the_side_is_refused_where_its_rims_are_ellipses() {
     );
 }
 
-/// **On flat caps the same hole is refused on a circle and on a spline
-/// alike**, through the plate's side and through another hole.
+/// **On flat caps the same hole is refused on a circle**, through the
+/// plate's side and through another hole. On a spline either the finish
+/// refuses it or the embedding question names it, and the honest twins
+/// finish on both.
 #[test]
-fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_refused() {
+fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_found() {
     let holed = |top: f64| vec![rect((-5.0, 5.0), (-5.0, top)), d_hole()];
     // The second hole's near side stands at `y`, its corners off the rim.
     let two = |y: f64| {
@@ -337,15 +339,21 @@ fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_refused() {
             rect((-3.0, 3.0), (y, 2.0)),
         ]
     };
-    for sheet in [Sheet::Cylinder, Sheet::Spline] {
-        for (name, loops, want) in [
-            ("hole in", holed(1.4), Finish::Embedded),
-            ("hole out", holed(0.6), Finish::RingMeetsOuter),
-            ("two holes apart", two(1.4), Finish::Embedded),
-            ("two holes crossed", two(0.6), Finish::RingMeetsRing),
-        ] {
-            let name = format!("{name}, {sheet:?}");
-            check(&name, &bowed(&extruded(loops, 0.5), sheet, 0.0), want);
+    for (name, loops, want) in [
+        ("hole in", holed(1.4), Finish::Embedded),
+        ("hole out", holed(0.6), Finish::RingMeetsOuter),
+        ("two holes apart", two(1.4), Finish::Embedded),
+        ("two holes crossed", two(0.6), Finish::RingMeetsRing),
+    ] {
+        let plate = extruded(loops, 0.5);
+        check(name, &bowed(&plate, Sheet::Cylinder, 0.0), want);
+        match bowed(&plate, Sheet::Spline, 0.0) {
+            Ok(body) => assert_eq!(
+                crosses(name, &body),
+                want != Finish::Embedded,
+                "{name}, spline"
+            ),
+            Err(e) => assert_ne!(want, Finish::Embedded, "{name}, spline: {e:?}"),
         }
     }
 }

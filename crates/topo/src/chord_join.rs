@@ -4746,7 +4746,8 @@ impl<T: Decide> IslandReading<T> {
 /// - **A crossing would read both sides**, and the walk would answer
 ///   with the first. At rest that is excluded by the premise
 ///   `validate::ring_nesting` rests on, checked by check 9's contact
-///   arms on a planar face and assumed off one
+///   arms on a planar face's `Line`, `Circle` and `Ellipse` edges and
+///   assumed elsewhere
 ///   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
 ///   Mid-operation it is excluded by the division: a vertex within the
 ///   zero of the cut is identified and the ring divided there, and one

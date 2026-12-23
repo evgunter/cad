@@ -41,9 +41,39 @@ is read as the touch it is, and valid spline-profile bodies still finish.
 A curved face's loops are
 `a-curved-faces-loop-that-crosses-itself-passes-tier-3`.
 
-**Two loops of one planar face are read on every carrier** (SECTARMS,
-2026-12-23): check 9's arm 6 (`validate::spans_meet`) reads a ring against
-its outer loop and against another ring through the same `meet`, spline
-and spiric edges included, with no bound but the walk's own budget, whose
-end refuses `RingContactUnread`. Over topo's and sweep's rows its costliest
-pair, a torus section's spiric edge against a line, took 32 ms at opt 1.
+## 2026-12-23 (from SECTARMS): two loops of one face wait on this too
+
+Check 9 reads a ring against its outer loop and against another ring
+through the same `meet` (`validate::spans_meet`, arm 6), on the carriers
+that `loop_crossing::reads_carrier` names. It is the arm's own test, now
+one function. Widening it here widens both, with no change to arm 6. Until
+then a solid whose spline hole runs out through its plate's side on a flat
+cap, or through another hole, finishes
+(`a_wall_bowed_through_the_outline_on_a_flat_cap_is_found`, which takes a
+refusal or `clearance::embedded`'s `Crosses`).
+
+**Measured with the test open to every carrier.** Over topo's and sweep's
+rows, no pair on a spiric or spline was refused: 48 pairs with a spiric at
+ε 1e-9 in the per-PR set, and 4,917 with a spiric and 144 with a spline in
+the part of the slow set that ran (1,569 of 2,264 tests, stopped at 8 s
+each). The costliest, a torus section's spiric edge against a line, took
+32 ms at opt 1. None of them held two splines.
+
+**Two splines that run side by side refuse though they stand apart**: they
+use up `meet`'s budget (`MeetFault::Unsettled(Exhausted)`). On the reader
+alone, opt 1, ε 1e-9, two clamped cubics round a circle of radius 1 over
+6 rad, the same ±0.02 wave on both, the second moved out by the gap:
+
+| spans | gap 0.05 | 1e-3 | 1e-5 | 1e-7 |
+|---|---|---|---|---|
+| 1 | apart, 2 ms | apart, 18 ms | exhausted, 20 ms | exhausted, 13 ms |
+| 8 | apart, 8 ms | apart, 10 ms | exhausted, 12 ms | exhausted, 12 ms |
+| 32 | apart, 12 ms | exhausted, 22 ms | exhausted, 22 ms | exhausted, 27 ms |
+| 128 | apart, 48 ms | exhausted, 62 ms | exhausted, 70 ms | exhausted, 72 ms |
+
+A thin skin between a spline outline and a spline hole is such a pair, so
+widening the test alone would refuse honest bodies. The walk's budget does
+bound the cost of a pair. What it lacks is an answer, and reading the pair
+a piece at a time, each within its own budget, as `curve_pair::beside`
+reads a kept side, is the likely one: two spans are apart where every two
+of their pieces are.
