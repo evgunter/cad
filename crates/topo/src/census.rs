@@ -4441,11 +4441,10 @@ fn pierce_span<T: Decide>(
     }
     let t = r0 / lever;
     let moved = (c0 * r1.abs() + c1 * r0.abs()) / (size * (size - slack));
-    let t = geom_core::Rounded {
-        value: t,
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        error: moved + geom_core::rounding_charge(t.abs()),
-    };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let error = moved + geom_core::rounding_charge(t.abs());
+    // bare-rounding: re-pose — carries the charge above, owed the same.
+    let t = geom_core::Rounded { value: t, error };
     Some(PierceSpan {
         t,
         lever: size + slack,
