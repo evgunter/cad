@@ -155,6 +155,85 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     }
 }
 
+/// **A crossing within the band of a narrow face's two opposite edges
+/// refuses.** The far line's pose at a half-metre face, tilted by the zero
+/// band per metre: the prism's long edges pass half a zero band off each
+/// upright rim of the brick's face, half a metre either side of the
+/// crossing. That is a meeting at two places decided apart, and the
+/// crossing is one meeting with at most one of them (`geom-core`'s README,
+/// DL5.2). On a face reaching 40 m each way the pose is
+/// [`a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosses`]'s,
+/// and splits.
+#[test]
+fn a_line_crossing_a_narrow_face_within_the_band_of_both_its_edges_refuses() {
+    let e = Vec3::new(1.0, band().zero(), 0.0).normalize();
+    let b: Body<f64> =
+        crate::test_support_fixtures::brick((-0.5, 0.5), (0.0, 1.0), (-1.0, 1.0), Tol::witness());
+    let xy = |along: f64, down: f64| (e.x * along, e.y * along - down);
+    let prism = prism_z::<f64>(
+        &[xy(100.0, 0.0), xy(-100.0, 0.0), xy(0.0, 3.0)],
+        -0.5,
+        0.5,
+        Tol::witness(),
+    );
+    let got = sweep_a(&prism.body, &b).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(crate::boolean::BooleanError::CurvedPierceUnsupported {
+                trim: Some(crate::boolean::TrimUnread::TwoPlaces),
+                ..
+            })
+        ),
+        "both upright rims are met: {got:?}"
+    );
+}
+
+/// **A prism whose edges cross a face half a zero band over its trim edge
+/// builds**, by every operation. The two long edges cross the brick's face
+/// at a sine of `10⁻²` to `10⁻⁴`, their roots up to five thousand zero
+/// bands from the trim edge, on either side of it; each is split where it
+/// meets the edge, and the fragments and the sections agree on that vertex.
+///
+/// Red where the crossing is read at its root's own point: with the root
+/// inside the face the body refuses at the corner.
+#[test]
+fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
+    let zero = band().zero();
+    let finished = |body| crate::finish(crate::Built::of(body), Tol::witness()).expect("finished");
+    for (sine, over) in [1e-2, 1e-3, 1e-4]
+        .into_iter()
+        .flat_map(|sine| [(sine, 0.5), (sine, -0.5)])
+    {
+        let e = Vec3::new(1.0, sine, 0.0).normalize();
+        let xy = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
+        let prism = prism_z::<f64>(
+            &[xy(-0.3, 0.0), xy(0.27, 0.0), xy(0.0, 0.2)],
+            -0.3,
+            0.3,
+            Tol::witness(),
+        );
+        let a = finished(prism.body);
+        let b = finished(crate::test_support_fixtures::brick::<f64>(
+            (-1.0, over * zero / sine),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            Tol::witness(),
+        ));
+        for (what, got) in [
+            ("union", crate::union(&a, &b, Tol::witness())),
+            ("subtract", crate::subtract(&a, &b, Tol::witness())),
+            ("intersect", crate::intersect(&a, &b, Tol::witness())),
+        ] {
+            assert!(
+                got.as_ref().is_ok_and(|r| r.body().is_some()),
+                "{what} at sine {sine}, {over} over: {:?}",
+                got.err()
+            );
+        }
+    }
+}
+
 /// **A conic grazing a plane face inside its trim is split at the touch
 /// point**, as the graze net did (U4 §2.3: the planar lane's touch
 /// treatment). The unit cylinder wall's sheet over `u ∈ [−1, 1]`,

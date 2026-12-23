@@ -1706,29 +1706,17 @@ fn each_side(
 /// rises through the face `y = 0`, stands `over` zero bands above it at its
 /// top, and comes down through the face's trim edge. Past the escalation
 /// at its top, its first crossing stands deep inside the face, hundreds of
-/// microns from the trim edge, and reads `In` there. So it does where the
-/// edge stands five zero bands past the second crossing, in the band's gap,
-/// and the pass does not read it: what the pass cannot read there is the
-/// second crossing's.
+/// microns from the trim edge, and reads `In` there.
 ///
-/// Mutants: a meeting past the crossing's own stretch taken, red up to 19;
-/// an unread member past it not told off, red with the edge in the gap.
+/// Mutant: a meeting past the crossing's own stretch taken, red up to 19.
 #[test]
 fn a_crossing_is_told_apart_from_the_curves_next_crossing_on_the_trim() {
     let mut wrong = Vec::new();
-    for (over, past) in [12.0, 15.0, 19.0, 21.0, 25.0, 40.0]
-        .into_iter()
-        .flat_map(|over| [(over, 0.0), (over, 5.0)])
-    {
+    for over in [12.0, 15.0, 19.0, 21.0, 25.0, 40.0] {
         let h = over * band().zero();
         // The half chord the circle cuts on `y = 0`.
         let c = (h * (2.0 - h)).sqrt();
-        let y: Body<f64> = crate::test_support::brick(
-            (-1.0, c + past * band().zero()),
-            (0.0, 1.0),
-            (-1.0, 1.0),
-            tol(),
-        );
+        let y: Body<f64> = crate::test_support::brick((-1.0, c), (0.0, 1.0), (-1.0, 1.0), tol());
         let circle = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(
                 Point3::new(0.0, h - 1.0, 0.0),
@@ -1748,12 +1736,98 @@ fn a_crossing_is_told_apart_from_the_curves_next_crossing_on_the_trim() {
             Some((p, at)) if at == "In" && (p.x + c).abs() < 0.1 * c
         ));
         if !good {
-            wrong.push(format!(
-                "{over} over, the edge {past} past, half chord {c:e}: {read:?}"
-            ));
+            wrong.push(format!("{over} over, half chord {c:e}: {read:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// How the first crossing of `carrier` over `run` reads against `face` of
+/// `y`, read alone. The crossings are found at a gap narrower than the
+/// run's, at which a curve within the band's own gap of the surface refuses
+/// as a graze.
+fn first_side((y, face): (&Body<f64>, FaceKey), carrier: &Curve3<f64>, run: (f64, f64)) -> String {
+    let surface = y.proven_face(face).expect_described().clone();
+    let span = Span::new(carrier, run);
+    let zero = band().zero();
+    let narrow = Band::new(zero, 1.25 * zero).unwrap();
+    let mut answer = geom_brep::curve_face::cross(&span, &surface, narrow)
+        .expect("the curve crosses the surface twice");
+    assert_eq!(answer.meetings.len(), 2, "two crossings");
+    answer.meetings.truncate(1);
+    let got = face_crossings(
+        (y, Operand::B),
+        face,
+        &surface,
+        &span,
+        Ok(answer),
+        &|place| place.stored(&span, &surface, band()),
+        band(),
+    );
+    side_read(got, |_| ())
+}
+
+/// **What the pass cannot read past the crossing's own stretch does not
+/// speak against it.** A chord dips fifteen zero bands inside a unit wall
+/// and comes out five zero bands past the wall's upright trim edge, in the
+/// band's gap: the pass does not read that edge, at a window beside it. The
+/// chord's first crossing is inside the face, and between the two the chord
+/// is decided off the wall, so the first reads `In`.
+///
+/// Mutant: an unread member past the stretch not told off, red.
+#[test]
+fn a_member_unread_past_the_crossings_stretch_does_not_refuse_it() {
+    let zero = band().zero();
+    let dip = (1.0 - 15.0 * zero).acos();
+    let mut y = Body::<f64>::new();
+    let face = cyl_wall_sheet(
+        &mut y,
+        CylFrame::canonical(1.0),
+        (-1.0, dip - 5.0 * zero / dip),
+        (-1.0, 1.0),
+        tol(),
+    );
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
+    let chord = Curve3::line(
+        Point3::new(dip.cos(), 0.0, 0.0),
+        geom_core::UnitVec3::exact_y(),
+    );
+    assert_eq!(first_side((&y, face), &chord, (-0.1, 0.1)), "in");
+}
+
+/// **A trim edge met over a stretch that leaves the surface, or may, is not
+/// the crossing's.** A unit circle stands `over` zero bands above the face
+/// `y = 0` at its top and meets the face's edge at its second crossing; its
+/// first is read.
+///
+/// - Fifteen over, with the face's opposite edge in the band's gap at the
+///   first crossing: each edge is searched beside, and the point found on the
+///   far one is the second crossing's. In band, by the near one.
+/// - Five over: the stretch rises into the band's gap, so the crossing and
+///   the edge are neither one meeting nor shown apart. In band.
+///
+/// Mutants: a point the search finds past the stretch taken, red at the
+/// first; an undecided stretch passed over, red at the second.
+#[test]
+fn an_edge_met_past_the_crossings_stretch_or_over_an_undecided_one_is_not_its() {
+    let zero = band().zero();
+    for (over, behind) in [(15.0, Some(5.0)), (5.0, None)] {
+        let h: f64 = over * zero;
+        let c = (h * (2.0 - h)).sqrt();
+        let lo = behind.map_or(-1.0, |b: f64| -c - b * zero / c);
+        let y: Body<f64> = crate::test_support::brick((lo, c), (0.0, 1.0), (-1.0, 1.0), tol());
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, h - 1.0, 0.0),
+                -Vec3::unit_z(),
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        ));
+        let turn = std::f64::consts::PI;
+        let got = first_side((&y, low_y_face(&y)), &circle, (turn - 0.5, turn + 0.5));
+        assert_eq!(got, "in band", "{over} over, {behind:?} behind");
+    }
 }
 
 /// **A crossing is not read as a boundary meeting its curve reaches only
@@ -1980,6 +2054,7 @@ fn a_crossing_over_a_lone_vertex_reads_the_vertex() {
     let got = one_side((&y, face), &line, (-0.01, 0.01), |_| ());
     assert_eq!(got, "vertex");
 }
+
 /// **A crossing read at the trim's edge is split at a parameter that
 /// carries the model's tangent**, at a dual over either base. The curve of
 /// [`beside_the_trim`] slides along `x` past the edge `x = x₁`, half a zero
