@@ -638,8 +638,16 @@
 //! symmetric about `θ_hi`, so the other root is `2θ_hi − θ_J`, linear in
 //! the found one's angle `θ_J`: the line's second meeting with a conic in
 //! its plane (Vieta), and the reflection of a meeting of two circles in
-//! one plane across their line of centres. Two found meetings leave a
-//! first harmonic none.
+//! one plane across their line of centres.
+//!
+//! **A found meeting accounts for one root, and a root is owed unless some
+//! meeting accounts for it** ([`owed`]). The roots lie one either side of
+//! the two extremes, and a meeting accounts for the one on its side. Where
+//! the extreme between the roots is past the band's zero, the meetings on
+//! one side are parted by it from every point near the other root, so two on
+//! one side leave the other owed: two spans' ends can both meet the other
+//! span at one root. Where the extreme is within the zero, the reflection
+//! offered is in the found meeting's stretch.
 //!
 //! **A found meeting need not be a root.** A meeting the ends find is a
 //! span's end within the zero band of the other span, which need not lie
@@ -911,6 +919,7 @@ mod row {
     pub(super) const WINDOW_PIECE: &str = "curve_pair_pose_window_piece";
     pub(super) const WINDOW_HALF: &str = "curve_pair_pose_window_half";
     pub(super) const REFLECTION_FAR: &str = "curve_pair_pose_reflection_far";
+    pub(super) const ROOT_SIDE: &str = "curve_pair_pose_root_side";
     pub(super) const CENTRES: &str = "curve_pair_pose_centres";
     pub(super) const RADII: &str = "curve_pair_pose_radii";
     pub(super) const ONE_CURVE: &str = "curve_pair_pose_one_curve";
@@ -1778,28 +1787,25 @@ fn line_conic<T: geom::StoresFoot>(
             }),
         }))
     };
-    if flat
-        && let [j] = known
-        && level.found_run(j, (k.speed_hi(), swing), band)
-    {
+    let ends_all = |j| level.found_run(j, (k.speed_hi(), swing), band);
+    if flat && known.iter().any(ends_all) {
         return Ok(Pose::Generic(Vec::new()));
     }
-    // One found meeting is deflated, its reflection offered, unless the
+    // A found meeting is deflated, its reflection offered, unless the
     // reflection is shown no root (module docs, "The spans' ends, and
     // deflation"): then both roots are read (`Slant::roots`, which
     // decides no gap between them), and ringing drops the one within the
     // band of the found meeting's point.
-    let harmonic = match known {
-        [j] if !reflected(&k, &range, j, e, band) => {
+    let harmonic = match owed(&range, known, |c| c.tb) {
+        Owed::Both => all_roots(&k, &range, band)?,
+        Owed::Other(j) if reflected(&k, &range, j, e, band) => {
+            Harmonic::Cross(vec![range.mirror(j.tb)])
+        }
+        Owed::Other(_) => {
             let (lo, hi) = level.roots();
             Harmonic::Cross(vec![lo, hi])
         }
-        _ => owed(
-            &k,
-            &range,
-            &known.iter().map(|c| c.tb).collect::<Vec<_>>(),
-            band,
-        )?,
+        Owed::Neither => Harmonic::Cross(Vec::new()),
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
@@ -2375,8 +2381,12 @@ fn coplanar_circles<T: Decide>(
             cross_hi: hi * (far + rb) / swing,
         },
     };
-    let found: Vec<T> = known.iter().map(|c| c.ta).collect();
-    Ok(match owed(ka, &range, &found, band)? {
+    let harmonic = match owed(&range, known, |c| c.ta) {
+        Owed::Both => all_roots(ka, &range, band)?,
+        Owed::Other(j) => Harmonic::Cross(vec![range.mirror(j.ta)]),
+        Owed::Neither => Harmonic::Cross(Vec::new()),
+    };
+    Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
             spread_held(angle_spread(ra, theta), band)?;
@@ -2761,6 +2771,12 @@ impl<T: Decide> Range<T> {
         (read(self.lo), read(self.hi))
     }
 
+    /// The reflection of `theta` across the extremes: the one root where
+    /// `theta` is the other.
+    fn mirror(&self, theta: T) -> T {
+        self.at_hi + self.at_hi - theta
+    }
+
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
     /// conic's own posing for a height along it, from the extremes as read
     /// here, the nearer through the belly ([`ConicPoly::roots_from`]), and
@@ -2875,7 +2891,7 @@ fn reflected<T: Decide>(
     e: T,
     band: Band,
 ) -> bool {
-    let mirror = r.at_hi + r.at_hi - j.tb;
+    let mirror = r.mirror(j.tb);
     // Which branch a ring that may hold the reflection is on, the angle below
     // reads. Decided, it answers past an open ring; undecided, both stand and
     // both roots are read.
@@ -2899,24 +2915,49 @@ fn reflected<T: Decide>(
     matches!(angle, Ok(Sign::Negative | Sign::Zero))
 }
 
-/// **A first harmonic's roots along `k` still owed**, `found` the angles
-/// of the meetings already found (module docs, "deflation"): none
-/// found, every root ([`harmonic_roots`]); one, the other, `2θ_hi − θ_J`;
-/// two, none.
-fn owed<T: Decide>(
+/// What the found meetings leave owed of a first harmonic's two roots.
+enum Owed<'c, T: geom_core::Real> {
+    /// Both: none is found.
+    Both,
+    /// The other root than the one that this meeting accounts for.
+    Other(&'c Candidate<T>),
+    /// None: each root has a meeting that accounts for it.
+    Neither,
+}
+
+/// **The roots still owed**, `known` the meetings already found, each at
+/// `angle` on the conic (module docs, "deflation"). A found meeting accounts
+/// for one root, the one on its side of the extremes, and a root is owed
+/// unless some meeting accounts for it. A side the reading leaves open
+/// (`curve_pair_pose_root_side`) accounts for none, so its root is offered.
+fn owed<'c, T: Decide>(
+    r: &Range<T>,
+    known: &'c [Candidate<T>],
+    angle: impl Fn(&Candidate<T>) -> T,
+) -> Owed<'c, T> {
+    let Some((first, rest)) = known.split_first() else {
+        return Owed::Both;
+    };
+    let side = |c: &Candidate<T>| (angle(c) - r.at_hi).sin();
+    let across = |c: &Candidate<T>| {
+        let sides = side(first) * side(c);
+        super::compare(row::ROOT_SIDE, sides, T::zero()) == Some(Sign::Negative)
+    };
+    if rest.iter().any(across) {
+        Owed::Neither
+    } else {
+        Owed::Other(first)
+    }
+}
+
+/// Every root of a first harmonic along `k`, its extremes read here.
+fn all_roots<T: Decide>(
     k: &dyn Conic<T>,
     r: &Range<T>,
-    found: &[T],
     band: Band,
 ) -> Result<Harmonic<T>, MeetFault> {
-    Ok(match found {
-        [] => {
-            let (lo, hi) = r.extremes(band);
-            harmonic_roots(k, r, (lo?, hi?), band)?
-        }
-        [theta] => Harmonic::Cross(vec![r.at_hi + r.at_hi - *theta]),
-        _ => Harmonic::Cross(Vec::new()),
-    })
+    let (lo, hi) = r.extremes(band);
+    harmonic_roots(k, r, (lo?, hi?), band)
 }
 
 /// How a height's extremes read (module docs, "A first harmonic's

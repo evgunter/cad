@@ -780,3 +780,92 @@ fn a_planted_end_hides_no_second_meeting() {
     }
     println!("{two} reads found two");
 }
+
+/// Whether `meet` lists a meeting of two spans that cross at `turn` at the
+/// point `at`, within the run in which they stay in the zero about it, or
+/// refuses, in either order, and answers in one at least.
+fn lists(a: &Span<'_, f64>, b: &Span<'_, f64>, (at, turn): (Point3<f64>, f64), label: &str) {
+    let run = 1.1 * band().zero() / turn.sin();
+    let mut answers = 0;
+    for met in [meet(a, b, band()), meet(b, a, band())] {
+        let Ok(met) = met else { continue };
+        answers += 1;
+        let near = |m: &super::Meeting<f64>| (m.point - at).norm() < run;
+        assert!(
+            met.points.iter().any(near),
+            "{label}: {at:?} goes unsaid: {:?}",
+            met.points
+        );
+    }
+    assert!(answers > 0, "{label}: refused in both orders");
+}
+
+/// **Two span ends at one root leave the other root owed.** An arc comes round
+/// to a gap that a line through the gap's middle crosses within the zero of
+/// both the arc's ends, and the line crosses the arc again. Red where two found
+/// meetings are taken for both roots.
+#[test]
+fn two_ends_at_one_root_leave_the_other_crossing_owed() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let o = Point3::new(r, 0.0, 0.0);
+    for turn in [0.01_f64, 0.03, 0.05] {
+        for gap in [22.0, 30.0, 40.0] {
+            let half = 0.5 * gap * 1e-9 / r;
+            let l = line(o, [-turn.sin(), turn.cos(), 0.0]);
+            let again = l.eval(2.0 * r * turn.sin());
+            let arc = Span::new(&c, (half, core::f64::consts::TAU - half));
+            let own = Span::new(&l, (-0.2, 0.2));
+            lists(
+                &arc,
+                &own,
+                (again, turn),
+                &format!("turn {turn}, gap {gap}"),
+            );
+        }
+    }
+}
+
+/// **So does the line's end beside the arc's**: a line that starts a little
+/// inside an arc runs back out through the arc's start and meets the arc again
+/// past its gap. Red where two found meetings are taken for both roots.
+#[test]
+fn a_line_from_inside_an_arcs_start_meets_it_again_past_its_gap() {
+    let (r, turn) = (3.854, 7.1e-4_f64);
+    let c = circle(0.0, 0.0, r);
+    let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), -turn.cos(), 0.0]);
+    let again = l.eval(2.0 * r * turn.sin());
+    let arc = Span::new(&c, (0.0, core::f64::consts::TAU - 9e-4 / r));
+    for into in [12.0, 22.9, 200.0] {
+        let own = Span::new(&l, (-into * 1e-9, 0.1));
+        lists(&arc, &own, (again, turn), &format!("from {into} inside"));
+    }
+}
+
+/// **And two circles in one plane**, through the middle of an arc's gap within
+/// the zero of both its ends, outside each other and one inside the other. Red
+/// where two found meetings are taken for both roots.
+#[test]
+fn two_circles_through_a_gap_leave_their_other_crossing_owed() {
+    let r = 0.375;
+    let c = circle(0.0, 0.0, r);
+    let j = Point3::new(r, 0.0, 0.0);
+    for (q, side) in [(1.5, 1.0), (0.5, -1.0)] {
+        for (turn, gap) in [(7e-4_f64, 25.0), (7e-4, 1000.0), (0.01, 25.0)] {
+            // The second's centre, `q` from the first's gap, turned about it.
+            let to = v::<f64>([side * turn.cos(), side * turn.sin(), 0.0]);
+            let at = j + to * q;
+            let other = circle(at.x, at.y, q);
+            // The gap's middle, reflected across the line of centres.
+            let along = (at - Point3::origin()).normalize();
+            let from = j - Point3::origin();
+            let again = Point3::origin() + along * (2.0 * from.dot(along)) - from;
+            let half = 0.5 * gap * 1e-9 / r;
+            let arc = Span::new(&c, (half, core::f64::consts::TAU - half));
+            let start = (j.y - at.y).atan2(j.x - at.x);
+            let own = Span::new(&other, (start - 0.5, start + 0.5));
+            let label = format!("radius {q}, turn {turn}, gap {gap}");
+            lists(&arc, &own, (again, turn), &label);
+        }
+    }
+}
