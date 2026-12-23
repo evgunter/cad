@@ -924,7 +924,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/occ-oss/b123d_nema17_bracket.step",
-        Refused("(SURFACE_CURVE) is outside the imported subset"),
+        Pass(1, 1, 42, 120, 80),
     ),
     (
         "tests/fixtures/wild/occ-oss/cq_red_cube_blue_cylinder.step",

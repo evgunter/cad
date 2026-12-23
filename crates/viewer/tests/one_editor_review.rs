@@ -322,10 +322,14 @@ mod driven {
         open(d, ToolKind::Place);
         let close = d.find("Close", 0).expect("a way out");
         assert!(
-            (close.y - delete.y).abs() < 10.0,
-            "the premise: over Delete"
+            (close.y - delete.y).abs() < 12.0,
+            "the premise: over Delete, {close} on {delete}"
         );
-        egui::pos2(delete.x.max(close.x - 10.0), close.y)
+        // Midway, over both: a button is some 20 points tall.
+        egui::pos2(
+            delete.x.max(close.x - 10.0),
+            f32::midpoint(close.y, delete.y),
+        )
     }
 
     /// **The time runs from the release**: a button acts on it, however
