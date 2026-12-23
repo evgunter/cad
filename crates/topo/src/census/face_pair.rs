@@ -30,11 +30,12 @@ use crate::entity::FaceKey;
 ///   ([`depth_gap::proposed`]: the offset from an axis or centre either
 ///   face proposes to the other's nearest boundary segment point, either
 ///   face's arc chords' normals, the line between the two carriers' axes
-///   or centres), each face's cover read along the direction with a
-///   sphere face's pole-side cut ([`crate::separating::apart_by`],
+///   or centres), each face's cover met with its own range along the
+///   direction ([`crate::separating::apart_by`],
 ///   [`crate::cover::face_cover_toward`]). The aimed cover differs from
-///   the plain one only on a sphere face, so the first step's normals and
-///   axes are read again only where a face is a sphere; the anchor axis,
+///   the plain one only on a sphere, torus or spindle face, so the first
+///   step's normals and axes are read again only where a face is one; the
+///   anchor axis,
 ///   which [`crate::separating::apart_by`] always reads, is read again on
 ///   every pair;
 /// - a gap in depth about an axis, a centre or a circle either face
@@ -51,7 +52,7 @@ use crate::entity::FaceKey;
 /// the verdict does not depend on how the pair is turned. A face with no
 /// cover is never apart.
 ///
-/// The pole-side cut places a point in a face through its region
+/// The aimed range places a carrier's crest in a face through its region
 /// ([`crate::contain::curved_face_placement`]), and narrows only on a
 /// definite `Out`. That is the door the boolean's curved sweep arm
 /// places its pierce and end points by on the same bodies mid-operation
@@ -85,16 +86,16 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     let proposed = reads
         .as_ref()
         .map_or_else(Vec::new, |(rx, ry)| depth_gap::proposed(rx, ry, band));
-    // A pending face is neither a sphere nor a plane: the predicate only
-    // narrows which directions are read again.
     let kind = |body: &Body<T>, f| body.proven_face(f).surface().ok().map(geom::Surface::kind);
-    // The aimed cover differs from the plain one only on a sphere face
-    // (its pole-side cut), so the directions the first read tried are
-    // read again only where one face is a sphere.
-    let sphere = [(x, fa), (y, fb)]
-        .into_iter()
-        .any(|(body, f)| kind(body, f) == Some(geom::SurfaceKind::Sphere));
-    if !sphere {
+    // The aimed cover differs from the plain one only where an aim
+    // narrows it, so the directions the first read tried are read again
+    // only where it narrows one of the two.
+    let narrows = |body: &Body<T>, f| {
+        let view = body.proven_face(f);
+        // cover-reader: examines — whether an aim can narrow a face's cover, which only picks the directions read again: a kind left out would part fewer pairs, never clear one wrongly
+        view.surface().is_ok_and(crate::cover::aim_narrows)
+    };
+    if !narrows(x, fa) && !narrows(y, fb) {
         dirs.clear();
     }
     dirs.extend(proposed.iter().copied());

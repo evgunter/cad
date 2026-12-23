@@ -318,10 +318,6 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             r#loop,
             cause: OffPlaneCause::Query,
         })),
-        S::Loop(L::OffPlane(OffPlane {
-            r#loop,
-            cause: OffPlaneCause::NormalNotUnit,
-        })),
         S::CorruptFace { face },
         S::PendingFace { face },
         S::BaseUncopied {
@@ -1109,7 +1105,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::MissingCache { half_edge },
         PcurveMintError::Unminted { face },
         PcurveMintError::RowInterval { half_edge },
-        PcurveMintError::PlaceholderChart { face },
+        PcurveMintError::PendingChart { face },
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),

@@ -12,8 +12,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
 use editor_core::{
-    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, Operand,
-    ProfileDoc, ProfileProgram, UnitSym, VarName,
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeStanding,
+    Operand, ProfileDoc, ProfileProgram, UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -124,12 +124,16 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
             let member = tilted_cut(0.5 + at, half);
             let ev = crate::blocks::run(&member);
             let failed = ev
-                .nodes
-                .values()
-                .filter(|r| matches!(r, NodeResult::Failed(_)))
+                .stands()
+                .filter(|(_, stand)| matches!(stand, Err(NodeStanding::Failed { .. })))
                 .count();
             assert_eq!(
-                (certifying_vector(&member, &ev).key(), failed),
+                (
+                    certifying_vector(&member, &ev)
+                        .expect("the evaluation is of the document")
+                        .key(),
+                    failed
+                ),
                 (witness, 0),
                 "± {half}: the member at offset {at} of the certified leaf [{lo}, {hi}] does not \
                  build the witness's decisions"
@@ -183,7 +187,9 @@ fn the_tilted_cut_certifies_whole_through_the_door() {
 fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     let at = |offset: f64| {
         let doc = tilted_cut(0.5 + offset, 0.4);
-        certifying_vector(&doc, &crate::blocks::run(&doc)).key()
+        certifying_vector(&doc, &crate::blocks::run(&doc))
+            .expect("the evaluation is of the document")
+            .key()
     };
     let witness = at(0.0);
     let eps = Tol::witness().eps();
@@ -451,17 +457,19 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
             max_terms: dials.max_terms,
             max_degree: dials.max_degree,
         };
-        let witness = certifying_vector(&doc, &crate::blocks::run(&doc)).key();
+        let witness = certifying_vector(&doc, &crate::blocks::run(&doc))
+            .expect("the evaluation is of the document")
+            .key();
         let lines = geom_core::sym::with_session(budget, || {
             let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
                 evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
             println!(
                 "BOX ± {half}: the whole-box leaf's certifying vector equals the witness's: {}",
-                certifying_vector(&doc, &ev).key() == witness
+                certifying_vector(&doc, &ev).expect("the evaluation is of the document").key() == witness
             );
             let (w, l) = (
-                certifying_vector(&doc, &crate::blocks::run(&doc)),
-                certifying_vector(&doc, &ev),
+                certifying_vector(&doc, &crate::blocks::run(&doc)).expect("the evaluation is of the document"),
+                certifying_vector(&doc, &ev).expect("the evaluation is of the document"),
             );
             for (i, (a, b)) in w.rows.iter().zip(l.rows.iter()).enumerate() {
                 let (a, b) = (format!("{a:?}"), format!("{b:?}"));
@@ -489,12 +497,13 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
             ev.order
                 .iter()
                 .enumerate()
-                .map(|(i, id)| match ev.result(*id) {
-                    Some(NodeResult::Ok(v)) => {
+                .map(|(i, id)| match ev.usable(*id) {
+                    Ok(v) => {
                         let e = format!("{:?}", v.escalations);
                         format!("node {i}: ok, escalations {}", &e[..e.len().min(300)])
                     }
-                    Some(NodeResult::Failed(e)) => {
+                    Err(NodeStanding::Failed { .. }) => {
+                        let e = ev.node_error(*id).expect("a failed node has its error");
                         let k = format!("{:?}", e.kind);
                         let x = format!("{:?}", e.escalations);
                         format!(
@@ -503,8 +512,10 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
                             &x[..x.len().min(700)]
                         )
                     }
-                    Some(_) => format!("node {i}: other"),
-                    None => format!("node {i}: absent"),
+                    Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+                        format!("node {i}: absent")
+                    }
+                    Err(_) => format!("node {i}: other"),
                 })
                 .collect::<Vec<_>>()
         })
@@ -548,16 +559,20 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
         max_terms: dials.max_terms,
         max_degree: dials.max_degree,
     };
-    let witness = certifying_vector(&doc, &crate::blocks::run(&doc));
+    let witness = certifying_vector(&doc, &crate::blocks::run(&doc))
+        .expect("the evaluation is of the document");
     let (leaf, undecided) = geom_core::sym::with_session(budget, || {
         let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         let last = *ev.order.last().expect("the cut has nodes");
-        let undecided = match ev.result(last) {
-            Some(NodeResult::Ok(v)) => format!("{:?}", v.escalations),
+        let undecided = match ev.usable(last) {
+            Ok(v) => format!("{:?}", v.escalations),
             _ => panic!("the subtract does not build over the whole box"),
         };
-        (certifying_vector(&doc, &ev), undecided)
+        (
+            certifying_vector(&doc, &ev).expect("the evaluation is of the document"),
+            undecided,
+        )
     })
     .0;
     assert!(

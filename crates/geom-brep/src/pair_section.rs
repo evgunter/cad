@@ -81,7 +81,7 @@
 //! and the closed-form conic pairs ([`conic_pairs`]): plane × sphere and
 //! sphere × sphere, read over a sphere's ball, and plane × cylinder, read
 //! over the region; and, through the march door, a plane,
-//! cylinder, sphere or torus against a NURBS or approximating surface
+//! cylinder, cone, sphere or torus against a NURBS or approximating surface
 //! ([`spline_implicit`],
 //! [`SplineImplicitPose`], whose whole reading the section certificate
 //! reads and the boolean's join carries). Each
@@ -1585,7 +1585,7 @@ pub enum SectionRead<T: Real> {
 /// torus side is read over that side's own ball and does not read it.
 ///
 /// `lane` is the march door: a spline wall (an approximating surface read
-/// as its fit) and an implicit surface (a plane, cylinder, sphere or
+/// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
 /// torus) are classified through it ([`spline_implicit`]), and two spline
 /// walls read whole. No other pair reads it.
 pub fn pair_section<T: Decide>(
@@ -1742,12 +1742,11 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Plane, Sphere) | (Sphere, Plane) => Arm::PlaneSphere,
         (Sphere, Sphere) => Arm::SphereSphere,
         (Plane, Cylinder) | (Cylinder, Plane) => Arm::PlaneCylinder,
-        (Plane | Cylinder | Sphere | Torus, Nurbs | Approx)
-        | (Nurbs | Approx, Plane | Cylinder | Sphere | Torus) => Arm::SplineImplicit,
+        (Plane | Cylinder | Cone | Sphere | Torus, Nurbs | Approx)
+        | (Nurbs | Approx, Plane | Cylinder | Cone | Sphere | Torus) => Arm::SplineImplicit,
         (Nurbs | Approx, Nurbs | Approx) => Arm::SplinePair,
         (Plane, Plane) => Arm::PlanePlane,
         (Plane, Cone) | (Cone, Plane) => Arm::PlaneCone,
-        (Cone, Nurbs | Approx) | (Nurbs | Approx, Cone) => Arm::Unlaned("cone×spline"),
         (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
             Arm::Unlaned("spindle×any")

@@ -458,7 +458,7 @@ pub enum ExtrudeError {
     /// Defense-in-depth: both walls are ruled
     /// along a strut, and a rim that reads smooth is a line between two
     /// planes (arc walls are ruled in the sketch normal —
-    /// `work/strut/extrude-arc-walls-are-ruled-in-n-not-w.md` would
+    /// `work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md` would
     /// change that), so in either case both normals are constant along
     /// the edge and every station reads alike. Reaching this means the
     /// inputs carried something a validated profile cannot, and it is
@@ -837,7 +837,7 @@ pub(crate) fn loop_runs<T: Decide>(
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
         let segs = wall_segments(lp, reverse);
-        if profile::is_full_turn(&segs) {
+        if profile::validate::is_full_turn(&segs) {
             runs.push(Collapsed {
                 members: vec![vec![0]],
                 canonical: vec![vec![segs[0].chord.canonical_segment]],
@@ -1001,7 +1001,7 @@ fn mint_loop<T: Decide + topo::AtRestPolicy>(
 // rim, whose product with the dihedral's sine is the extrusion's height,
 // past `K·ε`. An ARC leg's wall is a cylinder whose axis is `±n` on both
 // doors ([`side_surface`];
-// `work/strut/extrude-arc-walls-are-ruled-in-n-not-w.md` would move
+// `work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md` would move
 // it), so it is perpendicular to the cap at every rim point and never
 // reads smooth. `fillet_h6_cap_rim` measures both facts. So the pairs
 // that would arrive are plane pairs over a line rim, whose `κ_rel` is
