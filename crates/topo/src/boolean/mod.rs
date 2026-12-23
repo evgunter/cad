@@ -628,6 +628,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "curve_face_near_surface" => {
             "whether an edge has left the face's carrier beside a crossing"
         }
+        // The order of that reading's probes along the edge
+        // (`geom_brep::curve_face::stretch`).
+        "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
         "curve_carrier_gap"
         | "curve_carrier_clear"
         | "curve_carrier_straddle"
