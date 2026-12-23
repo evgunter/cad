@@ -270,6 +270,8 @@ mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
+#[path = "a_sliver_is_halved_across_before_its_length.rs"]
+mod a_sliver_is_halved_across_before_its_length;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
