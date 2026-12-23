@@ -556,6 +556,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     };
                     tie.sides = [mate(b)?, mate(a)?];
                     tie.edges = [tie.edges[1], tie.edges[0]];
+                    // Each edge leaves the vertex at the end it did.
+                    tie.from_start = [tie.from_start[1], tie.from_start[0]];
                 }
             }
         }

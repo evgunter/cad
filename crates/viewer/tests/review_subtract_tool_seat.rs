@@ -177,7 +177,13 @@ fn undo_redo_and_a_vanished_kept_body() {
         "the open body kept is refilled first"
     );
     // Commit it, undo it, redo it: the subtract keeps its tool list.
-    let made = common::session_insert(&mut session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     let node = |s: &DocSession| s.committed_doc().node(made).cloned();
     let before = node(&session).expect("committed");
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
@@ -209,7 +215,13 @@ fn a_copy_kept_and_its_pattern_as_the_tool() {
             tool: vec![holes.into()],
         }
     );
-    let made = common::session_insert(&mut session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     session.pump();
     let ev = session.evaluation().expect("landed");
     let payload = format!("{:?}", ev.value(made).map(|v| &v.payload));
