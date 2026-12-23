@@ -2083,7 +2083,7 @@ impl MateRow {
     /// **Whether the row is new and holds nothing**: given no entity, read
     /// by its kind or not, and no offset, or removed before it was
     /// finished.
-    fn untouched(&self) -> bool {
+    pub fn untouched(&self) -> bool {
         self.loaded.is_none()
             && (self.struck
                 || (self.offset.is_none() && self.on.holds_nothing() && self.to.holds_nothing()))
