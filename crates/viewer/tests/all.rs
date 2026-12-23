@@ -142,6 +142,8 @@ mod index_memo;
 mod input_mapping;
 #[path = "instance_authoring.rs"]
 mod instance_authoring;
+#[path = "keyboard_fields.rs"]
+mod keyboard_fields;
 #[path = "keyboard_menu.rs"]
 mod keyboard_menu;
 #[path = "landing_gathers.rs"]
@@ -168,6 +170,12 @@ mod one_mate;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "re_pick_holds_its_read.rs"]
+mod re_pick_holds_its_read;
+#[path = "review_10098.rs"]
+mod review_10098;
+#[path = "review_10098_reads.rs"]
+mod review_10098_reads;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
@@ -245,6 +253,10 @@ mod profile_edit;
 mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
+#[path = "requirement_broken.rs"]
+mod requirement_broken;
+#[path = "requirement_broken_review.rs"]
+mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
 #[path = "review_6302.rs"]
@@ -293,6 +305,12 @@ mod scene_build;
 mod screen_view;
 #[path = "select_pick.rs"]
 mod select_pick;
+#[cfg(feature = "app")]
+#[path = "shortcuts.rs"]
+mod shortcuts;
+#[cfg(feature = "app")]
+#[path = "shortcuts_review.rs"]
+mod shortcuts_review;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
 #[path = "stand_ins.rs"]
@@ -313,6 +331,8 @@ mod theme;
 mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
+#[path = "variable_offer.rs"]
+mod variable_offer;
 #[path = "view_toggles.rs"]
 mod view_toggles;
 #[path = "web_files.rs"]

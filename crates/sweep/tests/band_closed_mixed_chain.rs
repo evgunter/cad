@@ -5,7 +5,7 @@
 //! chain on the face every link shares. The band is the rolling ball's
 //! along the whole chain: a cylinder over each line, a torus over each
 //! arc, consecutive bands meeting G1 on the section they share at each
-//! junction (`fillet3_chain_g1`'s band reading).
+//! junction (`sweep::blend::BlendDecision::ChainG1`'s band reading).
 //!
 //! The oracle is Pappus. A convex round of radius `r` removes the
 //! section `A = r²(1 − π/4)` between the square corner and the ball,

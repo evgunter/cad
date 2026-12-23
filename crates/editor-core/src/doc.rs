@@ -15,7 +15,7 @@ use crate::distribution::{Distribution, DistributionFault, DistributionField};
 use crate::expr::{Dimension, Expr, ExprPath, ParamValue, VarEnv};
 use crate::ident::DocumentId;
 use crate::names::StableName;
-use crate::node::{Node, RecipeNodeId, SlotId};
+use crate::node::{Node, RecipeNodeId, SlotDimension, SlotId};
 use crate::var::{Var, VarDef, VarId};
 use geom_core::Tol;
 
@@ -1615,6 +1615,32 @@ impl<P> Doc<P> {
     {
         self.read_sites()
             .all(|site| site.read() != var || matches!(site, ReadSite::Product { .. }))
+    }
+
+    /// **The one slot reading `var`**: the node and the slot whose
+    /// expression reads it, where nothing else of the document does.
+    /// `None` where two seats read it, or its one reader is an operand
+    /// row, a definition or the product.
+    #[must_use]
+    pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let mut sites = self.read_sites().filter(|site| site.read() == var);
+        let (
+            Some(ReadSite::Node {
+                node, seat: None, ..
+            }),
+            None,
+        ) = (sites.next(), sites.next())
+        else {
+            return None;
+        };
+        let slots = self.node(node)?.slots();
+        let slot = slots
+            .into_iter()
+            .find(|&slot| self.slot(node, slot) == Some(var))?;
+        Some((node, slot))
     }
 
     /// **Every read of a variable the document holds, and the seat
@@ -3563,6 +3589,33 @@ impl<P> Doc<P> {
         }
     }
 
+    /// **What dimension a node's slot takes**, in every case:
+    ///
+    /// - a slot whose address fixes one ([`SlotId::dimension`]): that one;
+    /// - an assertion's bound ([`SlotId::Bound`]): that of the value it
+    ///   bounds, or its own where the value is no longer held, or
+    ///   [`SlotDimension::Unfixed`] where neither is;
+    /// - an operand: [`SlotDimension::Operand`], which takes no number;
+    /// - a node the document does not hold, or a slot the node does not
+    ///   carry: [`SlotDimension::Absent`].
+    pub fn slot_dimension(&self, node: RecipeNodeId, slot: SlotId) -> SlotDimension
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let (Some(_), Some(held)) = (self.slot(node, slot), self.nodes.get(&node)) else {
+            return SlotDimension::Absent;
+        };
+        match (slot, held) {
+            (SlotId::Operand(_), _) => SlotDimension::Operand,
+            (SlotId::Bound, Node::Assertion(crate::Claim::Value { value, bound, .. })) => {
+                crate::node::bound_dimension(self, *value, *bound)
+            }
+            _ => slot
+                .dimension()
+                .map_or(SlotDimension::Unfixed, SlotDimension::Is),
+        }
+    }
+
     /// **The free variable a node's slot reads**, or `None` where the
     /// slot reads a defined variable, a variable the document no longer
     /// holds, or no slot is there.
@@ -3607,7 +3660,7 @@ impl<P> Doc<P> {
             .vars
             .get(&var)
             .and_then(|v| v.kind().dimension())
-            .unwrap_or_else(|| slot.expr_dimension());
+            .or_else(|| self.slot_dimension(node, slot).read_at())?;
         Some(self.written(&Expr::var(var, dim)))
     }
 

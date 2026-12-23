@@ -46,7 +46,7 @@ The first user is SSIEDGE's follow-on to PR 8918: on a spline chart, an image wh
 
 ## The design (2026-12-23)
 
-`[ev]` PR 10010. Weighed by two designers in three rounds, who agree. The rule is in
+PR 10010, approved by Ev on 2026-12-23. Weighed by two designers in three rounds, who agree. The rule is in
 `docs/DESIGN.md` `[failure]`, with `[loud-failure]`, `[failure.taxonomy]`
 row 6, `[tolerance.recourse]` and `[tolerance.measure]`. It changes one
 thing in what this row asked for: a search that *stalls* is not a cap
@@ -97,3 +97,21 @@ reached, since a larger cap would not help it.
    can end in a refusal), and then a gate: no counted loop outside the
    counter.
 7. An evaluation reports the factor that its answers needed.
+8. **Weigh one shared cap** in place of a cap for each question. Ev on
+   PR 10010: "a shared pool is fine and may be better; it's totally
+   legitimate for whether a face runs out of budget to depend on how much
+   budget was used before it started (since, per 2, it doesn't affect
+   geometry)". That was the only reason the PR gave against one.
+   - *For it:* a hard face gets what the easy ones leave, so fewer
+     refusals for the same total; and the total is what bounds the wait.
+   - *What it has to meet:* which questions are refused is an output, so
+     no thread schedule may reach it (`[determinism]`): faces walked in
+     parallel take fixed shares, or settle in slot order. The caps count
+     in unlike units (samples, cells, rounds), so they need a common one.
+     One operation is the widest it can span as it stands, since an
+     evaluation takes finished operations from its cache, and a wider
+     pool would answer by what was cached. A budget that a caller states
+     for a measurement stays its own.
+   - *When:* after unit 2, whose runs show how far the questions stay
+     from their caps. Until then unit 1 hands the allowance down as one
+     opaque value, so that a pool changes what is in it and no signature.

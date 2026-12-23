@@ -1,6 +1,8 @@
 //! [`Curve3::foot`] and [`Curve3::on_carrier`] on every kind: a point a
 //! stated number of zero bands off the carrier, read at its foot.
 
+use crate::curves::on_carrier::CarrierRead;
+use crate::curves::one_foot::FootRead;
 use geom_core::{Band, Point3, Vec3};
 
 use super::{CarrierEscalation, CarrierRefusal, OnCarrier, PieceWalkRefusal};
@@ -313,7 +315,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == "curve_foot_nearer"),
+            .any(|e| e.predicate() == FootRead::Nearer.key()),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -322,7 +324,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
             .recorded()
             .escalations
             .iter()
-            .filter(|e| e.predicate().starts_with("curve_carrier_piece"))
+            .filter(|e| e.predicate().starts_with(CarrierRead::Piece.key()))
             .count();
         assert_eq!(
             name(read),
@@ -417,7 +419,7 @@ fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
 /// is posed shallow there, its residual reads in the band's zero, so the
 /// held end is neither claimed nor bracketed and the foot is the seed,
 /// admitted by nothing. Its gap reads zero, and that is refused
-/// (`curve_carrier_unadmitted`) rather than read `On`. Red under
+/// (`CarrierRead::Unadmitted`) rather than read `On`. Red under
 /// `ONE_FOOT_MUTANT=seed-admitted`.
 #[test]
 fn a_seed_no_search_admitted_certifies_no_parameter() {
@@ -431,7 +433,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some("curve_carrier_unadmitted")),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.key())),
         "{got:?}"
     );
 }
@@ -992,8 +994,8 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 /// **A point on a circle's axis is read at a chosen parameter, alike at
 /// every scalar**: its angle is undefined, so the foot's parameter is
 /// chosen and its gap `|q − C(t)|` read there. At the centre, `f64` and a
-/// zero-width `Interval` box log the same `curve_carrier_gap` and
-/// `curve_carrier_clear`, and neither claims the parameter nearest. Over
+/// zero-width `Interval` box log the same `CarrierRead::Gap` and
+/// `CarrierRead::Clear`, and neither claims the parameter nearest. Over
 /// a wide box about the axis, the gap holds `|q − C(t)|` for each member
 /// at the chosen `t`. Red where the chosen foot keeps the nearest claim,
 /// and where the enclosure's whole turn is read as the parameter (its gap
@@ -1024,7 +1026,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
     assert!(
         logged(&at_f64)
             .iter()
-            .any(|(p, _)| *p == "curve_carrier_gap"),
+            .any(|(p, _)| *p == CarrierRead::Gap.key()),
         "the gap is logged: {:?}",
         logged(&at_f64)
     );
