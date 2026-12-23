@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::donut_lines;
 use crate::common::germ_pair;
 use crate::common::oracles::volume_slack;
 use crate::revolve_common::{self, axis_y, validated};
@@ -360,53 +361,49 @@ fn other_spins_and_steeper_tilts_refuse_at_their_germs() {
     assert!(off.is_empty(), "at ε {eps:e}:\n{}", off.join("\n"));
 }
 
-/// **The steeper tilt's union stops by identity** at both spins and at
-/// every ε row: its cap chord, a spiric in the rod's cap plane, reads
-/// off the rod's wall by degree (`topo::boolean::slit`'s spiric ×
-/// quadric arm), so the slit pass reads no rider there; the union
-/// passes the result gate, the half donut's torus wall, spiric and
-/// chords alike, measured through the rotational lane, and stops at the
-/// crossings path's interior-loop guard on the torus wall × the rod's
-/// wall, whose section certificate refuses the pair. The two faces it
-/// names must resolve on their operands to that wall — the inner of the
-/// tube's two torus halves — and the rod's cylinder wall. Only that op is run at the two poses, so the identity
-/// is measured where the whole table is too costly
-/// ([`OTHER_SPINS_STOPS`] names it by word).
+/// **The steeper tilt's union is the half donut and what of the rod is
+/// outside it**, at both spins and at every ε row: its volume is the half
+/// donut's by Pappus and the rod's part outside read line by line
+/// ([`donut_lines`], which reads no body), its probes those of
+/// [`the_rod_short_of_the_inner_equator_answers_every_op`] and one in the
+/// rod past the inner equator, in the hole. The interior-loop guard clears
+/// the torus wall against the rod's by the two faces, whose surfaces'
+/// section it does not read.
 #[test]
-fn the_steeper_tilts_union_stops_by_identity() {
+fn the_steeper_tilts_union_builds_to_its_volume() {
     let h = half_donut();
-    let eps = Tol::witness().eps();
+    let tol = Tol::witness();
+    let axis = |t: f64| Point3::new(1.8, 0.0, 0.0) + dir(STEEP_TILT) * t;
+    let donut = donut_lines::Donut {
+        major: 2.0,
+        minor: 0.5,
+        half: true,
+    };
+    let line = (axis(0.0), dir(STEEP_TILT), (-0.3, 1.4));
+    let want = donut.volume() + donut.rod_outside(line, 0.15);
     for spin in [0.0, FRAC_PI_2] {
-        let at = format!("h ∪ c at β {STEEP_TILT}, spin {spin}, ε {eps:e}");
+        let at = format!("h ∪ c at β {STEEP_TILT}, spin {spin}, ε {:e}", tol.eps());
         let c = rod(STEEP_TILT, spin);
-        let r = topo::union(&h, &c, Tol::witness());
-        let Err(BooleanError::CurvedPairUnsupported {
-            op: Some(topo::BooleanOp::Union),
-            site: topo::PairRefusalSite::InteriorLoopGuard,
-            operand: topo::Operand::A,
-            face,
-            kind: SurfaceKind::Torus,
-            other_face,
-            other_kind: SurfaceKind::Cylinder,
-        }) = &r
-        else {
-            panic!("{at}: {}", outcome(&r));
-        };
-        assert_eq!(
-            (kind_of(&h, *face), kind_of(&c, *other_face)),
-            (Some(SurfaceKind::Torus), Some(SurfaceKind::Cylinder)),
-            "{at}: the refusal's faces are not the donut's torus wall and the rod's wall"
+        let r = topo::union(&h, &c, tol).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+        let b = r.body().unwrap_or_else(|| panic!("{at}: empty"));
+        assert_eq!(topo::validate_geometric(&b.body, tol), Ok(()), "{at}");
+        let m = topo::mass_properties(&b.body, tol, topo::test_support::pinned_resolution(tol))
+            .expect("the volume integrates")
+            .enclosure;
+        assert!(
+            (m.volume - want).abs() <= volume_slack(&m, want) + donut_lines::OFF,
+            "{at}: volume {} against the lines' {want}",
+            m.volume
         );
-        // The half donut's tube is two torus faces, split at its two
-        // profile vertices; the one the rod crosses is the INNER half,
-        // which holds the inner equator (radius 1.5, the hole's side).
-        let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
-        let inner_equator = Point3::new(0.0, 0.0, -1.5);
-        assert_eq!(
-            topo::curved_face_containment(&h, *face, inner_equator, band).ok(),
-            Some(Some(topo::FaceContainment::In)),
-            "{at}: the refusal's torus face is not the half donut's inner wall"
-        );
+        for (q, inside) in [
+            (axis(-0.15), true),
+            (axis(0.3), true),
+            (axis(1.3), true),
+            (Point3::new(-2.0, 0.0, -0.1), true),
+            (Point3::new(1.3, 0.0, -0.3), false),
+        ] {
+            assert_eq!(in_solid(&b.body, q), Some(inside), "{at}, {q:?}");
+        }
     }
 }
 

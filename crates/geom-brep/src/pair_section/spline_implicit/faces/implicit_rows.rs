@@ -361,8 +361,7 @@ fn two_faces_of_one_surface_clear_only_apart() {
 
 /// **A patch stands on its surface to within what it says, over the whole
 /// of the face and ε past its ends**, for each kind, on arcs up to a whole
-/// turn; and where a coordinate is too large for the band to hold its
-/// rounding, the pair declines.
+/// turn.
 #[test]
 fn a_patch_holds_its_face_and_stands_on_the_surface() {
     let eps = band().zero_width().get();
@@ -409,11 +408,52 @@ fn a_patch_holds_its_face_and_stands_on_the_surface() {
             }
         }
     }
-    let far = |x: f64| {
-        let [(_, a), ..] = bulges();
-        let (at, n, u) = on(&a, (0.5, 0.5));
-        let put = |y: f64| moved(&a, (at, n, u), (Point3::new(x, y, 0.0), n, u));
-        cleared(&put(0.0), &put(3.0))
+}
+
+/// **A patch whose rounding the band does not hold declines**: two faces
+/// metres apart, which clear, read again where a coordinate's rounding is
+/// past ε. They stand far from the origin on a turned frame, or on a
+/// cylinder of a large radius. Red without the charge against ε
+/// ([`super::PATCH_OFF`]), where each still clears.
+#[test]
+fn a_patch_the_band_does_not_hold_declines() {
+    let eps = band().zero_width().get();
+    let (n, u) = (
+        Vec3::new(2.0, 3.0, 6.0) / 7.0,
+        Vec3::new(6.0, 2.0, -3.0) / 7.0,
+    );
+    let [(_, small), ..] = bulges();
+    let far = |d: f64| {
+        let (at, m, x) = on(&small, (0.5, 0.5));
+        let put = |y: f64| {
+            let p = Point3::new(d, -d, 0.5 * d) + u * y;
+            moved(&small, (at, m, x), (p, n, u))
+        };
+        (put(0.0), put(4.0))
     };
-    assert!(far(0.0) && !far(1e12));
+    let large = |r: f64| {
+        let wall = |along| {
+            let surface = Surface::Cylinder {
+                frame: Frame::new(Point3::new(0.0, 0.0, 0.0), n, u),
+                radius: radius(r),
+            };
+            face(surface, (0.3, 0.3 + 1.0 / r), along)
+        };
+        (wall((0.0, 1.0)), wall((4.0, 5.0)))
+    };
+    // Where one step of a coordinate is `steps` of ε.
+    let at = |steps: f64| steps * eps / f64::EPSILON;
+    for (what, pair) in [
+        ("far off", &far as &dyn Fn(f64) -> (Face, Face)),
+        ("a large radius", &large),
+    ] {
+        let near = pair(at(1e-3));
+        let past = pair(at(4.0));
+        assert!(cleared(&near.0, &near.1), "{what}, the band holds it");
+        for f in [&past.0, &past.1] {
+            let patch = Patch::of(&f.surface, &f.read().chart, band()).expect("it reads");
+            assert!(patch.off > eps, "{what}: {:e}", patch.off);
+        }
+        assert!(!cleared(&past.0, &past.1), "{what}, the band does not");
+    }
 }

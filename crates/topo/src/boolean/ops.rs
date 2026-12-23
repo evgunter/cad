@@ -2564,6 +2564,10 @@ fn overlap_reach<T: Real>(
 /// where a witness reads off a curved face's carrier ([`witness_pair`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the surfaces' own reading, spliced where it answers and superseded where the two faces' clears the pair it refused"
+)]
 fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<T>),
     (b, fb): (&Body<T>, &FaceRow<T>),

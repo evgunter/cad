@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::germ_pair::cyl;
+use crate::common::oracles::volume_slack;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_y, finished, revolved_about_y};
@@ -167,13 +168,15 @@ fn marching<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// section table carries a pair once per operation, for the germ mint,
 /// the join and the certificate alike): one pair, but where `two` names
 /// the placement; `other_eps` names the
-/// placements that stop elsewhere at another ε row, measured.
+/// placements that stop elsewhere at another ε row, measured, and `truth`
+/// a placement's own volume, where the poses have one.
 fn row(
     a: fn() -> Body<f64>,
     places: &[usize],
     want: &[[&str; 2]],
     other_eps: &[(f64, usize, [&str; 2])],
     two: &[usize],
+    truth: Option<&dyn Fn(usize) -> f64>,
 ) {
     let eps = Tol::witness().eps();
     let mut off = Vec::new();
@@ -207,15 +210,46 @@ fn row(
             if let Some(why) = union_floor(r, &a, &b) {
                 off.push(format!("placement {i}, {order}: {why}"));
             }
+            if let Some(why) = truth.and_then(|truth| off_truth(r, truth(i))) {
+                off.push(format!("placement {i}, {order}: {why}"));
+            }
         }
     }
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// The union of the donut and the donut moved to placement `i`, read line
+/// by line along the moved one's axis.
+fn two_donuts(i: usize) -> f64 {
+    let (angle, axis, t) = placements()[i];
+    let turned = Affine3::rotation_about_axis(Point3::origin(), axis, angle).linear;
+    let donut = crate::common::donut_lines::Donut {
+        major: 0.6,
+        minor: 0.2,
+        half: false,
+    };
+    let axes = (turned * Vec3::unit_x(), turned * Vec3::unit_y());
+    donut.volume() + donut.donut_outside(Point3::origin() + t, axes)
+}
+
+/// How a body that builds misses the volume `want`, where it does.
+fn off_truth(r: &Result<BooleanResult<f64>, BooleanError>, want: f64) -> Option<String> {
+    let tol = Tol::witness();
+    let body = r.as_ref().ok()?.body()?;
+    let settle = topo::test_support::pinned_resolution(tol);
+    let m = match topo::mass_properties(&body.body, tol, settle) {
+        Ok(m) => m.enclosure,
+        Err(e) => return Some(format!("no volume: {e:?}")),
+    };
+    let slack = volume_slack(&m, want) + crate::common::donut_lines::OFF;
+    ((m.volume - want).abs() > slack)
+        .then(|| format!("volume {} against the lines' {want}", m.volume))
+}
+
 /// **A union that builds lies between its operands' volumes**:
 /// `max(V_a, V_b) ≤ V ≤ V_a + V_b`, each certified volume's pad held
-/// against the bound. A sanity floor, not a truth: these poses have no
-/// independent volume
+/// against the bound. A sanity floor, not a truth: but for the two donuts',
+/// these poses have no independent volume
 /// (`work/spiricarm/the-general-pose-torus-germ-unions-that-build-have-no-volume-truth.md`).
 pub(crate) fn union_floor(
     r: &Result<BooleanResult<f64>, BooleanError>,
@@ -266,6 +300,7 @@ fn a_drum_against_a_moved_donut_passes_the_germ_mint() {
         ],
         &[(1e-6, 3, ["pierce curvature"; 2])],
         &[3],
+        None,
     );
 }
 
@@ -276,26 +311,23 @@ fn a_drum_against_a_moved_donut_passes_the_germ_mint() {
 /// measured through the rotational lane.
 #[test]
 fn a_ball_round_the_donuts_axis_passes_the_germ_mint() {
-    row(ball, &[5], &[[BUILDS, BUILDS]], &[], &[]);
+    row(ball, &[5], &[[BUILDS, BUILDS]], &[], &[], None);
 }
 
 /// **Two donuts in general pose** (placements 1, 2, 3): the section the
-/// march's, each germ's component its site's foot. Each passes the join
-/// and the result gate, its torus faces measured through the rotational
-/// lane: placement 2 builds, and placements 1 and 3 stop past the gate at
-/// the crossings path's interior-loop guard, whose section certificate
-/// has no torus × torus arm
-/// (`work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md`).
+/// march's, each germ's component its site's foot. Placements 2 and 3
+/// build. Placement 1 passes the join and the result gate and stops at the
+/// interior-loop guard, which neither the surfaces' section nor the two
+/// faces clears
+/// (`work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md`);
+/// at 1e-6 it stops before, at a pierce. Each body that builds is held to
+/// the volume read line by line ([`crate::common::donut_lines`]).
 #[test]
 fn two_donuts_in_general_pose_pass_the_germ_mint() {
     row(
         donut,
         &[1, 2, 3],
-        &[
-            [TORUS_PAIR, TORUS_PAIR],
-            [BUILDS, BUILDS],
-            [TORUS_PAIR, TORUS_PAIR],
-        ],
+        &[[TORUS_PAIR, TORUS_PAIR], [BUILDS, BUILDS], [BUILDS, BUILDS]],
         &[
             (1e-6, 1, ["pierce curvature"; 2]),
             // One order builds; the other's join mints an edge whose
@@ -304,5 +336,6 @@ fn two_donuts_in_general_pose_pass_the_germ_mint() {
             (1e-6, 2, [TUBE_IN_BAND, BUILDS]),
         ],
         &[],
+        Some(&two_donuts),
     );
 }

@@ -20,10 +20,11 @@
 //! `2δ` over all of `D`, a rounding, which is a touch at any band the pad is
 //! within.
 
-use core::f64::consts::{FRAC_PI_2, TAU};
+use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Frame, NurbsSurface, Surface};
 use geom_core::k_stats::decide;
+use geom_core::period::Period;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign};
 
@@ -34,7 +35,7 @@ use crate::ssi::{ChartAxis, ChartSide};
 
 /// The widest turn one arc of a patch takes, a third of a circle: its
 /// middle weight is then a half at least.
-const ARC: f64 = TAU / 3.0;
+const ARC: f64 = PI / 1.5;
 
 /// A patch, and how far its net's rounding may put a point of it off the
 /// surface, in metres.
@@ -47,15 +48,33 @@ pub(super) struct Patch {
     bounds: [[bool; 2]; 2],
 }
 
-/// A rational curve's clamped net: its degree, its interior knots each
-/// doubled, its points and their weights.
-struct Net<const N: usize> {
-    knots: KnotVector,
-    points: Vec<([Interval; N], Interval)>,
+/// A rational curve's clamped net of equal pieces: its degree, and its
+/// points with their weights, `degree` of them a piece and one more.
+struct Net {
+    degree: usize,
+    points: Vec<([Interval; 2], Interval)>,
+}
+
+impl Net {
+    /// Its knots: a break after each piece, repeated `degree` times.
+    fn knots(&self) -> Option<KnotVector> {
+        let pieces = (self.points.len() - 1) / self.degree;
+        let breaks = (0..=pieces).map(|k| k as f64 / pieces as f64);
+        let mut knots = vec![0.0];
+        knots.extend(breaks.flat_map(|x| core::iter::repeat_n(x, self.degree)));
+        knots.push(1.0);
+        KnotVector::clamped(knots, self.degree).ok()
+    }
+}
+
+/// A number read as the enclosure of itself.
+fn exactly(x: f64) -> Interval {
+    // from_f64: concrete — the patch is of the `f64` numbers it is handed, each its own point
+    Interval::from_f64(x)
 }
 
 /// The rational arcs `(cos a, sin a)` for `a` over `(lo, hi)`.
-fn arcs((lo, hi): (f64, f64)) -> Option<Net<2>> {
+fn arcs((lo, hi): (f64, f64)) -> Net {
     let n = ((hi - lo) / ARC).ceil().max(1.0);
     let count = n as usize;
     let at = |k: usize| {
@@ -65,37 +84,30 @@ fn arcs((lo, hi): (f64, f64)) -> Option<Net<2>> {
             lo + (hi - lo) * (k as f64 / n)
         }
     };
-    let mut knots = vec![0.0; 3];
     let mut points = Vec::with_capacity(2 * count + 1);
-    let one = Interval::from_f64(1.0);
+    let one = Interval::one();
     let on = |a: Interval| {
         let (s, c) = a.sin_cos();
         [c, s]
     };
-    points.push((on(Interval::from_f64(at(0))), one));
+    points.push((on(exactly(at(0))), one));
     for k in 0..count {
-        let (a, b) = (Interval::from_f64(at(k)), Interval::from_f64(at(k + 1)));
-        let half = Interval::from_f64(0.5);
+        let (a, b) = (exactly(at(k)), exactly(at(k + 1)));
+        let half = exactly(0.5);
         let (_, w) = ((b - a) * half).sin_cos();
         points.push((on((a + b) * half).map(|x| x / w), w));
         points.push((on(b), one));
-        let knot = (k + 1) as f64 / n;
-        knots.extend([knot; 2]);
     }
-    knots.push(1.0);
-    Some(Net {
-        knots: KnotVector::clamped(knots, 2).ok()?,
-        points,
-    })
+    Net { degree: 2, points }
 }
 
 /// The segment from `a` to `b`.
-fn segment(a: [Interval; 2], b: [Interval; 2]) -> Option<Net<2>> {
-    let one = Interval::from_f64(1.0);
-    Some(Net {
-        knots: KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).ok()?,
+fn segment(a: [Interval; 2], b: [Interval; 2]) -> Net {
+    let one = Interval::one();
+    Net {
+        degree: 1,
         points: vec![(a, one), (b, one)],
-    })
+    }
 }
 
 impl Patch {
@@ -111,17 +123,18 @@ impl Patch {
         }
         // Less than a whole turn, by a gap past the band on the circle of
         // radius `r`: a whole turn from `a` can round to less than one.
+        let whole = Period::<f64>::angle().length();
         let part = |(a, b): (f64, f64), r: f64| {
-            let gap = Margin::of((TAU - (b - a)) * r);
+            let gap = Margin::of((whole - (b - a)) * r);
             matches!(decide(PATCH_GAP, gap, band), Ok(Sign::Positive))
         };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
-        let p = Interval::from_f64;
+        let p = exactly;
         // The meridian as `(distance off the axis, height)`.
-        let (frame, meridian, along): (Frame<f64>, Net<2>, _) = match *surface {
+        let (frame, meridian, along): (Frame<f64>, Net, _) = match *surface {
             Surface::Cylinder { frame, radius } => {
                 let r = p(radius.get());
-                (frame, segment([r, p(lo)], [r, p(hi)])?, [true; 2])
+                (frame, segment([r, p(lo)], [r, p(hi)]), [true; 2])
             }
             Surface::Cone { frame, half_angle } => {
                 let (s, c) = p(half_angle.get()).sin_cos();
@@ -139,22 +152,24 @@ impl Patch {
                 } else {
                     return None;
                 };
-                (frame, segment(at(lo), at(hi))?, bounds)
+                (frame, segment(at(lo), at(hi)), bounds)
             }
             Surface::Sphere { frame, radius } => {
                 let r = radius.get();
                 let latitude = |h: f64| {
-                    if h.abs() < r {
-                        ((h / r).asin(), true)
+                    if h <= -r {
+                        (-FRAC_PI_2, false)
+                    } else if h >= r {
+                        (FRAC_PI_2, false)
                     } else {
-                        (FRAC_PI_2.copysign(h), false)
+                        ((h / r).asin(), true)
                     }
                 };
                 let (from, to) = (latitude(lo), latitude(hi));
                 if from.0 >= to.0 {
                     return None;
                 }
-                let mut arc = arcs((from.0, to.0))?;
+                let mut arc = arcs((from.0, to.0));
                 for (at, _) in &mut arc.points {
                     *at = at.map(|x| x * p(r));
                 }
@@ -162,7 +177,7 @@ impl Patch {
             }
             Surface::Torus { frame, ring } => {
                 let (major, minor) = (p(ring.major_radius()), p(ring.minor_radius()));
-                let mut arc = arcs(chart.along)?;
+                let mut arc = arcs(chart.along);
                 for ([out, up], _) in &mut arc.points {
                     *out = major + *out * minor;
                     *up = *up * minor;
@@ -171,7 +186,7 @@ impl Patch {
             }
             _ => return None,
         };
-        let turn = arcs(chart.turn)?;
+        let turn = arcs(chart.turn);
         // The meridian's hull is no nearer the axis than the patch reaches.
         let widest = meridian
             .points
@@ -211,7 +226,7 @@ impl Patch {
         // Each weight off by a share `loose` of itself moves the mean by no
         // more than `2·loose/(1 − loose)` of the net's reach across.
         let off = off + 8.0 * loose * reach;
-        let wall = NurbsSurface::new(turn.knots, meridian.knots, control, weights).ok()?;
+        let wall = NurbsSurface::new(turn.knots()?, meridian.knots()?, control, weights).ok()?;
         Some(Self {
             wall,
             off,
