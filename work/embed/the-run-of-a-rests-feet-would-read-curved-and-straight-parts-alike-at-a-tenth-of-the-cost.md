@@ -2,8 +2,10 @@
 id: the-run-of-a-rests-feet-would-read-curved-and-straight-parts-alike-at-a-tenth-of-the-cost
 kind: issue
 title: A rest beside a curved carrier is placed in pieces shorter than its trim distance, so it costs seconds; the run of its feet, placed as one connected set, reads it in tens of pieces
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: embed/rest-feet-run
 priority: P1
 cost: M
 ---
@@ -43,7 +45,7 @@ with a singular point at the band.
 **The reading.** Cut the rest in order. A piece's feet are the carrier
 points within its own distance of it (`cell_region::Near`), or the box of
 the feet where that set is too thick. Clear them from every stop of the trim
-past its error, by step 1 of `near_region_lifted` alone. Consecutive pieces
+past its error, by `near_is_free` alone. Consecutive pieces
 share an end and so a foot, so a run of cleared pieces is one connected set
 of the carrier off the trim, and one station places it all. Placed off the
 face, every nearest point of the face is on its trim, and the rest stands
@@ -101,3 +103,32 @@ the carrier taken for one (a line between a cone's two nappes then clears at
 distinguishes: that the carrier is cut in one piece at the band as well as
 at the set's reach, and that a cone's box of feet is read only on its nearer
 line. On every fixture tried another guard refuses the same part.
+
+**What the rests take, with their ask wired in a scratch tree** (pieces cut,
+and stations placed, a rest or a part; nothing below is on main until the
+ask is wired):
+
+| bodies | rests and parts | cleared, median / most pieces | most stations |
+|---|---|---|---|
+| the tour's stops up to the teapot | 1 751 | 1 to 117 by carrier / 117 | 2 |
+| the lens cell, every pose | 136 | 60 (mean) / 103 | 1 |
+| the curved pair, every pose, `f64` | 98 | 59 (mean) / 103 | 1 |
+| the pierced ring, every pose | 191 | 8 (mean) / 135 | 2 |
+| the fat ring's narrow notch, every pose | 247 | 9 (mean) / 167 | 2 |
+
+The lens cell, the curved pair, the pierced ring, the narrow notch and the
+one-face torus cut are then embedded in every pose their rows ask. The
+rocker's tour stop takes 8.1 s against 81.4 s.
+
+**What it still hands on.**
+- A part whose feet clear every stop and whose station the face's door
+  leaves unplaced: the tie bars' `T ∖ P` (a line beside a torus, 55
+  pieces) and the tipped cones (`RunCuts` both). A point beside a torus in
+  the wide bar, the coaxial seam and the vertex on the box face is handed on
+  the same way, and those bodies stop earlier, at a head's floor.
+- A face on a spline carrier, which has no closed form: at once, uncut.
+- A spline edge over a plane face, where no piece clears at the cutter's
+  floor (127 pieces at most on the tour, 192 on the elbows).
+
+**Review tier: dual, letter H** (EMBED orchestrator, 2026-12-23, before any
+draw).

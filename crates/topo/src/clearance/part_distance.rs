@@ -355,8 +355,8 @@ fn point_on(
 
 /// **How many pieces of a part [`by_feet`] reads**: each is one carrier
 /// floor and, near the carrier, one or two sets cleared of the face's
-/// stops, each stop's near run under `cell_region`'s own cap. Past ten times
-/// what any part read here has taken ([`by_feet`]).
+/// stops, each stop's near run under `cell_region`'s own cap. About five
+/// times what any part read here has taken ([`by_feet`]).
 const FEET_PIECES: u32 = 1024;
 
 /// How far a stretch climbs off the carrier, over its length, for its stops
@@ -423,7 +423,9 @@ const RUN_STATIONS: usize = 8;
 ///
 /// **What it costs.** A piece's length is set by its own feet's distance
 /// from the trim and not by the part's, so a part takes tens of pieces: 89
-/// at most on every body the topo and sweep rows ask. A part that runs
+/// at most on every body the topo and sweep rows ask, and the rest of an
+/// edge at most 167 on the bodies whose rests were tried. A spline rest
+/// over a plane took 192, and was handed on. A part that runs
 /// beside a curved trim a band or two off is the dear one: a piece clears it
 /// only where its bulge is under that distance, so its length goes as the
 /// distance's root, and a long one is handed on.
@@ -437,6 +439,8 @@ fn by_feet(
     if w.posed || !past_the_band(trim_low, band) {
         return None;
     }
+    // A carrier with no closed form is handed on before it is cut.
+    signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
     let mut read = 0u32;
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
@@ -693,7 +697,8 @@ fn on_the_face(
 /// the foot does not read or lies on the chart's singular set. At a
 /// sphere's pole, where the chart's azimuth may be the whole turn, it is
 /// read off the foot's direction about the axis at its middle: only a
-/// place, whose own distance each reader takes.
+/// place, whose own distance each reader takes. A path's ends are read by
+/// [`chart_place`], which says how the two differ.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
@@ -1592,8 +1597,10 @@ fn piece_within(
     if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
-    let ends = feet.of_piece(t, from_end);
-    if within_by_path(&s, ends, w, region, level) {
+    // No path is read of a window seen through a motion, whose carrier
+    // stands in its own frame and the edge in the posed one
+    // (`RegionMemo::path`), so no foot is searched on it.
+    if !w.posed && within_by_path(&s, feet.of_piece(t, from_end), w, region, level) {
         return true;
     }
     // About the middle: the distance to a set moves no faster than the
@@ -1613,9 +1620,10 @@ fn piece_within(
         .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid, level)))
         .fold(f64::INFINITY, f64::min);
     about(near)
-        || feet
-            .at_middle(t, from_end)
-            .is_some_and(|foot| about(foot.off) && region.path(w, FacePath::at(w.surface, foot.at)))
+        || !w.posed
+            && feet.at_middle(t, from_end).is_some_and(|foot| {
+                about(foot.off) && region.path(w, FacePath::at(w.surface, foot.at))
+            })
 }
 
 /// **A place of a face's chart near a point of an edge**, and the
@@ -1628,6 +1636,9 @@ struct Foot {
     off: f64,
 }
 
+/// A place of a spline's chart a search may start at, and its point there.
+type Seed = ((f64, f64), Point3<f64>);
+
 /// **The feet of an edge's points on a face's carrier**, each found once
 /// for a head: consecutive pieces share an end, and a halved piece's
 /// middle is its halves' end.
@@ -1639,6 +1650,8 @@ struct Feet<'a> {
     /// The place of the last foot [`Self::apart`] found, where its next
     /// search starts.
     last: Option<(f64, f64)>,
+    /// [`Self::seed`]'s places of the chart and its points there, once asked.
+    seeds: core::cell::OnceCell<Vec<Seed>>,
 }
 
 impl<'a> Feet<'a> {
@@ -1653,6 +1666,7 @@ impl<'a> Feet<'a> {
             level,
             seen: std::collections::BTreeMap::new(),
             last: None,
+            seeds: core::cell::OnceCell::new(),
         }
     }
 
@@ -1732,10 +1746,8 @@ impl<'a> Feet<'a> {
         let held = |foot: Option<Foot>| foot.filter(|f| f.off <= level);
         let first = held(self.at(near, &[]))?;
         let second = held(self.at(far, &[first.at]))?;
-        let (first, second) = (
-            self.beside(near, first, second),
-            self.beside(far, second, first),
-        );
+        let first = self.beside(near, first, second);
+        let second = self.beside(far, second, first);
         Some(if from_end {
             [second, first]
         } else {
@@ -1743,37 +1755,54 @@ impl<'a> Feet<'a> {
         })
     }
 
-    /// The foot of the edge's point at `t`, brought to `other`'s end of a
-    /// spline's domain where the two lie half the domain apart or more and
-    /// that end is within the level of the point: the two are then either
-    /// side of a seam, and a path of the chart between them is the whole way
-    /// round. So a piece across a seam has a path beside it wherever one of
-    /// its ends lies within the level of the seam, however near.
+    /// The foot of the edge's point at `t`, on the end of a closed spline's
+    /// domain where that is nearer the place of `other`: a foot on the seam
+    /// is a point of both ends. A foot half the domain or more from `other`
+    /// lies on a seam's far side, and is held to the seam where that is
+    /// within the level of the point: a path between the two would go the
+    /// whole way round. So a piece across a seam has a path beside it
+    /// wherever one of its ends lies within the level of the seam, however
+    /// near.
     fn beside(&self, t: f64, foot: Foot, other: Foot) -> Foot {
-        let Some([us, vs]) = spline_domain(self.surface) else {
-            return foot;
-        };
-        let end = |x: f64, other: f64, (lo, hi): (f64, f64)| {
-            let end = if other - lo <= hi - other { lo } else { hi };
-            ((x - other).abs() >= 0.5 * (hi - lo)).then_some(end)
-        };
-        let ((u, v), (ou, ov)) = (foot.at, other.at);
-        [
-            end(u, ou, us).map(|u| (u, v)),
-            end(v, ov, vs).map(|v| (u, v)),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|at| self.foot_at(t, at))
-        .find(|at_end| at_end.off <= self.level)
-        .unwrap_or(foot)
+        let apart = |(u, v): (f64, f64)| (u - other.at.0).abs() + (v - other.at.1).abs();
+        let held = spline_domain(self.surface).map(|[us, vs]| {
+            let end = |x: f64, other: f64, (lo, hi): (f64, f64)| {
+                let end = if other - lo <= hi - other { lo } else { hi };
+                ((x - other).abs() >= 0.5 * (hi - lo)).then_some(end)
+            };
+            let ((u, v), (ou, ov)) = (foot.at, other.at);
+            [
+                end(u, ou, us).map(|u| (u, v)),
+                end(v, ov, vs).map(|v| (u, v)),
+            ]
+        });
+        self.across(t, foot.at)
+            .into_iter()
+            .chain(
+                held.into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|at| self.foot_at(t, at)),
+            )
+            .filter(|twin| twin.off <= self.level)
+            .fold(foot, |best, twin| {
+                if apart(twin.at) < apart(best.at) {
+                    twin
+                } else {
+                    best
+                }
+            })
     }
 
-    /// The place across a spline's domain from one on its end, with the
-    /// distance from the edge's point at `t`; `None` inside the domain, and
-    /// off a spline.
-    fn across(&self, t: f64, (u, v): (f64, f64)) -> Option<Foot> {
-        let [us, vs] = spline_domain(self.surface)?;
+    /// The places across a spline's domain from one on its end, each with
+    /// the distance from the edge's point at `t`: one from a side, three
+    /// from a corner; none from inside the domain, and off a spline. On a
+    /// closed chart they are one point; on an open one they are far off, as
+    /// their distances say.
+    fn across(&self, t: f64, (u, v): (f64, f64)) -> Vec<Foot> {
+        let Some([us, vs]) = spline_domain(self.surface) else {
+            return Vec::new();
+        };
         let opposite = |x: f64, (lo, hi): (f64, f64)| {
             if x <= lo {
                 hi
@@ -1784,12 +1813,31 @@ impl<'a> Feet<'a> {
             }
         };
         let at = (opposite(u, us), opposite(v, vs));
-        // One axis at a time, the first that lands near the point.
-        [(at.0, v), (u, at.1)]
+        let mut twins = vec![(at.0, v), at, (u, at.1)];
+        twins.dedup();
+        twins.retain(|&twin| twin != (u, v));
+        twins
             .into_iter()
-            .filter(|&twin| twin != (u, v))
             .map(|twin| self.foot_at(t, twin))
-            .find(|foot| foot.off <= self.level)
+            .collect()
+    }
+
+    /// The seed of a search for `p`'s foot: the nearest to it of a spline
+    /// chart's seeds, which are evaluated once for a head
+    /// ([`geom::NurbsSurface::each_seed`]); `None` off a spline.
+    fn seed(&self, p: &Point3<Interval>) -> Option<(f64, f64)> {
+        let net = self.surface.spline_chart()?;
+        let seeds = self.seeds.get_or_init(|| {
+            let mut seeds = Vec::new();
+            net.each_seed(|uv, at| seeds.push((uv, at.map(place_mid))));
+            seeds
+        });
+        let p = p.map(place_mid);
+        let far = |at: &Point3<f64>| (*at - p).dot(*at - p);
+        seeds
+            .iter()
+            .min_by(|(_, a), (_, b)| far(a).total_cmp(&far(b)))
+            .map(|(uv, _)| *uv)
     }
 
     /// A chart place, with the distance from the edge's point at `t` to
@@ -1822,11 +1870,13 @@ impl<'a> Feet<'a> {
         let nearer = |a: Foot, b: Option<Foot>| b.filter(|b| b.off < a.off).unwrap_or(a);
         let mut best: Option<Foot> = None;
         for guess in from.iter().copied().map(Some).chain([None]) {
-            let Some(mut foot) = found(guess) else {
+            let Some(mut foot) = found(guess.or_else(|| self.seed(&p))) else {
                 continue;
             };
-            // A search held at a seam goes on from its other side.
-            if let Some(twin) = self.across(t, foot.at) {
+            // A search held at the domain's end goes on from the other end,
+            // however far off that is: where the end is a seam, the point's
+            // foot may lie just inside it.
+            for twin in self.across(t, foot.at) {
                 foot = nearer(nearer(foot, Some(twin)), found(Some(twin.at)));
             }
             best = Some(nearer(foot, best));
@@ -1842,19 +1892,21 @@ impl<'a> Feet<'a> {
 /// **A place of a carrier's chart near `p`'s foot**: the closed form's
 /// where the carrier has one ([`geom::Surface::chart_point`]), each
 /// angle on the lift within half a turn of `near`'s; on a spline a search
-/// from `near`, or from the chart's nearest seed where none is given, held
-/// to the chart's domain. Nothing is certified of it, so a closed form
-/// read where its angle is loose (beside a pole, an axis or an apex) is
-/// a place like any other.
+/// from `near`, held to the chart's domain, and `None` where none is given.
+/// Nothing is certified of it, so a closed form read where its angle is
+/// loose (beside a pole, an axis or an apex) is a place like any other.
+///
+/// [`foot_station`] reads a place too, for a reading from below, whose
+/// station has to lie in a set already shown clear of the trim: it takes
+/// the band's word on where the chart is singular and answers `None` there.
+/// Here a place at a singular point is of use, being an end of a path.
 fn chart_place(
     surface: &geom::Surface<Interval>,
     p: &Point3<Interval>,
     near: Option<(f64, f64)>,
 ) -> Option<(f64, f64)> {
-    let at = if let Some(net) = surface.spline_chart() {
-        let [us, vs] = spline_domain(surface)?;
-        let from = near.unwrap_or_else(|| net.project_seed(*p));
-        settle(surface, (us, vs), from, p, FOOT_STEPS)
+    let at = if let Some([us, vs]) = spline_domain(surface) {
+        settle(surface, (us, vs), near?, p, FOOT_STEPS)
     } else {
         // Each decision picks between names of one place, so it is taken
         // at the least band.
@@ -2017,6 +2069,35 @@ fn farthest_from_vertex(v: &Point3<Interval>, s: &Stretch<'_>) -> f64 {
     }
 }
 
+/// How far a curve's rate turns over a parameter range: the rate over it
+/// ([`rate_over`]) less the rate at its middle, so that what is left is the
+/// turning and not the rate's rounding.
+fn turning(carrier: &geom::Curve3<Interval>, t: (f64, f64)) -> Option<geom_core::Vec3<Interval>> {
+    Some(rate_over(carrier, t)? - carrier.deriv(middle(t)))
+}
+
+/// **How long a difference of two curves is, from above, by its ends and by
+/// how far it turns.**
+///
+/// Let `D` be continuous and piecewise smooth over a range of length `L`,
+/// `ends` at least its length at either end, and `turns` an enclosure of
+/// `L · (D′ − k)` all over the range, for one constant `k`. `D` differs
+/// from the segment between its two ends by a term `E` that is zero at
+/// both. Let `G = D′ − k`. At a fraction `λ` along the range, `E` is
+/// `1 − λ` times `G`'s integral up to there less `λ` times its integral
+/// from there, so `|E| ≤ 2λ(1 − λ)L · sup|G| ≤ ½L · sup|G|`, and
+/// `|D| ≤ ends + ½|turns|`.
+///
+/// Any `k` serves; a rate at the middle is near all of `D′`
+/// ([`turning`]). Only the ends and the rate over the whole range say
+/// anything of the points between: a rate read at a few places would miss
+/// what lies between them.
+pub(crate) fn longest_between(ends: f64, turns: geom_core::Vec3<Interval>) -> f64 {
+    // from_f64: concrete — a bound from above and a half, exact f64s
+    let [ends, half] = [ends, 0.5].map(Interval::from_f64);
+    hi(ends + turns.norm() * half)
+}
+
 /// **The parameters strictly inside an edge's span**: past each end's
 /// bracket, low to high; `None` where the brackets meet. An end lies
 /// anywhere in its bracket, so only a parameter past the bracket's far
@@ -2046,10 +2127,11 @@ fn inside_span((a, b): (Interval, Interval)) -> Option<(f64, f64)> {
     }
 }
 
-/// The most steps [`foot_near`] takes. From a start within a level or so
-/// of the foot each squares the error, so two or three reach rounding and
-/// the loop stops itself. From farther, on an ellipse whose parameter of a
-/// point is not its foot, the first few close the distance.
+/// The most steps a search for a foot takes, along an edge ([`foot_near`])
+/// or over a spline's chart ([`chart_place`]). From a start within a level
+/// or so of the foot each squares the error, so two or three reach rounding
+/// and the loop stops itself. From farther (an ellipse whose parameter of a
+/// point is not its foot, a chart's seed) the first few close the distance.
 const FOOT_STEPS: u32 = 8;
 
 /// The most pieces [`nearest_foot`]'s walk reads.
@@ -2173,14 +2255,8 @@ fn nearest_foot(
 /// the affine map that takes `t₀` and `t₁` to two parameters `s₀` and
 /// `s₁` strictly inside the edge's span ([`inside_span`]). Then all of `s`
 /// is inside it, and `D(t) = c(t) − e(s(t))` is at least as long as
-/// `c(t)`'s distance to the edge. `D` differs from the segment between
-/// `D(t₀)` and `D(t₁)` by a term `E` that is zero at both ends. Let `t̄` be
-/// the middle and `G = D′ − D′(t̄)`. At a fraction `λ` along the range, `E`
-/// is `1 − λ` times `G`'s integral up to there less `λ` times its integral
-/// from there, so `|E| ≤ 2λ(1 − λ)(t₁ − t₀) · sup|G|`, and
-/// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + ½(t₁ − t₀) · sup|D′ − D′(t̄)|`.
-/// (Any constant in place of `D′(t̄)` serves the argument; its enclosure
-/// at the middle is near all of `D′`.)
+/// `c(t)`'s distance to the edge, and is bounded by its two ends and how
+/// far the two curves turn ([`longest_between`]).
 ///
 /// **The bound holds for any `s₀` and `s₁` in the span; how near it comes
 /// rests on which.** They are the feet of the stretch's two ends: the
@@ -2223,13 +2299,8 @@ fn farthest_from_edge(
     }
     let length = at(t1) - at(t0);
     let slope = (at(s1) - at(s0)) / length;
-    // Each curve's rate less its own at the middle, so that what is
-    // left is how far it turns over the range and not its rounding.
-    let turns = |curve: &geom::Curve3<Interval>, t: (f64, f64)| {
-        Some(rate_over(curve, t)? - curve.deriv(middle(t)))
-    };
-    let turned = turns(carrier, (t0, t1))? - turns(edge, (s0.min(s1), s0.max(s1)))? * slope;
-    Some(hi(at(far) + turned.norm() * length * at(0.5)))
+    let turned = turning(carrier, (t0, t1))? - turning(edge, (s0.min(s1), s0.max(s1)))? * slope;
+    Some(longest_between(far, turned * length))
 }
 
 /// **Whether every point of a stretch is within `level` of a point of the
@@ -2270,13 +2341,11 @@ fn within_by_path(
 ///
 /// `c` is the stretch over `[t₀, t₁]`, `S` the chart, `q` the affine map
 /// that takes `t₀` and `t₁` to the two places, and `p = S ∘ q`. `D = c − p`
-/// differs from the segment between its two ends by at most
-/// `½(t₁ − t₀) · sup|D′ − k|`, for any constant `k` (the argument is
-/// [`farthest_from_edge`]'s), so `|D|` is at most the greater of its
-/// lengths at the ends plus that. `D′` is enclosed over the whole range:
-/// `c′` over it, less the path's ([`FacePath::between`], which bounds the
-/// path's own bow from its chord the same way). `c` and `p` are continuous and piecewise smooth, which is all the
-/// argument asks, so a crease of either is no exception.
+/// is bounded by its lengths at the two ends and how far it turns
+/// ([`longest_between`]): `c`'s turning over the whole range less the
+/// path's ([`FacePath::between`], which bounds the path's own bow from its
+/// chord the same way). `c` and `p` are continuous and piecewise smooth,
+/// which is all that argument asks, so a crease of either is no exception.
 ///
 /// **Nothing rests on the places.** They are guesses, exact `f64`s, and
 /// `q` is defined by them: how near they lie to the true feet costs length
@@ -2297,11 +2366,8 @@ fn path_beside(
     // from_f64: concrete — parameter places the reading chose, exact f64s
     let at = Interval::from_f64;
     let path = FacePath::between(surface, [from.at, to.at]);
-    // The stretch's rate less its own at the middle, so that what is left
-    // is how far it turns over the range and not its rounding.
-    let turns = (s.rate()? - carrier.deriv(middle((t0, t1)))) * (at(t1) - at(t0)) - path.turns;
-    let off = hi(at(from.off.max(to.off)) + turns.norm() * at(0.5));
-    Some((off, path))
+    let turns = turning(carrier, (t0, t1))? * (at(t1) - at(t0)) - path.turns;
+    Some((longest_between(from.off.max(to.off), turns), path))
 }
 
 /// Whether a carrier is a plane.
