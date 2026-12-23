@@ -287,7 +287,7 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// their charts' singular points (`geom_brep::ChartSingularityRead::AtVertex`, the
 /// ball's poles and the cone's apex, read by the walk's choice and the
 /// lattice's polygon), and the planar lane's frame of each plane face
-/// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);
+/// (`PlanarRead::ChartFrame`: its outer loop's width, then its in-plane axis);
 /// the domain read records nothing. The chord pass reads the apex of a
 /// face of the walk's shape too, to know whether the face lays a lattice
 /// (`trimmed::lattice_row`, which the division of the turn reads its runs

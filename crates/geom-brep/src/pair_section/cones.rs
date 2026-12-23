@@ -983,7 +983,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             let swept = ruling::sweep_about(&pose.ruled, region, band, about)?;
             for t in &swept.touches {
                 decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(ruling::TANGENCY),
+                    decision: SectionDecision::Tangency(RulingRead::Tangency.key()),
                     margin: t.margin,
                 });
                 if !t.crossing && held(t.at) {

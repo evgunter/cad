@@ -555,7 +555,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
             )
         })
     } else {
@@ -981,7 +981,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
             )
         })
     } else {
@@ -1049,7 +1049,7 @@ fn narrow_cone_runs(name: &str, op: &str, tol: Tol) -> Want {
             matches!(
                 e,
                 BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some("ruling_tangency")
+                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
             )
         }),
         (false, "K second", "∖") => Want::Refuses("the shell probe's cone face", |e| {
