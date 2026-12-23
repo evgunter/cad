@@ -1400,6 +1400,52 @@ mod tests {
         )
     }
 
+    /// **A camera that shows every point stays as it is, and one that
+    /// does not draws straight back, no further than the points ask**:
+    /// from the distance it stops at, half as far shows less. Red if it
+    /// moves where nothing is asked, turns, pans or comes nearer, or goes
+    /// off to a whole fit's distance.
+    #[test]
+    fn drawn_back_only_where_a_point_is_outside_and_no_further_than_it_asks() {
+        let camera = camera_at(1.0).expect("a camera");
+        let shows = |camera: &Camera, at: Point3<f64>| {
+            camera
+                .projector(1.0)
+                .and_then(|seen| seen.project(at))
+                .expect("projects")
+                .is_some_and(|[x, y, _]| x.abs() <= 1.0 && y.abs() <= 1.0)
+        };
+        // Half a unit up, in a picture half of 0.41 high at distance 1.
+        let (inside, outside) = (Point3::new(0.0, 0.0, 0.3), Point3::new(0.0, 0.0, 0.5));
+        assert!(
+            shows(&camera, inside) && !shows(&camera, outside),
+            "the premise"
+        );
+        assert_eq!(camera.drawn_back_to_show(&[inside], 1.0), Ok(camera));
+        assert_eq!(camera.drawn_back_to_show(&[], 1.0), Ok(camera));
+
+        let back = camera
+            .drawn_back_to_show(&[inside, outside], 1.0)
+            .expect("draws back");
+        assert!(shows(&back, outside) && shows(&back, inside));
+        assert!(back.target().equals_exactly(camera.target()));
+        assert_eq!(
+            (back.yaw(), back.pitch(), back.fov_y()),
+            (camera.yaw(), camera.pitch(), camera.fov_y()),
+        );
+        let asked = 0.5 / (std::f64::consts::FRAC_PI_8).tan();
+        assert!(
+            asked <= back.distance() && back.distance() < 1.5 * asked,
+            "{} for {asked}",
+            back.distance()
+        );
+        assert!(camera.drawn_back_to_show(&[outside], f64::NAN).is_err());
+        assert_eq!(
+            camera.drawn_back_to_show(&[outside], 0.0),
+            Err(CameraError::UnusableBounds)
+        );
+    }
+
     /// A radius past `f64::MAX / MAX_DISTANCE_FACTOR` is finite and
     /// strictly positive and every other guard in the constructor took
     /// it — and the band it derives has no top, so `max_distance`

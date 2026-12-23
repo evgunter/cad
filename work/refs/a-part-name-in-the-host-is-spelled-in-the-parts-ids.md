@@ -87,3 +87,17 @@ A further option the readings do not list, for Ev and not decided here:
 seed `Mint::empty` with the `DocumentId`, so two documents' ids cannot
 collide at all. Viability is unknown: ids are persisted (D9) and every
 saved document's ids were drawn from the unseeded chain.
+
+## Sentences that still read a part's name as the host's
+
+`Doc::spelled_at` (`crates/editor-core/src/doc.rs`) answers whose ids a
+name is in from where it is read, and a `Speaker` says a name at its
+site (`Speaker::at`, `Speaker::through`). These say a name with no site,
+since the refusal carries none, so a part's name in one is said as the
+host's node or as one it does not hold:
+
+- `Doc::spoken_name`'s callers, the refusals of the edit, split and
+  inline, and load doors (`edit.rs`, `refactor.rs`, `persist/check.rs`);
+- the clearance errors (`clearance.rs`), the resolve refusals
+  (`resolve/mod.rs`, `resolve/hit.rs`) and the naming errors
+  (`names/emit.rs`).

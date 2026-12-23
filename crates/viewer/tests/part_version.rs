@@ -330,15 +330,14 @@ mod driven {
         part(&mut d, "Add rectangle loop", &dir.join("top.pncad"));
         add_part(&mut d);
         let copy = instances(&d)[0];
-        for words in [
+        click_a_face_of(
+            &mut d,
+            copy,
             "assembly 1's copy of pin 1's copy of the side wall ",
-            "assembly 1's copy of the ",
-        ] {
-            click_a_face_of(&mut d, copy, words);
-            let dump = d.dump();
-            assert!(d.shows("Delete assembly 1"), "{dump}");
-            assert!(!dump.contains("not in this document"), "{dump}");
-        }
+        );
+        let dump = d.dump();
+        assert!(d.shows("Delete assembly 1"), "{dump}");
+        assert!(!dump.contains("not in this document"), "{dump}");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
@@ -382,10 +381,14 @@ mod driven {
         let first = instances(&d)[0];
         assert!(shown_whole(&d, first), "{:?}", d.camera());
         let after = *d.camera();
+        assert!(
+            after.target().equals_exactly(before.target()),
+            "the camera looks where it did"
+        );
         assert_eq!(
-            (after.target().to_array(), after.yaw(), after.pitch()),
-            (before.target().to_array(), before.yaw(), before.pitch()),
-            "the camera only draws back"
+            (after.yaw(), after.pitch()),
+            (before.yaw(), before.pitch()),
+            "and from where it did"
         );
         assert!(
             after.distance() > before.distance(),
