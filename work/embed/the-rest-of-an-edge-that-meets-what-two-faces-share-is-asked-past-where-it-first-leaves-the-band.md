@@ -6,7 +6,6 @@ status: dispatched
 opened: 2026-12-14
 priority: P0
 branch: embed/rest-ask-wired
-blocked_on: [a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim]
 ---
 
 
@@ -181,7 +180,10 @@ on a moved body, the feet read as they run, and no ask after a held refusal
 - **In sweep**, opt level 1, on and off side by side, both green: the
   needle's fillet 5.6 s against 1.2, the L plate's filleted run 20.3 against
   4.5, the near-right-angle drum pair's union 236 against 25. The drum pair's
-  are 32 rests of a spline edge beside a cylinder, 175 s, the dearest 9.4 s.
+  are 32 rests of a spline edge beside a cylinder, 175 s, the dearest 9.4 s;
+  on the tree with the lanes' heads 44 s, the dearest 2.4 s. Each is within
+  ten bands of the cylinder's face at the end it leaves from and at none of
+  32 other places along it, so the cost is all beside that end.
 - **Not finished**: `a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself`,
   1 s with the ask off and over 15 minutes with it. The time is a station
   placed on the spline face for each cell the region does not decide:
