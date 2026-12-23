@@ -364,13 +364,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/offset_meters.rs",
-        22,
-        14,
+        25,
+        16,
         "the mignitude, the curvature join and `cell_distance` refuse by name: a cell whose \
          partial does not certify is read at distance `0`, the vacuous lower bound. The \
          remainder is eight ends of `Ends` in `arm_question_is_poison` (2) and `arm_outward` \
          (6): only a scalar makes an `Ends`, and only of a value that certifies, so the \
-         refusal was asked where each was made",
+         refusal was asked where each was made. NOT DISPOSITIONED: `crease_points`'s 1 \
+         (BOXFINISH's PR 9843), a crease knot's low end read as the point it is (GREEN, \
+         `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`)",
     ),
     (
         "crates/geom-brep/src/pair_section.rs",
@@ -444,7 +446,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/pair_section/winds.rs", 12, 12, ""),
     (
         "crates/geom-brep/src/patch_bound.rs",
-        8,
+        16,
         6,
         "six ask: the rational arm's two quotient readings, each guarded by the `is_certified()` \
          this counts (`certified_sup` reads `hi` and `certified_inf` reads `lo` only after asking \
@@ -453,7 +455,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          remainder is `centre`'s 2, safe because a centre is a translation choice and \
          no enclosure rests on it: it takes midpoints, contributes `0` for a non-finite one and \
          answers `0` for a non-finite mean, so a refused input still yields a finite centre and \
-         the reach about it reports the trouble",
+         the reach about it reports the trouble. NOT DISPOSITIONED: BOXFINISH's PR 9843's 8, \
+         `quotient_weights`' 3 (a weight read as one real where its ends meet, else NaN, \
+         which the regime refuses) and `quotient_cells_where`'s 5 (the window's frame point, \
+         its ends or their midpoint) (GREEN, \
+         `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`)",
     ),
     ("crates/geom-brep/src/patch_carrier.rs", 2, 2, ""),
     (
@@ -953,9 +959,20 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        469,
-        193,
-        "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
+        478,
+        199,
+        "Pinned at main's count after EMBEDGATE's PRs 9903, 9990, 10029 and 10064 \
+         (GREEN, \
+         `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`). \
+         Of their reads, \
+         `past_the_ball`'s 2 (PR 9903, the reads `pencil` held) are read only where the \
+         reach and the ball certify, `tangent_at_the_node`'s 2 (PR 9903) each after its \
+         component asks, and `ImageOf::is_of`'s 2 (PR 10064) are a cache key compared bit for \
+         bit beside the certification flag. `ImageOf::derived`'s 2 are `plane_curve`'s, moved \
+         by PR 10064. NOT DISPOSITIONED: `tied_at_vertex`'s 4 (PR 9990), the chart point's \
+         ends handed to `tied_read` as the side's span, and `misses_by_a_rounding`'s 1 (PR \
+         10029), a rate's upper end compared with the chart's slack. \
+         Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
          that row's to say; the eleven are inside this count). \
@@ -1066,7 +1083,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides, \
          `shared_line`'s 6, which choose where a split cuts), \
-         choose between two refusals (`pencil`), admit a spiric cap's form \
+         admit a spiric cap's form \
          (`CapImage::of` (2), whose `psi` names all three radii and is decided through `over`, \
          which asks, or `is_zero`'s `decide`, which refuses) or choose its height's sign \
          (`CapImage::psi` (2): `e2` names the height, and `over(spine, small)` refuses it where \

@@ -191,7 +191,7 @@
 //! The subset above is what the writer emits. What translators emit
 //! is a *dialect* of it, and reading files nobody here authored is
 //! the only way to learn which differences are real. `tests/wild/`
-//! holds twenty-three license-verified foreign files (see the crate's
+//! holds twenty-six license-verified foreign files (see the crate's
 //! `NOTICE`); six widenings came out of them, none of which relaxes
 //! what the reader is willing to BELIEVE:
 //!
