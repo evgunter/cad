@@ -31,8 +31,7 @@ The ends it does not read:
   face holds the tube's highest or lowest point, its end past that point
   is lower and is not read;
 - **a torus face not read as its loop's bounded side**
-  (`crates/topo/src/boolean/faces_first.rs`, `ends`), taken as the whole
-  torus;
+  (`crates/topo/src/cover.rs`, `face_ends`), taken as the whole torus;
 - **the wall face's own outline** inside its chart: the whole rectangle is
   read, so a loop or a graze in a trimmed-off part of it declines.
 
