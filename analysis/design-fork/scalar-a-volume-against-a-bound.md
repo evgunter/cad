@@ -19,3 +19,7 @@
 | B | Keep the band: `(b − V)/A` is the least distance that some point must move for the volume to reach the bound. Zero holds, as a length assertion's does; one relation decision for both. | A shape's own measure over its boundary is an average; a difference of measures over the boundary that sweeps it is a pointwise distance. | likely | in part: the clauses do not conflict in substance, the word "mean" does | y: `[intrinsic.epsilon]`, `[tolerance.measure]` | 33,072 |
 
 Agreement on the final state: on the length held, on Zero, on one decision shared with a length assertion, and on what the clauses should say. They differ on the allowed side of the sliver band: A holds there and changes lengths and clearances with it, B leaves it to the funnel (its report is not explicit). So a second round is run on that.
+
+## Round 2 (13:52Z)
+
+Both, each shown the other's first report and `briefs/fork-volume-bound/round-2.md` on `scalar/briefs`. Asked: the allowed side of the sliver band, the strongest rival, how an enclosure ends, the words, the plan, and what is Ev's.
