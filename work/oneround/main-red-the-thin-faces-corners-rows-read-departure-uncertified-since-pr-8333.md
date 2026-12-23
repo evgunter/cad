@@ -4,7 +4,8 @@ kind: issue
 title: Main red (slow set): a_thin_faces_middle_is_read_as_its_strip's corners row refuses on an uncertified departure since PR 8333
 status: open
 opened: 2026-12-22
-priority: P1
+priority: P2
+cost: M
 ---
 
 

@@ -450,10 +450,57 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
         "the middle stands in the gap, {middle:e} m off"
     );
     let read = run_reading(&surface, &carrier, (r0, r1), band);
-    assert!(
-        matches!(read, RunReading::Uncertified(Some(_))),
-        "the run reads uncertified by the gap, got {read:?}"
+    // The diagnosis quoted is the widest piece's: the whole run's middle.
+    let at_middle = super::carrier_distance::distance(
+        &surface,
+        carrier.eval(geom::mid_param(r0.min(r1), r0.max(r1))),
+    )
+    .map(|(dist, ..)| {
+        geom_core::k_stats::decide("curve_face_end_run_at", geom_core::Margin::of(dist), band)
+    });
+    let Some(Err(widest)) = at_middle else {
+        panic!("the run's middle reads in the gap, got {at_middle:?}")
+    };
+    assert_eq!(
+        read,
+        RunReading::Uncertified(Some(widest)),
+        "the run reads uncertified, quoting its middle's diagnosis"
     );
+}
+
+/// **A run reads alike along its carrier and along the carrier turned
+/// end for end.** The circle of radius 1 near a Villarceau circle of the
+/// torus R 1 / r 0.25, ε 1e-9: the run's first middle stands 2.26ε off,
+/// in the gap, its left half within 10.6ε, and its right half reaches 41ε
+/// off. Read from either end the run is off.
+#[test]
+fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
+    use super::carrier_distance::{RunReading, run_reading};
+    let band = band();
+    let surface = torus(1.0, 0.25);
+    let circle = |turn: f64| {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(
+                    -5.394_822_480_091_442e-12,
+                    0.249_999_999_223_397_77,
+                    2.550_715_758_550_252_7e-8,
+                ),
+                Vec3::new(0.249_999_985_296_826_57, 0.0, 0.968_245_840_348_197_2) * turn,
+                Vec3::new(
+                    -0.242_349_996_994_912_8,
+                    -0.968_168_844_457_555_6,
+                    0.062_574_496_228_794_44,
+                ),
+            ),
+            geom_core::Size::fixture(0.999_999_996_775_222_9),
+        ))
+    };
+    let (a, b) = (3.581_415_678_010_538, 9.817_477_041_295_106);
+    let there = run_reading(&surface, &circle(1.0), (a, b), band);
+    let back = run_reading(&surface, &circle(-1.0), (-a, -b), band);
+    assert_eq!(back, RunReading::Off, "read from the far end");
+    assert_eq!(there, back, "the same run, its carrier turned");
 }
 
 /// **A run whose first middle stands in the band's gap but which leaves

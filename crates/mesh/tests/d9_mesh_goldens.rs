@@ -56,7 +56,7 @@
 //!   line's datum), from `0xe64a_491b_7fc7_8d4b` and
 //!   `0x152e_9594_3822_6fad`: the same 36 and 89 positions and as many
 //!   triangles; the bar's four corners on the wall, `(±0.8, ∓0.6, ±0.4)`,
-//!   moved by one ulp (2.2e-16 m) onto `x = ±0.8` exactly, and the quads
+//!   moved by two ulps (2.2e-16 m) onto `x = ±0.8` exactly, and the quads
 //!   they bound took their other diagonals.
 //!   `notched_wall` and `holed_wall` (`common::rowless::walls`: a pipe
 //!   notched across its seam, and one with a bar through it) are walls

@@ -1704,9 +1704,11 @@ root near an end with no such run, its chord to the end in the band's
 gap, escalates. An end the band reads in its gap, neither on the
 other object nor decided off it, owns no meeting: it is owed a meeting
 that holds it or lies within the band's escalation width of it, and
-otherwise escalates on its own reading. A run with a point in the gap,
-an end included, or whose certificate did not finish, joins neither
-way, and a root whose place turns on such a run escalates over it.
+otherwise escalates on its own reading. A run with a point decided
+off the other object is not joined. One with no such point, and with
+a point in the gap, an end included, or whose certificate did not
+finish, joins neither way, and a root whose place turns on such a run
+escalates over it.
 A root's run to an end is the arc of the carrier
 between them that passes no other end, the same arc however the root's
 parameter is named, so no answer rests on which copy names it: on an

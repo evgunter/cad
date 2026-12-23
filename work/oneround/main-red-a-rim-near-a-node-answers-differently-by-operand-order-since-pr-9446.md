@@ -5,6 +5,7 @@ title: Main red (slow set): bisector_nodes' rim near a node answers differently 
 status: open
 opened: 2026-12-22
 priority: P1
+cost: M
 ---
 
 
@@ -29,3 +30,22 @@ before d16 and are about other rims.
 ## Reproduce
 
 `CAD_TOLERANCE_EPS=1e-12 cargo nextest run --profile ci -p sweep --ignore-default-filter -E 'test(a_rim_near_a_node_answers_alike_in_either_operand_order)'`
+
+## Not a wrong answer
+
+Read on `oneround/main-reds` before PR 9825's fix pass, at the default
+ε, 1e-6 and 1e-12: every body the row builds (147 of 150 cells) is
+valid at tier 3 and has the right volume. What differs is only whether
+a cell builds:
+
+- "both caps, B's past the station, 1 zero off": A-first builds, B-first
+  escalates, at 1e-6 and at 1e-12.
+- "both caps, 1 zero off" at 1e-6: the B-first cells end in a fault the
+  row does not type,
+  `Join(Euler(DescriptionUncertified { EndpointStart, carrier_endpoint_start }))`,
+  where the row expects a typed refusal or a body.
+- The poses that went by order at 0.3 and at 1·√escalate now build in
+  all six cells.
+
+So the fix is to make the B-first reading reach what the A-first one
+does, or to type the refusal both ways. Neither is a soundness repair.

@@ -716,10 +716,13 @@ rows! {
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
 /// each certified edge: 2569 compared, 2537 before certification asked
-/// it (PR 7272; main's tip reads 2537). The end rule's reading of a
-/// run's two ends (PR 9591) added 2 `curve_face_end_run_at` decisions,
-/// and the contact reader (PR 9514) 296 `contact_crossing` and 208
-/// `contact_touch`, net of what it replaced: 3081 compared.
+/// it (PR 7272). The end rule's reading of a run's two ends (PR 9591)
+/// made it 2571. From there, by the census's count of each name
+/// (`REVALUE_DOC=cut_cylinder REVALUE_SEEN=1`): the contact reader
+/// (PR 9514) and main's later merges added 296 `contact_crossing`, 216
+/// `contact_touch` and 12 `reach_fold_binds`, not narrowed to a merge,
+/// and the end rule reading a run's span end first (PR 9825) took 2
+/// `curve_face_end_run_at` off: 3093 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -728,7 +731,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3081,",
+            "compared: 3093,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

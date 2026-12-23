@@ -1397,7 +1397,9 @@ pub fn cross<T: crate::ScalarLanes>(
     // the band of the wall, it refuses there where this gate would not
     // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
     // A line's run from a root to an end on a plane is read at the end
-    // alone ([`super::carrier_distance::line_run_from_a_root`]).
+    // alone ([`super::carrier_distance::line_run_from_a_root`]). A run
+    // comes as `(root, end)` and its end is read first, which costs least
+    // where the run leaves the surface; the order is a cost, not an answer.
     let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
     let affine = matches!(
         (span.carrier(), surface),

@@ -4,7 +4,8 @@ kind: issue
 title: Main red (k-lint dev-probe): the tour's k_probe_brackets and k_report record unnamed samples at Probe since PR 9529
 status: open
 opened: 2026-12-22
-priority: P1
+priority: P2
+cost: E
 ---
 
 
