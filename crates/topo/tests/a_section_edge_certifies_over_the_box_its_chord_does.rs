@@ -50,9 +50,7 @@ fn up<T: Decide>(v: Vec3<f64>) -> Vec3<T> {
 
 /// The box on `edges` from `from`.
 fn on<T: Decide>(from: Vec3<f64>, edges: [Vec3<f64>; 3]) -> impl Fn(f64, f64, f64) -> Point3<T> {
-    move |u, v, w| {
-        Point3::origin() + up(from + edges[0] * u + edges[1] * v + edges[2] * w)
-    }
+    move |u, v, w| Point3::origin() + up(from + edges[0] * u + edges[1] * v + edges[2] * w)
 }
 
 /// **A shallow cut builds at a box of no width as it does at `f64`.** A box
