@@ -106,6 +106,56 @@ fn wedges_meeting_at_a_vertex_build_one_body_in_every_member_order() {
     every_order("four wedges", &four_wedges(), [22, 48, 29]);
 }
 
+/// What the embedding question says of the plate joined with `holes`.
+fn plate_with(holes: &[Hole]) -> topo::clearance::Embedding {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+    let rest = Pose::rest();
+    let joined = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match union(a, b, t()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("{other:?}"),
+    };
+    let tool = holes[1..]
+        .iter()
+        .fold(posed_prism(&holes[0], &rest, t()), |u, h| {
+            joined(&u, &posed_prism(h, &rest, t()))
+        });
+    let built = joined(&posed_box("the plate", PLATE, &rest, t()), &tool);
+    let faces = built.faces().map(|(k, _)| k).collect();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    };
+    let band = geom_core::Band::linear(t()).unwrap();
+    embedded(&built.geometric(), faces, band, budgets).verdict
+}
+
+/// **A plate notched by four holes that meet at one vertex is embedded**:
+/// the plate joined with two notches open to its side and two wedges, at
+/// 45° steps. One plane face's outer loop passes the vertex three times,
+/// and a face that shares only the vertex with it is certified apart only
+/// by reading it as its sectors, one a visit (`topo::injective`,
+/// `present_plane`). Red if the visits are read only where there are two.
+#[test]
+fn a_plate_notched_by_four_holes_at_one_vertex_is_embedded() {
+    let holes = [
+        notch(5.0, 35.0, 0, 2.0),
+        notch(50.0, 80.0, 1, 2.0),
+        wedge(95.0, 125.0, 2),
+        wedge(140.0, 170.0, 3),
+    ];
+    assert_eq!(plate_with(&holes), topo::clearance::Embedding::Embedded);
+}
+
+/// **A plate with four wedges at one vertex of its top is embedded**: the
+/// top's ring passes the vertex four times. A verdict's pin and no
+/// reading's: its pairs are read with the ring's visits or without.
+#[test]
+fn a_plate_with_four_wedges_at_one_vertex_is_embedded() {
+    let got = plate_with(&four_wedges());
+    assert_eq!(got, topo::clearance::Embedding::Embedded);
+}
+
 /// **Holes meeting at a vertex with a reflex sector there build one body
 /// in every member order**: three wedges on one side, leaving the top a
 /// reflex sector between them, and an L-shaped hole whose reflex corner

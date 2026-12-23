@@ -88,3 +88,21 @@ The edge-into-a-face's-corner case is the body's tangency (DESIGN
   then the question reads the bend itself.
 
 The higher-order tie in the first bullet is unchanged by this.
+
+## The second bullet, built in part (2026-12-22, `embedgate/edge-in-a-corner`)
+
+Tier 3 reads an edge leaving a vertex along a face inside its corner
+(`crates/topo/src/edge_in_corner.rs`): the side is kept
+(`Tier3Facts::edges_along`), and a bend not decided refuses
+(`EdgeAlongFaceUnread`). One part of the 2026-12-14 decision is left:
+**a wrong-way bend is a finding**. The edge's own material wedge says
+whether material or void lies toward the face, but a wedge facing the
+wrong way shows a crossing only where no other sheet lies between the
+two at the vertex. A producer has to order the cells tangent there first.
+Until then such a body is the embedding question's to refuse. The
+higher-order tie (the first bullet) is untouched.
+
+It lands before PR 8408, which the decision's order named, because
+`[ev]` PR 9753's rule makes the gate refuse every such pair until tier 3
+keeps the fact. A reader may hold its reading to the kept side only
+where that is the side it proves (`EdgeAlongFace::outward`).

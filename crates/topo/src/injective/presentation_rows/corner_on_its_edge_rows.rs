@@ -113,6 +113,7 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
             &Default::default(),
             &Default::default(),
             &Default::default(),
+            &Default::default(),
         ),
     );
     let held = facts.on_plane.get(&rim.key);
@@ -527,6 +528,7 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         &[],
         &BTreeMap::new(),
         (
+            &Default::default(),
             &Default::default(),
             &Default::default(),
             &Default::default(),
@@ -1119,6 +1121,7 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
                 &[],
                 &BTreeMap::new(),
                 (
+                    &Default::default(),
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),

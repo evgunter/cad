@@ -52,8 +52,8 @@
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
-//! than along its edge: a face tangent at the vertex to another's edge is
-//! not a pair of sides, and no row reaches it.
+//! than along its edge, which is not a pair of sides
+//! ([`crate::edge_in_corner`]).
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
 use slotmap::SecondaryMap;
@@ -73,11 +73,18 @@ pub(crate) struct Leaving<T: geom_core::Real> {
     pub(crate) edge: EdgeKey,
     /// `he` is the edge's positive half: it leaves the edge's start.
     plus: bool,
-    dir: Vec3<T>,
-    bend: Vec3<T>,
-    extent: Lever<T>,
-    reach: Lever<T>,
+    pub(crate) dir: Vec3<T>,
+    pub(crate) bend: Vec3<T>,
+    pub(crate) extent: Lever<T>,
+    pub(crate) reach: Lever<T>,
     straight: bool,
+}
+
+impl<T: geom_core::Real> Leaving<T> {
+    /// Whether the side leaves its edge's start, else its end.
+    pub(crate) fn leaves_edge_start(&self) -> bool {
+        self.plus
+    }
 }
 
 /// `he`'s side out of its start; `None` where a key does not resolve or

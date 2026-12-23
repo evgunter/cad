@@ -1160,6 +1160,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                     &w.named.vertices,
                     &w.named.edges,
                     &w.named.slits,
+                    &w.named.sides,
                     &w.named.tied,
                 ),
             ));
@@ -1436,6 +1437,26 @@ pub enum EngineRefusal {
         /// The edge that leaves the other face there.
         edge: EdgeKey,
     },
+    /// **A tangency of the body that tier 3 has not read** (DESIGN
+    /// `[topology.tiers]`): the two faces share `vertex` alone, and
+    /// `edge` of one leaves it along a ray in the other, a plane face,
+    /// inside its corner there. No separator parts the two at order one,
+    /// and at order two the question is held to the validity check's own
+    /// reading of how the two part, which it makes for two edges along
+    /// one ray and not for an edge and a face. A refusal, not a finding
+    /// that they meet.
+    TangencyUnread {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the two share.
+        vertex: VertexKey,
+        /// The edge that leaves it tangent to the other face.
+        edge: EdgeKey,
+        /// Which of the two faces `edge` bounds.
+        of: Which,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair that no reading at the side decides. The blow-up
@@ -1594,6 +1615,16 @@ impl EngineRefusal {
             Self::OpensWithinBand { a, b, vertex, edge } => {
                 format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
             }
+            Self::TangencyUnread {
+                a,
+                b,
+                vertex,
+                edge,
+                of,
+            } => {
+                let of = of.name();
+                format!("first={a:?} second={b:?} {vertex:?} {of} {edge:?}")
+            }
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -1620,6 +1651,7 @@ impl EngineRefusal {
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
             Self::OpensWithinBand { .. } => "opens_within_band",
+            Self::TangencyUnread { .. } => "tangency_unread",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
@@ -1917,6 +1949,28 @@ impl EngineRefusal {
                      holding it"
                 )
             }
+            Self::TangencyUnread {
+                a,
+                b,
+                vertex,
+                edge,
+                of,
+            } => {
+                let (on, along) = match of {
+                    Which::First => (a, b),
+                    Which::Second => (b, a),
+                };
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " share {vertex:?} alone, where edge {edge:?} of face {on:?} leaves along \
+                     face {along:?}, tangent to it inside its corner, and the validity check does \
+                     not read how an edge parts from a face there"
+                )
+            }
             Self::CollapsedChart { face, side, vertex } => {
                 write!(f, "the chart of face {face:?} of ")?;
                 side.of(sides)(f)?;
@@ -1995,8 +2049,8 @@ pub enum CertificateArm {
     /// `EdgeClass::End`), and at a vertex two faces share alone with an
     /// edge of each tied there. A pair it does not decide splits, or
     /// refuses naming it where no depth decides it: no analytic carrier,
-    /// no run, a stuck face, or the vertex of a lens its pencil does not
-    /// read.
+    /// no run, a face stuck at the edge, or the vertex of a lens its
+    /// pencil does not read.
     SecondOrder,
     /// Within one spline face, at a side its chart collapses to a
     /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
@@ -6709,6 +6763,9 @@ pub(crate) struct Named {
     edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
     /// The face's slits by name ([`PointTies::slits`]): rims of no loop.
     slits: BTreeSet<EdgeKey>,
+    /// The face's own edge behind each side of a name: the one whose loop
+    /// runs it that way.
+    sides: injective::Sides,
     /// The names of the face's vertices some tie reads as one with another
     /// point ([`PointTies::is_shared`]).
     tied: BTreeSet<VertexKey>,
@@ -6719,6 +6776,12 @@ impl Named {
     /// is the cell's own.
     fn behind<K: Ord + Copy>(names: &BTreeMap<K, BTreeSet<K>>, k: K) -> BTreeSet<K> {
         names.get(&k).cloned().unwrap_or_else(|| [k].into())
+    }
+
+    /// The face's own edge behind a side of a name, for the rows.
+    #[cfg(test)]
+    pub(crate) fn behind_side(&self, side: (EdgeKey, bool)) -> Option<EdgeKey> {
+        self.sides.get(&side).copied()
     }
 }
 
@@ -7180,9 +7243,15 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         let mut row_images: BTreeMap<HalfEdgeKey, Pcurve<Interval>> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
-        // The outer loop's half-edges in the walk's order; `None` once a
-        // ring has edges.
-        let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        // Whether a half-edge of the edge `own` runs along its name.
+        let runs_along = |he: HalfEdgeKey, own: EdgeKey| {
+            let along = proven(&body.edges, own, EntityId::Edge).he_plus == he;
+            along != ties.edge_class(own).1
+        };
+        // Each loop's half-edges in the walk's order, the outer loop's and
+        // then each ring's that has edges.
+        let mut outer: Vec<HalfEdgeKey> = Vec::new();
+        let mut rings: Vec<Vec<HalfEdgeKey>> = Vec::new();
         // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
             let meet = if surface.spline_chart().is_some() {
@@ -7268,6 +7337,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         }
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
+            let mut walk = Vec::new();
             for member in &members {
                 let p = point(&body.member_point(member));
                 let own = member.vertex();
@@ -7290,14 +7360,13 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     own_edge.insert(he, ek);
                     halves.entry(class).or_default().push(he);
                     cycle = true;
-                    if role.is_outer() {
-                        if let Some(o) = outer.as_mut() {
-                            o.push(he);
-                        }
-                    } else {
-                        outer = None;
-                    }
+                    walk.push(he);
                 }
+            }
+            if role.is_outer() {
+                outer = walk;
+            } else if cycle {
+                rings.push(walk);
             }
             let rows = if cycle {
                 crate::pcurves::Lift::read(body, lk).ok()
@@ -7363,6 +7432,9 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             .iter()
             .flat_map(|(&ek, hes)| hes.iter().map(move |&he| (he, ek)))
             .collect();
+        // Each pieced edge's pieces in the order of its carrier, by name, and
+        // whether the name's piece runs against it.
+        let mut piece_names: BTreeMap<EdgeKey, Vec<(EdgeKey, bool)>> = BTreeMap::new();
         // The pieces of the face's pieced rims, by name: a face holding two
         // edges tied along a span holds one piece with the uses of both.
         let mut out_pieces: BTreeMap<EdgeKey, Rim> = BTreeMap::new();
@@ -7397,9 +7469,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     let own = own_edge.get(he).copied().unwrap_or(ek);
                     let reversed = ties.edge_class(own).1;
                     let found = images.get(he);
-                    let plus = proven(&body.edges, own, EntityId::Edge).he_plus == *he;
                     Use {
-                        plus: plus != reversed,
+                        plus: runs_along(*he, own),
                         image: found.map(|(image, ..)| {
                             if reversed {
                                 [image[1], image[0]]
@@ -7458,6 +7529,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 let (least, at, turned) = pieces.class(ek, k);
                 let read = pieces.lined.get(&least)?;
                 let key = piece_key(body, least, at)?;
+                piece_names.entry(ek).or_default().push((key, turned));
                 named.edges.entry(key).or_default().insert(ek);
                 // A plane reads no chart image or row of a rim, whole or
                 // piece: it stores no rows, and its readers take a rim's
@@ -7540,28 +7612,6 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             }
         }
         out.edges.extend(out_pieces.into_values());
-        // A face a tie cuts lists no walk of its outer loop: its rim's
-        // pieces are no rows of the loop's lift. A face with a slit lists
-        // none either, though its loops are whole. A slit's face is a
-        // plane, whose walk has one reader (`injective::present_plane`'s
-        // sectors at a vertex; the other, a sphere's posed extent, reads no
-        // plane). It asks that the walk pass every edge the cell holds
-        // there, and a slit is on no loop, so a cell holding a slit at such
-        // a vertex reads `Structural` with the walk or without it. Listing
-        // none decides nothing more.
-        out.outer = outer
-            .filter(|o| !o.is_empty() && pieced.is_empty() && slits.is_empty())
-            .and_then(|o| {
-                o.iter()
-                    .map(|&he| {
-                        let ek = *edge_of.get(&he)?;
-                        let i = out.edges.iter().position(|r| r.key == ek)?;
-                        let own = own_edge.get(&he).copied().unwrap_or(ek);
-                        let e = proven(&body.edges, own, EntityId::Edge);
-                        Some((i, (e.he_plus == he) != ties.edge_class(own).1))
-                    })
-                    .collect()
-            });
         // Each vertex a tie rests inside the face: a vertex of its lifted
         // boundary under its class's name, on no rim. A name the face's
         // loops or cuts already hold is a vertex both on its boundary and
@@ -7628,8 +7678,9 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 // A use each way: the face lies on both sides of the slit,
                 // and the two uses are what keep the slit from being read as
                 // a wall. A plane's line reading takes a rim of one use as a
-                // wall with the face on its one side, and refuses a rim of
-                // two (`injective::present_plane`'s `segment`). A rim of two
+                // wall with the face on its one side, and reads one of two on
+                // both sides, or leaves it out where the pair does not share
+                // it (`injective::present_plane`). A rim of two
                 // uses is a seam (`injective::seam`), which the readers of
                 // what bounds a face in reach skip as no boundary
                 // (`analytic_seam`: `strip_empty`, `walls_beside`;
@@ -7664,6 +7715,51 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 });
             }
         }
+        // Each half-edge's rows of `out.edges`, in the way its loop runs it:
+        // its rim, or, where a tie cuts the rim, the rim's pieces in order.
+        let rows_of = |he: HalfEdgeKey| -> Option<Vec<injective::Step>> {
+            let ek = *edge_of.get(&he)?;
+            let own = *own_edge.get(&he)?;
+            let plus = runs_along(he, own);
+            let at = |key: EdgeKey| out.edges.iter().position(|r| r.key == key);
+            let Some(names) = piece_names.get(&ek) else {
+                return Some(vec![(at(ek)?, plus)]);
+            };
+            let mut rows = names
+                .iter()
+                .map(|&(key, turned)| Some((at(key)?, plus != turned)))
+                .collect::<Option<Vec<_>>>()?;
+            if !plus {
+                rows.reverse();
+            }
+            Some(rows)
+        };
+        let rows = |walk: &Vec<HalfEdgeKey>| -> Option<Vec<injective::Step>> {
+            let each = walk.iter().map(|&he| rows_of(he));
+            Some(each.collect::<Option<Vec<_>>>()?.concat())
+        };
+        // Which of the face's own edges each side of a rim is: the use its
+        // loop makes of it.
+        for he in outer.iter().chain(rings.iter().flatten()) {
+            let Some(&own) = own_edge.get(he) else {
+                continue;
+            };
+            for (i, plus) in rows_of(*he).unwrap_or_default() {
+                let side = (out.edges[i].key, plus);
+                // Two edges of the face on one side of a line would hold it
+                // there twice, which no reading states.
+                if named.sides.insert(side, own).is_some_and(|o| o != own) {
+                    return None;
+                }
+            }
+        }
+        out.walk = (|| {
+            Some(injective::Walk {
+                outer: rows(&outer)?,
+                rings: rings.iter().map(rows).collect::<Option<_>>()?,
+            })
+        })()
+        .filter(|w| !(w.outer.is_empty() && w.rings.is_empty()));
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out, named))
     })
@@ -10291,12 +10387,28 @@ fn asked_at_stall<
             };
         }
     };
+    swept_at_stall(&windows, band, budgets, at_stall)
+}
+
+/// [`asked_at_stall`] over windows already read: the strict sweep of them
+/// against themselves and its verdict.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door's walk, asking
+// Sweep::run through ClearanceLane::certified; reads no bracket of T
+fn swept_at_stall<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    asked: &Windows<'_, T>,
+    band: Band,
+    budgets: Budgets,
+    at_stall: AtStall,
+) -> EmbeddingReport {
+    let lane = ClearanceLane::<T>::certified();
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band,
         budgets,
     };
-    let report = lane.sweep_at(&sweep, at_stall, &windows, &windows, true, |candidate| {
+    let report = lane.sweep_at(&sweep, at_stall, asked, asked, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
         let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
@@ -10340,6 +10452,39 @@ fn asked_at_stall<
         verdict,
         receipt: report.receipt,
     }
+}
+
+/// **[`embedded`] of `faces` with `face` read off the body moved by `by`**
+/// ([`crate::transform::transform_rigid`]), so its carrier and its edges
+/// move together, and the other faces read off the body as it is. The
+/// keys are the body's in both, and tier 3's facts are the unmoved
+/// body's, so an edge `face` shares is still shared and keeps its class.
+/// No body holds such a pair; it is a row's way to put a crossing beside
+/// an edge both faces hold and tier 3 read tangent, which no body tier 3
+/// passes can. `None` where the move or the windows refuse, or `faces`
+/// does not hold `face`.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn embedded_with_a_face_moved(
+    of: &crate::Geometric<'_, f64>,
+    faces: Vec<FaceKey>,
+    (face, by): (FaceKey, geom_core::Vec3<f64>),
+    band: Band,
+    budgets: Budgets,
+) -> Option<EmbeddingReport> {
+    let ties = PointTies::of_tied(of.body(), of.facts().record_ties());
+    let motion = RigidMotion::translation(by).ok()?;
+    let moved_body = crate::transform::transform_rigid(of.body(), &motion).ok()?;
+    let read = |body, faces| {
+        Side { body, faces }
+            .windows_tied(Which::First, None, &ties)
+            .ok()
+    };
+    let mut windows = read(of.body(), faces)?;
+    let moved = read(&moved_body, vec![face])?;
+    let at = windows.of.iter().position(|w| w.face == face)?;
+    windows.of[at] = moved.of.into_iter().next()?;
+    let windows = windows.reading(of.facts());
+    Some(swept_at_stall(&windows, band, budgets, AtStall::Refuses))
 }
 /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
 /// a body reference its material, a face reference its face alone.
@@ -17388,6 +17533,71 @@ mod radial_rows {
                 );
                 (wall(pose, 0.0), against(pose, Hull::Box(enc)))
             });
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use geom_core::{Bounds as _, Point3, Tol, Vec3};
+
+    use super::{boundary_for_rows, injective};
+    use crate::test_support_fixtures::{plant_ring_face, prism_z};
+
+    /// **The lift keeps every loop's walk as the body runs it**: the top
+    /// of a square prism with a triangle and a five-sided rim planted in
+    /// it. Its walk is the square's four edges, and a ring each of three
+    /// and five. In each loop every row ends where the next starts, each
+    /// runs its edge the way the face's use of it does, and the rings wind
+    /// against the outer loop about the face's normal.
+    ///
+    /// Red if the lift drops a ring, or lists a loop's rows backward, with
+    /// their senses turned or not.
+    #[test]
+    fn a_ringed_faces_walks_are_its_loops_as_the_body_runs_them() {
+        let tol = Tol::witness();
+        let square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+        let mut prism = prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let outer = prism.body.get_face(prism.top_face).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first: at } = prism.body.get_loop(outer).unwrap().boundary
+        else {
+            panic!("the top's rim is a cycle");
+        };
+        let top = |(x, y): (f64, f64)| Point3::new(x, y, 1.0);
+        for rim in [
+            &[(0.5, 0.5), (1.5, 0.5), (0.5, 1.5)][..],
+            &[(2.0, 2.0), (3.5, 2.0), (3.5, 3.0), (3.0, 3.5), (2.0, 3.0)],
+        ] {
+            let rim: Vec<_> = rim.iter().copied().map(top).collect();
+            plant_ring_face(&mut prism.body, at, &rim, tol);
+        }
+        let top = boundary_for_rows(&prism.body, prism.top_face).unwrap();
+        let injective::Walk { outer, rings } = top.walk.as_ref().unwrap();
+        let mut sizes: Vec<_> = rings.iter().map(Vec::len).collect();
+        sizes.sort_unstable();
+        assert_eq!((outer.len(), sizes), (4, vec![3, 5]), "every loop");
+        let wound = |rows: &[injective::Step]| {
+            let ends = |(i, plus): injective::Step| {
+                let r = &top.edges[i];
+                assert_eq!(r.uses.len(), 1, "edge {i}: used once");
+                assert_eq!(r.uses[0].plus, plus, "edge {i}: run as the face uses it");
+                if plus { r.ends } else { [r.ends[1], r.ends[0]] }
+            };
+            let at = |v| top.vertices[&v].map(|c| 0.5 * (c.lo() + c.hi()));
+            let base = at(ends(rows[0])[0]);
+            let next = rows.iter().cycle().skip(1);
+            let mut sum = Vec3::new(0.0, 0.0, 0.0);
+            for (&step, &next) in rows.iter().zip(next) {
+                let [from, to] = ends(step);
+                assert_eq!(to, ends(next)[0], "a row ends where the next starts");
+                sum = sum + (at(from) - base).cross(at(to) - base);
+            }
+            sum.z
+        };
+        assert!(wound(outer) > 0.0, "the rim, about the top's normal");
+        for ring in rings {
+            assert!(wound(ring) < 0.0, "a ring, against it");
         }
     }
 }
