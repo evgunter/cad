@@ -59,11 +59,11 @@ The `change filter` job's log says what a run selected.
   every night. The gate fails any fast test of 1 s or more. One that
   drifts past 0.25 s on main is the orchestrator's to move.
 - **A draft PR does not run the gate.** Mark it ready when you want it
-  gated. In busy mode (`python3 scripts/ci-busy.py status`, on a current
-  main) keep it in draft until its review is in and its fixes are
-  pushed. `closure` does not run then, so a local run also takes the
-  tests of the dependents that your change could reach. Do it in a cloud
-  session of your own, where it holds up nothing else.
+  gated. In mindful and busy mode (`python3 scripts/ci-busy.py status`,
+  on a current main) keep it in draft until its review is in and its
+  fixes are pushed. In busy mode `closure` does not run, so a local run
+  also takes the tests of the dependents that your change could reach.
+  Do it in a cloud session of your own, where it holds up nothing else.
 
 **When you run locally:**
 
