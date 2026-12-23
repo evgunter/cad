@@ -1,0 +1,6 @@
+# PR 10051: a part read by the run of its feet (`embed/rest-feet-run`)
+
+- Tier DUAL, CONCURRENT pair, FULL, letter H, logged in the unit's row before the draw.
+- Byte drawn 2026-12-23T11:26:20Z: **89** → R1 = Fable, R2 = Opus.
+- Frozen head `09db40675fec0831cbde0b40a21620f3b7a91051`. Brief `briefs/review-rest-feet-run.md` @ 9352f1c3cb7 on `embed/w3-briefs`, the same for both. Protocol a1a39cc344c.
+- Implementer: session_018u3gVG4dtNxhJcxhCHSmmG (the trace, then the unit, so its token figures span both). Served by Opus 5.6. Its slow tests and tolerance rows were still running at the dispatch.
