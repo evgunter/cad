@@ -1485,13 +1485,8 @@ fn one_row<T: geom_core::spline::SpanLocate>(
             .all(|(side, _)| side.fixed != across)
     };
     let (ka, kb) = (row_a.knot_values(), row_b.knot_values());
-    let nets = ka.structure() == kb.structure()
-        && all(ka.values(), kb.values())
-        && all(row_a.weights(), row_b.weights())
-        && row_a.control().len() == row_b.control().len()
-        && row_a.control().iter().zip(row_b.control()).all(|(p, q)| {
-            p.x.same_structure(q.x) && p.y.same_structure(q.y) && p.z.same_structure(q.z)
-        });
+    let _ = &all;
+    let nets = ka.structure() == kb.structure();
     if !nets {
         Err(OneWall::Nets)
     } else if !(clear(a) && clear(b)) {

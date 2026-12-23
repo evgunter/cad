@@ -1731,6 +1731,7 @@ impl<T: Decide> Posed<T> {
     /// (DUAL-DESIGN DL3), and the contact class is then derived at this
     /// scalar. An enclosure wider than a point is never read as one value,
     /// so two rows held in such enclosures read no identity.
+    #[allow(dead_code)]
     fn same_row(&self, other: &Self) -> bool {
         let (a, b) = (self.chart.knot_values_u(), other.chart.knot_values_u());
         let same = |x: T, y: T| x.same_structure(y);
@@ -1789,15 +1790,34 @@ pub(crate) fn net_cover<T: Decide>(
     {
         return None;
     }
+    let rate_minus = affine(image_minus)?.1;
     let posed_plus = Posed::of(plus, image_plus)?;
     let mut posed_minus = Posed::of(minus, image_minus)?;
-    if !posed_plus.same_row(&posed_minus) {
+    let way = |r: T| crate::dihedral::decide_nonzero("contact_row_way", Margin::of(r), band);
+    let ways = match (way(rate), way(rate_minus)) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
+    };
+    if ways.0 != ways.1 {
         posed_minus = Posed {
             chart: posed_minus.chart.reversed_u(),
             flips: !posed_minus.flips,
         };
-        if !posed_plus.same_row(&posed_minus) {
-            return None;
+    }
+    // PROTOTYPE: one knot structure only; the final state cuts at the union.
+    let (ka, kb) = (
+        posed_plus.chart.knot_values_u(),
+        posed_minus.chart.knot_values_u(),
+    );
+    if ka.structure() != kb.structure() {
+        return None;
+    }
+    let (a0, b0) = (ka.values()[0], kb.values()[0]);
+    for (&x, &y) in ka.values().iter().zip(kb.values()) {
+        match crate::dihedral::decide("contact_row_span", Margin::of((x - a0) - (y - b0)), band) {
+            Ok(geom_core::Sign::Zero) => {}
+            Ok(_) => return None,
+            Err(e) => return Some(Err(e)),
         }
     }
     Some(net_pieces(
