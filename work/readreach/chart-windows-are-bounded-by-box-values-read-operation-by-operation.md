@@ -31,3 +31,8 @@ Each window named here takes its bounds from `ends`, `bracket_read` or
 expression's enclosure met with its own interval. What is computed from
 those bounds past the lift is plain `Interval` still, and is
 `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+
+**Where the door gives no ends**: a value whose expression holds an
+opaque node (an iterate) keeps its own interval's, as before. On curved
+bodies that is common, and `an-opaque-value-that-encloses-its-real-over-the-box-is-not-told-from-an-iterate`
+is its row.

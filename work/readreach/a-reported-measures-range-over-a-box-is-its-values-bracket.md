@@ -74,3 +74,8 @@ number (how far a reported range is from its members' spread).
 
 What a lane computes past its lift and then reports is
 `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+
+**Where the door gives no ends**: a value whose expression holds an
+opaque node (an iterate) keeps its own interval's, as before. On curved
+bodies that is common, and `an-opaque-value-that-encloses-its-real-over-the-box-is-not-told-from-an-iterate`
+is its row.

@@ -76,7 +76,12 @@ leaf, the enclosure a sign's read starts from too. `Bounds::ends`,
 `is_bounded` and `Interval::from_certified` all answer it, so every
 site this row lists does.
 
-**What the site list needed beyond that.** Four readers were sound only
+**Where the door gives no ends**: a value whose expression holds an
+opaque node (an iterate) keeps its own interval's, as before. On curved
+bodies that is common, and `an-opaque-value-that-encloses-its-real-over-the-box-is-not-told-from-an-iterate`
+is its row.
+
+**What the site list needed beyond that.** Some readers were sound only
 on the value's own number, because they compare or key by it, and two
 reals' equal ends are no one number:
 
@@ -88,13 +93,19 @@ reals' equal ends are no one number:
 - `chart_region`'s `exact_pair` and `exact_zero` read exact-bit identity:
   they read `SpanLocate::point_value`, the build's own number.
 - `editor-core`'s `exactly_zero` already did.
+- `extent.rs`'s `same_point`, `reach.rs`'s `same_frame`,
+  `spline_trim.rs`'s `close_gap` and `props.rs`'s `vertex_rings` ask
+  `Real::same_number`, the last three beside equal ends.
 
 **What moved.** The tilted cut certifies whole at ±0.05, ±0.1 and ±0.2
 (0 of 1, 0 of 2 and 3 of 5 leaves before): the refused leaves were
 `Parted` at the glue query, whose boxes were wider than the points'
 spread. Members across every certified leaf build the witness's part.
 At ±0.4 and 48 leaves, 33 certify where 29 did, and 0.9995 of the box
-where 0.374 did.
+where 0.374 did. These were read before main's PR 9799 was merged in:
+with it the cut certifies no leaf, whatever its ends are, until
+`main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`
+closes.
 The tour's first drive, the plates, the annuli, the segment boss, the
 tab, the pad, the bracket and the link keep their verdicts.
 

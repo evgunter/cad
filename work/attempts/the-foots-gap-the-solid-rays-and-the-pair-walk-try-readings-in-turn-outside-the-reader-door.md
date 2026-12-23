@@ -417,7 +417,12 @@ them were not bisected. (BOXFINISH read-door lane)
   that is left is the pocket
   (`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip`): door open, 20
   leaves certify and 25 part (10 and 26 at 1e-6), where none certified;
-  door shut, as before.
+  door shut, as before. Its leaf `[0, 0.2]` certifies across the route
+  the members change at 0.1: nine members of each of the 20 leaves are
+  the witness's body, and past 0.1 their record is not the witness's.
+  All of this was read without PR 9799, with which the cut and the
+  pocket certify nothing
+  (`main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`).
 - 2026-12-23 — `design` cleared: the question this row held (an attempt that answers past a reading its own walk caught) is answered on PR 9097 (Ev, 2026-12-14), and `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect` and its three blockers build the answer. (BOXFINISH solid-rays lane)
 - 2026-12-23 — **behind the door now** (`work/boxfinish/a-scheduled-ray-set-aside-over-a-box-leaves-its-steps-on-the-record.md`): every ray of `topo::ray_walk::walk`, which are the point-in-solid rays and, through the same driver, `point_in_loop`'s and the arc loop's, the chart region's, and the sphere, torus and ruled regions' rays and paths. **Still outside it, and this row's:** `Foot::on_carrier`'s gap; the Boolean's pair walk; `splitting::containment`'s held runs in `hit` and `read` (an arc's turn and carrier, not the rays); the pose router (`curve_pair/pose.rs` `route`); F24 and F25. The boundary pre-passes ahead of the rays (`ray_walk::on_boundary`, `region`'s `on_boundary`, `solid_contain::point_in_faces`) are ladders, held by `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`. (BOXFINISH solid-rays lane)
 - 2026-12-23 — **the pair walk's route differs between members of certified leaves** (PR 9850's review): with the read door shut, in 17 of the 18 leaves the tilted cut with a pocket certifies, sampled `f64` members part from the witness at `bool_glue_pairs`, on which face pairs it hands on, under the old ray walk too. The leaf's record matches the witness's where its members' do not; the members' bodies are the witness's. The check: `review_members_of_every_certified_leaf_are_the_witnesss_body` at `99cd84e165` on `review/solid-rays-1`. (BOXFINISH solid-rays lane)
