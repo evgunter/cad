@@ -158,14 +158,15 @@ pub(crate) fn jet(
 /// `phi` is read in there** ([`NurbsBoxes::seated_at`]), and the partner there:
 /// against a curved partner the wall's coefficients are written in the
 /// frame before they are boxed, so what is read of the two is a function of
-/// their geometry; a plane's readings take the world's.
+/// their geometry; a plane's readings, and one at a point, take the world's
+/// ([`ImplicitForm::seated_over`]).
 pub(crate) fn seated_jet<'p>(
     jets: &Jets<'_>,
     phi: &'p ImplicitForm,
     (u, v): (Interval, Interval),
     order: JetOrder,
 ) -> (SurfaceJet<Interval>, Cow<'p, ImplicitForm>) {
-    match phi.turns_with().zip(window(u, v)) {
+    match window(u, v).and_then(|w| Some((phi.seated_over(w)?, w))) {
         Some((turns, w)) => {
             let (seat, jet) = jets.seated_jet(turns, w, order);
             (jet.unwrap_or_else(refused), Cow::Owned(phi.in_seat(&seat)))

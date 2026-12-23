@@ -1060,14 +1060,36 @@ pub(crate) struct Seated<'b, 'a, T: CertifiedBounds> {
 impl ChartPhi<'_> {
     /// The partner and the wall in the frame `φ` is read in over the
     /// window `w`: against a curved partner the pair's there ([`Seat`]),
-    /// where the partner is its canonical form; a plane's readings, and
-    /// those of no region, take the world's.
+    /// where the partner is its canonical form; a plane's readings, one at
+    /// a point ([`ImplicitForm::seated_over`](super::residual::ImplicitForm::seated_over)),
+    /// and those of no region take the world's.
     pub(crate) fn seat<'b, 'a, T: CertifiedBounds>(
         &'b self,
         boxes: &'b NurbsBoxes<'a, T>,
         w: Option<UvWindow>,
     ) -> Seated<'b, 'a, T> {
-        match self.0.turns_with().zip(w) {
+        self.seated(boxes, w.and_then(|w| Some((self.0.seated_over(w)?, w))))
+    }
+
+    /// The partner and the wall in the frame found about `place`, for a
+    /// reading over a box that `place` is a part of: seated even where
+    /// `place` is a point, since the reading is not at one.
+    fn seat_about<'b, 'a, T: CertifiedBounds>(
+        &'b self,
+        boxes: &'b NurbsBoxes<'a, T>,
+        place: Option<UvWindow>,
+    ) -> Seated<'b, 'a, T> {
+        self.seated(boxes, self.0.turns_with().zip(place))
+    }
+
+    /// The partner and the wall in the seat of `at`, or in the world's
+    /// frame where there is none.
+    fn seated<'b, 'a, T: CertifiedBounds>(
+        &'b self,
+        boxes: &'b NurbsBoxes<'a, T>,
+        at: Option<(super::residual::Turns, UvWindow)>,
+    ) -> Seated<'b, 'a, T> {
+        match at {
             Some((turns, w)) => {
                 let (seat, boxes) = boxes.seated_at(turns, w);
                 Seated {
@@ -1529,7 +1551,7 @@ fn along_at_corners<T: CertifiedBounds>(
         if tight(met) {
             break;
         }
-        let seated = phi.seat(boxes, UvWindow::new(u, u, v, v));
+        let seated = phi.seat_about(boxes, UvWindow::new(u, u, v, v));
         let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(w));
         let read = seated.boxes.transverse_readings(w, n, e[0], e[1]).along;
         met = met.meet_sound(read);

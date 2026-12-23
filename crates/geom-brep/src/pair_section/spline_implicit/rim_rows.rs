@@ -173,13 +173,18 @@ fn off_the_start(off: f64) -> [f64; 3] {
 /// is that node's end ([`crate::ssi::node::end_at_side`],
 /// [`crate::ssi::node::node_end`]).
 fn step(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> (Interval, bool) {
+    step_at(rim, lean, (0.0, 0.0), by)
+}
+
+/// [`step`], from the wall's corner `end`.
+fn step_at(rim: &Rim, lean: [f64; 3], end: (f64, f64), by: &RigidMotion<f64>) -> (Interval, bool) {
     let wall = leaning(rim, lean).map_points(|p| by.transform_point(p));
     let form = ImplicitForm::of(&moved(&rim.partner, by)).expect("the partner's form");
     let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
-    let (jets, start) = (charted.boxes(), (0.0, 0.0));
-    let read = crate::ssi::node::end_at_side(jets, &form, (start, jets.domain()), band())
-        .expect("the start reads a node");
-    let at = (start, charted.speeds().pad(1.0), jets.domain());
+    let jets = charted.boxes();
+    let read = crate::ssi::node::end_at_side(jets, &form, (end, jets.domain()), band())
+        .expect("the end reads a node");
+    let at = (end, charted.speeds().pad(1.0), jets.domain());
     let node = crate::ssi::node::node_end(jets, &form, at, band());
     (read.step, node.is_some())
 }
@@ -235,6 +240,30 @@ fn a_rim_nearly_tangent_at_an_end_is_read_by_its_distance_from_the_node() {
     }
 }
 
+/// **The same at the rim's far end beside a sphere**, the node 0.9 ε past
+/// it, 0.9 ε inside it, and 0.9 ε inside it with the rim tangent at its
+/// start too. Red at ε 1e-12 against a reading at a point taken in the
+/// partner's seat
+/// ([`ImplicitForm::seated_over`](crate::ssi::residual::ImplicitForm::seated_over)),
+/// whose rounding takes the step past ε.
+#[test]
+fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
+    let off = 0.9 * band().zero() * 0.5 * LEAN / R;
+    let sphere = rims().into_iter().find(|rim| rim.what == "the sphere");
+    let (sphere, at_rest) = (sphere.expect("a sphere"), RigidMotion::identity());
+    for (what, lean) in [
+        ("past the end", [LEAN, 0.5 * LEAN, off]),
+        ("inside the end", [LEAN, 0.5 * LEAN, -off]),
+        (
+            "inside the end, tangent at the start",
+            [0.0, 0.5 * LEAN, -off],
+        ),
+    ] {
+        let got = read(&sphere, lean, &at_rest);
+        assert!(got.is_ok(), "the node 0.9 ε {what}: {got:?}");
+    }
+}
+
 /// **A rim tangent to its wall between its ends refuses**: where a sample
 /// stands on the tangency, as its angle; between the samples, as a tube
 /// that straddles; and beside a tangent end, the same, as near as 0.02 of
@@ -265,17 +294,12 @@ fn a_rim_tangent_to_its_wall_between_its_ends_refuses() {
 /// interval operations it is read by can widen each way, in units of
 /// `2⁻⁵²`, one a rounded endpoint (`geom_core::interval`), with every
 /// vector at the length one it is read at.
-/// - The frame ([`crate::ssi::enclose::Seat`]), 42: a unit vector's
-///   quotients carry 3½. So the axis is off by 3½, the next axis, squared
-///   against it and made a unit, by 18½, and their cross product by 34;
-///   normal and tangent each lie along one of the three, and meet `3½ +
-///   √(18½² + 34²)` of them.
-/// - The normal and the tangent written in it and multiplied, 24: the
+/// - The normal and the tangent read in the world's frame and multiplied, 24: the
 ///   partner's centre 4 and its gradient 5, the wall's slope off its
 ///   control points 12, and their dot product 3.
 /// - The turned pair's own storage, 6: the turn rounds the wall's points
 ///   and the partner's frame, 3 each.
-const END_ROUNDINGS: f64 = 42.0 + 24.0 + 6.0;
+const END_ROUNDINGS: f64 = 24.0 + 6.0;
 
 /// The most a rigid map of the pair moves the step off the rim's end, in
 /// metres: [`END_ROUNDINGS`] through the inverse of `φ`'s Hessian there,
@@ -294,11 +318,30 @@ fn turned_pad(rim: &Rim) -> f64 {
     END_ROUNDINGS * f64::EPSILON * (2.0 * h + k) / (h * h)
 }
 
+/// **An end's step on a shallow wall is its rounding in the world's frame**:
+/// the pair tangent at the rim's end with a tenth of [`LEAN`], about the
+/// slope of klein's neck, as built and turned a quarter. The node is the
+/// end, so all that is read is rounding, 1.4e-12 m beside the sphere. Read
+/// in the partner's seat it is 1.4e-11 m, and an end is a node's only
+/// where the step is within ε.
+#[test]
+fn a_shallow_end_reads_its_step_without_a_seats_rounding() {
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "the turn's axis", band());
+    let quarter = RigidMotion::rotation(axis.unwrap(), std::f64::consts::FRAC_PI_2);
+    let lean = [0.1 * LEAN, 0.05 * LEAN, 0.0];
+    for by in [RigidMotion::identity(), quarter.expect("a rotation")] {
+        for rim in rims() {
+            let (step, _) = step_at(&rim, lean, (1.0, 0.0), &by);
+            assert!(step.hi() <= 5e-12, "{}: {step:?}", rim.what);
+        }
+    }
+}
+
 /// **A rigid map of the pair moves the end's reading by its rounding
 /// alone**: the node 0.5 ε off the rim's start, beside each partner, the
 /// pair turned about three axes: the step reads within [`turned_pad`] of
-/// the unturned pair's, 4e-13 m beside the sphere, which curves up the
-/// wall, and 7e-14 m beside the others.
+/// the unturned pair's, 1.7e-13 m beside the sphere, which curves up
+/// the wall, and 3e-14 m beside the others.
 #[test]
 fn a_turned_pairs_end_reads_the_same_step() {
     let at_rest = RigidMotion::identity();

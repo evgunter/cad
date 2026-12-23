@@ -1164,12 +1164,11 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 ///   each carried to it, and each arc's whole chord certifies at rest.
 /// - At ε 1e-6 the arcs' transversality over the last window before the
 ///   node's box is in the band, and the pair escalates on it.
-/// - At 1e-12 it refuses as a pinch: no arc's end is shown to be at the
-///   node, which `f64` isolates in a box that reaches 1.05e-12 m from it.
-/// - Between, from 1e-11 down, it is read or refuses at one place: limb 3 proves an arc's boxes and links
+/// - Below 1e-11 it is read (at 5e-12) or refuses at one place (at 7e-12,
+///   4e-12 and 1e-12): limb 3 proves an arc's boxes and links
 ///   and does not place its end on the wall's side within ε. `φ`'s
 ///   certified width at a point there, about 1e-15, over its slope of
-///   about 2e-3 per metre across the arc, is 5e-13 m, and the
+///   about 2e-3 per metre across the arc, is half of ε at 1e-12, and the
 ///   reading needs a certified sign on either side of the end within ε,
 ///   so which of them reads turns on where the arc's end rounds
 ///   (`work/sectarms/a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung.md`).
@@ -1205,12 +1204,6 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
             cause.contains("comes within the tolerance of the carrier's"),
             "at {eps:e} what is not read is an arc's end: {cause}"
         );
-        return;
-    }
-    if let (true, Err(SectionError::Pinched { predicate })) = (eps < 2e-12, &read) {
-        // The box `f64` isolates the node in is itself wider than ε, so no
-        // arc's end is shown to be at it (`crate::ssi::node::node_end`).
-        assert_eq!(*predicate, "ssi_tube_transversality", "at {eps:e}");
         return;
     }
     let read = read.unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
@@ -1447,7 +1440,7 @@ fn beside_a_side(
 /// whose margin is read, 189 where ε is 1e-8 of the ball's radius.
 #[test]
 fn a_nearly_osculating_node_against_a_side_is_carried_to() {
-    for share in [1e-8, 1e-9] {
+    for share in [1e-8, 1e-9, 5e-10] {
         let (read, (ball, wall, r), (windows, _)) = beside_a_side(share);
         let read = read.unwrap_or_else(|e| panic!("at {share:e} the pair is read: {e:?}"));
         let [node] = read.nodes() else {
@@ -1489,15 +1482,15 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
 /// bounded cost** ([`beside_a_side`]). Where
 /// ε is 1e-6 of the ball's radius two crossings of the side are within the
 /// band of each other; at 1e-7 the loop's transverse margin is in band;
-/// and at 3e-10 its tube is a graph, and the loop's start is not placed
-/// within ε. At most one arc is asked its certificate, and 560 windows are
+/// and at 1e-10 its tube is a graph, and the loop's start is not placed
+/// within ε (between 5e-10 and 1e-10 that turns on how the start rounds). At most one arc is asked its certificate, and 560 windows are
 /// read.
 #[test]
 fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
     for (share, expected) in [
         (1e-6, "a crossing"),
         (1e-7, "the margin"),
-        (3e-10, "the loop's start"),
+        (1e-10, "the loop's start"),
     ] {
         let (read, _, (windows, arcs)) = beside_a_side(share);
         let named = match &read {

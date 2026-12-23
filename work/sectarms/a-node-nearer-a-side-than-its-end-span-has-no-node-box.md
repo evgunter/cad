@@ -44,5 +44,5 @@ is carried to its node where ε is 1e-8 or 1e-9 of the ball's radius, and
 certifies at rest
 (`node_rows::a_nearly_osculating_node_against_a_side_is_carried_to`, whose
 pose is scaled so that each ε reads the same). At 1e-7 the loop's margin
-is in band, and at 3e-10 its start is not placed within ε: neither refusal
+is in band, and at 1e-10 its start is not placed within ε: neither refusal
 is about the side.
