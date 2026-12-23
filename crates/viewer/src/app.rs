@@ -23852,8 +23852,9 @@ mod properties_pane_tests {
         }
 
         /// **A formula of another dimension is refused at its field**,
-        /// in the edit door's own words ([`pncad::document::slot_admits`]):
-        /// an angle variable halved, and an angle literal, typed into a
+        /// by the edit door's own rule ([`pncad::document::slot_admits`])
+        /// and in the words every field says it in
+        /// (`pane::properties::standing_words`): an angle variable halved, and an angle literal, typed into a
         /// length. Neither is held, previewed as a length or committed.
         #[test]
         fn a_formula_of_another_dimension_is_refused_at_the_field() {
@@ -23873,15 +23874,17 @@ mod properties_pane_tests {
             let held = edit(&mut driven).programs().expect("lowers");
             for text in ["a/2", "30 deg"] {
                 let formula = crate::session::parse_text(&before, text).expect("it parses");
-                let words = pncad::document::slot_admits(outline(0, StepArg::PointX), &formula)
-                    .expect_err("an angle is no length")
-                    .to_string();
+                assert!(
+                    pncad::document::slot_admits(outline(0, StepArg::PointX), &formula).is_err(),
+                    "premise: an angle is no length"
+                );
+                let words = "that is an angle, and this is a length";
                 type_into_x(&mut driven, 0, text);
                 let painted = driven.quiet();
                 let runs: Vec<&str> = painted.iter().map(|(run, _)| run.as_str()).collect();
                 assert!(
-                    runs.iter().any(|run| run.contains(&words)),
-                    "{text}: refused at the field in the door's words {words:?}: {runs:?}"
+                    runs.iter().any(|run| run.contains(words)),
+                    "{text}: refused at the field, {words:?}: {runs:?}"
                 );
                 assert_eq!(
                     edit(&mut driven).programs().expect("lowers"),
