@@ -6,7 +6,9 @@
 use geom::{NurbsCurve3, Surface};
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
-use super::test_support_end_window::{NEAR, bezier, exact_side, ground, power, rational, straight};
+use super::test_support_end_window::{
+    FAR, NEAR, bezier, exact_side, ground, power, rational, straight,
+};
 
 /// Over `x = t` at the height `z`.
 fn over(t: f64, z: f64) -> Point3<f64> {
@@ -183,7 +185,9 @@ fn a_kilometre_out(p: i32, top: f64, off: f64) -> (NurbsCurve3<f64>, Surface<f64
 /// continuation multiplies it: at `f64` the quintic's
 /// computed side changes short of the exact root. Red where
 /// `walk::outward` takes a computed side for the model's, and at
-/// `Interval` where the end's arc is the band's escalation alone.
+/// `Interval` where the end's arc is the band's escalation alone, or its
+/// reach is not halved in (`3.3` times the crossing's distance, against
+/// `2.0`).
 #[test]
 fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
     let lift = |x: f64| Interval::from_bounds(x, x);
@@ -218,6 +222,11 @@ fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
             assert!(
                 arc >= apart,
                 "degree {p}, c {c}: the arc {arc:e} is short of the crossing, {apart:e} past the stop"
+            );
+            // A side proved at once is read right past the crossing.
+            assert!(
+                !exact || arc <= 2.5 * apart,
+                "degree {p}, c {c}: the arc {arc:e} stands far past the crossing, {apart:e}"
             );
         }
     }
@@ -270,5 +279,61 @@ fn an_end_decided_off_the_surface_is_no_meeting() {
     assert!(
         walked.roots.is_empty() && walked.windows.is_empty(),
         "no meeting and no refusal: {walked:?}"
+    );
+}
+
+/// **A steep end whose residual rounds to the far side's sign is the
+/// end's meeting, its arc holding the crossing** (`near_end`'s arm where
+/// the residual closes no bracket). A straight cubic `0.002` long meets
+/// the thin ring at the sine `0.1`; at `2·10⁻¹³` the span starts a band of
+/// arc past the exact crossing. Red where that arm's arc is zero.
+#[test]
+fn a_steep_ends_meeting_with_no_bracket_holds_the_crossing_in_its_arc() {
+    let len = 0.002;
+    let (net, ring) = straight(
+        ("torus", (100.0, 0.1)),
+        1e-1,
+        (3, len, 0.37),
+        (NEAR, Tol::witness()),
+    );
+    let band = Band::linear_at(Tol::witness(), 2e-13).unwrap();
+    let start = 0.370_000_000_072_818_25;
+    let apart = (start - crossing_past(&net, &ring, start - 0.9e-10, start - 1.1e-10)) * len;
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let arc = the_ends_arc(&super::method(
+        &Span::new(&carrier, (start, 1.0)),
+        &ring,
+        band,
+    ));
+    assert!(
+        arc >= apart,
+        "the arc {arc:e} is short of the crossing, {apart:e} past the start"
+    );
+}
+
+/// **The same arm refuses where nothing bounds the crossing.** A straight
+/// cubic normal to a plane, far from the origin, on a span twelve bands
+/// long at `10⁻¹²` that starts at the crossing: within a width past the
+/// start the other side stands under the reading's rounding. Red where
+/// that arm answers an arc no crossing was bounded by.
+#[test]
+fn a_steep_end_on_a_span_of_twelve_bands_refuses() {
+    let (net, wall) = straight(
+        ("plane", (0.0, 0.0)),
+        1.0,
+        (3, 1.0, 0.37),
+        (FAR, Tol::witness()),
+    );
+    let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let start = 0.369_999_999_999_999_83;
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let walked = super::method(&Span::new(&carrier, (start, start + 12e-12)), &wall, band);
+    assert!(
+        walked.held.is_empty()
+            && matches!(
+                walked.windows[..],
+                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), _)] if lo == start
+            ),
+        "{walked:?}"
     );
 }
