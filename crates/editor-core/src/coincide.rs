@@ -755,7 +755,10 @@ impl MateEdit {
         crate::sentence!(
             mate,
             ", dropping ",
-            crate::Sentence::joined(self.drops.iter().map(|&v| crate::sentence!(by.said_var(v))), " and ")
+            crate::Sentence::joined(
+                self.drops.iter().map(|&v| crate::sentence!(by.said_var(v))),
+                " and "
+            )
         )
     }
 }
@@ -832,8 +835,8 @@ pub enum Recourse {
 #[derive(Clone, Copy)]
 pub(crate) enum Claim<'a> {
     /// No assertion says the row (a blend turn's two feet, two radii
-    /// written apart, a cell no measure reads): the construction alone is
-    /// named (`[intent.checked]`).
+    /// written apart, a cell no measure reads): the construction, or the
+    /// edit that makes it, is named alone (`[intent.checked]`).
     None,
     /// This one, in words.
     Said(&'a crate::checks::quieting::Quieting),
@@ -1254,9 +1257,7 @@ pub fn prove<P: crate::ProfilePayload>(
                     };
                     match named {
                         Some(edit) => edit,
-                        None if (left, &recourse)
-                            == (Some(Component::Axis), &Recourse::Assert) =>
-                        {
+                        None if (left, &recourse) == (Some(Component::Axis), &Recourse::Assert) => {
                             Recourse::OneConstruction
                         }
                         None => recourse,

@@ -828,11 +828,7 @@ fn an_axis_mate_names_the_sense_the_copy_stands_in() {
         .iter()
         .find(|f| mate_of(f).is_some())
         .expect("an axis mate");
-    assert_eq!(
-        mate_of(f).map(|m| m.sense),
-        Some(MateSense::Opposed),
-        "{f}"
-    );
+    assert_eq!(mate_of(f).map(|m| m.sense), Some(MateSense::Opposed), "{f}");
     let headline = f.headline(Speaker::of(&doc)).to_string();
     for said in [headline, f.to_string()] {
         assert!(said.contains(", opposed"), "{said}");
@@ -941,7 +937,9 @@ fn a_mate_says_the_named_values_it_drops() {
     assert_eq!(mate.drops, [doc.var_named("lift").unwrap()]);
     for said in [
         f.headline(Speaker::of(&doc)).to_string(),
-        editor_core::Said(f, Speaker::of(&doc)).sentence().to_string(),
+        editor_core::Said(f, Speaker::of(&doc))
+            .sentence()
+            .to_string(),
     ] {
         assert!(said.contains("lift") && !said.contains("along"), "{said}");
     }
@@ -962,7 +960,10 @@ fn a_variable_with_a_tolerance_is_not_the_one_to_leave() {
             doc,
             DocEdit::SetVarDistribution {
                 var: var.into(),
-                distribution: Some(editor_core::Distribution::Band { lo: -0.25, hi: 0.25 }),
+                distribution: Some(editor_core::Distribution::Band {
+                    lo: -0.25,
+                    hi: 0.25,
+                }),
             },
         )
         .0

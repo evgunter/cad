@@ -179,7 +179,10 @@ each member's row by its own member (DESIGN `[assertions]`,
 A row no assertion says (a blend turn's two feet, two radii written
 apart, a profile junction, a blend's joint, two members of one family)
 or one whose family assertion some member would violate is loud,
-refuses at no severity, and its recourse names the construction alone.
+refuses at no severity, and its recourse offers no assertion: it names
+the edit that settles the row where one passes the check
+(`coincide::edit`: a mate of one of its copies, or one variable for
+two), and otherwise the construction.
 A quiet finding offers nothing.
 
 **The unused resident: `CheckId::Unused`.** Kind Certified, it reads

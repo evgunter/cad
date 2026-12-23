@@ -370,7 +370,7 @@ pub enum CheckEvidence {
         /// ([`at_rest::quieting`]): some measure says what it decided,
         /// and that measure over its two cells reads zero. A row with
         /// none never refuses ([`Self::never_refuses`]), and its
-        /// recourse names the construction alone.
+        /// recourse offers no assertion.
         quieting: Option<quieting::Quieting>,
     },
     /// An overlap of two arrivals' material at rest, quiet or loud

@@ -33,7 +33,8 @@ use super::{
 };
 use crate::node::RecipeNodeId;
 use crate::{
-    DocEdit, EvalOptions, Formula, Maintenance, MateSense, ProfileDoc, Recording, VarId, VarKind,
+    DocEdit, EvalOptions, Evaluation, Formula, Maintenance, MateSense, ProfileDoc, Recording,
+    VarId, VarKind,
 };
 
 /// **A cell where a mate would read it**: the first copy it is read
@@ -124,6 +125,9 @@ struct Edited {
 /// that node's rows.
 type At = (usize, usize);
 
+/// The edits a gesture records, and the named variables it drops.
+type Gesture = (Vec<DocEdit<crate::ProfileProgram>>, Vec<VarId>);
+
 /// **The edits a check's findings name**, each made and checked once
 /// however many rows it answers.
 pub(super) struct Edits<'a> {
@@ -140,6 +144,9 @@ pub(super) struct Edits<'a> {
     mates: HashMap<MateEdit, Option<MateEdit>>,
     /// Each variable edit made, `None` where the doors refuse it.
     variables: BTreeMap<[VarId; 2], Option<Edited>>,
+    /// The copies the check's unproven rows are read in, evaluated where
+    /// they stand; none until a mate is made.
+    standing: std::cell::OnceCell<Evaluation<f64>>,
     /// The nodes that read each node.
     readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
@@ -176,6 +183,7 @@ impl<'a> Edits<'a> {
             open,
             mates: HashMap::new(),
             variables: BTreeMap::new(),
+            standing: std::cell::OnceCell::new(),
             readers,
         }
     }
@@ -267,11 +275,12 @@ impl<'a> Edits<'a> {
                         sense,
                         ..edit.clone()
                     };
-                    if !establishes(self.doc, row, &edit, self.tol) {
-                        // The statement reads no sense.
-                        break;
-                    }
-                    if let Some(edit) = self.made(edit)? {
+                    let Some(tried) = tried(self.doc, &edit, self.tol) else {
+                        continue;
+                    };
+                    if establishes(&tried, row, kind, self.tol)
+                        && let Some(edit) = self.made(edit, &tried)?
+                    {
                         return Ok(Some(edit));
                     }
                 }
@@ -335,12 +344,13 @@ impl<'a> Edits<'a> {
     /// **`edit` made**: answered with the named variables it drops where
     /// the gesture takes it, every copy stands where it stood and every
     /// proven row is proven still; `None` where one of the three fails.
-    fn made(&mut self, edit: MateEdit) -> Result<Option<MateEdit>, Canceled> {
+    /// `tried` is the document with the mate written ([`tried`]).
+    fn made(&mut self, edit: MateEdit, tried: &ProfileDoc) -> Result<Option<MateEdit>, Canceled> {
         if let Some(known) = self.mates.get(&edit) {
             return Ok(known.clone());
         }
-        let named = match self.gesture(&edit)? {
-            Some((doc, drops)) => self.keeps(edit.placement, doc)?.then(|| MateEdit {
+        let named = match self.gesture(&edit, tried)? {
+            Some((edits, drops)) => self.keeps(edit.placement, edits)?.then(|| MateEdit {
                 drops,
                 ..edit.clone()
             }),
@@ -350,9 +360,9 @@ impl<'a> Edits<'a> {
         Ok(named)
     }
 
-    /// **The document the mate's own gesture answers**
+    /// **The edits the mate's own gesture records**
     /// ([`Recording::constrain`]), with the named variables the values it
-    /// drops read, where the copy stands in it where it stood. The mate
+    /// drops read, where they leave the copy standing where it stood. The mate
     /// is one placement's bundle, and every copy placed against that one
     /// is read off where it stands, so its pose is every copy's.
     ///
@@ -361,22 +371,19 @@ impl<'a> Edits<'a> {
     /// coincidence.
     ///
     /// The gesture reads the copy and what it is placed by, so it is run
-    /// on those nodes alone, and the edits it recorded are made on the
-    /// document.
-    fn gesture(&self, edit: &MateEdit) -> Result<Option<(ProfileDoc, Vec<VarId>)>, Canceled> {
-        let Some(tried) = tried(self.doc, edit, self.tol) else {
-            return Ok(None);
-        };
-        let part = only(
-            self.doc,
-            &closed([edit.placement], |at| tried.upstream(at)),
-        );
+    /// on those nodes alone: what the copy reads in `tried`.
+    fn gesture(&self, edit: &MateEdit, tried: &ProfileDoc) -> Result<Option<Gesture>, Canceled> {
+        let part = only(self.doc, &closed([edit.placement], |at| tried.upstream(at)));
         let cancel = &self.stop.cancel;
         let opts = self.stop.options(EvalOptions {
             resolver: self.resolver.cloned(),
             ..EvalOptions::default()
         });
-        let mut run = Recording::start(&part, self.tol);
+        let before = self.standing.get_or_init(|| {
+            let doc = only(self.doc, &self.copies());
+            crate::evaluate(&doc, None, cancel, &opts, self.tol)
+        });
+        let mut run = Recording::start(&part, self.tol).served_from(before);
         let mated = run.constrain(edit.placement, edit.mating(), &opts, cancel);
         if cancel.is_canceled() {
             return Err(Canceled);
@@ -384,29 +391,19 @@ impl<'a> Edits<'a> {
         let Some(mated) = mated.ok().and_then(|_| run.finish().ok()) else {
             return Ok(None);
         };
-        let before = crate::evaluate::<f64>(&part, None, cancel, &opts, self.tol);
-        let after = crate::evaluate::<f64>(&mated.doc, Some(&before), cancel, &opts, self.tol);
+        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol);
         if cancel.is_canceled() {
             return Err(Canceled);
         }
         let pose = |doc, ev| crate::SolvedPoses::of(doc, ev).relative_map(edit.placement);
-        let (Some(from), Some(to)) = (pose(&part, &before), pose(&mated.doc, &after)) else {
+        let (Some(from), Some(to)) = (pose(&part, before), pose(&mated.doc, &after)) else {
             return Ok(None);
         };
         if !stands(&from, &to, self.tol) {
             return Ok(None);
         }
-        let mut whole = Recording::start(self.doc, self.tol);
-        for edit in mated.edits {
-            if whole.apply(edit).is_err() {
-                return Ok(None);
-            }
-        }
-        let Ok(whole) = whole.finish() else {
-            return Ok(None);
-        };
         let mut drops = Vec::new();
-        for row in &whole.maintenance {
+        for row in &mated.maintenance {
             if let Maintenance::ValueDropped { by, .. } = row
                 && self.doc.var_name(by.id()).is_some()
                 && !drops.contains(&by.id())
@@ -414,14 +411,18 @@ impl<'a> Edits<'a> {
                 drops.push(by.id());
             }
         }
-        Ok(Some((whole.doc, drops)))
+        Ok(Some((mated.edits, drops)))
     }
 
-    /// **Whether every row the check proved is proven in `edited`**, the
-    /// document with a mate on `placement` made. A row changes only with
+    /// **Whether every row the check proved is proven with `edits`
+    /// made**, a mate on `placement`. A row changes only with
     /// what its cells are read in, so the rows asked are those with a
     /// cell in the copy or in what is built on it.
-    fn keeps(&self, placement: RecipeNodeId, edited: ProfileDoc) -> Result<bool, Canceled> {
+    fn keeps(
+        &self,
+        placement: RecipeNodeId,
+        edits: Vec<DocEdit<crate::ProfileProgram>>,
+    ) -> Result<bool, Canceled> {
         let below = self.below(placement);
         let rows: Vec<At> = self
             .nodes
@@ -435,7 +436,19 @@ impl<'a> Edits<'a> {
                         .any(|node| below.contains(node))
             })
             .collect();
-        let mut edited = Edited::of(edited, self.tol);
+        if rows.is_empty() {
+            return Ok(true);
+        }
+        let mut whole = Recording::start(self.doc, self.tol);
+        for edit in edits {
+            if whole.apply(edit).is_err() {
+                return Ok(false);
+            }
+        }
+        let Ok(whole) = whole.finish() else {
+            return Ok(false);
+        };
+        let mut edited = Edited::of(whole.doc, self.tol);
         // The rows no statement of the edited document's settles are
         // replayed together.
         let rows: Vec<At> = rows
@@ -469,16 +482,29 @@ impl<'a> Edits<'a> {
         };
         let ordinal = rows[..k].iter().filter(|r| r.site == row.site).count();
         let (one, heading) = edited.read(row, self.tol);
-        self.open.proves(
-            (&edited.doc, replay),
-            (node, row, ordinal),
-            (one, heading),
-        )
+        self.open
+            .proves((&edited.doc, replay), (node, row, ordinal), (one, heading))
+    }
+
+    /// What the check's unproven rows read their cells in, and what that
+    /// reads: every copy a mate is tried on, and every body it is mated
+    /// onto.
+    fn copies(&self) -> BTreeSet<RecipeNodeId> {
+        let cells = self
+            .nodes
+            .iter()
+            .zip(self.proven)
+            .flat_map(|((_, rows), proven)| rows.iter().zip(proven))
+            .filter(|&(_, &proven)| !proven)
+            .flat_map(|(row, _)| replay::cells_of(self.doc, row));
+        closed(cells, |at| self.doc.upstream(at))
     }
 
     /// `node` and every node downstream of it.
     fn below(&self, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-        closed([node], |at| self.readers.get(&at).cloned().unwrap_or_default())
+        closed([node], |at| {
+            self.readers.get(&at).cloned().unwrap_or_default()
+        })
     }
 
     /// **The variable edit that settles the row at `at`, whose gap is a
@@ -490,11 +516,7 @@ impl<'a> Edits<'a> {
     /// one slot alone reads the variable it leaves, the edit doors take
     /// it, and the row, asked again of the document they answer, is
     /// proven.
-    fn one_variable(
-        &mut self,
-        at: At,
-        [a, b]: [VarId; 2],
-    ) -> Result<Option<Recourse>, Canceled> {
+    fn one_variable(&mut self, at: At, [a, b]: [VarId; 2]) -> Result<Option<Recourse>, Canceled> {
         let doc = self.doc;
         let named = |v| doc.var_name(v).is_some();
         // `VarId`s order by their mint ordinal: declaration order.
@@ -579,9 +601,7 @@ impl Edited {
     ) -> Result<bool, Canceled> {
         let mut wanted: BTreeSet<RecipeNodeId> = rows
             .iter()
-            .flat_map(|&(node, row)| {
-                replay::reads_of(&self.doc, node, row, self.read(row, tol).1)
-            })
+            .flat_map(|&(node, row)| replay::reads_of(&self.doc, node, row, self.read(row, tol).1))
             .collect();
         if let Some((held, _)) = &self.replayed {
             if wanted.is_subset(held) {
@@ -650,23 +670,20 @@ fn tried(doc: &ProfileDoc, edit: &MateEdit, tol: geom_core::Tol) -> Option<Profi
     Some(crate::apply(doc, &add, tol).ok()?.doc)
 }
 
-/// **Whether `doc` with `edit` made establishes what `row` is
-/// missing**: the edit door takes the mate ([`tried`]), and the mates of
-/// the document it answers state the row's two planes, or its two axes,
-/// one construction. No statement reads an orientation, so the one the
-/// gesture seats the copy at says the same.
+/// **Whether `edited`, the document with a mate of `kind` written
+/// ([`tried`]), establishes what `row` is missing**: its mates state the
+/// row's two planes, or its two axes, one construction. No statement
+/// reads an orientation, so the one the gesture seats the copy at says
+/// the same.
 fn establishes(
-    doc: &ProfileDoc,
+    edited: &ProfileDoc,
     row: &NamedCoincidence,
-    edit: &MateEdit,
+    kind: VarKind,
     tol: geom_core::Tol,
 ) -> bool {
-    let Some(edited) = &tried(doc, edit, tol) else {
-        return false;
-    };
     let walked: Walked = constructions(edited, row, tol);
     let stated = Stated::of(edited, tol);
-    match (edit.kind, walked.as_slice()) {
+    match (kind, walked.as_slice()) {
         (VarKind::Axis, [Ok(a), Ok(b)]) => one_axis(edited, &stated, a, b),
         _ => stated_by_the_mates(edited, &stated, row, &walked, tol),
     }
