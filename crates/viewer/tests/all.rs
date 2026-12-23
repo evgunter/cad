@@ -76,6 +76,10 @@ mod bundle_editor;
 mod camera_ops;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
+#[path = "certify_reads.rs"]
+mod certify_reads;
+#[path = "certify_reads_review.rs"]
+mod certify_reads_review;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
@@ -126,6 +130,10 @@ mod free_move_box;
 mod gesture_placements;
 #[path = "gesture_table.rs"]
 mod gesture_table;
+#[path = "group_pick.rs"]
+mod group_pick;
+#[path = "group_pick_review.rs"]
+mod group_pick_review;
 #[path = "gui_variables.rs"]
 mod gui_variables;
 #[path = "index_memo.rs"]
@@ -138,18 +146,30 @@ mod instance_authoring;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaving.rs"]
+mod leaving;
+#[path = "leaving_review.rs"]
+mod leaving_review;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
+#[path = "named_press.rs"]
+mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "one_mate.rs"]
+mod one_mate;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "review_9783.rs"]
+mod review_9783;
+#[path = "review_9783_delta.rs"]
+mod review_9783_delta;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
@@ -167,12 +187,22 @@ mod msolve5_unplaced_read_badge;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_editor.rs"]
+mod one_editor;
+#[path = "one_editor_review.rs"]
+mod one_editor_review;
+#[path = "one_reader_review.rs"]
+mod one_reader_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
 mod panel_edits;
+#[path = "part_product.rs"]
+mod part_product;
 #[path = "part_product_carried.rs"]
 mod part_product_carried;
+#[path = "part_product_review.rs"]
+mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "pattern_member_pick.rs"]
@@ -193,6 +223,8 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_group.rs"]
+mod product_group;
 #[path = "profile_draw.rs"]
 mod profile_draw;
 #[path = "profile_edit.rs"]
@@ -203,6 +235,8 @@ mod recipe_graph;
 mod refusal_concision_edits;
 #[path = "review_6302.rs"]
 mod review_6302;
+#[path = "review_9792.rs"]
+mod review_9792;
 #[path = "review_bundle_r1.rs"]
 mod review_bundle_r1;
 #[path = "review_denotes_body.rs"]
@@ -225,6 +259,8 @@ mod review_gui4_r1;
 mod review_gui4_r2;
 #[path = "review_m10_1_r1.rs"]
 mod review_m10_1_r1;
+#[path = "review_named_press.rs"]
+mod review_named_press;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]
@@ -259,13 +295,23 @@ mod takeovers;
 mod theme;
 #[path = "tree_badges.rs"]
 mod tree_badges;
+#[path = "trials.rs"]
+mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]
 mod view_toggles;
+#[path = "web_files.rs"]
+mod web_files;
+#[path = "web_files_review.rs"]
+mod web_files_review;
 #[path = "whole_rim_pick.rs"]
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
 #[path = "source_readers.rs"]
 mod source_readers;
+#[path = "spaces.rs"]
+mod spaces;
+#[path = "spaces_review.rs"]
+mod spaces_review;

@@ -2433,18 +2433,19 @@ pub enum KnifeRefusal {
 }
 
 /// The lever a requested edge's stations that disagree leave its reader
-/// ([`BlendError::WedgeUnsettled`]): a class that changes along it is an
-/// edge neither at a definite angle nor definitely tangent, and a sign
-/// that changes is a turn no ball rolls through; a pairing or an end
-/// that changes along a tangency is a material verdict no edit is known
-/// to reach, which tier 3 refuses, so it has none (`None`).
-const fn mixed_recourse(stations: geom_brep::MixedStations) -> Option<&'static str> {
+/// ([`BlendError::WedgeUnsettled`]), where the disagreement is first-order
+/// ([`geom_brep::MixedStations::ending`], which ends any other with no
+/// recourse): a class that changes along it is an edge neither at a
+/// definite angle nor definitely tangent, and a sign that changes is a
+/// turn no ball rolls through.
+const fn mixed_recourse(stations: geom_brep::MixedStations) -> &'static str {
     match stations {
-        geom_brep::MixedStations::Class { .. } | geom_brep::MixedStations::Turn { .. } => {
-            Some(FILLET3_WEDGE_RECOURSE)
-        }
-        geom_brep::MixedStations::Sign { .. } => Some(FILLET3_WEDGE_TURN_RECOURSE),
-        geom_brep::MixedStations::Pairing { .. } | geom_brep::MixedStations::End { .. } => None,
+        geom_brep::MixedStations::Sign { .. } => FILLET3_WEDGE_TURN_RECOURSE,
+        geom_brep::MixedStations::Class { .. }
+        | geom_brep::MixedStations::Turn { .. }
+        | geom_brep::MixedStations::Pairing { .. }
+        | geom_brep::MixedStations::End { .. }
+        | geom_brep::MixedStations::Contrary { .. } => FILLET3_WEDGE_RECOURSE,
     }
 }
 
@@ -2947,14 +2948,14 @@ impl BlendError {
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..
-            } => match mixed_recourse(*stations) {
-                Some(lever) => write!(f, "along the requested edge, {stations}. Recourse: {lever}"),
-                None => write!(
-                    f,
-                    "along the requested edge, {stations}. {}",
-                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
-                ),
-            },
+            } => write!(
+                f,
+                "along the requested edge, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", mixed_recourse(*stations)),
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                )
+            ),
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::Lamina,
                 ..
@@ -3375,7 +3376,11 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..
-            } => super::mixed_recourse(*stations).map_or(Recourse::None, Recourse::Exactly),
+            } if !stations.is_first_order() => Recourse::None,
+            BlendError::WedgeUnsettled {
+                wedge: UnsettledWedge::Mixed(stations),
+                ..
+            } => Recourse::Exactly(super::mixed_recourse(*stations)),
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Lamina,
                 ..
@@ -3528,6 +3533,10 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
                 wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::End { cusp: 1, slit: 2 }),
+            },
+            BlendError::WedgeUnsettled {
+                edge: EdgeKey::default(),
+                wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Contrary { crossing: true }),
             },
             BlendError::KnifeEdge {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),

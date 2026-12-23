@@ -260,13 +260,15 @@ pub(crate) fn residual(families: impl IntoIterator<Item = SubgroupFamily>) -> Su
 /// `y` and `z`, appended until it turns three times. With `along`, the
 /// slides a gesture read off the copy's geometry
 /// ([`super::turn::slides_left_along`]), the slides written are those
-/// alone: each of them no value writes.
+/// alone: each of them no value writes, and none where `left` frees no
+/// slide.
 pub(crate) fn unnamed<R: Clone + PartialEq>(
     left: SubgroupFamily,
     written: &[Coord<R>],
     along: Option<super::SlideAxes>,
 ) -> Vec<Coord<R>> {
     let mut out = Vec::new();
+    let along = along.filter(|_| super::solve::slides_left(left) > 0);
     let mut slides = slid(left, written, None).len();
     for axis in TargetAxis::ALL {
         let coord = Coord::slide(axis);

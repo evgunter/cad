@@ -109,7 +109,7 @@ from bench_scene import (
     SHELF_VOLUME,
     STAND_SEATS,
 )
-from pncad import CapEnd, Doc, DocEdit, DocRef, Formula, Frame, Node, SegTag, Workspace, content_pin, evaluate, m, mm
+from pncad import CapEnd, Coord, Doc, DocEdit, DocRef, Formula, Frame, MateValue, Node, Placed, SegTag, Workspace, content_pin, evaluate, m, mm
 
 from placing import placed, assemble_world_copies
 from measuring import pinned
@@ -568,7 +568,10 @@ class TestAPartWithAnEmptyWorld(unittest.TestCase):
         )
         refusal = failures(evaluate(assembly, resolver=store))[instance]
         self.assertEqual(refusal.kind, "part_product")
-        self.assertIn("the product slot reads nothing", str(refusal))
+        self.assertIn(
+            "the part has no product. Recourse: open the part and add a body to its product",
+            str(refusal),
+        )
 
 
 class TestAPartWhosePieceIsPoisoned(unittest.TestCase):
@@ -810,13 +813,13 @@ class TestNestingPastTheBound(unittest.TestCase):
         self.assertNotIn("lost sys.stderr", child.stderr)
         self.assertIn(f"deeper than {DEPTH_BOUND} documents", child.stderr)
         self.assertEqual(
-            len(re.findall(r"the part's InstantiatePart [0-9a-f]{12} failed", child.stderr)),
+            len(re.findall(r"the part's Instance [0-9a-f]{12} failed", child.stderr)),
             DEPTH_BOUND,
             "one line for the instance and one for each document above the bound",
         )
         self.assertRegex(
             child.stderr.rstrip().splitlines()[-1],
-            r"^pncad\.EvaluationError: InstantiatePart [0-9a-f]{12} failed",
+            r"^pncad\.EvaluationError: Instance [0-9a-f]{12} failed",
             "the traceback ends at the refusal that was raised",
         )
 
@@ -985,6 +988,33 @@ class TestTheMemoServesWithoutTheSeamsGates(CorpusCase):
     branches `lib/g18a-r1b-probes` (two rows, red as written against
     the unstated contract) and `lib/g18a-r2-probes` (`R2P1`).
     """
+
+    def test_the_coincidence_door_reads_the_parts_the_run_read(self):
+        """`Evaluation.coincidences` is a question about a finished run:
+        two posts stood flush are answered the same after the post's
+        file is written over. Red where the door asks the store again:
+        it holds no such version, and the rows read as not built."""
+        directory = self.scratch()
+        store, docs = opened(directory)
+        post = DocRef(docs["post"].id, content_pin(docs["post"]))
+        doc = Doc()
+        for x in (0.0, POST_SECTION):
+            by = [MateValue(Coord.slide("x"), Formula.length_in(x, m))] if x else []
+            doc.insert(Node.instantiate_part(post, doc.world, Placed.unmated(by)))
+        assemble_world_copies(doc)
+        joined = doc.order()[-1]
+        ev = evaluate(doc, resolver=store)
+        self.assertEqual(failures(ev), {})
+
+        def answers():
+            return [(r.relation, r.site, r.rung, r.residual) for r in ev.coincidences(joined)]
+
+        before = answers()
+        self.assertTrue(
+            any(site == "census_at_rest" for _, site, _, _ in before), "the flush walls are a row"
+        )
+        self.rewrite_by_hand(directory, bench_scene.post(height=2 * POST_HEIGHT))
+        self.assertEqual(answers(), before)
 
     def test_a_prior_serves_a_version_not_held_without_refusing(self):
         directory = self.scratch()

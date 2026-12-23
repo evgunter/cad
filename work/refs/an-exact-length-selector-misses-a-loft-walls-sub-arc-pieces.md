@@ -4,7 +4,7 @@ kind: issue
 title: An exact-length selector over a loft wall or rim (seg(tag(LoftWall)), seg(tag(RimEdge).side(Start))) misses the wall's sub-arc pieces, whose names carry a trailing SubArc(q)
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -41,3 +41,5 @@ grows an explicit "and any inert tail" form, or the documentation says a
 loft wall's selector spells `[LoftWall, any]`. Until then, say it in
 `names/README.md` "Loft walls" beside the sub-arc names.
 
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and a
+  selector that read every loft wall now silently misses the cut ones.

@@ -61,6 +61,19 @@ fn pappus(big: f64, r: f64) -> (f64, f64) {
     }
 }
 
+/// The football's profile area, a plane cap of a part revolve: the
+/// circular segment on a lemon, the rest of the disc on an apple
+/// ([`pappus`]).
+fn cap(big: f64, r: f64) -> f64 {
+    let d = big.abs();
+    let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
+    if big < 0.0 {
+        segment
+    } else {
+        PI * r * r - segment
+    }
+}
+
 /// The body revolved, its datum read, meshed closed, through tier 3, and
 /// measured against `(volume, area)`.
 fn holds(what: &str, lp: profile::ProfileLoop<f64>, sheet: f64, expected: (f64, f64)) {
@@ -300,13 +313,7 @@ fn a_football_revolved_part_way_is_its_lune() {
         ("a near-sphere apple", 0.01, 1.0, 2.0),
     ] {
         let (volume, area) = pappus(big, r);
-        let d = big.abs();
-        let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
-        let cap = if big < 0.0 {
-            segment
-        } else {
-            PI * r * r - segment
-        };
+        let cap = cap(big, r);
         let share = theta.abs() / (2.0 * PI);
         holds_by(
             what,
@@ -1250,4 +1257,115 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
         "{:?}",
         got.map(|_| ())
     );
+}
+
+/// The scalars a row builds a body at.
+trait Scalar:
+    geom_core::Decide
+    + geom_core::Bounds
+    + geom_core::CertifiedBounds
+    + topo::CertifiedPolicy
+    + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+{
+}
+impl<
+    T: geom_core::Decide
+        + geom_core::Bounds
+        + geom_core::CertifiedBounds
+        + topo::CertifiedPolicy
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+> Scalar for T
+{
+}
+
+/// The football `(R, r)` revolved `by` at `T`, finished, and measured:
+/// `(volume, area)` within the enclosure the measurement returns.
+fn finishes_at<T: Scalar>(
+    what: &str,
+    (big, r): (f64, f64),
+    by: Revolution<T>,
+    (volume, area): (f64, f64),
+) {
+    let tol = Tol::witness();
+    let profile = profile::Profile::new(
+        profile::SketchPlane::xy(),
+        vec![football(big, r).fixture_at(T::from_f64)],
+    )
+    .validate(tol)
+    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0).map(T::from_f64),
+        dir: Vec2::new(0.0, 1.0).map(T::from_f64),
+    };
+    let built = revolve(&profile, axis, by, tol).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let body = sweep::test_support::taken::<T>(built.body, tol)
+        .unwrap_or_else(|e| panic!("{what}: not finished: {e:?}"));
+    let got = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        .enclosure;
+    for (name, want, mid, pad) in [
+        ("volume", volume, got.volume, got.volume_pad),
+        ("area", area, got.surface_area, got.area_pad),
+    ] {
+        let slack = 1e-10 * want + pad;
+        assert!(
+            mid.lo() - slack <= want && want <= mid.hi() + slack,
+            "{what}: {name} [{}, {}] against {want} (pad {pad})",
+            mid.lo(),
+            mid.hi(),
+        );
+    }
+}
+
+/// The four footballs: the lemon, a slim lemon, the apple and a small
+/// apple, as `(what, R, r)`.
+const FOOTBALLS: [(&str, f64, f64); 4] = [
+    ("the lemon", -0.5, 1.0),
+    ("a slim lemon", -0.9, 1.0),
+    ("the apple", 0.4, 1.0),
+    ("a small apple", 0.3, 0.7),
+];
+
+/// **A football revolved whole finishes at both scalars** and measures
+/// its closed form: one sheet face, its loop the seam out and back, so no
+/// junction between two meridians.
+#[test]
+fn a_football_revolved_whole_finishes_at_both_scalars() {
+    fn rows<T: Scalar>(scalar: &str) {
+        for (what, big, r) in FOOTBALLS {
+            finishes_at::<T>(
+                &format!("{what} at {scalar}"),
+                (big, r),
+                Revolution::Full,
+                pappus(big, r),
+            );
+        }
+    }
+    rows::<f64>("f64");
+    rows::<geom_core::Interval>("Interval");
+}
+
+/// **A football revolved half a turn either way finishes at both
+/// scalars** and measures half its closed form and two caps. Its two
+/// meridians meet at each apex on opposite half-planes, where the sign
+/// of the turn between them rounds either way: at `Interval`, `π`'s
+/// enclosure puts both signs in the turn's sine.
+#[test]
+fn a_football_revolved_half_a_turn_finishes_at_both_scalars() {
+    fn rows<T: Scalar>(scalar: &str) {
+        for (what, big, r) in FOOTBALLS {
+            let (volume, area) = pappus(big, r);
+            let cap = cap(big, r);
+            for turn in [T::pi(), -T::pi()] {
+                finishes_at::<T>(
+                    &format!("{what} revolved by {:?} at {scalar}", turn.lo()),
+                    (big, r),
+                    Revolution::Partial(turn),
+                    (volume / 2.0, area / 2.0 + 2.0 * cap),
+                );
+            }
+        }
+    }
+    rows::<f64>("f64");
+    rows::<geom_core::Interval>("Interval");
 }

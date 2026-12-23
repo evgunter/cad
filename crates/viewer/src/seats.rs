@@ -89,7 +89,7 @@
 //! [`SeatError::HalfUnchosen`] until then. At a seat reading one member
 //! ([`Seat::reads_member`]) a family nothing copies is read whole by a
 //! graph pick, and by a viewport pick on a drawn member where the seat
-//! reads a click whole ([`Seat::reads_a_click_whole`]); elsewhere that
+//! takes every member ([`Seat::takes_every`]); elsewhere that
 //! viewport pick reads the member by its indices. The member row
 //! chooses one member, or every member again ([`Seats::choose_member`]).
 //! A member read keeps its output, so a split of a family reads one
@@ -144,13 +144,9 @@ vocabulary! {
     /// composed the same way wherever it appears.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Seat {
-        /// A union's member — one of any number, held in pick order by
-        /// the boolean tool rather than in a [`Seats`].
+        /// A union's or an intersect's member — one of any number, held
+        /// in pick order by the boolean tool rather than in a [`Seats`].
         Member,
-        /// An intersect's member, held as a union's is. A seat of its
-        /// own because a click on one drawn member of a family reads
-        /// that member here ([`Seat::reads_a_click_whole`]).
-        IntersectMember,
         /// The body a subtraction KEEPS (`from`).
         SubtractFrom,
         /// The body a subtraction REMOVES (`tool`).
@@ -209,7 +205,6 @@ impl Seat {
             Self::PartInstance => NodeKindWanted::Instances,
             Self::LoftSection | Self::Profile => NodeKindWanted::Profile,
             Self::Member
-            | Self::IntersectMember
             | Self::SubtractFrom
             | Self::SubtractTool
             | Self::SplitTarget
@@ -228,7 +223,7 @@ impl Seat {
     /// reads what its pick reaches whole.
     pub fn reads_member(self) -> bool {
         match self {
-            Self::Member | Self::IntersectMember | Self::SubtractFrom | Self::SubtractTool => true,
+            Self::Member | Self::SubtractFrom | Self::SubtractTool => true,
             Self::SplitTarget
             | Self::PatternBody
             | Self::PartInstance
@@ -244,35 +239,13 @@ impl Seat {
 
     /// **Whether the seat takes a family read whole as every member at
     /// once** (a `Bodies` seat: a union's or an intersect's member, a
-    /// subtraction's tool, D10 `[repetition]`).
+    /// subtraction's tool, D10 `[repetition]`), so a pick of one there
+    /// reads it whole, wherever it is picked: a pick says which body,
+    /// never what the operation will do with it.
     pub fn takes_every(self) -> bool {
         match self {
-            Self::Member | Self::IntersectMember | Self::SubtractTool => true,
-            Self::SubtractFrom
-            | Self::SplitTarget
-            | Self::PatternBody
-            | Self::PartInstance
-            | Self::MirrorBody
-            | Self::AssertedFirst
-            | Self::AssertedSecond
-            | Self::LoftSection
-            | Self::ShelledBody
-            | Self::Profile
-            | Self::Referenced => false,
-        }
-    }
-
-    /// **Whether a click on one drawn member of a family reads the
-    /// family whole here**: a union's member and a subtraction's tool,
-    /// where every member is what a row of pins is for. An intersect's
-    /// member reads the member clicked, since a row intersected whole is
-    /// empty wherever its members stand apart, and so does every
-    /// one-body seat.
-    pub fn reads_a_click_whole(self) -> bool {
-        match self {
             Self::Member | Self::SubtractTool => true,
-            Self::IntersectMember
-            | Self::SubtractFrom
+            Self::SubtractFrom
             | Self::SplitTarget
             | Self::PatternBody
             | Self::PartInstance
@@ -289,7 +262,7 @@ impl Seat {
     /// The seat's name, for sentences.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Member | Self::IntersectMember => "member",
+            Self::Member => "member",
             Self::SubtractFrom => "body kept",
             Self::SubtractTool => "body removed",
             Self::SplitTarget => "split target",
@@ -610,12 +583,13 @@ pub(crate) enum Members {
 impl Members {
     /// **What a pick reads at `seat`** — the one decision. Not a family
     /// read (`family` false, or a seat reading no member): plain. A seat
-    /// reading a click whole, or a graph pick (`drawn` none): every
-    /// member. Otherwise the member drawn where the viewport pick hit.
+    /// taking every member ([`Seat::takes_every`]), or a graph pick
+    /// (`drawn` none): every member. Otherwise the member drawn where the
+    /// viewport pick hit.
     fn picked(seat: Seat, family: bool, drawn: Option<&[i64]>) -> Self {
         match drawn {
             _ if !(family && seat.reads_member()) => Self::Plain,
-            Some(at) if !seat.reads_a_click_whole() => Self::One(at.to_vec()),
+            Some(at) if !seat.takes_every() => Self::One(at.to_vec()),
             _ => Self::Every,
         }
     }
@@ -1111,17 +1085,27 @@ pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfilePro
 /// label the seat kept — the label the drop notice says — so the panel
 /// and the notice about the same pick call it one thing.
 pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> pncad::document::Sentence {
-    picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
+    picks_line(seated(seats, by))
 }
 
-/// **The composition of the seated tools' and the placement editor's
-/// held-picks line**: [`NONE_PICKED`] while nothing is held, else one
+/// **One item of a held-picks line**: the seat's role, and the pick it
+/// holds, `None` while it is open.
+pub(crate) type Seated = (String, Option<pncad::document::Sentence>);
+
+/// [`seat_line`]'s items.
+pub(crate) fn seated(seats: &Seats, by: Speaker<'_>) -> Vec<Seated> {
+    (0..seats.arity())
+        .map(|i| (seats.roles[i].name().to_owned(), seats.said(by, i)))
+        .collect()
+}
+
+/// **The composition of the seated tools' held-picks line**: [`NONE_PICKED`] while nothing is held, else one
 /// `role: pick` item per seat, [`NONE_PICKED`] for an open one, joined on `"; "`.
-/// [`seat_line`] reaches it for the seated tools and
-/// [`crate::placement::PlacementEditor::line`] for the placement editor, whose
-/// picks are faces and whose state is not [`Seats`] (module docs) but
-/// whose line has this shape. Each caller spells its own items; the
-/// shape, the empty sentence and the mark are this function's.
+/// [`seat_line`] reaches it for the tools whose state is [`Seats`], and
+/// the boolean panel for its member list. Each caller spells its own
+/// items; the shape, the empty sentence and the mark are this function's.
+/// A mate row's seats are said a side at a time instead, each a word and
+/// a swatch ([`crate::placement::PlacementEditor::seats`]).
 ///
 /// **The mark is a literal, and this function is its only spelling.**
 /// It is deliberately not [`crate::frame::LIST_SEPARATOR`], which it

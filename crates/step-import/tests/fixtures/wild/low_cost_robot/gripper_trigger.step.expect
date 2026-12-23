@@ -1,0 +1,10 @@
+# ORACLE: Open CASCADE through cadquery-ocp 8.0.1.1 (`STEPControl_Reader`),
+# run 2026-12-23 on the UNMODIFIED upstream file (before the provenance
+# comment was added). Volume is `BRepGProp::VolumeProperties`, in mm3. An
+# independent IMPLEMENTATION, not a proof.
+ORACLE_SOLIDS=1
+ORACLE_SHELLS=1
+ORACLE_FACES=36
+ORACLE_EDGES=100
+ORACLE_VERTICES=62
+ORACLE_VOLUME_MM3=14054.529076241311
