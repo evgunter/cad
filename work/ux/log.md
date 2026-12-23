@@ -3403,3 +3403,11 @@ holes is fixed and 120 random chains gave no silent miss and no false alarm.
 failure callouts takes at most about 4 ms a frame in the largest window tried
 and under 1 ms in the small ones, still or orbiting, so a kept layout would
 save too little to be worth its state. Its full review is still out.
+
+**00:48Z. Check-in.** 9815's last read says merge, and it is being merged; one
+finding goes to 9782 instead (a second Redo in a row, with an outline held,
+makes a node and says nothing). 9819's draft change now costs 87 ms on the
+largest demo, from 1.17 s: accepted with a filed row, although my limit was
+50 ms over main, because the state is rare and the last P0 waits on this PR.
+Five lanes had not pushed for an hour or more and were asked to (9153, 9783,
+9804, 9818, 9819). 152 hosted runs are queued.
