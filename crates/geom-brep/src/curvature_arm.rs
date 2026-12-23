@@ -355,7 +355,7 @@ mod tests {
     #[test]
     fn a_reach_one_rounding_wide_reads_the_arm_f64_reads() {
         use geom_core::{Bounds, Interval, Real};
-        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T> + Copy) -> [T; 2] {
+        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [T; 2] {
             let c = T::from_f64;
             let chart = dented().fixture_at(c);
             let edge = Curve3::line(
