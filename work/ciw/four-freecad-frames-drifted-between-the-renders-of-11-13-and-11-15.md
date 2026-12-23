@@ -37,7 +37,7 @@ at the second, weakly.
 on main, download run 43708126820's freecad artifact and compare the
 four frames to the committed ones by eye; if the difference is the
 image's, say so on
-`work/ciw/tool-versions-outside-the-env-block-have-no-source-of-truth.md`
+`work/vigil/tool-versions-outside-the-env-block-have-no-source-of-truth.md`
 (`runs-on: ubuntu-latest` floats) and decide whether the workflows name
 an image.
 
