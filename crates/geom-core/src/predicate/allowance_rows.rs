@@ -306,14 +306,14 @@ fn an_interval_allowance_encloses_the_exact_margin() {
         for b in bounds {
             let scaled = Margin::levered_at(reading, fixture_lever(b));
             encloses(
-                scaled.allowance.apply(scaled.reading),
+                scaled.terms.apply(scaled.reading),
                 &|r| Q::from_f64(r).mul(&Q::from_f64(b)),
                 (lo, hi),
                 &format!("· {b:e}"),
             );
             let less = Margin::of(reading).less(b);
             encloses(
-                less.allowance.apply(less.reading),
+                less.terms.apply(less.reading),
                 &|r| Q::from_f64(r).sub(&Q::from_f64(b)),
                 (lo, hi),
                 &format!("− {b:e}"),
@@ -327,10 +327,10 @@ fn an_interval_allowance_encloses_the_exact_margin() {
 #[test]
 fn a_duals_tangent_is_scaled_by_a_bound_and_not_shifted() {
     let scaled = Margin::levered_at(Dual::new(0.25, 2.0), fixture_lever(4.0));
-    let got = scaled.allowance.apply(scaled.reading);
+    let got = scaled.terms.apply(scaled.reading);
     assert_eq!((got.value, got.deriv), (1.0, 8.0), "scaled");
     let less = Margin::of(Dual::new(0.25, 2.0)).less(0.5);
-    let got = less.allowance.apply(less.reading);
+    let got = less.terms.apply(less.reading);
     assert_eq!(
         (got.value, got.deriv),
         (-0.25, 2.0),
