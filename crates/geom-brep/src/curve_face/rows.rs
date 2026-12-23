@@ -606,6 +606,7 @@ fn every_door_name_carries_a_listed_prefix() {
             "pose.rs: harmonic_constant_as: reach_row",
             "pose.rs: lane_first_as: second_harmonic",
             "pose.rs: plane_conic_offset_as: parallel",
+            "pose.rs: spiric_plane: name",
             "spline_face.rs: settle: row",
         ],
         "the census's indirect sites"
