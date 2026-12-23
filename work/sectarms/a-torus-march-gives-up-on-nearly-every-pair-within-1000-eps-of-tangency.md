@@ -20,11 +20,13 @@ fold. So the selection's line between tangent and transverse, at ε and
 10 ε, is far finer than what the march can use, and a user meets the
 march's refusal.
 
-**To establish first:** whether the two empty sections are right. The
-selection calls those pairs transverse, so an empty answer that is wrong
-is a wrong answer and P0. Then where the cells go: a section near tangency
-is a thin pair of arcs or a small loop, and the budget may be spent
-between them.
+No answer was wrong. Both empty sections are right (the surfaces are
+200 ε and 50 ε apart, by a 180-digit reference), as are the 14 empties
+past 1,000 ε on a grid check, and the completed march has its two loops.
+
+**To establish first:** where the cells go. A section near tangency is a
+thin pair of arcs or a small loop, and the budget may be spent between
+them.
 
 `work/ssiedge/ssi-the-chart-lane-has-no-near-tangent-pose-decision.md` is
 the same neighbourhood for the chart lane.
