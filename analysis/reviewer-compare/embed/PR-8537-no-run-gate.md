@@ -8,7 +8,7 @@
 - R1 session_018u3gVHwPt3qGfw9JAC6SPh dispatched 2026-12-23T16:51:07Z; R2 session_018u3gVFVxNGjNAZcVJMaGHn dispatched 2026-12-23T16:51:10Z.
 - Coding byte 206 drawn 2026-12-23T18:17:19Z: A = R1, B = R2.
 - R1 = Fable 5.2 (served `claude-fable-5-2`): 16:51:07Z to 17:38:52Z (48 min; its report says 3 h 55 min, which the harness does not bear out), tokens 174 / 75,267 / 295,036 / 22,094,530. APPROVE-WITH-FIXES, 0/3/4, rubric 4/3/3.
-- R2 = Opus 5.6 (served `claude-opus-5-6`): 16:51:10Z to 18:16:45Z (1 h 26 min). APPROVE-WITH-FIXES, 0/3/5, rubric 4/4/4.
+- R2 = Opus 5.6 (served `claude-opus-5-6`): 16:51:10Z to 18:16:45Z (1 h 26 min), tokens 193 / 127,238 / 559,681 / 46,573,818. APPROVE-WITH-FIXES, 0/3/5, rubric 4/4/4.
 - Both read the scratch tree at `295010a98f`; at 18:05Z it moved to `306a191291`, of which neither was told (R1 had finished).
 
 | finding | R1 | R2 | call |
@@ -23,3 +23,4 @@
 | the L at 1.05 bands with the rest ask on | not raised | N3 NOTE | to the rest ask's lane |
 | the walk's cost | could not confirm | measured, 3 times | TAKEN: the P3 row |
 | style | nine | six | TAKEN but tier 3's run in the README (its own unit) and a register for the 2.7 (nothing computes with it) |
+- Fix pass: session_018u3gVGc9xVq2VdiBgGunbB (Opus), dispatched 2026-12-23T18:19:40Z, before the blind coding returned.
