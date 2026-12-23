@@ -2330,17 +2330,11 @@ failure-output = "immediate-final"
 # The rest reading's rows, each piece of a head the surface stratum reads
 # placed (embed/rest-head-strata; local, gate env, opt 1, alone, the
 # slowest of three runs):
-#    5.38 s topo rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width
-#    5.03 s topo rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width
 #    0.91 s topo rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
 #    1.21 s topo rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
-#    0.53 s topo rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part
-#    0.67 s topo rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part
 #    0.28 s topo clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets
 # The edge stratum on any carrier (embed/rest-head-edge-any-carrier; as above):
 #   15.5 s  topo splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form
-#    3.63 s topo splitting::lens_rest_rows::a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave
-#    1.14 s topo rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level
 #    9.44 s topo rest_rows::corner_sliver::the_rests_beside_a_splines_corner_hold_on_both_its_branches
 #    0.79 s topo clearance::part_distance::rows::a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn
 # The tiled chart side's review rows of PR 9698 (hosted gate, alone, scaled to the median runner):
@@ -2424,19 +2418,22 @@ failure-output = "immediate-final"
 # The surface stratum on a sphere, a torus and a cone: heads read to
 # their leave, sets placed beside the trim, and the sampled check (local,
 # opt 1, debug off, -j1, alone):
-#    7.7 s   topo surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_f64 (opt 0)
-#   14.8 s   topo surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_interval (opt 0)
+#    0.23 s  topo surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_f64
+#    0.34 s  topo surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_interval
 #    0.52 s  topo surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_f64
 #    0.71 s  topo surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_interval
 #    0.99 s  topo surface_stratum_rows::no_sampled_point_of_a_placed_set_lies_across_the_trim
-# A head's path of the face's chart: its bounds on every chart, and heads on
-# spline faces (local, opt 0, debug off, each alone):
+# A head's path of the face's chart: its bounds on every chart (local, opt 0,
+# debug off, alone), and heads on spline faces (local, opt 1, alone):
 #    0.40 s  topo clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point
-#    3.3 s   topo clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave
-#    8.7 s   topo clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam
+#    0.28 s  topo clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave
+#    0.39 s  topo clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam
 #    0.68 s  topo clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave
 #    0.26 s  topo clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe
 #    1.6 s   topo surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet
+# Heads on edges of uneven speed at four slopes and both scalars (local,
+# opt 1, debug off, alone):
+#    0.22 to 0.30 s  topo clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed
 # The notched plate over a family at Sym<Interval>, asked whole: at two
 # tips, each with the crossing proof over every pair of its faces, and with
 # its tip moving three ways (this box, opt 1, ε 1e-9, each alone):
@@ -2690,7 +2687,7 @@ failure-output = "immediate-final"
 #    0.25 s  sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn
 default-filter = """
 not (
-  (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
+  (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness))) |
@@ -2707,7 +2704,7 @@ not (
   (binary_id(sweep::all) & (test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_whose_far_nappe_alone_meets_a_wall_is_nested) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation))) |
   (binary_id(editor-core::all) & (test(=binder_split_halves::a_leafs_keys_read_a_family_of_splits) | test(=dsc_checks::the_assertion_a_count_carries_quiets_it) | test(=dsc_checks::two_bodies_in_pieces_meet_in_every_pair) | test(=intent_literals_c_slots::two_typed_values_are_two_variables) | test(=review_9816::a_break_is_followed_through_a_fillet_a_chamfer_and_a_shell) | test(=review_9816::a_count_of_one_of_a_row_is_the_bodys_own) | test(=review_9816::a_count_said_to_fall_is_what_the_next_cut_starts_with) | test(=review_9816::a_cut_that_removes_one_piece_and_severs_another_is_blamed_on_the_earlier_cut) | test(=review_9816::a_failing_count_that_is_no_plain_number_is_pointed_at) | test(=review_9816::a_meet_states_the_product_and_a_new_piece_is_found_at_it) | test(=review_9816::a_part_broken_beside_one_removed_is_no_finding) | test(=review_9816::a_set_in_its_own_space) | test(=review_9816::each_finding_about_a_split_says_which_body) | test(=review_9816::every_answered_count_stays_a_note) | test(=review_9816::members_beside_a_counted_one_are_offered_their_own) | test(=review_9816::mirrors_copies_and_twice) | test(=review_9816::picks_of_a_placed_set) | test(=review_9816::separate_feet) | test(=review_9816::the_button_beside_a_failing_count) | test(=review_9816_delta::a_break_answered_then_taken_away) | test(=review_9816_delta::a_count_said_to_fall_through_what_is_built_on_it) | test(=review_9816_delta::a_count_through_a_copy) | test(=review_9816_delta::a_member_already_counted_is_not_counted_again))) |
   (binary_id(topo) & (test(=surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_f64) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_each_carrier_at_interval) | test(=surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_f64) | test(=surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_interval) | test(=surface_stratum_rows::no_sampled_point_of_a_placed_set_lies_across_the_trim))) |
-  (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets) | test(=splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form) | test(=splitting::lens_rest_rows::a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave) | test(=rest_rows::corner_sliver::the_rests_beside_a_splines_corner_hold_on_both_its_branches) | test(=clearance::part_distance::rows::a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn) | test(=rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level))) |
+  (binary_id(topo) & (test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets) | test(=splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form) | test(=rest_rows::corner_sliver::the_rests_beside_a_splines_corner_hold_on_both_its_branches) | test(=clearance::part_distance::rows::a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn))) |
   (binary_id(editor-core::all) & (test(=intent_s5_c_quietable::a_ball_in_a_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_in_a_shallow_dimple_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable) | test(=intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today))) |
   (binary_id(geom-brep::all) & (test(=spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval) | test(=spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval))) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read)) |
