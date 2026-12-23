@@ -26,3 +26,19 @@ plane, over which extent, and which claim each of its readers acts on (rule
 apex, the join's pairing). The code's side of it is in
 `parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex`,
 which waits on this.
+
+## Found while weighing it (2026-12-23), for the unit that builds the answer
+
+Read in PR 7948's branch, not run:
+
+- **Two whole-face acts can give one entry two sides, and the last sector
+  wins.** `apply_rule_a`'s docs call it reachable only through adjacent
+  coplanar faces, "deterministic last-wins, as the book". A disagreement
+  between two definite claims is evidence of a wrong reading, so it owes a
+  refusal rather than a pick.
+- `apply_rule_a`'s `unreachable!` on a wall's bend says `sector_face`
+  admits only planes, cylinders and cones. It is `split_star`'s gate that
+  keeps the other kinds out; `sector_face` admits them.
+- `chord_join`'s `wall_section` levers a face-level pose from whichever
+  vertex its caller hands it, so one face and plane can be read from
+  different bases.
