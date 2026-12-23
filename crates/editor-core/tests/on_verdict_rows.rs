@@ -10,7 +10,7 @@ use topo::BooleanOp;
 
 use editor_core::{
     BooleanValue, CancelToken, EntityKind, EvalOptions, Evaluation, Node, NodeError, NodeErrorKind,
-    NodeResult, ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload, evaluate,
+    ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload, evaluate,
 };
 use geom_core::Tol;
 use topo::BooleanResultKind;
@@ -79,12 +79,18 @@ fn boolean(r: &mut Recorder, op: BooleanOp, a: RecipeNodeId, b: RecipeNodeId) ->
 /// The answer a boolean node holds: `None` for the typed empty result,
 /// else the body's volume, shell count and result kind.
 fn answer(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(f64, usize, BooleanResultKind)> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(NodeError { kind, .. })) => {
+    match ev.usable(id) {
+        Err(editor_core::NodeStanding::Failed { .. }) => {
+            let kind = &crate::fixture::own_failure(ev, id)
+                .expect("its own error")
+                .kind;
             panic!("node {} refused: {kind:?}", id.0)
         }
-        None => panic!("node {} did not evaluate", id.0),
-        Some(_) => {}
+        Err(
+            editor_core::NodeStanding::NotEvaluated { .. }
+            | editor_core::NodeStanding::NotInDocument { .. },
+        ) => panic!("node {} did not evaluate", id.0),
+        _ => {}
     }
     match &ev.value(id).expect("a value").payload {
         ValuePayload::Boolean(BooleanValue::Empty) => None,
@@ -106,9 +112,9 @@ fn answer(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(f64, usize, Boolean
 }
 
 fn error_of(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(NodeError { kind, .. })) => kind,
-        other => panic!("node {} must fail typed, got {other:?}", id.0),
+    match crate::fixture::own_failure(ev, id) {
+        Some(NodeError { kind, .. }) => kind,
+        None => panic!("node {} must fail typed, got {:?}", id.0, ev.stand(id)),
     }
 }
 

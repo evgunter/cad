@@ -32,7 +32,7 @@ fn held(doc: ProfileDoc, reader: RecipeNodeId, copy: RecipeNodeId) {
         "the reader's upstream holds the copy: {:?}",
         doc.upstream(reader)
     );
-    let whole = |ev: &editor_core::Evaluation<f64>| format!("{:?}", ev.nodes.get(&reader));
+    let whole = |ev: &editor_core::Evaluation<f64>| format!("{:?}", ev.stand(reader));
     let before = evaluate(&doc, None, false);
     assert!(
         before.node_error(reader).is_none(),
