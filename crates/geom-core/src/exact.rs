@@ -583,6 +583,24 @@ pub fn axis_foot(
     finite.then_some((radial, big_k, stand))
 }
 
+/// **The exact standing of `at` off the sphere of radius `r` about
+/// `o`, squared**: `|at − o|² − r²`, nothing rounded, so `o` may stand
+/// anywhere from `at` ([`crate::Real::sphere_offset`] reads it). `None`
+/// where the expansion is not finite; a caller keeps every nonzero input
+/// within `2^±100`, so no product leaves the normal range.
+#[must_use]
+pub fn sphere_offset(at: [f64; 3], o: [f64; 3], r: f64) -> Option<Expansion> {
+    let mut stand = Expansion::product(r, r).negated();
+    for i in 0..3 {
+        let (w, e) = two_sum(at[i], -o[i]);
+        let mut wi = Expansion::default();
+        wi.add(e);
+        wi.add(w);
+        stand.add_expansion(&wi.times(&wi));
+    }
+    stand.is_finite().then_some(stand)
+}
+
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
 /// the sign of `dir · ((p − o) × (q − o))` in real arithmetic on the
 /// `f64` inputs, as an [`Ordering`](core::cmp::Ordering) against zero.

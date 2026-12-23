@@ -974,6 +974,16 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::sphere_offset`]); the derivative the
+    /// plain formula's chain rule.
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        Self {
+            value: T::sphere_offset(value(at), value(o), r.value),
+            ..crate::real::plain_sphere_offset(at, o, r)
+        }
+    }
+
     /// The value `T`'s ([`Real::harmonic_belly`]); the derivative the
     /// plain formula's chain rule.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {

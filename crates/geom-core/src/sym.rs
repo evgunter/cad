@@ -5784,6 +5784,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_axis_foot(at, by, o, k, r)
     }
 
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        Self::posed_sphere_offset(at, o, r)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }

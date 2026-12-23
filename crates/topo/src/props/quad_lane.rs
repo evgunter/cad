@@ -98,7 +98,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`translated_curve`]),
 /// and handed to the same closed form the face walk runs
-/// (`super::closed_form_of`), whose flux about the moved origin is the
+/// (`super::carried_closed_form`), whose flux about the moved origin is the
 /// face's flux about `centre`. A plane is taken about `centre` directly
 /// ([`planar_face_about`]).
 ///
@@ -162,15 +162,8 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
         ));
     }
     let place = <Interval as super::AtRestPolicy>::anchor_place();
-    match moved_by(&surface, &loops, centre) {
-        Some((surface, moved_loops)) => {
-            let moved_held: Vec<Point3<Interval>> =
-                held.iter().map(|&p| moved_point(p, centre)).collect();
-            Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band, place)?,
-                true,
-            ))
-        }
+    match super::carried_closed_form(&surface, &loops, &held, sense, band, centre, place) {
+        Some(read) => Ok((read?, true)),
         None => {
             let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band, place)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())

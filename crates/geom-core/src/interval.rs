@@ -934,6 +934,31 @@ impl Real for Interval {
         }
     }
 
+    /// The exact expansion enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::sphere_offset`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let stand = || {
+            let (at, o, r) = (points(at)?, points(o)?, stated_point(r)?);
+            crate::real::axis_foot_in_range([at, o, [0.0; 3], [0.0; 3]], r)
+                .then(|| crate::exact::sphere_offset(at, o, r))?
+        };
+        let Some(stand) = stand() else {
+            return crate::real::plain_sphere_offset(at, o, r);
+        };
+        let w: [Self; 3] = core::array::from_fn(|i| at[i] - o[i]);
+        let rho = (w[0].powi(2) + w[1].powi(2) + w[2].powi(2)).sqrt();
+        enclose_expansion(&stand, 0.0) / (rho + r)
+    }
+
     /// The exact expansions enclosed where every coefficient is a stated
     /// point whose digits an exact expansion keeps
     /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure

@@ -84,6 +84,8 @@ pub(super) enum Posed {
     AxisRadialZ = 8,
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
+    /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
+    SphereOffset = 10,
 }
 
 impl Posed {
@@ -98,6 +100,7 @@ impl Posed {
             Self::AxisRadialY,
             Self::AxisRadialZ,
             Self::AxisOffset,
+            Self::SphereOffset,
         ]
         .into_iter()
         .find(|p| *p as u64 == payload)
@@ -179,6 +182,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::AxisRadialY => foot(x).radial[1],
             Posed::AxisRadialZ => foot(x).radial[2],
             Posed::AxisOffset => foot(x).offset,
+            Posed::SphereOffset => T::sphere_offset([x[0], x[1], x[2]], [x[3], x[4], x[5]], x[6]),
         },
     })
 }
@@ -536,6 +540,16 @@ impl<T: Real> Sym<T> {
             ],
             offset: read(Posed::AxisOffset, plain.offset, values.offset),
         }
+    }
+
+    /// [`Real::sphere_offset`], a posed reading.
+    pub(super) fn posed_sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let plain = crate::real::plain_sphere_offset(at, o, r);
+        Self::reading(
+            Posed::SphereOffset,
+            plain,
+            &[at[0], at[1], at[2], o[0], o[1], o[2], r],
+        )
     }
 
     /// **A posed reading**: the node of `posed` over the plain formula's

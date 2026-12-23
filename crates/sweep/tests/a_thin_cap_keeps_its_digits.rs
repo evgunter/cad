@@ -62,6 +62,7 @@ fn a_thin_cap_measures_to_its_closed_form() {
         // The area to a few ulps; the volume to that times the
         // divergence theorem's own `R/h`, which main's iso-rectangle
         // reading met too (`R = 1`).
+        println!("THINCAP {h:e} {dv:e} {da:e}");
         assert!(
             da.abs() < 4.0 * f64::EPSILON,
             "h = {h:e}: area off by {da:e}"

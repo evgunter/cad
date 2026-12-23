@@ -158,7 +158,8 @@ pub use curved::{
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_closed_form, curved_face, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    seam_loops, sphere_face_at_offset, sphere_offset, sphere_region_cover,
+    sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{

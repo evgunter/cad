@@ -109,7 +109,7 @@ pub use real::{
     Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, Expression,
     NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport, Unadmitted,
     Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length, is_underflowed_length,
-    is_zero_length, plain_axis_foot, poison, pow2, radius_gap, width,
+    is_zero_length, plain_axis_foot, plain_sphere_offset, poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;

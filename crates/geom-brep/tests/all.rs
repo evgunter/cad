@@ -72,6 +72,8 @@ mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
 mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
+#[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
+mod a_sphere_face_reads_no_datum_at_a_lever;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]

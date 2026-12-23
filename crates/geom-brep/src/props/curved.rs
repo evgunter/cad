@@ -2252,6 +2252,46 @@ pub fn curved_face_holding<T: Decide>(
     sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
+    curved_face_read(surface, loops, held, None, sense, band)
+}
+
+/// [`curved_face_holding`] of a sphere face given its anchor's `offset`
+/// from the sphere ([`sphere_offset`]) rather than read from its centre.
+/// The offset does not move with the point the face is read about, so a
+/// caller that carries the face to another point reads it from the
+/// record as stored, before the carry, and the centre is never rounded
+/// at its own distance from that point.
+///
+/// # Errors
+///
+/// As [`curved_face_holding`]; [`PropsError::Defect`] for a surface that
+/// is not a sphere.
+pub fn sphere_face_at_offset<T: Decide>(
+    surface: &Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+    held: &[Point3<T>],
+    offset: T,
+    sense: crate::FaceSense,
+    band: Band,
+) -> Result<FaceContribution<T>, PropsError> {
+    let Surface::Sphere { .. } = surface else {
+        return Err(PropsError::Defect {
+            what: "an anchor's offset from a sphere given for a face on another surface",
+        });
+    };
+    curved_face_read(surface, loops, held, Some(offset), sense, band)
+}
+
+/// [`curved_face_holding`], a sphere's anchor offset read from its record
+/// where `sphere_offset` is `None` ([`sphere_face_at_offset`]).
+fn curved_face_read<T: Decide>(
+    surface: &Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+    held: &[Point3<T>],
+    sphere_offset: Option<T>,
+    sense: crate::FaceSense,
+    band: Band,
+) -> Result<FaceContribution<T>, PropsError> {
     // The empty rule's one dispatch: no loop bounds area.
     if !loops.iter().any(|l| crate::chart_image::bounds_area(l)) {
         return whole_surface(surface, sense);
@@ -2279,6 +2319,7 @@ pub fn curved_face_holding<T: Decide>(
                 axis,
                 loops,
                 held,
+                sphere_offset,
                 sense,
                 band,
             )
@@ -4319,19 +4360,44 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 // Sphere
 // ---------------------------------------------------------------------
 
-/// **A sphere face bounded by circle arcs, holes included** — closed
-/// form, no chart. The radial flux term needs the face's area, and on a
-/// sphere of radius `R` Gauss–Bonnet gives it from the boundary alone:
+/// **A sphere face bounded by circle arcs, holes included**, read at the
+/// face (`[geom-brep.face-anchored.shape]`) in closed form, with no
+/// chart: its flux about the world origin `c₀` is `(a − c₀)·A⃗ + S(a)`, `a`
+/// the face's anchor ([`super::loops_anchor`]), `A⃗` its boundary's vector
+/// area summed about the anchor's lever ([`loop_vector_area`]), and `S(a)
+/// = ∫(x − a)·n dA` the face's own shape term. The centre levers neither
+/// the shape term nor the area of a face short against the radius: it
+/// enters through the anchor's `offset` from the sphere, read error-free
+/// ([`sphere_offset`]), and each circle's plane.
+///
+/// With `N = (x − c)/R`, `w = a − c`, `e = w/|w|` and `d = |w| − R` the
+/// anchor's offset, a point of the sphere stands `(x − a)·N = R·(1 − e·N) −
+/// d·(e·N)` off the anchor, so
+///
+/// ```text
+/// S(a)  =  R³·K − d·(A⃗·e),     Area  =  R²·K + A⃗·e,     K = ∫(1 − e·N) dΩ
+/// ```
+///
+/// where `K` is of one sign over the face, of the fourth order in its
+/// extent over the radius, and read from the boundary alone
+/// ([`sphere_curvature`]). Both follow the traversal, which runs with
+/// the face on its left under the outward normal; the area is signed by
+/// the sense bit. This is the reading of a face whose boundary lies
+/// within a radius of the anchor and which is the smaller side of it
+/// ([`SphereShape::near`]), where `R·Area` and `w·A⃗` agree in their
+/// leading digits.
+///
+/// Any other face spans a share of its sphere, its extent is the
+/// radius's own scale, and it is read as `S(a) = σ·R·Area − w·A⃗` (`σ` the
+/// sense bit), with its area by Gauss–Bonnet from the boundary alone:
 ///
 /// ```text
 /// Area / R²  =  2π(1 − r)  −  Σ_loops ( Σ_arcs ∫κ_g ds  +  Σ_vertices ε )
 /// ```
 ///
 /// for a face of one outer loop and `r` rings (`χ = 1 − r`), with `κ_g`
-/// the geodesic curvature against the face's OUTWARD normal
-/// `N = σ·(p − c)/R` (`σ` the sense bit) and `ε` the signed turning
-/// angle at each vertex, both read by [`sphere_loop`]. The flux is
-/// `σ·R·Area + c·A⃗`, with `A⃗` summed over every loop.
+/// the geodesic curvature against the outward normal and `ε` the signed
+/// turning angle at each vertex, both read by [`sphere_loop`].
 ///
 /// Every face the sphere carries is bounded by circles — a rim, a
 /// meridian great circle, a section tilted against the chart — so this
@@ -4340,20 +4406,24 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 /// meridian that arrives in lineage pieces, which turns by zero at each
 /// joint and needs no fold.
 ///
-/// The premises are the formula's own, each a named decide: every edge
+/// The premises are Gauss–Bonnet's own, each a named decide: every edge
 /// is a circle on the sphere, every loop closes and no junction is a
-/// cusp ([`sphere_loop`]); the region left of the outer loop has solid
-/// angle strictly inside `(0, 4π)` (`props_sphere_loop_area`, the
-/// smaller of it and its complement's); each ring's hole has positive
-/// solid angle (`props_sphere_hole_area`); and the face's own solid
-/// angle, the region less its holes, is positive
-/// (`props_sphere_face_area`, decided once, by [`sphere_loop_side`],
-/// for a face with holes — a one-loop face's is its region's). Those
-/// see degeneracy only: a loop read under the wrong bit measures a
-/// complement, which is in range too. What reads the bit against the
-/// boundary is [`sphere_loop_side`], first; a bit it contradicts
-/// refuses, because the radial term reads the bit. Every solid angle
-/// is read by [`solid_angle`], which keeps a small region's digits.
+/// cusp ([`sphere_loop`]); the region left of the outer loop and its
+/// complement both have positive area (`props_sphere_loop_area`, the
+/// smaller of the two); each ring's hole has positive area
+/// (`props_sphere_hole_area`); and the face's own area, the region less
+/// its holes, is positive (`props_sphere_face_area`, decided once, by
+/// [`sphere_loop_side`], for a face with holes — a one-loop face's is
+/// its region's). Each is read as the region's mean width, `2·A/P` over
+/// its boundary's length ([`region_width_side`]), the reading every other
+/// kind's area takes ([`mean_width_side`]): a length of the region's own
+/// size, where the solid angle levered by the radius is of the second
+/// order in it. Those see degeneracy only: a loop read under the wrong
+/// bit measures a complement, which is in range too. What reads the bit
+/// against the boundary is [`sphere_loop_side`], first; a bit it
+/// contradicts refuses, because the area reads the bit. Every solid
+/// angle is read by [`solid_angle`], which keeps a small region's
+/// digits.
 ///
 /// # Errors
 ///
@@ -4371,14 +4441,16 @@ fn sphere_face<T: Decide>(
     axis: Vec3<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
+    offset: Option<T>,
     sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
+    let empty = PropsError::SphereLoop {
+        what: "sphere face with an empty boundary",
+    };
     let gauss = sphere_loops(center, radius, loops, band)?;
     let Some((outer, rings)) = gauss.split_first() else {
-        return Err(PropsError::SphereLoop {
-            what: "sphere face with an empty boundary",
-        });
+        return Err(empty);
     };
     if let MaterialSign::Encoded(side) =
         side_of_sphere_loops(center, radius, arm, axis, &gauss, held, band)?
@@ -4394,26 +4466,284 @@ fn sphere_face<T: Decide>(
     // The face lies left of its loops under the OUTWARD normal, which
     // is the chart normal's left exactly when the bit is set.
     let region = solid_angle(center, outer, sense.same_sense());
-    require_solid_angle_as(
+    require_region(
         "props_sphere_loop_area",
         region.min(solid_angle(center, outer, !sense.same_sense())),
-        arm,
+        outer,
+        radius,
         band,
     )?;
     let mut solid = region;
     for ring in rings {
         let hole = solid_angle(center, ring, !sense.same_sense());
-        require_solid_angle_as("props_sphere_hole_area", hole, arm, band)?;
+        require_region("props_sphere_hole_area", hole, ring, radius, band)?;
         solid = solid - hole;
     }
-    let area = radius.powi(2) * solid;
-    let va = gauss.iter().fold(Vec3::zero(), |va, g| va + g.vector_area);
-    let radial = radius * area;
-    let radial = sense.signed(radial);
+    let anchor = super::loops_anchor(loops).ok_or(empty)?;
+    let mut va = Vec3::zero();
+    for edges in loops {
+        va = va + loop_vector_area(edges, anchor.lever)?;
+    }
+    let offset = offset.unwrap_or_else(|| sphere_offset(&anchor, center, radius));
+    let read = SphereShape {
+        center,
+        radius,
+        anchor,
+        offset,
+    }
+    .read(&gauss, va, solid, sense);
     Ok(FaceContribution {
-        flux: radial + (center - Point3::origin()).dot(va),
-        area,
+        flux: anchor.from(Point3::origin()).dot(va) + read.flux,
+        area: read.area,
     })
+}
+
+/// **A face anchor's offset from a sphere**, `d = |a − center| − radius`,
+/// read without rounding at the centre's distance: the vertex corner
+/// `l`'s own offset `d₀` error-free ([`Real::sphere_offset`], over two
+/// stored points), and the anchor's short offset `o` from it through
+///
+/// ```text
+/// |a − c|² − R²  =  d₀·(d₀ + 2R) + (2(l − c) + o)·o
+/// ```
+///
+/// whose terms are of the size `R` times the face's extent and are
+/// divided by about `2R`. So `d` is off by the rounding of the face's
+/// extent, wherever the centre stands. A caller that reads the face
+/// about another point reads it before it carries the centre, which
+/// would round at its own distance ([`sphere_face_at_offset`]).
+pub fn sphere_offset<T: Real>(anchor: &FaceAnchor<T>, center: Point3<T>, radius: T) -> T {
+    let (l, o) = (anchor.lever, anchor.offset);
+    let d = T::sphere_offset([l.x, l.y, l.z], [center.x, center.y, center.z], radius);
+    let w = l - center;
+    let stand = d * (d + radius + radius) + (w + w + o).dot(o);
+    stand / ((w + o).norm() + radius)
+}
+
+/// A sphere face's anchor against its sphere, as its shape term reads it
+/// ([`sphere_face`]).
+struct SphereShape<T: Real> {
+    center: Point3<T>,
+    radius: T,
+    anchor: FaceAnchor<T>,
+    /// The anchor's offset from the sphere ([`sphere_offset`]).
+    offset: T,
+}
+
+impl<T: Decide> SphereShape<T> {
+    /// The face's shape term `S(a)` (as `flux`) and its area, from its
+    /// loops, their vector area `va` and its solid angle by Gauss–Bonnet,
+    /// `solid`: the two forms of [`sphere_face`], the one read at the
+    /// face where the face is [`Self::near`] its anchor.
+    fn read(
+        &self,
+        gauss: &[SphereLoop<T>],
+        va: Vec3<T>,
+        solid: T,
+        sense: crate::FaceSense,
+    ) -> FaceContribution<T> {
+        let radius = self.radius;
+        let w = self.anchor.from(self.center);
+        let e = w / w.norm();
+        let curvature = sphere_curvature(self, e, gauss);
+        let along = va.dot(e);
+        let whole = radius.powi(2) * solid;
+        let near = self.near(gauss, solid);
+        FaceContribution {
+            flux: near.select_le_zero(
+                radius.powi(3) * curvature - self.offset * along,
+                sense.signed(radius * whole) - w.dot(va),
+            ),
+            area: near.select_le_zero(sense.signed(radius.powi(2) * curvature + along), whole),
+        }
+    }
+
+    /// **Whether the face lies about its anchor**, `≤ 0` where it does:
+    /// every point of its boundary within a radius of the anchor's foot on
+    /// the sphere, a chord of a sixth of a turn, and its solid angle
+    /// under a hemisphere's. A boundary inside that cap (`π` sr) bounds a
+    /// region inside it and one that holds the rest of the sphere (`3π`),
+    /// and the second condition picks the first. Both forms read a face
+    /// at this threshold alike, so it is a value's choice and decides
+    /// nothing. It reads the anchor's offset and no direction, so an
+    /// anchor at the centre, which has none, reads the other form.
+    fn near(&self, gauss: &[SphereLoop<T>], solid: T) -> T {
+        let (lever, by) = (self.anchor.lever, self.anchor.offset);
+        let half = T::from_f64(0.5);
+        let reach = gauss
+            .iter()
+            .flat_map(|lp| &lp.arcs)
+            .fold(T::zero(), |reach, arc| {
+                // Past its two ends an arc's third runs no farther than
+                // half its own length.
+                let run = arc.radius * arc.third() * half;
+                arc.about(lever)
+                    .iter()
+                    .fold(reach, |reach, &p| reach.max((p - by).norm() + run))
+            });
+        ((reach + self.offset.abs()) / self.radius - T::one()).max(solid - T::tau())
+    }
+}
+
+/// **`K = ∫(1 − e·N) dΩ` over a sphere face**, signed by its loops'
+/// traversal, with `e` the direction of its anchor from the centre
+/// ([`SphereShape`]): its solid angle less its vector area along `e`,
+/// both of the second order in the face's extent over the radius, where
+/// `K` is of the fourth. It is summed from the boundary in terms of
+/// that order: each is formed from offsets `p − q` of the face's points
+/// from `q = c + R·e`, the anchor's foot on the sphere, so none is levered
+/// by the radius, and the sum is off by about `u·s³` for a face of
+/// extent `s·R`, the rounding of its own points.
+///
+/// Per piece of arc from `A` to `B` (the face's fan about `q`), with `a =
+/// A − e` and `b = B − e` in radii, `K` is the sum of
+///
+/// * the triangle `(q, A, B)`'s ([`triangle_curvature`]);
+/// * the segment between the arc and the geodesic `AB`, read about `A`
+///   ([`segment_curvature`]);
+/// * that reading carried from `A` to `q`: `(A − e)·n̂` times the vector
+///   area the arc cuts off its chord, `ρ²/2·(Δt − sin Δt)` along its unit
+///   axis `n̂`. The geodesic's own segment is not in it: `A` is normal to
+///   its axis, and its part along `e` meets the triangle's
+///   ([`triangle_curvature`]).
+///
+/// Each arc is taken in thirds, so no piece runs a half turn, and each
+/// loop is closed through its vertices' stored points by the triangles
+/// over the gaps (`[geom-brep.face-anchored.closed]`), or across the gap
+/// between one edge's end and the next one's start where it states none.
+///
+/// **Each point is read as its place on the sphere**, the direction it
+/// stands in from the centre ([`on_sphere`]): the sphere's record states
+/// the surface, the boundary where on it the face ends, and how far a
+/// stored circle stands off the sphere, by the rounding of its record at
+/// the radius or by the band, enters no term. Read as it stands, a rim
+/// `δ` off the sphere would move the flux by `δ` times the face's area.
+fn sphere_curvature<T: Decide>(shape: &SphereShape<T>, e: Vec3<T>, gauss: &[SphereLoop<T>]) -> T {
+    let SphereShape {
+        center,
+        radius,
+        anchor,
+        offset,
+    } = shape;
+    let (l, by) = (anchor.lever, anchor.offset);
+    // A point of the face from the anchor's foot, in radii, given its
+    // offset from the anchor's lever.
+    let rise = e * *offset;
+    let from_foot = |p: Vec3<T>| on_sphere(e, (p - by + rise) / *radius);
+    let mut sum = T::zero();
+    for lp in gauss {
+        for (i, arc) in lp.arcs.iter().enumerate() {
+            let points = arc.about(l).map(from_foot);
+            let third = arc.third();
+            let n = arc.axis;
+            // The carrier plane's offset from the centre over its circle's
+            // reach, and `ρ²/R²` as the carrier states them.
+            let plane = (arc.centre - *center).dot(n);
+            let reach = plane.powi(2) + arc.radius.powi(2);
+            let fit = arc.radius.powi(2) / reach;
+            let tilt = (plane / reach.sqrt()).abs();
+            // `(A − e)·n̂`, one number along the arc.
+            let lean = points[0].dot(n);
+            let segment = segment_curvature(fit / (T::one() + tilt), third);
+            let stored = points
+                .windows(2)
+                .fold(T::zero(), |k, ab| k + triangle_curvature(e, ab[0], ab[1]))
+                + T::from_f64(3.0)
+                    * (lean * fit * T::from_f64(0.5) * third.less_sin()
+                        + plane.select_le_zero(-segment, segment));
+            sum = if arc.forward {
+                sum + stored
+            } else {
+                sum - stored
+            };
+            let gaps = match arc.vertices {
+                Some((start, end)) => [(start, arc.from), (arc.at, end)],
+                None => {
+                    let next = &lp.arcs[(i + 1) % lp.arcs.len()];
+                    [(arc.at, next.from), (arc.at, arc.at)]
+                }
+            };
+            for (p, q) in gaps {
+                sum = sum + triangle_curvature(e, from_foot(p - l), from_foot(q - l));
+            }
+        }
+    }
+    sum
+}
+
+/// **The offset from the unit `e` of the point of the unit sphere in the
+/// direction `e + a`**, for `a` short of a radius: `T − e·|T|²/(1 + √(1 −
+/// |T|²))` with `T` the part of `a` across `e` over `|e + a|`. The part of
+/// `a` along `e` is read only there, so an `a` off the sphere by `δ` moves
+/// the point by `δ·|a|`, across `e`.
+fn on_sphere<T: Real>(e: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
+    let along = a.dot(e);
+    let across = a - e * along;
+    let across = across / ((T::one() + along).powi(2) + across.norm_squared()).sqrt();
+    let square = across.norm_squared();
+    // Held off a negative radicand past a quarter turn from `e`, where no
+    // near face has a point.
+    let up = (T::one() - square).max(T::zero()).sqrt();
+    across - e * (square / (T::one() + up))
+}
+
+/// **`∫(1 − e·N) dΩ` over the geodesic triangle `(e, A, B)`, less the
+/// part along `e` of the vector area between its side `AB` and the chord**:
+/// its solid angle `2·atan(E/D)` less half of `E = e·(A × B)`, with `a = A −
+/// e` and `b = B − e` given. On the unit sphere `D = 1 + e·A + e·B + A·B` is
+/// `4 − q`, `q` half the sum of the triangle's squared chords, so with `w
+/// = E/D` it is
+///
+/// ```text
+/// 2·atan w − E/2  =  E·q/(2D) − 2·(w − atan w)
+/// ```
+///
+/// each term of the fourth order in the sides, `E` read as `e·(a × (b −
+/// a))`. `D` is at least `1` for the points a near face has
+/// ([`SphereShape::near`]), and is held there, so a face read by the other
+/// form divides by no zero here.
+fn triangle_curvature<T: Real>(e: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
+    let side = b - a;
+    let volume = e.dot(a.cross(side));
+    let chords = (a.norm_squared() + b.norm_squared() + side.norm_squared()) * T::from_f64(0.5);
+    let across = (T::from_f64(4.0) - chords).max(T::one());
+    volume * chords / (across + across) - twice_less_atan(volume, across)
+}
+
+/// **`∫(1 − A·N) dΩ` over the segment between an arc of a circle on the
+/// unit sphere and the geodesic between its ends**, about the arc's own
+/// end `A`: the arc turns by `delta` (at most a third of a turn) about
+/// its axis, whose plane stands `1 − k` off the centre, `0 ≤ k ≤ 1`.
+///
+/// With `h = 1 − k` and `r² = k(2 − k)` the segment's solid angle is
+/// `2·atan(h·tan(Δ/2)) − h·Δ` and its vector area along `A` is
+/// `h·r²/2·(Δ − sin Δ)`. For `s, c` the sine and cosine of `Δ/2` and `v =
+/// k·s·c/(1 − k·s²)`, their difference is
+///
+/// ```text
+/// k²(3 − k)/2·(Δ − sin Δ) + 2(v − atan v) − 2·k·s²·v
+/// ```
+///
+/// each term at most `k²·Δ³`, which the arc's length over the radius
+/// (about `√(2k)·Δ`) bounds to the third order, so none is levered by
+/// the radius on a small circle or a great one.
+fn segment_curvature<T: Real>(k: T, delta: T) -> T {
+    let two = T::from_f64(2.0);
+    let (s, c) = (delta / two).sin_cos();
+    let (num, den) = (k * s * c, T::one() - k * s.powi(2));
+    k.powi(2) * (T::from_f64(3.0) - k) / two * delta.less_sin() + twice_less_atan(num, den)
+        - two * k * s.powi(2) * num / den
+}
+
+/// `2·(w − atan w)` at `w = num/den`, `den > 0`: as `2w³/(1 + w²) − (φ − sin
+/// φ)` with `φ = 2·atan w`, whose terms are of its own order
+/// ([`Real::less_sin`]).
+fn twice_less_atan<T: Real>(num: T, den: T) -> T {
+    let two = T::from_f64(2.0);
+    let w = num / den;
+    // atan2: chart — the chart's own closed form
+    let turn = two * num.atan2(den);
+    two * w.powi(3) / (T::one() + w.powi(2)) - turn.less_sin()
 }
 
 /// **The solid angle of the region on one side of a loop**, left of it
@@ -4590,21 +4920,30 @@ fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     T::from_f64(2.0) * q.dot(a.cross(b)).atan2(across)
 }
 
-/// Require a solid angle (sr) to be definitely positive, levered by the
-/// sphere radius; a refusal is [`PropsError::SphereLoop`] named by the
-/// predicate.
-fn require_solid_angle_as<T: Decide>(
+/// The sign of a sphere region's mean width `2·A/P` under `name`, from
+/// its solid angle (sr) and its boundary's `length`
+/// ([`mean_width_side`]).
+fn region_width_side<T: Decide>(
     name: &'static str,
     angle: T,
-    arm: Lever<T>,
+    length: T,
+    radius: T,
+    band: Band,
+) -> Result<Sign, PropsError> {
+    mean_width_side(name, (radius.powi(2) * angle, length), band)
+}
+
+/// Require the region of solid angle `angle` that `lp` bounds to have
+/// definitely positive width ([`region_width_side`]); a refusal is
+/// [`PropsError::SphereLoop`] named by the predicate.
+fn require_region<T: Decide>(
+    name: &'static str,
+    angle: T,
+    lp: &SphereLoop<T>,
+    radius: T,
     band: Band,
 ) -> Result<(), PropsError> {
-    match classify_as(
-        name,
-        Margin::levered(angle, arm),
-        band,
-        PropsCheck::Inventory,
-    )? {
+    match region_width_side(name, angle, lp.length(), radius, band)? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop { what: name }),
     }
@@ -4612,20 +4951,24 @@ fn require_solid_angle_as<T: Decide>(
 
 /// One loop of a sphere face read against the CHART normal
 /// `(p − c)/R`: its arcs in traversal order, the geodesic curvature
-/// they integrate, the turning at its vertices, and its vector area
-/// `(1/2)∮(p − c)×dp` ([`loop_vector_area`]), which is `∫n dA` over
-/// the region left of it.
+/// they integrate, and the turning at its vertices.
 struct SphereLoop<T: Real> {
     arcs: Vec<SphereArc<T>>,
     curvature: T,
     corners: T,
-    vector_area: Vec3<T>,
 }
 
 impl<T: Real> SphereLoop<T> {
     /// `Σ∫κ_g ds + Σε` against the chart normal.
     fn turning(&self) -> T {
         self.curvature + self.corners
+    }
+
+    /// The loop's length.
+    fn length(&self) -> T {
+        self.arcs
+            .iter()
+            .fold(T::zero(), |l, arc| l + arc.radius * arc.extent.get())
     }
 }
 
@@ -4654,6 +4997,37 @@ struct SphereArc<T: Real> {
     /// read on ([`require_cusps_free`]).
     carrier: Curve3<T>,
     span: (T, T),
+    /// The stored points of its traversal's start and end vertices, where
+    /// its loop states them ([`LoopEdge::vertex_points`]).
+    vertices: Option<(Point3<T>, Point3<T>)>,
+}
+
+impl<T: Real> SphereArc<T> {
+    /// A third of its span.
+    fn third(&self) -> T {
+        self.extent.get() / T::from_f64(3.0)
+    }
+
+    /// Its points at its thirds in its stored direction, each its offset
+    /// from `at`: its two ends as its edge evaluates them, so the faces
+    /// either side of an edge read the same points, and between them its
+    /// stored start and a chord of its own length.
+    fn about(&self, at: Point3<T>) -> [Vec3<T>; 4] {
+        let (first, last) = if self.forward {
+            (self.from, self.at)
+        } else {
+            (self.at, self.from)
+        };
+        let u = self.start - self.centre;
+        let w = self.axis.cross(u);
+        let third = self.third();
+        let first = first - at;
+        let step = |phi: T| {
+            let half = (phi * T::from_f64(0.5)).sin().powi(2);
+            first + w * phi.sin() - u * (half + half)
+        };
+        [first, step(third), step(third + third), last - at]
+    }
 }
 
 /// [`sphere_loop`] over every loop of a face.
@@ -4805,6 +5179,7 @@ fn sphere_loop_uncusped<T: Decide>(
             reach_at: reach(at),
             carrier: e.carrier.clone(),
             span: (e.t0, e.t1),
+            vertices: e.vertex_points(),
         });
     }
     let mut corners = T::zero();
@@ -4825,7 +5200,6 @@ fn sphere_loop_uncusped<T: Decide>(
         arcs,
         curvature,
         corners,
-        vector_area: loop_vector_area(edges, center)?,
     })
 }
 
@@ -5020,11 +5394,12 @@ fn side_of_sphere_loops<T: Decide>(
         [one] => pole_free_side(center, radius, arm, axis, one, held, band),
         [_, _, ..] => {
             for (left, side) in [(true, Sign::Positive), (false, Sign::Negative)] {
-                if classify_as(
+                if region_width_side(
                     "props_sphere_face_area",
-                    Margin::levered(claimed_area(center, gauss, left), arm),
+                    claimed_area(center, gauss, left),
+                    gauss.iter().fold(T::zero(), |l, lp| l + lp.length()),
+                    radius,
                     band,
-                    PropsCheck::Inventory,
                 )? == Sign::Positive
                 {
                     return Ok(MaterialSign::Encoded(side));
@@ -8051,7 +8426,6 @@ mod pole_climb_rows {
             arcs,
             curvature: 0.0,
             corners: 0.0,
-            vector_area: Vec3::new(0.0, 0.0, 0.0),
         }
     }
 
