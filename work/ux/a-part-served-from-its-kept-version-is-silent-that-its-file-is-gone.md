@@ -4,6 +4,8 @@ kind: issue
 title: A part served from its kept version says nothing when its own file is gone or damaged
 status: open
 opened: 2026-12-22
+priority: P2
+cost: M
 ---
 
 

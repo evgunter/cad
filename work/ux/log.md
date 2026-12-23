@@ -3271,3 +3271,17 @@ before anything is placed, in one pass. It closes
 `a-callout-never-drawn-is-placed-at-a-guess` and
 `which-failures-get-a-callout-depends-on-the-window-you-came-from` when it
 merges.
+
+**00:07Z. 9272 (`part-product`, P1) read, approved and merged.** A document
+always says whether it is a part (`product: Extrude 1`, or `product: none`),
+the chooser greys one that isn't, with its reason and a button that opens it,
+and a host whose part fails says what is wrong and that the way out is in the
+part. Its gate ran on its lane's machine; four GPU rows need an adapter that
+box lacks, and the hosted run or the nightly is their first reading. Two
+things follow it:
+
+- PR 9815 selects what a creation makes: whichever of the two lands second
+  checks that adding a part selects the new instance.
+- The host cuts the part's act off its sentence at the word "Recourse",
+  because three refusals hold no account apart from their ending. The row on
+  `doctail` names the means to replace.
