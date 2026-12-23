@@ -289,3 +289,10 @@ job, PR 9513 head `27172cb428`): at `1e-6` a hundred units out reads
 (`extrusion_obliquity`). The rows pin the default `ε` row exactly, and
 at every row the as-built slab embedded and no refusal naming an end
 face or off the edge.
+
+**Moved since** (2026-12-22, PR 9814): the slabs lean `0.9ε`, so all
+reach the question at both scalars. PR 8408's part ask now refuses the
+on-edge ones on a long wall and a cap (`1v1`/`3v1`) before the walk reads
+the caps. No whole-body verdict names an end face; two pairs that do, asked
+alone, refuse on a loose bound
+(`a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`).

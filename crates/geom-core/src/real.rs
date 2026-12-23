@@ -1870,7 +1870,23 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// terminal grant of an EXISTENCE or overlap claim from boxes would be the
 /// violation. The two #990 shapes never reach this rule: neither branches
 /// on a bracket, so neither is a terminal grant at all.
-pub trait Bounds: Real {
+///
+/// # The asked read
+///
+/// [`Bounds::ends`] answers the ends of a value that certifies and
+/// `None` for one that does not: poison, or an enclosure whose
+/// computation left a domain. A comparison or a bound is formed from
+/// it, so the refusal is handled where the ends are read. A place that
+/// needs no bound (a seed, a cut, a direction) reads
+/// [`SpanLocate::middle`](crate::SpanLocate::middle).
+pub trait Bounds: crate::spline::SpanLocate {
+    /// The ends of the bracket, or `None` where the value does not
+    /// certify: NaN at `f64`, an enclosure below `Def` at
+    /// [`Interval`](crate::Interval), the inner scalar's answer at the
+    /// wrappers. At a dual it says its value was defined; it does not
+    /// make a dual certify ([`CertifiedEnclosure`]).
+    fn ends(self) -> Option<crate::Ends>;
+
     /// The infimum of the bracket the scalar carries — the value itself
     /// where the bracket is a point, NaN where the value is poison.
     fn lo(self) -> f64;
@@ -1883,6 +1899,10 @@ pub trait Bounds: Real {
 /// `f64` brackets itself exactly: `lo` = `hi` = the value. NaN stays NaN —
 /// poison surfaces through the bracket, never silently narrows away.
 impl Bounds for f64 {
+    fn ends(self) -> Option<crate::Ends> {
+        crate::Ends::of(self, self)
+    }
+
     fn lo(self) -> f64 {
         self
     }
