@@ -1103,7 +1103,7 @@ fn piece_holding<T: geom_brep::ScalarLanes>(
 /// holds a dropped sector**, its interior along unit `d`, its vertex at
 /// `p` inside that edge: the one of `sides` (a piece, and the edge of
 /// its loops `p` lies on) whose corner at `p` holds `d`, its edge's
-/// half-edge in it read as a straight corner there ([`corner_holds`]),
+/// half-edge in it read as a straight corner there ([`Corner::holds`]),
 /// each bound reaching to the end of the edge it runs to.
 ///
 /// # Errors
@@ -1111,7 +1111,7 @@ fn piece_holding<T: geom_brep::ScalarLanes>(
 /// [`Limit::BesideNoPiece`] where no one piece holds `d`: an edge other
 /// than a line, whose direction at `p` is not read here, or `d` decided
 /// along the edge. A side of the edge that reads in band escalates as
-/// the corner reading does ([`corner_holds`]: the sectors'
+/// the corner reading does ([`corner_refused`]: the sectors'
 /// coincidence), and a piece with no normal at `p` refuses as
 /// [`normal_at`] does.
 fn piece_beside<T: geom_brep::ScalarLanes>(

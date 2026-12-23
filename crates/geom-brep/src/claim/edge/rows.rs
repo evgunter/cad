@@ -284,6 +284,31 @@ fn a_wide_corner_is_apart() {
     }
 }
 
+/// **How short a wide corner's edge may be**: its end stands its length
+/// off an edge square to it or past square, and that times the sine off a
+/// sharper one. Past the band the two are apart, in it they refuse.
+#[test]
+fn a_wide_corner_of_a_short_edge_is_apart_where_its_end_is_past_the_band() {
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_3};
+    let past = band().escalate();
+    for (tilt, off) in [(FRAC_PI_2, 1.0), (3.0, 1.0), (1.1 * FRAC_PI_3, 0.914)] {
+        for other in [line(tilt, 1.0), arc(tilt, 1.0, 1.0)] {
+            for (share, apart) in [(1.05, true), (0.95, false)] {
+                let short = line(0.0, share * past / off);
+                let answer = read(&short, &other);
+                assert!(
+                    match answer {
+                        Ok(EdgeSide::Apart) => apart,
+                        Err(EdgeSideRefusal::InBand(_)) => !apart,
+                        _ => false,
+                    },
+                    "{tilt} at {share}: {answer:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A spline edge that curls back under a straight tangent**: at a clear
 /// angle it reads the side it leaves on, and not where it ends.
 #[test]

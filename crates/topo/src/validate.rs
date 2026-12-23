@@ -10107,8 +10107,8 @@ pub(crate) fn tier3_local_checks_marked<
     // Tier 3, the tied vertex (`crate::tied_vertex`, which states what
     // it reads and what it does not): every two sides leaving a vertex
     // along one ray are decided apart one order down and kept, or
-    // refused. Before the corner arm, which reads the order of two tied
-    // sides at one vertex from the ties kept here (`ray_pair`).
+    // refused. Before the corner arm, which reports no corner unread at
+    // a vertex where this refused a tie of two of its sides.
     // ------------------------------------------------------------------
     crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
     for (face_key, face) in body.faces.iter() {
@@ -20501,14 +20501,10 @@ mod tests {
         /// `+x` side. It stands above `E` (inside corner A) only for
         /// `s < 2θ/Δκ = 4e-6`, by at most `θ²/(2Δκ) = 1e-12`; past that it
         /// is below `E`, by 0.19 at `x = 1`.
-        ///
-        /// A row at today's outcome, which is false: read crossed on the
-        /// merge base and here alike, the first-order tilt between the two
-        /// tangents levered at the side's reach definite, though the arcs
-        /// part the other way past `4θ`
-        /// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+        /// So the corner is clear of it, though the tilt between the two
+        /// tangents over the side's reach stands past the band.
         #[test]
-        fn a_tilt_between_two_curved_sides_reads_crossed() {
+        fn a_tilt_between_two_curved_sides_is_a_valid_pinch() {
             let tol = Tol::witness();
             // `1e-6` at ε = 1e-9, scaled as `ε^(2/3)`, so at every ε the
             // tilt over the reach stays past the band and the stand-off
@@ -20539,14 +20535,7 @@ mod tests {
                 worst < tol.eps(),
                 "the circle never stands a band inside the corner"
             );
-            assert_eq!(
-                words,
-                vec![
-                    "PinchCornerCrossed".to_string(),
-                    "PinchCornerCrossed".to_string()
-                ],
-                "read crossed, as on the merge base"
-            );
+            assert_eq!(words, Vec::<String>::new(), "a valid pinch");
         }
     }
 }

@@ -482,11 +482,11 @@ fn first_out<T: Decide>(edge: &EdgeRun<T>, from: Point3<T>, far: T) -> u64 {
 }
 
 /// **Two edges leaving 60° or more apart, shown clear of the point.** Over
-/// a run of at most `s` metres on which its curvature is at most `1/(8s)`,
-/// an edge's points lie within an eighth of a radian of its tangent there.
-/// So the two edges' points at that distance lie at least 45° apart about
-/// the point, and each stands more than `s/2` off the other's run. The
-/// run is halved until `s/2` is decided past the band.
+/// a run of `s` metres on which its curvature is at most `κ ≤ 1/(8s)`, an
+/// edge's points lie within `κs` of its tangent there, an angle. So where
+/// the tangents stand `θ` apart, the end of each run stands at least
+/// `s·(sin θ − κs − κ′s)` off the other's run, `sin θ` read as 1 past a
+/// right angle. The run is halved until that is decided past the band.
 fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, EdgeSideRefusal> {
     const HALVINGS: u32 = 32;
     let straight_for = |edge: &EdgeRun<V>, share: u64| {
@@ -494,13 +494,20 @@ fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, 
         let chord = (edge.carrier.eval(end) - edge.start()).norm();
         let bend = bend_over(&edge.carrier, edge.cut(share).params);
         // `min(chord, 1/(8·bend))`, with no quotient by a zero bend.
-        chord / V::one().max(V::integer(8) * bend * chord)
+        (chord / V::one().max(V::integer(8) * bend * chord), bend)
+    };
+    let [a, b] = edges.each_ref().map(|e| e.heading(e.outward().0));
+    let sine = if at_least(V::zero(), a.dot(b)) {
+        V::one()
+    } else {
+        a.cross(b).norm()
     };
     let past = band.escalate_width().at::<V>();
     let mut most = None;
     for halving in 0..HALVINGS {
-        let [a, b] = edges.each_ref().map(|e| straight_for(e, SHARES >> halving));
-        let clear = a.min(b) * half();
+        let [(a, bend), (b, other)] = edges.each_ref().map(|e| straight_for(e, SHARES >> halving));
+        let run = a.min(b);
+        let clear = run * (sine - (bend + other) * run);
         if !geom_core::is_finite_length(clear) {
             continue;
         }

@@ -527,15 +527,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_curved_speed_hi" | "pm_census_curved_speed_floor" => {
             "whether a curved edge of the body is long enough to read along at this tolerance"
         }
-        "pm_census_overlap_corner_after_leaving"
-        | "pm_census_overlap_corner_before_arriving"
-        | "pm_census_overlap_corner_turn"
-        | "pm_census_overlap_corner_straight"
-        | "pm_census_overlap_corner_straddle"
-        | "pm_census_overlap_corner_bend"
-        | "pm_census_overlap_corner_bend_straddle" => {
-            "how the corners of two faces of the body on one carrier overlap where they meet"
-        }
         "pm_census_confirm_vv" => "whether two vertices a contact record names lie at one point",
         "pm_census_confirm_vf" => "whether a vertex a contact record names lies inside its face",
         "pm_census_confirm_ef" => {
@@ -545,13 +536,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             BooleanDecision::PartingOrder.subject()
         }
         slit::RIDER_CLOSED_DISC => BooleanDecision::ClosedDisc.subject(),
-        "bool_rider_pass_after_leaving"
-        | "bool_rider_pass_before_arriving"
-        | "bool_rider_pass_turn"
-        | "bool_rider_pass_straight"
-        | "bool_rider_pass_straddle"
-        | "bool_rider_pass_bend"
-        | "bool_rider_pass_bend_straddle" => BooleanDecision::RiderPass.subject(),
         // The line's wedges the result gate reads (`census::line_wedges`),
         // tier 3's pinch-corner reading under names of its own.
         crate::census::LINE_WEDGE_AFTER_LEAVING
@@ -3783,9 +3767,8 @@ pub enum BooleanError {
     /// A bound against a carried face that no departure reads
     /// (`sectors::side_read`'s `charged_read`, which the vertex-pair
     /// passes take, and `vtxfac::read_vertex_on_face`) refuses such a tie
-    /// as it stands, never read one order down (`sectors::charge_tie`);
-    /// so does a curve's side of a bound charged for the carriers'
-    /// curvature (`sectors::charged_side`). A side handed to a cone
+    /// as it stands, never read one order down (`sectors::charge_tie`).
+    /// A side handed to a cone
     /// (`sectors::given_side_read`) descends the tie by its jet, and
     /// refuses where the descent reads no side: its bend or the face's
     /// not certified (a spline face, a bisector of one), its parting from
@@ -5918,7 +5901,7 @@ impl BooleanError {
     ///
     /// **Its readers**, every ladder that keeps or stops on a Boolean
     /// refusal, all in the reduction (`boolean_reduce_declared_strategy`):
-    /// the sectors' crescent climb (`sectors::crescent`), the slit's piece
+    /// the coplanar sectors' climb (`sectors::sector_overlap`), the slit's piece
     /// rung (`slit::piece_rung`), the held pierces' climb
     /// (`vtxfac::faces_holding_pierce`), the vertex-on-face climb, and the
     /// overlap's boundary and corner refusals (`overlap::OverlapRefusal`).

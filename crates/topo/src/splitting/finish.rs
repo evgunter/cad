@@ -1370,8 +1370,10 @@ pub enum SplitFinishError {
         source: geom_core::Indeterminate,
     },
     /// A corner of the cut where pieces of the solid touch could not be
-    /// read to fuse the pinch's cones ([`super::section_cones`]): a side
-    /// of it has no departure read (a NURBS edge), or its face no normal
+    /// read to fuse the pinch's cones ([`super::section_cones`]), no
+    /// number lying in the band: a side of it carries no curve, the side
+    /// two of its edges leave each other on has no reading
+    /// ([`geom_brep::claim::edge::Unread`]), or its face has no normal
     /// there.
     ConeCornerUnread {
         /// The corner's vertex.
@@ -1802,9 +1804,8 @@ impl SplitFinishError {
                 .fmt(f),
             Self::ConeCornerUnread { .. } => write!(
                 f,
-                "a corner of the cut, where pieces of the solid touch, has a side whose \
-                 direction cannot be read (a NURBS edge), so whether it overlaps another \
-                 cannot be decided. {}",
+                "whether a corner of the cut, where pieces of the solid touch, overlaps \
+                 another could not be read. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::WholeBodySideEscalated { diag, .. } => diag

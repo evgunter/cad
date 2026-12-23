@@ -108,7 +108,6 @@ const RECHART: Door = Door {
 const VALIDATION: Door = Door {
     prefixes: &[
         "census_",
-        "pinch_corner_",
         "pm_census_",
         "ring_outer_",
         "self_intersection_",
@@ -1128,15 +1127,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: ring_outer_contact: body", CARRIER_CALL),
     ("validate.rs: ring_outer_contact_about_as: $name", FORWARDS),
     ("validate.rs: tier3_local_checks_marked: body", CARRIER_CALL),
-    ("validate.rs: wedge_holds_tied: ", ACCESSOR_LIKE_A_DOOR),
-    (
-        "validate.rs: wedge_holds_tied: names.after_leaving()",
-        CARRIER_CALL,
-    ),
-    (
-        "validate.rs: wedge_holds_tied: names.before_arriving()",
-        CARRIER_CALL,
-    ),
     (
         "vertex_section.rs: posed: (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE)",
         ROW_AND_STRADDLE,
@@ -1157,14 +1147,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
     ("cell_region.rs: clear_of_boundary: ARC_ROWS", ROW_FIELD),
-    (
-        "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: ",
-        ACCESSOR_LIKE_A_DOOR,
-    ),
-    (
-        "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: geom_brep::SideLength::from(r)",
-        NOT_FIRST,
-    ),
     ("contain.rs: face_placement: body", NOT_FIRST),
     ("contain.rs: face_placement_charted: body", NOT_FIRST),
     ("contain.rs: face_placement_passed: on_plane", FORWARDS),
@@ -1201,8 +1183,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: decide: (a, b)", NOT_FIRST),
     ("validate.rs: decide: other.origin()", NOT_FIRST),
     ("validate.rs: lines_meet: row", CLOSURE_FORWARDS),
-    ("validate.rs: wedge_holds_tied: a", NOT_FIRST),
-    ("validate.rs: wedge_holds_tied: x", NOT_FIRST),
 ];
 
 fn src() -> std::path::PathBuf {

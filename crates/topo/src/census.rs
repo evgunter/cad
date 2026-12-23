@@ -16961,6 +16961,9 @@ mod tests {
                             CensusContact::EdgeEdgeCross { side: None, .. } => {
                                 "unrecorded edge-edge cross".to_string()
                             }
+                            CensusContact::VertexOnEdge { .. } => {
+                                "unrecorded vertex on edge".to_string()
+                            }
                             other => format!("unrecorded {other:?}"),
                         },
                         ValidationError::SameSideInterference { .. } => {
@@ -16969,23 +16972,25 @@ mod tests {
                         ValidationError::ContactContradicted { .. } => {
                             "contact contradicted".to_string()
                         }
+                        ValidationError::CensusUndecidable { reason, .. } => {
+                            format!("undecidable {reason:?}")
+                        }
                         other => format!("{other:?}"),
                     })
                     .collect();
                 found.sort();
                 let mut want: Vec<String> = [
                     ["escalated bool_contact_edge"; 4].as_slice(),
-                    ["escalated pm_census_ee_span"; 4].as_slice(),
-                    // The merge base reads a vertex-on-edge contact here,
-                    // the vertex standing in band off the edge: the edge's
-                    // halves now carry that offset as their gap, and the
-                    // side reads in band.
-                    &["escalated pm_census_overlap_corner_after_leaving"],
+                    ["escalated pm_census_ee_span"; 2].as_slice(),
+                    // At `x = −1` each block's corner stands `ε/2` off the
+                    // other's edge, which runs `2φ` on past it and leaves
+                    // it by no more than the zero: a contact.
+                    ["unrecorded vertex on edge"; 2].as_slice(),
                     &["contact contradicted"],
-                    // The base's alike: the two faces share a strip
-                    // `2e-8` wide by at most `5e-10`, inside the band
-                    // (filed: `work/atrest/a-transverse-pairs-shared-strip-inside-the-band-reads-a-same-side-interference.md`).
-                    &["same-side interference"],
+                    // The two end faces share a sliver `φ` long and `ε/2`
+                    // deep, inside the band.
+                    &["undecidable ThinInBand"],
+                    &["undecidable MayOverlap"],
                     &["unrecorded edge-edge cross"],
                 ]
                 .concat()
