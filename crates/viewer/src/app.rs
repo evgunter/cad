@@ -13067,6 +13067,46 @@ mod properties_pane_tests {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
+    /// **No callout is drawn over the axes or the scale bar**: the plate
+    /// panned until its failed edges, and so their callouts, stand along
+    /// the viewport's foot, from one end of it to the other.
+    ///
+    /// *Red if* callouts are placed knowing nothing of the bearings.
+    #[test]
+    fn no_callout_is_over_the_axes_or_the_scale_bar() {
+        let mut driven = failing(WINDOW, 2, 0);
+        let home = driven.app.camera;
+        let mut over = Vec::new();
+        let mut near = 0;
+        for up in [0.05, 0.06, 0.07] {
+            for right in [-0.08, -0.06, -0.04, 0.0, 0.03, 0.06] {
+                let pan = crate::camera::CameraOp::Pan { right, up };
+                driven.app.camera = crate::camera::apply(&home, &pan).expect("a pan");
+                driven.quiet();
+                let painted = driven.quiet();
+                let shot = shot(&mut driven, 1.0, 1.0);
+                let foot = shot.viewport.bottom() - 90.0;
+                let bearings = painted.iter().filter(|(run, rect)| {
+                    shot.viewport.contains_rect(*rect)
+                        && rect.top() > foot
+                        && (["x", "y", "z"].contains(&run.as_str()) || run.ends_with(" m"))
+                });
+                let bearings: Vec<_> = bearings.collect();
+                assert_eq!(bearings.len(), 4, "the premise: {bearings:?}");
+                for area in &shot.areas {
+                    near += usize::from(area.bottom() > foot - 60.0);
+                    for (run, rect) in &bearings {
+                        if area.intersects(*rect) {
+                            over.push(format!("panned ({right}, {up}): {area:?} over {run:?}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(near > 0, "the premise: callouts stand by the foot");
+        assert!(over.is_empty(), "{}", over.join("\n"));
+    }
+
     /// One frame drawn as a window at a scale draws it.
     struct Shot {
         passes: u64,
@@ -28750,63 +28790,6 @@ mod properties_pane_tests {
                 }
             }
 
-            #[test]
-            fn zz_temp_save() {
-                let Some(dir) = std::env::var_os("PLANES_OUT") else {
-                    return;
-                };
-                for (what, doc, _) in slabs() {
-                    let path = std::path::Path::new(&dir)
-                        .join(format!("{}.pncad", what.replace(' ', "_")));
-                    let mut session = crate::session::DocSession::inline(doc, witness());
-                    session.pump();
-                    session.perform(SessionOp::Save(path));
-                }
-                let (doc, block, _) = crate::test_support::boss_on_block("boss", witness());
-                let at = |t: [f64; 3]| {
-                    editor_core::Placed::unmated(editor_core::test_support::moves_at(
-                        &pncad::document::Frame {
-                            translation: t,
-                            ..pncad::document::Frame::IDENTITY
-                        },
-                    ))
-                    .bundle()
-                };
-                let (doc, _) = inserted(
-                    &doc,
-                    Node::datum(Operand::Var(VarId::WORLD), at([0.0, 0.0, 0.004])),
-                    witness(),
-                );
-                let (doc, _) = inserted(
-                    &doc,
-                    Node::datum(Operand::Var(VarId::WORLD), at([0.0, 0.0, 0.03])),
-                    witness(),
-                );
-                let _ = block;
-                let mut session = crate::session::DocSession::inline(doc, witness());
-                session.pump();
-                session.perform(SessionOp::Save(
-                    std::path::Path::new(&dir).join("boss.pncad"),
-                ));
-                let step = LoopProgram::polygon([
-                    (0.0, 0.0),
-                    (0.06, 0.0),
-                    (0.06, 0.01),
-                    (0.02, 0.01),
-                    (0.02, 0.014),
-                    (0.012, 0.014),
-                    (0.012, 0.03),
-                    (0.0, 0.03),
-                ])
-                .expect("finite");
-                let (doc, _) = slab(&Doc::empty_derived("step", witness()), step, vec![]);
-                let mut session = crate::session::DocSession::inline(doc, witness());
-                session.pump();
-                session.perform(SessionOp::Save(
-                    std::path::Path::new(&dir).join("step.pncad"),
-                ));
-            }
-
             /// **Every pick, under every row, seats what was offered of it**:
             /// each face, edge and vertex of a block, a spool, a ball and a
             /// hollow elbow, a split's two halves with
@@ -29281,6 +29264,47 @@ mod properties_pane_tests {
                 driven.app.session.committed_doc().ids().len(),
                 before,
                 "the premise: the commit refuses it"
+            );
+        }
+
+        /// **A plane is drawn on the body where a free move has put it**:
+        /// the plane is read in the space the body is written in, and
+        /// both are drawn through that space's display frame.
+        ///
+        /// *Red if* the plane is drawn where it was written.
+        #[test]
+        fn a_plane_follows_a_free_move_of_its_body() {
+            let (doc, section) = inserted(
+                &Doc::empty_derived("plane-marks", witness()),
+                crate::test_support::rectangle([0.0, 0.0], 0.04, 0.02),
+                witness(),
+            );
+            let slab = Node::Extrude {
+                profile: section.into(),
+                distance: crate::test_support::len(0.01),
+            };
+            let (doc, slab) = inserted(&doc, slab, witness());
+            let mut driven = shown(doc, ToolKind::Split);
+            let frame = Frame {
+                translation: [0.1, 0.05, -0.02],
+                ..Frame::IDENTITY
+            };
+            for op in [
+                SessionOp::BeginFreeMove { node: slab },
+                SessionOp::PreviewFreeMove { node: slab, frame },
+            ] {
+                driven.app.perform_batch(vec![op]);
+                driven.quiet();
+            }
+            let display = driven.app.display_view();
+            assert!(display.space_frame(slab).is_some(), "the premise: moved");
+            let top = top_of(&driven, slab);
+            driven.select(Selection::Face(top));
+            assert_across(&driven, EdgeLane::GivenFirst, slab, "moved");
+            let (circle, _) = drawn(&driven, EdgeLane::GivenFirst).expect("drawn");
+            assert!(
+                circle.iter().all(|at| (at.z + 0.01).abs() < 1.0e-6),
+                "on the moved body's top: {circle:?}"
             );
         }
 

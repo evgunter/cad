@@ -1047,7 +1047,7 @@ pub fn plane_across(
         return Vec::new();
     };
     let radius = reach * (1.0 + PLANE_OVERSHOOT);
-    plane_legs(centre, normal * reach, Some(radius))
+    plane_legs(centre, normal * (0.5 * reach), Some(radius))
 }
 
 /// **What the picture draws of `what`, whole**: the legs of an edge, a
