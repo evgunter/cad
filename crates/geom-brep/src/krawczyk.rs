@@ -13,7 +13,7 @@
 //! matrix in `J(X)` is invertible.
 
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, Ends, Interval, SpanLocate as _};
+use geom_core::{Bounds, Ends, Interval};
 
 /// The determinant of a 3×3 interval matrix.
 pub(crate) fn det3(m: [[Interval; 3]; 3]) -> Interval {
@@ -48,7 +48,7 @@ pub(crate) fn mag(v: Interval) -> f64 {
 
 /// The midpoint of each enclosure of `v`, NaN where it has none.
 pub(crate) fn midpoint<const N: usize>(v: &[Interval; N]) -> [f64; N] {
-    v.map(|c| c.middle().unwrap_or(f64::NAN))
+    v.map(geom_core::interval::middle_of)
 }
 
 /// The midpoint of each enclosure of `m`.

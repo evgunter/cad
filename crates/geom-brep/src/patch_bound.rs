@@ -96,7 +96,7 @@
 //! read `NaN` and its boxes refused, and every consumer's `≤ ε` check
 //! refuses the face.
 
-use geom_core::{Bounds, SpanLocate as _};
+use geom_core::Bounds;
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
@@ -845,7 +845,11 @@ fn cross_norm_sup(a: &[[Interval; 3]], b: &[[Interval; 3]]) -> f64 {
 /// about it is what reports the trouble.
 fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
     core::array::from_fn(|c| {
-        let sum: f64 = vectors.iter().map(|v| v[c].middle().unwrap_or(0.0)).sum();
+        let sum: f64 = vectors
+            .iter()
+            .map(|v| geom_core::interval::middle_of(v[c]))
+            .filter(|m| m.is_finite())
+            .sum();
         #[allow(clippy::cast_precision_loss)]
         let m = sum / vectors.len() as f64;
         Interval::point(if m.is_finite() { m } else { 0.0 })

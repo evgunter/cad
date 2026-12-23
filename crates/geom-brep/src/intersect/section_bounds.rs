@@ -113,7 +113,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::pieces::span_row;
-use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point3, SpanLocate as _, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point3, Vec3};
 
 use crate::ssi::enclose::Box3;
 
@@ -814,7 +814,7 @@ fn witness<T: CertifiedBounds>(carrier: &NurbsCurve3<T>, params: (T, T)) -> Opti
 /// sides `±A` along `uᵢ`. Each side's value is `Qᵢ(c) + ∇Qᵢ(c)·(y − c)`
 /// within `qᵢ‖y − c‖²`, exact for a quadric.
 fn miranda(a: Quadric, b: Quadric, at: V3, reach: f64) -> bool {
-    let mid = |i: Interval| i.middle().unwrap_or(f64::NAN);
+    let mid = geom_core::interval::middle_of::<Interval>;
     let c = Vec3::new(
         Interval::point(mid(at.x)),
         Interval::point(mid(at.y)),

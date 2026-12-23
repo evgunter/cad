@@ -2190,8 +2190,8 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         // such rounding, which is the tighter where `|S|` is small next
         // to `|o|`.
         let corner = control[win.row(0)];
-        let o =
-            [corner.x, corner.y, corner.z].map(|c| Interval::point(c.middle().unwrap_or(f64::NAN)));
+        let o = [corner.x, corner.y, corner.z]
+            .map(|c| Interval::point(geom_core::interval::middle_of(c)));
         let zero = Interval::point(0.0);
         let (mut at, mut about, mut w) = ([zero; 3], [zero; 3], zero);
         for (i, bui) in bu.iter().enumerate() {

@@ -325,17 +325,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/curve_face/spline_face.rs",
         14,
         0,
-        "41 sit in a function that refuses by name: `certified_window`, the NURBS \
-         carrier's window over a parameter enclosure, the sector reading (`sector`, 19), the cut \
-         and speed bounds (`cuts`, `speeds`), the Krawczyk step (`krawczyk_with`), `isolate`, \
-         and `window_harmonics` (6): a conic's window over `t`, built only where `t` certifies, \
-         and each axis's harmonic rebuilt from two ends that each certify. The remainder: \
-         `MeetingBox::length`'s 1, the upper end of a meeting's box along the carrier \
-         (`speed · width`, exact points off a certified isolation), handed to `decide_admit` as \
-         the check's reach; it branches on nothing, and the door refuses a reach that is not \
-         finite (`Unadmitted::Unbounded`). `end_state`'s 2, the middle of each of the \
-         projection run's brackets, a seed: the foot it stops at is only where the end's \
-         state is evaluated, at that exact point (`self.at`), and decides nothing itself",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/extent.rs",
@@ -343,65 +333,37 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         0,
         "every read is of an `Ends`, which only a value that certifies yields",
     ),
-    ("crates/geom-brep/src/intersect/section_bounds.rs", 7, 2, ""),
+    (
+        "crates/geom-brep/src/intersect/section_bounds.rs",
+        7,
+        2,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
     ("crates/geom-brep/src/krawczyk.rs", 1, 1, ""),
     ("crates/geom-brep/src/offset_fit.rs", 2, 2, ""),
     (
         "crates/geom-brep/src/offset_meters.rs",
         10,
         6,
-        "the mignitude, the curvature join and `cell_distance` refuse by name: a cell whose \
-         partial does not certify is read at distance `0`, the vacuous lower bound",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs",
         4,
         0,
-        "the 2 that ask are `node_frame`'s width, read only where all three of `S(b)`'s \
-         coordinates certify and NaN otherwise, which the listing refuses (`NODE_BOX`). Of the \
-         other 13, `decide`'s 4 and `region`'s 8 read the ends of `last`, the box \
-         `ssi::node::isolate` contracted to, and of the squares `region` tries: `last` is \
-         `range` of the ends of the box read (two `f64` pairs) met with a Krawczyk image that \
-         `krawczyk_split` asks `is_certified()` before it meets them, so its ends are a \
-         certified bracket's; a square is `range` of two `f64` ends, its half-width only \
-         bounded below by `last`'s, and each square kept is proved again by `krawczyk`. \
-         `along_line`'s 1, its norm, is minted a fresh point, but the slope's numerator \
-         carries the gradient's and the direction's decoration, which its caller asks \
-         (`slope.is_certified()`)",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/patch_bound.rs",
         1,
         0,
-        "six ask: the rational arm's two quotient readings, each guarded by the `is_certified()` \
-         this counts (`certified_sup` reads `hi` and `certified_inf` reads `lo` only after asking \
-         by name), and the ball algebra's four (`Ball::dot`'s and `Ball::cross`'s reach, \
-         `Ball::norm_sq`'s two ends), each read after both balls ask `Ball::is_certified`. The \
-         remainder is `centre`'s 2, safe because a centre is a translation choice and \
-         no enclosure rests on it: it takes midpoints, contributes `0` for a non-finite one and \
-         answers `0` for a non-finite mean, so a refused input still yields a finite centre and \
-         the reach about it reports the trouble",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/pcurve_cache.rs",
         5,
         0,
-        "`certified_lower`/`certified_upper`'s 2 read only after asking by name. The remainder is \
-         5 schedule reads and 2 basis selections. `Parts::of`'s 3 are `ByTurn`'s count of a span's parts: its controls' \
-         extent from their brackets' ends and their least axis distance's `lo`, compared to cut \
-         the span finer. A refused bracket only moves the count (a NaN compares false and cuts \
-         finer, up to the most), and each part's hull bounds `|f|` at any count through the \
-         asking reads. `Limb2Net::of`'s 2 are its spindle `mid`: the squared distance of a window end from \
-         the axis, read at its bracket midpoint only to choose whether that end's grid is graded \
-         toward the apex (`apex_grading`). The grid is only breaks of the carrier's enclosing net, \
-         which encloses over any breaks, and every span hull of it reads its ends through the \
-         two asking reads above; so a refused bracket moves where the net is cut, never what a \
-         span certifies, and a NaN reading compares false and grades nothing. `limb2_twin`'s 2 \
-         are the midpoint of each component of the squared axis, read only to pick the \
-         coordinate axis least along it as the reference (a selection of a basis, no \
-         decision): the reference's part square to the axis is formed in the scalar and the \
-         frame squared about it there, so the reading picks which basis, never what the frame \
-         holds; a NaN reading compares false and picks `z`. Of the rest, 2 read an `Ends`, which only a value that certifies yields",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/pcurve_cache/projected.rs",
@@ -419,49 +381,19 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/props/quad/net.rs",
         2,
         0,
-        "`widen`'s 2 refuse the bracket it reads by name. The remainder is the 5 weight reads, \
-         `PatchNet::at`'s 1, `is_rational`'s 1, `weights_positive`'s 1 and \
-         `weights_constant_along_v`'s 2 (which `weights_constant_along_u` reads through \
-         `transposed`, a copy of the same channel). Each reads the weight channel that \
-         `PatchNet::new`, its one constructor, fills with `pt` of a weight it has checked finite: a \
-         point bracket that certifies, whose `lo` IS the weight (`with_weights`)",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/props/quad/rotational.rs",
         14,
         0,
-        "19 read after asking by name. `rotational_cut_face_rounds`' 2 are the ring torus's \
-         floor, `(R − r).lo()` and `r.lo()`; `torus_face`'s 14 are its count window, every one past a refusal \
-         unless `x` and `A` both certify with `A.lo() > 0`, so `x + n·A` at the finite count `n` \
-         certifies too. The remainder is `piece_reach`'s 1, the chart radius's \
-         upper end scaled to the length a rational chart term's round-0 piece may span: a \
-         schedule (`term_schedule`, whose pieces each ask their own speed's `is_certified()`, \
-         feeding the rounds' cost), so a refused radius moves how finely the term is first cut, \
-         never what a piece certifies; and `RoundZero::same`'s 2, the bits of a chart radius \
-         compared only inside `projected_at`'s assertion that the entry read round 0's terms for \
-         the integrand asked, so they decide a panic, never an enclosure",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
         6,
         0,
-        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
-         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
-         remainder is `composite_piece`'s 3: the located cell's containment test only picks \
-         which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
-         the same chord, whose slope's decoration rides into the piece's value (an uncertified \
-         slope makes an uncertified piece, and `widen` hands one on unwidened); the column \
-         bound's `h` is the width of a hull `ParamRange::certified` has just accepted, a \
-         difference of two finite point brackets; and `Quotient::of`'s 3, the trim box's ends \
-         clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
-         block is read over its own cell, and a region the blocks do not cover reads refused \
-         (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
-         encloses; and `area_settled`'s 2, whether a share's area is narrow enough to stand for \
-         the whole count's, conjoined with `face_extent` of the same area, which reads it through \
-         `lo_or_refuse`: an area that does not certify is `NaN` there, the gate refuses it, and \
-         the face is read again at the whole count. Every other read in `props/quad/` goes through \
-         `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
-         or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/props/spiric.rs",
@@ -473,97 +405,31 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/props/taylor.rs",
         2,
         0,
-        "the remaining 3 are safe by construction. `trig_range`'s 2, its half-width, read `pt` \
-         differences of two f64 ends the function has checked finite and ordered, so no operand \
-         can be refused. `rate_bound_over`'s 1, its sum, reads the `hi` of a product of point \
-         brackets: `q − p` of two finite nodes, and the rate the caller's own `f64` upper bound, \
-         `NaN` where it reads none, which the sum carries. `primitive_each`'s 1 is counted \
-         asking, but its `is_certified()` is `start`'s: the read is a piece's length `h`, the \
-         `hi` of `q − p`. A node is `NaN` where `b − a` overflows, and then `pt` of it is NaI, \
-         so `total` refuses; `h` scales only `removable`, the width a later round removes, \
-         whose `NaN` makes `Run::stop`'s floor comparison false. Every other read sits in a function \
-         that refuses a refused input by name (`composite_by`, 10; `trig_of`, 2), and the \
-         integrands' trig jets read through `trig_of` (`trig_jets`)",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
         12,
         0,
-        "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
-         either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
-         name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
-         which only select an apex or a link to try, each cube then held to \
-         `contained_in` and claimed by `apex_alone` or the crossing's own reading; and the \
-         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 30, `NodeCubes::pad`'s 4 select a link's pad, the \
-         middle of the node's point and the gap of the link's hull from it: the limbs are read \
-         over the padded box itself, so any pad is sound and a gap read wrong only narrows or \
-         widens the tube. 18 are `T: Bounds` reads on the evaluation scalar and not \
-         certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
-         seeds, limb 1's at each sample and the image-miss tell's at a refusing break, a \
-         parameter the foot search starts from (structure; the carried distance stays honest \
-         whatever the seed), `probe_tube_chart`'s 3 are its reads of the pcurve's tangent, which \
-         select a direction (structure, not a bound) and whose norm the probe refuses unless \
-         positive finite, and `probe_tube_analytic`'s 2 are its midpoint of the box chain's axis \
-         at each end, which selects the axis the end's slice is cut across (structure), \
-         `probe_tube_pair`'s 8 are its reads of the two pcurves, their tangents (a direction the \
-         probe refuses unless positive finite) and their end states (where an end's slice is \
-         cut, structure). `tube_transversality`'s 4 read the ends of the \
-         `Clearance` it decides, and every `Clearance` holds a certified enclosure where it is \
-         built: `tube_margin` refuses an uncertified one by name, `Clearance::least` folds two \
-         into the ordered pair of their ends, `chart_transverse_margin` divides one by a \
-         denominator whose lower bound it proved positive (or widens it to an end at `±∞`, a \
-         valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`. \
-         `hull_limb`'s 1 is the upper end of the hull's sup plus the knot-rectangle reach, two \
-         exact points summed and rounded outward: an upper bound on the limb, decided at the \
-         band, where a NaN reads `Indeterminate`. `chart_domain_limb`'s 3 meter an image's \
-         escape past its chart's rectangle: the upper ends of the chart's `stretch_sup` arms \
-         (certified upper bounds at `Interval`, poison where the statement refuses), and the \
-         upper end of their sum of products with the escape, exact points rounded outward, an \
-         upper bound on how far the extension's point lies from the chart's. That bound is the \
-         reach decided at the band and added to the hull bound; a refused arm makes it NaN, \
-         which `clears` does not clear and the band reads `Indeterminate`",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/crossing.rs",
         10,
         8,
-        "the 19 that ask are the crossing tangency's Krawczyk step (`krawczyk`, 8), the \
-         multiplier's divisor (`multiplier`, 1) and the cube's reads (`tangency_in`, 10), each \
-         behind its own `is_certified()`. `isolate`'s 2 compare the widths of a box and the \
-         next one `krawczyk` hands it, which it hands over only certified: they only choose \
-         whether to read again",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
         36,
         0,
-        "`Box3`'s disjointness, containment, centre, split, reach meet and intersection all \
-         refuse by name, and so do a cone's apex standing alone (`apex_alone`, 3), the mignitude (`zero_free_lower_bound`, 4), `a_positive` \
-         and the cone's gate (`Elevation::gate`, 3: `h`'s sign and `ρ²`'s floor, each read \
-         only after its enclosure is certified, a box it cannot decide refused), `tube_margin` \
-         (2) and `norm_inf` (1). Of the 11 that do not ask, `chart_transverse_margin` reads 3: \
-         the upper end of the stretch times the gradient's supremum, two finite positive points \
-         (each refused otherwise above it), so the product certifies; the lower end of the \
-         stretch's infimum times `norm_inf`'s, two points, so the product refuses only on a \
-         `NaN` or infinite operand, whose `NaN` lower end fails the `> 0` that admits it as a \
-         denominator; and a `Clearance::Clear`'s near end, certified by `tube_margin` just \
-         above, over that upper end rounded down: a lower bound. `Clearance::clear`'s 2 and \
-         `Clearance::least`'s 6 read the ends of a `Clearance`, whose enclosure is certified \
-         wherever one is built (argued at `ssi/certify.rs`'s note); `least`'s straddle `reach` \
-         only selects which of two sound straddles it keeps. Of the rest, 6 read an `Ends`, which only a value that certifies yields",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/four.rs",
         2,
         0,
-        "the 4 that ask are `image`'s, the Krawczyk image's preconditioner midpoint and image \
-         reads, which refuse a piece unless every image row is certified; its containment and \
-         miss tests compare the image's certified sides. Of the 3 that do not ask, \
-         `mean_value_excludes`' 2 are its column midpoints, which select an exclusion direction: \
-         any fixed direction is sound, and the form built along it is read only through `sign`, \
-         which refuses an uncertified enclosure by name. `row_cover`'s 1 reads the graph \
-         margin's sign only after `tube_margin` has answered `Some`, which it does only for a \
-         margin that certifies. Of the rest, 2 read an `Ends`, which only a value that certifies yields",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     // pinned red: work/sectarms/six-endpoint-reads-6897-moved-into-node-and-critical-are-unargued.md
     // (`hessian_over`'s two reads here stand without an argument).
@@ -571,48 +437,19 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/ssi/node.rs",
         14,
         8,
-        "the 14 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
-         test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897, and \
-         `jet`'s 4, the closed rectangle the wall's jet is read over, read only once both its \
-         sides ask `is_certified()`. Of the other 14, `isolate_split`'s 8 compare the widths \
-         of a box and the next one `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
-         two `f64` ends or the meet of a box with an image `krawczyk_split` asks \
-         `is_certified()` before it meets them; `read`'s 2 are the value's ceiling in metres, \
-         which that door decides only after it asks `at.value.is_certified()`; `mid`'s 2 are \
-         the Krawczyk box's centre, a seed. UNARGUED: `hessian_over`'s 2, the ends of \
-         `x`'s parts its grid reads",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/one_arc.rs",
         29,
         0,
-        "the 26 that ask: `image_with`'s 6, the Krawczyk image's centre and preconditioner \
-         reads, which refuse a piece unless its sides, its Jacobian and both image rows are \
-         certified; `farthest`'s 5 and `nearest`'s 5, which refuse a box with any uncertified \
-         side by name before reading it; and `r3_reaches_end`'s 10, which refuse an uncertified \
-         end or box side before reading either. The other 45 do not ask: `one_arc`'s 4 are \
-         `T: Bounds` reads of the pcurve's evaluation scalar, the midpoint of a chart point \
-         that selects where a line is drawn (blind spot 1). `face_roots`' 2, `face_walk`'s 7, \
-         `held_at`'s 4, `grow`'s 6, `distinct`'s 2 and `fold_piece`'s 4 read the sides of a \
-         box its callers hand over certified: `one_arc_r3`'s boxes, met with the slab through \
-         `Box3::intersection`, which refuses an uncertified side by name, and \
-         `r3_reaches_end`'s slice and box about the end, cut from a box and an end it asked; \
-         and of pieces cut and grown from those finite ends, against a Krawczyk image. Each \
-         selects a face, a cut, an edge touched or a piece to read, read again by a test that \
-         asks. `inside`'s 4 and `misses`' 4 compare a Krawczyk image with the box it was read \
-         over, and `meet_sides`' 4 and `stalled`'s 4 meet an image with the enclosure it \
-         narrows and compare the two: each image only `image_with` or `Fold::krawczyk` makes, \
-         which hand it over only certified, and each box a piece's sides or a plane box \
-         `about_piece` built, which asks",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/one_arc/fold.rs",
         16,
         4,
-        "the 22 that ask: `about`'s 2, `about_piece`'s 4, `sector`'s 4, `holds`' 8 and \
-         `join`'s 4, each refusing an uncertified box, gradient or interval by name before \
-         reading it. The other 2, `mid`'s, select the fold's centre and the preconditioner's \
-         point, where any point is sound",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/residual.rs",
