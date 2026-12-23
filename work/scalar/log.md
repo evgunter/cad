@@ -2015,3 +2015,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - Two designers, three rounds, agreed on all of it. Four decisions are asked: what counts as a cap reached (work that ran out while refining still helped, and not a stall), that a cap never picks which answer, one work factor for the whole run, and that the document does not record it.
 - The means and the seven units are in the row's section "The design (2026-12-23)", on the PR's branch.
 - The first unit waits for the answer: it is the class, the factor and the offset fit.
+
+## 2026-12-23 10:07Z — which way a loop runs: three first reports, round 2 out
+
+- Three designers. Two read the direction at a point that the loop goes round and that stands clear of it; the third trusts the area's sign and leaves thinness to the embedding question.
+- Ev has ruled on the same question for a solid (PR 5119, DESIGN `[coincidence.booleans]`, "A shell's role is read from outside it"): an aimed ray, refusing only on a pair of faces, then the volume's sign alone. Round 2 asks each to state its answer as the plane's case of that ruling.
+- Found on the way: 24 runs in topo's slow set have a recorded tie and a definite region, and in 15 the tie's order contradicts it (one designer's partial run, not repeated). Today the geometry answers those, since the tie is read only at a Zero.
+- PR 10020 (a dual holds its value view) and the tour's frames (branch `scalar/the-tour-builds-its-frames-at-its-scalar`) are read and accepted; each merges when its lane's own list is green.
