@@ -5589,3 +5589,8 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **Overlap:** the reach-and-midpoint half of the arm is the deletion lane's PR; the loft lane builds on that branch.
 - CLASS: `same_structure` or `same_value` used to choose a route is a lane split wherever the values can have width. Sweep for it at review.
 - 2026-12-23 00:25Z: **PR 9839** (the chart's arm read outward, head 9b48611400) is up and in review: single FULL, letter S, Opus (outage: no draw, no row). It also fixes `NurbsLane::chart_arm` and closes ENCL's `an-interval-pierce-of-a-spline-face-…`, whose proposed end of the reach was the wrong one. The sweep stands at 119 of 197 on both trees, still four main-only cases, paused for memory. Hosted, editor-core's `m*` shard on the deletion: 863 run, 13 red, all on the red list.
+- 2026-12-23 00:35Z: **the solid rays: proposal approved, building** (`a-scheduled-ray-set-aside-over-a-box-leaves-its-steps-on-the-record`, P1).
+  - `ray_walk::walk` runs its rays as attempts of the reader door, for all six containment readers, not the point-in-solid rays alone. E6 already requires it, so nothing ratified changes. A prototype certifies `heat_sink` #24 in one leaf, and `heat_sink_fins` with all eleven variables, which main refuses.
+  - A second-order fact, measured: at plain `f64` the members at the box's two ends set the ray aside too, so no tighter enclosure would cure it.
+  - Accepted: one escalation, the question's, where no ray answers; a refusal of the whole query drops an earlier ray's escalation, provided a leaf still bisects there.
+  - **Tier: dual, letter M** (Opus, outage).
