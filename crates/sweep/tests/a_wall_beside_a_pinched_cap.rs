@@ -76,7 +76,7 @@ fn rod(r: f64, cx: f64, below: bool) -> AtRestBody<f64> {
 /// The two are asked alone because the union's two walls are refused at the
 /// same touch
 /// (`work/embedgate/the-tied-vertex-arm-reads-no-rim-run-on-along-a-second-arc.md`
-/// on `embedgate/gate`).
+/// on `embedgate/tangent-at-a-vertex`).
 #[test]
 fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
     let united = topo::union(&rod(1.0, 1.0, true), &rod(2.0, 0.0, false), tol());
