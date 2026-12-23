@@ -199,3 +199,95 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
         );
     }
 }
+
+/// **NEVER-MERGE** (PR 9850's delta review): every member sampled in a
+/// certified leaf of the door-shut drive turns no decision against the
+/// witness, and is the witness's body by its counts and its closed-form
+/// volume.
+#[test]
+fn review_members_of_every_certified_leaf_are_the_witnesss_body() {
+    use editor_core::Evaluation;
+    use editor_core::analysis::ParamBox;
+    use editor_core::resolve::compare_at;
+    let tol = Tol::witness();
+    let doc = pruning_doc(-0.1, 0.2, Some(0.2));
+    let mut config = DriveConfig {
+        max_leaves: 64,
+        ..DriveConfig::default()
+    };
+    config.symbolic.rules.read_door = false;
+    let verdict = drive(
+        &doc,
+        &analyzed_box(&doc, &AnalysisPolicy::default()),
+        &config,
+        &editor_core::Stop::default(),
+        tol,
+    )
+    .expect("the witness builds");
+    let at = |b: &ParamBox| b.axes().values().next().expect("one variable").span();
+    let witness: Evaluation<f64> = crate::corpus::eval(&doc);
+    let last = *doc.ids().last().expect("the pocketed cut");
+    let read = |ev: &Evaluation<f64>| {
+        let body = crate::corpus::body_of(ev, last);
+        let counts = (
+            body.solids().count(),
+            body.shells().count(),
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count(),
+        );
+        let finished =
+            topo::test_support::finished("member", topo::Body::clone(&body), Tol::witness());
+        (
+            counts,
+            topo::test_support::pinned_volume("member", &finished, tol).volume,
+        )
+    };
+    let (counts, _) = read(&witness);
+    for leaf in verdict.refused() {
+        println!(
+            "RV refused {:?} {}",
+            at(&leaf.box_),
+            leaf.reason.class().name()
+        );
+    }
+    for leaf in verdict.certified() {
+        let (lo, hi) = at(&leaf.box_);
+        let (mut alike, mut parted) = (0, 0);
+        let mut at_query = std::collections::BTreeSet::new();
+        for k in 0..=6 {
+            let lift = lo + (hi - lo) * f64::from(k) / 6.0;
+            let member = pruning_doc(lift, 0.2, Some(0.2));
+            let ev: Evaluation<f64> = crate::corpus::eval(&member);
+            for &id in doc.ids().iter() {
+                let c = compare_at(&witness, &ev, id);
+                assert_eq!(
+                    c.standings.0, c.standings.1,
+                    "{lift}: a node stands otherwise"
+                );
+                let Some(r) = c.records else { continue };
+                // `RV_COUNT` lists the turns in place of stopping, to read
+                // the drive under another walk.
+                if r.turned() && std::env::var_os("RV_COUNT").is_some() {
+                    at_query.insert(format!("TURNED {:?}", r.branch));
+                    continue;
+                }
+                assert!(!r.turned(), "{lift}: a decision turned: {r:?}");
+                if let Some(at) = r.parted() {
+                    parted += 1;
+                    at_query.insert(format!("{at:?}"));
+                } else {
+                    alike += 1;
+                }
+            }
+            let (got, volume) = read(&ev);
+            assert_eq!(got, counts, "{lift}: another body");
+            let want = 0.45 + lift / 2.0 - 0.04;
+            assert!(
+                (volume - want).abs() < 1e-12,
+                "{lift}: {volume} against {want}"
+            );
+        }
+        println!("RV certified [{lo}, {hi}] nodes alike {alike} parted {parted} {at_query:?}");
+    }
+}
