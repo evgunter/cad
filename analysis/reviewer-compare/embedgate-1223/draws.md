@@ -37,6 +37,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10236 (a slit's end inside a rim edge; into the gate) | S | SINGLE, light, on 713e4457a4 | 21 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10239 (a vertex inside a cylinder face; into the gate) | M | SINGLE, full, on a0808b21e0 | 233 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10222 (two spline walls at a cusp, parted by a quadric) | H | DUAL, concurrent on 82b5fed178: a new separator that certifies pairs refused at once before | 210 | even, by the protocol's rule |
+| 2026-12-23 | PR 10248 (a fused vertex keeps its rest on a face) | M | SINGLE, full, on 49cdf94b33 | 71 | odd, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
