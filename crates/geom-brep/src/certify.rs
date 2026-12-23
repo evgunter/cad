@@ -4981,8 +4981,20 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
     let across = ends.1 - ends.0;
     let dir = line.dir.turned_toward(across);
     let d = dir.get();
-    // The vertex less its offset across the line.
-    let foot = ends.0 - d.cross((ends.0 - line.origin).cross(d));
+    // The vertex `v` less its offset across the line, and the line's own
+    // point beside it. With `w = v - o` the two are one point for any `d`:
+    // `v - d×(w×d) = o + d(w·d) + w(1 - |d|²)`. Over a box each is as wide as
+    // what it starts from, along the line or across it, and the foot is in
+    // both.
+    let w = ends.0 - line.origin;
+    let from_vertex = ends.0 - d.cross(w.cross(d));
+    let short = T::one() - d.norm_squared();
+    let on_line = line.origin + d * w.dot(d) + w * short;
+    let foot = Point3::new(
+        T::meet_readings(from_vertex.x, || on_line.x),
+        T::meet_readings(from_vertex.y, || on_line.y),
+        T::meet_readings(from_vertex.z, || on_line.z),
+    );
     EdgeLine {
         line: geom::Line { origin: foot, dir },
         length: across.dot(d),
