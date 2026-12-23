@@ -2,10 +2,11 @@
 id: a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval
 kind: issue
 title: An edge against a spline face is split at a boundary meeting whose parameter has a zero tangent at Dual<Interval>
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: E
+branch: scalar/a-spline-faces-split-keeps-its-tangent
 ---
 
 
