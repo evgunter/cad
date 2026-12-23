@@ -13081,9 +13081,13 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             let declared_only =
                 !found && (!recorded(sa, sb).is_empty() || !shared(sa, sb).is_empty());
             // A pair the gate alone separates, with nothing on record of it,
-            // is clear. One that is probed stands whatever the probe reads: a
-            // container's side at infinity is read once for every pair it
-            // outers, on the record of the first.
+            // is clear. **One that is probed keeps its record, whatever the
+            // probe reads**: a container's side at infinity is read once
+            // (`selections`), on the record of the first pair that asks, and
+            // every later pair it outers rests on that reading. Dropped with
+            // a clear first pair, it would be on no pair's record. A wide
+            // leaf whose boxes hand on a pair its witness's do not would
+            // then read it first there, and the pair both hold would lack it.
             let gate = || {
                 let mut unclaimable = false;
                 let mut reaches = false;
@@ -15740,6 +15744,80 @@ mod tests {
         crate::graft_disjoint_all_keyed(&mut body, &block((off, 1.0), (0.5, 1.5), (1.0, 2.0)))
             .unwrap();
         (body, off)
+    }
+
+    /// The verdicts the census of two blocks leaves, `[0, 1]³` and one over
+    /// `(x, y, z)`, neither recorded as touching the other: each predicate
+    /// with its sign.
+    fn two_blocks_record(
+        x: (f64, f64),
+        y: (f64, f64),
+        z: (f64, f64),
+    ) -> (Vec<(&'static str, Sign)>, usize) {
+        let tol = Tol::witness();
+        let block = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)| {
+            let outline = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+            crate::test_support_fixtures::prism_z::<f64>(&outline, z0, z1, tol).body
+        };
+        let mut body = block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        crate::graft_disjoint_all_keyed(&mut body, &block(x, y, z)).unwrap();
+        let bracket = geom_core::k_stats::Bracket::open();
+        let _ = census_and_certify(&body, &ContactRecords::default(), band(), tol, None);
+        let log = bracket.finish();
+        let across = |m: &&geom_core::k_stats::Mark| {
+            matches!(m.item, geom_core::k_stats::MarkItem::Candidate(_))
+        };
+        (
+            log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+            log.marks.iter().filter(across).count(),
+        )
+    }
+
+    /// **Two blocks a little past the band's edge leave no verdict**: their
+    /// boxes, padded by more than the gap, hand every pass its pairs, and
+    /// each is read clear, a block's own corners on its own faces' planes
+    /// with them. Red with any pass keeping a pair it reads clear.
+    #[test]
+    fn two_blocks_apart_leave_the_census_no_verdict() {
+        let gap = 1.1 * band().escalate();
+        assert!(gap < 2.0 * sweep_pad(band()), "the boxes meet");
+        let (record, candidates) = two_blocks_record((1.0 + gap, 2.0), (0.0, 1.0), (0.0, 1.0));
+        assert!(candidates > 0, "the boxes hand the passes pairs");
+        assert_eq!(record, [], "every pair reads clear");
+    }
+
+    /// **A pair that meets keeps what it was read by**, in each pass that
+    /// finds one here: two corners, two edges on one line, a corner in a
+    /// face and an edge in its plane. Red with a pass answering such a pair
+    /// clear: its finding stands, and its record is gone.
+    #[test]
+    fn a_pair_that_meets_keeps_its_reading() {
+        for (what, block, readings) in [
+            (
+                "corner on corner",
+                [(1.0, 2.0), (1.0, 2.0), (1.0, 2.0)],
+                &["pm_census_vv_gap"][..],
+            ),
+            (
+                "edge along edge",
+                [(1.0, 2.0), (1.0, 2.0), (0.5, 1.5)],
+                &["pm_census_ee_parallel"],
+            ),
+            (
+                "block on a face",
+                [(0.25, 0.75), (0.25, 0.75), (1.0, 2.0)],
+                &["pm_census_vf_residual", "pm_census_ef_residual"],
+            ),
+        ] {
+            let [x, y, z] = block;
+            let (record, _) = two_blocks_record(x, y, z);
+            for reading in readings {
+                assert!(
+                    record.contains(&(reading, Sign::Zero)),
+                    "{what}: {reading} stays: {record:?}"
+                );
+            }
+        }
     }
 
     /// A census escalation, for the rows that hand a lane's findings in.
