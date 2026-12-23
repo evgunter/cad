@@ -2232,6 +2232,18 @@ failure-output = "immediate-final"
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# The torus gap beside its tangencies, each pose held to a double-double
+# reading of its own (the gate's build, alone, ε 1e-9):
+#   12.0 s  geom-brep::all torus_gap::the_searchs_hard_draws_read_no_wrong_verdict
+#   2.73 s  geom-brep::all torus_gap_near_tangent::no_other_scalar_reads_the_side_the_gap_contradicts
+#   2.30 s  geom-brep::all torus_gap_near_tangent::a_pose_reads_alike_a_thousand_kilometres_out
+#   2.23 s  geom-brep::all torus_gap::tubes_whose_cores_cross_read_the_nearest_of_close_values
+#   0.92 s  geom-brep::all torus_gap_near_tangent::the_recorded_pipes_along_the_tangent_read_transverse
+#   0.83 s  geom-brep::all torus_gap_near_tangent::a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts
+#   0.51 s  geom-brep::all torus_gap_near_tangent::no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts
+#   0.49 s  geom-brep::all torus_gap::a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band
+#   0.38 s  geom-brep::all torus_gap::two_tori_read_alike_in_either_order
+#   0.27 s  geom-brep::all torus_gap_near_tangent::a_gap_of_twenty_zeros_reads_transverse_for_each_partner
 default-filter = """
 not (
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
@@ -2944,7 +2956,8 @@ not (
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
-  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6))
+  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
+  (binary_id(geom-brep::all) & (test(=torus_gap::the_searchs_hard_draws_read_no_wrong_verdict) | test(=torus_gap_near_tangent::no_other_scalar_reads_the_side_the_gap_contradicts) | test(=torus_gap_near_tangent::a_pose_reads_alike_a_thousand_kilometres_out) | test(=torus_gap::tubes_whose_cores_cross_read_the_nearest_of_close_values) | test(=torus_gap_near_tangent::the_recorded_pipes_along_the_tangent_read_transverse) | test(=torus_gap_near_tangent::a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts) | test(=torus_gap_near_tangent::no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts) | test(=torus_gap::a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band) | test(=torus_gap::two_tori_read_alike_in_either_order) | test(=torus_gap_near_tangent::a_gap_of_twenty_zeros_reads_transverse_for_each_partner)))
 )
 """
 
