@@ -237,6 +237,11 @@ macro_rules! decisions {
         }
 
         impl $enum {
+            /// Every decision of the family, in declaration order
+            /// (`geom_core::decision::Decision::ALL`).
+            #[allow(dead_code)]
+            $vis const ALL: &'static [Self] = &[$(Self::$variant,)*];
+
             /// The decision's one text key, `<crate>::<Enum>::<Variant>`
             /// (`geom_core::decision::Decision::key`), callable in a
             /// `const`.
@@ -256,7 +261,7 @@ macro_rules! decisions {
         }
 
         impl $crate::decision::Decision for $enum {
-            const ALL: &'static [Self] = &[$(Self::$variant,)*];
+            const ALL: &'static [Self] = <$enum>::ALL;
 
             fn key(self) -> &'static str {
                 // The inherent `const fn`, which a path names before the

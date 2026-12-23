@@ -39,12 +39,26 @@
 //! below are its evidence. `.0` unwraps the vector where an arm's
 //! arithmetic needs it.
 
+use geom_core::decision::Names;
 use geom_core::k_stats::{decide, unlogged};
 use geom_core::period::Period;
 use geom_core::predicate::Band;
 use geom_core::{Decide, Margin, Real, Sign, Vec3};
 
 use crate::Frame;
+
+geom_core::decisions! {
+    /// Which side of a window's cut line a direction lies on, one decision
+    /// for each kind of read (`stable_azimuth_as`): a choice between two
+    /// formulas equal modulo a turn.
+    pub enum AzimuthCut {
+        /// A chart's read ([`Azimuth::principal_in`]).
+        Chart,
+        /// [`Azimuth::near`]'s, which picks a name of the angle and is taken
+        /// outside the log.
+        Near,
+    }
+}
 
 /// `((sin u, cos u), v_ref)` — the trig pair from **one** `sin_cos`
 /// call and the frame's [`Frame::v_ref`].
@@ -381,13 +395,13 @@ impl<T: Decide> Azimuth<T> {
     /// ([`Period::near`], a tie to `π`), so its one jump is at `±π`. A
     /// direction of no length reads `0`, in every window.
     pub fn principal_in(self, window: Window, band: Band) -> T {
-        self.read_in_as(window, "pcurve_chart_cut_side", band)
+        self.read_in_as(window, AzimuthCut::Chart, band)
     }
 
     /// The angle window's read ([`Azimuth::principal`]) for a reader
     /// that is not a chart's, its cut-side decision recorded under `row`,
     /// the reader's own predicate.
-    pub fn principal_as(self, row: &'static str, band: Band) -> T {
+    pub fn principal_as(self, row: impl Names, band: Band) -> T {
         self.read_in_as(Window::Angle, row, band)
     }
 
@@ -436,7 +450,7 @@ impl<T: Decide> Azimuth<T> {
         }
         let read = unlogged("F31", || {
             stable_azimuth_as(
-                "azimuth_near_cut_side",
+                AzimuthCut::Near,
                 self.y,
                 self.x,
                 Window::Angle.start(),
@@ -446,7 +460,7 @@ impl<T: Decide> Azimuth<T> {
         Period::angle().near(read, reference)
     }
 
-    fn read_in_as(self, window: Window, row: &'static str, band: Band) -> T {
+    fn read_in_as(self, window: Window, row: impl Names, band: Band) -> T {
         // Poison first, as `near` reads it: a NaN or infinite component
         // names no direction, so it reads no angle rather than the chart's
         // `u_ref`, which is what a zero length reads.
@@ -543,7 +557,7 @@ impl Window {
 /// `atan2(−y, −x) + π`, its cut on the positive-`x` axis.
 ///
 /// Which one is decided across the line through the angles `start` and
-/// `start + π` (under `row`: `pcurve_chart_cut_side` for a chart's
+/// `start + π` (under `row`: `AzimuthCut::Chart` for a chart's
 /// read), `start` in `(−π, 0]`: on the
 /// side that holds angle `0`, the first; on the other, in band or
 /// undecided, the second. So a direction decided on either side reads in
@@ -551,7 +565,7 @@ impl Window {
 /// at `start`, on the angle-`0` side of it (`Azimuth::principal`'s doc
 /// says what a direction in that band reads); the geom-brep README's C4
 /// says why the windows' starts are generic angles.
-fn stable_azimuth_as<T: Decide>(row: &'static str, y: T, x: T, start: T, band: Band) -> T {
+fn stable_azimuth_as<T: Decide>(row: impl Names, y: T, x: T, start: T, band: Band) -> T {
     let (s, c) = start.sin_cos();
     match decide(row, Margin::of(c * y - s * x), band) {
         Ok(Sign::Positive) => y.atan2(x),

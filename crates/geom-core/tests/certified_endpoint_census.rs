@@ -604,18 +604,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        40,
+        38,
         10,
         "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
          which only select an apex or a link to try, each cube then held to \
          `contained_in` and claimed by `apex_alone` or the crossing's own reading; and the \
-         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 30, `NodeCubes::pad`'s 4 select a link's pad, the \
+         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 28, `NodeCubes::pad`'s 4 select a link's pad, the \
          middle of the node's point and the gap of the link's hull from it: the limbs are read \
          over the padded box itself, so any pad is sound and a gap read wrong only narrows or \
-         widens the tube. 18 are `T: Bounds` reads on the evaluation scalar and not \
-         certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
+         widens the tube. 16 are `T: Bounds` reads on the evaluation scalar and not \
+         certification endpoints at all — blind spot 1: `nurbs_limbs`' 3 are its projection \
          seeds, limb 1's at each sample and the image-miss tell's at a refusing break, a \
          parameter the foot search starts from (structure; the carried distance stays honest \
          whatever the seed), `probe_tube_chart`'s 3 are its reads of the pcurve's tangent, which \
@@ -632,7 +632,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`. \
          `hull_limb`'s 1 is the upper end of the hull's sup plus the knot-rectangle reach, two \
          exact points summed and rounded outward: an upper bound on the limb, decided at the \
-         band, where a NaN reads `Indeterminate`. `chart_domain_limb`'s 3 meter an image's \
+         band, where a NaN reads `Indeterminate`. `escape_meter`'s 3 meter an image's \
          escape past its chart's rectangle: the upper ends of the chart's `stretch_sup` arms \
          (certified upper bounds at `Interval`, poison where the statement refuses), and the \
          upper end of their sum of products with the escape, exact points rounded outward, an \
@@ -820,7 +820,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
+    ("crates/geom-core/src/spline/compose/tensor.rs", 18, 18, ""),
     (
         "crates/geom-core/src/sym.rs",
         2,

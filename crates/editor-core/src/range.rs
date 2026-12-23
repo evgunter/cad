@@ -1568,7 +1568,7 @@ mod tests {
                 node: node(7),
                 role: Role::Choice,
                 flip: VerdictFlip {
-                    predicate: "segment_gap",
+                    predicate: profile::Gate::SegmentGap.key(),
                     from: Sign::Negative,
                     to: Sign::Positive,
                 },

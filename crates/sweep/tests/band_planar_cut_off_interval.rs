@@ -3,7 +3,7 @@
 //! the three edges of one corner, each chamfered and filleted. Every row
 //! carves, is tier-3 valid with naming total, and its volume enclosure
 //! brackets the closed form narrowly enough to be a claim. The fillet's
-//! perpendicular end faces are decided `Zero` by `fillet3_cap_transverse`
+//! perpendicular end faces are decided `Zero` by `sweep::blend::BlendDecision::CapTransverse`
 //! at the certified scalar, read off the funnel's log. A sheared box's
 //! oblique end faces put a fillet's foot half a turn from its end
 //! ellipse's `u_ref`; those rows build at `Interval` as at `f64`.
@@ -77,7 +77,7 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
                 .finish()
                 .verdicts
                 .into_iter()
-                .filter(|v| v.predicate == "fillet3_cap_transverse")
+                .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
                 .collect::<Vec<_>>();
             if round {
                 assert!(
