@@ -606,9 +606,11 @@ pub(crate) fn speeds_over<T: Decide>(carrier: &geom::Curve3<T>, (a, b): (T, T)) 
     }
 }
 
-/// The most metres a point of the piece `(a, b)` lies from its middle.
+/// The most metres a point of the piece `(a, b)` lies from its middle:
+/// from any place in the middle's enclosure, to any in the ends'.
 pub(crate) fn half_length<T: Decide>(carrier: &geom::Curve3<T>, (a, b): (T, T)) -> T {
-    speeds_over(carrier, (a, b)).1 * (b - a).abs() * T::from_f64(0.5)
+    let mid = geom::mid_param(a, b);
+    speeds_over(carrier, (a, b)).1 * (mid - a).abs().max((b - mid).abs())
 }
 
 /// A bound on the carrier's curvature over the piece `(a, b)`: the lesser
@@ -672,7 +674,7 @@ pub(crate) fn off_the_other_way<T: Real>(side: NonzeroSign, (lo, hi): (T, T)) ->
 /// band, and with none where a point stands clear the other way or the
 /// walk's budget proved nothing. [`DepartureRefusal::Unread`] where a
 /// point has no distance.
-pub(crate) fn one_sided_run<T: Decide>(
+pub(crate) fn one_sided_run<T: Decide<Value = T>>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: (T, T),
@@ -696,7 +698,7 @@ pub(crate) fn one_sided_run<T: Decide>(
 /// # Errors
 ///
 /// [`DepartureRefusal`], as [`one_sided_run`]'s where nothing was read.
-pub(crate) fn most_the_other_way<T: Decide>(
+pub(crate) fn most_the_other_way<T: Decide<Value = T>>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: (T, T),
@@ -709,7 +711,17 @@ pub(crate) fn most_the_other_way<T: Decide>(
     let mut most = T::zero();
     let piece = |(a, b): (T, T)| {
         let mid = geom::mid_param(a, b);
-        let Some((dist, _, normal)) = distance(surface, carrier.eval(mid)) else {
+        // A run's end may be known only to an enclosure, a window's is, and
+        // a point read at a wide parameter is blurred: it is read at a
+        // place in the middle, and `half_length` reaches the whole piece
+        // from any place there.
+        let Some((point, rate)) = mid
+            .structure_bracket()
+            .map(|within| carrier.ders1_at(geom_core::bracket_mid(within)))
+        else {
+            return Step::Stop(Err(DepartureRefusal::Unread));
+        };
+        let Some((dist, _, normal)) = distance(surface, point) else {
             return Step::Stop(Err(DepartureRefusal::Unread));
         };
         let here = -off_the_other_way(side, (dist, dist));
@@ -721,7 +733,7 @@ pub(crate) fn most_the_other_way<T: Decide>(
         let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
             at_least(axis_gap, band.escalate_width().at::<T>())
         });
-        let range = signed_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
+        let range = signed_range(dist, slope_along(normal, rate), ell, curl);
         let reaches = -off_the_other_way(side, range);
         if at_least(zero, reaches) {
             most = most.max(reaches);
