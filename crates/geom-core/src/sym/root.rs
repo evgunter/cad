@@ -109,7 +109,7 @@
 //! `D` is one, and the step is a no-op on every argument the walk can
 //! hand it (`decide_4_root_quotient_rows` measures that: every fold it
 //! pins proves with the dial off too). It was written for R1's boss at
-//! `bulge = 2`, whose `arc_span` identity carries
+//! `bulge = 2`, whose `profile::Gate::ArcSpan` identity carries
 //! `sqrt(P/Q)` with the chord's polynomial `(1 + h/a)⁴` in both halves
 //! — a factor the earlier monomial-only rule E left standing and the
 //! GCD now cancels as the quotient is formed.

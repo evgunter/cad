@@ -18,12 +18,17 @@ silent wrong answer.
 for a first harmonic's two roots and offers nothing more
 (`_ => Harmonic::Cross(Vec::new())`), for a line and a conic in one plane and
 for two circles in one plane. Two span ends can both meet the other span at
-*one* root: an arc comes round to within 22 to 40 ε of its start, and a line
-through the middle of that gap is within the zero of both ends.
+*one* root: an arc comes round to a narrow gap, and a line through the
+gap's middle is within the zero of both ends. What bounds the gap is that:
+gap × sin(turn) within about ε, `turn` the line's angle off the tangent. At
+7e-4 rad a gap of 1,000 ε does it.
 
 An arc of radius 0.5, and the line through the gap's middle turned in from the
 tangent there by 0.01 to 0.05 rad: the line crosses the arc again 10 to 50 mm
-away, and `meet` answers `Ok` with the arc's two ends.
+away, and `meet` answers `Ok` with the arc's two ends. **So do two circles in
+one plane**, one touching the other from outside or from inside: radius 0.375
+against 1.5 and 0.5, turned by 7e-4 and 0.01 rad, at gaps of 25 to 1,000 ε
+(the second review's `rw_two_ends_at_one_root_…`, `review/open-ring-2`).
 
 ```rust
 fn two_ends_at_one_root_leave_the_other_crossing_owed() {
@@ -49,8 +54,7 @@ fn two_ends_at_one_root_leave_the_other_crossing_owed() {
 ## What is not known
 
 Whether a Boolean can leave such an arc. A sketch refuses it
-(`NearFullArc`). Nor whether two circles in one plane reach it: read from the
-code, not driven.
+(`NearFullArc`).
 
 ## Owed
 

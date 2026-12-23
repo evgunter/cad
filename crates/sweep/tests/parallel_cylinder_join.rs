@@ -571,8 +571,8 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
 /// band of coaxial with a circle. At ε `1e-6` every op builds a body that
 /// is closed, certified, a legal operand, and holds the closed form
 /// inside its enclosure, and tier 3′ escalates: the census cannot decide
-/// the seam against the caps' carriers (`curve_carrier_piece_clear`,
-/// `curve_carrier_gap`, margins `9.28e-6` to `9.9999e-6` against the
+/// the seam against the caps' carriers (`geom::CarrierRead::PieceClear`,
+/// `geom::CarrierRead::Gap`, margins `9.28e-6` to `9.9999e-6` against the
 /// `1e-5` escalation), an honest in-band reading. Since PR 7414 the
 /// census reads two spans' meetings with each end on a shared stored
 /// vertex named that vertex (`topo`'s `census::curved::joined`, over
@@ -617,8 +617,8 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
             escalated.iter().all(|e| {
                 let said = format!("{e:?}");
                 matches!(e, topo::ValidationError::CensusEscalated { .. })
-                    && (said.contains("curve_carrier_piece_clear")
-                        || said.contains("curve_carrier_gap")
+                    && (said.contains(geom::CarrierRead::PieceClear.key())
+                        || said.contains(geom::CarrierRead::Gap.key())
                         || said.contains("curve_pair_span_end_side"))
             }),
             "{} | {op}: tier 3′ escalates the seam against the caps alone: {escalated:?}",

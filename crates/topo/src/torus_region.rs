@@ -1467,7 +1467,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some("curve_carrier_gap")
+                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
                     ),
                     "u {u}: {off:e} off the rim"
                 );

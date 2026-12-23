@@ -697,8 +697,8 @@ type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
 /// points halfway between each of its ends and the feet on it of the
-/// other span's ends, held to it ([`Span::witness_params`]), each with its span (`true` the first) and its
-/// parameter there.
+/// other span's ends, held to it ([`Span::witness_params`]), each with its
+/// span (`true` the first) and its parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
     rb: &Read<'_, '_, T>,
@@ -905,7 +905,9 @@ fn one_spline_run<T: geom::StoresFoot>(
             match super::ring(super::points_of(&beside), m.point, band) {
                 super::Ring::In => {}
                 super::Ring::Out => beside.push(m),
-                super::Ring::Open(diag) => fault = fault.or(Some(MeetFault::Escalated(diag))),
+                super::Ring::Open(open) => {
+                    fault = fault.or(Some(MeetFault::Escalated(open.stands())));
+                }
             }
         }
     }

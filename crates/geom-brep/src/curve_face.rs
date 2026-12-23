@@ -194,13 +194,21 @@ pub const DOOR_K_PREFIXES: &[(Door, &str)] = &[
 pub const TABLE_K_PREFIX: &str = "curve_face_";
 
 /// Whether `predicate` is decided by the curve × face table or one of
-/// its doors in this crate ([`TABLE_K_PREFIX`], [`DOOR_K_PREFIXES`]).
+/// its doors in this crate ([`TABLE_K_PREFIX`], [`DOOR_K_PREFIXES`]),
+/// the pose's re-reading of a spiric's regime among them, whose sites
+/// `geom` names.
 #[must_use]
 pub fn decided_by_curve_face(predicate: &str) -> bool {
     predicate.starts_with(TABLE_K_PREFIX)
         || DOOR_K_PREFIXES
             .iter()
             .any(|(_, prefix)| predicate.starts_with(prefix))
+        || [
+            geom::SpiricSite::CurveFaceOffAxis,
+            geom::SpiricSite::CurveFaceTwoOvals,
+        ]
+        .iter()
+        .any(|site| site.key() == predicate)
 }
 
 /// What the boundary pass makes of a span ([`boundary`]).
@@ -282,8 +290,9 @@ pub struct BoundaryReading<T: geom_core::Real> {
     pub meetings: Vec<BoundaryMeeting<T>>,
     /// The edges, by index in the walk, whose carrier the meeting reader
     /// read as the span's own curve ([`Meetings::shared`]), each with
-    /// whether they share a run of positive length ([`crate::curve_pair::Meetings::shares_a_run`]). The
-    /// run's witnesses are not in `meetings`.
+    /// whether they share a run of positive length
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
+    /// are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
