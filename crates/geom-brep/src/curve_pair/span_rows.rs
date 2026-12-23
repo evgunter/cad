@@ -2410,3 +2410,99 @@ fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
         assert_eq!(got, Ok(want), "{along} zeros along");
     }
 }
+
+// ---- Review rows of PR 10213 (branch `review/place-param`, never merge
+// as it stands: the implementer takes the rows in). ----
+
+/// **A parameter at a closed span's start reads alike at `f64` and over a
+/// box, log included** ([`Span::place_param_read`]): on the start, an ulp
+/// or a third of the zero either side of it and whole turns away it is the
+/// start's, by the start's chord alone; clear of the band before it, it is
+/// past, and after it inside, on one log. A box astride the start and
+/// wider than the band refuses; one wholly before it is past. The window
+/// `Span::on_turn` names a parameter in is cut here, so this is the one
+/// place a rounding picks the copy
+/// (`a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane`
+/// reads the gap and not its ends).
+#[test]
+fn review_a_parameter_at_a_closed_spans_start_reads_alike_in_both_lanes() {
+    use geom_core::{Interval, Real};
+    let b = band();
+    let k = Interval::from_f64;
+    for c in [circle(), ellipse(), spiric()] {
+        let boxed: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for (t0, t1) in [
+            (0.2, 1.4),
+            (-1.0, 4.0),
+            (3.0, 3.0 + PI),
+            (0.2, 0.2 + TAU - 1e-3),
+        ] {
+            let span = Span::new(&c, (t0, t1));
+            let ispan = Span::new(&boxed, (k(t0), k(t1)));
+            let z = ZERO / span.speeds().1.get();
+            let rows = [
+                (0.0, Place::End(SpanEnd::Start)),
+                (1e-15, Place::End(SpanEnd::Start)),
+                (-1e-15, Place::End(SpanEnd::Start)),
+                (0.3 * z, Place::End(SpanEnd::Start)),
+                (-0.3 * z, Place::End(SpanEnd::Start)),
+                (-2e-4, Place::Past),
+                (2e-4, Place::Inside),
+            ];
+            for turns in [-3.0, 0.0, 1.0, 2.0] {
+                for (d, want) in rows {
+                    let t = t0 + d + turns * TAU;
+                    let (point, log) = lane_log(|| span.place_param_read(t, b));
+                    let (over, boxed_log) = lane_log(|| ispan.place_param_read(k(t), b));
+                    let at = format!("({t0}, {t1}) at the start {d:+e}, {turns} turns on");
+                    assert_eq!(point.map(|(place, _)| place), Ok(want), "{at}: f64");
+                    assert_eq!(over.map(|(place, _)| place), Ok(want), "{at}: Interval");
+                    assert_eq!(log, boxed_log, "{at}: the two lanes' logs");
+                }
+            }
+            let astride = Interval::from_bounds(t0 - 2e-4, t0 + 2e-4);
+            let got = ispan.place_param(astride, b);
+            assert!(
+                got.is_err(),
+                "({t0}, {t1}): a box astride the start: {got:?}"
+            );
+            let before = Interval::from_bounds(t0 - 3e-4, t0 - 1e-4);
+            assert_eq!(
+                ispan.place_param(before, b),
+                Ok(Place::Past),
+                "({t0}, {t1}): a box before the start"
+            );
+        }
+    }
+}
+
+/// **The chord a refusal quotes is the chord of the end its side was read
+/// against** ([`super::place_nearest`], `curve_pair_span_end_straddle`).
+/// A point a millimetre outside the circle at the arc's start, its nearest
+/// point a hair either side of the start, refuses on the start's side
+/// beside a chord past the band: the chord is the millimetre to the start.
+///
+/// **Red at `83b0df7c93`**, a hair before the start: the parameter is named
+/// a turn on, so the side that reads zero is the stop's (its copy a turn
+/// back against the start, `Period::span_margins`), and the chord beside it
+/// is the stop's, 3.94 m. The straddle door takes two bounds on one
+/// quantity. Green where `Span::param_place` names about the middle.
+#[test]
+fn review_a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
+    use geom_core::ErrorTextReading;
+    let c = circle();
+    let (t0, t1) = (0.2, 3.0);
+    let off = |t: f64| Point3::new(2.001 * t.cos(), 2.001 * t.sin(), 1.0);
+    for d in [1e-11, -1e-11] {
+        let why = nearest(&c, (t0, t1), off(t0 + d)).unwrap_err();
+        assert_eq!(why.predicate, Some("curve_pair_span_end_straddle"));
+        let ErrorTextReading::Enclosure { hi, .. } = why.margin.diagnostic_f64_for_error_text()
+        else {
+            panic!("a straddle's margin is an enclosure: {why:?}");
+        };
+        assert!(
+            hi < 2e-3,
+            "the foot {d:+e} from the start, the point 1e-3 from it: quoted beside a chord of {hi}"
+        );
+    }
+}
