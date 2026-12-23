@@ -2,10 +2,12 @@
 id: a-placed-copys-on-carrier-gap-reads-a-millionth-wide-where-every-member-reads-zero
 kind: issue
 title: A placed copy's on-carrier gap reads [0, k·1e-6] over a box of half-width 1e-6 on its offset, where every member of the box reads it zero
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-23
 priority: P2
 cost: M
+parent: a-closed-foots-zero-reach-enters-its-gap-as-an-unknown
 ---
 
 
@@ -62,3 +64,17 @@ reads it. `table.txt` there is this measurement.
 **Done when** the gap reads within the zero over a box whose members
 all read it zero, or this row records why the reading cannot keep
 what the point and its foot share.
+
+## Closed
+
+A closed foot's reach of zero entered its gap as an unknown number, so the
+gap's zero was not proved and its interval was read
+(`a-closed-foots-zero-reach-enters-its-gap-as-an-unknown`). Read alone,
+the gap is proved zero, and the eight gap stops of the vertex-key and
+shared-rim documents build at ±1e-6. The die's `Subtract` goes on to stop
+at `section_site_foot_along`, the same zero reach at another reading,
+which that unit's second PR clears.
+
+A build is not a certificate: the flush pair's `Union` still leaves
+`curve_pair_meet_same` undecided, the distance between two points the
+reading chose, which moves with the slide.

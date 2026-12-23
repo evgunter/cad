@@ -3711,6 +3711,51 @@ mod tests {
         );
     }
 
+    /// **A node refused outright behind a set-aside ray bisects**: the
+    /// ray walk's door records nothing of a ray set aside ahead of a
+    /// refusal of the whole query (`topo::ray_walk::walk`), so the failed
+    /// node holds no escalation and its record is the witness's up to the
+    /// walk. A narrower box may let the set-aside ray answer, so the leaf
+    /// is split, whatever stretch of the witness's record the failure
+    /// follows, and is never refused as decided.
+    #[test]
+    fn a_refusal_that_holds_no_escalation_bisects() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let held = block_record(&mut leaf, slab.block).clone();
+        for upto in [0, held.verdicts.len() / 2, held.verdicts.len()] {
+            leaf.nodes.insert(
+                slab.block,
+                NodeResult::Failed(crate::eval::NodeError {
+                    node: slab.block,
+                    kind: NodeErrorKind::EmptyOperand {
+                        input: slab.profile,
+                    },
+                    escalations: Arc::new(Vec::new()),
+                    keys: None,
+                    verdicts: Arc::new(held.verdicts[..upto].to_vec()),
+                    marks: Arc::new(
+                        held.marks
+                            .iter()
+                            .filter(|m| m.before <= upto)
+                            .copied()
+                            .collect(),
+                    ),
+                    sym: Arc::default(),
+                }),
+            );
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            assert!(
+                matches!(
+                    verdict,
+                    LeafVerdict::Bisect(Deciding { node, unsettled: Unsettled::Failed { .. } })
+                        if node == slab.block
+                ),
+                "failed after {upto} of the witness's decisions: {}",
+                printed(&verdict)
+            );
+        }
+    }
+
     /// **A parted node both runs built, or none: the loud stop**: a node
     /// whose record equals the witness's while its standing does not (the
     /// block failing after deciding all the witness decided) reaches no
