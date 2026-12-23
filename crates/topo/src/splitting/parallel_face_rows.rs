@@ -3,7 +3,7 @@
 
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::parallel_face::{FaceAlignment, SectorReach, face_alignment};
+use super::parallel_face::{FaceAlignment, FaceClaims, SectorReach, face_alignment};
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
 use crate::body::Body;
@@ -35,6 +35,22 @@ pub(super) fn bent_slab(len: f64, deep: f64, tol: Tol) -> crate::test_support_fi
         (0.0, deep),
     ];
     crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol)
+}
+
+/// How the face of `star`'s sector `k` stands against `plane`, its claim
+/// asked fresh.
+fn aligned(
+    body: &Body<f64>,
+    star: &Star<f64>,
+    k: usize,
+    plane: &SplitPlane<f64>,
+    band: Band,
+) -> Result<FaceAlignment<f64>, geom_core::Indeterminate> {
+    let claims = &mut FaceClaims::new(plane, band);
+    let SectorReach::Tangent(reach) = SectorReach::of(body, star, k, claims, band).unwrap() else {
+        panic!("the sector's face has a tangent plane at the vertex")
+    };
+    face_alignment(&reach, plane, band)
 }
 
 /// [`bent_slab`] 2 along its side and 100 deep: the body, the side's
@@ -84,10 +100,7 @@ fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_fl
             star.bounds.iter().any(|b| !b.real()),
             "{label}: the wide corner is cut at a divider"
         );
-        let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
-            panic!("a plane face has a tangent plane")
-        };
-        let over = face_alignment(&reach, &plane, band);
+        let over = aligned(&body, &star, k, &plane, band);
         assert!(
             matches!(over, Ok(FaceAlignment::Clear(_))),
             "{label}: a far corner of the face stands past the band: {over:?}"
@@ -126,16 +139,13 @@ fn a_curved_wall_reads_tangent_at_its_reach_and_clear_at_a_known_point() {
         panic!("the cap has a tangent plane at its rim")
     };
     let across = outward.vec().cross(Vec3::unit_z()).normalize();
-    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
-        panic!("the cap has a tangent plane at its rim")
-    };
     let read = |sine: f64| {
         let plane = crate::test_support_fixtures::split_plane(
             Point3::origin(),
             outward.vec() + across * sine,
             tol,
         );
-        face_alignment(&reach, &plane, band)
+        aligned(&body, &star, k, &plane, band)
     };
     let eps = band.zero();
     let flat = read(0.004 * eps);
@@ -362,7 +372,14 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
     );
     let mut classes = vec![PlaneSide::Above; n];
     classes[short] = PlaneSide::On;
-    let readings = apply_rule_a(&body, &plane, &star, &mut classes, band).unwrap();
+    let readings = apply_rule_a(
+        &body,
+        &plane,
+        &star,
+        (&mut classes, &mut FaceClaims::new(&plane, band)),
+        band,
+    )
+    .unwrap();
     assert_eq!(readings.len(), n, "one reading a sector");
     for (k, reading) in readings.iter().enumerate() {
         // Sector `k` lies between bounds `k` and `k + 1`.
@@ -402,9 +419,6 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
         .iter()
         .position(|s| s.face != cap)
         .expect("the rim vertex's star holds the lid");
-    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
-        panic!("the lid has a tangent plane at its rim")
-    };
     let at = body.resolve_vertex_point(vertex, crate::live::Proven);
     let read = |theta: f64| {
         let plane = crate::test_support_fixtures::split_plane(
@@ -412,7 +426,7 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
             Vec3::new(0.0, -theta, 1.0),
             tol,
         );
-        face_alignment(&reach, &plane, band)
+        aligned(&body, &star, k, &plane, band)
     };
     let (eps, kk) = (band.zero(), band.escalate() / band.zero());
     let flat = read(0.5 * eps);
@@ -462,9 +476,6 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points
         .iter()
         .position(|s| s.face != cap)
         .expect("the rim vertex's star holds the lid");
-    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
-        panic!("the lid has a tangent plane at its rim")
-    };
     let at = body.resolve_vertex_point(vertex, crate::live::Proven);
     let (eps, kk) = (band.zero(), band.escalate() / band.zero());
     let phi = std::f64::consts::FRAC_PI_4;
@@ -477,7 +488,7 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points
             Vec3::new(theta * phi.sin(), -theta * phi.cos(), 1.0),
             tol,
         );
-        let got = face_alignment(&reach, &plane, band);
+        let got = aligned(&body, &star, k, &plane, band);
         assert!(
             matches!(&got, Err(diag) if diag.predicate == Some(predicate)),
             "crests {:e}ε off, known points {:e}ε off: refused under {predicate}: {got:?}",
@@ -487,68 +498,237 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points
     }
 }
 
-/// **A curved wall oblique at its reach, but known nowhere past the
-/// band, refuses.** A unit-cylinder wall 100 tall over an azimuth of
-/// `w = 0.3·√ε`, so that its arcs bow `w²/2 ≈ 0.045·ε` off their
-/// chords; a plane through the corner at `(u, v) = (0, 0)` holding the
-/// ruling there, turned `0.2·ε` about it off the wall's tangent plane.
-/// The wall's normal at the corner, levered at its reach (about 100), is
-/// apart from the plane's by `20·ε`, but every point known on the wall
-/// (its corners, and its edges' ends and middles) stands within about
-/// `0.05·ε` of the plane: nothing shows the wall clear on either side,
-/// and the door refuses where a clear reading would be a side read off
-/// the tilt alone.
+/// **A curved wall is in the plane where its every point is, however its
+/// normal stands at the vertex, and one known only within the band, but
+/// not all within it, refuses.** A unit-cylinder wall 100 tall over an
+/// azimuth of `w`, and a plane through its corner at `(u, v) = (0, 0)`
+/// holding the ruling there, turned `c` about it off the wall's tangent
+/// plane, so that the wall stands `c·u − u²/2` off the plane at azimuth
+/// `u`. The wall's normal at the corner, levered at its reach (about
+/// 100), is apart from the plane's in both:
 ///
-/// Red where an oblique normal at the reach reads clear with no point
-/// known past the band.
+/// - `w = 0.3·√ε`, `c = ±0.2ε`: every point within `0.05ε`, in the plane;
+/// - `w = 3.42·√ε`, `c = 0.4155·w`: the farthest point, at `u = c`, stands
+///   `1.01ε` off, and every point known on the wall (its corners, and its
+///   edges' ends and middles) at most `0.99ε`. No claim over the wall
+///   holds and nothing shows it clear on either side, so the door refuses
+///   where a clear reading would be a side read off the tilt alone.
+///
+/// Red where the tilt at the vertex is read ahead of the claim, and where
+/// an oblique normal at the reach reads clear with no point known past the
+/// band.
 #[test]
-fn a_curved_wall_oblique_at_its_reach_but_known_only_in_band_refuses() {
+fn a_curved_wall_oblique_at_its_reach_is_in_the_plane_only_by_its_points() {
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let eps = band.zero();
-    let w = 0.3 * eps.sqrt();
-    let mut body = Body::new();
-    let face = cyl_wall_sheet(
+    let read = |w: f64, turns: [f64; 2]| {
+        let mut body = Body::new();
+        let face = cyl_wall_sheet(
+            &mut body,
+            CylFrame::canonical(1.0),
+            (0.0, w),
+            (0.0, 100.0),
+            tol,
+        );
+        let at = Point3::new(1.0, 0.0, 0.0);
+        let vertex = body
+            .vertex_points()
+            .find(|&(_, p)| (p - at).norm() < 1e-12)
+            .map(|(k, _)| k)
+            .expect("the wall has a corner at (u, v) = (0, 0)");
+        let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+        let k = star
+            .sectors
+            .iter()
+            .position(|s| s.face == face)
+            .expect("the corner's star holds the wall");
+        let StarFace::Tangent(outward) = star.sectors[k].at else {
+            panic!("a cylinder wall has a tangent plane at its corner")
+        };
+        // Off the tangent plane toward the wall's azimuth.
+        let across = Vec3::unit_y();
+        turns.map(|c| {
+            [1.0, -1.0].map(|s| {
+                let n = (outward.vec() + across * c) * s;
+                let plane = crate::test_support_fixtures::split_plane(at, n, tol);
+                aligned(&body, &star, k, &plane, band)
+            })
+        })
+    };
+    for got in read(0.3 * eps.sqrt(), [0.2 * eps, -0.2 * eps]).as_flattened() {
+        assert!(
+            matches!(got, Ok(FaceAlignment::InPlane(_))),
+            "every point of the wall is within the band: {got:?}"
+        );
+    }
+    let w = 3.42 * eps.sqrt();
+    for got in &read(w, [0.4155 * w; 2])[0] {
+        assert!(
+            matches!(got, Err(diag) if diag.predicate == Some("split_sector_coplanar_straddle")),
+            "no point of the wall is known past the band: {got:?}"
+        );
+    }
+}
+
+/// **A curved wall's claim is asked at `Interval` as at `f64`.** The wall
+/// of the row above over `w = 0.3·√ε`, against its tangent plane at the
+/// corner turned `±0.2ε`, is claimed in the plane, and over `w = 3.42·√ε`,
+/// its farthest point `1.01ε` off, is not.
+#[test]
+fn a_curved_wall_is_claimed_in_the_plane_at_interval_as_at_f64() {
+    fn claimed<T>() -> Vec<bool>
+    where
+        T: geom_brep::ScalarLanes + geom_core::Decide + crate::props::AtRestPolicy,
+    {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, f) = (band.zero(), T::from_f64);
+        let (thin, wide) = (0.3 * eps.sqrt(), 3.42 * eps.sqrt());
+        [(thin, 0.2 * eps), (thin, -0.2 * eps), (wide, 0.4155 * wide)]
+            .into_iter()
+            .map(|(w, turn)| {
+                let mut body = Body::<T>::new();
+                let wall = cyl_wall_sheet(
+                    &mut body,
+                    CylFrame::canonical(1.0),
+                    (0.0, w),
+                    (0.0, 100.0),
+                    tol,
+                );
+                let plane = crate::test_support_fixtures::split_plane(
+                    Point3::new(f(1.0), f(0.0), f(0.0)),
+                    Vec3::new(f(1.0), f(turn), f(0.0)),
+                    tol,
+                );
+                FaceClaims::new(&plane, band)
+                    .beside(&body, [wall, wall])
+                    .is_some()
+            })
+            .collect()
+    }
+    let want = [true, true, false];
+    assert_eq!(claimed::<f64>(), want, "f64");
+    assert_eq!(claimed::<geom_core::Interval>(), want, "Interval");
+}
+
+/// **An edge of a face in the plane whose far vertex is recorded off it is
+/// a disagreement, and refuses**, a line and an arc alike: a cube's top
+/// and a cone cap's lid, each in the plane, read from a corner of it with
+/// the neighbour across one edge recorded Above. Recorded On, as the split
+/// records it, there is no disagreement.
+///
+/// Red where the edge goes by either act alone.
+#[test]
+fn an_edge_of_a_face_in_the_plane_ending_off_it_refuses() {
+    use super::{SectorReading, SplitReduceError, classify_neighborhood};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
+    let (lid, _) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    for (label, body, line) in [("the cube", cube, true), ("the lid", lid, false)] {
+        let top = body
+            .vertex_points()
+            .map(|(_, p)| p.z)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(0.0, 0.0, top),
+            Vec3::unit_z(),
+            tol,
+        );
+        let on = |p: Point3<f64>| (p.z - top).abs() < 1e-9;
+        let mut sides: slotmap::SecondaryMap<VertexKey, PlaneSide> = body
+            .vertex_points()
+            .map(|(v, p)| {
+                (
+                    v,
+                    if on(p) {
+                        PlaneSide::On
+                    } else {
+                        PlaneSide::Below
+                    },
+                )
+            })
+            .collect();
+        let vertex = body.vertex_points().find(|&(_, p)| on(p)).unwrap().0;
+        let read = classify_neighborhood(&body, &plane, &sides, vertex, band);
+        assert!(
+            !matches!(
+                read,
+                Err(SplitReduceError::SliverSector {
+                    reading: SectorReading::InPlaneFaceEndsOffIt { .. },
+                    ..
+                })
+            ),
+            "{label}, as recorded: {read:?}"
+        );
+        let far = body
+            .vertex_orbit_linked(vertex)
+            .into_iter()
+            .map(|he| {
+                let edge = body.half_edges[he].edge;
+                let curved = body
+                    .proven_edge(edge)
+                    .certified()
+                    .map(|c| c.carrier().clone());
+                (body.proven_half_edge_end(he), curved)
+            })
+            .find(|(v, c)| {
+                sides[*v] == PlaneSide::On && matches!(c, Some(geom::Curve3::Line(_))) == line
+            })
+            .expect("an edge of the top at the corner")
+            .0;
+        sides.insert(far, PlaneSide::Above);
+        let read = classify_neighborhood(&body, &plane, &sides, vertex, band);
+        assert!(
+            matches!(
+                read,
+                Err(SplitReduceError::SliverSector {
+                    reading: SectorReading::InPlaneFaceEndsOffIt { far: named },
+                    ..
+                }) if named == far
+            ),
+            "{label}, {far:?} recorded off the plane: {read:?}"
+        );
+    }
+}
+
+/// **The claim of a face answers no kernel fault.** A cone cap's lid in the
+/// plane, its rim's arcs read lying in it, and the record of the vertices
+/// on the plane left empty: the arcs' own reading and the record
+/// contradict, and the crossing insertion says so though the lid is proved
+/// in the plane.
+///
+/// Red where the claim is taken over whatever the edge's reading refused.
+#[test]
+fn a_kernel_fault_on_an_edge_of_a_face_in_the_plane_is_heard() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (mut body, _) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let top = body.vertex_points().next().unwrap().1.z;
+    let plane =
+        crate::test_support_fixtures::split_plane(Point3::new(0.0, 0.0, top), Vec3::unit_z(), tol);
+    let claims = &mut FaceClaims::new(&plane, band);
+    let arc = body.edges().map(|(k, _)| k).find(|&k| {
+        claims
+            .beside(&body, crate::wedge_reach::edge_faces(&body, k))
+            .is_some()
+    });
+    assert!(arc.is_some(), "the lid is proved in the plane");
+    let mut sides = body.vertices().map(|(v, _)| (v, PlaneSide::On)).collect();
+    let got = super::classify::insert_crossings(
         &mut body,
-        CylFrame::canonical(1.0),
-        (0.0, w),
-        (0.0, 100.0),
+        (&plane, claims),
+        (&mut sides, &mut Vec::new(), &slotmap::SecondaryMap::new()),
         tol,
     );
-    let vertex = body
-        .vertices()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            let p = body.resolve_vertex_point(k, crate::live::Proven);
-            (p - Point3::new(1.0, 0.0, 0.0)).norm() < 1e-12
-        })
-        .expect("the wall has a corner at (u, v) = (0, 0)");
-    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
-    let k = star
-        .sectors
-        .iter()
-        .position(|s| s.face == face)
-        .expect("the corner's star holds the wall");
-    let StarFace::Tangent(outward) = star.sectors[k].at else {
-        panic!("a cylinder wall has a tangent plane at its corner")
-    };
-    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
-        panic!("a cylinder wall has a tangent plane at its corner")
-    };
-    let across = outward.vec().cross(Vec3::unit_z()).normalize();
-    for c in [0.2, -0.2] {
-        for s in [1.0, -1.0] {
-            let plane = crate::test_support_fixtures::split_plane(
-                Point3::new(1.0, 0.0, 0.0),
-                (outward.vec() + across * (c * eps)) * s,
-                tol,
-            );
-            let got = face_alignment(&reach, &plane, band);
-            assert!(
-                got.is_err(),
-                "turned {c}·ε, normal {s}: no point of the wall is known past the band: {got:?}"
-            );
-        }
-    }
+    assert!(
+        matches!(
+            &got,
+            Err(super::SplitReduceError::CrossingEscalated { fault, .. }) if fault.fault().is_some()
+        ),
+        "the arcs' reading contradicts the record: {got:?}"
+    );
 }

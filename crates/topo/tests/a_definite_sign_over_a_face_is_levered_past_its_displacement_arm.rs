@@ -61,14 +61,12 @@ fn hinged_split(
 }
 
 /// **The split.** The strip's top lies within `k·ε` of the hinged plane
-/// at every point. Level, and turned `0.5ε` per unit either way, the
-/// split reads the top in the plane, every point of it within the band
-/// (an `AllZero` of its region), and the body is whole below. Turned
-/// `0.05ε` per unit it refuses before rule (a) reads the face: the
-/// divider the star cuts the top's wide corner at is read off the plane
-/// at the corner's arm (`0.05ε × 50`, in the band), where the top runs 1
-/// along it
-/// (`work/lever/a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs.md`).
+/// at every point. Level, and turned `0.05ε` or `0.5ε` per unit either
+/// way, the split reads the top in the plane, every point of it within the
+/// band (an `AllZero` of its region), and the body is whole below. The
+/// divider the star cuts the top's wide corner at goes by that claim: at
+/// `0.05ε` its own side, read at the corner's arm (`0.05ε × 50`) where the
+/// top runs 1 along it, is in the band.
 ///
 /// The slab 2 along its side and 100 deep refuses at `0.5ε` per unit on
 /// consecutive On sectors. There the face does stand `50ε` off the plane,
@@ -78,7 +76,8 @@ fn hinged_split(
 /// (`work/splitdoor/a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors.md`).
 ///
 /// Red where a definite sign is read off the tilt at the face's far
-/// distance (the strip at `0.5ε` reads clear and refuses).
+/// distance (the strip at `0.5ε` reads clear and refuses), and where the
+/// divider is read ahead of the face's claim (`0.05ε` refuses).
 #[test]
 fn a_strip_within_the_band_of_the_plane_over_its_whole_top_splits_in_the_plane() {
     let tol = Tol::witness();
@@ -90,20 +89,7 @@ fn a_strip_within_the_band_of_the_plane_over_its_whole_top_splits_in_the_plane()
         )
     };
     let strip = slab(100.0, 1.0, tol);
-    for k in [0.05, -0.05] {
-        let got = hinged_split(&strip, 100.0, k * eps, tol);
-        assert!(
-            matches!(
-                &got,
-                Err(SplitError::Reduce(SplitReduceError::SliverSector {
-                    reading: topo::SectorReading::Escalated(diag),
-                    ..
-                })) if diag.predicate == Some("enters_material")
-            ),
-            "the strip, {k}·ε per unit: the divider's side in the band: {got:?}"
-        );
-    }
-    for k in [0.0, 0.5, -0.5] {
+    for k in [0.0, 0.05, -0.05, 0.5, -0.5] {
         let got = hinged_split(&strip, 100.0, k * eps, tol);
         assert!(
             whole_below(&got),

@@ -146,13 +146,13 @@ pub(crate) enum VertexRefusal {
     /// face's resolution, its shape, or its refinement against the
     /// plane. Each verb maps it as its own walk's fault.
     Star(StarFault),
-    /// A curved edge's or a divider's side of the plane, in the corner
-    /// of `face`, lies in the band.
+    /// An edge's or a divider's side of the plane, in the corner of
+    /// `face`, did not read.
     Side {
         /// The face whose corner the bound bounds.
         face: FaceKey,
-        /// The escalation.
-        diag: Indeterminate,
+        /// Why not.
+        why: crate::bound_side::Unread,
     },
     /// The door could not read its plane into the section table; the
     /// clause says why.
@@ -166,7 +166,8 @@ pub(crate) enum VertexRefusal {
 /// The offset is decided first, under the door's own `name`, as it
 /// always was: an in-band offset escalates and a definite one is the
 /// verdict. A Zero offset is then read against the sections the plane
-/// ends at the vertex ([`read_sections`]). `plane` is read only for a
+/// ends at the vertex ([`read_sections`]), with no face claimed in the
+/// plane. `plane` is read only for a
 /// vertex whose offset reads Zero and that bounds a read face; `far` is
 /// a far vertex's side, for the walk's line edges.
 ///
@@ -194,6 +195,7 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
         (vertex, at),
         plane,
         (offset, on_plane, far),
+        |_| false,
         band,
     )
 }
@@ -209,6 +211,10 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
 /// table's or its negation), and an in-band one escalates with the
 /// door's lever.
 ///
+/// `in_plane` answers whether either of the two faces beside an edge has
+/// every point proved within the band of the plane: the edge is On by that
+/// claim, no side of its own read (`splitting::bound_side`).
+///
 /// # Errors
 ///
 /// [`VertexRefusal`].
@@ -221,6 +227,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
         Decided,
         impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
     ),
+    in_plane: impl FnMut([FaceKey; 2]) -> bool,
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
     let orbit = body.vertex_orbit_linked(vertex);
@@ -232,7 +239,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
         return Ok(on_plane);
     }
     let plane = plane()?;
-    let entered = entered_faces((body, tips), (vertex, at), plane, &far, band)?;
+    let entered = entered_faces((body, tips), (vertex, at), plane, (&far, in_plane), band)?;
     let mut read = Vec::new();
     for face in entered {
         if let Some(sine) = section_sine(body, (vertex, at), face, plane, band) {
@@ -441,20 +448,28 @@ fn entered_faces<T: Decide>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: SectionPlane<T>,
-    far: &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
+    (far, mut in_plane): (
+        &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
+        impl FnMut([FaceKey; 2]) -> bool,
+    ),
     band: Band,
 ) -> Result<Vec<FaceKey>, VertexRefusal> {
     let orbit = Orbit::of(body, vertex).map_err(VertexRefusal::Star)?;
     let n = orbit.edges.len();
     let face_of = |i: usize| crate::sector_face::face_of(body, vertex, orbit.edges[i].he);
-    let side = |bound: &Bound<T>, face: FaceKey| {
-        bound_side(body, bound, plane.reference, far, band).map_err(|fault| match fault {
+    let side = |bound: &Bound<T>, face: FaceKey, in_plane: bool| {
+        bound_side(body, bound, (plane.reference, in_plane), far, band).map_err(|fault| match fault
+        {
             EntryFault::Far(e) => e,
-            EntryFault::Undecided(diag) => VertexRefusal::Side { face, diag },
+            EntryFault::Unread(why) => VertexRefusal::Side { face, why },
         })
     };
     let edges = (0..n)
-        .map(|i| side(&orbit.edges[i], face_of(i)))
+        .map(|i| {
+            // An edge lies between its own corner's face and the one before.
+            let beside = [face_of(i), face_of((i + n - 1) % n)];
+            side(&orbit.edges[i], beside[0], in_plane(beside))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut entered = Vec::new();
     for i in 0..n {
@@ -491,7 +506,7 @@ fn entered_faces<T: Decide>(
                     .map_err(VertexRefusal::Star)?;
                 let mut cut_inside = false;
                 for divider in &corner.bounds[1..corner.bounds.len() - 1] {
-                    if cut(side(divider, face)?, a) {
+                    if cut(side(divider, face, false)?, a) {
                         cut_inside = true;
                         break;
                     }
@@ -661,6 +676,7 @@ mod tests {
             (vertex, at),
             || Ok(plane),
             (offset, on_plane, far),
+            |_| false,
             band,
         )
     }
