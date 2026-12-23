@@ -64,3 +64,19 @@ more than the station reading it replaced. It runs twice on every edge
 (`certify::edge_contact`, then the wedge fold): 34% of `validate` and 40% of
 `revolve`, half of it the second reading. Filed as EMBEDSMOOTH's
 `an-edges-contact-is-read-twice-at-each-check`.
+
+## Main with all three, 2026-12-23 03:35Z
+
+PRs 9822 and 9823 are on main (`8b51c74bbb`, `d205d3d5e3`). Counted on PR
+9824's head `ca57d73b7d`, which is that main with the third on top.
+
+| row | three together, on `9dbac155d5` | this head | change |
+|---|---|---|---|
+| validate | 10,757,779 | 10,982,722 | +2.1% |
+| extrude | 8,074,631 | 8,174,078 | +1.2% |
+| union (two bricks) | 23,715,262 | 23,964,180 | +1.0% |
+| revolve (washer) | 15,800,732 | 16,277,472 | +3.0% |
+
+The rise is from what else reached main in between, not from the three. Not
+traced: small, and spread over all four rows. Trace it first next time if it
+grows. Compare the next day's main with the "this head" column.
