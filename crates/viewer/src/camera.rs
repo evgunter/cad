@@ -861,25 +861,19 @@ impl Camera {
         point: Point3<f64>,
         aspect: f64,
     ) -> Result<Option<[f64; 3]>, CameraError> {
-        let m = self.view_projection(aspect)?;
-        finite("point x", point.x)?;
-        finite("point y", point.y)?;
-        finite("point z", point.z)?;
-        let v = [point.x, point.y, point.z, 1.0];
-        let mut out = [0.0f64; 4];
-        for (row, slot) in out.iter_mut().enumerate() {
-            *slot = m[0][row] * v[0] + m[1][row] * v[1] + m[2][row] * v[2] + m[3][row] * v[3];
-        }
-        let w = out[3];
-        finite("clip w", w)?;
-        if w <= 0.0 {
-            return Ok(None);
-        }
-        let ndc = [out[0] / w, out[1] / w, out[2] / w];
-        for coordinate in ndc {
-            finite("screen coordinate", coordinate)?;
-        }
-        Ok(Some(ndc))
+        self.projector(aspect)?.project(point)
+    }
+
+    /// **[`Camera::project`] for many points of one view**: its matrix is
+    /// formed once.
+    ///
+    /// # Errors
+    ///
+    /// As [`Camera::projection_matrix`].
+    pub fn projector(&self, aspect: f64) -> Result<Projector, CameraError> {
+        Ok(Projector {
+            matrix: self.view_projection(aspect)?,
+        })
     }
 
     /// The world ray through a cursor position — the **un-projection**,
@@ -1256,6 +1250,50 @@ fn wrap_angle(angle: f64) -> f64 {
         wrapped - two_pi
     } else {
         wrapped
+    }
+}
+
+/// **One view's projection, formed once** ([`Camera::projector`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Projector {
+    /// `projection · view`, column-major.
+    matrix: [[f64; 4]; 4],
+}
+
+impl Projector {
+    /// How far `point` is from the eye along the view's axis, negative
+    /// behind it: the clip `w`.
+    #[must_use]
+    pub fn depth(&self, point: Point3<f64>) -> f64 {
+        let m = &self.matrix;
+        m[0][3] * point.x + m[1][3] * point.y + m[2][3] * point.z + m[3][3]
+    }
+
+    /// Where `point` lands ([`Camera::project`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Camera::project`], but for the aspect's.
+    pub fn project(&self, point: Point3<f64>) -> Result<Option<[f64; 3]>, CameraError> {
+        finite("point x", point.x)?;
+        finite("point y", point.y)?;
+        finite("point z", point.z)?;
+        let v = [point.x, point.y, point.z, 1.0];
+        let m = &self.matrix;
+        let mut out = [0.0f64; 4];
+        for (row, slot) in out.iter_mut().enumerate() {
+            *slot = m[0][row] * v[0] + m[1][row] * v[1] + m[2][row] * v[2] + m[3][row] * v[3];
+        }
+        let w = out[3];
+        finite("clip w", w)?;
+        if w <= 0.0 {
+            return Ok(None);
+        }
+        let ndc = [out[0] / w, out[1] / w, out[2] / w];
+        for coordinate in ndc {
+            finite("screen coordinate", coordinate)?;
+        }
+        Ok(Some(ndc))
     }
 }
 

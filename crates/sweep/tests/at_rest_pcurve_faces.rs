@@ -471,7 +471,10 @@ fn a_loop_moved_a_period_over_is_no_rows() {
     for shift in [tau, -tau] {
         for &he in &cycle {
             let cache = base.pcurve(he).unwrap();
-            let image = cache.pcurve().translate(shift, 0.0);
+            let image = cache
+                .pcurve()
+                .translate(shift, 0.0)
+                .expect("a closed form takes the map");
             let edge = base.get_edge(base.get_half_edge(he).unwrap().edge).unwrap();
             let carrier = base
                 .get_curve_geom(edge.curve)
