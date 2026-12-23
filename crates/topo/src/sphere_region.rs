@@ -72,7 +72,11 @@
 //! them at a right angle, so an arc whose great circle runs near `p` —
 //! the sides of a slim lune whose end is `p`'s antipode, which every ray
 //! runs within the band of or meets only at that vertex — is crossed
-//! head-on by the second leg. The first leg leaves `p` square to the
+//! head-on by the second leg. An arc is read across the ray's plane on the
+//! first leg, and on the second across the sphere square to the face along
+//! it: the parallel's own plane is square to the sphere only on a great
+//! circle, and an arc off the sphere is met where its foot meets the
+//! parallel ([`region::landings`]). The first leg leaves `p` square to the
 //! target's direction and ends at its corner, short of the antipode, and
 //! it is read over its run to the corner alone, so a vertex at the
 //! antipode is no meeting of it.

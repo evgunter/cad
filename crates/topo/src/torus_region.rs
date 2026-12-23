@@ -30,8 +30,8 @@
 //!    circle's or oval's plane, since its own is tangent to the torus by
 //!    its top and bottom circles; an oval's plane, which has no closed form
 //!    across a leg's, by every leg; and a spline across a meridian leg's
-//!    plane, and across the sphere or cone square to the torus along a
-//!    parallel leg, by the door's spline reader ([`region::landings`]).
+//!    plane, and across the sphere square to the torus along a parallel
+//!    leg (by an equator, the leg's own plane), by the door's spline reader ([`region::landings`]).
 //!    Each meets the torus in more than one curve, so each root is then
 //!    asked which one it lies on: a leg's through the chart's channels (its
 //!    half-plane, its tube side), an edge's against its mirror or its
@@ -133,8 +133,8 @@
 //!   ends and the other crossings, so a point between the section and the
 //!   edge is on no path that decides
 //!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]). An edge read
-//!   across a leg's plane, or the surface square to the torus along the
-//!   leg, is crossed where its foot crosses the leg, however far off it
+//!   across a meridian leg's plane, or the surface square to the torus
+//!   along a parallel leg, is crossed where its foot crosses the leg, however far off it
 //!   stands: both hold the torus's normals along the leg.
 //! - **at, corner, order**: positions on circles, each an angle times the
 //!   leg's radius — arc length, the metre a root's slack is bounded in.

@@ -7,17 +7,17 @@
 //! its own rows. Where a leg meets an edge is read once for every door
 //! ([`landings`]), by the co-surface arm: the edge against the leg's
 //! plane, or the leg against the edge's, as the arm's direction table
-//! fixes, and the root then on both planes' section curves. A spline
-//! edge is crossed with the leg's plane, or on a torus with the surface
-//! square to it along a parallel leg, by the curve × face table's ring
-//! composite, the table's own arm at the door's scalar.
+//! fixes, and the root then on both planes' section curves. A
+//! spline edge is crossed by the curve × face table's ring composite, the
+//! table's own arm at the door's scalar.
 //!
 //! # Co-surface carriers
 //!
 //! A leg and an edge of one face lie on one surface, so their gap is
 //! zero in the model, and a reading of it reads only the construction's
-//! rounding. Where they meet is instead a crossing of a plane: the
-//! leg's plane cuts the surface in the leg and a few other curves (a
+//! rounding. Where they meet is instead a crossing of a plane, or for a
+//! parallel leg whose plane does not hold the face's normals of the sphere
+//! square to the face along it: the leg's plane cuts the surface in the leg and a few other curves (a
 //! cylinder's meridian plane in two rulings, a cone's in four
 //! half-generators, a torus's planes in two circles), so a root of the
 //! edge against it is a meeting where it lies on the leg's own curve
@@ -425,10 +425,10 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     use geom_brep::curve_pair::on_surface::OnEdge;
     use geom_brep::roots::Unsettled;
     let curve = leg.course.curve();
-    let on_leg = |y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
+    let on_leg = |section, y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
         on_section(
             curve
-                .section_of(y, reach, D::COMPONENT, band)
+                .on_section(section, y, reach, D::COMPONENT, band)
                 .map_err(reached)?,
         )
     };
@@ -439,8 +439,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let off_leg = |y, reach| off_leg(&values, y, reach, D::AT, band);
     // An edge in the leg's plane: run along where it lies on the leg's
     // own curve, read at its middle.
-    let in_plane = || -> Result<Vec<Landing<T>>, Fault> {
-        if on_leg(edge.at(geom::mid_param(edge.t0, edge.t1)), None)? {
+    let in_plane = |section| -> Result<Vec<Landing<T>>, Fault> {
+        if on_leg(section, edge.at(geom::mid_param(edge.t0, edge.t1)), None)? {
             leg.along(edge, D::AT, band)?;
         }
         Ok(Vec::new())
@@ -450,11 +450,12 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // ([`Leg::place`]).
     let span = || leg.course.span();
     let meetings = match on.meet(&curve, span, D::COMPONENT, band) {
-        Ok(Met::InPlane) => return in_plane(),
+        Ok(Met::InPlane(section)) => return in_plane(section),
         Ok(Met::Touch) => return Err(RayFault::Graze),
         Ok(Met::Meets(meetings)) => meetings,
         Err(MeetRefusal::Windows {
             read,
+            section,
             found,
             windows,
         }) => {
@@ -481,7 +482,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     let (y, reach) = window_middle(edge, w.window);
                     Ok(
                         off_leg(y.map(T::without_tangent), Some(reach.without_tangent()))
-                            || !on_leg(y, Some(reach))?,
+                            || !on_leg(section, y, Some(reach))?,
                     )
                 }
                 // A crossing the kernel could not place along the edge for
@@ -1198,6 +1199,12 @@ pub(crate) enum Path<T: geom_core::Real> {
 /// **A region read along paths of legs**: a surface's two families of
 /// curves through a point, its parallels and one other.
 pub(crate) trait Paths<T: Decide>: Legs<T> {
+    /// The families `p`'s own legs are read in, whether each is the
+    /// parallels: the one an edge is read across at the least cost first.
+    fn families(&self) -> [bool; 2] {
+        [true, false]
+    }
+
     /// `p`'s own leg of a family ([`Path::Single`]).
     ///
     /// # Errors
@@ -1238,8 +1245,8 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
     >;
 }
 
-/// **The path walk** ([`ray_walk::walk`]): `p`'s parallel forward and
-/// back and its other leg forward and back, then, at every target
+/// **The path walk** ([`ray_walk::walk`]): `p`'s own legs, a family at a
+/// time ([`Paths::families`]), each forward and back, then, at every target
 /// ([`targets`]), the aimed paths turning at a corner on either family
 /// first, each with its legs run each way. Whether `p` is in the face.
 ///
@@ -1253,7 +1260,10 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     band: Band,
 ) -> Result<bool, RegionRefusal> {
     let both = [(true, true), (true, false), (false, true), (false, false)];
-    let singles = both.map(|(parallel, forward)| Path::Single { parallel, forward });
+    let singles = door
+        .families()
+        .into_iter()
+        .flat_map(|parallel| [true, false].map(|forward| Path::Single { parallel, forward }));
     let aimed = targets(door.edges()).flat_map(move |target| {
         [true, false].into_iter().flat_map(move |parallel_first| {
             both.map(move |(first_forward, then_forward)| Path::Aimed {
@@ -1266,7 +1276,7 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     });
     ray_walk::walk(
         D::READ,
-        singles.into_iter().chain(aimed),
+        singles.chain(aimed),
         |path| read_path(door, p, path, band).map(Strict::of_inside),
         || RegionRefusal::RayExhausted,
     )
@@ -1358,9 +1368,9 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             };
             // The heading and the face's side are read at the point and
             // the edge's parameter alone: the side's sign is the edge's
-            // side of the leg's plane, which the crossing's door proved
-            // one-signed over its bracket: a plane, or on a torus the
-            // surface square to it along the leg.
+            // side of the surface it was read across, which holds the
+            // face's normals along the leg and which the crossing's door
+            // proved one-signed over its bracket.
             crossings.push_reaching(
                 spread.place,
                 spread.image,

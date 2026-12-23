@@ -23,15 +23,20 @@
 //!    boundary. A cone's generator toward the apex ENDS there: past it the
 //!    line runs on the other nappe, which a path reaches only through the
 //!    apex, and nothing about a face's side carries across that point.
-//! 2. Every edge meets a leg where it crosses the leg's plane
-//!    ([`region::landings`], through the plane door): a parallel's plane
-//!    cuts the surface in the parallel alone; a ruling's, through the
-//!    axis, cuts a cylinder in two rulings, the leg's and the opposite
-//!    one, and a cone in two lines through the apex, each a generator on
-//!    either nappe: four half-generators, of which the leg runs on one.
-//!    So a root counts where it lies on the leg's own half-plane and
-//!    nappe, read through the chart's channels. A cone's apex lies on every generator, and a generator
-//!    toward it ends there ([`region::End::open`]), so a root at the apex
+//! 2. Every edge meets a leg where it crosses a surface through the leg
+//!    square to the face ([`region::landings`]), so an edge that stands
+//!    off the face is met where its foot meets the leg. For a cylinder's
+//!    parallel that is the parallel's plane, which cuts the surface in it
+//!    alone; for a cone's it is the sphere about the apex, which cuts the
+//!    cone in the parallel and its mirror on the other nappe (on a cone
+//!    slender enough that its parallels' planes are all but square to it,
+//!    the plane). A ruling's is its plane, through the axis, which
+//!    cuts a cylinder in two rulings, the leg's and the opposite one, and
+//!    a cone in two lines through the apex, each a generator on either
+//!    nappe: four half-generators, of which the leg runs on one. So a root
+//!    counts where it lies on the leg's own half-plane and nappe, read
+//!    through the chart's channels. A cone's apex lies on every
+//!    generator, and a generator toward it ends there ([`region::End::open`]), so a root at the apex
 //!    is no crossing of it. A root within the band of an edge's end reads
 //!    no side there. The legs start at `p`'s foot ([`region::QueryFoot`]).
 //! 3. At the closest crossing along the path, the leg's heading against
@@ -92,8 +97,8 @@
 //! - `bool_ruled_region_order`: two crossings' places along the path.
 //! - `bool_ruled_region_cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the face's scale.
-//! - `bool_ruled_region_component`: which of a ruling leg's plane's
-//!   curves a root lies on, and an edge's offset from a leg's plane it is
+//! - `bool_ruled_region_component`: which of the curves a leg's square
+//!   surface cuts from the face a root lies on, and an edge's offset from a leg's plane it is
 //!   parallel to.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
@@ -106,7 +111,7 @@
 //! A verdict is read only off a path whose every decision is definite;
 //! every `Zero` below abandons the path and is never read as an answer,
 //! and so does an edge on the leg's own line or circle. Where a leg meets
-//! an edge is the plane door's root, sound under its own rows, on the
+//! an edge is the crossing reading's root, sound under its own rows, on the
 //! curve the component reads.
 //!
 //! - **at, end, corner, order**: positions along the path, in metres.
@@ -639,6 +644,16 @@ impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
 }
 
 impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
+    /// A cone's rulings first: a conic edge is read across a ruling's
+    /// plane in closed form, and across the sphere square to the cone
+    /// along a parallel by a walk.
+    fn families(&self) -> [bool; 2] {
+        match self.surface {
+            Ruled::Cylinder { .. } => [true, false],
+            Ruled::Cone { .. } => [false, true],
+        }
+    }
+
     /// `p`'s parallel, or its ruling run `forward` outward.
     fn single(
         &self,
