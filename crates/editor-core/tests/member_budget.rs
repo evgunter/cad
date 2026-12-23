@@ -63,7 +63,8 @@ fn out_at_b(ev: &Evaluation<f64>, a: RecipeNodeId, b: RecipeNodeId, what: &str) 
         "{what}: the first family is in the prefix"
     );
     assert!(
-        ev.result(b).is_none(),
+        ev.usable(b)
+            .is_err_and(|s| matches!(s, editor_core::NodeStanding::NotEvaluated { .. })),
         "{what}: the crossing family holds no result"
     );
 }
@@ -88,7 +89,8 @@ fn a_huge_ring_nobody_cancels_runs_out_before_it_builds() {
             "parallel {parallel}: the ring runs out of the default budget"
         );
         assert!(
-            ev.result(ring).is_none(),
+            ev.usable(ring)
+                .is_err_and(|s| matches!(s, editor_core::NodeStanding::NotEvaluated { .. })),
             "parallel {parallel}: the ring holds no result"
         );
         assert!(
@@ -204,8 +206,10 @@ fn raising_the_budget_over_the_run_that_ran_out_evaluates_it() {
     let raised = run(&doc, Some(&out), &budget(8, false));
     assert_eq!(raised.outcome, EvalOutcome::Completed, "8 admits 3 + 5");
     let members = raised
-        .result(b)
-        .and_then(editor_core::NodeResult::members)
+        .stand(b)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
         .expect("the second family evaluates");
     assert_eq!(members.members.len(), 5, "every member of it");
 }
