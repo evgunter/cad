@@ -153,6 +153,7 @@ rows.append(['b','CUBIC-NET','fast set','topo boolean::reduce::planar_lane_rows:
 rows.append(['b','PRISM-1E-6','fast set','topo boolean::reduce::planar_lane_rows::a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds','1e-6',MM+', head f97031abd3','Budget/Pairs','','new on main and green there; the union at sine 1e-4, 3v1/15v1, 255 s; main\'s own engine refuses the same body the same way; row embedgate/a-prism-crossing-a-face-at-a-ten-thousandth-over-its-trim-edge-does-not-finish-at-1e-6'])
 for r in rows:
     if r[3].endswith('::the_plate_joins_an_edge_lying_in_a_face_as_one_body'): r[8]=(r[8]+'; ' if r[8] else '')+'passes at the three eps on '+MM+', head f97031abd3'
+rows.append(['b','GRAZE-CYL','slow set','sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width','default','local, trial merge of 2026-12-23 (0df9d83fea and five PRs)','split refused, finding not printed','','new on main; a sliver built at Interval, its split refused in 1.8 s'])
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
