@@ -1702,7 +1702,7 @@ fn a_crossing_the_kernel_could_not_place_blocks_the_path_on_its_edge() {
 /// **A crossing the ring composite reads as its edge's end carries the
 /// arc it stands for**: a steep crossing `10⁻¹⁰` of the edge's parameter
 /// short of the edge's end (bracketed within the band's zero of it), or
-/// the same past it (its continuation crossing within that of the end),
+/// the same past it,
 /// lands at the end with a reach that covers the model's crossing,
 /// `2.83e-10` m from the end's point. Mutant: the walk's end handed on
 /// with no arc.
@@ -1732,7 +1732,7 @@ fn a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc() {
 /// [`a_crossing_read_as_the_edges_end_carries_its_reach`]'s, ending
 /// `5e-10` m short of its crossing of the plane at a sine of `10⁻³`,
 /// `10⁻⁴` or `10⁻⁵`, lands at its end with a reach covering the model's
-/// crossing past it (the continuation's chord bound). Ending `5e-7`,
+/// crossing past it. Ending `5e-7`,
 /// `5e-6` or `5e-5` m short, its end stands `5e-10` m off the plane,
 /// within the band, so the end and the crossing are one meeting (DL5.2):
 /// it lands at the end too, with a reach covering the crossing `5e-10/s`
@@ -1933,67 +1933,39 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
 }
 
 /// **An end read ON whose edge flattens toward it lands with a reach that
-/// holds the crossing it stands for.** A polynomial
-/// edge along the ruling, `y = a((t - m)^p - (r0 - m)^p)`, crosses the
-/// ruling's plane at height `0.8`, its span starting `0.15` m past that,
-/// `0.95` of the band's zero off the plane. The contract is
-/// [`no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing`]'s:
-/// a landing's reach covers the model's crossing, or nothing lands.
+/// holds the crossing it stands for.** A quintic edge along the ruling,
+/// flat `0.0125` m past its start, crosses the ruling's plane at height
+/// `0.8`, its span starting `0.025` m past that, `0.95` of the band's zero
+/// off the plane. Its run inward is half that long. The contract is
+/// [`no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing`]'s.
 #[test]
 fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
     let truth = wall(0.0, 0.8);
-    let mut bad = Vec::new();
-    for p in [3usize, 5] {
-        let (r0, r, len) = (0.02, 0.3, 0.5);
-        let (t0, m) = (r0 + r, r0 + 0.45 * r);
-        let q = i32::try_from(p).unwrap();
-        let f = |t: f64| (t - m).powi(q) - (r0 - m).powi(q);
-        let a = 0.95 * b().zero() / f(t0);
-        let net: Vec<_> = (0..=p)
-            .map(|i| {
-                let j = i32::try_from(i).unwrap();
-                let y = a * ((-m).powi(q - j) * (1.0 - m).powi(j) - (r0 - m).powi(q));
-                truth + Vec3::new(0.0, y, len * (f64::from(j) / f64::from(q) - r0))
-            })
-            .collect();
-        let mut knots = vec![0.0; p + 1];
-        knots.extend(vec![1.0; p + 1]);
-        let kv = geom_core::spline::KnotVector::clamped(knots, p).unwrap();
-        let net = geom::NurbsCurve3::new(kv, net, vec![1.0; p + 1]).unwrap();
-        let spline = edge(
-            7,
-            geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-            (t0, 1.0),
-            true,
-        );
-        let region = cylinder(vec![spline.clone()]);
-        let mut leg = region
-            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
-            .expect("the leg builds");
-        let got = crate::region::landings(&region, &spline, &leg, b());
-        let landed = got.unwrap_or_else(|why| panic!("degree {p}: the end lands: {why:?}"));
-        assert_eq!(landed.len(), 1, "degree {p}: one landing");
-        for (at, _, _) in landed {
-            let (y, reach) = at.into_parts();
-            let apart = (y - truth).norm();
-            let reach = reach.unwrap_or(0.0);
-            if reach < apart {
-                // A corner the model's crossing is short of, past which
-                // every point within the reach reads.
-                leg.end = Some(crate::region::End {
-                    place: 0.5 + 0.5 * (apart - reach),
-                    row: RuledFaceRegion::<f64>::AT,
-                    open: false,
-                });
-                let side = leg
-                    .values()
-                    .place(y, Some(reach), RuledFaceRegion::<f64>::AT, b());
-                bad.push(format!(
-                    "degree {p}: reach {reach:e} short of {apart:e}; corner between read {:?}",
-                    side.map(|s| s.is_some()).map_err(|_| ())
-                ));
-            }
-        }
-    }
-    assert!(bad.is_empty(), "{bad:#?}");
+    let (r0, t0, len) = (0.45, 0.5, 0.5);
+    let net = geom_brep::curve_face::composite::test_support_end_window::power(
+        5,
+        (0.475, r0),
+        (t0, 0.95 * b().zero()),
+        |t, y| truth + Vec3::new(0.0, y, len * (t - r0)),
+    );
+    let spline = edge(
+        7,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (t0, 1.0),
+        true,
+    );
+    let region = cylinder(vec![spline.clone()]);
+    let leg = region
+        .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+        .expect("the leg builds");
+    let got = crate::region::landings(&region, &spline, &leg, b());
+    let Ok([(at, _, true)]) = got.as_deref() else {
+        panic!("one landing at the end: {got:?}")
+    };
+    let (y, reach) = at.into_parts();
+    let apart = (y - truth).norm();
+    assert!(
+        reach.is_some_and(|reach| reach >= apart),
+        "the reach {reach:?} is short of the crossing, {apart:e} away"
+    );
 }

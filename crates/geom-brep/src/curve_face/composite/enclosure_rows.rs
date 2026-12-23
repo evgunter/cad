@@ -10,6 +10,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
+use super::test_support_end_window::ground;
 use crate::curve_face::{Each, Held, Place, Proposal, StoreRefusal};
 use crate::curve_pair::Span;
 
@@ -53,12 +54,6 @@ fn segment(degree: usize, a: Point3<f64>, b: Point3<f64>) -> NurbsCurve3<f64> {
         .map(|i| a + (b - a) * (i as f64 / degree as f64))
         .collect();
     net(degree, k, control, vec![1.0; degree + 1])
-}
-
-fn ground() -> Surface<f64> {
-    Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    }
 }
 
 /// A surface of `kind` through `p` with outward normal `n` there.

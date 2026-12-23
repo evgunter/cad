@@ -280,7 +280,8 @@ impl<T: geom_core::Bounds> Along<T> {
 /// root. A span end the ring composite reads as the meeting is the end
 /// itself, of length zero: the end rule names it the meeting, its point
 /// within the band's zero of the face across, so the door admits that one
-/// parameter and no other, and no other candidate stands along it.
+/// parameter and no other. The run and the arc the end stands for say
+/// where the crossing may lie, not what may be stored.
 impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
     fn over(&self) -> (f64, f64) {
         let (lo, hi) = self.along().over;
