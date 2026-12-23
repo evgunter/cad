@@ -48,94 +48,76 @@ rustdoc 4.2, gates 3.2, rustfmt 0.7. Checkout, toolchain, cache and nextest are
 
 ## What was done twice
 
+This row's PR (9964) cuts:
+
 1. **The full clone.** `change filter` fetched every file of every commit to
    read a few commits' files. It fetches the commits alone now (`filter:
-   tree:0`) and git gets the rest when a command reads it. From one machine the
-   fetch and checkout go from 80 seconds to 19 (the hosted step takes 70); the
-   classification gives the same answer in both clones.
+   tree:0`) and git gets the rest when a command reads it. The classification
+   gives the same answer in both clones.
 2. **The classification** lexed all 3,900 Rust files, one character at a time
    and twice each, to find the few that compile in a Markdown page. It lexes
    only files that spell an include macro, and copies the text between two
-   quotes or comments whole. 35 seconds to 7 locally. The view is byte for byte
-   the old one on every file in the tree and on 600,000 random fragments, and
-   the output is the same for ten merged diffs.
-
-   1 and 2 on a hosted runner (PR 9964's draft run 51275472923): checkout 16
-   seconds, classification 12, against medians of 70 and 30.
+   quotes or comments whole. The view is byte for byte the old one on every
+   file in the tree and on 600,000 random fragments, and the output is the same
+   for ten merged diffs.
 3. **clippy** checked the scope four times, once for each of four argument
    lists. The gating pass repeated every test target only to say what the
    forced pass had said; one library pass differed from the first in its
    arguments alone, and is a replay of cargo's cache now; the two that are left
-   are one chain of crates each, and run side by side. 500 seconds to 257
-   locally for a topo diff's scope.
+   are one chain of crates each, and run side by side.
 4. **rustdoc** checked the workspace twice, and the viewer's graph twice again,
    because examples turn on dev-dependencies. Examples go with the libraries.
-   363 seconds to 217 locally.
-5. **rustfmt** formatted the tree on one core. 30 seconds to 11.
-6. **topo's library, before topo's unit tests.** Each crate names itself as a
-   dev-dependency to turn its testing features on, so cargo held the unit-test
-   harness (topo's is the longest unit of the build, eight minutes) until the
-   library had finished, though the harness uses nothing of it. The gate's
-   builds have the pin crates for those features, so they drop the edge
-   (`scripts/cut-self-dev-deps.py`, which runs `check-gate-features.py` on the
-   committed manifests, then cuts, and is red if a resolved feature moved).
-7. **Line tables**, generated for every test build and stripped by the linker
-   from every binary, so no backtrace showed a line before and none does now.
-   `sym instrument` alone kept them: it was not stripped, and its backtraces
-   lose their line numbers. A failed assertion still prints its own.
-8. **Third-party crates**, compiled again in every build job for over a
-   week because the job that saves them never finishes:
-   `main-push-ci-dies-priming-the-build-cache-on-every-run-today`.
-9. **`sym instrument`** built all of editor-core's tests from nothing, on a
+5. **rustfmt** formatted the tree on one core, and uses four.
+6. **`sym instrument`** built all of editor-core's tests from nothing, on a
    cache key no run of main ever saved, with the link-time pass the test job
    turned off. It takes the test job's build and one test target.
 
-6 and 7 together, on hosted runners, each pair on one machine and in both
-orders (run 51265574944, `-p geom-brep -p sweep -p topo`, dependencies warm):
+PRs 9985 and 10037 landed the rest of what this row had found, in another form,
+while 9964 was in review: no line tables in a build whose linker strips them,
+and a priming job on main that builds third-party crates alone and is not
+cancelled. 9985 also builds topo's unit-test harness at opt-level 0.
 
-| | before | after |
-|---|---|---|
-| Xeon 6975P-C | 813 s | 685 s |
-| second runner, the other order | 1,033 s | 883 s |
+## Read on hosted runners
 
-The same 12,115 tests ran and passed each time. Free memory at its lowest went
-from 585 MB with 2.2 GB of swap in use to 2,154 MB on the first, and from 4.6
-to 2.3 GB on the second. For the slow set's most common build (`-p topo --lib`)
-6 alone is 668 to 542 seconds locally. `sym instrument` builds in 749 seconds
-there with its dependencies warm, against 1,070 to 1,510 in seven recent jobs
-that had none.
+Two runs of a diff that selects the whole workspace, one of 9964 (51294426274)
+and one of 9985 (51296611728), which has none of the six. `gates` is the same
+work in both, so 9964's runner was the faster by about a quarter; the last
+column takes that out.
 
-## What it should come to
+| step | 9985's run | 9964's run | at equal runners |
+|---|---|---|---|
+| `change filter`: checkout | 71 s | 16 s | (the network's) |
+| `change filter`: classify | 28 s | 14 s | |
+| lint: filter self-test | 58 s | 30 s | -29% |
+| lint: gates (the yardstick) | 276 s | 201 s | |
+| lint: rustfmt | 54 s | 30 s | -24% |
+| lint: clippy | 568 s | 257 s | -38% |
+| lint: rustdoc | 289 s | 174 s | -17% |
+| the lint job | 1,277 s | 723 s | -22% |
 
-The 556 runs again with those steps shortened by the ratios above:
-
-| | median | p75 | over 15 min | runner minutes |
-|---|---|---|---|---|
-| today | 20.7 | 28.0 | 76% | |
-| 1 and 2 | 19.4 | 26.8 | 72% | -2% |
-| 3 to 5 | 19.7 | 28.0 | 70% | -5% |
-| 6 to 8 | 19.4 | 24.8 | 74% | -7% |
-| all nine | **16.3** | 23.4 | 58% | **-15%** |
-
-That is a projection: local ratios carried to hosted steps, and it assumes the
-priming job saves its cache once this is on main. It counts no queue.
+One pair, so a size and not a rate. The local pairs said -49% for clippy and
+-40% for rustdoc.
 
 ## Next levers
 
+- `a-crates-unit-test-harness-waits-for-its-own-library`: topo's harness is the
+  last unit of a kernel build, and need not wait for topo's library.
 - `the-slow-set-job-builds-eleven-minutes-to-run-one-minute-of-tests`: no
   minutes off the median, 5% off the runners'.
 - `the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests`: half
   a minute, and 4%.
 - `the-lint-jobs-gates-step-is-back-at-three-minutes`: nothing off the median
   after this, 2.6% of minutes, and most of a prose-only pull request's wait.
-- `closure.yml` builds the same scopes and keeps the self edge: it holds its
-  build to two jobs for memory, so the earlier harness would have to be
-  measured there first.
-- `work/topo/topos-unit-tests-recompile-the-whole-crate-on-every-topo-closure-pr`:
-  topo's unit-test harness is still the last unit of the build in both runs.
+
+## What it should come to
+
+Replaying the 556 runs with the local ratios of every cut above, and one that
+was withdrawn (the harness's wait), gave a median of 16.3 minutes, 58% of runs
+over 15 minutes and 15% fewer runner minutes. The hosted pair is less kind to
+clippy and rustdoc than those ratios, and 9985's builds were not in the replay,
+so take the number from the nightly and not from here.
 
 ## Done when
 
 A scheduled nightly after the merge prints a median under 20 on a day whose
-queue is short, and the running-time median read the same way is near the
-projection. The 15-minute bar is not met by this.
+queue is short. The 15-minute bar is not met by this.

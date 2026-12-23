@@ -19,8 +19,8 @@ runner minutes. It is the longest job of a run now and then (10 of 556).
 Two release builds of topo: the library, then the unit-test harness, which is
 the crate over again. The harness needs the library only because topo names
 itself as a dev-dependency (`crates/topo/Cargo.toml`), and nothing else in the
-job needs it. `scripts/cut-self-dev-deps.py` leaves that edge here, since no pin
-crate is in this job's scope to turn the testing features on.
+job needs it
+(`a-crates-unit-test-harness-waits-for-its-own-library`).
 
 ## Levers, not measured
 
