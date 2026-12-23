@@ -48,8 +48,9 @@
 //! with its reason ([`PlacementEditor::pending`]) until a later change makes
 //! the whole of it pass, or [`PlacementEditor::discard`] drops it. A draft over
 //! a bundle the document has since changed (an undo, a redo, an edit
-//! from elsewhere) reloads, said ([`PlacementEvent::Reloaded`]), as the
-//! profile editor's does.
+//! from elsewhere) reloads ([`PlacementEvent::Reloaded`]), as the profile
+//! editor's does: what it held is said to be gone, and a reload that
+//! loses nothing is not said, since the change was the person's own.
 //!
 //! # The draft
 //!
@@ -2972,7 +2973,9 @@ pub enum PlacementEvent {
     },
     /// The bundle the editor loaded is not the one the placement
     /// holds now (an undo, a redo, an edit from elsewhere): the draft
-    /// was loaded again, and what it held is gone.
+    /// was loaded again, and what it held is gone. It has no words of
+    /// its own: `Tools` says what the draft lost, and nothing where it
+    /// held nothing.
     Reloaded {
         /// The placement.
         placement: SpokenNode,
@@ -3025,11 +3028,9 @@ impl Say for PlacementEvent {
                 pick,
                 by,
             ),
-            Self::Reloaded { placement } => say!(
-                f,
-                by.mention(placement),
-                " changed under the editor; it loaded the bundle again"
-            ),
+            // Nothing: `Tools` says what a reload lost, and one that
+            // lost nothing is not said.
+            Self::Reloaded { .. } => Ok(()),
             Self::PlacementGone { placement } => {
                 say!(
                     f,

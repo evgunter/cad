@@ -626,6 +626,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // a crossing is its edge's end's, or one meeting with a place the
         // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
+        | "curve_face_end_run_off"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
