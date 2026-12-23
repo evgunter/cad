@@ -743,20 +743,20 @@ fn a_spindle_toruss_floor_is_its_inner_sheets_distance() {
 
 /// A spindle torus's incidence lever `(ρ + R)² − r²` goes negative near
 /// its axis, where the bound it divides by would read as no distance at
-/// all: [`Meters::over`] asks its sign's length `ρ + R − r` positive
+/// all: [`Meters::over_at`] asks its sign's length `ρ + R − r` positive
 /// first, as the cone's lever.
 ///
-/// [`Meters::over`]: super::super::projected::Meters::over
+/// [`Meters::over_at`]: super::super::projected::Meters::over_at
 #[test]
 fn a_spindle_toruss_bound_asks_its_lever_positive() {
     use super::super::projected::Meters;
-    let ask = |lever: f64, _| if lever > 0.0 { Ok(lever) } else { Err(lever) };
+    let ask = |lever: f64| if lever > 0.0 { Ok(lever) } else { Err(lever) };
     let spindle = Meters::Torus {
         major: 1.0,
         minor: 2.0,
     };
     assert_eq!(
-        spindle.over(1e-3, (0.5, 0.5), (0.0, 0.0), ask),
+        spindle.over_at(1e-3, 0.5, 0.0, ask),
         Err(-0.5),
         "the lever's length ρ + R − r = −½ at ρ = ½ is refused"
     );
@@ -764,11 +764,29 @@ fn a_spindle_toruss_bound_asks_its_lever_positive() {
         major: 2.0,
         minor: 1.0,
     };
-    let bound = ring.over(1e-3, (0.5, 0.5), (0.0, 0.0), ask);
+    let bound = ring.over_at(1e-3, 0.5, 0.0, ask);
     assert!(
         bound.is_ok_and(|m| m > 0.0),
         "a ring torus's lever is positive and its bound is: {bound:?}"
     );
+}
+
+/// `x`, exactly.
+fn pt(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
+/// A spindle's conversion in certification arithmetic.
+fn spindle(major: f64, minor: f64) -> super::super::projected::Meters<Interval> {
+    super::super::projected::Meters::Spindle {
+        major: pt(major),
+        minor: pt(minor),
+    }
+}
+
+/// A lever certified positive.
+fn clear(lever: Interval) -> bool {
+    lever.is_certified() && lever.lo() > 0.0
 }
 
 /// An upper bound on `|f|`, `f = (m² − r²)(M² − r²)`, at a point of a
@@ -845,7 +863,6 @@ fn sheet_distance(major: f64, minor: f64, rho: f64, z: f64) -> f64 {
 /// [`Meters::certified`]: super::super::projected::Meters::certified
 #[test]
 fn a_spindle_bound_is_this_sheets_distance() {
-    use super::super::projected::Meters;
     let mut s = fuzz::start("a_spindle_bound_is_this_sheets_distance");
     for i in 0..fuzz::scaled(40_000) {
         let minor = s.range(0.2, 2.0);
@@ -905,12 +922,9 @@ fn a_spindle_bound_is_this_sheets_distance() {
             }
         }
         let f_sup = 2.0 * f_sup + 1e-300;
-        let read = Meters::Spindle { major, minor }.certified(
-            f_sup,
-            (rho_lo, rho_hi),
-            (z_lo, z_hi),
-            |x| x > 0.0,
-        );
+        let read = spindle(major, minor)
+            .certified(pt(f_sup), (pt(rho_lo), pt(rho_hi)), (z_lo, z_hi), clear)
+            .map(|read| read.hi());
         if let Some(bound) = read {
             assert!(
                 far <= bound + oracle_slack(bound, rho_hi, z_lo.abs().max(z_hi.abs()), h),
@@ -1027,7 +1041,6 @@ fn a_spindle_bound_is_this_sheets_distance_at_interval() {
 /// [`Meters::certified`]: super::super::projected::Meters::certified
 #[test]
 fn a_part_beside_a_horns_cusp_is_read_at_its_own_height() {
-    use super::super::projected::Meters;
     let (major, minor) = (1.0_f64, 1.0_f64);
     let (rho, z) = ((0.0, 4.4e-16), (7e-11, 9e-11));
     let mut f_sup = 0.0_f64;
@@ -1035,20 +1048,13 @@ fn a_part_beside_a_horns_cusp_is_read_at_its_own_height() {
         f_sup = f_sup.max(sheet_form(major, minor, a, b));
     }
     let f_sup = 2.0 * f_sup;
-    let positive = |x: f64, _| if x > 0.0 { Ok(x) } else { Err(()) };
-    let lever = Meters::Spindle { major, minor }.over(f_sup, rho, z, positive);
+    let positive = |x: Interval, _| if clear(x) { Ok(x) } else { Err(()) };
+    let lever = spindle(major, minor).over(pt(f_sup), (pt(rho.0), pt(rho.1)), z, positive);
     assert!(
-        !lever.is_ok_and(|d| d <= 1e-11),
+        !lever.is_ok_and(|d| d.hi() <= 1e-11),
         "the lever's reading is refused or the rounding over z²: {lever:?}"
     );
-    let pt = |x: f64| Interval::from_bounds(x, x);
-    let read = Meters::Spindle {
-        major: pt(major),
-        minor: pt(minor),
-    }
-    .certified(pt(f_sup), (pt(rho.0), pt(rho.1)), z, |l| {
-        l.is_certified() && l.lo() > 0.0
-    });
+    let read = spindle(major, minor).certified(pt(f_sup), (pt(rho.0), pt(rho.1)), z, clear);
     let Some(read) = read else {
         panic!("a part beside the cusp reads")
     };
@@ -1076,21 +1082,22 @@ fn a_part_beside_a_horns_cusp_is_read_at_its_own_height() {
 /// [`Meters::certified`]: super::super::projected::Meters::certified
 #[test]
 fn a_sheets_reading_is_the_least_that_reads() {
-    use super::super::projected::Meters;
     let (major, minor) = (1.0_f64, 1.0_f64);
     let (rho, z) = ((0.04, 0.06), (0.3, 0.3001));
     let mut f_sup = 0.0_f64;
     for (a, b) in [(rho.0, z.0), (rho.0, z.1), (rho.1, z.0), (rho.1, z.1)] {
         f_sup = f_sup.max(sheet_form(major, minor, a, b));
     }
-    let meters = Meters::Spindle { major, minor };
-    let positive = |x: f64, _| if x > 0.0 { Ok(x) } else { Err(()) };
-    let Ok(over) = meters.over(f_sup, rho, z, positive) else {
+    let meters = spindle(major, minor);
+    let (f_sup, rho_ends) = (pt(f_sup), (pt(rho.0), pt(rho.1)));
+    let positive = |x: Interval, _| if clear(x) { Ok(x) } else { Err(()) };
+    let Ok(over) = meters.over(f_sup, rho_ends, z, positive) else {
         panic!("the lever and the side check clear")
     };
-    let Some(read) = meters.certified(f_sup, rho, z, |x| x > 0.0) else {
+    let Some(read) = meters.certified(f_sup, rho_ends, z, clear) else {
         panic!("the part reads")
     };
+    let (over, read) = (over.hi(), read.hi());
     assert!(
         read < 0.015 && read < over,
         "{read} is not the least of {over} and the height's"
@@ -1115,7 +1122,7 @@ fn a_sheets_reading_is_the_least_that_reads() {
 /// [`Meters::over`]: super::super::projected::Meters::over
 #[test]
 fn a_parts_past_a_sheets_apex_is_refused_by_the_side_check() {
-    use super::super::projected::{Lever, Meters};
+    use super::super::projected::Lever;
     let (major, minor, rho, z) = (0.9_f64, 1.0_f64, 0.1_f64, 0.2_f64);
     let lever = (rho + major).powi(2) + z * z - minor * minor;
     assert!(lever > 0.0, "the lever reads {lever}, which certifies");
@@ -1128,9 +1135,12 @@ fn a_parts_past_a_sheets_apex_is_refused_by_the_side_check() {
     );
     assert!(whole * major.abs() > minor * rho, "the side check fails");
     let f = sheet_form(major, minor, rho, z);
-    let positive = |x: f64, which| if x > 0.0 { Ok(x) } else { Err(which) };
-    let got = Meters::Spindle { major, minor }.over(f, (rho, rho), (z, z), positive);
-    assert_eq!(got, Err(Lever::Side), "the side check refuses");
+    let positive = |x: Interval, which| if clear(x) { Ok(x) } else { Err(which) };
+    let got = spindle(major, minor).over(pt(f), (pt(rho), pt(rho)), (z, z), positive);
+    assert!(
+        matches!(got, Err(Lever::Side)),
+        "the side check refuses: {got:?}"
+    );
 }
 
 /// One respect a dominance row moves.
@@ -2107,7 +2117,6 @@ fn each_conversion_reads_its_stated_floors() {
         &cone,
         d,
         b,
-        false,
     )
     .expect("a positive lever");
     let lever = alpha.cos() + 0.5 * alpha.sin();
@@ -2122,7 +2131,6 @@ fn each_conversion_reads_its_stated_floors() {
         &cone,
         d,
         b,
-        false,
     );
     assert!(
         matches!(
@@ -2169,7 +2177,6 @@ fn each_conversion_reads_its_stated_floors() {
             &surf,
             d,
             b,
-            false,
         )
         .unwrap_or_else(|e| panic!("{surf:?}: {e:?}"));
         assert!(close(inc, want), "{surf:?}: {inc:e} against {want:e}");
@@ -2184,7 +2191,6 @@ fn each_conversion_reads_its_stated_floors() {
         &cone,
         d,
         b,
-        false,
     );
     assert!(
         matches!(got, Err(PcurveCertifyError::ImageMismatch { .. })),
@@ -2576,15 +2582,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
         .unwrap();
     let edge = (0.0, 0.5);
     let read = |hull: &super::super::projected::ProjectedHull| {
-        super::super::projected::net_incidence(
-            hull,
-            edge,
-            image.chart.locus(),
-            &twin,
-            0.0,
-            b,
-            false,
-        )
+        super::super::projected::net_incidence(hull, edge, image.chart.locus(), &twin, 0.0, b)
     };
     let (clean, _) = read(&hull).expect("the clean hull");
     assert!(clean <= b.zero(), "{clean:e}");

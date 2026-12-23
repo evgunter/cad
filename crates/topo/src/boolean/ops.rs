@@ -8296,6 +8296,18 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
         let read = |name, m: T| decide(name, Margin::of(m), band);
+        // A loop's tube along a direction from the centre, read in the
+        // lane that marched it.
+        let extents = |tube: &[geom_brep::TubeBox], along: Vec3<T>| {
+            let Some(lane) = T::ssi_lane() else {
+                return Err(corrupt("cut-in: a marched loop at a scalar with no march"));
+            };
+            Ok(geom_brep::SsiLaneOf::extents_along(
+                lane,
+                (cut.center, along),
+                tube,
+            ))
+        };
         // The meridian plane through the circle's centre direction, or
         // through a point of it where the circle is a rim of the chart
         // ([`interior_cuts::circle_meridian`]); the one the crossings path
@@ -8405,10 +8417,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             CutSection::Loop { tube, .. } => {
-                match interior_cuts::read_loop_tube(
-                    &interior_cuts::tube_corners(tube),
-                    cut.center,
-                    (h, k),
+                match interior_cuts::read_loop_tube::<T>(
+                    &extents(tube, h)?,
+                    &extents(tube, k)?,
                     band,
                 )
                 .map_err(esc)?
@@ -8519,10 +8530,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )
         };
         // What a boundary hit is placed against: the circle's two
-        // crossings, low first, or every corner of the loop's tube.
+        // crossings, low first, or the heights of the loop's tube.
         enum Against<T: Real> {
             Circle([(T, T); 2]),
-            Tube(Vec<Point3<T>>),
+            Tube(Vec<(f64, f64)>),
         }
         let bounds = match crossings {
             Some(crossings) => {
@@ -8536,12 +8547,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let CutSection::Loop { tube, .. } = &cut.section else {
                     return Err(corrupt("cut-in: a circle with no crossings"));
                 };
-                Against::Tube(
-                    interior_cuts::tube_corners(tube)
-                        .into_iter()
-                        .flatten()
-                        .collect(),
-                )
+                Against::Tube(extents(tube, axis)?)
             }
         };
         // A boundary hit's place against the section: `Negative` below
@@ -8555,21 +8561,20 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     (_, Sign::Positive) => Sign::Positive,
                     _ => Sign::Zero,
                 }),
-                Against::Tube(corners) => {
+                Against::Tube(heights) => {
                     // A hit at a pole (read so where it is made,
                     // `bool_sphere_cut_pole`) is an end of the
                     // half-meridian. The tube lies decidedly in the open
                     // half-plane `h` (`interior_cuts::read_loop_tube`'s
                     // half, read above), so the loop meets the meridian
                     // off the axis, between the poles: a pole is past every
-                    // crossing, by its own height. The tube's corners are
+                    // crossing, by its own height. The tube's heights are
                     // not read for it, since a piece's box near the pole
                     // can reach past the sphere's own height.
                     if pole {
                         sign_as("bool_sphere_cut_hit_pole", Margin::of(s.1))
                     } else {
-                        interior_cuts::height_against_tube(corners, (cut.center, axis), s.1, band)
-                            .map_err(esc)
+                        interior_cuts::height_against_tube(heights, s.1, band).map_err(esc)
                     }
                 }
             }

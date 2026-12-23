@@ -285,7 +285,11 @@ fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
         let mut moved = body.clone();
         let e = topo::replace_face_offset(&mut moved, top_cap(&body), THICKNESS, Tol::witness())
             .expect_err("the walls end at the cap and do not extend");
-        let ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap } = e else {
+        let ReplaceFaceError::ReanchorPastCarrierEnd {
+            edge,
+            gap: topo::EndGap::Measured(gap),
+        } = e
+        else {
             panic!(
                 "{name}: expected the past-the-end refusal, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)

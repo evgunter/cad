@@ -348,7 +348,7 @@ fn door_spec(
 
 /// **The door's certifying row.** The true carrier goes in through
 /// the attach door and comes out a certified `EdgeCurve` whose
-/// `max_residual` is the lane's own certified sup — the number the
+/// `limb_sup` is the lane's own certified sup — the number the
 /// importer records.
 #[test]
 fn the_door_certifies_the_true_carrier_and_records_the_lane_sup() {
@@ -366,14 +366,16 @@ fn the_door_certifies_the_true_carrier_and_records_the_lane_sup() {
     )
     .expect("the stated carrier certifies through the attach door");
     println!(
-        "M7-8 door: certified max_residual {:e} m over {} samples",
-        edge.certificate().max_residual,
+        "M7-8 door: certified limb_sup {:?} m over {} samples",
+        edge.certificate().limb_sup,
         edge.certificate().samples
     );
     assert!(
-        edge.certificate().max_residual <= Tol::witness().get().eps,
-        "the recorded residual is inside ε_in: {:e}",
-        edge.certificate().max_residual
+        edge.certificate()
+            .limb_sup
+            .is_some_and(|sup| sup <= Tol::witness().get().eps),
+        "the recorded bound is inside ε_in: {:?}",
+        edge.certificate().limb_sup
     );
 }
 

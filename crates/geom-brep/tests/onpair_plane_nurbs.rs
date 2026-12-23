@@ -93,6 +93,13 @@ fn assert_on_pair(edge: &EdgeCurve<f64>, what: &str) {
         "{what}: the recorded residual is within ε: {:e}",
         edge.certificate().max_residual
     );
+    assert!(
+        edge.certificate()
+            .limb_sup
+            .is_some_and(|sup| sup <= Tol::witness().get().eps),
+        "{what}: the recorded bound is within ε: {:?}",
+        edge.certificate().limb_sup
+    );
 }
 
 /// The ruling on the transverse plane certifies as an `OnPair`, its
@@ -373,8 +380,8 @@ fn an_arc_rim_certifies_on_its_pair_through_its_exact_image() {
     assert_on_pair(&derived, "the arc rim");
     let stated = arc_on_pair(quarter, Some(quarter_image())).expect("the stated image certifies");
     assert_eq!(
-        stated.certificate().max_residual,
-        derived.certificate().max_residual,
+        stated.certificate().limb_sup,
+        derived.certificate().limb_sup,
         "the stated image and the pick's are one image"
     );
 }
@@ -650,11 +657,10 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         lane(),
     )
     .expect("the child alone certifies through the image picked for it");
+    let [alone, own] = [&alone, &child].map(|e| e.certificate().limb_sup.expect("the lane ran"));
     assert!(
-        (alone.certificate().max_residual - child.certificate().max_residual).abs() < 1e-12,
-        "the picked image and the parent's are one row: {} / {}",
-        alone.certificate().max_residual,
-        child.certificate().max_residual
+        (alone - own).abs() < 1e-12,
+        "the picked image and the parent's are one row: {alone} / {own}"
     );
     child
         .recertify_stated(

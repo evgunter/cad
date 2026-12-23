@@ -296,7 +296,10 @@ fn fold_replace_face_error<T: Real>(
         R::MixedEdge { edge, stations } => R::MixedEdge { edge, stations },
         R::ReanchorPastCarrierEnd { edge, gap } => R::ReanchorPastCarrierEnd {
             edge,
-            gap: end(gap, Supremum),
+            gap: match gap {
+                topo::EndGap::Measured(gap) => topo::EndGap::Measured(end(gap, Supremum)),
+                topo::EndGap::Bound(gap) => topo::EndGap::Bound(gap),
+            },
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.

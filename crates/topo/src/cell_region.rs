@@ -622,10 +622,10 @@ impl EdgeErrors {
     /// the same. Both bound the distance ([`geom_brep::distance_within`]).
     ///
     /// The ends add how far the vertices lie from them: the certificate's
-    /// `max_residual`, or on a derived edge the measured distances. `arc`
-    /// is `curve` lifted, and `ends` its vertices in `he_plus`-forward
-    /// order ([`crate::query::edge_ends`]), the order the edge's
-    /// certification pins its parameters in
+    /// `max_residual` and `limb_sup`, or on a derived edge the measured
+    /// distances. `arc` is `curve` lifted, and `ends` its vertices in
+    /// `he_plus`-forward order ([`crate::query::edge_ends`]), the order the
+    /// edge's certification pins its parameters in
     /// ([`geom_brep::EdgeCurveSpec::param_start`]).
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads the brackets of the
     // edge's residual, the face's carrier and (through `arc` and `ends`) the edge's own, through
@@ -653,9 +653,14 @@ impl EdgeErrors {
             .into_iter()
             .any(|pair| locus.reads(curve.carrier(), curve.params(), pair, band));
         let (miss, pin) = if own {
+            // A limb bound that is not finite bounds nothing, as a
+            // residual's end is not.
+            let limb = certificate.limb_sup.unwrap_or(0.0);
             (
                 geom_brep::distance_within(&lifted, locus.decided_miss()),
-                upper(Interval::from_certified(certificate.max_residual)),
+                upper(Interval::from_certified(certificate.max_residual))
+                    .filter(|_| limb.is_finite())
+                    .map(|residual| residual.max(limb)),
             )
         } else {
             let (carrier, (t0, t1)) = arc;

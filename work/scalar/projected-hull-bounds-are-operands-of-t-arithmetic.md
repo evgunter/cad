@@ -6,16 +6,34 @@ status: open
 opened: 2026-11-20
 priority: P2
 cost: M
+design: true
 ---
+
+**What is `PcurveCertificate::envelope`, a bound or a measured value?** On
+a stored net, check 4's envelope is a certified bound: a hull bound is a
+term of it, and a divisor and a factor of others. The field that holds it
+is `T`, since the closed-form lanes put a true `T` there, a value the
+scalar computed. So the net lanes lift an `f64` bound into `T` and compute
+with it, which DL5.2 (`crates/geom-core/README.md`) does not allow and no
+margin door spells. Either the envelope is a bound on every lane (an
+`f64`, which the closed-form lanes fill by reading a bracket), or a margin
+door carries a bound through more than one operation. The second is the
+question of
+[lever-arms-read-as-f64-bounds-still-enter-lever-t](lever-arms-read-as-f64-bounds-still-enter-lever-t.md)
+as well. No body is wrong today: at `Sym` the lifted bound is an unknown,
+and proves nothing.
 
 Found building `a-bound-to-decide-against-never-becomes-a-t` (DL5.2, `crates/geom-core/README.md`).
 
 ## What
 
-These lift a hull bound into `T` and then compute with it, so neither a decision at `f64` nor an allowance on the margin fits:
-
-- `pcurve_cache/projected.rs`: `axial_floor` (`(σz)_min` from a part's `z` bracket), `Meters::sheet_apex_reach` and `sheet_at_height` (squares, quotients and roots of `z` ends against the twin's radii), `Meters::over_at`'s spindle arm (`z2`), `Meters::apex_part` (`span.meters`), and `net_incidence` (`span.rho_lo`, `rho_hi`, `f_sup` divided by levers at `T`; its `(incidence, rho_floor)` are returned as `T`). `offset_rounds` returns `Offset::Miss { floor: T::from_computed(floor) }`.
-- `pcurve_cache/spline_incidence.rs`: `Net::floor` is `topo::spline_trim`'s `Patch::floor` written a second time: `max(gap − read − cut, 0)`, in the same order since the unit's fix pass, which moved `Patch::floor` onto `Margin::less_floored`. This one lifts the cut through `T::from_computed`: its floor is min-folded over cells and returned as `Read::Off(floor: T)`, and `past_zero` subtracts the band's zero from it, so the cut cannot ride as one margin's allowance. When it moves, it moves onto the same door, so the two stay one rule.
+Eight sites are left. Seven are in
+`crates/geom-brep/src/pcurve_cache/projected.rs`: `axial_floor` (three, a
+cone part's `z` bracket), `net_incidence_past` (two, a part's `|f|` and
+its least `ρ`), `part_reach_of` and `apex_reading`. The eighth is
+`crates/geom-brep/src/pcurve_cache.rs`'s `fitted_lane`, a fitted image's
+whole envelope: `ssi::certify::hull_limb` decides it as a bound and hands
+it back as an `f64`, and the field it goes to is `T`.
 
 ## What would move them
 
@@ -126,3 +144,12 @@ Two ways out, neither settled by the ratified text:
 **A split that is ready to build:** groups 1 and 2 as one unit, after or
 with `certificate-bound-fields-hold-limb-bounds-as-t`, and group 3 as
 the design question above.
+
+## Groups 1 and 2 are built, 2026-12-23
+
+Limb 2 decides its hull bounds as `f64`s (`projected::Offset`), read off
+`SpanHull::meters`, and the sheet's readings are `Meters<Interval>`'s
+own. It takes no lever decision any more. The least-`ρ` ceiling that
+`net_incidence_past` lifted went with limb 2, its one reader, so group 3
+is seven sites and not eight. `fitted_lane` joined it when
+`certificate-bound-fields-hold-limb-bounds-as-t` was built.
