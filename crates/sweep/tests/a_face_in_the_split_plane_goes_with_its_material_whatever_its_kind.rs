@@ -118,63 +118,70 @@ impl Strip {
     }
 }
 
-/// **A strip of a rod's wall in the plane goes with its material.** A
-/// strip bowing `0.2ε` off its chord, of a wall of radius 1 and one of
-/// up to 1000, bulging and hollow, with a block beside it and without, under
-/// either normal: the split lands, the strip whole on the bar beneath it,
-/// and each piece holds its closed form. Without the block nothing stands
-/// over the plane, and the reduction adds no vertex.
+/// The rows of a strip of a wall of radius `r` in the plane. A strip
+/// bowing `0.2ε` off its chord, bulging and hollow, with a block beside it
+/// and without, under either normal: the split lands, the strip whole on
+/// the bar beneath it, and each piece holds its closed form. Without the
+/// block nothing stands over the plane, and the reduction adds no vertex.
 ///
 /// Red where a vertex on the strip is read by its arc's bend, which the
 /// band cannot tell from flat (`conic_bend`), ahead of the face's claim,
 /// and where its arcs take a vertex at the crest they touch the plane at.
-#[test]
-fn a_strip_of_a_wall_in_the_plane_goes_with_its_material() {
+fn a_strip_goes_with_its_material(r: f64) {
     let eps = Tol::witness().eps();
-    // A wall of 1000, or as near it as the bar's own edges certify at ε.
-    let wide = (1e12 * eps).clamp(10.0, 1000.0);
-    for r in [1.0, wide] {
-        for (bulges, boss) in [(true, true), (true, false), (false, true), (false, false)] {
-            let strip = Strip {
-                r,
-                bow: 0.2 * eps,
-                bulges,
-                boss,
+    for (bulges, boss) in [(true, true), (true, false), (false, true), (false, false)] {
+        let strip = Strip {
+            r,
+            bow: 0.2 * eps,
+            bulges,
+            boss,
+        };
+        let body = strip.body();
+        for s in [1.0, -1.0] {
+            let label = format!("radius {r}, bulges {bulges}, block {boss}, normal {s}·y");
+            let cut = plane(Point3::new(0.0, 1.0, 0.0), Vec3::unit_y() * s);
+            let got =
+                split(&body, &cut, Tol::witness()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            let (over, under) = if s > 0.0 {
+                (got.above, got.below)
+            } else {
+                (got.below, got.above)
             };
-            let body = strip.body();
-            for s in [1.0, -1.0] {
-                let label = format!("radius {r}, bulges {bulges}, block {boss}, normal {s}·y");
-                let cut = plane(Point3::new(0.0, 1.0, 0.0), Vec3::unit_y() * s);
-                let got =
-                    split(&body, &cut, Tol::witness()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                let (over, under) = if s > 0.0 {
-                    (got.above, got.below)
-                } else {
-                    (got.below, got.above)
-                };
-                let SplitPart::Body(under) = under else {
-                    panic!("{label}: nothing under the plane")
-                };
-                assert_eq!(walls(&under), 1, "{label}: the strip is the bar's");
-                holds_volume(&label, &under, strip.volume(), 1.0 + r);
-                match (over, boss) {
-                    (SplitPart::Body(over), true) => {
-                        assert_eq!(walls(&over), 0, "{label}: the block has no wall");
-                        holds_volume(&label, &over, 1.0, 1.0 + r);
-                    }
-                    (SplitPart::Empty, false) => {
-                        let reduced = split_reduce(&body, &cut, Tol::witness()).unwrap();
-                        assert_eq!(
-                            reduced.body.vertices().count(),
-                            body.vertices().count(),
-                            "{label}: no arc is divided"
-                        );
-                    }
-                    (over, _) => panic!("{label}: over the plane: {over:?}"),
+            let SplitPart::Body(under) = under else {
+                panic!("{label}: nothing under the plane")
+            };
+            assert_eq!(walls(&under), 1, "{label}: the strip is the bar's");
+            holds_volume(&label, &under, strip.volume(), 1.0 + r);
+            match (over, boss) {
+                (SplitPart::Body(over), true) => {
+                    assert_eq!(walls(&over), 0, "{label}: the block has no wall");
+                    holds_volume(&label, &over, 1.0, 1.0 + r);
                 }
+                (SplitPart::Empty, false) => {
+                    let reduced = split_reduce(&body, &cut, Tol::witness()).unwrap();
+                    assert_eq!(
+                        reduced.body.vertices().count(),
+                        body.vertices().count(),
+                        "{label}: no arc is divided"
+                    );
+                }
+                (over, _) => panic!("{label}: over the plane: {over:?}"),
             }
         }
     }
+}
+
+/// **A strip of a rod's wall in the plane goes with its material.**
+#[test]
+fn a_strip_of_a_wall_in_the_plane_goes_with_its_material() {
+    a_strip_goes_with_its_material(1.0);
+}
+
+/// **So does a strip of a wide wall**: a radius of 1000, or as near it as
+/// the bar's own edges certify at ε.
+#[test]
+fn a_strip_of_a_wide_wall_in_the_plane_goes_with_its_material() {
+    a_strip_goes_with_its_material((1e12 * Tol::witness().eps()).clamp(10.0, 1000.0));
 }
 
 /// The predicate and margin the split of `body` by `cut` refuses on.
