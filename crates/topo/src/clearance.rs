@@ -9300,6 +9300,32 @@ fn by_bend<T: Real>(cell: Cell, root: &Window<'_, T>, least: f64) -> Option<Axis
     Some(if v > u { Axis::V } else { Axis::U })
 }
 
+/// How wide `root` is across `axis` at the widest of [`WIDTH_STATIONS`]
+/// places along the other axis, its two ends among them: its parameter
+/// width there at the speed in its middle, in metres.
+fn widest<T: Real>(root: &Window<'_, T>, axis: Axis) -> f64 {
+    let (across, along) = match axis {
+        Axis::U => (root.u, root.v),
+        Axis::V => (root.v, root.u),
+    };
+    let mid = geom::mid_param(across.0, across.1);
+    (0..WIDTH_STATIONS)
+        .map(|i| {
+            let t = f64::from(i) / f64::from(WIDTH_STATIONS - 1);
+            let at = along.0 + t * (along.1 - along.0);
+            let speed = match axis {
+                Axis::U => root.surface.point_jet(mid, at).du,
+                Axis::V => root.surface.point_jet(at, mid).dv,
+            };
+            speed.norm().hi() * (across.1 - across.0)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The places [`widest`] reads a face's width at: enough to miss no bulge of
+/// a wall that turns once. A choice of cost, as the rule is.
+const WIDTH_STATIONS: u32 = 5;
+
 fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
@@ -9334,10 +9360,10 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                         let lu = j.du.norm().hi() * (cell.u.1 - cell.u.0);
                         let lv = j.dv.norm().hi() * (cell.v.1 - cell.v.0);
                         let (ru, rv) = cell.relative(root);
-                        if lu > ratio * lv && rv > rel {
+                        if lu > ratio * widest(root, Axis::V) && rv > rel {
                             return Axis::V;
                         }
-                        if lv > ratio * lu && ru > rel {
+                        if lv > ratio * widest(root, Axis::U) && ru > rel {
                             return Axis::U;
                         }
                     }
