@@ -116,17 +116,14 @@
 //!
 //! **A refused bound is asked for by NAME, not by comparison.** Interval
 //! arithmetic carries its refusal in the decoration, so a refused bound
-//! can hand back ordinary endpoints and `residual.hi() <= eps` can be
-//! true of one: a non-positive knot difference makes `deriv_coeff`'s quotient a
+//! can hold ordinary endpoints: a non-positive knot difference makes `deriv_coeff`'s quotient a
 //! refusal with real ends, and the two doors that return a single
 //! coefficient unhulled — [`SplineCoeffs::derivative_domain_hull`] and
 //! [`CoeffWindow::derivative_hull`] at degree 1 — pass it out without
 //! meeting [`Certification::hull`]'s NaI-minting guard. Every reader
-//! therefore asks `is_certified()` before it compares, or reads through an
-//! accessor that carries the refusal out as `NaN`
-//! ([`Certification::mag`], [`Certification::width`]);
-//! `crates/geom-core/tests/certified_endpoint_census.rs` is the row that
-//! holds them to it. A coefficient/weight count mismatch is not a
+//! therefore reads its ends through [`crate::Bounds::ends`], which
+//! answers nothing for a refusal, or through an accessor that carries the
+//! refusal out as `NaN` ([`Certification::mag`], [`Certification::width`]). A coefficient/weight count mismatch is not a
 //! refusal route: it is refused at the mint, before there is a door to
 //! answer.
 

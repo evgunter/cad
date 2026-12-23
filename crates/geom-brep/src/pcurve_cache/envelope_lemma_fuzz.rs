@@ -39,8 +39,9 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
 use geom_core::running::SHORT_CHAIN_ULPS;
+use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::Tol;
-use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Interval, Margin, Point3, Real, Sign, Vec3};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use test_utils::fuzz;
 

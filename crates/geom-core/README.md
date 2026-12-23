@@ -13,6 +13,7 @@ topology.
 | Levers and extents | At what length a tilt is held against ε, and what region that length is read off |
 | The session box | What is asked whether it is in the box, and who asks |
 | A stored frame | What twelve rounded numbers mean as a rigid motion |
+| A stored direction | What three stored numbers mean as a unit vector, and what a line's parameter is |
 | The recourse rules at each door | How a refusal ends |
 | A number told to a person | How a number in a sentence is held and spelled |
 | The spline layer's pairing rule (S1) | Why a span cannot be used with the wrong knots |
@@ -32,15 +33,15 @@ topology.
 ## Numbers in and out of a scalar (DUAL-DESIGN DL5)
 
 A scalar `T` may carry more than a number: a dual its tangent, `Sym` its
-expression. Reading an `f64` off it (`Bounds::lo`, `hi`) drops the rest,
+expression. Reading an `f64` off it (`Bounds::ends`) drops the rest,
 and turning an `f64` back into a `T` claims that there was nothing to
 drop. These clauses say when each is honest.
 
 ### DL5.1: the read
 
 **An `f64` that never goes back into `T` may be read at any scalar.** At
-a dual the read gives the base scalar's bracket, bit for bit. What it
-yields either leaves (an error field, a box, a report) or only picks
+a dual the read gives the base scalar's answer, its ends bit for bit or
+the refusal. What it yields either leaves (an error field, a box, a report) or only picks
 what is tried or built (a branch, an index, a candidate), and neither
 owes a tangent. The branch taken carries `T` values with tangents of
 their own, as `min` returns its winner's.
@@ -455,6 +456,41 @@ share it is held by their construction, or decided at the band.
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
 
+*Not yet:* a product is still kept or squared by how far a measured
+defect stands from a rounding charge
+(`work/oneround/a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect.md`),
+takes no step, and `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation.md`).
+
+## A stored direction
+
+**A stored direction means the unit vector along its three numbers, and
+one read, which returns that vector, is the only way to them.** Nothing
+can claim that three numbers are unit already, and nothing measures how
+far from unit they are. One type serves every direction that is stored
+or moved.
+
+Today it stores the vector as it was given or computed, and the read
+divides by the length. At `Interval` the read gives each component's
+range over the box. Every vector of finite nonzero length is a direction
+exactly, so nothing makes one unit again: an operation that moves a
+direction stores the image it computed. A direction is made by deciding
+that a vector has one.
+
+A frame is not three directions. It means the rotation nearest its axes,
+which are corrected together (above), and it hands an axis out as a
+direction.
+
+**A line's point at `t` is its origin plus `t` times that unit vector**,
+so `t` is arc length. A rigid motion keeps arc length, so moving a line
+changes no parameter on it.
+
+*Not yet:* a direction is held as numbers taken to be unit. Its image is
+kept or made unit by how far its length stands from a rounding charge, a
+line's parameter is rescaled by that length, and three doors take three
+numbers as unit
+(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
+
 ## The recourse rules at each door
 
 DESIGN `[tolerance.recourse]` holds the rules: one message and one
@@ -467,6 +503,7 @@ recourse for each decision. This is how the doors apply them.
 | *Make the two one construction* | only where the refused side is a coincidence that a shared construction would decide |
 | *Move the geometry*, in the decision's own lever | always |
 | *Tighten the tolerance* | only where the refused margin is a size the user may intend, and a smaller ε decides it. It is conditional and carries the value: "if this size is intended, tighten the tolerance below m/K". So never where the sign is certain, and never on a decision that passes only at Zero, whose margin is a miss and not a size |
+| *Allow more work* | only where a cap was reached (DESIGN `[failure]`), and then first, beside the decision's own lever, since it changes nothing in the model. Never where refining had stopped narrowing the question |
 | *Loosen the tolerance* | only where nothing else could be offered: a limit of the kernel's approximation. It says that this may be a kernel bug worth reporting |
 
 A decision whose refused side is a coincidence that a construction could
