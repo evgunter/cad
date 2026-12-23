@@ -504,19 +504,20 @@ pub enum SessionOp {
         /// On, or off.
         on: bool,
     },
-    /// **Stand the picture before `node`, or again at the document's
-    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// **Stand the picture before each of `nodes`, or again at the
+    /// document's end** (none): a DISPLAY operation as [`SessionOp::SetBodyOn`]
     /// is ([`crate::display::DisplayState::set_before`]). The picture
     /// drawn and picked is then the one the document drew before
-    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// them ([`crate::world::Picture::before`]): what they and their
     /// readers took over shown, their own drawings hidden. The re-pick
-    /// tool stands it so while it is open on one of `node`'s reads, so
-    /// a pick names what stands upstream of `node`
-    /// ([`crate::combine::RepickTool`]). Refused for a node the
-    /// document does not hold.
+    /// tool stands it so while it is open on one of a node's reads, so
+    /// a pick names what stands upstream of the node
+    /// ([`crate::combine::RepickTool`]), and the placement editor before
+    /// the groups that hide its copy ([`crate::tools::Tools::standing`]).
+    /// Refused for a node the document does not hold.
     ShowBefore {
-        /// The node, or `None` for the document's end.
-        node: Option<RecipeNodeId>,
+        /// The nodes; none for the document's end.
+        nodes: std::collections::BTreeSet<RecipeNodeId>,
     },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is
@@ -652,6 +653,33 @@ pub enum SessionOp {
         /// authored.
         base: PlacementBase,
         /// The space the copy is placed into.
+        target: PlaceTarget,
+        /// The bundle, as authored, in order.
+        constraints: Vec<pncad::document::Constraint<Formula>>,
+    },
+    /// **A body placed where the placement editor's draft needs it, and
+    /// the draft written onto that copy**: one placement of `body` into
+    /// `into` by the identity bundle, then `placement`'s target and bundle
+    /// as [`Self::SetBundle`] writes them, a mate of it reading `copy`.
+    /// Nothing else is written: what reads `body` reads it still, the
+    /// product among them. One history state, one undo. `copy` is the id
+    /// the document mints for the placement, which the same edits of the
+    /// same document mint every time; where it would mint another, the
+    /// document has moved, refused [`Refusal::BundleStale`]. Otherwise
+    /// refused as [`Self::SetBundle`] is.
+    PlaceAndSetBundle {
+        /// The body, as a seat reads it.
+        body: Operand,
+        /// The space it is placed into.
+        into: VarId,
+        /// The placement this makes of it.
+        copy: RecipeNodeId,
+        /// The placement the draft is of.
+        placement: RecipeNodeId,
+        /// The target and the bundle the draft was loaded from, as
+        /// authored.
+        base: PlacementBase,
+        /// The space `placement`'s copy is placed into.
         target: PlaceTarget,
         /// The bundle, as authored, in order.
         constraints: Vec<pncad::document::Constraint<Formula>>,
@@ -914,26 +942,38 @@ pub enum SessionOp {
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
     /// the first operand something reads so, in the spec's order, read
     /// the boolean instead, and every other operand's `⊔` seats are
-    /// dropped, in the same action. No placement is written: a combine
-    /// of copies picked in the viewport reads the copies, which it hides
+    /// dropped, in the same action. That takeover writes no placement: a
+    /// combine of copies picked in the viewport reads the copies, which it hides
     /// by reading them; a combine of bodies picked as themselves offers
     /// to re-point the first's placements onto the result
     /// ([`SessionOp::RepointPlacements`]). A repeated operand counts
     /// once.
     ///
-    /// **Operands in two spaces are related by a placement** (D10): each
-    /// operand after the first whose value lives in another space than
-    /// the first's is placed into the first's, in the same action. A
-    /// construction is placed at the identity and the boolean reads the
-    /// new placement; a copy placed into its own body's space by values
-    /// alone ([`Self::Place`] with no mate) is re-targeted in place, its
-    /// values as written, so it stands on the first's axes as it stood
-    /// on its body's. An operand whose pose does not
-    /// solve is read as it is, and the boolean refuses `SpaceMismatch`
-    /// at evaluation, on its own badge.
+    /// **Operands in two spaces are related by a placement** (D10), and
+    /// the op carries each one it writes ([`super::Relation`]), in the
+    /// one action: an operand nothing places is placed into the first's
+    /// space by the identity bundle, and a copy or a family is moved
+    /// there, its values as written. `relates` is what the pressing
+    /// control names, so the door writes no other: an operand standing in
+    /// another space that no relation carried brings in refuses
+    /// [`Refusal::OperandInAnotherSpace`]; one carried that nothing needs
+    /// (its operand is in the space already) writes nothing. A relation
+    /// lands only where it leaves nothing owed: a moved placement's own
+    /// constraint reading the space it leaves refuses
+    /// [`Refusal::TargetHeld`], another reader of that space
+    /// [`Refusal::SpaceStillRead`], and an operand a free move draws
+    /// elsewhere [`Refusal::DrawnElsewhere`].
+    /// [`super::DocSession::combine_offer`] answers the relations a spec
+    /// needs, their words, and whether they land.
+    ///
+    /// An operand in no space (its own reads are in two) is read as it
+    /// is, and the insert door refuses it.
     AddBoolean {
         /// The operation and its operands.
         spec: super::BooleanSpec,
+        /// The placements written to bring its operands into the first
+        /// one's space.
+        relates: Vec<super::Relation>,
     },
     /// Insert one split of an existing body by a plane — the split
     /// tool's one committed action. A split defines two bodies, its
@@ -1623,6 +1663,9 @@ impl SessionOp {
             // A mate is a constraint in a placement's bundle, no node.
             Self::AddMate { .. }
             | Self::SetBundle { .. }
+            // A change of one placement's bundle: the copy it places for it
+            // is no node a gesture names or labels.
+            | Self::PlaceAndSetBundle { .. }
             | Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -1747,6 +1790,7 @@ impl SessionOp {
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::NewDocument { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
@@ -1997,6 +2041,7 @@ impl SessionOp {
             | Self::NewDocument { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2149,6 +2194,7 @@ impl SessionOp {
             | Self::Redo
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2264,6 +2310,7 @@ impl SessionOp {
             | Self::Redo
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }

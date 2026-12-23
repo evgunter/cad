@@ -1,9 +1,8 @@
 # QUAD — plan
 
-Live state is `work/quad/log.md`'s tail and the item files beside
-this plan, never this file. Branch prefix `quad/`; away-channel tag
-`(QUAD orchestrator)`; A/B band **5700-5799**, claimed in
-`docs/MODEL-AB-LOG.md`'s banding entry at the cut.
+Live state is `work/quad/log.md`'s tail and the item files beside this
+plan, never this file. Branch prefix `quad/`; away-channel tag `(QUAD
+orchestrator)`; A/B band **5700-5799**.
 
 ## Lanes
 
@@ -126,12 +125,10 @@ The two `f64::min` fold rows (`piece-monotone-span-drops-a-refused-step-through-
 
 ### Review posture
 
-FLUX's, inherited: the review tiers of `memories/orchestration-model.md`
-(orchestrator's read, single style or full review, or a dual under
-`docs/DUAL-REVIEW-PROTOCOL.md`, logged in `docs/DUAL-REVIEW-LOG.md`),
-named with its reason at dispatch. Expect a dual on a row that changes
-what the kernel will certify over a family: a wrong closed form is the
-error that reads as an improvement.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. Expect a dual
+on a row that changes what the kernel will certify over a family: a
+wrong closed form is the error that reads as an improvement.
 
 What PROPS and FLUX learned, stated so that briefs carry it:
 

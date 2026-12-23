@@ -343,6 +343,102 @@ pub fn vertex_position<T: topo::AtRestPolicy + Decide>(
     read(ev, at.into(), name, readback::vertex_point)
 }
 
+/// A named vertex, with its stored position.
+type Corner<T> = (StableName, geom_core::Point3<T>);
+
+/// One edge of a boundary ([`boundary_corners`]).
+#[derive(Debug, Clone)]
+pub struct BoundaryEdge<T: geom_core::Real> {
+    /// Its two ends, each with its position.
+    pub ends: [Corner<T>; 2],
+    /// The centre of the circle it runs along; `None` for any other
+    /// curve.
+    pub centre: Option<geom_core::Point3<T>>,
+}
+
+/// **The boundary of the face or the edge I selected, edge by edge**:
+/// the two ends of each edge round a face in its loops' order, or of the
+/// edge itself, as of THIS evaluation; a closed edge's two ends are one.
+/// An edge with an end that has no name of its own (none, or one of a
+/// tie) is left out: no reference could name it.
+///
+/// `member` reads one member of the family `at` names, at its index
+/// values, `of` and the ends in the member's own names
+/// ([`member_table`]); empty reads `at` itself. A position is in the
+/// variable's space, as [`vertex_position`]'s is.
+///
+/// # Errors
+///
+/// As [`face_frame`], with [`InterrogateError::NoSuchName`] where no
+/// member stands at `member`.
+pub fn boundary_corners<T: topo::AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    at: impl Into<crate::At>,
+    member: &[u32],
+    of: &StableName,
+) -> Result<Vec<BoundaryEdge<T>>, InterrogateError> {
+    let at = at.into();
+    let (var, place, table) = if member.is_empty() {
+        let (var, table) = table_at(ev, at)?;
+        (var, None, table)
+    } else {
+        let (var, place, table) =
+            member_table(ev, at, member).ok_or(InterrogateError::NoSuchName)?;
+        (var, Some(place), table)
+    };
+    // One of the two is read, by the kind of `of`.
+    let (index, edge, face) = if of.kind == EntityKind::Edge {
+        let (index, key) = key_in::<topo::entity::EdgeKey>(table, of)
+            .map_err(|refusal| refusal.at(EntityKind::Edge))?;
+        (index, Some(key), None)
+    } else {
+        let (index, key) = key_in::<topo::entity::FaceKey>(table, of)
+            .map_err(|refusal| refusal.at(EntityKind::Face))?;
+        (index, None, Some(key))
+    };
+    let framed = ev.read_body(var, place.unwrap_or(index))??;
+    let body = framed.body();
+    let round = face
+        .into_iter()
+        .flat_map(|face| super::emit::face_half_edges(body, face))
+        .filter_map(|half| Some(body.get_half_edge(half)?.edge));
+    let edges: Vec<_> = edge
+        .into_iter()
+        .chain(round)
+        .map(|edge| {
+            let ends = <[topo::entity::VertexKey; 2]>::from(super::emit::edge_ends(body, edge));
+            (edge, ends)
+        })
+        .collect();
+    let named = |vertex| {
+        let name = table.name_of(&crate::names::EntityRef {
+            body: index,
+            key: EntityKey::Vertex(vertex),
+        })?;
+        (!table.is_tied(name)).then(|| name.clone())
+    };
+    let carried = |at| match framed.frame().map() {
+        None => at,
+        Some(map) => map.transform_point(at),
+    };
+    let placed = |vertex| Ok::<_, InterrogateError>(carried(readback::vertex_point(body, vertex)?));
+    let centre = |edge| {
+        let round = readback::edge_carrier_kind(body, edge)? == CurveKind::Circle;
+        let at = round.then(|| readback::edge_pose(body, edge)).transpose()?;
+        Ok::<_, InterrogateError>(at.map(|pose| carried(pose.origin)))
+    };
+    edges
+        .into_iter()
+        .filter_map(|(edge, [a, b])| Some((edge, [(named(a)?, a), (named(b)?, b)])))
+        .map(|(edge, [(a, at_a), (b, at_b)])| {
+            Ok(BoundaryEdge {
+                ends: [(a, placed(at_a)?), (b, placed(at_b)?)],
+                centre: centre(edge)?,
+            })
+        })
+        .collect()
+}
+
 /// **Where an entity IS**, in ONE point, for any entity kind — the
 /// position the geometric selector's decided
 /// [`PlaneDistance`](super::GeomPred::PlaneDistance) atom measures.

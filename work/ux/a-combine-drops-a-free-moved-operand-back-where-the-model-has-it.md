@@ -2,12 +2,14 @@
 id: a-combine-drops-a-free-moved-operand-back-where-the-model-has-it
 kind: issue
 title: a combine places an operand from another space at the identity of the first operand's space, so a body the person free-moved jumps back from where it was shown, with nothing said
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: M
-design: true
 refs: [place-where-shown-has-no-gesture]
+closed: 2026-12-23
+pr: 9153
+branch: ux/ev-holes-checks
 ---
 
 
@@ -38,3 +40,13 @@ What the Boolean tool does when an operand's space is free-moved:
 ## Priority and cost
 
 P2: it does not block authoring (the body can be placed with the placement editor before combining) and entrenches nothing, but the first combine after a free-move is a likely move and its result surprises. M: a notice in the Boolean tool is small; the offer depends on the gesture's design.
+
+## Closed
+
+2026-12-23, PR 9153. The tool says it before the commit and makes no offer: where a
+free move draws two operands apart from where the model has them, there is
+no commit button, and the panel says that the body would jump and to place
+it where it should stand, or take the free move back, first
+(`crates/viewer/src/session/refuse.rs`). No gesture that places a body where
+it is shown was needed; `place-where-shown-has-no-gesture` keeps that
+question.
