@@ -23687,7 +23687,7 @@ pub(crate) fn pencil_plane_side(
         };
         let normal = leaving_dir(&x.boundary.edges[arcs[0]], v)?
             .cross(leaving_dir(&x.boundary.edges[arcs[1]], v)?);
-        let n = normal.cross(vmid(q.leaving(*s)));
+        let n = vmid(normal).cross(vmid(q.leaving(*s)));
         (*x.boundary.vertices.get(&v)?, lift(n))
     } else {
         arc_plane(rim)?
