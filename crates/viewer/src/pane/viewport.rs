@@ -792,8 +792,6 @@ fn crosses(leader: [egui::Pos2; 2], rect: egui::Rect) -> bool {
 /// Where a callout wants to stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Stands {
-    /// The overflow line: the viewport's top right corner.
-    Corner,
     /// A callout with no point in view: the viewport's top left.
     Docked,
     /// A callout over the point on the picture its failure is at.
@@ -804,7 +802,7 @@ impl Stands {
     fn anchor(self) -> Option<egui::Pos2> {
         match self {
             Self::Over(at) => Some(at),
-            Self::Corner | Self::Docked => None,
+            Self::Docked => None,
         }
     }
 }
@@ -822,7 +820,9 @@ struct CalloutWanted {
 /// line is measured for them (`line_size`) and all are placed again
 /// about it, until no callout is without a room or a mention. The line
 /// only gains names, so this ends, after at most one round for each
-/// callout. It starts from nothing each frame, so the same picture is
+/// callout. The line says no point of the picture, so it has one place,
+/// the viewport's top right corner, wherever the model is: the callouts
+/// give way to it. It starts from nothing each frame, so the same picture is
 /// laid out the same however it was come to.
 struct Settled {
     places: Vec<Option<egui::Rect>>,
@@ -835,10 +835,11 @@ fn settle_callouts(
     wanted: &[CalloutWanted],
     mut line_size: impl FnMut(&[usize]) -> egui::Vec2,
 ) -> Settled {
+    let room = rect.shrink(CALLOUT_GAP);
     let mut said = vec![false; wanted.len()];
     let mut line = None;
     loop {
-        let (places, line_at) = place_callouts(rect, wanted, &said, line);
+        let places = place_callouts(rect, wanted, &said, line);
         let mut grew = false;
         for (said, place) in said.iter_mut().zip(&places) {
             grew |= place.is_none() && !*said;
@@ -848,10 +849,14 @@ fn settle_callouts(
         if !grew {
             return Settled {
                 places,
-                line: line_at.map(|at| (named, at)),
+                line: line.map(|at| (named, at)),
             };
         }
-        line = Some(line_size(&named).min(rect.shrink(CALLOUT_GAP).size()));
+        let size = line_size(&named).min(room.size());
+        line = Some(egui::Rect::from_min_size(
+            egui::pos2(room.right() - size.x, room.top()),
+            size,
+        ));
     }
 }
 
@@ -861,28 +866,21 @@ fn settle_callouts(
 /// (above its anchor, or under the docked ones already placed), inside
 /// `rect` less a gap, clear by a gap of every callout placed before it
 /// and of the square about every anchor, so what a callout points at
-/// stays pickable. The overflow line, of size `line`, goes first and by
-/// the same rule. A callout with no such place is `None`, and so is one
-/// `said` in the line already, or whose anchor the line covers. The line
-/// itself always has a place: where none is clear it stands in its
-/// corner over what is there, since what it says is said nowhere else on
-/// the picture.
+/// stays pickable. The overflow line's rect, `line`, is taken before any
+/// of them, over an anchor or not. A callout with no such place is
+/// `None`, and so is one `said` in the line already.
 fn place_callouts(
     rect: egui::Rect,
-    callouts: &[CalloutWanted],
+    wanted: &[CalloutWanted],
     said: &[bool],
-    line: Option<egui::Vec2>,
-) -> (Vec<Option<egui::Rect>>, Option<egui::Rect>) {
+    line: Option<egui::Rect>,
+) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
-    let mut wanted = callouts.to_vec();
-    wanted.extend(line.map(|size| CalloutWanted {
-        size,
-        stands: Stands::Corner,
-    }));
     let mut taken: Vec<egui::Rect> = wanted
         .iter()
         .filter_map(|w| w.stands.anchor())
         .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
+        .chain(line)
         .collect();
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
@@ -897,16 +895,12 @@ fn place_callouts(
                 w.size,
             ),
             Stands::Docked => egui::Rect::from_min_size(room.min, w.size),
-            Stands::Corner => {
-                egui::Rect::from_min_size(egui::pos2(room.right() - w.size.x, room.top()), w.size)
-            }
         })
         .collect();
     let mut order: Vec<usize> = (0..wanted.len()).collect();
     let rank = |i: usize| match wanted[i].stands {
-        Stands::Corner => 0,
-        Stands::Docked => 1,
-        Stands::Over(_) => 2,
+        Stands::Docked => 0,
+        Stands::Over(_) => 1,
     };
     order.sort_by(|&a, &b| {
         (rank(a), desired[a].top(), desired[a].left())
@@ -920,14 +914,7 @@ fn place_callouts(
     for i in order {
         let want = desired[i];
         let anchor = wanted[i].stands.anchor();
-        // The line covers an anchor only where no place clear of them
-        // all is left; that callout would point under it.
-        let covered = placed.get(callouts.len()).copied().flatten();
-        if said.get(i) == Some(&true)
-            || covered.is_some_and(|line: egui::Rect| {
-                anchor.is_some_and(|at| line.expand(CALLOUT_GAP / 2.0).contains(at))
-            })
-        {
+        if said[i] {
             continue;
         }
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
@@ -982,9 +969,6 @@ fn place_callouts(
             }
         }
         candidates.extend(once);
-        if wanted[i].stands == Stands::Corner {
-            candidates.extend(every_corner(room, want.size(), &taken));
-        }
         let away = |r: &egui::Rect| {
             let d = r.min - want.min;
             d.x.abs() + d.y.abs()
@@ -996,8 +980,7 @@ fn place_callouts(
                 away(a)
                     .partial_cmp(&away(b))
                     .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .or((wanted[i].stands == Stands::Corner).then_some(first));
+            });
         if let Some(best) = best {
             taken.push(best);
             if let Some(at) = anchor {
@@ -1006,25 +989,7 @@ fn place_callouts(
             placed[i] = Some(best);
         }
     }
-    let line = placed.split_off(callouts.len()).pop().flatten();
-    (placed, line)
-}
-
-/// **Every place in `room` flush with the room's edges or a gap from one
-/// of `taken`'s, both ways**: a rect of `size` that fits anywhere clear
-/// of them can be slid to one of these.
-fn every_corner(room: egui::Rect, size: egui::Vec2, taken: &[egui::Rect]) -> Vec<egui::Rect> {
-    let mut lefts = vec![room.left(), room.right() - size.x];
-    let mut tops = vec![room.top(), room.bottom() - size.y];
-    for t in taken {
-        lefts.extend([t.left() - CALLOUT_GAP - size.x, t.right() + CALLOUT_GAP]);
-        tops.extend([t.top() - CALLOUT_GAP - size.y, t.bottom() + CALLOUT_GAP]);
-    }
-    lefts
-        .iter()
-        .flat_map(|&left| tops.iter().map(move |&top| egui::pos2(left, top)))
-        .map(|min| egui::Rect::from_min_size(min, size))
-        .collect()
+    placed
 }
 
 /// **The viewport's bearings**, painted over the picture: an
@@ -6415,7 +6380,7 @@ mod callout_leader_tests {
                     },
                 })
                 .collect();
-            let (places, _) = place_callouts(rect, &wanted, &vec![false; wanted.len()], None);
+            let places = place_callouts(rect, &wanted, &vec![false; wanted.len()], None);
             for (i, (place, want)) in places.iter().zip(&wanted).enumerate() {
                 let (Some(place), Some(at)) = (place, want.stands.anchor()) else {
                     continue;

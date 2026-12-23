@@ -11354,10 +11354,21 @@ mod properties_pane_tests {
     }
 
     /// What is wrong with one frame's layout: a callout or the line over
-    /// another, past the viewport's edge, or over the point a drawn
-    /// callout's leader starts from.
+    /// another or past the viewport's edge, a callout over the point a
+    /// drawn callout's leader starts from, or the line out of the
+    /// viewport's top right corner.
     fn laid_out_faults(drawn: &Shot, at: &str) -> Vec<String> {
         let mut faults = Vec::new();
+        // The line's area is the last.
+        let line = drawn.line.is_some().then(|| drawn.areas.len() - 1);
+        if let Some(line) = line {
+            let corner = drawn.viewport.right_top() + egui::vec2(-8.0, 8.0);
+            let off = drawn.areas[line].right_top() - corner;
+            // A pixel, at the coarsest scale drawn here.
+            if off.x.abs().max(off.y.abs()) > 1.5 {
+                faults.push(format!("{at}: the line is {off:?} from its corner"));
+            }
+        }
         for (i, a) in drawn.areas.iter().enumerate() {
             for b in &drawn.areas[i + 1..] {
                 let over = a.intersect(*b);
@@ -11369,6 +11380,9 @@ mod properties_pane_tests {
                 faults.push(format!("{at}: {a:?} past {:?}", drawn.viewport));
             }
             for dot in drawn.dots.iter().filter(|dot| a.contains(**dot)) {
+                if Some(i) == line {
+                    continue;
+                }
                 faults.push(format!("{at}: {a:?} over the anchor {dot:?}"));
             }
         }
@@ -11656,6 +11670,35 @@ mod properties_pane_tests {
             driven.app.session.selection(),
             &crate::session::Selection::Node(node)
         );
+    }
+
+    /// **The overflow line keeps its corner as the view moves**: the
+    /// plate panned a few points a frame, so its failed edges cross the
+    /// viewport at several heights, the line's corner among them. The
+    /// line says no point of the picture, so none moves it, and every
+    /// frame is sound ([`laid_out_faults`]).
+    #[test]
+    fn the_overflow_line_keeps_its_corner_as_the_view_moves() {
+        let mut driven = failing(egui::vec2(900.0, 500.0), 2, 5);
+        let home = driven.app.camera;
+        let mut faults = Vec::new();
+        for up in [-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03] {
+            for step in -70..70 {
+                driven.app.camera = crate::camera::apply(
+                    &home,
+                    &crate::camera::CameraOp::Pan {
+                        right: f64::from(step) * 0.001,
+                        up,
+                    },
+                )
+                .expect("a pan");
+                let drawn = shot(&mut driven, 1.0, 0.016);
+                let at = format!("panned {step} steps at {up}");
+                assert!(drawn.line.is_some(), "the premise: a line, {at}");
+                faults.extend(laid_out_faults(&drawn, &at));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
     /// **The same window says the same failures in the overflow line
