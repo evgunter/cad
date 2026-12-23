@@ -40,7 +40,8 @@
 //! as it reads a whole side, finds `|φ| ≤ ε` along it, decided Zero
 //! whatever its sign (D4), the wall's slope across the side is one-signed
 //! all through the box, and every solution in the box ends short of its
-//! far face ([`side_stretch`]). Each such solution is joined to the side
+//! far face, or of a deeper strip's of the wall beside the side, read the
+//! same way ([`side_stretch`]). Each such solution is joined to the side
 //! through wall no farther from the partner than the side is, so it is no
 //! second piece, however far along the wall it stands. The piece is that
 //! stretch of the side, as a region of the locus, not a curve. Two

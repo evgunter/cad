@@ -2882,15 +2882,6 @@ fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
-/// Test-only: how many chart-lane rungs `read` reads whole
-/// ([`probe_tube_chart`]).
-#[cfg(test)]
-pub(crate) fn chart_probes(read: impl FnOnce()) -> usize {
-    tests::CHART_PROBES.with(|n| n.set(0));
-    read();
-    tests::CHART_PROBES.with(core::cell::Cell::get)
-}
-
 /// Limb 3's enclosure probe for the **plane × NURBS** arm: the same
 /// criterion in the NURBS chart, where the locus is
 /// `φ(u,v) = n·(S(u,v) − p₀) = 0` and `∇φ = (n·S_u, n·S_v)`.

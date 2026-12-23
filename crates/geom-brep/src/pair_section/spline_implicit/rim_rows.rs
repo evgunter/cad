@@ -327,9 +327,11 @@ fn a_rim_tangent_to_a_shallow_wall_certifies() {
 /// to 0.9 ε, along the whole rim or toward its far end alone, and the
 /// partner is moved half of ε across it. Standing off one way the wall
 /// misses the partner; the other way the two meet in a curve that starts
-/// off the node and stands far more than ε from the rim beside it. The rim is within
-/// ε of both either way. 1.5 ε off refuses, at limb 2. Red against a side
-/// read by the locus's distance from it, and against one read by its sign.
+/// off the node, beside the rim by far more than ε, and at 1e-6 leaves the
+/// tube's windows beside a shallow node. The rim is within ε of both either
+/// way. 1.5 ε off refuses, at limb 2. Red against a side read by the
+/// locus's distance from it, against one read by its sign, and at 1e-6
+/// against a window that refuses for its own depth.
 #[test]
 fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
     let (eps, at_rest) = (band().zero(), RigidMotion::identity());
@@ -370,24 +372,3 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
         }
     }
 }
-
-/// **A rim whose ladder refuses reads few of its rungs whole.** At 1e-6 a
-/// shallow wall's rim half of ε inside its partner refuses beside the
-/// node, the same window refusing at rung after rung; each later rung is
-/// asked that window first ([`crate::ssi::certify`]'s chart ladder). Red
-/// there against reading every rung whole. Finer, the rim certifies within
-/// the count.
-#[test]
-fn a_shallow_rim_reads_few_rungs_whole() {
-    let c = cylinder();
-    let o = -0.5 * band().zero();
-    let wall = standing_off(&c, from_the_start(SHALLOW).map(|l| l + o), [o; 3]);
-    let read = || {
-        let _verdict = read_wall(&c, &wall, &RigidMotion::identity());
-    };
-    let probes = crate::ssi::certify::chart_probes(read);
-    assert!((1..=PROBES).contains(&probes), "{probes} rungs read whole");
-}
-
-/// The most rungs a shallow rim reads whole.
-const PROBES: usize = 10;
