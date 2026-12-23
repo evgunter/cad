@@ -153,14 +153,12 @@ fn torn_cycle_panics_naming_the_walk() {
 /// attack through the operator path. The struts stand a quarter metre
 /// apart, so the farthest is 752 m out, inside the session box.
 ///
-/// Promotion note: this loop calls `mev` DIRECTLY, so every call is
-/// its own door and sweeps the whole body (`topo::surgery`) — which
-/// makes the construction quadratic in debug builds (minutes at
-/// n=3000), so the strut count is scaled down there. A composing door
-/// would pay one sweep for the whole loop; a consumer's own loop
-/// cannot, because nothing has undertaken to check the body later.
-/// The torn-walk timing assertion under attack is identical in both
-/// profiles.
+/// The struts go up inside one surgery scope (`topo::surgery`), so a
+/// debug build sweeps the body once, at the scope's end, and not at
+/// every `mev`. Each `mev` still walks the fan it joins, which keeps the
+/// construction quadratic (3 s at n = 3000 in a debug build at opt 0),
+/// so the strut count is scaled down there. The torn-walk timing
+/// assertion under attack is identical in both profiles.
 #[test]
 fn large_torn_body_terminates_quickly() {
     let tol = Tol::witness();
@@ -177,8 +175,9 @@ fn large_torn_body_terminates_quickly() {
         )
         .unwrap();
     let mut last = seg;
+    let mut struts = body.begin_surgery();
     for i in 0..n {
-        last = body
+        last = struts
             .mev_line(
                 MevSite::Fan {
                     he1: seg.he_plus,
@@ -189,6 +188,7 @@ fn large_torn_body_terminates_quickly() {
             )
             .unwrap();
     }
+    struts.sweep_and_close();
     // Tear: seg.he_plus's next closes on itself, cutting the rest of
     // the loop off its walk.
     let target = last.he_minus;
