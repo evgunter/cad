@@ -2,12 +2,13 @@
 id: a-gap-or-distance-is-offered-on-faces-that-are-not-parallel
 kind: issue
 title: a gap or a distance between two faces that are not parallel is offered, commits, and then fails
-status: review
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/measure-faces
 pr: 10145
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -27,3 +28,7 @@ holds each face by name and reads no plane.
 The two measures greyed over such a pair, with the reason first on the
 hover, as they are over a body. The faces' planes can be read off the
 landed evaluation, as the split tool reads its plane.
+
+## Closed (2026-12-23)
+
+PR 10145. The assertion tool asks the kernel what the measure would answer (`entity_measure`), and greys a gap or a distance that would refuse, with the reason on hover.

@@ -4516,3 +4516,18 @@ first, tested once, and landed as three fast-forwards of docs over that tree.
   (`ux/planes-drawn`), and the kernel half of PR 10160 (`ux/outline-held`),
   whose reviewer reads the profile editor too once it is built. Still being
   built: `ux/part-version`'s fixes, `ux/frame-cost`, `ux/narrow-window`.
+
+**20:18Z. A measure of two faces is offered where it would answer** (PR 10145, one
+full review, and my own read of its fixes). Landed on the same local run as PR
+10158. The report is `reviews/10145.md` on `ux/briefs`.
+
+- **The tool asks the kernel's own measure, before there is a node**
+  (`entity_measure`), so what is greyed and what would fail cannot part.
+- **Class:** one pair of faces was made twice, by the tool and by the pane that
+  shows the number, and the two had drifted: a pattern's copy was noted in one
+  and not in the other. Both make it by `combine::face_pair` now.
+- **Class:** a sentence claimed more than its test asked ("through material",
+  where the test was which way the two faces look). A sentence says what was
+  asked, or the test asks more.
+- New rows: `a-count-in-a-form-cuts-its-fraction`,
+  `the-profile-editors-arc-menus-say-nothing-of-their-choices`.
