@@ -41,8 +41,8 @@
 //! # The selection freezes (#217)
 //!
 //! As a fillet's edges do: the stored faces are a commitment that no
-//! upstream edit extends, so the panel says so before the commit
-//! ([`FREEZE_NOTE`]). The survival step is the blend tool's, for the
+//! upstream edit extends, so the panel says so before the commit, in a
+//! fold ([`FREEZE_NOTE`]). The survival step is the blend tool's, for the
 //! same reason (`crate::blend`, "What the survival step does"): a held
 //! face whose name the target no longer has is dropped loudly
 //! ([`ShellEvent::FacesLost`]), and a target that left the document
