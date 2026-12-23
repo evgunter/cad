@@ -312,14 +312,14 @@ fn blade_over_a_round(edge: &Edge, bulge: f64, tube: Option<f64>) -> Solid<'stat
 }
 
 /// **The quartic blade leaving along a cone's ruling and curving in over the
-/// cone**: the floor falls away flat to one side of the ruling along `x`, at
-/// a quarter, and is the cone's to the other, down to a second ruling, past which the slab ends in
+/// cone**: the floor rises flat to one side of the ruling along `x`, at a
+/// quarter, half as fast as the blade, and is the cone's to the other, down to a second ruling, past which the slab ends in
 /// a wall. The blade's edge curves up, and across by `x²/20` onto the cone. It
 /// is tied to the ruling at the origin, and tier 3 keeps its side off the cone
 /// too.
 fn blade_on_a_cones_ruling(edge: &Edge) -> Solid<'static> {
     let (half_angle, before) = (0.3_f64, 16.0);
-    const FALL: f64 = 0.25;
+    const LEAN: f64 = 0.25;
     let ((sin, cos), (over, down)) = (half_angle.sin_cos(), 0.25_f64.sin_cos());
     let (apex, axis) = ((-before, 0.0, 0.0), (cos, 0.0, -sin));
     // The second ruling at `x`, a quarter of a radian round from the first.
@@ -353,7 +353,7 @@ fn blade_on_a_cones_ruling(edge: &Edge) -> Solid<'static> {
     ]);
     for (name, p) in &mut solid.points {
         if ["e0", "c0"].contains(name) {
-            p.2 = -2.0 * FALL;
+            p.2 = 2.0 * LEAN;
         }
     }
     // `x²/20` in the quartic's control points.
@@ -388,7 +388,7 @@ fn blade_on_a_cones_ruling(edge: &Edge) -> Solid<'static> {
     solid.faces.retain(|(lp, _)| !gone(lp));
     let run = (far.1 - near.1).hypot(4.0);
     let wall = (-(far.1 - near.1) / run, 4.0 / run, 0.0);
-    let flat = FALL.hypot(1.0);
+    let flat = LEAN.hypot(1.0);
     solid.faces.extend([
         (
             vec!["a0", "a1", "m", "l", "q", "b0"],
@@ -399,7 +399,7 @@ fn blade_on_a_cones_ruling(edge: &Edge) -> Solid<'static> {
         (vec!["o", "k0", "l", "m", "g1"], Carrier::Plane(X)),
         (
             vec!["o", "e0", "c0", "p"],
-            Carrier::Plane((0.0, -FALL / flat, 1.0 / flat)),
+            Carrier::Plane((0.0, LEAN / flat, 1.0 / flat)),
         ),
         (vec!["k0", "k1", "q", "l"], Carrier::Plane(wall)),
         (
