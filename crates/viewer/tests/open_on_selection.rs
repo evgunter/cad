@@ -592,15 +592,15 @@ mod driven {
         assert!(d.shows(kept), "{}", d.dump());
         let turned = "picking Extrude 1 keeps Extrude 1 and removes Extrude 2";
         assert!(d.dump().contains(turned), "{}", d.dump());
-        vclick(&mut d, 0.33, 0.73);
+        vclick(&mut d, 0.33, 0.66);
         let kept = "body kept: Extrude 1; body removed: Extrude 2";
         assert!(d.shows(kept), "{}", d.dump());
         assert!(!d.dump().contains("picking Extrude"), "{}", d.dump());
         let cut = "this cuts Extrude 2 out of Extrude 1, which stays";
         assert!(d.dump().contains(cut), "{}", d.dump());
         click(&mut d, "Clear picks");
-        for node in ["Extrude 2", "Extrude 1"] {
-            click(&mut d, node);
+        for (fx, fy) in [(0.5, 0.4), (0.33, 0.66)] {
+            vclick(&mut d, fx, fy);
         }
         let own = "body kept: Extrude 2; body removed: Extrude 1";
         assert!(d.shows(own), "the person's order: {}", d.dump());

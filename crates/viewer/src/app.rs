@@ -5540,14 +5540,15 @@ mod tests {
 
         // A freshly assembled session is at the root of a history with
         // no branch beyond it, so all three are refused at once.
-        for (label, op) in [
-            ("Undo", SessionOp::Undo),
-            ("Redo", SessionOp::Redo),
+        for (label, op, keys) in [
+            ("Undo", SessionOp::Undo, "\nCtrl+Z"),
+            ("Redo", SessionOp::Redo, "\nCtrl+Shift+Z or Ctrl+Y"),
             (
                 super::NEW_DOCUMENT_COMMIT,
                 SessionOp::NewDocument {
                     name: String::new(),
                 },
+                "",
             ),
         ] {
             let shown = toolbar.reason_shown_on(label).unwrap_or_else(|| {
@@ -5562,8 +5563,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("{label}'s own operation refuses in this state"));
             assert_eq!(
                 shown,
-                refused.to_string(),
-                "{label}: the words the reader sees are the words its own operation refuses with"
+                format!("{refused}{keys}"),
+                "{label}: the words the reader sees are the words its own operation refuses \
+                 with, and its keys under them"
             );
         }
 
@@ -5607,7 +5609,8 @@ mod tests {
 
     /// **A dialog with no backend to open it says why on its own
     /// control**, in the words `ChooserBackend::unusable` answers —
-    /// and a dialog that can open is drawn live and says nothing.
+    /// and a dialog that can open is drawn live and says what it does;
+    /// either way its keys are under the words.
     ///
     /// Read off the painted frame, because the words a reader sees
     /// exist nowhere else (`painted_text`): a row over
@@ -5627,15 +5630,22 @@ mod tests {
             ChooserBackend::Absent,
         ] {
             toolbar.app.chooser = backend;
-            for label in ["Open…", "Save As…"] {
+            for (label, does, keys) in [
+                ("Open…", "open a document", "Ctrl+O"),
+                (
+                    "Save As…",
+                    "save the document to another file",
+                    "Ctrl+Shift+S",
+                ),
+            ] {
                 assert_eq!(
                     toolbar.drawn_live(label),
                     backend.unusable().is_none(),
                     "{label} under {backend:?}: live exactly when the backend is usable"
                 );
                 assert_eq!(
-                    toolbar.reason_shown_on(label).as_deref(),
-                    backend.unusable(),
+                    toolbar.reason_shown_on(label),
+                    Some(format!("{}\n{keys}", backend.unusable().unwrap_or(does))),
                     "{label} under {backend:?}: the hover says the backend's reason, and only \
                      when it has one"
                 );
@@ -15904,7 +15914,8 @@ mod properties_pane_tests {
     }
 
     /// **The Controls button opens a guide whose rows are exactly the
-    /// bindings of the session's input map, and closes it again.** The
+    /// bindings of the session's input map, then the toolbar's keys, and
+    /// closes it again.** The
     /// map installed is one no preset registers, so a window that
     /// worded its own bindings would not show them; and everything
     /// the opened window paints is accounted for, so a row written
@@ -15945,6 +15956,20 @@ mod properties_pane_tests {
                     .bindings
                     .iter()
                     .flat_map(|binding| [binding.gesture(), binding.action().to_owned()]),
+            )
+            // The keys are not the map's: the same under every map.
+            .chain(
+                [
+                    ["Ctrl+N", "start a new document"],
+                    ["Ctrl+O", "open a document"],
+                    ["Ctrl+S", "save the document"],
+                    ["Ctrl+Shift+S", "save the document to another file"],
+                    ["Ctrl+Z", "undo the last change"],
+                    ["Ctrl+Shift+Z or Ctrl+Y", "redo the change last undone"],
+                ]
+                .into_iter()
+                .flatten()
+                .map(str::to_owned),
             )
             .collect();
         let before = driven.quiet();
