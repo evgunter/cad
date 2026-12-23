@@ -76,3 +76,8 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - **The nightly of 12-23** is the first with every eps row whole since 12-19: no leg lost, six runaway tests killed and named, no leg at its budget. The two P1 rows close after two more such nights. Its `record` job failed on GitHub's side (the tag push timed out), so the push is now retried; and two legs' step summaries were dropped for being over 1 MiB, one line of a panic holding a printed body, so `nextest-failures.py` clips a line at 2,000 characters (orchestrator's read, both).
 - **The alarm's number** is 10.1 minutes over the last day, from over 20. The three P0 rows wait on the nightly's own reading.
 - **Nothing at P0 or P1 is left to dispatch.** The next check reads that night's nightly first. Banded P2: `the-slow-set-job-builds-eleven-minutes-…`, since it saves runner minutes and none of the median.
+
+## 2026-12-23: the daily check, 18:23Z
+
+- **Rows:** nothing new at P0, P1 or unbanded; the five in review wait on the nightly. CIW is `active`, with nothing for this session. GREEN has an orchestrator again and holds the main reds.
+- **Taken as the day's test improvement:** `the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests` (P2). On a pull request the job builds at opt-level 0: 991 to 317 seconds on one box, the same 49 tests. Letter **S**. The orchestrator's own work, so outside the reviewer experiment. Tier **single review, FULL**: the change is ten lines, but it changes the profile that a pull request is tested at.

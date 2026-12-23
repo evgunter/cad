@@ -2,10 +2,11 @@
 id: the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests
 kind: issue
 title: The corrupt input job builds topo twice at full release to run a few unit tests, a tenth of pull-request runner time
-status: open
+status: review
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: vigil/corrupt-input-opt0
 ---
 
 `ci.yml`'s `corrupt input (release profile)` job runs `cargo test --release -p
@@ -34,3 +35,25 @@ job needs it
 Replayed at half the time, on top of the cuts in
 `a-pr-gate-runs-twenty-minutes-before-any-queue`: 0.5 minutes off the median
 run and 4% off the runner minutes.
+
+## Measured, and taken (2026-12-23)
+
+The job's own command on one 4-core box, one build at a time, externals
+already built, the same 49 tests passing in each (main `ad35679ae4`):
+
+| build | building | tests | together |
+|---|---|---|---|
+| as it was (opt 3) | 981 s | 10 s | 991 s |
+| opt 1 | 651 s | 14 s | 665 s |
+| **opt 0** | 271 s | 46 s | **317 s** |
+| opt 0 for topo, 1 for the rest | 256 s | 34 s | 290 s |
+| opt 0, and topo's dev-dependency on itself cut | 185 s | 40 s | 225 s |
+
+Opt 0 is taken: one setting on the job's step. The tests ask what the
+kernel does with its `debug_assert`s compiled out, which is a `cfg` and no
+matter of optimization. `nightly.yml`'s `topo-release` job runs the same
+rows at the full release profile.
+
+The next 90 seconds are the library that the harness waits for and does not
+use. Taking them means editing a manifest in the runner's checkout, so that
+stays with `a-crates-unit-test-harness-waits-for-its-own-library`.
