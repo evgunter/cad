@@ -748,7 +748,12 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
         // touch), or not read.
         let mut errors = Vec::new();
         return match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
-            Some(Some(super::curved::Interior { overlap: true, .. })) => Err(UnreadTie::EdgeCurve),
+            Some(Some(met @ super::curved::Interior { overlap: true, .. })) => {
+                if std::env::var_os("ECT_OFF").is_some() {
+                    return Err(UnreadTie::EdgeCurve);
+                }
+                curve_end_to_end(body, (a, b), met.params, pairs, band)
+            }
             Some(Some(_)) => Ok(Lie::AtAPoint),
             Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
         };
@@ -765,6 +770,49 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
             Some(Some(super::Meeting::Overlap(..))) => Err(UnreadTie::EdgeSpan),
             Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
         }
+    }
+}
+
+/// Two curved edges the census reads overlapping at one point inside both,
+/// along one carrier, tied whole: their ends are the same points in the
+/// order their tangents at the overlap run.
+fn curve_end_to_end<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    (ta, tb): (T, T),
+    pairs: &[[VertexKey; 2]],
+    band: Band,
+) -> Result<Lie, UnreadTie> {
+    let tangent = |e, t| {
+        let curve = crate::null::CurveGeom::certified(
+            body.get_curve_geom(body.edges.get(e)?.curve)?,
+        )?;
+        let (dir, _) = curve.carrier().deriv(t).checked_direction().ok()?;
+        let (t0, t1) = curve.params();
+        Some((dir, geom_brep::edge_extent_inf(curve.carrier(), t0, t1)))
+    };
+    let (Some((da, arm)), Some((db, _))) = (tangent(a, ta), tangent(b, tb)) else {
+        return Err(UnreadTie::EdgeCurve);
+    };
+    let reversed = match crate::validate::decide(
+        "tied_curves_sense",
+        geom_core::Margin::levered(da.dot(db), arm),
+        band,
+    ) {
+        Ok(geom_core::Sign::Positive) => false,
+        Ok(geom_core::Sign::Negative) => true,
+        _ => return Err(UnreadTie::EdgeCurve),
+    };
+    let ends = |e| <[_; 2]>::from(crate::query::edge_ends(body, e));
+    let (ea, mut eb) = (ends(a), ends(b));
+    if reversed {
+        eb.reverse();
+    }
+    let one = |i: usize| one_point(body, pairs, ea[i], eb[i]);
+    if one(0) && one(1) {
+        Ok(Lie::EndToEnd(reversed))
+    } else {
+        Err(UnreadTie::EdgeCurve)
     }
 }
 

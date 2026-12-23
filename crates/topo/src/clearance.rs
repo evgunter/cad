@@ -7325,6 +7325,16 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     let own = own_edge.get(he).copied().unwrap_or(ek);
                     let reversed = ties.edge_class(own).1;
                     let found = images.get(he);
+                    if std::env::var_os("ECT_LOG").is_some() && ties.edges.contains_key(&own) {
+                        eprintln!("ECT rim {ek:?} own {own:?} face {face:?} kind {} reversed {reversed} iso {} curve {} dropped {}",
+                            f.surface().map_or("?", |s| match s { Surface::Plane{..} => "plane", Surface::Sphere{..} => "sphere", Surface::Torus{..} => "torus", Surface::Cylinder{..} => "cylinder", Surface::Cone{..} => "cone", _ => "other" }),
+                            found.is_some_and(|(_, i, ..)| i.is_some()), found.is_some_and(|(.., c)| c.is_some()), own != ek);
+                        if own != ek && let Some(o) = body.proven_edge(own).certified() {
+                            let (o0, o1) = o.params();
+                            eprintln!("ECT par {ek:?} {:?} own {own:?} {:?} at-start-gap {:?} at-end-gap {:?}", span, (lift.of(o0), lift.of(o1)),
+                                point(&o.carrier().eval(o0)).distance(carrier.eval(span.0)), point(&o.carrier().eval(o1)).distance(carrier.eval(span.1)));
+                        }
+                    }
                     let plus = proven(&body.edges, own, EntityId::Edge).he_plus == *he;
                     Use {
                         plus: plus != reversed,
@@ -7336,7 +7346,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                             }
                         }),
                         curve: found
-                            .filter(|_| own == ek)
+                            .filter(|_| own == ek || (std::env::var_os("ECT_ROW").is_some() && !reversed))
                             .and_then(|(.., c)| c.clone())
                             .and_then(|(row, span)| {
                                 injective::ChartCurve::of(row, span, ends[0] == ends[1])
