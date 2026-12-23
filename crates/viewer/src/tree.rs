@@ -251,6 +251,8 @@ pub struct TreeRow {
     /// The node as a sentence speaks it: its kind noun, its label when
     /// it has one, and its tag.
     pub spoken: SpokenNode,
+    /// What the viewer calls it ([`name_of`]).
+    pub name: String,
     /// **Which one of its kind this node is**, when the node itself can
     /// say — an instance's part by its file name ([`part_file`]).
     /// `None` is a node kind that has no such sentence, not a sentence
@@ -273,7 +275,7 @@ pub struct TreeRow {
     /// `None` on every row that is not `Failed`. A row's other links
     /// carry their own target: a `Poisoned` row's is its `through`,
     /// and an assertion's is its [`Asserted::measure`].
-    pub repair_at: Option<SpokenNode>,
+    pub repair_at: Option<Named>,
     /// **What this row's `Ok` value says** ([`Readout`]); `None` on a
     /// value that says nothing beyond `Ok`, and on every other row,
     /// whose status says why there is none.
@@ -787,16 +789,19 @@ fn cleared(
     // part the author picked.
     let seat = |var: pncad::document::VarId| match doc.selection(var) {
         Some(selection) if !selection.names.is_empty() => {
-            said(&entities_said(&selection.names, None, by))
+            said_in(doc, &entities_said(&selection.names, None, by))
         }
-        _ => crate::tree::said(&pncad::document::sentence!(
-            by.read(
-                doc.defined_by(var)
-                    .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
-                    .filter(|source| !source.member)
-                    .map_or(var, |source| source.body_var),
-            )
-        )),
+        _ => said_in(
+            doc,
+            &pncad::document::sentence!(
+                by.read(
+                    doc.defined_by(var)
+                        .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
+                        .filter(|source| !source.member)
+                        .map_or(var, |source| source.body_var),
+                )
+            ),
+        ),
     };
     Cleared {
         a: seat(a),
@@ -819,7 +824,7 @@ fn cleared(
 /// apart.
 pub fn node_label(doc: &Doc<ProfileProgram>, id: RecipeNodeId, files: &PartFiles) -> String {
     let which = doc.node(id).and_then(|node| part_file(node, files));
-    named(&doc.spoken(id), which.as_deref())
+    named(name_of(doc, id), which.as_deref())
 }
 
 /// **A spoken variable as the viewer names it**: its name, or, with
@@ -843,14 +848,150 @@ pub fn var_hover(var: &pncad::document::SpokenVar) -> String {
     format!("variable {}", var.id())
 }
 
-/// **A node as the viewer names it** (GUI-DESIGN G4): its label alone,
-/// or its kind where it has none; never its tag, which its hover gives
-/// ([`node_hover`]).
+/// **A spoken node as the viewer names it where no document is at hand**
+/// (GUI-DESIGN G4): its label alone, or its kind when it has none; never
+/// its tag, which its hover gives ([`node_hover`]). Over a document
+/// [`called`] says more.
 pub fn spelled(node: &SpokenNode) -> String {
     match node.label() {
         Some(label) => label.as_str().to_owned(),
         None => node.kind().unwrap_or(UNKNOWN_KIND).to_owned(),
     }
+}
+
+/// **A spoken node as the viewer names it over the document on screen**
+/// (GUI-DESIGN G4): its label, or, where it has none, a placement by
+/// what it copies ([`the_copy`]), and any other node by its kind.
+pub fn called(doc: &Doc<ProfileProgram>, node: &SpokenNode) -> String {
+    called_past(doc, node, &mut Vec::new())
+}
+
+/// [`called`], for a node reached down the copies `past`: a copy of one
+/// of them is said by its kind, so placements copying each other in a
+/// ring, which no door admits, are still said.
+fn called_past(
+    doc: &Doc<ProfileProgram>,
+    node: &SpokenNode,
+    past: &mut Vec<RecipeNodeId>,
+) -> String {
+    match doc.copy_index().get(node.id()) {
+        Some(copy) if node.label().is_none() && !past.contains(&node.id()) => {
+            past.push(node.id());
+            the_copy(doc, copy, past)
+        }
+        _ => spelled(node),
+    }
+}
+
+/// **A node a value speaks of, with the name its document gave it**
+/// ([`called`]): what a fault whose own `Display` says a node holds, so
+/// its sentence names the node as every other surface does. Boxed, since
+/// faults are returned by value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named(Box<(SpokenNode, String)>);
+
+impl Named {
+    /// The node `id`, as `doc` holds it.
+    #[must_use]
+    pub fn of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Self {
+        Self::spoken(doc, doc.spoken(id))
+    }
+
+    /// `node`, named over `doc`.
+    #[must_use]
+    pub fn spoken(doc: &Doc<ProfileProgram>, node: SpokenNode) -> Self {
+        let name = called(doc, &node);
+        Self(Box::new((node, name)))
+    }
+
+    /// The node, as its document spoke it.
+    #[must_use]
+    pub fn node(&self) -> &SpokenNode {
+        &self.0.0
+    }
+
+    /// The node named.
+    #[must_use]
+    pub fn id(&self) -> RecipeNodeId {
+        self.0.0.id()
+    }
+
+    /// This node named again from `doc`, a later version of the document
+    /// it was named from, or as it was where `doc` does not hold it
+    /// ([`SpokenNode::respoken`]).
+    #[must_use]
+    pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
+        if doc.node(self.id()).is_none() {
+            return self;
+        }
+        Self::spoken(doc, self.0.0.respoken(doc))
+    }
+}
+
+/// A node no document at hand holds, for a fixture that builds a fault
+/// by hand: named by [`spelled`].
+#[cfg(any(test, feature = "test-support"))]
+impl From<SpokenNode> for Named {
+    fn from(node: SpokenNode) -> Self {
+        let name = spelled(&node);
+        Self(Box::new((node, name)))
+    }
+}
+
+impl core::fmt::Display for Named {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0.1)
+    }
+}
+
+/// The node `id` of `doc` as the viewer names it ([`called`]).
+pub fn name_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> String {
+    called(doc, &doc.spoken(id))
+}
+
+/// **What `id` copies, where it is named by it** ([`called`]): a
+/// placement with no label. `None` for any other node.
+#[must_use]
+pub fn named_as_copy(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+) -> Option<&pncad::document::CopyOf> {
+    doc.copy_index().get(id).filter(|_| doc.label(id).is_none())
+}
+
+/// **A placement with no label, by what it copies**: `the copy of
+/// Extrude 1`, or `copy 2 of Extrude 1` where others copy it too; and a
+/// pattern as the one thing it is, `the pattern of Extrude 1`, counted
+/// apart from the single copies. A split's halves are two things, each
+/// said as the half it is.
+fn the_copy(
+    doc: &Doc<ProfileProgram>,
+    copy: &pncad::document::CopyOf,
+    past: &mut Vec<RecipeNodeId>,
+) -> String {
+    let copied = copy.copied;
+    let of = called_past(doc, &doc.spoken(copied.node), past);
+    let half = matches!(doc.node(copied.node), Some(Node::Split { .. }))
+        .then_some(copied.port)
+        .flatten()
+        .and_then(|port| SplitHalf::of_output_body(u32::from(port)));
+    let of = match half {
+        _ if copied.is_piece() => format!("a piece of {of}"),
+        Some(half) => half_of(half, &of),
+        None => of,
+    };
+    let noun = if copy.pattern { "pattern" } else { "copy" };
+    if copy.among == 1 {
+        format!("the {noun} of {of}")
+    } else {
+        format!("{noun} {} of {of}", copy.nth)
+    }
+}
+
+/// `half` of the split named `split`, in the Place tool's own words for
+/// the two ([`split_half_label`]).
+fn half_of(half: SplitHalf, split: &str) -> String {
+    format!("the {} half of {split}", split_half_label(half))
 }
 
 /// **Several things said as one list**: "a, b and c".
@@ -862,14 +1003,11 @@ pub fn listed(said: &[String]) -> String {
 }
 
 /// **A body of `node` as the viewer names it**, `body` its index: a
-/// split's by its half, in the Place tool's own words for the two
-/// ([`split_half_label`]), any other as the node ([`spelled`]).
+/// split's by its half, any other as the node ([`called`]).
 pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
-    let name = spelled(&doc.spoken(node));
+    let name = name_of(doc, node);
     match SplitHalf::of_output_body(body) {
-        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => {
-            format!("the {} half of {name}", split_half_label(half))
-        }
+        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => half_of(half, &name),
         _ => name,
     }
 }
@@ -940,13 +1078,35 @@ impl Plain for pncad::document::LabelFault {}
 /// it mentions by [`spelled`], each variable by [`spelled_var`], and
 /// each thing it can say only by its tag in words ([`by_tag_text`]).
 pub fn said(sentence: &pncad::document::Sentence) -> String {
+    said_by(sentence, &mention_text)
+}
+
+/// **[`said`] over the document on screen**: each node it mentions by
+/// [`called`], as a drawn sentence says it.
+pub fn said_in(doc: &Doc<ProfileProgram>, sentence: &pncad::document::Sentence) -> String {
+    said_by(sentence, &|mention| mention_in(doc, mention))
+}
+
+/// [`said_in`] where a document has landed, else [`said`].
+pub(crate) fn said_landed(
+    landed: Option<&Doc<ProfileProgram>>,
+    sentence: &pncad::document::Sentence,
+) -> String {
+    landed.map_or_else(|| said(sentence), |doc| said_in(doc, sentence))
+}
+
+/// `sentence` as plain text, each mention as `mentioned` says it.
+fn said_by(
+    sentence: &pncad::document::Sentence,
+    mentioned: &dyn Fn(&pncad::document::Mention) -> String,
+) -> String {
     use pncad::document::Run;
     sentence
         .runs()
         .iter()
         .map(|run| match run {
             Run::Words(words) => words.clone(),
-            Run::Mention(mention) => mention_text(mention),
+            Run::Mention(mention) => mentioned(mention),
             Run::ByTag(tagged) => by_tag_text(tagged),
             // No reader's notation reaches plain text: a told run is said
             // as the sentence's own `Display` says it.
@@ -1007,14 +1167,24 @@ pub fn mention_text(mention: &pncad::document::Mention) -> String {
     }
 }
 
-/// A spoken node and which one of its kind it is, as [`node_label`]
+/// [`mention_text`] over the document on screen: a node by [`called`]
+/// where the mention is of that document.
+pub fn mention_in(doc: &Doc<ProfileProgram>, mention: &pncad::document::Mention) -> String {
+    match mention.mentioned() {
+        pncad::document::Mentioned::Node(node) if mention.document() == Some(doc.id()) => {
+            called(doc, node)
+        }
+        _ => mention_text(mention),
+    }
+}
+
+/// A node's name and which one of its kind it is, as [`node_label`]
 /// draws them: `Instance — bracket.pncad`, or `left —
 /// bracket.pncad` when the node is labelled.
-pub fn named(spoken: &SpokenNode, which: Option<&str>) -> String {
-    let spoken = spelled(spoken);
+pub fn named(name: String, which: Option<&str>) -> String {
     match which {
-        Some(which) => format!("{spoken} — {which}"),
-        None => spoken,
+        Some(which) => format!("{name} — {which}"),
+        None => name,
     }
 }
 
@@ -1030,14 +1200,14 @@ pub struct Headline {
 }
 
 /// **What a node's headline says** (DESIGN.md Band 1,
-/// "Node labels"): the node as the viewer names it ([`spelled`]),
+/// "Node labels"): the node as the viewer names it ([`called`]),
 /// `base plate` or `Extrude`, with which
 /// one of its kind it is (an instance's part file) muted beside it, as
 /// [`named`] joins them (`— bracket.pncad`).
 #[must_use]
-pub fn headline(spoken: &SpokenNode, which: Option<&str>) -> Headline {
+pub fn headline(name: String, which: Option<&str>) -> Headline {
     Headline {
-        lead: spelled(spoken),
+        lead: name,
         muted: which.map(|which| format!("— {which}")),
     }
 }
@@ -1453,7 +1623,7 @@ pub(crate) fn row(
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
         RowStatus::Failed { .. } => (
-            evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
+            evaluation.and_then(|ev| repair_of(id, ev).map(|at| Named::of(doc, at))),
             None,
         ),
         RowStatus::Ok => (
@@ -1465,6 +1635,7 @@ pub(crate) fn row(
     TreeRow {
         id,
         spoken: doc.spoken(id),
+        name: name_of(doc, id),
         which: part_file(node, files),
         placements: index.placements_of(id).to_vec(),
         status,
@@ -1871,7 +2042,7 @@ fn status_of(
             cause_known,
         } => RowStatus::Poisoned {
             through,
-            message: cause_known.then(|| downstream_wording(&doc.spoken(through))),
+            message: cause_known.then(|| downstream_wording(&name_of(doc, through))),
         },
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
@@ -2110,18 +2281,15 @@ pub fn interrogation_as_drawn(
 ///
 /// The row pointed at is named as the document speaks it
 /// ([`SpokenNode`]): this sentence is chrome, drawn in the node's status.
-pub fn downstream_wording(through: &SpokenNode) -> String {
-    format!(
-        "upstream failure at {through} — its status says why",
-        through = crate::tree::spelled(through)
-    )
+pub fn downstream_wording(through: &str) -> String {
+    format!("upstream failure at {through} — its status says why")
 }
 
 /// **What a link to a node says**: the node as the document speaks it,
 /// and nothing about why — the why is drawn elsewhere, so this names
 /// only WHERE to go.
-pub fn link_wording(at: &SpokenNode) -> String {
-    format!("see {at}", at = crate::tree::spelled(at))
+pub fn link_wording(at: &Named) -> String {
+    format!("see {at}")
 }
 
 /// Another node whose own slot refused, when a `Failed` row's error
@@ -2522,9 +2690,12 @@ mod picked_name {
         };
         let evaluation = evaluated(&doc);
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
-        // Each node by its kind (GUI-DESIGN G4): the copies read alike
-        // in a line, and their names' hovers tell them apart.
-        let cap = |_copy: RecipeNodeId| "the end cap of Extrude, on Place".to_owned();
+        // Each copy by which copy it is (GUI-DESIGN G4).
+        let which = [place, second];
+        let cap = |copy: RecipeNodeId| {
+            let at = which.iter().position(|&held| held == copy).expect("a copy") + 1;
+            format!("the end cap of Extrude, on copy {at} of Extrude")
+        };
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
         let mut editor = crate::placement::PlacementEditor::new();
@@ -2533,17 +2704,20 @@ mod picked_name {
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(second));
-        let plane = crate::tree::said(&mirror.line(by));
+        let plane = crate::tree::said_in(&doc, &mirror.line(by));
         assert!(
             plane.ends_with(&format!("mirror plane: {}", cap(place))),
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            crate::tree::said(&crate::test_support::mate_line(
-                &editor,
-                editor.active().expect("the pick started a row"),
-                by
-            )),
+            crate::tree::said_in(
+                &doc,
+                &crate::test_support::mate_line(
+                    &editor,
+                    editor.active().expect("the pick started a row"),
+                    by
+                )
+            ),
             format!("on: {}; to: {}", cap(place), cap(second)),
             "the placement editor says it alike"
         );
@@ -2720,8 +2894,8 @@ mod plain_text_tests {
     }
 
     /// **A sentence handed to a formatting macro as it is** — its
-    /// `Display` is the kernel's — once every `said(&…)` in the call is
-    /// cut out: one per call, over code with its whitespace squeezed
+    /// `Display` is the kernel's — once every call of [`said`],
+    /// [`said_in`] and [`said_landed`] in it is cut out: one per call, over code with its whitespace squeezed
     /// out. A sentence bound to a name first and formatted by the name
     /// is not seen.
     fn formatted_sentences(code: &str) -> usize {
@@ -2733,11 +2907,13 @@ mod plain_text_tests {
                     continue;
                 };
                 let mut body = code[open..=close].to_owned();
-                while let Some(start) = body.find("said(&") {
-                    let Some(end) = matched(&body, start + "said".len()) else {
-                        break;
-                    };
-                    body.replace_range(start..=end, "");
+                for (door, name) in [("said(&", 4), ("said_in(", 7), ("said_landed(", 11)] {
+                    while let Some(start) = body.find(door) {
+                        let Some(end) = matched(&body, start + name) else {
+                            break;
+                        };
+                        body.replace_range(start..=end, "");
+                    }
                 }
                 if body.contains("sentence!(") || body.contains(".sentence()") {
                     found += 1;
