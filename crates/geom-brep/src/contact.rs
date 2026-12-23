@@ -747,7 +747,8 @@ fn norm_bounds<T: Real>(p: &Piece<T>) -> Norms<T> {
 /// What the sine may miss is taken off the first two and added to the
 /// third, whole, for every factor's form: a factor is the sine times a
 /// scale in `[0, 1]` ([`Ruling`]), so it misses by no more than the sine
-/// does. The margin is the least of its factors', and each is bounded
+/// does (a scale past one would have to charge its own multiple). The
+/// margin is the least of its factors', and each is bounded
 /// outward, so a crossing is decided under its margin and a touch over
 /// it.
 fn form_bounds<T: Real>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
@@ -993,7 +994,18 @@ fn classify<T: Decide>(
 /// (`"contact_end_order"`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
 /// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. What the sine
-/// may miss ([`Miss`]) is conceded with the lower orders. `None` where
+/// may miss ([`Miss`]) is conceded with the lower orders.
+///
+/// What this decides is of the sine's values, not of its slope. Over the
+/// piece the sine is `xᵏ` times the quotient to within the conceded part,
+/// which bounds the miss everywhere on it and says nothing of the miss's
+/// own derivative, as it says nothing of the lower orders'. The conceded
+/// part is within the zero band and the quotient past the escalation
+/// band, at an arm no longer, so the sine has the quotient's sign before
+/// the piece's far end, and until then is within the band of a sine that
+/// has it.
+///
+/// `None` where
 /// the lower orders are not conceded or the quotient is not decided by
 /// order two.
 fn end_read_factor<T: Decide>(
