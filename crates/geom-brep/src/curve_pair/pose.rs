@@ -759,8 +759,8 @@ use geom_core::k_stats::{Pick, choose, decide, straddle};
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 
-use super::span::Span;
-use super::{Arm, MeetFault, Method};
+use super::span::{ENDS, Span};
+use super::{Arm, AtEnds, MeetFault, Method};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
@@ -1105,23 +1105,25 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
-) -> Vec<Candidate<T>> {
+) -> Vec<(Candidate<T>, AtEnds)> {
     let mut out = Vec::with_capacity(4);
-    for (ta, point) in a.ends() {
-        out.push(Candidate {
+    for ((ta, point), end) in a.ends().zip(ENDS) {
+        let c = Candidate {
             point,
             ta,
             tb: foot(b, point, band),
             bound: None,
-        });
+        };
+        out.push((c, AtEnds::of_a(end)));
     }
-    for (tb, point) in b.ends() {
-        out.push(Candidate {
+    for ((tb, point), end) in b.ends().zip(ENDS) {
+        let c = Candidate {
             point,
             ta: foot(a, point, band),
             tb,
             bound: None,
-        });
+        };
+        out.push((c, AtEnds::of_b(end)));
     }
     out
 }
@@ -2908,8 +2910,11 @@ fn reflected<T: Decide>(
     band: Band,
 ) -> bool {
     let mirror = r.at_hi + r.at_hi - j.tb;
-    if !super::ringed_by([j.point], k.point_at(mirror), band) {
-        return true;
+    match super::ring([j.point], k.point_at(mirror), band) {
+        super::Ring::Out => return true,
+        // Which branch a ring that may hold the reflection is on, the angle
+        // below reads, and an angle it leaves undecided reads both roots.
+        super::Ring::In | super::Ring::Open(_) => {}
     }
     let tau = T::pi() + T::pi();
     let turn = mirror - j.tb;

@@ -208,6 +208,9 @@ pub enum SpanEnd {
     Stop,
 }
 
+/// Both ends, in the order [`Span::ends`] gives them.
+pub(super) const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+
 /// **Which speed bound [`Span::end_gap`] meters a gap at**: the one whose
 /// reading the caller will act on is sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1376,7 +1379,6 @@ impl<'a, T: Decide> Span<'a, T> {
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
-        const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];
         for (which, chord) in ENDS.into_iter().zip(&mut chords) {
             let read = decide_reported(

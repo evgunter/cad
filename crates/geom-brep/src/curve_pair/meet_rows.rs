@@ -2632,23 +2632,22 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, band()) {
+        for (c, at) in super::pose::end_candidates(&a, &b, band()) {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();
-                found.read(&a, &b, c, band());
+                found.read_at(&a, &b, (c, at), band());
                 format!("{:?}", found.finish(&a, &b, None, band()))
             });
             let (alone, rec_alone) = detached(|| {
                 let mut found = super::Found::default();
+                let side = |s: &Span<'_, f64>, end: Option<super::SpanEnd>, t| match end {
+                    Some(end) => Ok(Some(super::Hit::End(end))),
+                    None => s.contact(c.point, t, band()).map_err(|r| r.refused()),
+                };
                 found.offer(
-                    c.point,
-                    || {
-                        super::both(
-                            a.contact(c.point, c.ta, band()).map_err(|r| r.refused()),
-                            b.contact(c.point, c.tb, band()).map_err(|r| r.refused()),
-                        )
-                    },
+                    (c.point, at),
+                    || super::both(side(&a, at.a, c.ta), side(&b, at.b, c.tb)),
                     band(),
                 );
                 format!("{:?}", found.finish(&a, &b, None, band()))
