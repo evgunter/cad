@@ -1150,6 +1150,7 @@ pub(crate) struct Boundary {
     pub(crate) facts: Option<Facts>,
 }
 
+pub(crate) mod kept;
 pub(crate) mod near_run;
 
 mod one_run;
@@ -2828,6 +2829,19 @@ pub(crate) fn certify_pair_in(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     departure(x, y, near, band, true, faces)
+}
+
+/// **[`certify_pair_in`] for two cells of the walk's**, each window's
+/// presentations kept in its store ([`kept::KeptCells`]): the same answer.
+pub(crate) fn certify_cells(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    kept: [&kept::KeptCells; 2],
+) -> Outcome {
+    departure_of(x, y, near, band, true, faces, Some(kept))
 }
 
 /// **The strip**: a pair of two faces that share an edge, whose two
@@ -5228,9 +5242,21 @@ struct Origin {
     end: Option<Point3<Interval>>,
 }
 
-/// What a presentation reads of its whole rectangle, once.
+/// What a presentation reads of its whole rectangle, once: one for the
+/// presentation and every copy of it the walk keeps ([`kept::KeptCells`]).
+#[derive(Clone, Default)]
+struct Cache(std::rc::Rc<CacheCells>);
+
+impl core::ops::Deref for Cache {
+    type Target = CacheCells;
+
+    fn deref(&self) -> &CacheCells {
+        &self.0
+    }
+}
+
 #[derive(Default)]
-struct Cache {
+struct CacheCells {
     jet: std::cell::OnceCell<RectJet>,
     image: std::cell::OnceCell<Point3<Interval>>,
     /// [`Presented::dotted`]'s last few readings, by direction,
@@ -9456,6 +9482,21 @@ struct FacePose {
 }
 
 impl FacePoses {
+    /// The place of the pose whose surface `surface` is, itself and no
+    /// copy, in the list.
+    fn place_of(&self, surface: &Surface<Interval>) -> Option<usize> {
+        let of = self.of.get()?;
+        of.iter().position(|f| core::ptr::eq(&f.surface, surface))
+    }
+
+    /// The surface of the pose at `place`, one [`Self::place_of`] gave.
+    fn surface_at(&self, place: usize) -> &Surface<Interval> {
+        let pose = self.of.get().and_then(|of| of.get(place));
+        &pose
+            .unwrap_or_else(|| unreachable!("the poses, once built, stay for the question"))
+            .surface
+    }
+
     /// The face's poses, each built once.
     fn get(&self, surface: &Surface<Interval>, b: &Boundary, band: Band) -> &[FacePose] {
         self.of.get_or_init(|| {
@@ -23879,7 +23920,21 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    let got = first_order(x, y, near, band, two, faces);
+    departure_of(x, y, near, band, two, faces, None)
+}
+
+/// [`departure`], the two pieces presented through `kept` where the walk
+/// hands its stores ([`certify_cells`]).
+fn departure_of(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    two: bool,
+    faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
+) -> Outcome {
+    let got = first_order(x, y, near, band, two, faces, kept);
     // A pair stuck together at a vertex refuses at the departure's site,
     // which names no more than a split would.
     let unparted = matches!(
@@ -24007,6 +24062,7 @@ fn grown_to_arc(
             band,
             true,
             faces,
+            None,
         ) {
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
@@ -24312,6 +24368,7 @@ fn first_order(
     band: Band,
     two: bool,
     faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
 ) -> Outcome {
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
@@ -24347,8 +24404,16 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
-    let px = present(x, &ex, &near.vertices, band, &sx);
-    let py = present(y, &ey, &near.vertices, band, &sy);
+    let (px, py) = match kept {
+        Some([kx, ky]) => (
+            kx.present(x, &ex, &near.vertices, band, &sx),
+            ky.present(y, &ey, &near.vertices, band, &sy),
+        ),
+        None => (
+            present(x, &ex, &near.vertices, band, &sx),
+            present(y, &ey, &near.vertices, band, &sy),
+        ),
+    };
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -33645,7 +33710,7 @@ mod presentation_rows {
                 cell_keyed(2, &mirror, &local, about, about),
             );
             for (order, a, b) in [("the floor first", &x, &y), ("the mirror first", &y, &x)] {
-                let got = first_order(a, b, &near, band(), true, (&none, &none));
+                let got = first_order(a, b, &near, band(), true, (&none, &none), None);
                 let as_said = if splits {
                     matches!(
                         got,
@@ -67743,6 +67808,154 @@ mod posed_rows {
         let face_poses = FacePoses::default();
         let set = poses_of(&piece, near.0, near.1, band(), &face_poses);
         (set.poses.len(), set.unplaced, !set.unread.is_empty())
+    }
+
+    /// **A kept presentation is told by the cell and by what it is near**
+    /// ([`kept::KeptCells`]): a triangle on a sphere, each of its cells
+    /// asked near each choice of its edges and vertices, over and over from
+    /// one store. Every answer is what presenting it afresh gives, on the
+    /// same surface, the sphere's or a pose's, and each is presented once.
+    /// Red where the key leaves out any end of the cell's two sides, the
+    /// edges or the vertices: two asks that differ in that alone are
+    /// presented apart. A
+    /// piece told to read toward an edge is presented afresh and not kept,
+    /// and so is one of another surface, boundary, extent, poses or band.
+    /// What a level did not read is presented again after the next.
+    #[test]
+    fn a_kept_presentation_is_told_by_its_cell_and_what_it_is_near() {
+        use kept::rows::{Tally, taken_by, words};
+        let (s, b) = (sphere(), charted(triangle()));
+        let faces = FacePoses::default();
+        // `u`s and `v`s two that share an end and one that shares none.
+        let cells: Vec<_> = [(1.29, 1.34), (1.29, 1.31), (0.2, 0.7), (1.31, 1.34)]
+            .into_iter()
+            .flat_map(|u| [(-0.03, 0.03), (-0.03, 0.01), (0.1, 0.4), (0.01, 0.03)].map(|v| (u, v)))
+            .collect();
+        let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0], vec![1], vec![0, 1]]
+            .into_iter()
+            .flat_map(|e| [vec![], vec![vertex(1)]].map(|v| (e.clone(), v)))
+            .collect();
+        let store = kept::KeptCells::default();
+        // What the store and [`present`] each give, in words.
+        let ask = |cell: ((f64, f64), (f64, f64)), near: &(Vec<usize>, Vec<VertexKey>), toward| {
+            let (local, ball) = reach(&s, &b, cell);
+            let piece = Piece {
+                toward,
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let poses = [Poses::of(&faces), Poses::of(&faces)];
+            [
+                words(&store.present(&piece, &near.0, &near.1, band(), &poses[0])),
+                words(&present(&piece, &near.0, &near.1, band(), &poses[1])),
+            ]
+        };
+        let all = || -> Vec<Vec<String>> {
+            let each = |&cell: &_| {
+                let read = |near| {
+                    let [stored, afresh] = ask(cell, near, None);
+                    assert_eq!(stored, afresh, "{cell:?} near {near:?}");
+                    afresh
+                };
+                nears.iter().map(read).collect()
+            };
+            cells.iter().map(each).collect()
+        };
+        let asked = cells.len() * nears.len();
+        let none = Tally::default();
+        let fresh = Tally {
+            fresh: asked,
+            ..none
+        };
+        let kept = Tally {
+            kept: asked,
+            ..none
+        };
+        let (read, first) = taken_by(all);
+        assert_eq!(first, fresh, "each is presented");
+        // For each part of the key, two asks that differ in it alone and are
+        // presented apart.
+        let mut asks = Vec::new();
+        for ((u, v), row) in cells.iter().zip(&read) {
+            for ((edges, vertices), read) in nears.iter().zip(row) {
+                let part = |x: &dyn core::fmt::Debug| format!("{x:?}");
+                let key = [
+                    part(&u.0),
+                    part(&u.1),
+                    part(&v.0),
+                    part(&v.1),
+                    part(edges),
+                    part(vertices),
+                ];
+                asks.push((key, read));
+            }
+        }
+        for (i, part) in ["u.0", "u.1", "v.0", "v.1", "edges", "vertices"]
+            .into_iter()
+            .enumerate()
+        {
+            let apart = asks.iter().enumerate().any(|(n, (k, read))| {
+                asks[..n].iter().any(|(l, other)| {
+                    read != other && (0..k.len()).all(|j| (k[j] == l[j]) == (j != i))
+                })
+            });
+            assert!(
+                apart,
+                "no two asks differ in {part} alone and in what they read"
+            );
+        }
+        assert_eq!(taken_by(all).1, kept, "and then kept");
+        store.age();
+        assert_eq!(taken_by(all).1, kept, "through one level");
+        store.age();
+        assert_eq!(taken_by(all).1, kept, "and the next that reads them");
+        let drops = taken_by(|| [store.age(), store.age()]).1;
+        let dropped = asked;
+        assert_eq!(drops, Tally { dropped, ..none }, "a level that did not");
+        assert_eq!(taken_by(all).1, fresh, "so each is presented again");
+        let toward = || {
+            for &cell in &cells {
+                ask(cell, &nears[0], Some(0));
+            }
+        };
+        assert_eq!(taken_by(toward).1, none, "toward an edge");
+        // A store asked of another surface, boundary, poses, extent or band
+        // than its first answers for none of them.
+        let (t, c, others) = (sphere(), charted(triangle()), FacePoses::default());
+        let wide = Band::linear_at(Tol::witness(), 1e-3).expect("a band");
+        let ((cell, near), at) = ((cells[0], &nears[0]), band());
+        let (local, ball) = reach(&s, &b, cell);
+        for (what, surface, boundary, whole, face_poses, at) in [
+            ("nothing", &s, &b, false, &faces, at),
+            ("the surface", &t, &b, false, &faces, at),
+            ("the boundary", &s, &c, false, &faces, at),
+            ("the extent", &s, &b, true, &faces, at),
+            ("the poses", &s, &b, false, &others, at),
+            ("the band", &s, &b, false, &faces, wide),
+        ] {
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface,
+                whole,
+                boundary,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let poses = Poses::of(face_poses);
+            let taken = taken_by(|| {
+                let _ = store.present(&piece, &near.0, &near.1, at, &poses);
+            });
+            assert_eq!(taken.1.kept, usize::from(what == "nothing"), "{what}");
+        }
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
