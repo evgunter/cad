@@ -3181,15 +3181,17 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 /// **Two copies of one bushing, stacked, glue their walls** (INTENT
 /// stage 6, `axis_projection`). The revolve and its copy along its own
 /// axis meet face to face, and every row is unproven: the two through
-/// bores, one piece of the one revolve, whose wall is a cylinder only
-/// while its two ends, two literals, agree
-/// (`a_bore_glued_to_its_slid_copy_parts_when_one_end_moves` moves one);
-/// the socket's wall and the copy's spigot wall, two pieces of it; the
-/// spigot's foot and the shoulder on the socket's floor and the body's
-/// top; and every rim the fusion decides. The socket and the spigot are one
-/// axis (two bands of the revolve, about its `axis` output, which the
-/// copy's mate reads twice); their radii are two literal coordinates,
-/// so the wall row is unproven at its radius.
+/// bores, and the two bodies' outer walls, each pair one piece of the
+/// one revolve, whose wall is a cylinder only while its two ends, two
+/// literals, agree
+/// (`a_bore_glued_to_its_slid_copy_parts_when_one_end_moves` moves one),
+/// so each names the edit that reads one for both; the socket's wall
+/// and the copy's spigot wall, two pieces of it; the spigot's foot and
+/// the shoulder on the socket's floor and the body's top; and every rim
+/// the fusion decides. The socket and the spigot are one axis (two
+/// bands of the revolve, about its `axis` output, which the copy's mate
+/// reads twice); their radii are two literal coordinates, so the wall
+/// row is unproven at its radius.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the wall
 /// row's axes stop reading as one.
@@ -3197,11 +3199,11 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
     let cd = crate::corpus::axis_projection::document();
     let (rows, lines) = door_lines(&cd);
-    let bores = "SameOriented CarrierLadder unproven/Numeric/OneConstruction";
+    let slid = "SameOriented CarrierLadder unproven/Numeric/OneVariable";
     let rest = "SameOpposite PlaneLadder unproven/Numeric/OneConstruction";
     let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
-    let mut want = vec![bores, rest, walls, rest, bores];
+    let mut want = vec![slid, rest, walls, rest, slid];
     want.extend([on; 8]);
     assert_eq!(lines, want);
     let [(a, na), (b, nb)] = two_cells(&rows[2]);
@@ -3239,7 +3241,8 @@ fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
 /// against the other. With the upper end moved (`0.3` for `0.25`) each
 /// is a cone, and the two cones' apexes stand the slide apart: two
 /// surfaces. With both ends reading one variable the wall is a cylinder
-/// at every value, and the pair is proven, the slide notwithstanding.
+/// at every value, and the pair is proven, the slide notwithstanding;
+/// the scene's outer walls, each typed by two literals, stay unproven.
 ///
 /// Red if the bores of the moved scene are still one carrier, or a wall
 /// that reads one variable at both ends stops proving against its copy.
@@ -3269,14 +3272,19 @@ fn a_bore_glued_to_its_slid_copy_parts_when_one_end_moves() {
         ((apexes[1] - apexes[0]).norm() - axis_projection::SLIDE).abs() < 1e-9,
         "the two bores' apexes, one slide apart: {apexes:?}"
     );
-    let (_, lines) = door_lines(&axis_projection::one_bore());
-    let bores: Vec<_> = lines
+    let (rows, lines) = door_lines(&axis_projection::one_bore());
+    let slid: Vec<_> = lines
         .iter()
         .filter(|l| l.starts_with("SameOriented CarrierLadder"))
         .collect();
     assert_eq!(
-        bores, ["SameOriented CarrierLadder CarrierVerdict"; 2],
-        "a bore that reads one variable is a cylinder, and slides on itself"
+        slid,
+        [
+            "SameOriented CarrierLadder CarrierVerdict",
+            "SameOriented CarrierLadder unproven/Numeric/OneVariable",
+        ],
+        "a bore that reads one variable is a cylinder, and slides on itself; the outer walls, \
+         still typed by two literals, do not: {rows:?}"
     );
 }
 
@@ -3701,26 +3709,52 @@ fn two_annuli_are_one_plane_only_where_every_end_is_one_height() {
     assert!(!row.contains("unproven"), "all four: {row}");
 }
 
-/// **A ball turned in its socket is one sphere only where its centre is
-/// on its axis** (`ball_turned_in_place`).
+/// **Two octants of a ball are one sphere only where the arc's centre
+/// is on the axis** (`octant_turned_about_its_corner`). The copy turns a
+/// quarter about the corner both spheres are read to be centred at, and
+/// both radii are the one arc's, so nothing the two walls state tells
+/// them apart. With the arc's radius moved off the disc's reach (`0.45`
+/// for `0.5`) the arc's centre leaves the axis and the walls are two
+/// sheets, one axis across the other: two surfaces. So the pair is
+/// unproven while the reach and the radius are two variables, and
+/// proven where they are one.
+///
+/// Red if the pair proves while the centre is free of the axis, or
+/// stops proving where it is not.
 #[test]
-fn a_ball_turned_about_its_centre_is_one_only_where_the_centre_is_on_its_axis() {
-    use crate::corpus::ball_turned_in_place::drawn;
-    use editor_core::ProgramArcData;
-    let zero = || Formula::zero(editor_core::Dimension::Length);
-    let by_bulge = |target| ProgramArcData::Bulge {
-        target,
-        b: crate::fixture::scl(1.0),
+fn two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis() {
+    use crate::corpus::octant_turned_about_its_corner::{REACH, swept_at};
+    let (moved, octants) = swept_at("ball", 0.45);
+    let ev = run(&moved.doc);
+    let axes = octants.map(|octant| {
+        let body = crate::corpus::body_of(&ev, octant);
+        let axis = body.described_surfaces().find_map(|(_, s)| match s {
+            geom::Surface::Spindle { frame, .. } => Some(frame.axis()),
+            _ => None,
+        });
+        axis.expect("off the axis the arc sweeps a spindle's sheet")
+    });
+    assert!(
+        axes[0].dot(axes[1]).abs() < 1e-9,
+        "one sheet's axis lies across the other's: {axes:?}"
+    );
+    let spheres = |ball| -> Vec<String> {
+        let (_, lines) = door_lines(&swept_at(ball, REACH).0);
+        lines
+            .into_iter()
+            .filter(|l| l.contains("CarrierLadder"))
+            .collect()
     };
-    let about_centre = |target| ProgramArcData::Center {
-        c: [zero(), zero()],
-        winding: profile::ArcSweep::Ccw,
-        target,
-    };
-    let (typed, ..) = drawn(by_bulge);
-    println!("typed {:#?}", door_lines(&typed).1);
-    let (stated, ..) = drawn(about_centre);
-    println!("stated {:#?}", door_lines(&stated).1);
+    let free = spheres("ball");
+    assert!(
+        free.len() == 1 && free[0].contains("unproven"),
+        "the centre on the axis by its value alone: {free:?}"
+    );
+    assert_eq!(
+        spheres("reach"),
+        ["SameOriented CarrierLadder CarrierVerdict"],
+        "one variable for the reach and the radius"
+    );
 }
 
 /// **A revolve that meets nothing reports nothing.** A ring typed by

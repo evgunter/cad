@@ -446,10 +446,7 @@ impl<'a> Standing<'a> {
             topo::Relation::SameOriented | topo::Relation::SameOpposite
         ) {
             let faces = row.cells.iter().filter_map(|cell| face_of(ev, cell));
-            for surface in faces.filter_map(|(body, face)| {
-                let body = body.body();
-                body.get_surface(body.get_face(face)?.surface).ok()
-            }) {
+            for surface in faces.filter_map(|(body, face)| body.body().face_surface(face).ok()) {
                 carriers = carriers.and(Rests::of_all(surface));
                 if let geom::Surface::Cylinder { radius, .. } = surface {
                     radii.push(radius.get().rests());

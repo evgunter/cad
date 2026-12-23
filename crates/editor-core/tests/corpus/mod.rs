@@ -47,7 +47,6 @@ use geom_core::Tol;
 use topo::Body;
 
 pub mod axis_projection;
-pub mod ball_turned_in_place;
 pub mod blocks_on_one_floor;
 pub mod boss;
 pub mod boss_tangent_by_value;
@@ -70,6 +69,7 @@ pub mod islands;
 pub mod kiss_carry;
 pub mod loft_prism;
 pub mod measured_web;
+pub mod octant_turned_about_its_corner;
 pub mod part_select;
 pub mod path_sweeps;
 pub mod pin_in_bore;
