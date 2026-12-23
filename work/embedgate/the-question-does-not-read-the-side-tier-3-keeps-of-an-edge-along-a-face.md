@@ -3,6 +3,7 @@ id: the-question-does-not-read-the-side-tier-3-keeps-of-an-edge-along-a-face
 kind: issue
 title: The question does not read the side tier 3 keeps of an edge along a face, so a clear blade refuses TangencyUnread
 status: open
+branch: embedgate/the-question-reads-an-edge-along-a-face
 opened: 2026-12-23
 priority: P1
 ---
@@ -28,3 +29,13 @@ Valid bodies are refused for it, which is why this is P1: the clear blades of `c
 - Still refused by tier 3: the hugs.
 - The blade that bends through the floor keeps a side too: refused, and not by the fact.
 - Mutants: the fact's side ignored; the fact of the edge's other end taken; the fact taken for a separator that is not the face's surface.
+
+## Fixed (`embedgate/the-question-reads-an-edge-along-a-face`)
+
+`injective::Facts::along` carries each kept side at the face's vertices. `held_to_ties` takes one where the edge, its end and the separator's own face are all the fact's, and the side is the side the reading proves; an edge with a tie as well is held to both. `unread_tangency` counts a pair as read by the same three keys.
+
+- **Builds:** the quartic blade with its dip at 30 ε and at 0.2, as built, turned and mirrored, at the three ε (`a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back`).
+- **Still refused, by the question's own reading:** the dips at 0.3 ε and 3 ε there, and the 0.7 ε and 0.3 ε bumps (`a_blade_that_hugs_the_floor_and_then_clears_it…`), each at the pair budget or the depth floor.
+- **An edge lying on the floor** has no side, and refuses `TangencyUnread` as before.
+
+**Left:** an edge along a curved face. The question reads the side against a plane separator alone, so its pair is refused as before.

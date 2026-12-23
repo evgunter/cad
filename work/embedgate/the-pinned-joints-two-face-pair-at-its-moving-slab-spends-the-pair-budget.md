@@ -141,7 +141,7 @@ This holds at the default ε, 1e-6 and 1e-12. "Exhausted" is `Uncertified` at th
 - **The blade is a valid body with no tie at its vertex.** The prototype asks for none and builds it. A reading that refuses wherever tier 3 keeps no tie would refuse the blade at every dip. DESIGN lists its contact among the body's tangencies: "an edge and a face at a vertex: the edge leaves along a ray in the face's tangent plane, inside its corner".
 - **The clear horn meets a second refusal.** Tier 3′ refuses `UnrecordedContact { EdgeEdgeCross }` between the two tied edges, beside the vertex they share (at `x = 3.8e-6`, `1.3e-11` apart, at the default ε). `work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance` holds that reading.
 
-The test `an_edge_back_within_the_band_of_the_face_it_left_is_not_certified` (`crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`) holds the horn's two dips in the band; it passed before the reading was built too (22 s, 333 s at 1e-6, 7 s at 1e-12). `a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor` holds the blade at every dip: it is refused at its vertex until tier 3 reads it.
+The test `an_edge_back_within_the_band_of_the_face_it_left_is_not_certified` (`crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`) holds the horn's two dips in the band; it passed before the reading was built too (22 s, 333 s at 1e-6, 7 s at 1e-12). `a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back` holds the blade at the same dips, and builds it where its dip is clear, on the side tier 3 keeps of its edge.
 
 ## An edge that hugs the floor is certified by the prototypes (2026-12-22)
 

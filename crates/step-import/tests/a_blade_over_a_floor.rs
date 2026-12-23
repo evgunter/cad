@@ -689,7 +689,13 @@ fn a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse() {
     let eps = Tol::witness().eps();
     for bands in [0.7, 0.3] {
         let errors = refused(bump(1.0, bands * eps));
-        assert!(unread_tangency(&errors), "{bands} ε: {errors:?}");
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::EmbeddingUncertified { .. }]
+            ) && !unread_tangency(&errors),
+            "{bands} ε: {errors:?}"
+        );
     }
 }
 
@@ -787,10 +793,7 @@ fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
         );
         let errors = findings(&solid);
         assert!(
-            matches!(
-                errors.as_slice(),
-                [topo::ValidationError::EmbeddingUncertified { .. }]
-            ) && !unread_tangency(&errors),
+            unread_tangency(&errors),
             "{bands} ε, alone in its file: {errors:?}"
         );
     }
