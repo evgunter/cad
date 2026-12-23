@@ -1593,6 +1593,8 @@ mod a_moved_gather_moves_what_its_arrivals_kept;
 mod a_near_right_angle_drum_pair;
 #[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
 mod a_notched_plate_over_a_family_ends_at_its_pairs;
+#[path = "a_corner_of_two_section_splines_is_embedded.rs"]
+mod a_corner_of_two_section_splines_is_embedded;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
