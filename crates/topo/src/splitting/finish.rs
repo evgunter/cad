@@ -2689,7 +2689,8 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             (p0, p1),
             [surf_self, surf_other],
             band,
-        );
+        )
+        .map_err(|diag| SplitFinishError::EdgeOnFacesEscalated { edge, diag })?;
         draft.bf_planes(surf_self, surf_other, p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);

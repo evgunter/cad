@@ -3953,7 +3953,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
         let draft =
-            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band);
+            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band)
+                .map_err(|diag| DescribeRefusal::off_face(edge, diag))?;
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
             body,
