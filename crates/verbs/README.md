@@ -89,7 +89,7 @@ layer whose types it serves (`topo/src/query.rs`):
   numbering, and the predicates that read them.
 - The DECIDED atom is not here: `pose_distance_sign` measures an
   entity's point against a passed-in `PoseValue` through the
-  `SEL_PLANE_DISTANCE` funnel site in `geom-core`'s `k_stats`, with an
+  `SelectionRead::PlaneDistance` funnel site in `geom-core`'s `k_stats`, with an
   honest `Margin` door and a typed indeterminate in band, and it lives in
   `editor-core`'s `pose.rs` beside the type it measures against, whose
   kinds are `editor-core`'s `VarKind`s (D10). Resolving the plane a

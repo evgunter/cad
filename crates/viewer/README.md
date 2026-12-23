@@ -552,7 +552,7 @@ that decision's members of it, not the file's whole inventory (so
 | G1 layer 2 (document as a value, `DocEdit` + pure `apply`, evaluation service, hit-testing) | `crates/editor-core` (`crates/editor-core/README.md`) |
 | G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
 | G3 free-move and hiding as display state | `src/display.rs` |
-| G3 mate definition | `src/placement.rs` |
+| G3 mate definition | `src/placement.rs`, `src/one_mate.rs` (the one mate offered for two refused together) |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `Aim`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
@@ -826,7 +826,14 @@ requirement, which reads certifying. Each runs at rest on its own seam,
 keyed by the landing's generation and cancelled by the next request,
 and settles into this same value (`DocSession::settle`,
 `DocSession::certified`); an answer for a landing since replaced is
-dropped. Everything else is taken in the pair's single `land`. As one
+dropped. A certify job evaluates what the clearance assertions read and
+nothing else, and starts from the last certify job that finished, so an
+edit to nothing they read costs it no node that built; one that failed
+runs again at every job. A canceled job keeps nothing, and the next
+starts where it did; a landing whose document states no clearance drops
+what was kept. Its parts are the ones the landing's run read
+(`Evaluation::parts_as_read`), so its answer is about the picture beside
+it, whatever has become of a part's file. Everything else is taken in the pair's single `land`. As one
 value they cannot come from different runs, which is the property
 `landed_pair` needs: it returns two of the eight, and the two it
 returns are the pair a single run answered. The gather's outcome is
@@ -2489,7 +2496,8 @@ something has been selected since the last undo or redo. The session keeps this 
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
 selection, as does Place, which opens the placement editor on the
-placement it made. A default is the
+placement it made, and "Place <body> here and mate to that copy", whose
+copy is made for the placement being edited. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;
@@ -2931,25 +2939,22 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`). A graph pick of a family names the node, and
-reads the family whole at every seat. A click on one drawn member reads
-the family whole at a union's member and a subtract's tool, the seats
-that take a family as every member (`[repetition]`), so a click on one
-pin of a row cuts the row, never one hole of it silently. At an
-intersect's member and at a one-body seat the click reads the member
-clicked: a row intersected whole is empty wherever its members stand
-apart. Either read holds until the panel's member row chooses one
-member, or, where the seat takes every member, every member again. A
-change of operation decides a click again for its new seat and keeps
-the row's choice. The seat decides all of this in one place
+indices (`pattern[1]`). **A pick says which body, and never what the
+operation will do with it.** So a pick of a family reads it the same
+way at every seat that takes a family as every member (`[repetition]`:
+a union's member, an intersect's member, a subtract's tool), whether it
+is picked in the graph or by a click on one drawn member: it reads the
+family whole, until the panel's member row chooses one member, or every
+member again. At a one-body seat a click reads the member clicked, and
+a graph pick of a family there (a subtract's kept body) offers "each
+member", which writes a binder the graph shows. A row of separate pins
+intersected whole is empty: the operation's own box says so, and its
+status says why (`tree::EmptyWhy`). The seat decides all of this in one place
 (`seats::Members::picked`, which a pick and a re-seat both ask). A
-combine homes on its first operand's space (`session::in_one_space`):
-a family whole in another space is moved only by its pattern, so the
-combine is refused `SpaceMismatch` at the edit door, while a lone body
-in another space is placed into the first's. A graph pick of a family at a one-body seat
-(a subtract's kept body) offers "each member", which writes a binder
-the graph shows. A member read keeps its output, so a pick of a drawn
-half reads one half of one member. A family
+combine reads its operands in one space; how one that stands in another
+gets there is the Place paragraph's. A member
+read keeps its output, so a pick of a drawn half reads one half of one
+member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
@@ -3192,7 +3197,25 @@ a copy opens its placement, a pattern's member opens the pattern's
 placement, which the panel names as the pattern (`editing the pattern
 X: 3 members, its values read i`, `PlacementEditor::prompt`), a body
 picked as itself is Place, and a split picked whole asks which half is
-the body (`PlacementEditor::awaiting_half`). **The opening pick only
+the body (`PlacementEditor::awaiting_half`). A pick on a piece of a
+placed `⊔` reaches that member's own placement. The piece also stands
+through the group's, so the Place tool asks which
+(`placement::PlaceAsk::Placement`) and Properties has a button for each,
+saying what it moves (`edit placement of Extrude within its group`,
+`edit placement of its whole group`, a group's label beside it), the
+piece's own first and a level for each placed `⊔` between
+(`world::placements_through`); a member native to the group's space has
+no placement, and its pieces reach the group's alone. While a member's
+placement is open the picture stands before every `⊔` that hides it
+(`world::hiding_groups`), so its own space is drawn, and the camera's
+target moves by as much as the member's middle does between the two
+pictures, there and back, and by nothing where a picture does not draw
+it (`ViewerApp::follow_the_edited`): what was clicked stays where it was
+seen, at the angle and distance it was. Once the editor closes it is
+followed until the camera is moved. What
+reads the copy being placed moves with it, so a pick of it, body or
+datum, is no far side of its mates and is said
+(`PlacementEvent::MovesWithTheCopy`). **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
@@ -3273,6 +3296,48 @@ still focused where the bundle holds its mate, said
 leaving below), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
+
+**Two mates refused together are offered the one mate that says both**
+(`one_mate::OneMate`): where the draft is held as overconstrained over
+exactly two mates, one button under the refusal strikes the rows it
+stands for and puts its mate in, and the draft it leaves is offered as
+any change is, so it is one undo step. What a mate means is the
+kernel's: `mate_implies` answers whether every pose one mate allows
+holds another, and `mate_holds` whether one pose does, both read off the
+poses each mate allows and never off its kind.
+
+- A mate the other implies is struck and the other kept, the first where
+  each implies the other. Where the one kept is the bundle the document
+  holds, the press writes nothing and the refusal goes.
+- An axis mate beside a plane mate on faces square to that axis becomes
+  a frame mate, each side the frame through its axis and a corner, the
+  plane mate's offset the frame's own. The two leave the copy its turn
+  and a frame fixes it, so the frame is written to hold the turn the copy
+  stands at, the angle between its corners a number in it. The button's
+  hover says that turn as the copy's spin row reads it on the axis mate
+  alone, signed.
+- An axis mate beside a point mate off that axis becomes the frame mate
+  through the same picks.
+
+**No later change of a size may turn the copy**, so the corner is one
+of the mated face whose direction off the axis a size does not move: in
+line with a corner of what the axis was picked on (a hole's or a tube's
+own seam); failing that, in the same direction on a circle about the axis
+(the seam past a chamfer or a step); or, for an axis along a straight edge, beside the corner it
+runs through, along the face's boundary, never across the face. The pair
+of corners standing the least turn apart is taken, and among pairs that
+tie within the tolerance the first in that order, so rounding chooses
+nothing. With neither corner there is no offer.
+
+**The button is drawn only where one press lands and the copy then holds
+both mates** at the turn it had: the changed draft is judged by the
+document's door, which solves it from the landed run and refuses a
+document the history would not hold, and the press lands with that same
+judgement. So senses that contradict, points that cannot meet, and faces
+not square to the axis are offered nothing, nor is a pair whose spin the
+person drives by a variable or a typed number not yet landed, which a
+frame would freeze. While a value is dragged the answer last given
+stays, and it is judged again where the drag ends.
 
 **One leaving rule**: `Tools` holds the open tool and has one writer of
 it (`Tools::put`), so however the editor closes, a draft whose changes
@@ -3412,8 +3477,22 @@ target: a live change like any other, judged by the same door and
 undone as one step. The target is picked as a body (its space) or as
 the world or a new space. A mate is a constraint of one placement and
 reads its `to` in that placement's target: a `to` picked in another
-space is held, the panel naming both spaces, with "into <that space>"
-beside it as a target change of its own. A target change keeps every
+space is held, the panel naming both spaces, and each placement that
+would relate them is offered beside it, saying what it strands: "into
+<that space>", and, where the body picked is no copy, "place <that
+body> here and mate to that copy". Each is tried whole, the rest of the
+draft written with it, and is a button only where that one press lands,
+leaves the draft holding nothing and raises no failure a person sees, a
+node's own, the product's or a body nothing uses
+(`DocSession::relating`); what it leaves behind is said under it
+from that same run. Where moving the placement would break something,
+the way is said in words with what it breaks, and where there is no
+button what refused each try is said. While a run is out the last answer
+stands, not to be pressed. The first is the draft's one `SetBundle`; the
+second is one action,
+`SessionOp::PlaceAndSetBundle`, which places the body into the draft's
+target by the identity bundle, seats the picked entity on that copy and
+writes to nothing already there. A target change keeps every
 value's number, now on the new target's axes, so changing the target
 back restores the document. It keeps every mate as written; a mate
 whose `to` reads the old space makes the copy fail, so the change is
@@ -3499,10 +3578,28 @@ family it is the pattern's editor, where its spacing and step are its
 values; on a split picked whole it asks for the half. A profile, and
 anything else that is no body, opens nothing, said
 (`PlacementEvent::NotPlaceable`). Place refuses a copy (`Refusal::PlaceOnACopy`): a copy is
-edited by its own placement. A combine places an operand that is
-no copy into the first operand's space; it changes no existing
-placement's target, and refuses a copy in another space, naming that
-copy's into row. Nothing a place gesture writes reads the copy's geometry.
+edited by its own placement. **A relation between two spaces is written
+only by a press whose control names it**: a tool writes no placement,
+and changes no placement's target, that its control does not say (Ev,
+PRs 6269 and 6600). A combine whose operands stand in two spaces says so
+once both are picked, and its commit names what it will write as well as
+the boolean. Today's means: the operands are brought into the first
+operand's space, and where that would leave something owed into the
+space of the first of the others, in pick order, that lands. An operand
+that nothing places is placed there by the identity bundle ("Place
+Extrude 2 into the space of Extrude 1 and subtract"), and a copy or a
+family is moved there, its values kept ("Move Pattern 1 into the space
+of Extrude 1 and subtract"); either is one press and one undo step, and
+nothing drawn shifts. The commit is offered only where it lands with
+nothing left owed: no constraint of the moved placement and no other
+reader reads the space it leaves, the product included, and what is
+placed stands where it is drawn. Where no operand's space will do, the
+panel says what is in the way in the first's, by name, and opens the
+placement's editor on its into row; the Boolean tool comes back with its
+picks when that editor closes (`Tools::edit_in_the_way`), another
+placement's opened from it included; where another tool or another
+document opens instead, the status line says the picks went. Nothing a place gesture writes
+reads the copy's geometry.
 
 **A delete splices by continuation** (DM6,
 `crates/editor-core/REFERENCES.md`; `editor_core::continuation::splice`). The

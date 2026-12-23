@@ -6261,7 +6261,7 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position is not one point",
+                        "the corner's position or its reach is not a number",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
@@ -12957,9 +12957,8 @@ mod tests {
     /// The non-finite chord arm gives the cause and a recourse that can
     /// WORK, and offers
     /// the coincidence recourse ZERO times — no tolerance lever
-    /// reaches an overflowed chord, so naming one would be the
-    /// wrong-recourse defect `memories/refusal-text-is-not-cause.md`
-    /// is about.
+    /// reaches an overflowed chord, so naming one would offer
+    /// a recourse that cannot work.
     ///
     /// This and the `SplitReduceError` twin are the only direct pins
     /// on the two wrapper arms: there is no end-to-end row that drives

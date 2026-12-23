@@ -53,26 +53,27 @@ row.
 
 ## Review posture
 
-Protocol v7 (`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on
-triaged-in units only, opus/opus outside it. **Answered per unit at
-spec time, recorded here:** `SYM-11`
-(`sym-f64-far-placement-trips-the-theorem-vs-numeric-assert`) IN — an
-architectural decision on the `Decide` door's contract per witness
-kind, H / STRUCTURAL, block SYM-B3 slot 0; the two placement-freeze
-rows are the default IN (they change what the tier decides on a
-document) and are triaged when spec'd (SYM-12 = the derived-frame
-freeze's next shape, H / NUMERIC, slot 1 — CLOSED 2026-09-22, #3046:
-rule F's negative arm; its seam with DECIDE-3,
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
+
+**Units triaged under the earlier protocol v7, as recorded then:**
+`SYM-11` (`sym-f64-far-placement-trips-the-theorem-vs-numeric-assert`)
+IN — an architectural decision on the `Decide` door's contract per
+witness kind, H / STRUCTURAL, block SYM-B3 slot 0; the two
+placement-freeze rows are the default IN (they change what the tier
+decides on a document) and are triaged when spec'd (SYM-12 = the
+derived-frame freeze's next shape, H / NUMERIC, slot 1 — CLOSED
+2026-09-22, #3046: rule F's negative arm; its seam with DECIDE-3,
 `the-negative-arms-denominator-clause-widens-with-decide-3s-definite-quadratic`,
-is scheduled at the `props/sign-hull` merge, whoever merges it owing
-the ladder and the eight with both units in);
-`leaf-frozen-column-is-schedule-dependent-under-the-drive-memo`
-(SYM-13, D / STRUCTURAL, slot 2, Opus by the block's draw) is IN as a
-receipt-contract decision — MERGED 2026-09-22 (#3054; the spec deleted with its ledger entry; block SYM-B3 concluded),
-branch `sym/13-leaf-need`;
-the ring item and the pcurve row are triaged when spec'd (the latter
-is not certainly SYM's). The block's pre-draw fields and draw are on
-`sym/b3-block`.
+is scheduled at the `props/sign-hull` merge, whoever merges it owing the
+ladder and the eight with both units in);
+`leaf-frozen-column-is-schedule-dependent-under-the-drive-memo` (SYM-13,
+D / STRUCTURAL, slot 2, Opus by the block's draw) is IN as a
+receipt-contract decision — MERGED 2026-09-22 (#3054; the spec deleted
+with its ledger entry; block SYM-B3 concluded), branch
+`sym/13-leaf-need`; the ring item and the pcurve row are triaged when
+spec'd (the latter is not certainly SYM's). The block's pre-draw fields
+and draw are on `sym/b3-block`.
 
 ## RULES's slate, merged in 2026-11-02
 
@@ -114,5 +115,5 @@ on evaluation or symbol order is the class `work/README.md` puts first.
 
 Inherited from SYM (`work/sym/plan.md`): everything runs on Opus (Ev,
 in chat, 2026-09-23); a unit that changes what the tier decides gets a
-single FULL review, and a prose or pin-only row merges on green CI and
-the orchestrator's read.
+single FULL review, and a prose or pin-only row merges once
+verified, on the orchestrator's read.

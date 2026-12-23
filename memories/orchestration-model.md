@@ -59,8 +59,8 @@ Ev's standing instructions for implementation work:
   the unit's item file names the tier and its one-line reason at
   dispatch, so no call is invisible.
   - **Orchestrator's read**: a mechanical change, where neither
-    correctness nor style is meaningfully at risk, merges on green CI
-    and the orchestrator's own read — no review lane.
+    correctness nor style is meaningfully at risk, merges once verified,
+    on the orchestrator's own read — no review lane.
   - **Single review** (the default): one reviewer, on the model
     drawn for it, Opus or Fable, by
     `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
@@ -180,7 +180,7 @@ Ev's standing instructions for implementation work:
   including a merge commit whose conflict resolution touched only those.
   A render is `render.yml`'s own `render(<lane>)` commit, `[skip ci]` on
   a branch whose `[render]` commit is the green one. A commit that
-  reaches code re-earns the gate.
+  reaches code is verified again, locally or on CI.
 - **Merging is your judgement, and CI is a tool for it, not a ritual**
   (Ev, 2026-11-22 and 2026-11-23). You can always merge when you think
   that is right. A check still running, or still queued, is no reason
@@ -205,6 +205,27 @@ Ev's standing instructions for implementation work:
   for more than a few seconds, you may combine the work in flight
   into a single PR. Anything that waits on Ev keeps its own PR, so it cannot
   hold the rest hostage.
+- **Busy mode (Ev, 2026-12-23): while PR gates wait a long time for
+  runners, runners go to gates and to little else.** Its switch is in
+  the repo: `python3 scripts/ci-busy.py status` on a current main says
+  whether it is on, and `queue` measures the wait.
+  - **Any orchestrator turns it on** on seeing PR CI jobs wait more
+    than about 20 minutes, and off once the wait is a few minutes
+    (`ci-busy.py on` / `off`). That one-word PR merges at once,
+    without waiting for its own CI. The nightly goes red on a mode left
+    on through a day with no queue.
+  - **What it stops:** `closure.yml` runs nothing, so a break in a
+    crate that depends on the changed ones is found by the nightly.
+  - **Keep a PR in draft until you want its gate**: a push to a ready
+    PR throws away the run before it. Undraft once, when its review is
+    in and its fixes are pushed.
+  - **Bundle.** Unrelated finished changes may share one PR, its body
+    listing each. What waits on Ev still keeps its own.
+  - **A local run stands in for CI**, in a lane's own cloud session
+    where that does not slow its other work: what the gate would have
+    run, and the tests of the dependents the change could reach, listed
+    in the PR body with the head they ran on. Merge on that once it is
+    green, without waiting for the hosted run too.
 - **Lanes may run in their own cloud sessions (Ev, 2026-10-02)**:
   when this container's CPU, RAM or disk is the constraint, or to run
   more lanes in parallel than one container holds, launch a lane as
@@ -228,12 +249,9 @@ Ev's standing instructions for implementation work:
   `work/<program>/` that your branch lacks, until it arrives.
 - **Every implementer dispatch** points the lane at
   `docs/prompts/implementer-discipline.md` BY PATH (read it once
-  yourself; do not paste it). Briefs carry BOTH halves of the
-  foreground rule: never arm waiters or background chains for your own
-  builds/tests, AND launch any job that outlives a 600 s foreground call
-  `setsid`-detached, then poll it in the foreground — a harness-reaped
-  background job is indistinguishable from a completed one
-  ([[agent-lane-operations]]).
+  yourself). **Do not copy a general rule into a brief or a program's
+  plan**: point at where it lives and write only what is particular to
+  the unit or program. A copy stays as it was when the rule changes.
 - **Reviews**: assign reviewers explicit claims to falsify AND point
   them at `docs/prompts/reviewer-style-lane.md` by path (dispatcher
   notes: `docs/REVIEW-STYLE-DISPATCH.md`) — the claims lane is strong on

@@ -2313,12 +2313,10 @@ fn cylinder_boundary<T: Decide>(
                 let (center, n_c, u_c) =
                     (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
                 let r_c = conic_k.radius();
+                let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 let s = classify_as(
                     "props_circle_axis_class",
-                    Margin::levered(
-                        n_c.dot(axis.get()),
-                        crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    ),
+                    Margin::levered(n_c.dot(axis.get()), rim),
                     band,
                     PropsCheck::Inventory,
                 )?;
@@ -2354,10 +2352,7 @@ fn cylinder_boundary<T: Decide>(
                 // one whose centre is `o` off the axis by `o`.
                 require_zero(
                     "props_cylinder_circle_tilt",
-                    Margin::levered(
-                        T::one() - n_c.dot(axis.get()).abs(),
-                        crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    ),
+                    Margin::levered(T::one() - n_c.dot(axis.get()).abs(), rim),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -2373,13 +2368,7 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
-                require_rim_incidence(
-                    w,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
                 let v = (center - origin).dot(axis.get());
                 // The axial arc length itself — meters.
                 rims.push(Rim::decided(
@@ -5903,12 +5892,10 @@ fn sphere_boundary<T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis());
         let r_c = conic_k.radius();
+        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
             "props_circle_axis_class",
-            Margin::levered(
-                n_c.dot(axis.get()),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.dot(axis.get()), rim),
             band,
             PropsCheck::Inventory,
         )?;
@@ -5925,13 +5912,7 @@ fn sphere_boundary<T: Decide>(
                 // must also point ALONG the axis (w ∥ â) with the
                 // carrier axis parallel — together they place the
                 // circle on the sphere as the iso-v rim.
-                require_rim_incidence(
-                    w,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
                 let sin_v = w.dot(axis.get()) / radius;
                 let cos_v = r_c / radius;
                 // Dimensionless latitude DIRECTION pair, both
@@ -7018,12 +6999,10 @@ fn torus_classify<'a, T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis_unit());
         let r_c = conic_k.radius();
+        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
             "props_circle_axis_class",
-            Margin::levered(
-                n_c.get().dot(axis),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.get().dot(axis), rim),
             band,
             PropsCheck::Inventory,
         )?;
@@ -7035,7 +7014,6 @@ fn torus_classify<'a, T: Decide>(
                 // A fit missed reads the circle as coaxial: decided coaxial,
                 // it is off the torus; decided not (a Villarceau circle), on
                 // it and no rim; undecided, the escalation is the answer.
-                let rim = || crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_rim_fit",
@@ -7044,7 +7022,7 @@ fn torus_classify<'a, T: Decide>(
                     Premise::Inventory,
                 ) {
                     if matches!(miss, PropsError::NotIsoRectangle { .. }) {
-                        match require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band) {
+                        match require_rim_incidence(c_c - center, n_c.get(), rim, axis, band) {
                             Ok(()) => {
                                 return Err(PropsError::OffSurface {
                                     what: "props_rim_fit",
@@ -7056,7 +7034,7 @@ fn torus_classify<'a, T: Decide>(
                     }
                     return Err(miss);
                 }
-                require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band)?;
+                require_rim_incidence(c_c - center, n_c.get(), rim, axis, band)?;
                 // Dimensionless minor-angle direction pair.
                 let level = UnitLevel(sin_v, cos_v);
                 classified.push(TorusEdge::Rim(Rim::decided(
