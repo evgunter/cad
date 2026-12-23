@@ -1,6 +1,6 @@
-//! **Two shared edges as one run through their vertex**: the one mint of
-//! [`SharedRun`], which [`super::graph_read`]'s run through a both-shared
-//! corner is read under.
+//! **A shared edge and its next as one run through their vertex**: the
+//! one mint of [`SharedRun`], which [`super::graph_read`]'s run through a
+//! corner of a shared edge at a straight angle is read under.
 
 use geom_core::Bounds as _;
 
@@ -9,16 +9,19 @@ use super::{
     runs_through, whole_turn,
 };
 
-/// **Two shared edges are one run on their chart**: [`shared_run`] said
-/// so. Nothing else makes one, so a reading that holds it need not ask
+/// **A shared edge and its next are one run on their chart**:
+/// [`shared_run`] said so. Nothing else makes one, so a reading that holds it need not ask
 /// again.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SharedRun(());
 
-/// **Two shared edges read as one run through their vertex on the chart
-/// `s`** ([`super::curve_onward`], [`super::OnShared::Both`]): on a chart
-/// with no periodic axis any two, else two that each reach under a turn
-/// ([`reaches_under_a_turn`]).
+/// **A shared edge `e` and its next, `o`, read as one run through their
+/// vertex on the chart `s`** ([`super::curve_onward`]): on a chart with no
+/// periodic axis any two, else two that each reach under a turn
+/// ([`reaches_under_a_turn`]). Where `o` is shared too
+/// ([`super::OnShared::Both`]) the run is on the shared cell; where it is
+/// not ([`super::OnShared::Read`]) the run's part along `o` is past it,
+/// read only where [`super::past_read`] admits it.
 ///
 /// **It decides how an unread edge is typed, and no more**: an edge that
 /// reaches a turn is typed unread at every depth (`Structural`), where the

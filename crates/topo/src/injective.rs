@@ -64,8 +64,9 @@
 //! where the other is decided to leave onto its face side. Otherwise the
 //! two are read as one run, a graph over one chart axis through the
 //! vertex ([`present_corner`]): a straight other on any chart, a curved
-//! one on a chart with no periodic axis, two shared edges on any chart
-//! where each reaches under a turn in it ([`shared_run`]), and on a torus
+//! one on a chart with no periodic axis, on any chart two at a straight
+//! angle where each reaches under a turn in it, the next shared or not
+//! ([`shared_run`]), and on a torus
 //! two wall images, over `u` where they leave the vertex on one side of
 //! its `v` column ([`Reading::Wedge`]). At a vertex the pair shares
 //! alone, a corner of a line and a curve, or of two curves, is the
@@ -11716,9 +11717,12 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// reaches it that feature is in reach and [`only`] admits it only as
 /// one the corner reads.
 ///
-/// **The run of two shared edges asks it** ([`graph_read`]), of its
-/// rectangle as grown to the other edge's reach. No other curved reading
-/// does. Of the charts that collapse, a cone's rows alone have a form past
+/// **The run of a shared edge into its next asks it** ([`shared_run`],
+/// [`graph_read`]), of its rectangle as grown to the next edge's reach.
+/// Where the next edge is not shared, [`past_read`] rests on it: a point
+/// of the run there with a shared point's image is a lift of the shared
+/// edge only where the chart is one-to-one. No other curved reading asks
+/// it. Of the charts that collapse, a cone's rows alone have a form past
 /// the vertex: a face off the apex has no chart point on the collapsed
 /// row, so a rectangle through `v = 0` holds no point of the face there to
 /// misread, and a face whose closure holds the apex has it as a vertex,
@@ -11824,7 +11828,7 @@ enum As {
     Curve,
     /// A notch ([`present_notch`]).
     Notch,
-    /// Two shared edges that are one run ([`Reading::Run`]).
+    /// The curve and its next edge, one run ([`Reading::Run`]).
     Run(SharedRun),
 }
 
@@ -13792,7 +13796,7 @@ struct Through {
     /// Read as a notch ([`present_notch`]): the curve continued past the
     /// vertex, the other edge on its far side, in two pieces.
     notch: bool,
-    /// The two edges are shared and one run ([`Reading::Run`]).
+    /// The curve and its next edge are one run ([`Reading::Run`]).
     one_run: Option<SharedRun>,
     /// The curve's other end read as a second corner
     /// ([`far_through`]): `span` is then continued past both ends.
@@ -14338,15 +14342,16 @@ enum Reading {
     /// The shared edge is a curve [`present_curved`] reads, the other
     /// edge straight in the chart, or another such curve: read alone
     /// where it is decided onto the face's side ([`leaves_curve`]), else,
-    /// on a chart with no periodic axis, as one run ([`curve_onward`]).
-    /// A torus's wedge of two wall images is read the same way
+    /// on a chart with no periodic axis, as one run ([`curve_onward`]);
+    /// on one with a periodic axis, only at a decided lean, a straight
+    /// angle being [`Reading::Run`]'s. A torus's wedge of two wall images is read the same way
     /// ([`Reading::Wedge`]). At a vertex the pair shares alone, two conic
     /// arcs at an angle no quadrant reads, as one run on any chart
     /// ([`alone_run`]).
     Curve,
-    /// Both edges are shared and are one run on the chart
-    /// ([`shared_run`]): read as [`Reading::Curve`] is, on the chart's
-    /// periodic axes too.
+    /// The shared edge and its next, shared too or not, meet at a straight
+    /// angle and are one run on the chart ([`shared_run`]): read as
+    /// [`Reading::Curve`] is, on the chart's periodic axes too.
     Run(SharedRun),
     /// The shared edge is a curve on a conic carrier, the other edge its
     /// continuation through the vertex along the same conic
@@ -14483,25 +14488,37 @@ fn reading_in(
             }
             return (straight && parallel(o)).then_some(Reading::Wall(w));
         }
+        if !reads_curve(s, e, band) {
+            return None;
+        }
+        if straight {
+            return Some(Reading::Curve);
+        }
         // A curved next edge is read alone where it is decided onto the
         // face's side ([`leaves_curve`]), else with the curve as one run,
-        // on a chart that reads runs ([`runs_through`]). An arc of the curve's own conic lying
-        // back over it is given no reading, so it is typed unread at any
-        // depth; it is not a guard, as both refuse it anyway, `Local`
-        // where the curve is no graph over the axis it runs back on.
+        // on a chart that reads runs ([`runs_through`]). An arc of the
+        // curve's own conic lying back over it is given no reading, so it
+        // is typed unread at any depth; it is not a guard, as both refuse
+        // it anyway, `Local` where the curve is no graph over the axis it
+        // runs back on.
         //
-        // On a periodic chart the reading alone is the only one, and it
-        // decides the next edge's height over the curve continued from
-        // its rate at the vertex: two curves that lean on each other
-        // there by no decided amount ([`curves_lean`], a G1 joint or a
-        // cusp) have none at any depth, so they are given no reading.
-        let curve = || {
-            curved(o)
-                && reads_curve(s, o, band)
-                && !lies_back(e, o, c.vertex)
-                && (runs_through(s) || lean() == Some(Lean::Decided))
-        };
-        (reads_curve(s, e, band) && (straight || curve())).then_some(Reading::Curve)
+        // On a periodic chart the two are read as one run where their lean
+        // is undecided within the band (a straight angle, a G1 joint, or a
+        // cusp, which [`curve_onward`] tells from them) and each reaches
+        // under a turn ([`shared_run`]). The lean is this reading's scope
+        // and no premise of it: the run reads no angle. At a decided lean
+        // the next edge is read alone or not at all
+        // (`work/embedchart/a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart.md`).
+        if !(curved(o) && reads_curve(s, o, band) && !lies_back(e, o, c.vertex)) {
+            return None;
+        }
+        if runs_through(s) {
+            return Some(Reading::Curve);
+        }
+        match lean()? {
+            Lean::Decided => Some(Reading::Curve),
+            Lean::Undecided => shared_run(s, e, o, band).map(Reading::Run),
+        }
     } else if let Surface::Plane { .. } = s {
         // A plane's line corner is read above.
         None
@@ -14930,8 +14947,8 @@ fn periodic_axes(surface: &Surface<Interval>) -> [bool; 2] {
 /// through their vertex** ([`curve_onward`]): one with no periodic axis.
 /// [`graph_read`]'s run reads it beside three scopes of its own, a vertex
 /// the pair shares alone ([`alone_run`]), two wall images on a torus
-/// ([`walls_run`]), and two shared edges each under a turn
-/// ([`shared_run`]).
+/// ([`walls_run`]), and a shared edge and its next at a straight angle,
+/// each under a turn ([`shared_run`]).
 fn runs_through(surface: &Surface<Interval>) -> bool {
     periodic_axes(surface) == [false; 2]
 }
@@ -15415,13 +15432,14 @@ fn leaves_curve(
     // it). η is a distance along `b`; the larger of the two speeds over
     // `R` bounds `b`'s, as the first order's step reads them
     // ([`rect_jet`]). That lever is an upper bound wherever this is read.
-    // At a corner's own vertex only a plane's chart, of speed one, reaches
-    // it: on a chart with a periodic axis [`reading_in`]'s lean guard gives
-    // a straight angle no curve reading, and on a cylinder's
-    // `OnShared::Alone` path [`graph_read`] reads the run
-    // ([`curve_onward`]) instead. At a curve's far end read from both ends
-    // ([`far_through`]) that corner needs no reading of its own, and a
-    // cylinder's chart reaches it: the needle's fillet at `1°` reads its
+    // At a corner's own vertex a plane's chart, of speed one, reaches it,
+    // and a cylinder's or a cone's where the shared curve is a conic, whose
+    // row has a form past the vertex ([`Reading::Run`]; the other periodic
+    // charts' rows have none, and are read only as the run). At a vertex
+    // shared alone [`graph_read`] reads the run ([`curve_onward`]) instead.
+    // At a curve's far end read from both ends ([`far_through`]) that
+    // corner needs no reading of its own, and a cylinder's chart reaches
+    // it too: the needle's fillet at `1°` reads its
     // curved far edges onto the face at order two there, and is refused
     // with that withheld off a plane (`sweep`'s
     // `band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds`).
@@ -15563,7 +15581,7 @@ fn line_onward(
 /// On a chart with a periodic axis ([`reading`] gives a corner this
 /// reading there only at a vertex the pair shares alone, [`alone_run`],
 /// at a torus's wedge of two wall images, [`walls_run`], and at a corner
-/// of two shared edges, [`shared_run`], each an other edge that reaches
+/// at a straight angle, [`shared_run`], each an other edge that reaches
 /// under a turn) the edge's row is first moved by the whole turns that
 /// bring its end to the vertex's chart point, the one lift of it through
 /// the vertex. Its lifts across the column axis are [`runs`]' own, each
@@ -18447,7 +18465,8 @@ fn graph(
 /// the face's side ([`leaves_curve`]) is read alone, as a straight one
 /// is; on a chart with a periodic axis it is read no other way, decided
 /// reflex `Some(Err(Structural))`, else `None`, but for two wall images
-/// on a torus ([`walls_run`]), read as one run there too. At a vertex the
+/// on a torus ([`walls_run`]) and two edges that are one run
+/// ([`Through::one_run`]), read as one run there too. At a vertex the
 /// pair shares alone the curved other edge is read as one run on any
 /// chart, at any angle: the curve alone has no zero on the shared cell
 /// there.
@@ -18846,12 +18865,12 @@ fn graph_read(
                 // read on only as one run; else, on a chart with no
                 // periodic axis, at a vertex the pair shares alone, for
                 // two wall images on a torus ([`walls_run`]) or for two
-                // shared edges that are one run ([`SharedRun`]), with the
-                // curve as one run, or not at all. A curved other edge is no
+                // edges that are one run ([`SharedRun`]), with the curve
+                // as one run, or not at all. A curved other edge is no
                 // plane's line, so no `OnShared::Run` here.
                 //
                 // Read alone, `R` is not asked to be off a collapsed row,
-                // two shared edges or one: the charts whose edges have a
+                // whatever the corner's scope: the charts whose edges have a
                 // form past the vertex and that collapse are a cone's alone
                 // (a sphere's and a spindle's curved rows all stop there),
                 // and off its apex a face has no point on the row to
@@ -18980,10 +18999,12 @@ fn graph_read(
                 if !apart(other.of((x, y)), &others, periodic(surface, other)) {
                     return None;
                 }
-                // Two shared edges are read as one run off a chart's
-                // collapsed rows alone, where the columns are one point:
-                // asked of `R` as grown to the next edge's reach, which can
-                // come nearer a pole than the cell and the curve do.
+                // A shared edge and its next are read as one run off a
+                // chart's collapsed rows alone, where the columns are one
+                // point: asked of `R` as grown to the next edge's reach,
+                // which can come nearer a pole than the cell and the curve
+                // do. Where the next edge is not shared [`past_read`] rests
+                // on it.
                 if th.one_run.is_some() && !chart_regular(surface, y) {
                     return None;
                 }
@@ -21418,7 +21439,19 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
 ///   another, which no cell read holds ([`graph_read`]'s step 2, which
 ///   admits no wall beside on a run's `R`, and [`beside_of`]'s vertex
 ///   check where the shared edge is the straight one). So it is on
-///   the run's shared part: the shared cell;
+///   the run's shared part: the shared cell.
+///
+///   *On a chart with a periodic axis* ([`shared_run`]) the shared edge
+///   `E` has lifts, and each step is held by a check on `R` as grown to
+///   the next edge's reach. The point's image is a point of `E`, and off a
+///   collapsed row ([`chart_regular`]) the chart is one-to-one up to whole
+///   turns, so some lift of `E` passes through the point, in `R`. The
+///   lifts that meet the columns are the runs [`runs`] lists: the one
+///   read, a graph over the columns on `V`'s other side, and the others,
+///   each held off `R` with its copies a turn either side across the
+///   columns ([`apart`], in [`graph_read`]'s `clear` of the grown `R`). On
+///   a torus the columns are one of its two periodic axes and the copies
+///   the other. No angle is read, so none is a premise;
 /// - **a past side**: a point of the side off the shared cell with the
 ///   other face's image would be two points of this face with one
 ///   image, which its injectivity by kind rules out. A past side is a
