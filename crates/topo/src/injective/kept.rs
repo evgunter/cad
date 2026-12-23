@@ -72,6 +72,10 @@ struct Asked {
 
 impl KeptCells {
     /// [`present`], taken once for a cell and what it is near.
+    ///
+    /// `poses` draws on its face's poses ([`Poses::of`]), as the walk's
+    /// certificate makes it; one that offers none ([`Poses::none`]) is
+    /// another ask, and no store's.
     pub(super) fn present<'h>(
         &self,
         piece: &Piece<'h>,
