@@ -552,3 +552,8 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Unblocked:** `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`, the P1 design row that waited on this. It is next for two designers.
 - 2026-12-23: PR 9707, review A: fix first. BLOCKER: `sine_bounds` reads a sine of 0/0 as a touch where a wall's normal vanishes along the row. MAJOR: `flat_net` reads equal wide intervals as one point. Review B is still out.
 - 2026-12-23: dispatched `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`, a design fork, to two Opus designers. The problem statement is at /root/.local/share/cad-work/end-fork/problem.md. There is no fork-log row while Fable is out.
+- 2026-12-23: PR 9707, review B: fix first. No wrong geometry, and the split is clean. Two MAJORs:
+  - nine of the ten new means have no test that goes red without them;
+  - a loft with a collapsed side builds and validates 4 to 9 times slower (2.75 s against 0.31 s on a 24-section probe).
+  - **Sent back** with both reviews' findings and the semantic merge with 9695. Its demo walk also stands for 9695.
+- 2026-12-23: end-concession fork, designer B: put no bound on the in-band stretch, and apply the end rule at every end. Designer A is still out.
