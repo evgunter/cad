@@ -1369,7 +1369,7 @@ fn tubes_whose_cores_cross_read_the_nearest_of_close_values() {
 /// whole turn, and its level is crossed half way between its least and its
 /// greatest value, each `36 ε` off. Only a short cell shows a slope that
 /// small there. At ε 1e-6 the sweep has the budget for the cells that takes,
-/// and at 1e-12 it has not, and escalates.
+/// and at 1e-12 it has not, and escalates naming the budget.
 #[test]
 fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one() {
     let tol = geom_core::Tol::witness();
@@ -1386,8 +1386,17 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
             (gap / eps - 36.0).abs() < 0.1,
             "its gap {gap:e} at ε {eps:e}"
         );
-        gap_at(&a, &b, band)
+        let pose = geom_brep::TorusTorusPose::decide(&a, &b, band).expect("two tori");
+        pose.map(|pose| matches!(pose.gap(), TorusGap::Tangent { .. }))
     };
-    assert_eq!(read(1e-6), Some(false));
-    assert_eq!(read(1e-12), None);
+    assert_eq!(read(1e-6).ok(), Some(false));
+    assert!(
+        matches!(
+            read(1e-12),
+            Err(TorusPoseRefusal::Undecided { diag, .. })
+                if diag.predicate == Some("tt_critical_gap_budget")
+        ),
+        "{:?}",
+        read(1e-12)
+    );
 }
