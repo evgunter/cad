@@ -1788,7 +1788,11 @@ fn line_conic<T: geom::StoresFoot>(
         }))
     };
     let ends_all = |j| level.found_run(j, (k.speed_hi(), swing), band);
-    if flat && known.iter().any(ends_all) {
+    let touch = |at: T| level.within_zero(at);
+    if flat
+        && !known.is_empty()
+        && (known.iter().any(ends_all) || touch(range.at_hi) || touch(range.at_hi + T::pi()))
+    {
         return Ok(Pose::Generic(Vec::new()));
     }
     // A found meeting is deflated, its reflection offered, unless the
@@ -2381,6 +2385,18 @@ fn coplanar_circles<T: Decide>(
             cross_hi: hi * (far + rb) / swing,
         },
     };
+    let touch = |extreme: T| {
+        let gap = (extreme.powi(2) + slant.powi(2)).sqrt();
+        first_road(Sign::Positive, || {
+            geom_core::k_stats::prove(
+                row::TOUCH_ZERO,
+                Margin::of(band.zero_width().at::<T>() - gap),
+            )
+        })
+    };
+    if !known.is_empty() && (touch(lo) || touch(hi)) {
+        return Ok(Pose::Generic(Vec::new()));
+    }
     let harmonic = match owed(&range, known, |c| c.ta) {
         Owed::Both => all_roots(ka, &range, band)?,
         Owed::Other(j) => Harmonic::Cross(vec![range.mirror(j.ta)]),
