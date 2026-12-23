@@ -20,15 +20,14 @@ edges held a direction `1.3e-4` wide and two a slant of `± 1e-4`, all
 exact at every member. At `f64` a millimetre edge 500 m out turned by
 about `1e-11`.
 
-**The rule.** The chord's one spec (`SegmentCurve`) is the line through its
-start vertex along `n₁ × n₂` (`geom_brep::planes_segment`), or along the
-axis where a plane cuts a cylinder in a ruling
-(`geom_brep::ruling_segment`). It is passed over for the chord where the
-line does not hold the edge (`line_holds`), and, for two planes, where
-their normals' sine is a quarter or less.
+**The rule.** The chord's one spec (`SegmentCurve`) is offered the line
+through its start vertex along `n₁ × n₂` (`geom_brep::planes_segment`), or
+along the axis where a plane cuts a cylinder in a ruling
+(`geom_brep::ruling_segment`), and takes it where it holds the edge
+(`geom_brep::edge_line`). Otherwise it is the chord.
 
-**Why the second reading.** `n₁ × n₂` carries the normals' error over
-their sine, and `line_holds` bounds a turn only by half the band's zero
-over the length. With a sine of `1e-6` and an edge a metre long, the
-planes' line is off by `2e-11` where the chord is off by `5e-17`, and it
-passes.
+**The sine between the normals is not asked.** A direction that is poor
+because the planes are nearly parallel misses the end vertex by its error
+times the length, which `edge_line` reads. A threshold on the sine was
+built and measured: it bought nothing at `f64`, and left undecided every
+box that straddled it.

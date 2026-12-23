@@ -17,9 +17,7 @@ where its faces determine the line. Read, not measured.
   rulings that the section table states (`SectionCase::Straight`), and
   `chord_join`'s `ruling_chord` leaves both to the chord
   (`geom_brep::ruling_segment` answers for a cylinder alone). Which of the
-  two the chord runs along has to be picked, and near tangent their
-  direction is as poor as a chord's, so the pick needs a condition of its
-  own as two planes' does (`planes_line_sine`). `boolean::join`'s
+  two the chord runs along is `edge_line`'s to pick. `boolean::join`'s
   `rulings_are_straight` reads a chord that states a line as a tangent
   one, and has to tell them apart first.
 - **A plane's chord along the other solid's straight edge.** In

@@ -74,8 +74,7 @@
 //!
 //! [`chord_spec`] answers what curve a chord between two vertices of a
 //! divided face rides: for a face cut by a plane, the two planes' line
-//! ([`planes_chord`]; `None`, the chord between the two ends, where that
-//! is the better line), and for a curved face the section conic of the face's
+//! ([`planes_chord`]), and for a curved face the section conic of the face's
 //! carrier against the section plane — or, on the
 //! [`JoinLane::BoolPlanar`] arm, of the plane against the partner wall.
 //! Which of the conic's two arcs between the vertices is not asked of
@@ -2564,8 +2563,8 @@ fn dihedral_sine<T: Decide>(
 
 /// **A chord two planes cut, along their line**
 /// ([`geom_brep::planes_segment`]): the divided face's plane and the one it
-/// is cut by. `None` is the chord between the two ends, where that is the
-/// better line, and a lone site, whose self-loop has no carrier.
+/// is cut by, which cross. `None` is a lone site, whose self-loop has no
+/// carrier.
 ///
 /// # Errors
 ///
@@ -2588,7 +2587,7 @@ fn planes_chord<T: Decide>(
 
 /// **A chord along the ruling a plane cuts a wall in**
 /// ([`geom_brep::ruling_segment`]). `None` is the chord between the two
-/// ends: where the ruling does not hold it, on a cone, and at a lone site.
+/// ends on a cone, and a lone site.
 ///
 /// # Errors
 ///
@@ -3606,8 +3605,8 @@ fn cut_arc<T: Decide>(
 /// `spec` runs from the site of `halves.0` to the site of `halves.1` (the
 /// two matched null halves, whose null edges tie each site's copies);
 /// `None` is the straight chord drawn between the chord's own ends, which
-/// `mef_chord`/`mekr_chord` mint. A straight chord that two planes determine
-/// or a plane and a cylinder determine has a `spec`, their line
+/// `mef_chord`/`mekr_chord` mint. A straight chord that two planes, or a
+/// plane and a cylinder, determine has a `spec`, on their line
 /// ([`planes_chord`], [`ruling_chord`]). The two solids' chords of one
 /// segment then run along one direction, read off one pair of faces, each
 /// through its own solid's vertex: where those stand apart within the band,
