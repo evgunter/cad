@@ -84,7 +84,7 @@
 //!    tangency is a POINT, and one sphere given twice is a coincidence
 //!    to declare rather than a section.
 //! 8. [`cone_cylinder_section`] — the COAXIAL pose only: one `Circle`
-//!    per nappe at `±R·cot α`, admitted by the station's own reach;
+//!    per nappe at `±R·cot α`, where the region reaches its station;
 //!    tilted and parallel-but-offset refuse typed.
 //!
 //! # Rung 3
@@ -522,8 +522,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// reach's ball), served where that door classifies it and not served
 /// where it names none (two cones through one apex, a pair with no
 /// section lane). Cone×cylinder reads the section value too, which
-/// decides the coaxial pose on [`cone_cylinder_section`]'s rows at the
-/// region's far side from the apex and builds every other pose;
+/// decides the coaxial pose on [`cone_cylinder_section`]'s rows, read
+/// over the region from the apex, and builds every other pose;
 /// plane×torus reads the section value's pose, whose
 /// closed-form question is asked over the torus's ball and not at
 /// `reach`, so the gate and every other reader of the pose read it one
@@ -740,8 +740,8 @@ pub enum SectionError {
         /// Which clause of the convention failed, and on what.
         what: &'static str,
     },
-    /// The closed form's own locus stands where the caller's metered
-    /// reach does not: a section curve outside `extent` carries an
+    /// The closed form's own locus stands where the region it was asked
+    /// over does not reach: a section curve out there carries an
     /// absolute position error that scales with the LOCUS rather than
     /// with the operands, so the arm's zero-residual claim would not
     /// hold there. Refused rather than minted.
@@ -2160,17 +2160,11 @@ pub fn cylinder_axes_parallel_reported<T: Decide>(
 /// ([`ParallelAxes`]): the
 /// `swing` [`decide_across`] carries beside each of them.
 ///
-/// From the foot `p` of one line (`p + s·a`, the consumed stations
-/// within that foot's lever `L` of it, [`Reach::foot_lever`]) to the
-/// other line `o + t·b` the distance is EXACTLY `|u + s·τ|`, `u` and `τ`
-/// the parts of `p − o` and `a` off `b` (`separation_range`). Its range
-/// over `|s| ≤ L` is read exactly, so a tilt's component across the
-/// offset moves it only by its second-order lift and its component along
-/// the offset by the full first-order travel. Every distance in that
-/// range stands within `max(|dmax − d|, |d − dmin|)` of `d`. Read from
-/// either foot it bounds the same separation across the reach (the
-/// argument [`Reach::lever_between`] makes), so the lesser holds and
-/// the answer does not depend on operand order.
+/// Each line is read from its foot over the reach's own window along it
+/// ([`Reach::range_along`], `separation_swing`). Read along either line
+/// it bounds the same separation across the reach (the argument
+/// [`Reach::lever_between`] makes), so the lesser holds and the answer
+/// does not depend on operand order.
 pub(crate) fn parallel_swing<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
     line1: geom::Line<T>,
@@ -2178,33 +2172,41 @@ pub(crate) fn parallel_swing<T: geom_core::spline::SpanLocate>(
     d: T,
 ) -> T {
     let from = |this: geom::Line<T>, other: geom::Line<T>| {
-        let (foot, lever) = reach.foot_lever(this);
         let at_foot = geom::Line {
-            origin: foot,
+            origin: reach.foot_on(this),
             dir: this.dir,
         };
-        let (dmin, dmax) = separation_range(at_foot, other, lever.length());
-        (dmax - d).abs().max((d - dmin).abs())
+        let window = reach.range_along(at_foot.origin, at_foot.dir.get());
+        separation_swing(at_foot, other, window, d)
     };
     from(line1, line2).min(from(line2, line1))
 }
 
-/// The least and greatest distance from the points `p + s·a`,
-/// `|s| ≤ lever`, to the line `o + t·b` (`a`, `b` unit): exactly
-/// `|u + s·τ|` with `u = (p − o)` and `τ = a` each less its part along
-/// `b`, a convex function of `s`, so its greatest is at an end and its
-/// least at the clamped stationary point `−(u·τ)/(τ·τ)`.
-fn separation_range<T: Real>(
+/// **How far the distance between two near-parallel lines moves from
+/// `d`** over the stations `lo ≤ s ≤ hi` of the first: the most
+/// `|dist − d|` of a point `p + s·a` against the line `o + t·b` (`a`, `b`
+/// unit). The one reading of an axis pair's separation across a region:
+/// the window is the region's own along the first line
+/// ([`Reach::range_along`]), which may stand to one side of `p` and is
+/// never short of the region, so a wrong one only widens the swing.
+///
+/// The distance is exactly `|u + s·τ|`, `u` and `τ` the parts of `p − o`
+/// and `a` off `b`, convex in `s`: greatest at an end, least at the
+/// stationary point `−(u·τ)/(τ·τ)` clamped to the window. So a tilt
+/// across the offset moves it by its second-order lift alone, and one
+/// along the offset by the full first-order travel.
+fn separation_swing<T: Real>(
     geom::Line { origin: p, dir: a }: geom::Line<T>,
     geom::Line { origin: o, dir: b }: geom::Line<T>,
-    lever: T,
-) -> (T, T) {
+    (lo, hi): (T, T),
+    d: T,
+) -> T {
     let off = |v: Vec3<T>| v - b.get() * v.dot(b.get());
     let (u, tau) = (off(p - o), off(a.get()));
-    let dmax = (u + tau * lever).norm().max((u - tau * lever).norm());
+    let greatest = (u + tau * lo).norm().max((u + tau * hi).norm());
     let at = (T::zero() - u.dot(tau)) / tau.dot(tau).max(T::from_f64(f64::MIN_POSITIVE));
-    let dmin = (u + tau * at.max(T::zero() - lever).min(lever)).norm();
-    (dmin, dmax)
+    let least = (u + tau * at.max(lo).min(hi)).norm();
+    (greatest - d).abs().max((d - least).abs())
 }
 
 /// `cc_axes_coplanar`: whether two crossing cylinder axes `oᵢ + s·aᵢ`
@@ -4023,16 +4025,17 @@ pub enum ConeCylinderSection<T: Real> {
     /// radius `R`, both centred on the shared axis at
     /// `apex ± axis·(R·cot α)`, on the cone's own frame moved there (its
     /// axis and seam). Zero-residual-by-construction against
-    /// both implicit forms in ℝ.
+    /// both implicit forms in ℝ. Each stands only where the region
+    /// reaches its station, and at least one does.
     ///
     /// The `+`/`−` assignment is the cone's own nappe convention, not a
     /// verdict: `c1` is on the `v > 0` nappe (the one opening along
     /// `axis`) and `c2` on its mirror.
     CoaxialCircles {
         /// The circle on the `v > 0` nappe, centred at `apex + a·R·cot α`.
-        c1: Curve3<T>,
+        c1: Option<Curve3<T>>,
         /// The circle on the mirror nappe, centred at `apex − a·R·cot α`.
-        c2: Curve3<T>,
+        c2: Option<Curve3<T>>,
     },
 }
 
@@ -4040,23 +4043,15 @@ pub enum ConeCylinderSection<T: Real> {
 ///
 /// Trileans, in order (named lever arms per D4 ¶1):
 ///
-/// **`extent` is measured from the apex**: the farthest the consumed
-/// region stands from it, which also bounds where the minted circles
-/// may stand (`coc_station_reach`). Every row reads the pose at the
-/// apex and levers its angles from there: the axes stand within
-/// `d ± θ·extent` of each other across the region, `d` the apex's
-/// distance from the cylinder's axis and `θ` the tilt
-/// `coc_axes_parallel` admits, and `coc_coaxial` decides that sum.
-///
-/// **A caller that knows the extent only from both sides hands both**
-/// ([`LeverBounds`]; a plain length is exact), and each row reads the
-/// side on which a wrong length only refuses. The rows that act on
-/// their Zero, `coc_axes_parallel` and `coc_coaxial`'s swing
-/// (`separation_range` over the extent), read the bound from above: a
-/// longer arm only reads more tilt and more swing. The rows that act on
-/// a Positive, the three convention guards and `coc_station_reach`'s
-/// admission, read the bound from below: a longer arm would certify a
-/// guard and admit a station the region does not reach.
+/// **`region` is read from the apex, two ways.** An angle is levered at
+/// `extent`, the farthest the region stands from the apex
+/// ([`ExtentBall::lever_from`]). A station along the cone's axis is held
+/// to the region's window `[lo, hi]` along it
+/// ([`ExtentBall::range_along`]), which may be far shorter than `extent`
+/// (a region off the axis) and may lie on one side of the apex, so the
+/// nappes are read apart. **One window bounds the swing and admits the
+/// circles**: `coc_coaxial` bounds the axes' distance only at the
+/// stations inside it, so a circle past it could stand off the cylinder.
 ///
 /// 1. `coc_aperture_sin` and `coc_aperture_cos`, each metered at
 ///    `extent` — the two clauses of the cone's own convention
@@ -4072,23 +4067,27 @@ pub enum ConeCylinderSection<T: Real> {
 ///    configuration read through the cylinder's opposite orientation.
 /// 3. `coc_coaxial` — margin the apex's distance from the cylinder's
 ///    axis, `‖(apex − o) − b·((apex − o)·b)‖` (meters), read across the
-///    extent with the axes' distance's range over it and the circles'
+///    window with the axes' distance's range over it and the circles'
 ///    turn beside it ([`decide_across`]): Zero ⇒ coaxial, the circles
 ///    standing at most that sum off the cylinder; `coc_coaxial_floor` definite ⇒ the
 ///    general-rung refusal, a parallel-but-OFFSET cylinder cutting a
 ///    quartic. A norm is never negative, so the floor has one live
 ///    definite verdict by construction.
-/// 4. `coc_station_reach` — margin `extent − |R·cot α|` (meters), the
-///    ADMISSION criterion and the last decision before the mint:
-///    Positive ⇒ [`ConeCylinderSection::CoaxialCircles`], otherwise
-///    [`SectionError::BeyondOperandExtent`]. **Why the station and not
+/// 4. `coc_station_reach` — asked once per nappe, margin
+///    `min(hi − s, s − lo)` at its station `s = ±R·cot α` (meters), the
+///    ADMISSION criterion and the last decision before the mint. A
+///    circle lies whole in the plane at its station, so Negative puts all
+///    of it off the region and it is dropped; with both dropped the arm
+///    answers [`SectionError::BeyondOperandExtent`]. Zero keeps the
+///    circle: a reader takes a missing one as no section there, so only a
+///    definite reading drops one. **Why the station and not
 ///    the angle.** Each centre carries the absolute error of
 ///    `R·cot α`, which diverges as the half-angle closes, whereas an
 ///    angular guard levered at `extent` LOOSENS as the operands grow —
 ///    so metering the aperture alone would let a bigger operand admit
 ///    a worse mint (measured: `α = 1e-10`, `extent = 100`, `ε = 1e-9`
 ///    put a "zero-residual" circle ~101 ε off BOTH surfaces). Inside
-///    the caller's own reach the position error is `O(ε · extent)`,
+///    the region's window the position error is `O(ε · extent)`,
 ///    which is what makes the exactness claim above a statement about
 ///    this arm.
 ///
@@ -4109,11 +4108,9 @@ pub enum ConeCylinderSection<T: Real> {
 pub fn cone_cylinder_section<T: Decide>(
     cone: &Surface<T>,
     cyl: &Surface<T>,
-    extent: impl Into<LeverBounds<T>>,
+    region: ExtentBall<T>,
     band: Band,
 ) -> Result<ConeCylinderSection<T>, SectionError> {
-    let extent = extent.into();
-    let (below, above) = (extent.below(), extent.above());
     let wrong = || SectionError::WrongLane {
         expected: "cone×cylinder (cone first)",
     };
@@ -4146,6 +4143,7 @@ pub fn cone_cylinder_section<T: Decide>(
         });
     };
     let (o, b) = (frame.origin(), frame.axis_unit());
+    let extent = region.lever_from(apex);
 
     let (sin_a, cos_a) = half_angle.sin_cos();
     // **These three are NOT the admission criterion**; `coc_station_reach`
@@ -4186,7 +4184,9 @@ pub fn cone_cylinder_section<T: Decide>(
             "the cone's seam width reads negative, which no frame holds",
         ),
     ] {
-        match decide(name, Margin::levered(margin, below), band).map_err(SectionError::Escalated)? {
+        match decide(name, Margin::levered(margin, extent), band)
+            .map_err(SectionError::Escalated)?
+        {
             Sign::Positive => {}
             // Decided `Zero`, a tighter band may part the cone from its
             // convention's edge; decided negative, it is outside it.
@@ -4197,7 +4197,7 @@ pub fn cone_cylinder_section<T: Decide>(
 
     match decide(
         "coc_axes_parallel",
-        Margin::levered(a.cross(b.get()).norm(), above),
+        Margin::levered(a.cross(b.get()).norm(), extent),
         band,
     )
     .map_err(SectionError::Escalated)?
@@ -4219,10 +4219,9 @@ pub fn cone_cylinder_section<T: Decide>(
     // may stand anywhere on it. A point of a circle minted at `R` about
     // the cone's axis, at station `s` from the apex, stands off the
     // cylinder by at most the cone's axis point's distance from the
-    // cylinder's, `|u + s·τ|` (`separation_range`, read exactly over
-    // `|s| ≤ extent`), plus the circle's own turn off the cylinder's
-    // cross-section, `R·(1 − cos θ) ≤ R·sin²θ`. The swing is that range's
-    // reach from `d`, plus the turn.
+    // cylinder's (`separation_swing`, over the region's window), plus
+    // the circle's own turn off the cylinder's cross-section,
+    // `R·(1 − cos θ) ≤ R·sin²θ`.
     let (cone_axis, cylinder_axis) = (
         geom::Line {
             origin: apex,
@@ -4233,9 +4232,9 @@ pub fn cone_cylinder_section<T: Decide>(
         geom::Line { origin: o, dir: b },
     );
     let d = cylinder_axis.distance(apex);
-    let (near, far) = separation_range(cone_axis, cylinder_axis, above.length());
-    let swing =
-        (far - d).abs().max((d - near).abs()) + big_r.get() * a.cross(b.get()).norm().powi(2);
+    let (lo, hi) = region.range_along(apex, a);
+    let swing = separation_swing(cone_axis, cylinder_axis, (lo, hi), d)
+        + big_r.get() * a.cross(b.get()).norm().powi(2);
     match decide_across(["coc_coaxial", "coc_coaxial_floor"], d, swing, band)
         .map_err(SectionError::Escalated)?
     {
@@ -4246,43 +4245,27 @@ pub fn cone_cylinder_section<T: Decide>(
             // axis. `sin α` is definitely positive by the guard above,
             // so the division is decided.
             let station = big_r.get() * (cos_a / sin_a);
-            // **The admission criterion, and the reason it is the
-            // STATION rather than the angle.** Every centre this arm
-            // mints carries the ABSOLUTE error of `R·cot α`, which grows
-            // without bound as the half-angle closes — while an angular
-            // guard levered at `extent` gets LOOSER as the operands get
-            // larger, so a bigger operand would admit a worse mint. A
-            // station the caller's own reach does not cover is refused
-            // instead: inside it the position error is O(ε·extent),
-            // which is what makes the zero-residual claim above a claim
-            // about the arm and not about the fixture.
-            match decide(
-                "coc_station_reach",
-                Margin::of(below.length() - station.abs()),
-                band,
-            )
-            .map_err(SectionError::Escalated)?
-            {
-                Sign::Positive => {}
-                Sign::Zero | Sign::Negative => {
-                    return Err(SectionError::BeyondOperandExtent {
-                        what: "the coaxial cone×cylinder circles stand at ±R·cot α from \
-                               the apex, which is not definitely inside the extent the \
-                               caller metered against",
-                    });
+            // The circle at `s` along the axis from the apex, on the cone's
+            // own frame there, where the region reaches that station (step
+            // 4 of this function's doc).
+            let circle_at = |s: T| -> Result<Option<Curve3<T>>, SectionError> {
+                let inside = Margin::of((hi - s).min(s - lo));
+                match decide("coc_station_reach", inside, band).map_err(SectionError::Escalated)? {
+                    Sign::Negative => Ok(None),
+                    Sign::Positive | Sign::Zero => Ok(Some(Curve3::Circle(geom::Circle::new(
+                        carrier_frame.with_origin(apex + a * s),
+                        big_r.size(),
+                    )))),
                 }
-            }
-            // The cone's own frame at each circle's centre: held.
-            let circle_at = |center: Point3<T>| {
-                Curve3::Circle(geom::Circle::new(
-                    carrier_frame.with_origin(center),
-                    big_r.size(),
-                ))
             };
-            Ok(ConeCylinderSection::CoaxialCircles {
-                c1: circle_at(apex + a * station),
-                c2: circle_at(apex - a * station),
-            })
+            let (c1, c2) = (circle_at(station)?, circle_at(T::zero() - station)?);
+            if c1.is_none() && c2.is_none() {
+                return Err(SectionError::BeyondOperandExtent {
+                    what: "the coaxial cone×cylinder circles stand at ±R·cot α along the \
+                           cone's axis from the apex, and the region reaches neither station",
+                });
+            }
+            Ok(ConeCylinderSection::CoaxialCircles { c1, c2 })
         }
         Sign::Positive | Sign::Negative => Err(SectionError::RoutesToGeneralRung {
             pair: "cone×cylinder",

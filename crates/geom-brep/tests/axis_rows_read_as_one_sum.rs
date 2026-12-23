@@ -336,7 +336,12 @@ fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, Sectio
         ),
         radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
-    cone_cylinder_section(&cone, &wall, fixture_lever(1.0), band())
+    cone_cylinder_section(
+        &cone,
+        &wall,
+        ExtentBall::fixture(Point3::origin(), 1.0),
+        band(),
+    )
 }
 
 /// **Cone × cylinder.** At `0.8 + 0.8` a circle at station `0.9` stands

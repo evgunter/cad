@@ -2334,9 +2334,9 @@ impl<T: Real> Reach<T> {
     /// foot's distance to the other line, and while the lines are
     /// parallel only within the band that distance changes along the
     /// axis at the tilt's rate: at a consumed point a foot's lever `ρ`
-    /// away it has moved by up to `ρ·θ`. A lever shorter than a foot's
-    /// would let that change exceed what the gap row was told it
-    /// bridges.
+    /// away it has moved by up to `ρ·θ`. This lever admits the tilt; the
+    /// gap's rows then read the change itself, over the window along the
+    /// axis (`parallel_swing`).
     ///
     /// **The lever here is floored at the foot's distance from `at`** for
     /// a length the caller measured ([`Self::Measured`], [`Self::Face`]),
@@ -2359,7 +2359,7 @@ impl<T: Real> Reach<T> {
     /// `axis` ([`Self::foot_on`]) and its lever, floored for a measured
     /// length at the foot's distance from `at`.
     #[must_use]
-    pub fn foot_lever(&self, axis: Line<T>) -> (Point3<T>, Lever<T>) {
+    fn foot_lever(&self, axis: Line<T>) -> (Point3<T>, Lever<T>) {
         let pivot = self.foot_on(axis);
         let reach = self.reach_from(pivot);
         let lever = match self {

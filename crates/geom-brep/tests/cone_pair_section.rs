@@ -893,7 +893,7 @@ fn the_coaxial_and_parallel_poses_read_two_loops() {
 /// cylinder's radius centred on the axis at `±R·cot α = ±1`, winding
 /// about both carriers, its carrier the closed form's, so the section
 /// carries with no march. A region about the apex of radius `½`, whose
-/// reach from the apex falls short of the station `1`, admits neither
+/// window along the axis falls short of both stations, admits neither
 /// (the closed form's admission, `coc_station_reach`). A value that
 /// sweeps the pose (general carriers, which carry only through a march),
 /// or mints a circle past its region's reach: red.
@@ -946,8 +946,11 @@ fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
 /// `(0, 0, 1)` of radius ½ and over one about `(1, 0, 1)` of radius 0.3.
 /// The upper circle's ball reaches each, so it is listed whole; the
 /// lower circle's (about `(0, 0, −1)`, radius 1) is clear of both, so it
-/// is dropped. A value that admits a circle by its station alone (both
-/// listed), or drops one its region reaches: red.
+/// is dropped. Over the ball about `(0, 0, 0.3)` of radius 0.9 the lower
+/// circle's ball meets the region, but the plane it lies in, `z = −1`,
+/// does not, so it is dropped there too. A value that admits a circle by
+/// its station's distance from the apex (both listed), or drops one its
+/// region reaches: red.
 #[test]
 fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
     let cone = unit_cone();
@@ -960,6 +963,10 @@ fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
         (
             "a ball straddling the upper circle",
             ExtentBall::fixture(p(1.0, 0.0, 1.0), 0.3),
+        ),
+        (
+            "a ball reaching into the lower circle's, short of its plane",
+            ExtentBall::fixture(p(0.0, 0.0, 0.3), 0.9),
         ),
     ] {
         for (a, b) in [(&cone, &wall), (&wall, &cone)] {

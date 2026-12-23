@@ -15,9 +15,9 @@ use geom_brep::intersect::{
     ConeCylinderSection, EqualCylinderSection, PlaneCylinderSection, cone_cylinder_section,
     cylinder_cylinder_section, plane_cylinder_section,
 };
-use geom_brep::{ExtentBall, Reach, TangentLocus, tangent_locus};
+use geom_brep::{ExtentBall, Reach, SectionError, TangentLocus, tangent_locus};
 use geom_core::test_support::fixture_lever;
-use geom_core::{Point3, Vec3};
+use geom_core::{Decide, Point3, Vec3};
 
 /// Where along its axis each cylinder's origin is stored, in metres
 /// from the point the fixture names.
@@ -234,10 +234,15 @@ fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
             frame: geom::Frame::new(Point3::origin() + axis * along, axis, Vec3::unit_z()),
             radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
         };
-        match cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()) {
+        match cone_cylinder_section(
+            &cone,
+            &cyl,
+            ExtentBall::fixture(Point3::origin(), 1.0),
+            band(),
+        ) {
             Ok(ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
                 for (c, want) in [(c1, station), (c2, -station)] {
-                    let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = c else {
+                    let Some(geom::Curve3::Circle(the_circle @ geom::Circle { .. })) = c else {
                         panic!("stored {along} m along: a circle");
                     };
                     let carrier_frame = the_circle.frame();
@@ -376,72 +381,208 @@ fn a_tangent_cut_turns_about_its_rulings_hinge_not_its_foot() {
     );
 }
 
-/// **Each cone × cylinder row reads the side of the extent its verdict
-/// needs.** The extent is handed from both sides (`LeverBounds`), one
-/// band-scaled lever apart: `below = 1`, `above = 4K` (`K` the band's
-/// escalation over its zero). Each pose puts one reading's datum `q` at
-/// half the band's zero, so `q·below` reads Zero and `q·above` reads past
-/// twice the escalation; the station pose puts the station between the
-/// two bounds. The rows that act on a Positive (the two aperture
-/// guards, the station admission) read the bound from below and refuse;
-/// `coc_axes_parallel`, which acts on its Zero, reads the bound from
-/// above and routes the tilt to the general rung. Reading any of them at
-/// the other bound serves or routes otherwise, and the row goes red.
-#[test]
-fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
-    use geom_brep::{LeverBounds, SectionError};
-    let b = band();
-    let k = b.k();
-    let q = 0.5 * b.zero();
-    let extent = LeverBounds::Between {
-        below: fixture_lever(1.0),
-        above: fixture_lever(4.0 * k),
+/// Metres per unit of the rows below: a region's lever, its window and
+/// its stations scale together, the band does not.
+const SCALES: [f64; 3] = [1e-2, 1.0, 10.0];
+
+/// The cone about `x` with its apex at the origin whose radius-`½` circle
+/// stands at `station`, and the radius-`½` wall whose axis passes `off`
+/// from the apex along `y`, turned by `theta` toward `y`, read over the
+/// ball of `radius` about `(x, y, 0)`: every length but `off` in units of
+/// `m`. Answers the stations minted, in units of `m`, `c1`'s first.
+fn stations_minted<T: Decide>(
+    m: f64,
+    station: f64,
+    (off, theta): (f64, f64),
+    ((x, y), radius): ((f64, f64), f64),
+) -> Result<[Option<f64>; 2], SectionError> {
+    let v = |v: Vec3<f64>| v.map(T::from_f64);
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0).map(T::from_f64);
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(p(0.0, 0.0), v(Vec3::unit_x()), v(Vec3::unit_y())),
+        half_angle: geom::HalfAngle::fixture(T::from_f64((0.5 / station).atan())),
     };
-    let cone = |half_angle: f64, u_ref: Vec3<f64>| Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
-    };
-    let cyl = |axis: Vec3<f64>, radius: f64| Surface::Cylinder {
-        frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
-        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
-    };
-    let coaxial = cyl(Vec3::unit_x(), 0.25);
-    let degenerate =
-        |what: &str, got: Result<ConeCylinderSection<f64>, SectionError>, says| match got {
-            Err(SectionError::ConeAtTheBand { what: w }) if w.contains(says) => {}
-            other => panic!("{what}: refused at the band ({says}), got {other:?}"),
-        };
-    // `coc_aperture_sin`: sin α = q.
-    degenerate(
-        "a cone closing on its axis",
-        cone_cylinder_section(&cone(q.asin(), Vec3::unit_y()), &coaxial, extent, b),
-        "sin α",
-    );
-    // `coc_aperture_cos`: cos α = q.
-    degenerate(
-        "a cone opening to a plane",
-        cone_cylinder_section(
-            &cone(core::f64::consts::FRAC_PI_2 - q, Vec3::unit_y()),
-            &coaxial,
-            extent,
-            b,
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(
+            p(0.0, off),
+            v(Vec3::new(theta.cos(), theta.sin(), 0.0)),
+            v(Vec3::unit_z()),
         ),
-        "cot α",
-    );
-    // `coc_station_reach`: the station stands between the two bounds.
-    let station = 0.25 / 0.5_f64.tan();
-    let straddled = LeverBounds::Between {
-        below: fixture_lever(0.5 * station),
-        above: fixture_lever(2.0 * station),
+        radius: geom::Radius::fixture_at(0.5 * m, geom_core::Tol::witness()),
     };
-    match cone_cylinder_section(&cone(0.5, Vec3::unit_y()), &coaxial, straddled, b) {
-        Err(SectionError::BeyondOperandExtent { .. }) => {}
-        other => panic!("a station past the bound from below refuses, got {other:?}"),
+    let region = ExtentBall::fixture(p(x * m, y * m), T::from_f64(radius * m));
+    let ConeCylinderSection::CoaxialCircles { c1, c2 } =
+        cone_cylinder_section(&cone, &wall, region, band())?;
+    Ok([(c1, 1.0), (c2, -1.0)].map(|(c, side)| {
+        c.map(|c| {
+            let geom::Curve3::Circle(circle) = c else {
+                panic!("a circle: {c:?}")
+            };
+            let at = circle.frame().origin().x;
+            let slack = at - T::from_f64(side * station * m);
+            assert!(
+                matches!(
+                    slack.sign_within(band()),
+                    Ok(geom_core::Decided {
+                        sign: geom_core::Sign::Zero,
+                        ..
+                    })
+                ),
+                "a circle at its nappe's station: {circle:?}"
+            );
+            side * station
+        })
+    }))
+}
+
+/// **A coaxial circle stands where the region's own window along the
+/// cone's axis reaches it, on its own nappe.** The circles stand at `±1`,
+/// the region a ball read at `f64` and at `Interval`, at three scales:
+///
+/// - `20` off the axis, its window short of both stations: neither, though
+///   the ball's far side from the apex is `20` away;
+/// - over one station alone, on the axis and off it: that nappe's circle;
+/// - over both, off the axis: both;
+/// - ending at the `+1` plane: that circle, since a missing one says the
+///   section has none there.
+///
+/// Red where the station is held to the far side's distance (both minted
+/// in the first two), and where `|R·cot α|` stands for both nappes.
+#[test]
+fn a_coaxial_circle_stands_where_the_window_reaches_its_nappe() {
+    fn rows<T: Decide>() {
+        for m in SCALES {
+            for (what, region, want) in [
+                ("off the axis, short of both", ((0.1, 20.0), 0.5), None),
+                ("over +1", ((1.0, 0.0), 0.5), Some([true, false])),
+                ("over -1", ((-1.0, 0.0), 0.5), Some([false, true])),
+                (
+                    "off the axis over +1",
+                    ((1.0, 20.0), 0.5),
+                    Some([true, false]),
+                ),
+                (
+                    "off the axis over -1",
+                    ((-1.0, 20.0), 0.5),
+                    Some([false, true]),
+                ),
+                (
+                    "off the axis over both",
+                    ((0.0, 20.0), 1.5),
+                    Some([true, true]),
+                ),
+                ("ending at +1", ((0.5, 0.0), 0.5), Some([true, false])),
+            ] {
+                let got = stations_minted::<T>(m, 1.0, (0.0, 0.0), region);
+                let ok = match (&got, want) {
+                    (Err(SectionError::BeyondOperandExtent { .. }), None) => true,
+                    (Ok(minted), Some(want)) => minted.map(|c| c.is_some()) == want,
+                    _ => false,
+                };
+                assert!(ok, "scale {m}, {what}: want {want:?}, got {got:?}");
+            }
+        }
     }
-    // `coc_axes_parallel`: the cylinder tilts by q about the apex.
-    let tilted = cyl(Vec3::new((1.0 - q * q).sqrt(), q, 0.0), 0.25);
-    match cone_cylinder_section(&cone(0.5, Vec3::unit_y()), &tilted, extent, b) {
-        Err(SectionError::RoutesToGeneralRung { why, .. }) if why.contains("tilted") => {}
-        other => panic!("a tilt read at the bound from above routes, got {other:?}"),
+    rows::<f64>();
+    rows::<geom_core::Interval>();
+}
+
+/// **The axes' swing is read over the window, and the angles at the far
+/// side.** The wall passes `0.8` of the zero band off the apex.
+///
+/// - A ball `20` off the axis, over the station `1`: a tilt that reads
+///   `0.7` of the band at the ball's far side moves the axes by a
+///   twentieth of that over the window, so the wall is coaxial. Read over
+///   the far side's length the sum is `1.5` bands, and escalates.
+/// - A ball at station `20` on the axis, its circle there: the same tilt
+///   moves the axes by `0.7` at that window, and the sum escalates. Read
+///   over the ball's radius alone it would mint a circle `1.5` bands off.
+/// - Off the axis again, a tilt that reads three bands at the far side
+///   escalates on the tilt row, though over the window it reads `0.2`.
+/// - Off the axis, a half-angle whose sine reads `30` bands at the far
+///   side passes its guard, and its circles stand off the region; over the
+///   window it would read under two, in band.
+#[test]
+fn the_swing_is_read_over_the_window_and_the_angles_at_the_far_side() {
+    fn rows<T: Decide>() {
+        let zero = band().zero();
+        let row = |got: &Result<[Option<f64>; 2], SectionError>, name: &str| {
+            matches!(got, Err(SectionError::Escalated(d))
+                if d.predicate.is_some_and(|p| p.starts_with(name)))
+        };
+        let far = (1.0_f64 + 400.0).sqrt() + 0.5;
+        for m in SCALES {
+            let off_axis = ((1.0, 20.0), 0.5);
+            let tilted = |bands: f64, lever: f64| (0.8 * zero, bands * zero / (lever * m));
+            let got = stations_minted::<T>(m, 1.0, tilted(0.7, far), off_axis);
+            assert!(
+                matches!(got, Ok([Some(_), None])),
+                "scale {m}: coaxial over the window, got {got:?}"
+            );
+            let got = stations_minted::<T>(m, 20.0, tilted(0.7, 20.5), ((20.0, 0.0), 0.5));
+            // `coc_coaxial_floor` where the sum is past the band's edge.
+            assert!(
+                row(&got, "coc_coaxial"),
+                "scale {m}: 1.5 bands at the station, got {got:?}"
+            );
+            if 3.0 * zero < band().escalate() {
+                let got = stations_minted::<T>(m, 1.0, tilted(3.0, far), off_axis);
+                assert!(
+                    row(&got, "coc_axes_parallel"),
+                    "scale {m}: the tilt is levered at the far side, got {got:?}"
+                );
+            }
+            let station = far * m / (60.0 * zero);
+            let got = stations_minted::<T>(m, station, (0.0, 0.0), off_axis);
+            assert!(
+                matches!(got, Err(SectionError::BeyondOperandExtent { .. })),
+                "scale {m}: the sine is levered at the far side, got {got:?}"
+            );
+        }
     }
+    rows::<f64>();
+    rows::<geom_core::Interval>();
+}
+
+/// **Two parallel walls' gap swings over the region's window along the
+/// axes.** Unit walls about `x` whose axes stand `2` and `0.8` of the zero
+/// band apart, read over a unit ball `20` off the axes on the far side, the
+/// second tilted `0.7` of the band at the nearer foot's lever (`21`): over
+/// the ball's window the axes part by a twentieth of that, so the walls
+/// touch along one ruling, in either order. Read over the lever's length
+/// the sum is `1.5` bands, and both orders escalate. A ball about the
+/// axes reaching `21` along them escalates in both, the row's other side.
+#[test]
+fn a_parallel_pairs_swing_is_read_over_the_window() {
+    fn rows<T: Decide>() {
+        let zero = band().zero();
+        let theta = 0.7 * zero / 21.0;
+        let wall = |y: f64, theta: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, y, 0.0).map(T::from_f64),
+                Vec3::new(theta.cos(), theta.sin(), 0.0).map(T::from_f64),
+                Vec3::unit_z().map(T::from_f64),
+            ),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
+        };
+        let (c1, c2) = (wall(0.0, 0.0), wall(2.0 + 0.8 * zero, theta));
+        let ball = |y: f64, r: f64| {
+            ExtentBall::fixture(Point3::new(0.0, y, 0.0).map(T::from_f64), T::from_f64(r))
+        };
+        for (label, a, b) in [("c1, c2", &c1, &c2), ("c2, c1", &c2, &c1)] {
+            let got = cylinder_cylinder_section(a, b, &ball(-20.0, 1.0), band());
+            assert!(
+                matches!(got, Ok(EqualCylinderSection::TangentLine(_))),
+                "({label}): a touch over the window, got {got:?}"
+            );
+            let got = cylinder_cylinder_section(a, b, &ball(0.0, 21.0), band());
+            assert!(
+                matches!(&got, Err(SectionError::Escalated(d))
+                    if d.predicate.is_some_and(|p| p.starts_with("cc_parallel_gap"))),
+                "({label}): a window 21 either way swings the gap, got {got:?}"
+            );
+        }
+    }
+    rows::<f64>();
+    rows::<geom_core::Interval>();
 }

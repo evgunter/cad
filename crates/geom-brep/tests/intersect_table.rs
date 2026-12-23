@@ -9,13 +9,13 @@ use crate::shared::surf::{self, at_apex};
 use crate::shared::tol::{band, eps};
 use geom::Curve3;
 use geom::{Surface, SurfaceKind};
-use geom_brep::Reach;
 use geom_brep::implicit_residual;
 use geom_brep::intersect::{
     EqualCylinderSection, OpenConic, PlaneConeSection, PlaneCylinderSection, Rung, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section, route,
 };
 use geom_brep::{ClassCarrier, PairSection, SectionRead};
+use geom_brep::{ExtentBall, Reach};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Real, Vec3};
 
@@ -1617,9 +1617,14 @@ mod interval {
             ),
             radius: geom::Radius::fixture_at(0.5, geom_core::Tol::witness()),
         };
-        let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-            cone_cylinder_section(&cone, &cyl, fixture_lever(Interval::one()), band())
-                .expect("the coaxial pose classifies at the interval scalar");
+        let ConeCylinderSection::CoaxialCircles { c1, c2 } = cone_cylinder_section(
+            &cone,
+            &cyl,
+            ExtentBall::fixture(ip(Point3::new(1.0, 2.0, 3.0)), Interval::one()),
+            band(),
+        )
+        .expect("the coaxial pose classifies at the interval scalar");
+        let (c1, c2) = both((c1, c2));
         for (which, c) in [("c1", &c1), ("c2", &c2)] {
             for t in [0.0, 0.9, 2.2, -2.8, 5.1] {
                 let p = c.eval(Interval::from_f64(t));
@@ -2582,7 +2587,8 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
     ] {
         let cone = cone_43(apex, stored_axis, seam);
         let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-            cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).unwrap();
+            cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 1.0), band()).unwrap();
+        let (c1, c2) = both((c1, c2));
         let s = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap();
         let PlaneConeSection::AxisNormalCircle(c3) = s else {
             panic!("{which}: the axis-normal circle, got {s:?}");
@@ -2641,12 +2647,13 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
         frame: geom::Frame::new(apex + axis * 1.7, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
     };
-    let s = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).unwrap();
+    let s = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 1.0), band()).unwrap();
     // `CoaxialCircles` is the arm's only live variant, so this pattern
     // is irrefutable — the classification's other outcomes are typed
     // ERRORS, not variants, and the refusal rows below are where they
     // are pinned.
     let ConeCylinderSection::CoaxialCircles { c1, c2 } = s;
+    let (c1, c2) = both((c1, c2));
     let station = big_r * 0.75;
     for (which, c, sign) in [("c1", &c1, 1.0), ("c2", &c2, -1.0)] {
         let Curve3::Circle(conic_k) = *c else {
@@ -2713,7 +2720,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
         apex,
         (axis * 0.3_f64.cos() + u_ref * 0.3_f64.sin()).normalize(),
     );
-    let err = cone_cylinder_section(&cone, &tilted, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &tilted, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("tilted cylinder");
     let SectionError::RoutesToGeneralRung { pair, why } = err else {
         panic!("expected the routing refusal, got {err:?}");
@@ -2726,7 +2733,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     refusal_is_grounded(why, "cone×cylinder tilted");
     // Parallel but 0.1 m off the axis.
     let off = cyl_at(apex + u_ref * 0.1, axis);
-    let err = cone_cylinder_section(&cone, &off, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &off, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("offset cylinder");
     let SectionError::RoutesToGeneralRung { why, .. } = err else {
         panic!("expected the routing refusal, got {err:?}");
@@ -2739,9 +2746,9 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     // Antiparallel and coaxial: the same configuration, and it cuts.
     let anti = cyl_at(apex - axis * 2.0, axis * -1.0);
     let ConeCylinderSection::CoaxialCircles { c1, .. } =
-        cone_cylinder_section(&cone, &anti, fixture_lever(1.0), band())
+        cone_cylinder_section(&cone, &anti, ExtentBall::fixture(apex, 1.0), band())
             .expect("an antiparallel coaxial cylinder still cuts");
-    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c1 else {
+    let Some(Curve3::Circle(the_circle @ geom::Circle { .. })) = c1 else {
         panic!("carrier is a circle");
     };
     let frame = the_circle.frame();
@@ -2761,7 +2768,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     // levered at extent 1.
     let t = 3.0 * eps();
     let almost = cyl_at(apex, (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize());
-    let err = cone_cylinder_section(&cone, &almost, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &almost, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("in-band axis angle must escalate");
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
@@ -2769,7 +2776,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     assert_eq!(diag.predicate, Some("coc_axes_parallel"));
     // In-band on `coc_coaxial`: parallel, 3ε off the axis.
     let near = cyl_at(apex + u_ref * (3.0 * eps()), axis);
-    let err = cone_cylinder_section(&cone, &near, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &near, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("in-band axis distance must escalate");
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
@@ -2819,7 +2826,8 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
             cyl_r(0.5),
         ),
     ] {
-        let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band()).expect_err(what);
+        let err = cone_cylinder_section(cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
+            .expect_err(what);
         assert!(
             matches!(err, SectionError::ConeAtTheBand { .. }),
             "{what}: got {err:?}"
@@ -2841,7 +2849,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
             "coc_aperture_cos",
         ),
     ] {
-        let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band())
+        let err = cone_cylinder_section(cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
             .expect_err("an in-band guard must escalate");
         // The aperture guards escalate untyped
         // (`work/sect/section-arm-guards-escalate-untyped-and-certify-reads-the-dihedral-arm-as-transversality.md`).
@@ -2863,7 +2871,8 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         (&cone, &cone, "cylinder second"),
         (&cone, &plane_xy(), "cylinder second"),
     ] {
-        let err = cone_cylinder_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
+        let err = cone_cylinder_section(a, b, ExtentBall::fixture(apex, 1.0), band())
+            .expect_err("wrong lane");
         let SectionError::WrongLane { expected } = err else {
             panic!("expected the wrong-lane refusal, got {err:?}");
         };
@@ -2879,6 +2888,12 @@ fn plane_xy() -> Surface<f64> {
     Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
     }
+}
+
+/// Both nappes' circles, of a section whose region holds both stations.
+fn both<T: Real>((c1, c2): (Option<Curve3<T>>, Option<Curve3<T>>)) -> (Curve3<T>, Curve3<T>) {
+    c1.zip(c2)
+        .expect("the region reaches both nappes' stations")
 }
 
 /// **The parallel lever is live.** `coc_axes_parallel` meters a
@@ -2901,7 +2916,7 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
         ),
         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(100.0), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 100.0), band())
         .expect_err("tilted at extent 100");
     assert!(
         matches!(err, SectionError::RoutesToGeneralRung { .. }),
@@ -2923,8 +2938,9 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
     let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-        cone_cylinder_section(&cone, &small, fixture_lever(0.01), band())
+        cone_cylinder_section(&cone, &small, ExtentBall::fixture(apex, 0.01), band())
             .expect("the small arm reads the same sine as Zero");
+    let (c1, c2) = both((c1, c2));
     for c in [&c1, &c2] {
         let Curve3::Circle(conic_k) = *c else {
             panic!("carrier is a circle");
@@ -2954,13 +2970,13 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
         ),
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("definite at extent 1");
     assert!(
         matches!(err, SectionError::RoutesToGeneralRung { .. }),
         "30ε at extent 1 is definitely tilted: got {err:?}"
     );
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(0.1), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 0.1), band())
         .expect_err("in-band at extent 0.1");
     let SectionError::Escalated(diag) = err else {
         panic!("30ε at extent 0.1 levers to 3ε and must escalate, got {err:?}");
@@ -2986,7 +3002,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(0.1), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 0.1), band())
         .expect_err("the in-band aperture must escalate");
     let SectionError::Escalated(diag) = err else {
         panic!("expected the aperture escalation, got {err:?}");
@@ -3023,11 +3039,11 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     let ConeCylinderSection::CoaxialCircles { c1, .. } = cone_cylinder_section(
         &cone_43(apex, axis, u_ref),
         &cyl_r(0.5),
-        fixture_lever(1.0),
+        ExtentBall::fixture(apex, 1.0),
         band(),
     )
     .expect("a station well inside the reach mints");
-    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c1 else {
+    let Some(Curve3::Circle(the_circle @ geom::Circle { .. })) = c1 else {
         panic!("carrier is a circle");
     };
     let frame = the_circle.frame();
@@ -3042,7 +3058,7 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     let err = cone_cylinder_section(
         &cone_at((0.3 * eps()).asin()),
         &cyl_r(0.5),
-        fixture_lever(100.0),
+        ExtentBall::fixture(apex, 100.0),
         band(),
     )
     .expect_err("a station beyond the reach must refuse");
@@ -3057,7 +3073,13 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     // margin sits exactly on the escalation boundary, so WHICH door
     // refuses is a boundary detail; that it refuses is not.
     assert!(
-        cone_cylinder_section(&cone_at(1e-10), &cyl_r(0.5), fixture_lever(100.0), band()).is_err(),
+        cone_cylinder_section(
+            &cone_at(1e-10),
+            &cyl_r(0.5),
+            ExtentBall::fixture(apex, 100.0),
+            band()
+        )
+        .is_err(),
         "α = 1e-10 at extent 100 must not mint"
     );
     // Row 3: the in-band twin — a station 3ε short of the reach.
@@ -3066,8 +3088,13 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     let r_at = |want_station: f64| want_station * (alpha.sin() / alpha.cos());
     let r = r_at(1.0 - 3.0 * eps());
     assert!((station(r) - (1.0 - 3.0 * eps())).abs() < 1e-14);
-    let err = cone_cylinder_section(&cone_at(alpha), &cyl_r(r), fixture_lever(1.0), band())
-        .expect_err("a station 3ε inside the reach is in-band");
+    let err = cone_cylinder_section(
+        &cone_at(alpha),
+        &cyl_r(r),
+        ExtentBall::fixture(apex, 1.0),
+        band(),
+    )
+    .expect_err("a station 3ε inside the reach is in-band");
     let SectionError::Escalated(diag) = err else {
         panic!("expected the station escalation, got {err:?}");
     };
