@@ -1840,13 +1840,12 @@ fn an_edge_met_past_the_crossings_stretch_or_over_an_undecided_one_is_not_its() 
 
 /// **Nor is such an edge passed over where the search alone finds it, and
 /// another edge is met.** At `Interval` the pair walk runs out of budget on
-/// a spline against a line, so each edge is searched beside. The arc stands
-/// five zero bands over the face `y = 0` at its top, crosses it at a sine of
-/// `10⁻³` each way, and passes half a zero band under both of the face's
-/// upright edges, each five hundred zero bands past a crossing. The first
-/// crossing is one meeting with the near edge; the way to the far one rises
-/// into the band's gap, so whether that is the same meeting is not known. In
-/// band.
+/// a straight spline against a line, so the pass meets neither upright edge
+/// of a unit wall, and each is searched beside. A chord stated as a cubic
+/// dips five zero bands inside the wall, and stands half a zero band outside
+/// it at both edges, each just past a crossing. The first crossing is one
+/// meeting with the near edge; the way to the far one dips into the band's
+/// gap, so whether that is the same meeting is not known. In band.
 ///
 /// Mutant: an undecided stretch passed over in the search alone, red
 /// (`edge`).
@@ -1854,36 +1853,33 @@ fn an_edge_met_past_the_crossings_stretch_or_over_an_undecided_one_is_not_its() 
 fn an_edge_the_search_finds_over_an_undecided_stretch_is_not_passed_over() {
     use geom_core::{Interval, Real};
     let zero = band().zero();
-    let (top, sine) = (5.0 * zero, 1e-3);
-    // `y = top − k·x²`, whose slope at its zero `x = c` is `sine`.
-    let c = 2.0 * top / sine;
-    let k = top / (c * c);
-    let edge = c + 0.5 * zero / sine;
-    let brick = ((-edge, edge), (0.0, 1.0), (-1.0, 1.0));
-    let y: Body<Interval> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
-    let witness: Body<f64> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
-    let low = low_y_face(&witness);
-    let nth = witness.faces().position(|(k, _)| k == low).unwrap();
-    let (face, _) = y.faces().nth(nth).expect("the bricks' faces agree");
-    // The parabola over `[a, b]`, whose middle is no crossing nor the top.
-    let (a, b) = (-3.0 * c, 4.0 * c);
-    let point = |x: f64, y: f64| Point3::new(x, y, 0.0).map(Interval::from_f64);
-    let knots = geom_core::spline::Knots::from(
-        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+    let x = 1.0 - 5.0 * zero;
+    // The chord's radius at azimuth `a` is `x / cos a`.
+    let edge = (x / (1.0 + 0.5 * zero)).acos();
+    let mut y = Body::<Interval>::new();
+    let face = cyl_wall_sheet(
+        &mut y,
+        CylFrame::canonical(1.0),
+        (-edge, edge),
+        (-1.0, 1.0),
+        tol(),
     );
-    let control = vec![
-        point(a, top - k * a * a),
-        point(0.5 * (a + b), top - k * a * b),
-        point(b, top - k * b * b),
-    ];
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
+    let knots = geom_core::spline::Knots::from(
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap(),
+    );
+    let control = [-0.12, -0.02, 0.08, 0.18]
+        .map(|along| Point3::new(x, along, 0.0).map(Interval::from_f64))
+        .to_vec();
     let net = geom::NurbsCurve3::new(
         knots.fixture_at(Interval::from_f64),
         control,
-        vec![Interval::one(); 3],
+        vec![Interval::one(); 4],
     );
-    let arc = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+    let chord = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
     let run = (Interval::zero(), Interval::one());
-    assert_eq!(first_side((&y, face), &arc, run), "in band");
+    assert_eq!(first_side((&y, face), &chord, run), "in band");
 }
 
 /// **A crossing is not read as a boundary meeting its curve reaches only

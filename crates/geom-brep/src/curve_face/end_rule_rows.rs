@@ -629,9 +629,9 @@ fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
 
 /// **A cone's bend is charged to a piece's bound** (re-read of PR 9799). A
 /// line touches the cone of half angle `π/4` at slant `√2` and runs round
-/// it, square to the ruling: its middle is on the cone with no slope, and a
-/// millimetre along it stands some `3.5·10⁻⁷` m off, past every band the
-/// rows run.
+/// it, square to the ruling: its middle is on the cone with no slope, and `s`
+/// along it stands some `0.35·s²` off. The run's ends stand ten escalations
+/// off.
 ///
 /// Mutant: a cone read with no reach, so with no curl in a piece's bound,
 /// red (`Stays`).
@@ -646,6 +646,7 @@ fn a_line_touching_a_cone_is_not_read_as_staying_on_it() {
         Point3::new(1.0, 0.0, 1.0),
         geom::stated_direction(Vec3::unit_y()),
     );
-    let got = between(&cone, &line, (-1e-3, 1e-3), band());
+    let end = (30.0 * band().escalate()).sqrt();
+    let got = between(&cone, &line, (-end, end), band());
     assert!(matches!(got, Between::Leaves), "{got:?}");
 }
