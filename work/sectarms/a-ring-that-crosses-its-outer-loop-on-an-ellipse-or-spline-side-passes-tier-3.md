@@ -61,6 +61,17 @@ crossing is assumed on such a loop. The closed item
 `work/topo/tier3-accepts-a-ring-outside-its-outer-loop.md` covers nesting
 and not this.
 
+## Who has which half
+
+The face's half was known: RESTFRONT's
+`check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`
+(P3, as no closed solid was known to pass) and PLANAR's
+`check-9-reads-ring-against-outer-through-the-plane-instance` (the
+ellipse on a plane face, parked). PR 9830 reads a planar face's loop
+against itself, and a ring against its outer loop is the next pair for
+the same arm. The census's silence between the two walls has no row but
+this one.
+
 ## Done when
 
 A ring's crossing with its outer loop is decided on every carrier, or the
