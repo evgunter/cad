@@ -4092,6 +4092,7 @@ mod tests {
     /// written in.
     fn written_glyphs(text: &str) -> Vec<(char, String)> {
         text.lines()
+            .filter(|line| !line.is_ascii() || line.contains("\\u{"))
             .filter(|line| !line.trim_start().starts_with("//"))
             .flat_map(|line| {
                 let escapes = line.match_indices("\\u{").filter_map(|(at, _)| {
@@ -4100,6 +4101,7 @@ mod tests {
                     Some((char::from_u32(glyph)?, format!("\\u{{{code}}}")))
                 });
                 line.chars()
+                    .filter(|glyph| !glyph.is_ascii())
                     .map(|glyph| (glyph, glyph.to_string()))
                     .chain(escapes)
             })

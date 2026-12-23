@@ -2680,9 +2680,12 @@ fn production_hits(
     // or on lines that are comments alone, is not read as Rust. A line of a
     // string that runs over several and itself opens `//` counts as one.
     let spelled = |text: &str| {
-        text.lines()
-            .filter(|line| !line.trim_start().starts_with("//"))
-            .any(|line| needles.iter().any(|needle| line.contains(needle)))
+        let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
+        spelled(text)
+            && text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .any(spelled)
     };
     if !files.iter().any(|(_, text)| spelled(text)) {
         return Vec::new();
