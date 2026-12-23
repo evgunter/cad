@@ -965,10 +965,6 @@ pub const LEAF_STATIONS: usize = 9;
 /// Every blade's skin fit degree along the path, swept and lofted alike.
 const BLADE_V_DEGREE: usize = 3;
 
-/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// wall 8's union stops at its result's volume at ε 1e-12.
-pub(crate) const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
 /// Stations along the LOFTED long leaf. More than the swept blades
 /// use, because a loft's stations carry the taper and the roll as well
 /// as the spine: the skin interpolates the sections it is given and

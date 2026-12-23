@@ -113,8 +113,8 @@
 //!    `union` stops describing a quarter of the neck's rim, whose spline
 //!    wall is tangent to the neck's cylinder at one end of it
 //!    (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
-//!    cone face the containment door cannot read, or at ε 1e-12 at its
-//!    volume (`wall4_pinned`). So the bottle cannot be one body, and the
+//!    cone face the containment door cannot read (`wall4_pinned`), at
+//!    every ε alike. So the bottle cannot be one body, and the
 //!    self-intersection — the neck piercing the bulb, the one place a
 //!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
@@ -627,26 +627,17 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
         )
 }
 
-/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined and
-/// described, and sorting its pieces asks whether a point lies in a shell
-/// one of whose cone faces has an outline the containment door does not
-/// read. At 1e-12 it is built, and its volume stops on a face under a trim
-/// image past the trimmed lane's span limit.
-pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
-    if tol.eps() <= 1e-12 {
-        let shown = format!("{e:?}");
-        matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 1
-            && shown.contains(crate::lily::SPAN_LIMIT)
-    } else {
-        matches!(
-            e,
-            BooleanError::Pieces(PieceSortError::Probe {
-                source: PointInSolidError::PartialConeFace { .. },
-                ..
-            })
-        )
-    }
+/// Wall 4's pinned refusal: the difference is joined and described, and
+/// sorting its pieces asks whether a point lies in a shell one of whose
+/// cone faces has an outline the containment door does not read.
+pub fn wall4_pinned(e: &BooleanError) -> bool {
+    matches!(
+        e,
+        BooleanError::Pieces(PieceSortError::Probe {
+            source: PointInSolidError::PartialConeFace { .. },
+            ..
+        })
+    )
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -1110,7 +1101,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         4,
         "cut the flare where the descending neck passes through it",
         pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| wall4_pinned(e, tol),
+        wall4_pinned,
         "trim the self-intersection instead of letting the walls interpenetrate",
     );
 

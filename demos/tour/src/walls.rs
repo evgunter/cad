@@ -126,8 +126,7 @@ pub struct JoinStop {
 pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     // The union is joined and stops describing a quarter of the neck's
     // rim (`klein::wall3_pinned`); the subtract is described and stops
-    // sorting its pieces, or at 1e-12 at its volume
-    // (`klein::wall4_pinned`).
+    // sorting its pieces (`klein::wall4_pinned`).
     JoinStop {
         scene: "bottle",
         wall: 3,
