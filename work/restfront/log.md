@@ -599,3 +599,13 @@ before the reviews are adjudicated: `R` is the greatest run straight
 across the edge over the edge's own stations. One value for the edge, so
 an acute corner and a sliver's tip read the edge's widest place, and a
 part of the face that lies past the edge's end lends nothing.
+
+**PR 10099's pair is in (2026-12-23).** Both reviews raise one MAJOR, the
+same one: the run's first bound is not a run at a station. The meter's
+closed form, the bend's bounds and `run_across` held in both. Blind
+coding and both reports are on
+`analysis/reviewer-compare/restfront-check4-meter`; the pair tallies no
+unilateral MAJOR. For the row: one reviewer's cleanup deleted five of the
+other's scratch files (logs, a script, a list) by a shared prefix. No
+finding was read either way; the second lost its saved outputs and quoted
+them from its notes. The fix pass runs off the union.
