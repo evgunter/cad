@@ -2,11 +2,14 @@
 id: a-weighted-row-of-two-walls-reads-as-no-shared-row-at-interval
 kind: issue
 title: At Interval two walls on one row with a weight like 0.37 read as no shared row: the contact reader compares the products p·w, whose rounding has width
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 refs: [10036]
+closed: 2026-12-23
+pr: 10036
+branch: boxfinish/a-wall-is-compared-with-its-edge
 ---
 
 
@@ -34,3 +37,7 @@ And PR 10036's rule closes it.
 
 **What closes it.** PR 10036 (its unit `a-wall-is-compared-with-its-edge-and-never-with-the-other-walls-copy`) compares each wall with the edge and never with the other wall, so both comparisons of the
 two nets go. Until then: compare the points and the weights, as `loft::one_row` does.
+
+## Closed
+
+By PR 10036: neither the contact reader nor the loft compares two walls' nets. `a_walls_copy_of_the_edge_is_not_the_other_walls` (`crates/geom-brep/src/contact.rs`) reads a weighted copy at `f64`, `Interval`, `Dual64` and `Sym<Interval>`.

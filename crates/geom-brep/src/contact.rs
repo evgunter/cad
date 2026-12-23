@@ -3246,7 +3246,7 @@ mod tests {
                 *q = [q[0] + 3.0e-16, q[1] - 2.0e-16, q[2] + 4.0e-16];
             }
             let weights = Strip {
-                weight: 3.0,
+                weight: 0.37,
                 ..same.clone()
             };
             let other_knots = Strip::along(&[0.0, 0.2, 0.5, 0.7, 1.0], step);
