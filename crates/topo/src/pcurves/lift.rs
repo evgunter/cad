@@ -2,7 +2,9 @@
 //! [`Lift`], decided by the walk or read off what the mint stored.
 
 use geom::Surface;
-use geom_brep::{ChartAxis, ChartImage, ChartLine, HeldLine, Pcurve, PcurveCertifyError};
+use geom_brep::{
+    ChartAxis, ChartImage, ChartLine, HeldLine, LiftedImage, Pcurve, PcurveCertifyError,
+};
 use geom_core::predicate::Band;
 use geom_core::{Decide, Point2, Real};
 
@@ -196,9 +198,9 @@ pub struct LiftedRow<T: Real> {
     /// The deck transformation the lift moves the half-edge's image by:
     /// the joint elements summed along the chain ([`lift_decks`]).
     pub lift: Deck,
-    /// The image moved by `lift`: the chart curve the chain draws on
-    /// this half-edge.
-    pub pcurve: Pcurve<T>,
+    /// The image on the sheet `lift` names: the chart curve the chain
+    /// draws on this half-edge.
+    pub image: LiftedImage<T>,
     /// The carrier interval `(t0, t1)` the image is over, in the edge's
     /// forward order: the edge's span. Private, with `stored`: a row is
     /// made by a read of a body's stored row or by a suite's statement,
@@ -276,7 +278,7 @@ impl<T: Decide> LiftedRow<T> {
             half_edge: HalfEdgeKey::default(),
             lift: Deck::IDENTITY,
             stored: pcurve.coordinate_line().map(|held| held.line),
-            pcurve,
+            image: LiftedImage::Placed(pcurve),
             params: (t0, t1),
             plus,
         }
@@ -288,7 +290,7 @@ impl<T: Decide> LiftedRow<T> {
     /// rate's sign is the way the chain runs along the line. `None` where
     /// the image lies on no coordinate line.
     pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
-        let line = self.pcurve.coordinate_line()?;
+        let line = self.image.placed()?.coordinate_line()?;
         Some(HeldLine {
             rate: if self.plus { line.rate } else { -line.rate },
             ..line
@@ -300,7 +302,7 @@ impl<T: Decide> LiftedRow<T> {
     #[must_use]
     pub fn entry_exit_points(&self) -> (Point2<T>, Point2<T>) {
         let (entry, exit) = self.entry_exit();
-        (self.pcurve.eval(entry), self.pcurve.eval(exit))
+        (self.image.eval(entry), self.image.eval(exit))
     }
 }
 
@@ -330,7 +332,8 @@ pub struct NotHeld {
 /// Why a loop has no lift to read ([`Lift::read`]): the first
 /// half-edge, in cycle order from the loop's `first`, that stores no
 /// image or no element on the joint into it, or whose image its lift
-/// does not apply to ([`Deck::apply`]).
+/// does not apply to ([`Deck::lifted`]; a twin met by a fit is one, and
+/// no sphere chart, the twin's alone, holds a fit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LiftGap {
     /// The half-edge.
@@ -421,7 +424,8 @@ impl<T: Real> Lift<T> {
             .iter()
             .map(|row| {
                 let (t0, t1) = row.params;
-                row.pcurve
+                row.image
+                    .placed()?
                     .closed_form_span_box(t0, t1)
                     .map(|b| ((b.u_min, b.u_max), (b.v_min, b.v_max)))
             })
@@ -820,15 +824,15 @@ impl<T: Decide> Lift<T> {
             .zip(lift_decks(&elements))
             .filter_map(|((half_edge, row), lift)| Some((half_edge, row?, start.compose(lift))))
             .map(|(half_edge, row, lift)| {
-                let pcurve = surface
+                let image = surface
                     .zip(periods)
-                    .and_then(|(surface, periods)| lift.apply(row.pcurve(), surface, periods))
+                    .and_then(|(surface, periods)| lift.lifted(row.pcurve(), surface, periods))
                     .ok_or(LiftGap { half_edge })?;
                 Ok(LiftedRow {
                     half_edge,
                     lift,
                     stored: row.pcurve().coordinate_line().map(|held| held.line),
-                    pcurve,
+                    image,
                     params: row.params(),
                     plus: is_plus(body, half_edge),
                 })
@@ -935,14 +939,21 @@ impl<T: Decide> Lift<T> {
             walked.into_iter().zip(lift_decks(&elements)).enumerate()
         {
             let (half_edge, params) = (charted[i].0, (charted[i].2, charted[i].3));
-            let pcurve = lift
-                .apply(image.pcurve(), surface, periods)
+            // `Deck::lifted` refuses an element that does not apply to the
+            // image (a count on a channel with no period, a twin off a
+            // sphere chart): the walk pinned the element against this
+            // image, so one that does not apply is the joint's miss. Its
+            // other refusal, a twin met by a fit, has no cause of its own:
+            // a twin is a sphere chart's alone, and a sphere chart holds
+            // no fit (the fit lane is a spline chart's).
+            let image_on_sheet = lift
+                .lifted(image.pcurve(), surface, periods)
                 .ok_or(LiftRefusal::Joint(PinMiss::Discontinuity))?;
             rows.push(LiftedRow {
                 half_edge,
                 lift,
                 stored: image.pcurve().coordinate_line().map(|held| held.line),
-                pcurve,
+                image: image_on_sheet,
                 params,
                 plus: is_plus(body, half_edge),
             });
@@ -1011,8 +1022,9 @@ pub(crate) fn lift_of_halves<T: Decide>(
 }
 
 /// Each of `halves`' images as its loop's lift places it
-/// ([`lift_of_halves`]'s rows), `None` for a half with no row and for
-/// every half where the loop has no lift to read.
+/// ([`lift_of_halves`]'s rows), `None` for a half with no row, for a fit
+/// its lift reads beside its deck element ([`LiftedImage::Beside`]), and
+/// for every half where the loop has no lift to read.
 ///
 /// # Panics
 ///
@@ -1025,7 +1037,7 @@ pub(crate) fn lifted_images<T: Decide>(
     match lift_of_halves(body, halves) {
         Some((lift, rows)) => rows
             .into_iter()
-            .map(|row| row.map(|row| lift.rows[row].pcurve.clone()))
+            .map(|row| row.and_then(|row| lift.rows[row].image.placed().cloned()))
             .collect(),
         None => vec![None; halves.len()],
     }

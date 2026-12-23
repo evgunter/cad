@@ -6588,6 +6588,8 @@ mod tests {
     /// call reads, and then resumed over a budget: a call spends at most
     /// the more of the two, the area it answers holds the face's own, and
     /// once an area is settled a resumed call reads none.
+    /// These faces settle at level 0; the rational face after them is the
+    /// one that climbs.
     #[test]
     fn every_call_ends_within_its_budget() {
         const BUDGET: usize = 500_000;

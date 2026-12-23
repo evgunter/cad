@@ -140,6 +140,7 @@ use test_utils::source;
 // walk by `the_suite_is_gated_to_every_crate_it_walks`.
 test_utils::gated_to![
     "crates/bvh/src/",
+    "crates/dev-externals/src/",
     "crates/editor-core/src/",
     "crates/gate-features/src/",
     "crates/gate-features-app/src/",
@@ -364,10 +365,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/offset_meters.rs",
-        14,
+        22,
         14,
         "the mignitude, the curvature join and `cell_distance` refuse by name: a cell whose \
-         partial does not certify is read at distance `0`, the vacuous lower bound",
+         partial does not certify is read at distance `0`, the vacuous lower bound. The \
+         remainder is eight ends of `Ends` in `arm_question_is_poison` (2) and `arm_outward` \
+         (6): only a scalar makes an `Ends`, and only of a value that certifies, so the \
+         refusal was asked where each was made",
     ),
     (
         "crates/geom-brep/src/pair_section.rs",
@@ -945,8 +949,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        469,
-        191,
+        471,
+        193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
@@ -980,9 +984,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`spline_plane`'s normal norm, its low end read behind its own ask, so a normal \
          whose enclosure may hold zero is no plane), a strip's rectangle (`strip_rect`, an \
          edge end's place in the chart, no rectangle where it does not certify), and the \
-         change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
-         that does not certify read as no side and no meeting, and `chart_placement`'s place \
-         in the other chart, none where it does not certify, and the box in space it places, \
+         change of side's readings (`passes`' stations and `met_from`'s pieces, a value \
+         that does not certify read as no side and no meeting, the value beside a piece at \
+         its far side alone, one that does not certify no reason to keep the piece, and \
+         `chart_placement`'s place in the other chart, none where it does not certify, and the box in space it places, \
          read only where its three coordinates certify), and a first partial at a collapsed \
          side (`unled_at_collapse` (2), one that does not certify read as holding zero, which \
          refuses the pair). Two functions hold reads their ask does not guard. \

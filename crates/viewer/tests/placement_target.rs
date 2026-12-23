@@ -492,74 +492,104 @@ fn add_to_the_product_re_targets_by_the_one_edit() {
     assert_eq!(bundle(doc, copy), kept, "its values kept");
 }
 
-/// **Add to the product on a copy whose own mate reads its space holds
-/// the move in the copy's editor**: no fresh world copy is placed; the
-/// editor opens with the target set to the world, and once the mate is
-/// struck the copy is in the world and the door adds it.
+/// **Add to the product on a mated copy brings what it is mated to**:
+/// the move is not held in the copy's editor, neither copy leaves its
+/// space, and the one placement written copies the two together.
 #[test]
-fn add_to_the_product_holds_a_mated_copy_in_its_editor() {
+fn add_to_the_product_on_a_mated_copy_leaves_it_where_it_is() {
     let tol = Tol::witness();
-    let (mut session, _, _, c2) = mated_bolts("target-product-mated", tol);
-    let placements = session.committed_doc().placements().len();
-    let old = session.committed_doc().node_space(c2).expect("placed");
-    let tool = held_in_editor(
-        &mut session,
-        SessionOp::AddToProduct {
-            node: c2,
-            body: None,
-        },
-        c2,
-        &PlaceTarget::space(VarId::WORLD),
-    );
-    assert_eq!(
-        session.committed_doc().placements().len(),
-        placements,
-        "no fresh copy is placed"
-    );
-    struck_and_landed(&mut session, tool, old);
-    assert_eq!(session.committed_doc().node_space(c2), Some(VarId::WORLD));
-    let added = session.perform(SessionOp::AddToProduct {
-        node: c2,
-        body: None,
-    });
-    assert!(added.refusal.is_none(), "{:?}", added.refusal);
-    let copy = session.committed_doc().output(c2, 0).expect("a copy");
-    assert!(viewer::world::product_reads(session.committed_doc()).contains(&copy));
+    let (mut session, _, c1, c2) = mated_bolts("target-product-mated", tol);
+    let was = session.committed_doc().clone();
+    added(&mut session, c2);
+    let doc = session.committed_doc();
+    for copy in [c1, c2] {
+        assert_eq!(doc.node(copy), was.node(copy), "{copy:?} is as it was");
+    }
+    assert_eq!(doc.placements().len(), was.placements().len() + 1);
+    assert!(session.product_fault().is_none());
 }
 
-/// **A product copy moved out of the world and mated there keeps its
-/// recourse**: the product reads copy 2, re-targeted back into the bolt's
-/// space and rested on copy 1 there. The `ProductOutsideWorld` recourse
-/// still offers "Move … into the world", and Add to the product on it
-/// holds the move in its editor rather than saying it is in the product.
-#[test]
-fn a_mated_product_copy_outside_the_world_keeps_its_recourse() {
-    let tol = Tol::witness();
-    let mut session = common::inline_without_door(Doc::empty_derived("target-outside", tol), tol);
+/// Copy `copy` re-targeted into `home` and rested there on `on`'s top cap.
+fn mated_away(
+    session: &mut DocSession,
+    bolt: RecipeNodeId,
+    [copy, on]: [RecipeNodeId; 2],
+    home: VarId,
+) {
+    common::into_space(session, copy, home);
+    session.pump();
+    common::commit_mate(
+        session,
+        SessionOp::AddMate {
+            placement: copy,
+            mate: Box::new(crate::fixture::rest(
+                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
+                Operand::select(Operand::Node(on), vec![cap(bolt, CapEnd::End)]),
+            )),
+            values: Vec::new(),
+        },
+    );
+}
+
+/// `node` through the product door, landed.
+fn added(session: &mut DocSession, node: RecipeNodeId) {
+    let out = session.perform(SessionOp::AddToProduct { node, body: None });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+}
+
+/// The bolt, copy 1 in its own space, and copy 2 in the product, then
+/// moved back into the bolt's space and rested on copy 1 there: the
+/// session, the bolt, the copies, and the bolt's space.
+fn mated_outside_the_world(
+    tag: &str,
+    tol: Tol,
+) -> (DocSession, RecipeNodeId, [RecipeNodeId; 2], VarId) {
+    let mut session = common::inline_without_door(Doc::empty_derived(tag, tol), tol);
     let bolt = common::xy_box_in(&mut session, BOLT);
     session.pump();
     let c1 = placed(&mut session, bolt);
     let c2 = placed(&mut session, bolt);
     let home = session.committed_doc().node_space(c2).expect("placed");
-    let added = session.perform(SessionOp::AddToProduct {
-        node: c2,
-        body: None,
-    });
-    assert!(added.refusal.is_none(), "{:?}", added.refusal);
-    session.pump();
-    common::into_space(&mut session, c2, home);
-    session.pump();
-    common::commit_mate(
-        &mut session,
-        SessionOp::AddMate {
-            placement: c2,
-            mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
-                Operand::select(Operand::Node(c1), vec![cap(bolt, CapEnd::End)]),
-            )),
-            values: Vec::new(),
-        },
-    );
+    added(&mut session, c2);
+    mated_away(&mut session, bolt, [c2, c1], home);
+    (session, bolt, [c1, c2], home)
+}
+
+/// **Every offer the product's fault makes answers it**: each pressed
+/// on its own is admitted, one history step, and leaves the product with
+/// no fault; undone, the document is as it was. The labels, in order.
+fn every_offer_lands(session: &mut DocSession) -> Vec<String> {
+    let offers =
+        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
+    offers
+        .into_iter()
+        .map(|viewer::recourse::Commit { label, op }| {
+            let before = session.committed_doc().clone();
+            let steps = session.history().len();
+            let pressed = session.perform(op);
+            assert!(
+                pressed.refusal.is_none(),
+                "{label} is refused: {:?}",
+                pressed.refusal
+            );
+            session.pump();
+            assert_eq!(session.history().len(), steps + 1, "{label}: one action");
+            assert!(
+                session.product_fault().is_none(),
+                "{label} leaves the fault: {:?}",
+                session.product_fault()
+            );
+            assert!(session.perform(SessionOp::Undo).refusal.is_none());
+            session.pump();
+            assert_eq!(session.committed_doc().ids(), before.ids(), "{label}: undo");
+            assert_eq!(session.committed_doc().product(), before.product());
+            label
+        })
+        .collect()
+}
+
+fn outside_the_world(session: &DocSession) {
     let fault = session.product_fault();
     assert!(
         matches!(
@@ -568,23 +598,220 @@ fn a_mated_product_copy_outside_the_world_keeps_its_recourse() {
         ),
         "the premise: the product reads a copy outside the world: {fault:?}"
     );
-    let recourse = viewer::test_support::product_commits(session.current());
-    let [viewer::recourse::Commit { label, op }] = &recourse[..] else {
-        panic!("one recourse: {recourse:?}")
-    };
-    assert!(label.starts_with("Move "), "{label}");
-    assert_eq!(
-        *op,
-        SessionOp::AddToProduct {
-            node: c2,
-            body: None
-        }
+}
+
+/// **The fault's offer on a mated copy lands, and the mate is kept**: the
+/// product reads copy 2, moved into the bolt's space and rested on copy 1
+/// there. The one offer names both and places them in the world as one
+/// body; copy 2's target and bundle are as they were, and the group
+/// stands in the world where it stands in its space.
+///
+/// Red if the offer is the held re-target (the press is refused
+/// `TargetHeld`), if it strikes or moves copy 2, leaves copy 1 behind, or
+/// places the group off the identity.
+#[test]
+fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
+    let tol = Tol::witness();
+    let (mut session, bolt, [c1, c2], home) = mated_outside_the_world("target-outside", tol);
+    outside_the_world(&session);
+    let labels = every_offer_lands(&mut session);
+    assert!(
+        matches!(&labels[..], [label]
+            if label.starts_with("Bring ") && label.ends_with(" into the world")),
+        "one offer: {labels:?}"
     );
-    held_in_editor(
-        &mut session,
-        op.clone(),
-        c2,
-        &PlaceTarget::space(VarId::WORLD),
+    let kept = [c1, c2].map(|copy| bundle(session.committed_doc(), copy));
+    let stood = stands(&session, c2).expect("copy 2 stands");
+    assert!(
+        (stood.translation[2] - BOLT[2]).abs() < 1e-9,
+        "the premise: the mate stands copy 2 on copy 1: {stood:?}"
+    );
+    let [press] =
+        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
+    else {
+        panic!("one offer")
+    };
+    assert!(session.perform(press.op.clone()).refusal.is_none());
+    session.pump();
+    let doc = session.committed_doc();
+    assert_eq!(doc.node_space(c2), Some(home), "copy 2 stays in its space");
+    assert_eq!([c1, c2].map(|copy| bundle(doc, copy)), kept, "mates kept");
+    let [read] = viewer::world::product_reads(doc)[..] else {
+        panic!("the product reads the group alone")
+    };
+    let group = doc.operation_of(read).expect("a placement");
+    assert_eq!(doc.node_space(group), Some(VarId::WORLD));
+    let identity = stands(&session, group).expect("the group stands");
+    assert!(
+        near(&identity, &Frame::IDENTITY),
+        "by the identity: {identity:?}"
+    );
+    assert!(doc.placements_of(bolt).len() == 2, "no further bolt");
+}
+
+/// **Several bodies outside the world are answered by one press**: the
+/// product reads copies 1 and 2, both moved into the bolt's space, so
+/// moving either alone leaves the other.
+///
+/// Red if a stray is offered alone, or neither is.
+#[test]
+fn the_faults_offer_brings_every_stray_at_once() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("target-strays", tol), tol);
+    let bolt = common::xy_box_in(&mut session, BOLT);
+    session.pump();
+    let c1 = placed(&mut session, bolt);
+    let c2 = placed(&mut session, bolt);
+    let lift = common::placed_with(&mut session, c2, &common::slides([0.0, 0.0, 0.03]));
+    assert!(session.perform(lift).refusal.is_none());
+    session.pump();
+    let home = session.committed_doc().node_space(c2).expect("placed");
+    for copy in [c1, c2] {
+        added(&mut session, copy);
+    }
+    for copy in [c1, c2] {
+        common::into_space(&mut session, copy, home);
+        session.pump();
+    }
+    outside_the_world(&session);
+    let labels = every_offer_lands(&mut session);
+    assert!(
+        matches!(&labels[..], [label] if label.starts_with("Move ")),
+        "one offer for both: {labels:?}"
+    );
+}
+
+/// **What the product reads in the world stays as it is**: copy 2,
+/// moved out of the world and mated, is read beside a plate in it. The
+/// one offer reads its group's copy in copy 2's place, before the plate.
+///
+/// Red if the plate is dropped, placed again or moved in the order.
+#[test]
+fn the_faults_offer_keeps_what_the_product_reads_in_the_world() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("target-mixed", tol), tol);
+    let bolt = common::xy_box_in(&mut session, BOLT);
+    let plate = common::xy_box_in(&mut session, PLATE);
+    session.pump();
+    let c1 = placed(&mut session, bolt);
+    let c2 = placed(&mut session, bolt);
+    let home = session.committed_doc().node_space(c2).expect("placed");
+    added(&mut session, c2);
+    added(&mut session, plate);
+    let in_world = viewer::world::product_reads(session.committed_doc())[1];
+    mated_away(&mut session, bolt, [c2, c1], home);
+    outside_the_world(&session);
+    let [press] =
+        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
+    else {
+        panic!("one offer")
+    };
+    assert!(session.perform(press.op.clone()).refusal.is_none());
+    session.pump();
+    assert!(
+        session.product_fault().is_none(),
+        "{:?}",
+        session.product_fault()
+    );
+    let doc = session.committed_doc();
+    let [group, plate] = viewer::world::product_reads(doc)[..] else {
+        panic!("two bodies")
+    };
+    assert_eq!(plate, in_world, "the plate as it was, still second");
+    assert_eq!(doc.space_of(group), Some(VarId::WORLD));
+}
+
+/// **A stranded product's offers land, on a mated copy too**: the slot
+/// reads a body that is gone, and copy 2 rests on copy 1 in the bolt's
+/// space. Every body offered lands when pressed; the two copies are one
+/// offer, naming both.
+///
+/// Red if either copy is offered alone, or the group twice.
+#[test]
+fn a_stranded_products_offers_all_land() {
+    let tol = Tol::witness();
+    let (mut session, _, c1, c2) = mated_bolts("target-stranded", tol);
+    let plate = common::xy_box_in(&mut session, PLATE);
+    session.pump();
+    added(&mut session, plate);
+    let [gone] = session.committed_doc().placements_of(plate)[..] else {
+        panic!("one copy of the plate")
+    };
+    let (doc, _) = viewer::test_support::edited(
+        session.committed_doc(),
+        pncad::document::DocEdit::DeleteNode { id: gone },
+        tol,
+    );
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    assert!(
+        matches!(
+            session.product_fault(),
+            Some(pncad::document::ProductError::StrandedProduct { .. })
+        ),
+        "the premise: {:?}",
+        session.product_fault()
+    );
+    let labels = every_offer_lands(&mut session);
+    let doc = session.committed_doc();
+    let named = |node| viewer::tree::name_of(doc, node);
+    let group = format!("Add {} and {} to the product", named(c1), named(c2));
+    assert_eq!(
+        labels.iter().filter(|label| **label == group).count(),
+        1,
+        "{labels:?}"
+    );
+    assert!(
+        labels.contains(&format!("Add {} to the product", named(plate))),
+        "{labels:?}"
+    );
+}
+
+/// **An unused mated copy's offer lands**: the Checks window reports
+/// copy 2 unused, and its offer pressed puts it in the product, its mate
+/// kept.
+///
+/// Red if the offer is the door's held act.
+#[test]
+fn an_unused_mated_copys_offer_lands() {
+    use viewer::recourse::Offer;
+    let tol = Tol::witness();
+    let (mut session, _, _, c2) = mated_bolts("target-unused", tol);
+    let kept = bundle(session.committed_doc(), c2);
+    let offers = session
+        .tried_out(|session| viewer::test_support::finding_offers(session.current()))
+        .expect("a current run");
+    let commits: Vec<_> = session
+        .checks()
+        .expect("the registry ran")
+        .findings
+        .iter()
+        .zip(offers)
+        .filter(|(f, _)| f.subject == pncad::document::FindingSubject::Node(c2))
+        .flat_map(|(_, offers)| offers)
+        .collect();
+    let [Offer::Commit(commit)] = &commits[..] else {
+        panic!("copy 2 is unused and offers one act: {commits:?}")
+    };
+    let pressed = session.perform(commit.op.clone());
+    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+    session.pump();
+    assert!(session.product_fault().is_none());
+    assert_eq!(
+        viewer::world::product_reads(session.committed_doc()).len(),
+        1
+    );
+    assert_eq!(
+        bundle(session.committed_doc(), c2),
+        kept,
+        "its mate is kept"
+    );
+    assert!(
+        !session.checks().expect("ran").findings.iter().any(|f| {
+            f.subject == pncad::document::FindingSubject::Node(c2)
+                && matches!(f.evidence, pncad::document::CheckEvidence::Unused { .. })
+        }),
+        "copy 2 is used"
     );
 }
 
@@ -715,14 +942,16 @@ fn a_retarget_and_a_struck_value_each_derive_a_fresh_proposal() {
     );
 }
 
-/// **A combine moves no existing copy** (PLACING's probe, filed as
+/// **A combine moves no copy something else reads where it is**
+/// (PLACING's probe, filed as
 /// `work/placing/a-combine-re-targets-a-copy-another-copy-is-mated-to.md`):
 /// a plate copy in a space of its own, and copy 1 of the bolt, which
-/// copy 2 rests on. Their union refuses, naming copy 1 and pointing at
-/// its "into" row; nothing is recorded, so copy 2 is not stranded. A
-/// body nothing places is still placed into the first operand's space.
+/// copy 2 rests on. Their union refuses with no relation named, naming
+/// copy 1, and with the move named, naming copy 2 and pointing at copy
+/// 1's "into" row; nothing is recorded, so copy 2 is not stranded. A
+/// body nothing places is placed into the first operand's space.
 #[test]
-fn the_combine_refuses_a_copy_in_another_space() {
+fn the_combine_moves_no_copy_another_reads() {
     let tol = Tol::witness();
     let (session, _, c1, _) = mated_bolts("target-combine", tol);
     let (mut session, room) = with(&session, Node::Space, tol);
@@ -741,11 +970,25 @@ fn the_combine_refuses_a_copy_in_another_space() {
     let before = session.committed_doc().clone();
     let refused = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
+        relates: Vec::new(),
     });
     assert!(
-        matches!(&refused.refusal, Some(Refusal::CopyInAnotherSpace { copy, into, .. })
+        matches!(&refused.refusal, Some(Refusal::OperandInAnotherSpace { operand: copy, into, .. })
             if copy.id() == c1 && into.id() == room),
         "the copy in another space refuses, naming it: {:?}",
+        refused.refusal
+    );
+    let refused = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
+        relates: vec![viewer::session::Relation::Move {
+            placement: c1,
+            into: room,
+        }],
+    });
+    assert!(
+        matches!(&refused.refusal, Some(Refusal::SpaceStillRead { placement, .. })
+            if *placement == Some(c1)),
+        "copy 2 reads copy 1 where it is: {:?}",
         refused.refusal
     );
     let said = refused
@@ -764,12 +1007,11 @@ fn the_combine_refuses_a_copy_in_another_space() {
 
     let loose = common::xy_box_in(&mut session, BOLT);
     session.pump();
-    let union = common::session_insert(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Union(vec![plate.into(), loose.into()]),
-        },
+    let combine = common::named(
+        &session,
+        BooleanSpec::Union(vec![plate.into(), loose.into()]),
     );
+    let union = common::session_insert(&mut session, combine);
     let doc = session.committed_doc();
     assert_eq!(
         doc.node_space(union),
@@ -1038,21 +1280,102 @@ fn a_target_set_while_a_change_lands_follows_it() {
     );
 }
 
-/// **A combine refuses an unmated copy in another space too** (PR
-/// 6850's review): a third copy of the bolt, never mated, and the plate.
+/// **The door moves no copy an op does not name**: a third copy of the
+/// bolt, never mated, and the plate. Refused with no relation carried,
+/// and moved by the op that carries it.
 #[test]
-fn the_combine_refuses_an_unmated_copy_in_another_space() {
+fn the_combine_moves_an_unmated_copy_only_where_it_is_named() {
     let tol = Tol::witness();
     let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-unmated", tol);
     let c3 = placed(&mut session, bolt);
     let before = session.committed_doc().clone();
     let out = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![plate.into(), c3.into()]),
+        relates: Vec::new(),
     });
     assert!(
-        matches!(&out.refusal, Some(Refusal::CopyInAnotherSpace { copy, .. }) if copy.id() == c3),
+        matches!(&out.refusal, Some(Refusal::OperandInAnotherSpace { operand: copy, .. }) if copy.id() == c3),
         "{:?}",
         out.refusal
     );
     assert!(session.committed_doc().bit_eq(&before));
+    let combine = common::named(&session, BooleanSpec::Union(vec![plate.into(), c3.into()]));
+    let union = common::session_insert(&mut session, combine);
+    let doc = session.committed_doc();
+    assert_eq!(doc.node_space(c3), doc.node_space(plate), "c3 is moved");
+    assert_eq!(doc.node_space(union), doc.node_space(plate));
+}
+
+/// **A combine moves no copy the product reads elsewhere**: a copy in
+/// the world, and a shell of it the product reads. Taken into the
+/// plate's space, the copy would carry the shell out of the world with
+/// it, so the combine refuses by the product, and records nothing.
+#[test]
+fn the_combine_moves_no_copy_the_product_reads_through() {
+    let tol = Tol::witness();
+    let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-product", tol);
+    let c3 = placed(&mut session, bolt);
+    let shell_of =
+        |node: RecipeNodeId| Node::shell(Operand::Node(node), common::len(0.001), Vec::new());
+    let to_product = |session: &mut DocSession, node| {
+        let out = session.perform(SessionOp::AddToProduct { node, body: None });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+    };
+    to_product(&mut session, c3);
+    let (mut session, shell) = with(&session, shell_of(c3), tol);
+    to_product(&mut session, shell);
+    let before = session.committed_doc().clone();
+    assert_eq!(before.node_space(shell), Some(VarId::WORLD), "the premise");
+    // The offer brings the plate to the copy instead.
+    let offer = session.combine_offer(&BooleanSpec::Union(vec![plate.into(), c3.into()]));
+    assert!(
+        matches!(&offer.op, Ok(SessionOp::AddBoolean { relates, .. })
+            if matches!(relates[..], [viewer::session::Relation::Place { into: VarId::WORLD, .. }])),
+        "{offer:?}"
+    );
+    let refused = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Union(vec![plate.into(), c3.into()]),
+        relates: vec![viewer::session::Relation::Move {
+            placement: c3,
+            into: before.node_space(plate).expect("a space"),
+        }],
+    });
+    assert!(
+        matches!(&refused.refusal, Some(Refusal::SpaceStillRead { placement, reader: viewer::session::StillReads::Product { built: None }, .. })
+            if *placement == Some(c3)),
+        "{:?}",
+        refused.refusal
+    );
+    assert!(session.committed_doc().bit_eq(&before));
+}
+
+/// **A body built on a moved copy goes with it**: a copy and a shell of
+/// it, both combined with a plate in another space. The commit names the
+/// copy's move alone, and no copy of the shell is placed.
+#[test]
+fn the_combine_places_no_body_its_move_brings_along() {
+    let tol = Tol::witness();
+    let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-along", tol);
+    let c3 = placed(&mut session, bolt);
+    let (mut session, shell) = with(
+        &session,
+        Node::shell(Operand::Node(c3), common::len(0.001), Vec::new()),
+        tol,
+    );
+    let before = session.committed_doc().clone();
+    let room = before.node_space(plate).expect("a space");
+    // The shell first: the order of the picks decides nothing.
+    let spec = BooleanSpec::Union(vec![plate.into(), shell.into(), c3.into()]);
+    let combine = common::named(&session, spec);
+    assert!(
+        matches!(&combine, SessionOp::AddBoolean { relates, .. }
+            if *relates == [viewer::session::Relation::Move { placement: c3, into: room }]),
+        "the move alone: {combine:?}"
+    );
+    let made = common::session_insert(&mut session, combine);
+    let doc = session.committed_doc();
+    assert_eq!(doc.node_space(shell), Some(room), "the shell went along");
+    assert_eq!(doc.node_space(made), Some(room));
+    assert_eq!(doc.placements().len(), before.placements().len());
 }
