@@ -58,6 +58,8 @@ mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 
+#[path = "review_notch_over_a_box.rs"]
+mod review_notch_over_a_box;
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
