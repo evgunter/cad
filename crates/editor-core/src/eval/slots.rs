@@ -43,7 +43,7 @@ pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 /// contribution is the resolved program stream, not slot values
 /// (`super::tag::slot` carries what that means for the nominal half).
 ///
-/// Assertion nodes are exempt too: a clearance's bound slots may read a
+/// Assertion nodes are exempt too: a claim's bound slots may read a
 /// measured value, which no construction's environment holds, so
 /// `eval_node` reads them with the measured values bound
 /// (`super::measure::observe`), beside a value claim's payload.

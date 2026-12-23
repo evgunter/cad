@@ -272,18 +272,17 @@ fn a_payload_reference_the_table_answers_round_trips() {
     );
 }
 
-/// Whether the assertion still carries a NEGATIVE zero —
+/// Whether the assertion's bound still carries a NEGATIVE zero —
 /// read off the loaded document rather than off the wire, because the
 /// claim is about the value that reaches memory, and by BITS, which is
 /// the only comparison that can tell `-0.0` from `0.0`.
-fn signed_zero_leaf(doc: &editor_core::ProfileDoc, measure: RecipeNodeId) -> bool {
-    let node = doc.node(measure).expect("the assertion survived");
-    node.exprs().into_iter().any(|&var| {
-        let mut bits = Vec::new();
-        doc.written(&editor_core::Expr::var(var, editor_core::Dimension::Length))
-            .literal_bits(&mut bits);
-        bits.contains(&(-0.0f64).to_bits())
-    })
+fn signed_zero_leaf(doc: &editor_core::ProfileDoc, assertion: RecipeNodeId) -> bool {
+    let bound = doc
+        .slot_expansion(assertion, SlotId::Bound)
+        .expect("the assertion survived");
+    let mut bits = Vec::new();
+    bound.literal_bits(&mut bits);
+    bits.contains(&(-0.0f64).to_bits())
 }
 
 /// **The walk ORDER, pinned**: a document broken in a SLOT expression
