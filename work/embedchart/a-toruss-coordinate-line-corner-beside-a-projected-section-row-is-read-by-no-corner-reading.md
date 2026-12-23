@@ -45,14 +45,25 @@ line, or a wall image beside a parallel
 anything else. A cylinder's, a cone's and a sphere's arms admit a
 projected row. So the corner is unread at any depth.
 
-## What a fix needs
+## What reads it
 
-`reading_in`'s comment gives the reason for the scope. On a torus the
-line argument (`leaves_line`) is made for a parallel, beside a wall image
-whose `v` is linear in its parameter. A projected row has no such rate in
-closed form, only its enclosures, which is what the sphere's arm reads.
-First step: say whether `leaves_line` over a row's enclosures holds on a
-torus, where both axes are periodic, for a parallel and for a meridian,
-and measure the two pairs above. Which of the corners are reflex (the
-line and the row then to be read as one run, `Reflex::OneRun`) was not
-measured.
+`reading_in`'s line arm admits a projected row beside either of a torus's
+coordinate lines, read as a sphere's is ([`leaves_line`], no run at a reflex
+corner). The argument is at the arm. Every corner of this shape in the
+landing census is convex, 21 to 159 degrees, so none needs the run.
+
+## What the nine bodies do next
+
+Measured on `embedgate/merge-main` `eb80d42a81` with PR 9880's diff on top
+(f64, ε 1e-9). Every torus pair refused at this corner certifies but on the
+spline-edge bodies, below. One body reads `Embedded` whole: twelve faces of
+`a_general_pose_builds_to_its_volume`. The rest stop at another corner:
+
+- a torus against a plane across the section spline: both 45 degree cuts,
+  the plane nearly through the axis, the rest of the general pose;
+- a cylinder or a sphere against a torus where the spline runs straight on
+  (`a-shared-section-edge-running-on-along-an-unshared-one-at-a-straight-angle-is-read-by-no-run-on-a-sphere`):
+  the rods, the drum, the spline edge.
+
+A reflex corner of a row and a spiric is its own row:
+`a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`.

@@ -1569,6 +1569,7 @@ failure-output = "immediate-final"
 #    0.26 s  sweep::all self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds
 #    0.26 s  topo injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random
 # A torus's coordinate line beside a section's row, each spline row minted at its scalar (this box, dev, alone):
+#   213 s    sweep::all torus_doors_join::a_rod_across_the_tubes_faces_are_parted_beside_their_corner_and_not_where_crossed
 #    5.0 s  topo injective::presentation_rows::a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex
 #    2.8 s  topo injective::presentation_rows::a_toruss_thin_tip_parts_from_a_partner_what_two_lines_do
 #    1.2 s  topo injective::presentation_rows::two_torus_faces_crossing_beside_the_shared_line_are_never_certified
