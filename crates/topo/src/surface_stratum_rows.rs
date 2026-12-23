@@ -1168,3 +1168,251 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
         );
     }
 }
+
+/// Reviewer probe: no head runs past where its edge is within the level of
+/// the face as trimmed, on random edges beside each patch.
+mod review_probe {
+    use super::*;
+
+    /// The least distance from `p` to the patch's sides, by sampling and a
+    /// local search.
+    fn to_sides(patch: &Patch, p: Point3<f64>) -> f64 {
+        let ((u0, u1), (v0, v1)) = (patch.u, patch.v);
+        let sides: [Box<dyn Fn(f64) -> Point3<f64>>; 4] = [
+            Box::new(|f| patch.jet(u0 + (u1 - u0) * f, v0).0),
+            Box::new(|f| patch.jet(u0 + (u1 - u0) * f, v1).0),
+            Box::new(|f| patch.jet(u0, v0 + (v1 - v0) * f).0),
+            Box::new(|f| patch.jet(u1, v0 + (v1 - v0) * f).0),
+        ];
+        let mut best = f64::INFINITY;
+        for side in &sides {
+            let d = |f: f64| (side(f.clamp(0.0, 1.0)) - p).norm();
+            let n = 96;
+            let (mut at, mut least) = (0.0, f64::INFINITY);
+            for k in 0..=n {
+                let f = f64::from(k) / f64::from(n);
+                if d(f) < least {
+                    (at, least) = (f, d(f));
+                }
+            }
+            let (mut a, mut b) = (at - 1.0 / f64::from(n), at + 1.0 / f64::from(n));
+            for _ in 0..80 {
+                let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+                if d(m1) < d(m2) { b = m2 } else { a = m1 }
+            }
+            best = best.min(d(0.5 * (a + b)));
+        }
+        best
+    }
+
+    /// The distance from `p` to the patch's face (`rest`: to the rest of
+    /// the carrier).
+    fn to_face(patch: &Patch, rest: bool, p: Point3<f64>) -> f64 {
+        let sides = to_sides(patch, p);
+        if patch.holds(p) != rest {
+            patch.off(p).min(sides)
+        } else {
+            sides
+        }
+    }
+
+    #[test]
+    fn review_no_head_runs_past_the_face_as_trimmed() {
+        let mut rng = test_utils::fuzz::start("review_head_sound");
+        let replay = test_utils::fuzz::replay();
+        let level = head_level(band());
+        let polar = Patch { v: (0.5, FRAC_PI_2), ..SPHERE };
+        let tipped = Patch { v: (0.0, 1.5), ..CONE };
+        let fan = Patch { u: (-1.4, 1.4), ..tipped };
+        let fat = Patch { kind: Kind::Torus(1.0, 0.9), ..SPHERE };
+        let inner = Patch { kind: Kind::Torus(1.0, 0.9), v: (2.6, 3.6), ..SPHERE };
+        let patches = [
+            ("sphere", SPHERE), ("polar", polar), ("torus", TORUS), ("cone", CONE),
+            ("tipped", tipped), ("fan", fan), ("fat torus", fat), ("inner", inner),
+        ];
+        let (mut asked, mut crossed, mut bad, mut short) = (0, 0, Vec::new(), 0);
+        let mut panics: Vec<String> = Vec::new();
+        let mut worst_short: Vec<String> = Vec::new();
+        for (what, patch) in patches {
+            for pose in [Pose::as_built(), Pose::turned()] {
+                let patch = posed(patch, pose);
+                let (body, [face, rest_face]) = patch.body::<f64>();
+                let cone = matches!(patch.kind, Kind::Cone(_));
+                for _ in 0..test_utils::fuzz::scaled(40) {
+                    let rest = !cone && rng.below(3) == 0;
+                    // A start on or near a side, or anywhere about the patch.
+                    let pick = |rng: &mut test_utils::fuzz::Rng, (lo, hi): (f64, f64)| {
+                        match rng.below(4) {
+                            0 => lo + rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 0.2),
+                            1 => hi + rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 0.2),
+                            _ => rng.range(lo - 0.2, hi + 0.2),
+                        }
+                    };
+                    let (u, mut v) = (pick(&mut rng, patch.u), pick(&mut rng, patch.v));
+                    if matches!(patch.kind, Kind::Sphere(_)) {
+                        v = v.clamp(-FRAC_PI_2, FRAC_PI_2);
+                    }
+                    if cone && rng.below(6) == 0 {
+                        v = rng.range(-1.0, 1.0) * rng.log_uniform(1e-10, 1e-2);
+                    }
+                    let phi = match rng.below(4) {
+                        0 => [0.0, FRAC_PI_2, PI, -FRAC_PI_2][rng.below(4)]
+                            + rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 0.1),
+                        _ => rng.range(-PI, PI),
+                    };
+                    let sine = rng.range(-1.0, 1.0).signum() * rng.log_uniform(1e-10, 0.3);
+                    let r = match rng.below(4) {
+                        0 => Some(rng.log_uniform(0.02, 3.0)),
+                        1 => Some(1.0),
+                        _ => None,
+                    };
+                    let mut edge = patch.leaving((u, v), phi, sine.abs(), r);
+                    // Lifted off the carrier by part of the level, either way.
+                    let (_, [_, _, n]) = patch.jet(u, v);
+                    let lift = rng.range(-1.0, 1.0) * level * [0.0, 0.3, 0.9][rng.below(3)];
+                    edge.p = edge.p + n * lift;
+                    if let Some((c, back, r)) = edge.c {
+                        edge.c = Some((c + n * lift, back, r));
+                    }
+                    if sine < 0.0 && edge.c.is_none() {
+                        // Into the carrier instead.
+                        let t = edge.t - n * (2.0 * edge.t.dot(n));
+                        edge.t = t;
+                    }
+                    let len = rng.log_uniform(1e-6, 2.0);
+                    let (curve, per) = edge.curve();
+                    let which = if rest { rest_face } else { face };
+                    let case = format!("{what} rest={rest} pose={pose:?} uv=({u}, {v}) phi={phi} sine={sine} r={r:?} lift={lift:e} len={len}");
+                    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        head_on(&body, which, &curve, (0.0, len * per), band())
+                    }));
+                    let head = match read {
+                        Ok(Ok(head)) => head,
+                        Ok(Err(_)) => continue,
+                        Err(_) => {
+                            panics.push(case);
+                            continue;
+                        }
+                    };
+                    asked += 1;
+                    let got = head.reached / per;
+                    let d = |s: f64| to_face(&patch, rest, edge.at(s));
+                    // Every point up to the head's end is within the level.
+                    let mut worst = (0.0_f64, 0.0);
+                    for k in 0..=100 {
+                        let s = got * f64::from(k) / 100.0;
+                        if d(s) > worst.0 {
+                            worst = (d(s), s);
+                        }
+                    }
+                    for k in 0..40 {
+                        let s = got * (1.0 - 0.5_f64.powi(k));
+                        if d(s) > worst.0 {
+                            worst = (d(s), s);
+                        }
+                    }
+                    let in_face = |s: f64| patch.holds(edge.at(s)) != rest;
+                    if got > 0.0 && (0..=50).any(|k| in_face(got * f64::from(k) / 50.0) != in_face(0.0)) {
+                        crossed += 1;
+                    }
+                    if worst.0 > level * (1.0 + 1e-6) + 1e-14 {
+                        bad.push(format!(
+                            "{what} rest={rest} pose={pose:?} uv=({u}, {v}) phi={phi} sine={sine} r={r:?} lift={lift:e} len={len}: head {got:e}, {:e} off at {:e} ({:?})",
+                            worst.0, worst.1, head.stop
+                        ));
+                    }
+                    // A head that ends inside the band, before the edge's end.
+                    if got < len * 0.999 && d(got) < band().escalate() && d(0.0) <= level {
+                        // its true leave, walked
+                        short += 1;
+                        if worst_short.len() < 12 {
+                            worst_short.push(format!(
+                                "{what} rest={rest} uv=({u:.4}, {v:.4}) phi={phi:.4} sine={sine:e} r={r:?} lift={lift:e}: head {got:e} of {len:e}, {:e} off there ({:?})",
+                                d(got), head.stop
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        println!("asked {asked}, crossed the trim {crossed}, ended inside the band {short}, panicked {}", panics.len());
+        for s in &panics {
+            println!("  PANIC: {s}");
+        }
+        for s in &worst_short {
+            println!("  short: {s}");
+        }
+        assert!(bad.is_empty(), "{} heads past the face; {replay}: {bad:#?}", bad.len());
+    }
+}
+
+macro_rules! REACHED { ($e:expr) => { { let w: Within = $e.unwrap(); (w.reached, w.stop) } }; }
+
+/// Reviewer probe: heads over a fixed grid, printed, to compare trees.
+mod review_compare {
+    use super::*;
+
+    #[test]
+    fn review_compare_heads() {
+        let level = head_level(band());
+        let polar = Patch { v: (0.5, FRAC_PI_2), ..SPHERE };
+        let wedge = Patch { u: (-1.4, 1.4), ..polar };
+        let tipped = Patch { v: (0.0, 1.5), ..CONE };
+        let fan = Patch { u: (-1.4, 1.4), ..tipped };
+        let seamed = Patch { u: (2.8, 3.8), ..SPHERE };
+        let seamed_torus = Patch { u: (2.8, 3.8), v: (2.6, 3.6), ..TORUS };
+        let seamed_cone = Patch { u: (2.8, 3.8), ..CONE };
+        let rows: Vec<(&str, Patch, Vec<(f64, f64)>)> = vec![
+            ("sphere", SPHERE, vec![(0.25, -0.25), (1.25, 0.75), (0.75, 0.25), (0.75, -0.25), (0.75, -0.25 + 3e-8), (0.75, -0.25 + 3e-7)]),
+            ("polar", polar, vec![(0.25, 0.5), (0.75, FRAC_PI_2), (0.75, 1.2)]),
+            ("wedge", wedge, vec![(0.0, FRAC_PI_2)]),
+            ("torus", TORUS, vec![(0.25, -0.25), (1.25, 0.75), (0.75, 0.25), (0.75, -0.25 + 3e-8)]),
+            ("cone", CONE, vec![(0.25, 0.5), (1.25, 1.5), (0.75, 1.0), (0.75, 0.5 + 3e-8), (0.25 + 3e-8, 1.0)]),
+            ("tipped", tipped, vec![(1.25, 1.5), (0.25, 0.0), (0.75, 1e-3)]),
+            ("fan", fan, vec![(0.0, 0.0), (0.7, 0.0)]),
+            ("seamed sphere", seamed, vec![(2.8, -0.25), (3.8, 0.75), (PI, 0.25), (PI - 1e-9, 0.25)]),
+            ("seamed torus", seamed_torus, vec![(2.8, 2.6), (3.8, 3.6), (PI, PI), (3.3, PI + 1e-9)]),
+            ("seamed cone", seamed_cone, vec![(2.8, 0.5), (PI, 1.0), (3.8, 1.5)]),
+        ];
+        for (what, patch, places) in rows {
+            for (k, pose, r) in [(0, Pose::as_built(), None), (1, Pose::turned(), Some(0.05))] {
+                let patch = posed(patch, pose);
+                let (body, [face, _]) = patch.body::<f64>();
+                for &(u, v) in &places {
+                    for phi in [0.0, FRAC_PI_4, FRAC_PI_2, -3.0 * FRAC_PI_4, 0.1] {
+                        for sine in [1e-6_f64, 0.1, 0.5, 0.8, -1e-3, -0.5] {
+                            {
+                                let mut edge = patch.leaving((u, v), phi, sine.abs(), r);
+                                if sine < 0.0 {
+                                    // The concave side: mirrored in the tangent plane.
+                                    let (_, [_, _, n]) = patch.jet(u, v);
+                                    let flip = |w: Vec3<f64>| w - n * (2.0 * w.dot(n));
+                                    edge.t = flip(edge.t);
+                                    if let Some((c, back, r)) = edge.c {
+                                        edge.c = Some((edge.p + flip(c - edge.p), flip(back), r));
+                                    }
+                                }
+                                let (curve, per) = edge.curve();
+                                let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    REACHED!(head_on(&body, face, &curve, (0.0, 0.05 * per), band()))
+                                }));
+                                let Ok((got, stop)) = read else {
+                                    println!("HEAD {what}|{k}|{u}|{v}|{phi:.4}|{sine:e}|{}| PANIC", r.is_some());
+                                    continue;
+                                };
+                                let got = got / per;
+                                // its leave, by the patch's own form where the feet stay in it
+                                let off = patch.off(edge.at(got));
+                                let holds = patch.holds(edge.at(got));
+                                println!(
+                                    "HEAD {what}|{k}|{u}|{v}|{phi:.4}|{sine:e}|{}| {got:.6e} off={off:.3e} holds={holds} lvl={:.2} {stop:?}",
+                                    r.is_some(), off / level
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

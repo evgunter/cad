@@ -1079,6 +1079,12 @@ pub(crate) fn clears_every_stop(
     })
 }
 
+/// Reviewer mutant switch (probe branch only).
+pub(crate) fn review_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("REVIEW_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+
 /// **A path of a face's chart**: the image `p = S ∘ q` of the segment `q`
 /// between two chart places. Both places are points of `q`.
 #[derive(Clone, Debug)]
@@ -1123,6 +1129,16 @@ impl FacePath {
             open_range(surface, 0, (u0.min(u1), u0.max(u1))),
             open_range(surface, 1, (v0.min(v1), v0.max(v1))),
         );
+        let (du, dv) = if review_mutant() == 13 {
+            let (a, b) = (surface.point_jet(u0, v0), surface.point_jet(u1, v1));
+            let hull = |a: Vec3<Interval>, b: Vec3<Interval>| {
+                use geom_core::spline::SpanLocate as _;
+                Vec3::new(a.x.enclosure_hull(b.x), a.y.enclosure_hull(b.y), a.z.enclosure_hull(b.z))
+            };
+            (hull(a.du, b.du), hull(a.dv, b.dv))
+        } else {
+            (du, dv)
+        };
         let still = surface.point_jet(geom::mid_param(u0, u1), geom::mid_param(v0, v1));
         let turns = (du - still.du) * (at(u1) - at(u0)) + (dv - still.dv) * (at(v1) - at(v0));
         let bow = geom_core::CertifiedEnclosure::certified_bracket(turns.norm() * at(0.5))
@@ -1211,11 +1227,24 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     path: &FacePath,
     band: Band,
 ) -> bool {
-    let clear = |path: &FacePath| clears_every_stop(&path.chord, boundary, (path.bow, 0.0), band);
-    let holds = |uv: (f64, f64)| {
-        side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
+    let m = review_mutant();
+    let dropped: Vec<BoundaryStop>;
+    let boundary = if m == 14 {
+        let skip = boundary.iter().position(|s| matches!(s, BoundaryStop::Arc(..)));
+        dropped = boundary.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, s)| s.clone()).collect();
+        &dropped[..]
+    } else {
+        boundary
     };
-    if !clear(path) {
+    let clear = |path: &FacePath| {
+        let bow = match m { 1 => 0.0, 11 => 0.5 * path.bow, _ => path.bow };
+        clears_every_stop(&path.chord, boundary, (bow, 0.0), band)
+    };
+    let holds = |uv: (f64, f64)| {
+        let side = side_of_station(body, face, (stored, boundary), uv, band);
+        if m == 16 { side != CellRegion::Outside } else { side == CellRegion::Inside }
+    };
+    if m != 4 && !clear(path) {
         return false;
     }
     let [from, to] = path.places;
@@ -1224,7 +1253,7 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     }
     // Straight on from an end, the first lead about a band long.
     let long = path.chord.length_floor();
-    let Some([us, vs]) = spline_domain(surface).filter(|_| long > 0.0) else {
+    let Some([us, vs]) = spline_domain(surface).filter(|_| long > 0.0 && m != 5) else {
         return false;
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
@@ -1237,7 +1266,7 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
             })
             .take_while(|&end| in_domain(end))
             .map(|end| (end, FacePath::between(surface, [to, end])))
-            .take_while(|(_, lead)| clear(lead))
+            .take_while(|(_, lead)| m == 15 || clear(lead))
             .any(|(end, _)| holds(end))
     })
 }
@@ -1261,7 +1290,7 @@ pub(crate) fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> CellRegion {
-    if stored.spline_chart().is_none() {
+    if stored.spline_chart().is_none() || review_mutant() == 3 {
         return witness(body, face, (stored, boundary), uv, band);
     }
     let at = placement_band(stored, boundary, band);

@@ -360,3 +360,201 @@ fn a_path_over_another_sheet_than_the_faces_is_not_in_the_face() {
     assert!(within(0.3 * eps - level), "under the face's");
     assert!(!within(-0.3 * eps - level), "past the level under it");
 }
+
+/// Reviewer probes.
+mod review_probe {
+    use super::*;
+
+    fn seg_dist(p: Point3<f64>, a: Point3<f64>, b: Point3<f64>) -> f64 {
+        let d = b - a;
+        let f = ((p - a).dot(d) / d.dot(d)).clamp(0.0, 1.0);
+        (p - (a + d * f)).norm()
+    }
+
+    fn inside(poly: &[(f64, f64)], (x, y): (f64, f64)) -> bool {
+        let mut c = false;
+        for k in 0..poly.len() {
+            let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+            if (a.1 > y) != (b.1 > y) && x < a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1) {
+                c = !c;
+            }
+        }
+        c
+    }
+
+    /// The distance from `p` to the face on `z = c·x·y` over the chart
+    /// polygon `poly` (iso sides, straight in space).
+    fn to_face(c: f64, poly: &[(f64, f64)], p: Point3<f64>) -> f64 {
+        let s = |x: f64, y: f64| Point3::new(x, y, c * x * y);
+        let sides = (0..poly.len())
+            .map(|k| {
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                seg_dist(p, s(a.0, a.1), s(b.0, b.1))
+            })
+            .fold(f64::INFINITY, f64::min);
+        // The foot, by Newton on the squared distance.
+        let (mut x, mut y) = (p.x, p.y);
+        for _ in 0..50 {
+            let r = s(x, y) - p;
+            let (sx, sy) = (Vec3::new(1.0, 0.0, c * y), Vec3::new(0.0, 1.0, c * x));
+            let (g, h) = (sx.dot(r), sy.dot(r));
+            let (a, b, d) = (sx.dot(sx), sx.dot(sy) + c * r.z, sy.dot(sy));
+            let det = a * d - b * b;
+            x -= (d * g - b * h) / det;
+            y -= (a * h - b * g) / det;
+        }
+        if inside(poly, (x, y)) {
+            (s(x, y) - p).norm().min(sides)
+        } else {
+            sides
+        }
+    }
+
+    #[test]
+    fn review_no_head_runs_past_a_spline_face_as_trimmed() {
+        let mut rng = test_utils::fuzz::start("review_spline_head_sound");
+        let replay = test_utils::fuzz::replay();
+        let level = head_level(band());
+        let c = 0.6;
+        let chart = twisted(c);
+        let ell = vec![(0.1, 0.1), (0.9, 0.1), (0.9, 0.5), (0.5, 0.5), (0.5, 0.9), (0.1, 0.9)];
+        let slot = vec![
+            (0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.6, 0.9), (0.6, 0.3), (0.4, 0.3), (0.4, 0.9), (0.1, 0.9),
+        ];
+        let thin = vec![(0.1, 0.5), (0.9, 0.5), (0.9, 0.5 + 1e-4), (0.1, 0.5 + 1e-4)];
+        let _ = thin;
+        let polys = [rect((0.1, 0.9), (0.1, 0.9)), rect((0.0, 1.0), (0.0, 1.0)), ell, slot, rect((0.1, 0.9), (0.5, 0.5078125))];
+        let (mut asked, mut crossed, mut short, mut bad) = (0, 0, 0, Vec::new());
+        let mut shorts = Vec::new();
+        for poly in &polys {
+            let made = std::panic::catch_unwind(|| sheet(&chart, poly));
+            let Ok((body, face)) = made else {
+                println!("no sheet on {poly:?}");
+                continue;
+            };
+            println!("sheet on {} sides: asked {asked} so far, bad {}", poly.len(), bad.len());
+            for _ in 0..test_utils::fuzz::scaled(60) {
+                // A start near a corner, a side, or anywhere.
+                let k = rng.below(poly.len());
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                let f = match rng.below(3) { 0 => 0.0, 1 => rng.unit(), _ => rng.log_uniform(1e-9, 0.5) };
+                let off = rng.range(-1.0, 1.0) * rng.log_uniform(1e-10, 0.2);
+                let (mut u, mut v) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+                if rng.below(2) == 0 { u += off } else { v += off }
+                if rng.below(4) == 0 {
+                    (u, v) = (rng.range(0.0, 1.0), rng.range(0.0, 1.0));
+                }
+                let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
+                let j = chart.ders(u, v);
+                let n = j.du.cross(j.dv).normalize();
+                let phi = match rng.below(3) {
+                    0 => [0.0, 0.5, 1.0, 1.5][rng.below(4)] * std::f64::consts::PI
+                        + rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 0.1),
+                    _ => rng.range(-3.2, 3.2),
+                };
+                let along = (j.du * phi.cos() + j.dv * phi.sin()).normalize();
+                let sine = rng.range(-1.0, 1.0).signum() * rng.log_uniform(1e-10, 0.3);
+                let d = along * (1.0 - sine * sine).sqrt() + n * sine;
+                let lift = rng.range(-1.0, 1.0) * level * [0.0, 0.3, 0.9][rng.below(3)];
+                let p = chart.eval(u, v) + n * lift;
+                let len = rng.log_uniform(1e-6, 1.0);
+                let q = p + d * len;
+                let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [q.x, q.y, q.z]);
+                let Ok(h) = crate::clearance::head_on(&body, face, &line, (0.0, super::super::place_mid(length)), band()) else {
+                    continue;
+                };
+                asked += 1;
+                let got = h.reached;
+                let dist = |s: f64| to_face(c, poly, p + d * s);
+                let mut worst = (0.0_f64, 0.0);
+                for k in 0..=400 {
+                    let s = got * f64::from(k) / 400.0;
+                    if dist(s) > worst.0 { worst = (dist(s), s) }
+                }
+                for k in 0..60 {
+                    let s = got * (1.0 - 0.5_f64.powi(k));
+                    if dist(s) > worst.0 { worst = (dist(s), s) }
+                }
+                let at = |s: f64| { let x = p + d * s; inside(poly, (x.x, x.y)) };
+                if got > 0.0 && (0..=50).any(|k| at(got * f64::from(k) / 50.0) != at(0.0)) {
+                    crossed += 1;
+                }
+                if worst.0 > level * (1.0 + 1e-6) + 1e-14 {
+                    bad.push(format!(
+                        "poly {poly:?} uv=({u}, {v}) phi={phi} sine={sine} lift={lift:e} len={len}: head {got:e}, {:e} off at {:e} ({:?})",
+                        worst.0, worst.1, h.stop
+                    ));
+                }
+                if got < 0.999 * len && dist(got) < band().escalate() && dist(0.0) <= level {
+                    short += 1;
+                    if shorts.len() < 12 {
+                        shorts.push(format!(
+                            "n={} uv=({u:.5}, {v:.5}) phi={phi:.4} sine={sine:e} lift={lift:e}: head {got:e} of {len:e}, {:e} off there ({:?})",
+                            poly.len(), dist(got), h.stop
+                        ));
+                    }
+                }
+            }
+        }
+        println!("asked {asked}, crossed the trim {crossed}, ended inside the band {short}");
+        for s in &shorts { println!("  short: {s}") }
+        assert!(bad.is_empty(), "{} heads past the face; {replay}: {bad:#?}", bad.len());
+    }
+
+    /// What a head costs: shallow leaves, a long trim, a dense net.
+    #[test]
+    fn review_what_a_head_costs() {
+        let level = head_level(band());
+        let c = 0.6;
+        let chart = twisted(c);
+        let timed = |what: &str, chart: &NurbsSurface<f64>, poly: &[(f64, f64)], p: Point3<f64>, d: Vec3<f64>, len: f64| {
+            let (body, face) = sheet(chart, poly);
+            let q = p + d * len;
+            let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [q.x, q.y, q.z]);
+            let start = std::time::Instant::now();
+            let (h, cuts) = super::super::probe::head_cuts_of(|| {
+                crate::clearance::head_on(&body, face, &line, (0.0, super::super::place_mid(length)), band()).unwrap()
+            });
+            println!("{what}: {:.1} ms, {cuts} cuts, reached {:e} of {len:e} ({:?})", start.elapsed().as_secs_f64() * 1e3, h.reached, h.stop);
+        };
+        let from = |chart: &NurbsSurface<f64>, (u, v): (f64, f64), (a, b): (f64, f64), sine: f64| {
+            let j = chart.ders(u, v);
+            let along = (j.du * a + j.dv * b).normalize();
+            let n = j.du.cross(j.dv).normalize();
+            (chart.eval(u, v), along * (1.0f64 - sine * sine).sqrt() + n * sine)
+        };
+        let square = rect((0.1, 0.9), (0.1, 0.9));
+        for sine in [0.5, 1e-2, 1e-4, 1e-6, 1e-8, 0.0] {
+            let (p, d) = from(&chart, (0.1, 0.1), (1.0, 1.0), sine);
+            timed(&format!("corner, sine {sine}"), &chart, &square, p, d, 0.5);
+        }
+        // Along a side, a little inside it, a little off the wall.
+        for inset in [2.0, 20.0, 200.0] {
+            let (p, d) = from(&chart, (0.1, 0.1 + inset * level), (1.0, 0.0), 1e-9);
+            timed(&format!("beside a side, {inset} levels in"), &chart, &square, p, d, 0.7);
+        }
+        // A long trim: a comb of 40 teeth.
+        let mut comb = vec![(0.05, 0.05), (0.95, 0.05), (0.95, 0.9)];
+        let teeth = 40;
+        for k in (0..teeth).rev() {
+            let (x0, x1) = (0.05 + 0.9 * f64::from(k) / f64::from(teeth), 0.05 + 0.9 * (f64::from(k) + 0.5) / f64::from(teeth));
+            comb.extend([(x1, 0.9), (x1, 0.5), (x0, 0.5), (x0, 0.9)]);
+        }
+        comb.dedup();
+        if comb.last() == comb.first() { comb.pop(); }
+        for sine in [1e-2, 1e-6] {
+            let (p, d) = from(&chart, (0.05, 0.05), (1.0, 0.3), sine);
+            timed(&format!("a comb of {} sides, sine {sine}", comb.len()), &chart, &comb, p, d, 0.5);
+        }
+        // A dense net: a degree-1 roof of 200 rows on an arc.
+        let rows: Vec<(f64, f64)> = (0..200).map(|k| (f64::from(k) * 0.005, 0.0)).collect();
+        let dense = ruled(&rows);
+        for sine in [1e-2, 1e-6] {
+            let j = dense.ders(0.3, 0.2);
+            let n = j.du.cross(j.dv).normalize();
+            let along = (j.du * 0.3 + j.dv).normalize();
+            let d = along * (1.0f64 - sine * sine).sqrt() + n * sine;
+            timed(&format!("a net of 200 rows, sine {sine}"), &dense, &rect((0.25, 0.75), (0.1, 0.9)), dense.eval(0.3, 0.1), d, 0.5);
+        }
+    }
+}

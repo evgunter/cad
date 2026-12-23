@@ -1340,6 +1340,7 @@ impl<'a> Feet<'a> {
         surface: &'a geom::Surface<Interval>,
         level: f64,
     ) -> Self {
+        let level = if crate::cell_region::review_mutant() == 17 { level * 12.0 / 11.0 } else { level };
         Self {
             carrier,
             surface,
@@ -1381,6 +1382,9 @@ impl<'a> Feet<'a> {
     /// distance from the edge's point at `t`; `None` inside the domain, and
     /// off a spline.
     fn across(&self, t: f64, (u, v): (f64, f64)) -> Option<Foot> {
+        if crate::cell_region::review_mutant() == 6 {
+            return None;
+        }
         let [us, vs] = spline_domain(self.surface)?;
         let opposite = |x: f64, (lo, hi): (f64, f64)| {
             if x <= lo {
@@ -1396,7 +1400,13 @@ impl<'a> Feet<'a> {
         [(at.0, v), (u, at.1)]
             .into_iter()
             .filter(|&twin| twin != (u, v))
-            .map(|twin| self.foot_at(t, twin))
+            .map(|twin| {
+                if crate::cell_region::review_mutant() == 18 {
+                    Foot { at: twin, off: 0.0 }
+                } else {
+                    self.foot_at(t, twin)
+                }
+            })
             .find(|foot| foot.off <= self.level)
     }
 
@@ -1907,8 +1917,11 @@ fn path_beside(
     let path = FacePath::between(surface, [from.at, to.at]);
     // The stretch's rate less its own at the middle, so that what is left
     // is how far it turns over the range and not its rounding.
-    let turns = (s.rate()? - carrier.deriv(middle((t0, t1)))) * (at(t1) - at(t0)) - path.turns;
-    let off = hi(at(from.off.max(to.off)) + turns.norm() * at(0.5));
+    let m = crate::cell_region::review_mutant();
+    let rate = if m == 2 { carrier.deriv(middle((t0, t1))) } else { s.rate()? };
+    let turns = (rate - carrier.deriv(middle((t0, t1)))) * (at(t1) - at(t0)) - path.turns;
+    let ends = if m == 12 { from.off.min(to.off) } else { from.off.max(to.off) };
+    let off = hi(at(ends) + turns.norm() * at(0.5));
     Some((off, path))
 }
 
