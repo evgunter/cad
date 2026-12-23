@@ -5025,8 +5025,9 @@ fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
 /// cancel have a corner off the chord, and bound something, which a tie at
 /// one vertex does not order.
 ///
-/// A corner definitely off answers `false`, whatever the others read. With
-/// none off and one in band the question is open, and escalates.
+/// The corners are read in the run's order, up to the first that is not on
+/// the chord: definitely off answers `false`, and in band the question is
+/// open and escalates.
 ///
 /// On a cylinder's wall the chord is not yet computed, and the segment
 /// stands for it: it is the ruling between the two ends, along which the
@@ -5053,16 +5054,14 @@ fn corners_on_chord<T: Decide>(
         .half_edge_end(h2)
         .ok_or(desync("a ring-run half's ends no longer resolve"))?;
     let (chord, length) = geom::Line::chord(at(start), at(end));
-    let mut open = None;
     for &v in corners {
         let off = Margin::of(chord.distance_within(at(v), (T::zero(), length)));
-        match decide("bool_ring_run_corner_on_chord", off, band) {
-            Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok(false),
-            Err(diag) => open = open.or(Some(diag)),
+        let read = decide("bool_ring_run_corner_on_chord", off, band).map_err(winding_undecided)?;
+        if read != Sign::Zero {
+            return Ok(false);
         }
     }
-    open.map_or(Ok(true), |diag| Err(winding_undecided(diag)))
+    Ok(true)
 }
 
 /// What a chord arc's mef run captures of the still-loose halves, worst
