@@ -110,6 +110,37 @@ index 35d264418..9d28f7b8d 100644
      let mut r = Recorder::new();
      declare(&mut r, "depth", 1.0);
      r.push(DocEdit::DeclareVar {
+diff --git a/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs b/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
+index cb36dabfd..355502d40 100644
+--- a/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
++++ b/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
+@@ -143,7 +143,7 @@ fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
+ }
+ 
+ /// A gap measure: the document after it and the measure.
+-fn gap_node(doc: &ProfileDoc, outer: &SitedRef, inner: &SitedRef) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn gap_node(doc: &ProfileDoc, outer: &SitedRef, inner: &SitedRef) -> (ProfileDoc, RecipeNodeId) {
+     crate::fixture::measure_node(
+         doc,
+         MeasurePrimitive::Gap { outer: 0, inner: 1 },
+@@ -187,7 +187,7 @@ fn wall(bore: bool, r: f64) -> impl Fn(V) -> f64 {
+ /// **A pin and a bore, posed off the axes, the radius `r` toleranced**,
+ /// and the cube's edge crossing the wall at a slant: the document, the
+ /// wall, the edge and its foot vertex.
+-fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRef) {
++pub(crate) fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRef) {
+     let doc = ProfileDoc::empty_derived("gap-round-wall", Tol::witness());
+     let (doc, _) = step(
+         doc,
+@@ -223,7 +223,7 @@ fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRe
+ /// Where the cube's edge stands for each wall: across the pin, passing
+ /// within the radius of its axis, and across the bore's hollow with its
+ /// ends in the plate.
+-fn corner(bore: bool) -> V {
++pub(crate) fn corner(bore: bool) -> V {
+     let mid = add(AT, turned([0.0, 0.0, 1.0]), 1.0);
+     if bore {
+         [mid[0] + 0.2, mid[1] - 0.1, mid[2] - 0.5]
 diff --git a/crates/editor-core/tests/m10_3_driver_interval.rs b/crates/editor-core/tests/m10_3_driver_interval.rs
 index 664c7baa2..ad7b9fbf9 100644
 --- a/crates/editor-core/tests/m10_3_driver_interval.rs
@@ -555,10 +586,10 @@ index 000000000..37ccc0f86
 +}
 diff --git a/crates/editor-core/tests/zz_sweep.rs b/crates/editor-core/tests/zz_sweep.rs
 new file mode 100644
-index 000000000..cdd933ae7
+index 000000000..88af0870c
 --- /dev/null
 +++ b/crates/editor-core/tests/zz_sweep.rs
-@@ -0,0 +1,635 @@
+@@ -0,0 +1,652 @@
 +//! NEVER MERGE. The certification sweep of the switch's deletion: each case
 +//! is one document over a narrow box (`ZZ_H` half-width, default eps/16),
 +//! driven with 8 leaves. `ZZ_CASE` is a case's index or its name
@@ -569,7 +600,7 @@ index 000000000..cdd933ae7
 +//! A case is built only when it is driven: `ZZ_SET=narrow` (the default) is
 +//! the list above, `ZZ_SET=every` that list with every variable singly,
 +//! `ZZ_SET=wide` the one at real widths, `ZZ_LEAVES` the leaf
-+//! budget (8), and `zz_vars` prints each wide case's boxed variables.
++//! budget (8), several cases go in one process as `ZZ_CASE='a;b'`, and `zz_vars` prints each wide case's boxed variables.
 +#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, unused)]
 +use crate::fixture::{self, Recorder, len};
 +use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
@@ -926,6 +957,14 @@ index 000000000..cdd933ae7
 +            });
 +        }
 +    }
++    for bore in [false, true] {
++        use crate::gap_reads_a_cell_against_a_round_face as gap;
++        let n = if bore { "bore" } else { "pin" };
++        put(&mut out, format!("row:round_gap_{n} 1e-4"), move || {
++            let (doc, wall, edge, _) = gap::round_wall(bore, gap::corner(bore));
++            gap::gap_node(&doc, &wall, &edge).0
++        });
++    }
 +    for h in [1.0e-4, 1.0e-3, 1.0e-2, 5.0e-2, 0.1, 0.25] {
 +        for taken in [false, true] {
 +            put(
@@ -1073,12 +1112,26 @@ index 000000000..cdd933ae7
 +
 +#[test]
 +fn zz_case() {
++    let all = cases();
++    for want in std::env::var("ZZ_CASE")
++        .expect("ZZ_CASE names cases")
++        .split(';')
++    {
++        let i = want
++            .parse()
++            .unwrap_or_else(|_| all.iter().position(|(n, _)| n == want).expect("a case"));
++        println!("== {want}");
++        one(i, &all[i].0, &all[i].1());
++        println!("== end");
++    }
++}
++/// One case: its drive's row, and each node that parts, escalates or fails.
++fn one(i: usize, name: &str, doc: &ProfileDoc) {
 +    let tol = Tol::witness();
-+    let (i, name, doc) = case();
-+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
++    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
 +    let t = std::time::Instant::now();
 +    let v = drive(
-+        &doc,
++        doc,
 +        &analyzed,
 +        &DriveConfig {
 +            max_leaves: std::env::var("ZZ_LEAVES").map_or(8, |n| n.parse().unwrap()),
@@ -1128,19 +1181,14 @@ index 000000000..cdd933ae7
 +                    param_box: Some(Arc::new(ParamBox::of(&analyzed))),
 +                    ..EvalOptions::default()
 +                };
-+                let w: Evaluation<f64> = evaluate(
-+                    &doc,
-+                    None,
-+                    &CancelToken::new(),
-+                    &EvalOptions::default(),
-+                    tol,
-+                );
++                let w: Evaluation<f64> =
++                    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
 +                geom_core::sym::with_session_rules(
 +                    DriveConfig::default().symbolic.budget(),
 +                    SymRules::shipped(),
 +                    || {
 +                        let ev: Evaluation<SI> =
-+                            evaluate(&doc, None, &CancelToken::new(), &opts, tol);
++                            evaluate(doc, None, &CancelToken::new(), &opts, tol);
 +                        for id in &ev.order {
 +                            let (a, b) = (w.result(*id), ev.result(*id));
 +                            let ea = a

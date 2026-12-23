@@ -8,7 +8,7 @@
 //! A case is built only when it is driven: `ZZ_SET=narrow` (the default) is
 //! the list above, `ZZ_SET=every` that list with every variable singly,
 //! `ZZ_SET=wide` the one at real widths, `ZZ_LEAVES` the leaf
-//! budget (8), and `zz_vars` prints each wide case's boxed variables.
+//! budget (8), several cases go in one process as `ZZ_CASE='a;b'`, and `zz_vars` prints each wide case's boxed variables.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, unused)]
 use crate::fixture::{self, Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
@@ -365,6 +365,14 @@ fn wide() -> Cases {
             });
         }
     }
+    for bore in [false, true] {
+        use crate::gap_reads_a_cell_against_a_round_face as gap;
+        let n = if bore { "bore" } else { "pin" };
+        put(&mut out, format!("row:round_gap_{n} 1e-4"), move || {
+            let (doc, wall, edge, _) = gap::round_wall(bore, gap::corner(bore));
+            gap::gap_node(&doc, &wall, &edge).0
+        });
+    }
     for h in [1.0e-4, 1.0e-3, 1.0e-2, 5.0e-2, 0.1, 0.25] {
         for taken in [false, true] {
             put(
@@ -512,12 +520,26 @@ fn hist<'a>(it: impl Iterator<Item = &'a str>) -> BTreeMap<String, usize> {
 
 #[test]
 fn zz_case() {
+    let all = cases();
+    for want in std::env::var("ZZ_CASE")
+        .expect("ZZ_CASE names cases")
+        .split(';')
+    {
+        let i = want
+            .parse()
+            .unwrap_or_else(|_| all.iter().position(|(n, _)| n == want).expect("a case"));
+        println!("== {want}");
+        one(i, &all[i].0, &all[i].1());
+        println!("== end");
+    }
+}
+/// One case: its drive's row, and each node that parts, escalates or fails.
+fn one(i: usize, name: &str, doc: &ProfileDoc) {
     let tol = Tol::witness();
-    let (i, name, doc) = case();
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     let t = std::time::Instant::now();
     let v = drive(
-        &doc,
+        doc,
         &analyzed,
         &DriveConfig {
             max_leaves: std::env::var("ZZ_LEAVES").map_or(8, |n| n.parse().unwrap()),
@@ -567,19 +589,14 @@ fn zz_case() {
                     param_box: Some(Arc::new(ParamBox::of(&analyzed))),
                     ..EvalOptions::default()
                 };
-                let w: Evaluation<f64> = evaluate(
-                    &doc,
-                    None,
-                    &CancelToken::new(),
-                    &EvalOptions::default(),
-                    tol,
-                );
+                let w: Evaluation<f64> =
+                    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
                 geom_core::sym::with_session_rules(
                     DriveConfig::default().symbolic.budget(),
                     SymRules::shipped(),
                     || {
                         let ev: Evaluation<SI> =
-                            evaluate(&doc, None, &CancelToken::new(), &opts, tol);
+                            evaluate(doc, None, &CancelToken::new(), &opts, tol);
                         for id in &ev.order {
                             let (a, b) = (w.result(*id), ev.result(*id));
                             let ea = a
