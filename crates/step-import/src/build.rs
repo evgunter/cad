@@ -987,7 +987,7 @@ fn served_pair(
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
                 Ok(geom_brep::SiteReading::OnArc(foot)) => {
-                    Some(carried.components()[foot.component].carrier.clone())
+                    Some(carried.components()[foot.component].carrier().clone())
                 }
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
@@ -1011,7 +1011,7 @@ fn served_pair(
                 let nearest = carried
                     .components()
                     .iter()
-                    .map(|c| gap_to(&c.carrier, mid))
+                    .map(|c| gap_to(c.carrier(), mid))
                     .fold(f64::INFINITY, f64::min);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
