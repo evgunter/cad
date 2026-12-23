@@ -15488,9 +15488,8 @@ fn leaving_edge(
     };
     let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
         Some(Sign::Positive) => Leaves::Face,
-        // Before a decided fall: a zero's rounding has a sign.
-        _ if at_order_two() => Leaves::Face,
         Some(Sign::Negative) => Leaves::Reflex,
+        _ if at_order_two() => Leaves::Face,
         _ => Leaves::Undecided,
     };
     Some(Leaving {
@@ -48191,17 +48190,19 @@ mod presentation_rows {
     /// [`rim_off_the_curve`] on a unit cylinder, the curve's slope at the
     /// vertex a point either side of zero. At a depth of 0.8 of the band's
     /// zero the corner is read alone whichever way the slope points; at 1.25
-    /// it is read alone where the rim rises, at order one, and is one run
-    /// where it falls. Red if a decided fall is a reflex corner before its
-    /// depth is asked.
+    /// it is one run either way. Red if a slope with a sign is refused for it.
     #[test]
     fn a_straight_edge_that_falls_is_read_by_its_depth() {
         let cell = (-0.05, 0.05);
-        for (depth, want) in [(0.8, ["alone", "alone"]), (1.25, ["alone", "run"])] {
+        for (depth, want) in [(0.8, "alone"), (1.25, "run")] {
             let d = slope_for_depth(depth).hi();
-            let mut got = [-d, d].map(|slope| rim_off_the_curve(1.0, iv0(slope), 0.0, cell));
-            got.sort_unstable();
-            assert_eq!(got, want, "a depth of {depth} of the band's zero");
+            for slope in [-d, d] {
+                assert_eq!(
+                    rim_off_the_curve(1.0, iv0(slope), 0.0, cell),
+                    want,
+                    "a slope of {slope:e}, a depth of {depth} of the band's zero"
+                );
+            }
         }
     }
 
@@ -71079,6 +71080,25 @@ mod tied_rows {
                 let got = off_the_floor(c, rise, high, 1.0, shared);
                 assert!(got.is_none(), "high {high}, {what}: {got:?}");
             }
+        }
+        // Nor is a corner off the surface past the band, or one at another
+        // vertex than the pair's.
+        let s = graph_face([0.0, 1.0, 0.0], 0.5, false);
+        let zero = Zero::Point(Side::XLo, Side::YLo, key(1));
+        let p = piece(&s, (0.0, 1.0), (0.0, 1.0), zero);
+        let off = 4.0 * band().escalate();
+        for (height, vertex, read) in [
+            (0.0, 1, true),
+            (off, 1, false),
+            (-off, 1, false),
+            (0.0, 2, false),
+        ] {
+            let psi = Psi::Carrier(Implicit::Plane {
+                o: p3(0.0, 0.0, height),
+                n: v3(0.0, 0.0, 1.0),
+            });
+            let got = tangent_at(&psi, &p, (key(vertex), p3(0.0, 0.0, 0.0)), band());
+            assert_eq!(!got.is_empty(), read, "{height:e} off, at vertex {vertex}");
         }
         // The turning bend is one sign in the cell short of its turn.
         let got = off_the_floor([0.0, 1.0, -1.0], 0.5, false, 0.25, true);
