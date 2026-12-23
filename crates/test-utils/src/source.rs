@@ -2557,15 +2557,24 @@ pub fn test_only_cfg(predicate: &str) -> bool {
 /// one: each is test code, with everything under it.
 fn test_mounted(files: &[(String, String)]) -> Vec<String> {
     let mut out = Vec::new();
-    // Lexing is the cost, and a file that ends no line's `mod <name>` in
-    // `;` mounts nothing.
+    // Lexing is the cost, so only a file that may mount one is lexed: a
+    // line `mod <name>;` with a `#[cfg` since the last item ended.
     let may_mount = |text: &str| {
-        text.contains("#[cfg")
-            && (text.lines()).any(|line| {
-                after_visibility(line.trim())
+        let mut gated = false;
+        text.lines().map(str::trim).any(|line| {
+            gated |= line.contains("#[cfg");
+            let item = line.rsplit_once(']').map_or(line, |(_, item)| item);
+            let mounts = [line, item].iter().any(|item| {
+                after_visibility(item)
                     .strip_prefix("mod ")
                     .is_some_and(|rest| rest.contains(';'))
-            })
+            });
+            let found = gated && mounts;
+            if line.ends_with([';', '{', '}']) {
+                gated = false;
+            }
+            found
+        })
     };
     for (rel, text) in files.iter().filter(|(_, text)| may_mount(text)) {
         let bare = code_only(text);
