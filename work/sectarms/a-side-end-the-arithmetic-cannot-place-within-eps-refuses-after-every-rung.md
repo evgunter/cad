@@ -16,9 +16,11 @@ nearly osculating row's arm at ε 1e-12
 ## What
 
 A 1 m sphere on `z = 0.505x² + 0.495y²` over `[−0.1, 0.1]²` is read and
-carried, and its chords certify at rest, at ε 1e-7, 1e-9, 1e-10 and
-1e-11, in 1 to 2 s (opt-level 1). At 3e-12 and 1e-12 the pair refuses
-`Unaccounted`, after about 100 s.
+carried, and its chords certify at rest, from ε 1e-7 down to 7e-12, in 1
+to 2 s (opt-level 1). At 6e-12, 3e-12 and 1e-12 the pair refuses
+`Unaccounted`, naming the end no reading places
+(`OneArcRefusal::EndUndecided`), after about 100 s. (At 5e-12, 4e-12 and
+2e-12 it refuses at the node's box, in 1 s.)
 
 Limb 3's tube is a graph there at every rung. Its one-arc proof is what
 is not decided: `one_arc::reaches_end` asks whether the arc's solution
@@ -36,8 +38,10 @@ Two things are open:
 
 - **The cost.** The stretch follows from the arithmetic at the end's
   point and not from the rung, yet every one of `SSI_TUBE_RUNGS` rungs,
-  for both layouts and every node grade, asks the end again. An end no
-  rung can place could refuse after the first.
+  for both layouts, asks the end again. An end no rung can place could
+  refuse after the first. A rung whose window straddles stops there
+  (`ssi::certify::climb_tube`), which does not help here: every window is
+  zero-free, and the one-arc walk is what costs.
 - **The reach.** A proof that reads a sign on each side at ε in place of
   bisecting was tried (the slice drawn in until the wall over it lies
   within ε of the end). It did not decide this pose at 1e-12, and was
