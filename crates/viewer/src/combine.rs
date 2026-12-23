@@ -33,6 +33,7 @@ use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
+use crate::nodes::HeldPick;
 use crate::seats::{
     FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said, picks_line,
 };
@@ -40,7 +41,6 @@ use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
     PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
-use crate::tree::HeldPick;
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{SpokenVar, VarId, VarKind};
@@ -522,7 +522,7 @@ fn lost_face(
     held: &HeldPick,
 ) -> Option<Box<pncad::select::Resolution>> {
     let face = held.face();
-    let verdict = crate::tree::pick_resolution(doc, eval, face.node, face.body, &face.name);
+    let verdict = crate::nodes::pick_resolution(doc, eval, face.node, face.body, &face.name);
     (!crate::session::select::resolves(&verdict)).then(|| Box::new(verdict))
 }
 
@@ -988,14 +988,14 @@ impl core::fmt::Display for PlaneEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { plane, .. } => {
-                crate::tree::display_said(self, Speaker::held(plane.said()), f)
+                crate::nodes::display_said(self, Speaker::held(plane.said()), f)
             }
             Self::DefinedLost { .. } | Self::NotAPlane { .. } => {
                 // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG,
                 // f)`): its spelling with no document, which no pane paints; a painted surface says
                 // the value by its document (`Said`), and the painted-run check reads what it
                 // paints
-                crate::tree::display_said(self, Speaker::TAG, f)
+                crate::nodes::display_said(self, Speaker::TAG, f)
             }
         }
     }
@@ -1055,14 +1055,14 @@ pub fn moved_with(doc: &Doc<ProfileProgram>, profile: RecipeNodeId) -> Vec<Recip
 }
 
 /// **The line saying what moves** ([`moved_with`]): each reader, as the
-/// chrome names a node of `doc` ([`crate::tree::name_of`]).
+/// chrome names a node of `doc` ([`crate::nodes::name_of`]).
 pub fn moves_line(moves: &[RecipeNodeId], doc: &Doc<ProfileProgram>) -> String {
     if moves.is_empty() {
         return "nothing reads it, so it moves alone".to_owned();
     }
     let readers: Vec<String> = moves
         .iter()
-        .map(|&node| crate::tree::name_of(doc, node))
+        .map(|&node| crate::nodes::name_of(doc, node))
         .collect();
     format!("moves with it: {}", readers.join(", "))
 }
@@ -1267,7 +1267,7 @@ impl RepickTool {
 
     /// **The tool's sentence**: its name, then what it has to say, as
     /// [`crate::tools::ToolKind::says`] composes a tool's.
-    pub fn says(&self, what: &impl crate::tree::Plain) -> String {
+    pub fn says(&self, what: &impl crate::nodes::Plain) -> String {
         crate::tools::compose(&self.name(), what)
     }
 
@@ -1765,14 +1765,14 @@ impl Say for RepickEvent {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for RepickEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -2279,11 +2279,11 @@ impl core::fmt::Display for AssertionEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { face, .. } => {
-                crate::tree::display_said(self, Speaker::held(face.said()), f)
+                crate::nodes::display_said(self, Speaker::held(face.said()), f)
             }
             Self::SeveralCopies { node, .. } => {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
-                crate::tree::display_said(self, Speaker::held(&held), f)
+                crate::nodes::display_said(self, Speaker::held(&held), f)
             }
         }
     }
@@ -2669,7 +2669,7 @@ pub enum StepClearFault {
     Stale,
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
-    /// rows draw it ([`crate::tree::standing_as_drawn`]), says
+    /// rows draw it ([`crate::nodes::standing_as_drawn`]), says
     /// why and where the repair is.
     ///
     /// Its `through` may be a mate, which is not the DAG ancestor
@@ -2689,33 +2689,33 @@ pub enum StepClearFault {
     /// value, which is the evaluator's own question.
     NotOneBody {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
     },
     /// The input is ∅, the empty value: a body of no solids, with no
     /// material to step a copy clear of.
     Empty {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
     },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
         /// The split, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
         /// The half read.
         half: SplitHalf,
     },
     /// The measuring tessellation refused.
     Unmeasured {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
         /// The tessellator's own refusal.
         error: pncad::mesh::TessellateError,
     },
     /// The body's mesh has no extent to step by.
     NoExtent {
         /// The node picked, as the landed document held it.
-        input: crate::tree::Named,
+        input: crate::nodes::Named,
     },
 }
 
@@ -2737,7 +2737,7 @@ impl StepClearFault {
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
-                crate::tree::said(&Said(standing, Speaker::held(held)).sentence())
+                crate::nodes::said(&Said(standing, Speaker::held(held)).sentence())
             ),
             Self::NotOneBody { input } => write!(
                 f,
@@ -2819,11 +2819,11 @@ pub fn step_clear_of(
     let (node, port) = crate::world::read_output(doc, input)
         .unwrap_or_else(|| unreachable!("a body read the session admitted names an output"));
     eval.built(node).map_err(|standing| {
-        let standing = crate::tree::standing_as_drawn(standing, eval);
+        let standing = crate::nodes::standing_as_drawn(standing, eval);
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
-    let spoken = || crate::tree::Named::of(doc, node);
+    let spoken = || crate::nodes::Named::of(doc, node);
     // A family built, and is no one body to step clear of.
     // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
     // as drawn; this second read only tells a family (no one body to step clear of, `NotOneBody`)
@@ -2920,7 +2920,7 @@ impl StepClearFault {
     /// ([`crate::session::Refusal::respoken`]).
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
-        let again = |node: crate::tree::Named| node.respoken(doc);
+        let again = |node: crate::nodes::Named| node.respoken(doc);
         match self {
             Self::NoValue { standing, held } => Self::NoValue {
                 standing,
@@ -2999,9 +2999,18 @@ pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
 /// **A body a combine reads, as its control names it**: its node, the
 /// member read where the read picks one (`Pattern 1[1]`), and the half
 /// read of a split.
-fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Formula>) -> Sentence {
+pub(crate) fn operand_said(
+    doc: &Doc<ProfileProgram>,
+    read: &pncad::document::BodyRead<Formula>,
+) -> Sentence {
     let Some((node, port)) = crate::world::read_output(doc, &read.read) else {
-        return Sentence::from("a body");
+        // A piece of a copy is no output, and is said as the read it is.
+        return match &read.read {
+            Operand::Var(var) if doc.var(*var).is_some() => {
+                pncad::document::sentence!(Speaker::of(doc).read(*var))
+            }
+            _ => Sentence::from("a body"),
+        };
     };
     // An index is a `Count` literal at every read a tool writes; the
     // per-member creation's own index names no one member.
@@ -3020,7 +3029,7 @@ fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Form
         .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
         .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
         .map_or_else(String::new, |half| {
-            format!("the {} half of ", crate::tree::split_half_label(half))
+            format!("the {} half of ", crate::nodes::split_half_label(half))
         });
     pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
 }
@@ -3063,33 +3072,46 @@ pub fn relating_words(
     op: BooleanOp,
     relates: &[Relation],
 ) -> Option<String> {
+    (!relates.is_empty()).then(|| into_words(doc, relates, boolean_op_label(op)))
+}
+
+/// **The relations `relates` writes, and then the act `then`, as one
+/// control says them** ([`relating_words`]'s sentence, for every press
+/// that may write a placement and then does something): `then` alone
+/// where it writes none.
+pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: &str) -> String {
     let (mut moved, mut placed) = (Vec::new(), Vec::new());
     let mut home = None;
     for relation in relates {
         let into = match relation {
             Relation::Move { placement, into } => {
-                moved.push(crate::tree::name_of(doc, *placement));
+                moved.push(crate::nodes::name_of(doc, *placement));
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::tree::said_in(doc, &operand_said(doc, body)));
+                placed.push(crate::nodes::said_in(doc, &operand_said(doc, body)));
                 into
             }
         };
         home = Some(*into);
     }
-    let home = crate::spaces::Stands::at(doc, home?).name();
     let acts = [("move", moved), ("place", placed)]
         .into_iter()
         .filter(|(_, named)| !named.is_empty())
         .map(|(verb, named)| format!("{verb} {}", listed(&named)))
         .collect::<Vec<_>>()
         .join(" and ");
-    let mut words = format!("{acts} into {home} and {}", boolean_op_label(op));
+    let mut words = home.map_or_else(
+        || then.to_owned(),
+        |home| {
+            let home = crate::spaces::Stands::at(doc, home).name();
+            format!("{acts} into {home} and {then}")
+        },
+    );
     if let Some(first) = words.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    Some(words)
+    words
 }
 
 /// `A`, `A and B`, `A, B and C`.
