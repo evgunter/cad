@@ -57,6 +57,14 @@ pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 pub(crate) const EDITS_PLACEMENT: &str =
     "where this copy stands: mates to other parts, offsets and turns";
 
+/// The label on the button that opens a datum's editor, in the words of
+/// that editor's own line ([`crate::placement::PlacementEditor::prompt`]).
+pub(crate) const EDIT_DATUM: &str = "edit datum";
+
+/// What [`EDIT_DATUM`] says on hover, as [`EDITS_PLACEMENT`] does.
+pub(crate) const EDITS_DATUM: &str =
+    "where this datum stands: mates to what it meets, offsets and turns";
+
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
@@ -1442,10 +1450,7 @@ impl ViewerBehavior<'_> {
         let Some(held) = doc.node(node) else {
             return;
         };
-        let doors = placement_doors(
-            doc,
-            &crate::world::placements_through(doc, node, self.session.selection().entity_name()),
-        );
+        let doors = editor_doors(doc, node, self.session.selection().entity_name());
         let clicks = placement_controls(ui, &crate::nodes::constraint_rows(node, held), &doors);
         let opened = if let Some(mate) = clicks.remove {
             crate::placement::PlacementEditor::edit_striking(doc, mate)
@@ -2668,7 +2673,9 @@ pub(crate) struct PlacementClicks {
 pub(crate) struct PlacementDoor {
     pub(crate) placement: RecipeNodeId,
     pub(crate) says: String,
-    /// What the button says on hover: the body copied, by its tag, which
+    /// What the editor is for, on hover.
+    pub(crate) edits: &'static str,
+    /// What the button says on hover besides: the body copied, by its tag, which
     /// tells two of one name apart (G4).
     pub(crate) hover: Option<String>,
 }
@@ -2717,10 +2724,31 @@ pub(crate) fn placement_doors(
                     || EDIT_PLACEMENT.to_owned(),
                     |moves| format!("{EDIT_PLACEMENT} of {moves}"),
                 ),
+                edits: EDITS_PLACEMENT,
                 hover: copied.as_ref().map(crate::nodes::node_hover),
             }
         })
         .collect()
+}
+
+/// **The doors a selection of `node`, through the entity `name`, offers**:
+/// a datum's own editor ([`EDIT_DATUM`]), since it is placed as a copy is
+/// and copies nothing; otherwise those of the placements it stands through
+/// ([`placement_doors`]).
+pub(crate) fn editor_doors(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    name: Option<&pncad::prelude::StableName>,
+) -> Vec<PlacementDoor> {
+    if doc.node(node).is_some_and(Node::is_datum) {
+        return vec![PlacementDoor {
+            placement: node,
+            says: EDIT_DATUM.to_owned(),
+            edits: EDITS_DATUM,
+            hover: None,
+        }];
+    }
+    placement_doors(doc, &crate::world::placements_through(doc, node, name))
 }
 
 /// The doors drawn as buttons, one under another; the placement clicked.
@@ -2730,7 +2758,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
+        let button = ui.small_button(&door.says).on_hover_text(door.edits);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -4411,6 +4439,7 @@ mod tests {
         let doors = [super::PlacementDoor {
             placement: NODE,
             says: EDIT_PLACEMENT.to_owned(),
+            edits: super::EDITS_PLACEMENT,
             hover: None,
         }];
         assert_eq!(

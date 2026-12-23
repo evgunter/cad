@@ -1321,7 +1321,8 @@ impl Repicking {
             O::Target => seat(Seat::SplitTarget),
             O::Body => seat(Seat::MirrorBody),
             O::From => seat(Seat::SubtractFrom),
-            O::Profile | O::Section(_) | O::Path => seat(Seat::Profile),
+            O::Profile | O::Section(_) => seat(Seat::Profile),
+            O::Path => seat(Seat::Path),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
             O::Frame => Some(Self::Frame(None)),
@@ -1648,7 +1649,9 @@ impl RepickTool {
     pub fn pick_kinds(&self) -> crate::pickindex::PickKinds {
         use crate::pickindex::PickKinds;
         match &self.held {
-            Repicking::Seat(seats) if seats.role(0) == Seat::Profile => PickKinds::Any,
+            Repicking::Seat(seats) if matches!(seats.role(0), Seat::Profile | Seat::Path) => {
+                PickKinds::Any
+            }
             Repicking::Seat(_) => PickKinds::FacesAndEdges,
             Repicking::Frame(_) => PickKinds::FacesAndDatums,
             // A face: a datum's plane is its frame's `xy`, which the

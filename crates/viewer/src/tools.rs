@@ -892,6 +892,46 @@ impl OpenTool {
         }
     }
 
+    /// **The set of edges or faces it holds**, each as the pick of it, which
+    /// a second click lets go of; empty for a tool that holds no set.
+    fn set(&self) -> Vec<Selection> {
+        let edges = |tool: &BlendTool| {
+            let held = tool.held_edges();
+            (held.iter())
+                .flat_map(|held| {
+                    held.names.iter().map(|name| {
+                        Selection::Edge(crate::session::EdgeSelection {
+                            name: name.clone(),
+                            node: held.node,
+                            body: held.body,
+                        })
+                    })
+                })
+                .collect()
+        };
+        let faces = |tool: &crate::shelltool::ShellTool| {
+            (tool.picks().iter().cloned())
+                .map(Selection::Face)
+                .collect()
+        };
+        match self {
+            Self::Blend(tool) => edges(tool),
+            Self::Shell(tool) => faces(tool),
+            Self::Repick(tool) => (tool.edges().map(edges))
+                .or(tool.faces().map(faces))
+                .unwrap_or_default(),
+            Self::Place(_)
+            | Self::Boolean(_)
+            | Self::Split(_)
+            | Self::Pattern(_)
+            | Self::Part(_)
+            | Self::Mirror(_)
+            | Self::Assertion(_)
+            | Self::Loft(_)
+            | Self::ProfileOnFace(_) => Vec::new(),
+        }
+    }
+
     /// Which kind this is — the vocabulary the rules that do not need
     /// the tool's own state are addressed in.
     pub fn kind(&self) -> ToolKind {
@@ -981,6 +1021,9 @@ pub struct Tools {
     /// The picks last fed that a row of the open placement editor took
     /// ([`Self::take_answered`]).
     answered: Vec<Selection>,
+    /// The edges and faces of a set just let go of
+    /// ([`Self::take_let_go`]).
+    let_go: Vec<Selection>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
@@ -1137,6 +1180,7 @@ impl Tools {
     /// opened on: what is picked next is picked as in a tool opened empty.
     /// Only a tool holding a list has a way to; for another it does nothing.
     pub fn clear_picks(&mut self) {
+        let before = self.open.clone();
         match &mut self.open {
             Some(OpenTool::Boolean(tool)) => tool.clear(),
             Some(OpenTool::Loft(tool)) => tool.clear(),
@@ -1158,7 +1202,23 @@ impl Tools {
                 | OpenTool::ProfileOnFace(_),
             ) => return,
         }
+        self.lets_go_of(before.as_ref());
         self.opened_on = None;
+    }
+
+    /// Notes what the open tool's set holds no more of what `before` held.
+    fn lets_go_of(&mut self, before: Option<&OpenTool>) {
+        let held = self.open.as_ref().map(OpenTool::set).unwrap_or_default();
+        let before = before.map(OpenTool::set).unwrap_or_default();
+        self.let_go
+            .extend(before.into_iter().filter(|pick| !held.contains(pick)));
+    }
+
+    /// **The edges and faces a second click, or `Clear picks`, let go of
+    /// since last asked**, handed over: one that is the selection too is
+    /// selected no more, or its mark would pass for a held one's.
+    pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
+        core::mem::take(&mut self.let_go)
     }
 
     /// The person made a choice of the open tool's picks.
@@ -1824,6 +1884,7 @@ impl Tools {
             opened_on: _,
             aside: _,
             answered: _,
+            let_go: _,
             on_face_rest: _,
             left,
             datum_kind: _,
@@ -1974,6 +2035,7 @@ impl Tools {
             let edited = self.placement().is_some_and(|tool| tool.door().is_some());
             let (taken, said) = self.feed_pick(doc, index, landed, selection);
             notices.extend(said);
+            self.lets_go_of(before.as_ref());
             if taken && edited {
                 self.answered.push(selection.clone());
             }

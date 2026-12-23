@@ -2229,6 +2229,18 @@ impl ViewerApp {
         // notice shown.
         let mut notices = core::mem::take(&mut self.notices);
         let answered = self.tools.take_answered();
+        // An edge or a face a tool's set let go of is not left selected: a
+        // person reads the selection's mark as the tool's own.
+        let let_go = self.tools.take_let_go();
+        let picked = ops.iter().rev().find_map(|op| match op {
+            // select-pick: admitted — reads what the frame's pick selects
+            SessionOp::Select(pick) => Some(pick),
+            _ => None,
+        });
+        if let_go.contains(picked.unwrap_or_else(|| self.session.selection())) {
+            // select-pick: admitted — unselects, after the tool was fed
+            ops.push(SessionOp::Select(Selection::None));
+        }
         self.follow_the_placement_editor(&mut notices);
         // A tool opened, closed or swapped since the last batch — a
         // Cancel in its panel, the previous batch's commit — retires
@@ -27299,7 +27311,7 @@ mod properties_pane_tests {
             "the pointer resting on the outline hovers the profile"
         );
         assert_eq!(
-            driven.marks().edges().hovered.len(),
+            driven.marks().edges().hovered_outline.len(),
             2 * 4,
             "the hovered profile's four sides are marked"
         );
@@ -27312,7 +27324,7 @@ mod properties_pane_tests {
             "a click on the outline selects the profile"
         );
         assert_eq!(
-            driven.marks().edges().selected.len(),
+            driven.marks().edges().selected_outline.len(),
             2 * 4,
             "the selected profile's four sides are marked"
         );

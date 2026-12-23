@@ -1457,11 +1457,7 @@ fn lit(index: &PickIndex, display: &DisplayView, what: &Referent) -> Lit {
     let (name, node, body) = match what {
         Referent::Datum(node) => {
             return Lit {
-                legs: index
-                    .drawn_outline(*node, display)
-                    .iter()
-                    .flat_map(|polyline| LegLane::of_polyline(polyline).into_segments())
-                    .collect(),
+                legs: outline_segments(index, display, *node),
                 patch: None,
             };
         }
@@ -1579,6 +1575,12 @@ pub struct EdgeOverlay {
     /// the opposite of [`Highlight`]'s convention. [`edge_overlay`]
     /// states why it is decided at this end.
     pub hovered: Vec<[f32; 3]>,
+    /// The selected profile's or datum's outline, two positions per
+    /// segment.
+    pub selected_outline: Vec<[f32; 3]>,
+    /// The hovered profile's or datum's outline, empty where it is the
+    /// selected one.
+    pub hovered_outline: Vec<[f32; 3]>,
     /// Whether the selected edge belongs to a free-moved instance.
     ///
     /// **The base a mark composites over is the same base the shaded
@@ -1697,6 +1699,9 @@ vocabulary! {
     ///   site still shows either side of it — so a site stays seen
     ///   while its failed node is selected to fix it, its whole outline
     ///   marked, and a pick on a site edge still reads as picked.
+    /// - A selected or hovered outline is over the site and under every
+    ///   mark of an edge: the edges it runs along are entities of their
+    ///   own, and one that is held or picked says so.
     /// - The vertices the next pick may name are over all of that and
     ///   under the marks: they are choices, and a mark is a choice made.
     /// - A pair's roles are over a held set, the point over the axis it
@@ -1719,6 +1724,10 @@ vocabulary! {
         Preview,
         /// [`EdgeOverlay::site`].
         Site,
+        /// [`EdgeOverlay::hovered_outline`].
+        HoveredOutline,
+        /// [`EdgeOverlay::selected_outline`].
+        SelectedOutline,
         /// [`EdgeOverlay::held`].
         Held,
         /// [`EdgeOverlay::given`] of [`PairRole::First`].
@@ -1770,6 +1779,8 @@ impl EdgeOverlay {
             EdgeLane::Construction => &self.construction,
             EdgeLane::Preview => &self.preview,
             EdgeLane::Site => &self.site,
+            EdgeLane::HoveredOutline => &self.hovered_outline,
+            EdgeLane::SelectedOutline => &self.selected_outline,
             EdgeLane::Held => &self.held,
             EdgeLane::GivenFirst => &self.given[PairRole::First as usize],
             EdgeLane::GivenSecond => &self.given[PairRole::Second as usize],
@@ -1800,6 +1811,8 @@ impl EdgeOverlay {
             | EdgeLane::Construction
             | EdgeLane::Preview
             | EdgeLane::Site
+            | EdgeLane::HoveredOutline
+            | EdgeLane::SelectedOutline
             | EdgeLane::GivenFirst
             | EdgeLane::GivenSecond
             | EdgeLane::OfferedFirst
@@ -1839,11 +1852,12 @@ impl EdgeOverlay {
 /// [`Highlight`] can leave its pair to the shader because a fragment
 /// sees both of its lanes.
 ///
-/// A committed profile is marked in the same lanes, by its whole drawn
-/// outline ([`PickIndex::drawn_outline`]), its edit preview's while one
-/// draws it in place: hovered where the cursor
+/// A committed profile, and a datum, is marked by its whole drawn
+/// outline ([`PickIndex::drawn_outline`]), a profile's edit preview's
+/// while one draws it in place: hovered where the cursor
 /// is over it, selected where its node is the selection, from the graph
-/// or the viewport alike. Its marks are
+/// or the viewport alike. The two are lanes of their own, under the
+/// marks of the edges an outline runs along ([`EdgeLane`]). Its marks are
 /// never probed: the probe flag says the mark composites over a
 /// probe-tinted body base, and an outline has no body base — the
 /// outline lane draws a moved outline untinted too (filed as
@@ -1866,35 +1880,32 @@ pub fn edge_overlay(
     let hovered_vertex = hover
         .and_then(Hovered::vertex)
         .filter(|vertex| selected_vertex != Some(*vertex));
-    let selected_profile = match selection {
+    let selected_node = match selection {
         Selection::Node(node) => Some(*node),
         _ => None,
     };
-    let hovered_profile = hover
-        .and_then(Hovered::profile)
-        .filter(|node| selected_profile != Some(*node));
+    let hovered_node = hover
+        .and_then(|hover| hover.profile().or(hover.datum()))
+        .filter(|node| selected_node != Some(*node));
     let probed = |node: RecipeNodeId| moved(display, node);
-    let lane = |edge: Option<&EdgeSelection>,
-                vertex: Option<&VertexSelection>,
-                profile: Option<RecipeNodeId>| {
+    let lane = |edge: Option<&EdgeSelection>, vertex: Option<&VertexSelection>| {
         let mut legs = edge.map(mark).unwrap_or_default();
         legs.extend(
             vertex
                 .map(|vertex| vertex_segments(index, display, vertex))
                 .unwrap_or_default(),
         );
-        let outline = profile.map(|node| index.drawn_outline(node, display));
-        for polyline in outline.iter().flat_map(|outline| outline.iter()) {
-            // The seam's undrawn count is dropped here as the edge
-            // mark's is (`edge_segments`): the profile lane carries the
-            // same legs, and its count is the VNEWS badge row's.
-            legs.extend(LegLane::of_polyline(polyline).into_segments());
-        }
         legs
     };
+    let outline = |node: Option<RecipeNodeId>| {
+        node.map(|node| outline_segments(index, display, node))
+            .unwrap_or_default()
+    };
     EdgeOverlay {
-        selected: lane(selected_edge, selected_vertex, selected_profile),
-        hovered: lane(hovered_edge, hovered_vertex, hovered_profile),
+        selected: lane(selected_edge, selected_vertex),
+        hovered: lane(hovered_edge, hovered_vertex),
+        selected_outline: outline(selected_node),
+        hovered_outline: outline(hovered_node),
         selected_probed: selected_edge
             .map(|edge| edge.node)
             .or(selected_vertex.map(|v| v.node))
@@ -1922,6 +1933,20 @@ pub fn edge_overlay(
         profiles: Vec::new(),
         stand_ins: Vec::new(),
     }
+}
+
+/// **A profile's or a datum's drawn outline**, as line-list pairs: empty
+/// for a node the picture draws no outline of.
+///
+/// The legs the display seam cannot hold are dropped uncounted, as an
+/// edge mark's are ([`edge_segments`]): the profile lane carries the same
+/// legs, and its count is the badge row's.
+fn outline_segments(index: &PickIndex, display: &DisplayView, node: RecipeNodeId) -> Vec<[f32; 3]> {
+    index
+        .drawn_outline(node, display)
+        .iter()
+        .flat_map(|polyline| LegLane::of_polyline(polyline).into_segments())
+        .collect()
 }
 
 /// **One edge selection's drawn segments**, as the line-list pairs a
@@ -2897,7 +2922,8 @@ mod tests {
             .find(|node| !index.drawn_outline(**node, &DisplayView::none()).is_empty())
             .expect("the plate draws a profile");
         let selected = Selection::Node(profile);
-        let committed = super::edge_overlay(&index, &DisplayView::none(), &selected, None).selected;
+        let committed =
+            super::edge_overlay(&index, &DisplayView::none(), &selected, None).selected_outline;
         let outline: Vec<Vec<Point3<f64>>> = index
             .drawn_outline(profile, &DisplayView::none())
             .iter()
@@ -2915,7 +2941,7 @@ mod tests {
             node: profile,
             outline,
         }));
-        let marked = super::edge_overlay(&index, &previewing, &selected, None).selected;
+        let marked = super::edge_overlay(&index, &previewing, &selected, None).selected_outline;
         assert!(
             !committed.is_empty(),
             "the control: the committed outline is marked"
