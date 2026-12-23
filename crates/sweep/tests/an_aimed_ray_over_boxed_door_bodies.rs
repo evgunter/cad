@@ -29,7 +29,7 @@ use geom_core::{
 };
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use sweep::test_support::{prism, revolved_about_y_at};
+use sweep::test_support::{finished, prism, prism_on, revolved_about_y_at, sketch_from_axes};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::Body;
 
@@ -419,16 +419,9 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 /// volume). Every member is a solid whose side at infinity is `Out`
 /// (three are read at `f64`).
 ///
-/// **Red, each under one reading put back as it was** in `topo`:
-/// - the loops' turn read on all three components
-///   (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
-///   no ray reads at either width;
-/// - the aim's step reading `solid_contain::edge_clearance` with no
-///   normal (`None` for `Some(normal)` in `loop_aim`): at `± 0.3`
-///   the top cap's ray is set aside on the turn of its own loop;
-/// - (in `geom-core`) the read door's first-order form's remainder not
-///   bounded by its range: at `± 0.25` the walls' rays stop at the top
-///   cap's turn.
+/// **Red where** (in `geom-core`, `sym::read`'s `make`) the read door's
+/// first-order form's remainder is not bounded by its range: at `± 0.25`
+/// the walls' rays stop at the top cap's turn.
 ///
 /// At `± 0.3` a wall's ray stops at the top cap's turn about the
 /// crossing, whose margin is invalid
@@ -1005,4 +998,106 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             );
         }
     }
+}
+
+/// **A boxed slab holding one opaque corner reads its caps by their own
+/// rays**: the unit slab of depth `1 ± 0.3`, one corner's `x` a value of
+/// no expression (as a crossing found by iteration is). The read door
+/// declines on a margin that holds it, the body's ball among them, so
+/// the margins' own intervals are the read, and both caps read `Out`.
+///
+/// **Red, each under one reading** in `topo`:
+/// - the loops' turn read on all three components (`u.dot(w)` for the
+///   second reading of `solid_contain::planar_cross_dot`): no ray reads,
+///   and the slab's side at infinity is undecided;
+/// - the aim's step reading `solid_contain::edge_clearance` with no
+///   normal (`None` for `Some(normal)` in `loop_aim`): one cap's ray is
+///   set aside.
+#[test]
+fn a_boxed_slab_with_an_opaque_corner_reads_its_caps_by_their_own_rays() {
+    let opaque: &Shape = &Shape {
+        name: "opaque-corner slab",
+        middle: 1.0,
+        build: |h, tol| {
+            let mut verts = straight(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+            verts[1].0.x = Boxed::opaque(Interval::from_f64(1.0));
+            boxed_prism(verts, h, tol)
+        },
+        moving: |p, u| [u, 0.0, p],
+    };
+    let (each, rays) = over(opaque, 0.7, 1.3, |body, band| {
+        (
+            topo::test_support::each_aim(body, band),
+            topo::test_support::aimed_rays(body, band),
+        )
+    })
+    .expect("the door builds a slab");
+    let read: Vec<_> = each.iter().map(|r| kind(r)).collect();
+    assert_eq!(
+        (&read[..2], read.contains(&"IN")),
+        (&["out"; 2][..], false),
+        "depth 1 ± 0.3: the caps' own rays, and no wrong side: {}",
+        tally(&each)
+    );
+    assert_eq!(rays, ["Ok(Side(Out))"], "depth 1 ± 0.3: the reader's rays");
+}
+
+/// **A boxed slab less a tilted round rod builds, and its side is read by
+/// a ray**: the unit slab of depth `1 ± 0.45` with a rod of radius `0.12`
+/// leaning half a radian taken out of its underside. The rod's rim on the
+/// slab is found by a march, so margins levered by the body or posed
+/// about its crossings hold an opaque value, where the read door declines
+/// and their own intervals are the read. A side no ray reads is the
+/// volume's to decide, and over this box the volume's enclosure holds
+/// zero.
+///
+/// **Red where the loops' turn is read on all three components**
+/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
+/// no ray reads, and the subtract refuses `VolumeSignUnresolved`.
+#[test]
+fn a_boxed_slab_less_a_tilted_rod_reads_its_side_by_a_ray() {
+    let tilted: &Shape = &Shape {
+        name: "slab less a tilted rod",
+        middle: 1.0,
+        build: |h, tol| {
+            let slab = finished("the slab", (shapes()[0].build)(h, tol)?, tol);
+            let (sin, cos) = (0.5_f64.sin(), 0.5_f64.cos());
+            let rod = prism_on(
+                sketch_from_axes(
+                    Point3::new(c(0.4), c(0.5), c(-0.15)),
+                    Vec3::new(c(cos), c(0.0), c(-sin)),
+                    Vec3::new(c(0.0), c(1.0), c(0.0)),
+                    tol,
+                ),
+                vec![
+                    (Point2::new(c(-0.12), c(0.0)), c(1.0)),
+                    (Point2::new(c(0.12), c(0.0)), c(1.0)),
+                ],
+                c(0.4),
+                tol,
+            );
+            let cut = topo::subtract(&slab, &finished("the rod", rod, tol), tol)
+                .map_err(|e| format!("{e:?}"))?;
+            Ok(cut
+                .body()
+                .expect("a hole leaves a slab")
+                .body
+                .clone()
+                .into_body())
+        },
+        moving: |p, u| [u, 0.0, p],
+    };
+    let (validated, each) = over(tilted, 0.55, 1.45, |body, band| {
+        (
+            topo::validate_geometric(body, Tol::witness()).map_err(|e| format!("{e:?}")),
+            topo::test_support::each_aim(body, band),
+        )
+    })
+    .unwrap_or_else(|why| panic!("depth 1 ± 0.45: the subtract refuses: {why}"));
+    assert_eq!(validated, Ok(()), "depth 1 ± 0.45: the body at rest");
+    assert!(
+        each.iter().any(|r| kind(r) == "out") && each.iter().all(|r| kind(r) != "IN"),
+        "depth 1 ± 0.45: a ray reads the members' side and none the other: {}",
+        tally(&each)
+    );
 }

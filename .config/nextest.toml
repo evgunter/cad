@@ -836,6 +836,8 @@ failure-output = "immediate-final"
 #    0.57 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side (PR 6958's hosted run)
 #    0.22 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box (PR 9657's hosted slow-set run, six aims read)
 #    0.28 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair (local; past the 0.25 s bar for a new row)
+#    0.42 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_boxed_slab_with_an_opaque_corner_reads_its_caps_by_their_own_rays (local, four cores busy)
+#    8.4 s   sweep::all an_aimed_ray_over_boxed_door_bodies::a_boxed_slab_less_a_tilted_rod_reads_its_side_by_a_ray (local, four cores busy)
 #    1.04 s  sweep::all volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks
 #    1.82 s  sweep::all volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies
 #    2.77 s  sweep::all volume_premises_door_bodies::a_kept_certificate_under_a_move_settles_the_images_volume (local, four cores)
@@ -1598,7 +1600,7 @@ failure-output = "immediate-final"
 # What a button says it moves, and what is asked for shown (PR 9989), and
 # the rows of the files it edits (alone, the gate's build run locally):
 #    4.88 s  viewer::all product_door_words::driven::what_the_create_bar_opens_or_makes_is_seen
-#    2.81 s  viewer::all product_door_words::driven::a_long_label_is_read_whole_in_half_a_window
+#    2.81 s  viewer::all product_door_words::driven::a_long_label_is_read_whole_at_any_width
 #    0.71 s  viewer::all part_product::driven::a_pin_saved_with_no_product_is_greyed_with_its_reason_until_it_has_one
 #    0.58 s  viewer::all part_product::driven::an_accept_onto_a_version_with_no_product_is_refused
 #    0.29 s  viewer::all product_door_words::driven::nothing_but_a_tool_opening_takes_the_view_tab_back
@@ -1608,6 +1610,27 @@ failure-output = "immediate-final"
 #    0.30 s  viewer app::properties_pane_tests::a_press_that_puts_a_body_into_the_world_says_so_wherever_it_is_drawn
 #    0.30 s  viewer app::properties_pane_tests::two_mates_held_for_one_space_say_what_stopped_them_once
 #    0.26 s  viewer app::properties_pane_tests::an_elbow_out_of_the_world_is_placed_there_and_mated_in_one_press
+# Every window and tool at three widths, and a file dropped on the window
+# (beside the rest of the viewer's rows, on four cores):
+#   11.61 s  viewer::all narrow_window::no_floating_window_cuts_its_words
+#   14.84 s  viewer::all narrow_window::no_tool_cuts_a_control
+#   36.51 s  viewer::all narrow_window::no_nodes_form_cuts_a_control
+#    9.22 s  viewer::all narrow_window::opening_a_number_moves_nothing
+#    3.31 s  viewer::all narrow_window::no_reading_or_offer_cuts_a_control
+#    1.40 s  viewer::all narrow_window::no_line_about_a_pick_cuts_a_control
+#    4.81 s  viewer::all review_narrow_window::two_presses_write_the_number_they_are_on
+#    0.78 s  viewer::all review_narrow_window::a_range_reading_does_not_push_the_form_off_its_left_edge
+#    0.56 s  viewer::all review_narrow_window::an_offer_covers_no_number
+#    0.48 s  viewer::all review_narrow_window::an_open_number_is_on_screen_after_the_window_narrows
+#    0.54 s  viewer::all review_narrow_window::a_named_bodys_repoint_is_whole
+#    0.42 s  viewer::all review_narrow_window::the_place_forms_discard_is_whole
+#    0.39 s  viewer::all review_narrow_window::a_second_press_on_a_width_does_not_write_the_height
+#    0.35 s  viewer::all review_narrow_window::a_profiles_angle_unit_is_whole
+#    0.34 s  viewer::all review_narrow_window::a_tubes_value_menu_is_whole
+#    0.28 s  viewer::all review_narrow_window::a_drop_during_a_drag
+#    0.25 s  viewer::all review_narrow_window::the_side_panel_fitted_narrow_is_not_kept_wide
+#    1.09 s  viewer::all dropped_files::a_dropped_file_opens_and_asks_before_it_loses_work
+#    0.44 s  viewer::all dropped_files::a_drop_that_opens_nothing_says_why
 # Bodies mated together entering the product as one (PR 9783), and the rows
 # of the files it edits (alone, scaled, the gate's build run locally):
 #   12.72 s  viewer::all drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces
@@ -2583,6 +2606,30 @@ failure-output = "immediate-final"
 # A plate cut from two posts and a boss over an arc of its hole (a local
 # run, 0.23 to 0.29 s alone):
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
+# Rows in files PR 10147 edits, timed by its gate (hosted runner, alone, on
+# the bar's scale):
+#    0.41 s  sweep::all reach_cone_split::cuts_through_a_cap_and_the_apex_region
+#    0.40 s  sweep::all reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes
+#    0.37 s  sweep::all fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side
+#    0.36 s  sweep::all blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source
+#    0.35 s  sweep::all fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour
+#    0.35 s  sweep::all fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call
+#    0.33 s  sweep::all blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius
+#    0.32 s  sweep::all fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides
+#    0.31 s  sweep::all band_subdivided_side_walls::a_split_rim_is_joined_before_it_blends
+#    0.31 s  sweep::all blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call
+#    0.31 s  sweep::all review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call
+#    0.30 s  sweep::all blend_band_reach::an_island_clear_of_the_band_builds
+#    0.29 s  sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt
+#    0.28 s  sweep::all review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero
+#    0.28 s  sweep::all band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm
+#    0.28 s  sweep::all band_co_requested_boundary::a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners
+#    0.27 s  sweep::all blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form
+#    0.27 s  sweep::all blend_seam_split_rim::a_seam_split_rim_removes_what_its_one_edge_twin_removes
+#    0.26 s  sweep::all rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half
+#    0.25 s  sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid
+#    0.25 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
+#    0.25 s  sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn
 default-filter = """
 not (
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
@@ -3235,7 +3282,7 @@ not (
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::no_aim_of_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_boxed_cap_reads_only_its_members_side) | test(=side_reader::boxed_brick_rows::no_ray_about_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::no_own_aim_of_a_random_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it))) |
   (binary_id(sweep::all) & (test(=volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks) | test(=volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies) | test(=volume_premises_door_bodies::a_kept_certificate_under_a_move_settles_the_images_volume))) |
   (binary_id(sweep::all) & (test(=volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar) | test(=a_boxed_plates_volume_holds_every_members_exact_volume::a_boxed_plates_volume_holds_every_members_exact_volume) | test(=check_seven_over_a_box_review::the_boxs_volume_holds_each_members_volume_in_closed_form) | test(=check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role))) |
-  (binary_id(sweep::all) & (test(=an_aimed_ray_over_boxed_door_bodies::no_aim_of_a_boxed_door_body_reads_in) | test(=an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair) | test(=an_aimed_ray_over_boxed_door_bodies::no_ray_about_a_boxed_door_body_reads_in) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_given_further_along_its_line_reads_a_curved_body_the_same) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side) | test(=an_aimed_ray_over_boxed_door_bodies::the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read))) |
+  (binary_id(sweep::all) & (test(=an_aimed_ray_over_boxed_door_bodies::no_aim_of_a_boxed_door_body_reads_in) | test(=an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair) | test(=an_aimed_ray_over_boxed_door_bodies::no_ray_about_a_boxed_door_body_reads_in) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_given_further_along_its_line_reads_a_curved_body_the_same) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side) | test(=an_aimed_ray_over_boxed_door_bodies::the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read) | test(=an_aimed_ray_over_boxed_door_bodies::a_boxed_slab_with_an_opaque_corner_reads_its_caps_by_their_own_rays) | test(=an_aimed_ray_over_boxed_door_bodies::a_boxed_slab_less_a_tilted_rod_reads_its_side_by_a_ray))) |
   (binary_id(editor-core::all) & (test(=a_point_read_by_its_rays_over_a_box_interval::a_box_whose_rays_end_differently_certifies_in_one_leaf) | test(=a_point_read_by_its_rays_over_a_box_interval::a_box_over_which_a_side_turns_certifies_only_the_witnesss_side))) |
   (binary_id(editor-core::all) & test(=a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip)) |
   (binary_id(editor-core::all) & (test(=ops_over_an_overlapping_assemble::crossed_bars_assembled_keep_both_bars_with_one_finding) | test(=ops_over_an_overlapping_assemble::a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding) | test(=ops_over_an_overlapping_assemble::a_split_of_a_tee_whose_end_lies_inside_its_neighbour_splits_each_piece) | test(=ops_over_an_overlapping_assemble::a_split_leaving_one_piece_buried_in_the_other_keeps_both) | test(=ops_over_an_overlapping_assemble::a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own) | test(=ops_over_an_overlapping_assemble::a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own) | test(=ops_over_an_overlapping_assemble::a_cut_of_the_crossed_bars_is_right_by_piece_and_reports_the_overlap_twice) | test(=ops_over_an_overlapping_assemble::a_union_of_the_crossed_bars_refuses_where_it_fuses_both_and_builds_where_it_reaches_one) | test(=ops_over_an_overlapping_assemble::the_centre_cut_out_of_the_crossed_bars_leaves_four_stubs_touching_along_four_edges) | test(=ops_over_an_overlapping_assemble::a_shell_of_the_crossed_bars_hollows_each_bar_at_f64_and_at_interval) | test(=ops_over_an_overlapping_assemble::a_fillet_of_the_crossed_bars_clear_of_the_neighbour_keeps_the_one_finding) | test(=ops_over_an_overlapping_assemble::a_fillet_reaching_the_neighbouring_piece_refuses_today) | test(=ops_over_an_overlapping_assemble::a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses))) |
@@ -3294,7 +3341,7 @@ not (
   (binary_id(topo) & (test(=link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones) | test(=link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative) | test(=link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative) | test(=link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing) | test(=link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives) | test(=link::cone_oracle::a_ridge_tie_reads_its_closed_form) | test(=link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form) | test(=link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent) | test(=link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units))) |
   (binary_id(editor-core::all) & (test(=gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap) | test(=gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides))) |
   (binary_id(viewer::all) & (test(=assertion_tool::solids_over_one_block_asserts_that_it_exists) | test(=assertion_tool::a_bound_is_written_at_the_dimension_of_what_it_bounds) | test(=assertion_tool::solids_over_a_family_is_not_offered_and_then_refused))) |
-  (binary_id(viewer::all) & (test(=product_door_words::driven::what_the_create_bar_opens_or_makes_is_seen) | test(=product_door_words::driven::a_long_label_is_read_whole_in_half_a_window) | test(=part_product::driven::a_pin_saved_with_no_product_is_greyed_with_its_reason_until_it_has_one) | test(=part_product::driven::an_accept_onto_a_version_with_no_product_is_refused) | test(=product_door_words::driven::nothing_but_a_tool_opening_takes_the_view_tab_back))) |
+  (binary_id(viewer::all) & (test(=product_door_words::driven::what_the_create_bar_opens_or_makes_is_seen) | test(=product_door_words::driven::a_long_label_is_read_whole_at_any_width) | test(=narrow_window::no_floating_window_cuts_its_words) | test(=narrow_window::no_tool_cuts_a_control) | test(=narrow_window::no_nodes_form_cuts_a_control) | test(=narrow_window::opening_a_number_moves_nothing) | test(=narrow_window::no_reading_or_offer_cuts_a_control) | test(=narrow_window::no_line_about_a_pick_cuts_a_control) | test(=review_narrow_window::two_presses_write_the_number_they_are_on) | test(=review_narrow_window::a_range_reading_does_not_push_the_form_off_its_left_edge) | test(=review_narrow_window::an_offer_covers_no_number) | test(=review_narrow_window::an_open_number_is_on_screen_after_the_window_narrows) | test(=review_narrow_window::a_drop_during_a_drag) | test(=review_narrow_window::a_named_bodys_repoint_is_whole) | test(=review_narrow_window::a_profiles_angle_unit_is_whole) | test(=review_narrow_window::a_second_press_on_a_width_does_not_write_the_height) | test(=review_narrow_window::a_tubes_value_menu_is_whole) | test(=review_narrow_window::the_place_forms_discard_is_whole) | test(=review_narrow_window::the_side_panel_fitted_narrow_is_not_kept_wide) | test(=dropped_files::a_dropped_file_opens_and_asks_before_it_loses_work) | test(=dropped_files::a_drop_that_opens_nothing_says_why) | test(=part_product::driven::a_pin_saved_with_no_product_is_greyed_with_its_reason_until_it_has_one) | test(=part_product::driven::an_accept_onto_a_version_with_no_product_is_refused) | test(=product_door_words::driven::nothing_but_a_tool_opening_takes_the_view_tab_back))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::the_product_door_is_offered_on_a_selected_body_and_as_the_unused_findings_recourse) | test(=app::properties_pane_tests::draw_on::a_tool_opens_where_the_person_can_see_it) | test(=app::properties_pane_tests::draw_on::a_datums_landed_mate_reads_as_landed) | test(=app::properties_pane_tests::a_press_that_puts_a_body_into_the_world_says_so_wherever_it_is_drawn) | test(=app::properties_pane_tests::two_mates_held_for_one_space_say_what_stopped_them_once) | test(=app::properties_pane_tests::an_elbow_out_of_the_world_is_placed_there_and_mated_in_one_press))) |
   (binary_id(viewer) & test(=widgets::tests::every_glyph_written_is_in_the_bundled_fonts)) |
   (binary_id(viewer::all) & (test(=measure_faces::driven::faces_that_are_not_parallel_are_offered_no_gap_and_no_distance) | test(=measure_faces::driven::parallel_faces_of_two_blocks_are_offered_both_and_no_note) | test(=measure_faces::driven::a_gap_through_a_block_points_at_a_distance) | test(=measure_faces::driven::a_fraction_typed_at_a_count_stays_and_says_a_count_is_whole) | test(=measure_faces::driven::a_fraction_typed_at_a_count_variable_stays_in_its_row) | test(=measure_faces::driven::each_choice_of_a_tool_says_what_it_is_for))) |
@@ -3336,7 +3383,8 @@ not (
   (binary_id(topo) & (test(=chart_region::lane_rows::a_turned_pair_touching_at_every_member_leaves_no_escalation) | test(=chart_region::lane_rows::a_pair_a_member_laps_past_its_first_shared_run_escalates) | test(=chart_region::lane_rows::a_needle_hides_no_lap_of_some_member) | test(=chart_region::lane_rows::a_shallow_touch_reads_alike_over_a_box_and_at_its_members))) |
   (binary_id(geom-brep) & (test(=dihedral_side::tests::the_step_to_a_chart_place_is_this_files_own) | test(=pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band) | test(=props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut) | test(=props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once) | test(=pcurve_cache::circle_lane_rows::the_torus_charge_holds_on_every_family) | test(=pcurve_cache::carrier_image_rows::the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut) | test(=pcurve_cache::speed_net_rows::a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are))) |
   (binary_id(topo) & (test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor) | test(=transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices))) |
-  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6))
+  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
+  (binary_id(sweep::all) & (test(=band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm) | test(=band_co_requested_boundary::a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners) | test(=band_subdivided_side_walls::a_split_rim_is_joined_before_it_blends) | test(=blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius) | test(=blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call) | test(=blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form) | test(=blend_band_reach::an_island_clear_of_the_band_builds) | test(=blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source) | test(=blend_seam_split_rim::a_seam_split_rim_removes_what_its_one_edge_twin_removes) | test(=blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid) | test(=fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour) | test(=fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side) | test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides) | test(=fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call) | test(=reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn) | test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half) | test(=review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call) | test(=review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half)))
 )
 """
 
