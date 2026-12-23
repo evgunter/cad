@@ -108,7 +108,7 @@ unbanded until now, carries P2. Its own blocker, the D10 hold, is P0.
 `parting/sweep-records-edge-in-face` retires `boolean::ops::record_spans`:
 the reduction sweep records an edge-face record for each piece of a
 line edge lying in a planar face that the face holds
-(`boolean::reduce::settle_in_plane`, fed by the line lane's coplanar
+(`boolean::reduce::settle_in_face`, fed by the line lane's coplanar
 arm, `LyingIn::Plane`). The sweep also decides a conic lying in a plane
 face's plane (`ConicPlaneMeet::Parallel`, offset decided Zero in
 `reduce::sweep_direction`) and keeps only its ends; it mints no record
@@ -116,7 +116,7 @@ there, because `census::confirm_edge_face` would refuse that record
 `CensusUnsupported` (a circle in a plane away from a conventional vertex)
 and the carry would refuse the op `CarryRefused { Unread }`. When this
 lane lands, that arm is where the conic's record is minted, beside the
-line's in `settle_in_plane`; curved faces (`LyingIn::Curved`,
+line's in `settle_in_face`; curved faces (`LyingIn::Curved`,
 `LyingIn::Along`) likewise.
 
 ## Merged in: `the-census-reads-no-conic-edge-lying-in-a-face` (2026-11-25)

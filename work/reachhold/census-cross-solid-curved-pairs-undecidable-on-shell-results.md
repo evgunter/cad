@@ -638,3 +638,10 @@ So the tangent line comes first: over half of the `ci` set and of the slow
 part. Most undecidable face pairs (467 of 575 in `ci`) are neighbours
 meeting only at an end point of the touch, not the tangent pair itself, so
 a reading of the tangent pair alone moves few results.
+
+## 2026-12-23 — the 11 lines are recorded (`reachhold/line-in-a-curved-wall`)
+
+The 11 `ci` results whose line held only its ends' records now hold its
+edge–face record beside them, so the table's third row joins its fourth:
+18 results wait on the edge–face tie. The slow part's 10 were not
+re-measured. The census still leaves every one `CensusUndecidable`.

@@ -50,7 +50,7 @@ rest in), and the two tests' counts move by one, named in their PR.
 
 ## 2026-10-11 — the planar case is minted (FLUSH)
 
-The reduction sweep's `boolean::reduce::settle_in_plane` records each
+The reduction sweep's `boolean::reduce::settle_in_face` records each
 piece of a line edge lying in a plane face that the face holds (an end
 recorded inside it, else its midpoint inside). It skips a curved face
 by design: a line between two points of a curved face need not lie in
@@ -75,7 +75,7 @@ missing record is
 
 ## Closed (2026-12-23, `reachhold/line-in-a-curved-wall`)
 
-`boolean::reduce::settle_in_face` (the former `settle_in_plane`) records
+`boolean::reduce::settle_in_face` (the former `settle_in_face`) records
 each piece of a line edge that lies on a face's carrier, planar or
 curved, and that the face holds. The 11 results each gain the one
 edge–face record and keep every other. A wall `∖` box that this row was
