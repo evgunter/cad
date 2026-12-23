@@ -4096,3 +4096,15 @@ session of 2026-12-18.
   the first). A row that needs a name should ask `tree::name_of` for it.
 - **Next:** `extrude-on-a-face-makes-a-separate-body` came to P1 from a survey
   session: seed the tools from the selection, and select what a commit makes.
+
+**07:56Z. Five lanes out.** The P1, `extrude-on-a-face-makes-a-separate-body`,
+with two small rows beside it (`ux/open-on-the-selection`), and four batches
+of small rows whose ground this sitting knows: `ux/number-fields`,
+`ux/foot-captions`, `ux/said-at-the-button` and `ux/mate-implies-tight`. The
+last also takes GREEN's display budget row, which has been red in every
+viewer run since 12-17. Briefs are on `ux/briefs`.
+
+- **The nightly on d35fffba5b** (run 51255719130, before today's landings):
+  this program's reds in it are the display budget row and rustdoc over the
+  viewer's app half, now seven links and one dead method. Both are with the
+  lanes above. Its other reds are the kernel's.
