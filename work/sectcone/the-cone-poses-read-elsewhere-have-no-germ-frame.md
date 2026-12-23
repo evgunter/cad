@@ -2,11 +2,12 @@
 id: the-cone-poses-read-elsewhere-have-no-germ-frame
 kind: issue
 title: The cone poses the value reads elsewhere answer NoArm at the germ frame: a sphere on a cone's axis, a coaxial torus, two cones of one aperture on parallel axes
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
 refs: [cone-germ-pairs-against-a-curved-face-have-no-section-frame]
+branch: sectcone/elsewhere-cone-poses
 ---
 
 
