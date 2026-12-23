@@ -7142,6 +7142,9 @@ pub struct Recording<'a, P: crate::program::ProfilePayload> {
     minted: Vec<Option<RecipeNodeId>>,
     maintenance: MaintenanceNet,
     tol: Tol,
+    /// An evaluation of the start's nodes, whose results a gesture's own
+    /// evaluations are served ([`Self::served_from`]).
+    served: Option<&'a crate::Evaluation<f64>>,
 }
 
 impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
@@ -7156,6 +7159,18 @@ impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
             minted: Vec::new(),
             maintenance: MaintenanceNet::new(),
             tol,
+            served: None,
+        }
+    }
+
+    /// The action, each evaluation a gesture of it runs served what `ev`,
+    /// an evaluation of the document it starts from, already holds
+    /// ([`crate::evaluate`]'s prior). It decides nothing: a gesture reads
+    /// the same with none.
+    pub(crate) fn served_from(self, ev: &'a crate::Evaluation<f64>) -> Self {
+        Self {
+            served: Some(ev),
+            ..self
         }
     }
 
@@ -8522,7 +8537,7 @@ impl Recording<'_, crate::ProfileProgram> {
             pin::chart_mate(self.doc(), held_mates.iter().map(|(_, m)| m)).map(|k| held_mates[k].0);
         // The copy where it stands now, read once and only where the seat
         // is asked.
-        let mut ev: Option<crate::Evaluation<f64>> = None;
+        let read = std::cell::OnceCell::new();
         let added = match added {
             Some(mating) => {
                 let candidate = mating.clone().oriented(crate::Orientation::IDENTITY);
@@ -8535,8 +8550,7 @@ impl Recording<'_, crate::ProfileProgram> {
                         .map(|(_, m)| m.clone())
                         .chain([candidate])
                         .collect();
-                    let ev: &crate::Evaluation<f64> =
-                        ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+                    let ev = self.standing(&read, (opts, cancel));
                     let seated = seat::seat(self.doc(), ev, placement, &mates, self.tol);
                     let Some(orient) = seated.and_then(|s| s.orient) else {
                         let raw = DocEdit::AddConstraint {
@@ -8567,9 +8581,8 @@ impl Recording<'_, crate::ProfileProgram> {
         };
         let tried = apply_spaced(self.doc(), &raw, None);
         let tried = tried.map_err(|e| self.end(e))?;
-        let along = match crate::mate::solve_document(&tried.doc, opts, cancel, self.tol)
-            .fault(placement)
-        {
+        let solved = crate::evaluate(&tried.doc, self.served, cancel, opts, self.tol);
+        let along = match crate::SolvedPoses::of(&tried.doc, &solved).fault(placement) {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
                 ..
@@ -8603,8 +8616,7 @@ impl Recording<'_, crate::ProfileProgram> {
             })
             .collect();
         let (moved, remeasured) = if reread.contains(&true) {
-            let ev: &crate::Evaluation<f64> =
-                ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+            let ev = self.standing(&read, (opts, cancel));
             let read = Reread {
                 held: &held,
                 reread: &reread,
@@ -8639,13 +8651,44 @@ impl Recording<'_, crate::ProfileProgram> {
         Ok(minted)
     }
 
+    /// The document as it stands now, evaluated: what it is served from
+    /// ([`Self::served_from`]) while no edit is made and it holds every
+    /// node of the document, and otherwise its own evaluation
+    /// ([`Self::evaluated`]), run once into `read`.
+    fn standing<'r>(
+        &'r self,
+        read: &'r std::cell::OnceCell<crate::Evaluation<f64>>,
+        (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
+    ) -> &'r crate::Evaluation<f64> {
+        use crate::NodeStanding::{NotEvaluated, NotInDocument};
+        let held = |ev: &crate::Evaluation<f64>, id| {
+            !matches!(
+                ev.stand(id),
+                Err(NotEvaluated { .. } | NotInDocument { .. })
+            )
+        };
+        match self.served {
+            Some(ev)
+                if self.is_empty()
+                    && self
+                        .doc()
+                        .nodes
+                        .iter()
+                        .all(|(&id, node)| node.is_space() || held(ev, id)) =>
+            {
+                ev
+            }
+            _ => read.get_or_init(|| self.evaluated(opts, cancel)),
+        }
+    }
+
     /// The document as it stands now, evaluated under `opts`.
     fn evaluated(
         &self,
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> crate::Evaluation<f64> {
-        crate::evaluate(self.doc(), None, cancel, opts, self.tol)
+        crate::evaluate(self.doc(), self.served, cancel, opts, self.tol)
     }
 }
 

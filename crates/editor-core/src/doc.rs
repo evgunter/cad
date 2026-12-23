@@ -1627,6 +1627,32 @@ impl<P> Doc<P> {
             .all(|site| site.read() != var || matches!(site, ReadSite::Product { .. }))
     }
 
+    /// **The one slot reading `var`**: the node and the slot whose
+    /// expression reads it, where nothing else of the document does.
+    /// `None` where two seats read it, or its one reader is an operand
+    /// row, a definition or the product.
+    #[must_use]
+    pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let mut sites = self.read_sites().filter(|site| site.read() == var);
+        let (
+            Some(ReadSite::Node {
+                node, seat: None, ..
+            }),
+            None,
+        ) = (sites.next(), sites.next())
+        else {
+            return None;
+        };
+        let slots = self.node(node)?.slots();
+        let slot = slots
+            .into_iter()
+            .find(|&slot| self.slot(node, slot) == Some(var))?;
+        Some((node, slot))
+    }
+
     /// **Every read of a variable the document holds, and the seat
     /// reading it**: the one enumeration of readers, in [`Readers::ALL`]'s
     /// order — the nodes in id order, then the definitions in
