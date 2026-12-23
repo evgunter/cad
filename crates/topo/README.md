@@ -689,8 +689,11 @@ still do:
   head is within the band plus ε of the other face all along, and the
   rest is more than the band from it. Nothing asks where one becomes the
   other, because the distance there is the band itself, which cannot be
-  decided. An edge that is all head refuses. If the census reads it as
-  lying in the other face, it is a contact, and needs a record.
+  decided. A head has no greatest length, and how low it runs is not
+  asked: the pair's proof shows that the edge does not meet the face
+  there, and the rest shows that it gets clear. An edge that is all head
+  refuses. If the census reads it as lying in the other face, it is a
+  contact, and needs a record.
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
@@ -700,9 +703,10 @@ surface run on. It is refined until it answers.
 **A pair of small cells is certified, shown to cross, or split.**
 
 - *Certified*: they meet only on what they share. No length gates the
-  proof. It stands on signs, read off their enclosures, and on distances
-  within ε beside the shared part, and on distances past the band that
-  stand a piece clear of a separator.
+  proof, and no rate in it is multiplied by a length. It
+  stands on signs, read off their enclosures, and on distances within ε
+  beside the shared part, and on distances past the band that stand a
+  piece clear of a separator.
 - *Shown to cross*: one cell has a point clear of the other surface on
   each side, joined by a path inside its face, and that path can only
   meet the surface inside the other face and off what the two share.
