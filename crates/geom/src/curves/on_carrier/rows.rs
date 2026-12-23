@@ -153,16 +153,15 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
-/// **A closed spline's point across its seam reads on through the walk**:
-/// a point on the loop just short of the domain's end, seeded at its
-/// start (the same point), and one just past the start seeded at the end.
-/// The foot polishes from its seed alone, and its descent is held at the
-/// end it stands on, so its gap is the seam's (module docs, "The foot").
-/// The Off's walk keeps the piece the point lies on, and the polish
-/// restarted there reads it on (module docs, "Where the walk keeps a
-/// piece").
+/// **A closed spline's point across its seam is found from the other end**
+/// ([`Curve3::foot`]): a point on the loop just short of the domain's end,
+/// seeded at its start (the same point), and one just past the start
+/// seeded at the end. The descent from the seed is held at the end it
+/// stands on, which is as far from the point as the other end is, and the
+/// foot is searched from that one too. Red where an end is searched from
+/// only when it is decided nearer: the foot's gap is the seam's.
 #[test]
-fn a_closed_splines_point_across_its_seam_reads_on_through_the_walk() {
+fn a_closed_splines_point_across_its_seam_is_found_from_the_other_end() {
     let c = Curve3::Nurbs(std::sync::Arc::new(
         crate::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(
@@ -186,9 +185,8 @@ fn a_closed_splines_point_across_its_seam_reads_on_through_the_walk() {
         let q = c.eval(t);
         let foot = c.foot(q, seed, band());
         assert!(
-            foot.gap() > ZERO,
-            "t {t} from {seed}: the foot polishes from its seed alone, held at its end: \
-             foot at {} gap {:e}",
+            foot.gap() < ZERO,
+            "t {t} from {seed}: foot at {} gap {:e}",
             foot.seed(),
             foot.gap()
         );
@@ -1508,22 +1506,33 @@ fn a_restart_is_taken_up_to_a_quarter_turned() {
 }
 
 /// **A foot over a whole turn is found from either end**
-/// ([`Curve3::foot_within`]): on an ellipse, a point of it twelve zeros
-/// past the interval's one end and so twelve inside the other. The two
-/// ends are one point, equally far up to rounding, and only the second
-/// leads to it. Red where an end is searched from only when it is decided
-/// nearer.
+/// ([`Curve3::foot_within`]): points ten zeros beside an ellipse, by the
+/// two ends of an interval of a whole turn. The angle a point is seeded at
+/// is not its foot's, so the two can fall on either side of the seam, and
+/// the search is then held at an end though the foot is just inside the
+/// other, the same point. The foot is no farther than the one found over a
+/// turn whose seam is elsewhere. Red where an end is searched from only
+/// when it is decided nearer.
 #[test]
 fn a_foot_over_a_whole_turn_is_found_from_either_end() {
     let c = ellipse(3.0, 0.5);
     let turn = core::f64::consts::TAU;
-    for start in [0.6231612596398186, 1.974827133526488, 2.591803869454015] {
-        let span = (start, start + turn);
-        let step = 12.0 * ZERO / c.deriv(start).norm();
-        for past in [start - step, start + turn + step] {
-            for near in [start, start + 0.5 * turn, start + turn] {
-                let gap = c.foot_within(c.eval(past), span, near, band()).gap();
-                assert!(gap < ZERO, "{past} over {span:?} from {near}: {gap:e}");
+    for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
+        let zero = ZERO / c.deriv(start).norm();
+        for along in [-20.0, -5.0, -1.0, 1.0, 5.0, 20.0] {
+            for side in [-10.0, 10.0] {
+                let t = start + along * zero;
+                let q = c.eval(t) + normal(&c, t) * (side * ZERO);
+                let least = c.foot_within(q, (start - 1.0, start - 1.0 + turn), start, band());
+                for near in [start, start + 0.5 * turn, start + turn] {
+                    let foot = c.foot_within(q, (start, start + turn), near, band());
+                    assert!(
+                        foot.gap() < least.gap() + 0.01 * ZERO,
+                        "{along} along and {side} beside {start}, from {near}: {:e} for {:e}",
+                        foot.gap(),
+                        least.gap()
+                    );
+                }
             }
         }
     }
