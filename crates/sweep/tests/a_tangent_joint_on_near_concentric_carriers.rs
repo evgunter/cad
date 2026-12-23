@@ -142,9 +142,18 @@ fn a_cusp_whose_walls_part_definitely_builds_legal() {
 /// on round. At `g = 0.5ε`, a turn of 3e-6 rad at the default ε, which the
 /// profile records as no tangent joint, they lie within the band of each
 /// other as far as they run, and the join refuses its sliver.
+///
+/// Read at ε of 1e-9 and over. The carriers' crossing stands off the
+/// stored joint by its rounding over the turn, `1e-16/√(2gd)`: 2e-10 at
+/// `g = 20ε` for ε 1e-12, two hundred of its bands, which the profile
+/// rightly reads as a second crossing at any `d` a unit arc allows.
 #[test]
 fn a_joint_at_a_crossing_is_the_corner_its_walls_part_by() {
     let eps = Tol::witness().eps();
+    if eps < 1e-9 {
+        println!("SKIPPED at ε = {eps:e}: no `f64` profile holds the joint at its crossing");
+        return;
+    }
     let d: f64 = 0.01;
     for (g, builds) in [(20.0 * eps, true), (0.5 * eps, false)] {
         // The crossing's angle from its half's sine: `1 − cos` in `g`, off

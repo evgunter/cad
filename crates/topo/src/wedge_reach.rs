@@ -209,7 +209,7 @@ pub(crate) type Used<T> = (Curve3<T>, (T, T), usize);
 /// A face's boundary stations.
 struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
-    /// The boundary cut in pieces ([`Rim`]), on the first run asked at a
+    /// The boundary cut in pieces ([`crate::section_run::Rim`]), on the first run asked at a
     /// station.
     rim: OnceCell<Option<crate::section_run::Rim<T>>>,
 }

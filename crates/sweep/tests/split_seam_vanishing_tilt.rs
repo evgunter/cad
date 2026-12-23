@@ -277,7 +277,7 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
         }
     }
     assert!(answered >= 20, "the ψ = 10⁻³ poses answer: {answered}");
-    // Measured: 18 at ε = 1e-12. None at 1e-9: the wall and the plane
+    // Asked of ε = 1e-12 alone. None at 1e-9: the wall and the plane
     // part by `ψ/64` an eighth of the way along the section from the seam
     // vertex, in the band at the tilts whose semi-axis rounds past ε, so
     // the join refuses them. None at 1e-6, where that rounding stays
