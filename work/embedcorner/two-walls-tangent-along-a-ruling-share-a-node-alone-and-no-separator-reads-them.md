@@ -22,3 +22,12 @@ which is outside the sector at every tilt of the row, so tier 3 can read the
 side. The question has no separator for it: the two carriers differ by a
 plane, not by the product of two planes through the vertex, so
 `injective::vertex_pencil` reads nothing, and the pair refuses `Departure`.
+
+This is cause 9 of
+`work/embedgate/fourteen-bodies-refused-where-two-faces-meet-at-one-vertex.md`
+on `embedgate/tangent-at-a-vertex`. Tier 3's fact, which that page says is
+missing, is now kept; what is left is the separator. The order-two readings
+of `embedgate/pinned-two-face-pair` do not give it: measured there, with
+those readings merged, none of the page's tests certified, and both of the
+corner's axes are tangent to the other surface. The same bodies need its
+causes 7, 8 and 10 as well.
