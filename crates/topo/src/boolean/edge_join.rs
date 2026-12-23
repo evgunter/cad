@@ -1631,6 +1631,10 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             stations: Some(stations),
         },
     };
+    let written = crate::euler::SpecEdge::Merged {
+        edge: join.kept,
+        gone: join.gone,
+    };
     let description = match kept.description() {
         geom_brep::EdgeDescription::Intersection { pair, selector } => {
             geom_brep::EdgeDescriptionSpec::Intersection {
@@ -1644,14 +1648,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         // whichever of the two descriptions the pieces held.
         geom_brep::EdgeDescription::TangentIntersection { pair, .. }
         | geom_brep::EdgeDescription::OnPair { pair } => body
-            .reask_on(
-                *pair,
-                (join.kept, Some(join.gone)),
-                carrier,
-                (a, b),
-                declared,
-                band,
-            )
+            .reask_on(*pair, written, carrier, (a, b), declared, band)
             .map_err(refused)?,
         // An image is asked the same, between the joined edge's faces,
         // as every door that keeps one is. The join takes two images only
@@ -1662,7 +1659,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             let demanded = if c.wrap {
                 None
             } else {
-                body.reask_chart_on((join.kept, Some(join.gone)), carrier, (a, b), band)
+                body.reask_chart_on(written, carrier, (a, b), band)
                     .map_err(refused)?
             };
             demanded.unwrap_or_else(|| geom_brep::EdgeDescriptionSpec::Chart {

@@ -218,10 +218,10 @@ fn rounded(width: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
 /// faces it is refused at rest, and stored as their crossing it is
 /// refused where it is stated. Stored as their touch it is refused where
 /// it is stated beside the wide flat, whose normals part by `100ε` over
-/// the radius. Beside the narrow one they part by `ε/100` over the flat,
-/// so the touch certifies, and the edge is refused at rest.
+/// the radius, and stands at rest beside the narrow one, whose normals
+/// part by `ε/100` over the flat.
 #[test]
-fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
+fn a_joint_just_off_tangent_on_a_small_radius_is_no_crease() {
     let tol = Tol::witness();
     for width in [1.0, 100.0 * tol.eps()] {
         let (body, edge) = rounded(width, tol);
@@ -254,8 +254,8 @@ fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
         assert!(uncertified(&crossing), "{width:e}: {crossing:?}");
         let touch = stating(EdgeDescriptionSpec::TangentIntersection { pair, witness });
         if width < 1.0 {
-            let verdict = topo::validate_geometric(&touch.expect("the touch certifies"), tol);
-            assert!(named(verdict.clone(), edge), "{width:e}: {verdict:?}");
+            let touch = touch.expect("the touch certifies");
+            topo::validate_geometric(&touch, tol).expect("a touch at rest");
         } else {
             assert!(uncertified(&touch), "{width:e}: {touch:?}");
         }

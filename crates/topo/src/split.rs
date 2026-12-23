@@ -233,7 +233,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        (edge, None),
+                        crate::euler::SpecEdge::Piece(edge),
                         &spec.carrier,
                         (spec.param_start, spec.param_end),
                         declared,
@@ -252,7 +252,7 @@ impl<T: Decide> Body<T> {
                 return Ok(
                     match self
                         .reask_chart_on(
-                            (edge, None),
+                            crate::euler::SpecEdge::Piece(edge),
                             &spec.carrier,
                             (spec.param_start, spec.param_end),
                             band,
@@ -278,13 +278,14 @@ impl<T: Decide> Body<T> {
                 surfaces: [(ka, surface(ka)), (kb, surface(kb))],
                 carrier: &spec.carrier,
                 interval: (spec.param_start, spec.param_end),
-                reach: crate::edge_wedge_reach_over(
+                reach: crate::wedge_reach(
                     self,
-                    edge,
+                    crate::edge_faces(self, edge),
                     &spec.carrier,
                     (spec.param_start, spec.param_end),
                     band,
                 )
+                .written(crate::euler::SpecEdge::Piece(edge))
                 .bounds(),
                 witness,
             },
@@ -377,7 +378,7 @@ impl<T: Decide> Body<T> {
             self.certify_edge_spec(
                 origin,
                 subject,
-                crate::euler::SpecEdge::Stored(edge),
+                crate::euler::SpecEdge::Piece(edge),
                 None,
                 spec,
                 start,

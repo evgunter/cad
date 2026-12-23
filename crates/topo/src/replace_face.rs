@@ -4502,7 +4502,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             }
             // An image is asked the same, between the edge's faces.
             chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => body
-                .reask_chart_on((edge, None), &carrier, (t0, t1), band)
+                .reask_chart_on(
+                    crate::euler::SpecEdge::Moved(edge),
+                    &carrier,
+                    (t0, t1),
+                    band,
+                )
                 .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
                 .unwrap_or(chart),
             other @ (EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_)) => other,

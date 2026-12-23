@@ -885,8 +885,15 @@ pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
 pub(crate) enum SpecEdge {
     /// One the door mints.
     Minted,
-    /// A stored one: a re-description, or the parent of a split's child.
+    /// A stored one the door writes again on the carrier it holds, whose
+    /// neighbours stand where they will rest too.
     Stored(EdgeKey),
+    /// A stored one the door writes on a carrier of its own or its
+    /// caller's.
+    Moved(EdgeKey),
+    /// A child of a split of a stored one. The other child bounds the same
+    /// faces, so what stands on their boundaries is the parent whole.
+    Piece(EdgeKey),
     /// A stored one that a kill leaves standing where `gone` bounded its
     /// faces too.
     Merged {
@@ -898,17 +905,21 @@ pub(crate) enum SpecEdge {
 }
 
 impl SpecEdge {
-    /// The stored `edge`, standing where `gone` dies, if one does.
-    pub(crate) fn over(edge: EdgeKey, gone: Option<EdgeKey>) -> Self {
-        gone.map_or(Self::Stored(edge), |gone| Self::Merged { edge, gone })
-    }
-
     /// The stored edge, where there is one.
     fn edge(self) -> Option<EdgeKey> {
         match self {
             Self::Minted => None,
-            Self::Stored(edge) | Self::Merged { edge, .. } => Some(edge),
+            Self::Stored(edge)
+            | Self::Moved(edge)
+            | Self::Piece(edge)
+            | Self::Merged { edge, .. } => Some(edge),
         }
+    }
+
+    /// The stored edge, for a door that writes no minted one.
+    pub(crate) fn stored(self) -> EdgeKey {
+        self.edge()
+            .unwrap_or_else(|| unreachable!("the door re-asks an edge the body holds"))
     }
 }
 

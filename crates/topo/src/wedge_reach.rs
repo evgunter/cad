@@ -97,8 +97,8 @@ pub fn wedge_reach<'a, 'c, T: Decide>(
 }
 
 /// **[`wedge_reach`] of the stored `edge` over a carrier its door is
-/// about to write**, between the two faces it bounds: a re-description, a
-/// piece of a split, an edge a moved face carries with it. The runs across
+/// about to write**, between the two faces it bounds: a re-description, an
+/// edge a moved face carries with it. The runs across
 /// it are read off the faces as the body holds them, from `carrier`.
 ///
 /// # Panics
@@ -113,7 +113,7 @@ pub fn edge_wedge_reach_over<'a, 'c, T: Decide>(
     band: Band,
 ) -> EdgeReach<'a, 'a, 'c, T> {
     wedge_reach(body, edge_faces(body, edge), carrier, interval, band)
-        .written(SpecEdge::Stored(edge))
+        .written(SpecEdge::Moved(edge))
 }
 
 /// [`wedge_reach`] at a door whose faces are not yet on their own
@@ -614,6 +614,9 @@ enum Across {
     Beside,
     /// A stored edge, read at its own stations.
     Edge(EdgeKey),
+    /// A piece of a stored edge: its stations read on the whole edge, which
+    /// the faces' boundaries hold.
+    PieceOf(EdgeKey),
     /// The edge about to be stored on the reach's carrier and interval in
     /// place of these two, which its faces' boundaries still hold.
     Joined([EdgeKey; 2]),
@@ -670,8 +673,9 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// They are not for a minted edge, nor where
     ///
     /// - one face is on both sides: the edge ends that face nowhere;
-    /// - a face's other edges are still on a construction's chords, so
-    ///   what bounds it is not its boundary yet;
+    /// - the edge moves off the carrier it holds and a face's other edges
+    ///   are scaffolds: a construction places them one at a time, so what
+    ///   bounds the face is not its boundary yet;
     /// - a face is a sliver ([`crate::boolean::sliver_halves`]): it has no
     ///   width at all, and the op merges it away.
     ///
@@ -680,12 +684,12 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     pub(crate) fn written(self, written: SpecEdge) -> Self {
         let own = match written {
             SpecEdge::Minted => return self,
-            SpecEdge::Stored(edge) => [edge, edge],
+            SpecEdge::Stored(edge) | SpecEdge::Moved(edge) | SpecEdge::Piece(edge) => [edge, edge],
             SpecEdge::Merged { edge, gone } => [edge, gone],
         };
         let unfinished = |face: FaceKey| {
-            let stations = self.reader.face_stations(face);
-            stations.scaffolds.iter().any(|edge| !own.contains(edge))
+            let scaffolds = &self.reader.face_stations(face).scaffolds;
+            (matches!(written, SpecEdge::Moved(_)) && scaffolds.iter().any(|&edge| edge != own[0]))
                 || crate::boolean::sliver_halves(self.reader.body, face).is_some()
         };
         if self.faces[0] == self.faces[1] || self.faces.into_iter().any(unfinished) {
@@ -694,6 +698,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         Self {
             across: match written {
                 SpecEdge::Merged { .. } => Across::Joined(own),
+                SpecEdge::Piece(edge) => Across::PieceOf(edge),
                 _ => Across::Edge(own[0]),
             },
             ..self
@@ -844,6 +849,7 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
             Across::Edge(edge) => {
                 rim.run_across_joined(&[edge], (self.carrier, self.interval), station)
             }
+            Across::PieceOf(edge) => rim.run_across(edge, station),
             Across::Joined(edges) => {
                 rim.run_across_joined(&edges, (self.carrier, self.interval), station)
             }
