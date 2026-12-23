@@ -665,12 +665,16 @@ pub struct MateEdit {
     pub on: MatePose,
     /// The side it is mated onto.
     pub to: MatePose,
-    /// The sense the row decided. `None` where either makes the two
-    /// poses one: a row's two axes hold no sense.
-    pub sense: Option<crate::MateSense>,
+    /// The sense the copy stands in: the row's, for two planes, and for
+    /// two axes, which a row decides one in either, the one that leaves
+    /// the copy where it stands.
+    pub sense: crate::MateSense,
     /// The copy whose own mates read [`Self::to`] already, where that is
     /// a pose and one does.
     pub reader: Option<crate::VarId>,
+    /// The named variables the values the mate takes the place of read,
+    /// each once: the copy no longer follows them there.
+    pub drops: Vec<crate::VarId>,
 }
 
 /// **A side of a [`MateEdit`]**.
@@ -691,9 +695,9 @@ pub enum MatePose {
 impl MateEdit {
     /// **The mate as an edit door reads it**
     /// ([`crate::Recording::constrain`]), its orientation left to the
-    /// gesture, of `sense` where the row decided none ([`Self::sense`]).
+    /// gesture.
     #[must_use]
-    pub fn mating(&self, sense: crate::MateSense) -> crate::mate::Mating {
+    pub fn mating(&self) -> crate::mate::Mating {
         use crate::pose::{PoseDef, RoleRead};
         let side = |pose: &MatePose| {
             RoleRead::plain(match pose {
@@ -714,7 +718,7 @@ impl MateEdit {
         crate::mate::Mating {
             on: side(&self.on),
             to: side(&self.to),
-            sensed: Some(crate::mate::SenseWritten::new(self.sense.unwrap_or(sense))),
+            sensed: Some(crate::mate::SenseWritten::new(self.sense)),
         }
     }
 
@@ -737,15 +741,22 @@ impl MateEdit {
             }
             MatePose::Read(pose) => by.read(*pose),
         };
-        let mate = crate::sentence!("mate ", on, " onto ", to);
-        if !depth.whole() {
+        let sense = self.sense.said_of(self.kind);
+        let to = match self.reader {
+            Some(reader) if depth.whole() => {
+                crate::sentence!(to, ", which ", by.read(reader), " reads")
+            }
+            _ => to,
+        };
+        let mate = crate::sentence!("mate ", on, " onto ", to, format_args!(", {sense}"));
+        if self.drops.is_empty() {
             return mate;
         }
-        match (self.reader, self.sense) {
-            (Some(reader), _) => crate::sentence!(mate, ", which ", by.read(reader), " reads"),
-            (None, Some(sense)) => crate::sentence!(mate, format_args!(", its sense {sense}")),
-            (None, None) => mate,
-        }
+        crate::sentence!(
+            mate,
+            ", dropping ",
+            crate::Sentence::joined(self.drops.iter().map(|&v| crate::sentence!(by.said_var(v))), " and ")
+        )
     }
 }
 
@@ -1156,7 +1167,115 @@ pub fn prove<P: crate::ProfilePayload>(
                 .collect()
         })
         .collect();
-    let replayed = match P::evaluable(doc) {
+    // The proofs, each row the replay left naming the edit that would
+    // settle it, checked in the replay's own session.
+    let answer = |replayed: Vec<Vec<Option<Result<Rung, replay::Left>>>>,
+                  open: Option<replay::Open<'_>>|
+     -> Result<Vec<Vec<Proof>>, Canceled> {
+        let proven: Vec<Vec<bool>> = replayed
+            .iter()
+            .map(|rows| rows.iter().map(|r| !matches!(r, Some(Err(_)))).collect())
+            .collect();
+        let mut edits = match (P::evaluable(doc), open) {
+            (Some(doc), Some(open)) => Some(edit::Edits::new(
+                (doc, resolver, tol, stop),
+                (nodes, &proven),
+                open,
+            )),
+            _ => None,
+        };
+        let mut proofs = Vec::with_capacity(nodes.len());
+        for (at, ((((&(_, rows), walked), replayed), axes_one), traced)) in nodes
+            .iter()
+            .zip(&walked)
+            .zip(replayed)
+            .zip(&axes_one)
+            .zip(&traced)
+            .enumerate()
+        {
+            let mut answers = Vec::with_capacity(rows.len());
+            for (k, ((((row, constructions), replayed), &one), traced)) in rows
+                .iter()
+                .zip(walked)
+                .zip(replayed)
+                .zip(axes_one)
+                .zip(traced)
+                .enumerate()
+            {
+                let left = match replayed {
+                    None => {
+                        answers.push(Proof::Structural(Rung::SameConstruction));
+                        continue;
+                    }
+                    Some(Ok(rung)) => {
+                        answers.push(Proof::Structural(rung));
+                        continue;
+                    }
+                    Some(Err(left)) => left,
+                };
+                let replay::Left {
+                    replay,
+                    recourse,
+                    component,
+                    gap,
+                    reads,
+                } = left;
+                // An axis row the first rung left has two axes; a curved
+                // wall pair whose axes the mates make one, and whose radii
+                // the replay never read, is left at its radius unread.
+                let left = component.or_else(|| {
+                    if axis_row(row) {
+                        Some(Component::Axis)
+                    } else {
+                        (one && row.site == topo::DecisionSite::CarrierLadder)
+                            .then_some(Component::RadiusUnread)
+                    }
+                });
+                let axes = left.map(|left| axes(doc, &stated, constructions, left));
+                // A construction makes two axes one; none changes a sense
+                // the row decided.
+                let recourse = if matches!(traced, Traced::HeadingUnread(_)) {
+                    Recourse::ReadTheAxis
+                } else if left == Some(Component::Sense) {
+                    Recourse::Assert
+                } else {
+                    let named = match &mut edits {
+                        Some(edits) => edits.settling(
+                            (at, k),
+                            constructions,
+                            &edit::Residue {
+                                left,
+                                reads,
+                                axes,
+                                gap,
+                            },
+                        )?,
+                        None => None,
+                    };
+                    match named {
+                        Some(edit) => edit,
+                        None if (left, &recourse)
+                            == (Some(Component::Axis), &Recourse::Assert) =>
+                        {
+                            Recourse::OneConstruction
+                        }
+                        None => recourse,
+                    }
+                };
+                answers.push(Proof::Unproven {
+                    residual: Residual {
+                        constructions: constructions.clone(),
+                        replay,
+                        axes,
+                    },
+                    recourse,
+                });
+            }
+            proofs.push(answers);
+        }
+        Ok(proofs)
+    };
+    match P::evaluable(doc) {
         Some(doc) if left.iter().flatten().any(|&l| l) => replay::rungs(
             doc,
             nodes,
@@ -1164,89 +1283,21 @@ pub fn prove<P: crate::ProfilePayload>(
             resolver,
             tol,
             stop,
-        )?,
-        _ => left
-            .iter()
-            .map(|left| {
-                left.iter()
-                    .map(|&left| left.then_some(Err(replay::Left::unread(Unreplayed::NotReplayed))))
-                    .collect()
-            })
-            .collect(),
-    };
-    Ok(nodes
-        .iter()
-        .zip(walked)
-        .zip(replayed)
-        .zip(axes_one)
-        .zip(traced)
-        .map(|(((((_, rows), walked), replayed), axes_one), traced)| {
-            rows.iter()
-                .zip(walked)
-                .zip(replayed)
-                .zip(axes_one)
-                .zip(traced)
-                .map(
-                    |((((row, constructions), replayed), one), traced)| match replayed {
-                        None => Proof::Structural(Rung::SameConstruction),
-                        Some(Ok(rung)) => Proof::Structural(rung),
-                        Some(Err(replay::Left {
-                            replay,
-                            recourse,
-                            component: left,
-                            gap,
-                            reads,
-                        })) => {
-                            // An axis row the first rung left has two axes;
-                            // a curved wall pair whose axes the mates make
-                            // one, and whose radii the replay never read,
-                            // is left at its radius unread.
-                            let left = left.or_else(|| {
-                                if axis_row(row) {
-                                    Some(Component::Axis)
-                                } else {
-                                    (one && row.site == topo::DecisionSite::CarrierLadder)
-                                        .then_some(Component::RadiusUnread)
-                                }
-                            });
-                            let axes = left.map(|left| axes(doc, &stated, &constructions, left));
-                            let edit = || {
-                                let doc = P::evaluable(doc)?;
-                                let poses =
-                                    axes.map_or(([None; 2], [None; 2]), |a| (a.reached, a.copies));
-                                edit::mate(doc, row, &constructions, (left, reads), poses, tol)
-                                    .map(|mate| Recourse::Mate(Box::new(mate)))
-                                    .or_else(|| edit::one_variable(doc, gap?, tol))
-                            };
-                            // A construction makes two axes one; none
-                            // changes a sense the row decided.
-                            let recourse = if matches!(traced, Traced::HeadingUnread(_)) {
-                                Recourse::ReadTheAxis
-                            } else if left == Some(Component::Sense) {
-                                Recourse::Assert
-                            } else if let Some(edit) = edit() {
-                                edit
-                            } else if (left, &recourse)
-                                == (Some(Component::Axis), &Recourse::Assert)
-                            {
-                                Recourse::OneConstruction
-                            } else {
-                                recourse
-                            };
-                            Proof::Unproven {
-                                residual: Residual {
-                                    constructions,
-                                    replay,
-                                    axes,
-                                },
-                                recourse,
-                            }
-                        }
-                    },
-                )
-                .collect()
-        })
-        .collect())
+            |replayed, open| answer(replayed, Some(open)),
+        ),
+        _ => answer(
+            left.iter()
+                .map(|left| {
+                    left.iter()
+                        .map(|&left| {
+                            left.then_some(Err(replay::Left::unread(Unreplayed::NotReplayed)))
+                        })
+                        .collect()
+                })
+                .collect(),
+            None,
+        ),
+    }
 }
 
 /// **What of one axis, one radius and one sense a row between two

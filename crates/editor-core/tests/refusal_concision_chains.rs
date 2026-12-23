@@ -7269,8 +7269,9 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             } else {
                 MatePose::Read(read(3))
             },
-            sense: plane.then_some(editor_core::MateSense::Same),
+            sense: editor_core::MateSense::Same,
             reader: (!plane).then(|| read(7)),
+            drops: Vec::new(),
         }))
     };
     vec![

@@ -192,15 +192,17 @@ type Proved = Result<Rung, Left>;
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`).
 /// Where no left row asks the replay anything, nothing is replayed, and
 /// otherwise the nodes the asking rows name and what those read
-/// ([`reads_of`]), once for all of them.
-pub(super) fn rungs(
+/// ([`reads_of`]), once for all of them. `then` is handed the answers with that replay
+/// still open ([`Open`]).
+pub(super) fn rungs<R>(
     doc: &crate::doc::Doc<ProfileProgram>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
     (left, axes_one, headings): (&PerRow<bool>, &PerRow<bool>, &PerRow<Option<Heading>>),
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
     tol: Tol,
     stop: &crate::Stop,
-) -> Result<Vec<Vec<Option<Proved>>>, Canceled> {
+    then: impl FnOnce(Vec<Vec<Option<Proved>>>, Open<'_>) -> Result<R, Canceled>,
+) -> Result<R, Canceled> {
     let cancel = &stop.cancel;
     if cancel.is_canceled() {
         return Err(Canceled);
@@ -310,9 +312,95 @@ pub(super) fn rungs(
             }
             out.push(answers);
         }
-        Ok(out)
+        let open = Open {
+            before: ev.as_ref(),
+            opts,
+            band,
+            tol,
+            cancel,
+        };
+        then(out, open)
     });
     out
+}
+
+/// **The replay a check was read off, its session still open**: an
+/// edited document is replayed in it, every value the edit does not
+/// change served from the replay it was read off.
+#[derive(Clone, Copy)]
+pub(super) struct Open<'s> {
+    /// The document's own replay; `None` where no row asked for one.
+    before: Option<&'s ReadEvaluation<Lane>>,
+    /// What it was replayed under.
+    opts: &'s EvalOptions,
+    /// The band it decided at.
+    band: Result<Band, BandError>,
+    tol: Tol,
+    cancel: &'s crate::CancelToken,
+}
+
+/// An edited document's replay ([`Open::replay`]).
+pub(super) struct Replay(ReadEvaluation<Lane>);
+
+impl Open<'_> {
+    /// `doc`, the replayed document with an edit made, replayed as far as
+    /// `readers` and what they read; `None` where the document itself never was, so an edit costs no replay
+    /// its check did not.
+    ///
+    /// # Errors
+    ///
+    /// [`Canceled`] once the check's token is canceled.
+    pub(super) fn replay(
+        &self,
+        doc: &crate::doc::Doc<ProfileProgram>,
+        readers: &[RecipeNodeId],
+    ) -> Result<Option<Replay>, Canceled> {
+        let Some(before) = self.before else {
+            return Ok(None);
+        };
+        let replayed = crate::eval::evaluate_reads(
+            doc,
+            readers,
+            Some(before),
+            self.cancel,
+            self.opts,
+            self.tol,
+        );
+        if replayed.outcome() == EvalOutcome::Canceled {
+            return Err(Canceled);
+        }
+        Ok(Some(Replay(replayed)))
+    }
+
+    /// **Whether `replay` proves `row`** as [`rungs`] would, for a row
+    /// the first rung leaves: `at` its ordinal among `node`'s rows at its
+    /// site, its axes one by the mates where `stated`, its heading unread
+    /// where `heading`.
+    ///
+    /// # Errors
+    ///
+    /// [`Canceled`] once the check's token is canceled.
+    pub(super) fn proves(
+        &self,
+        (doc, replay): (&crate::doc::Doc<ProfileProgram>, &Replay),
+        (node, row, at): (RecipeNodeId, &NamedCoincidence, usize),
+        (stated, heading): (bool, Option<Heading>),
+    ) -> Result<bool, Canceled> {
+        let asked = if row.site == topo::DecisionSite::CensusAtRest {
+            reads_copies(row)
+        } else {
+            !stands_on_a_part(doc, node)
+        };
+        Ok(asked
+            && prove_row(
+                (doc, &replay.0),
+                (node, row, at),
+                (stated, heading),
+                (self.band, self.tol),
+                self.cancel,
+            )?
+            .is_ok())
+    }
 }
 
 /// **Every node a proof of `row` reads**: the operations its cells were
@@ -333,15 +421,27 @@ pub(super) fn reads_of(
     row: &NamedCoincidence,
     heading: Option<Heading>,
 ) -> Vec<RecipeNodeId> {
-    let cells = row.cells.iter().flat_map(|cell| match cell {
-        NamedCell::Entity { input, .. } | NamedCell::Tool { input, .. } => doc.port_reaches(*input),
-        NamedCell::Piece { profile, .. } => vec![*profile],
-    });
     (row.site != topo::DecisionSite::CensusAtRest)
         .then_some(node)
         .into_iter()
-        .chain(cells)
+        .chain(cells_of(doc, row))
         .chain(heading.map(|h| h.profile))
+        .collect()
+}
+
+/// The operations `row`'s cells were taken in through.
+pub(super) fn cells_of(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    row: &NamedCoincidence,
+) -> Vec<RecipeNodeId> {
+    row.cells
+        .iter()
+        .flat_map(|cell| match cell {
+            NamedCell::Entity { input, .. } | NamedCell::Tool { input, .. } => {
+                doc.port_reaches(*input)
+            }
+            NamedCell::Piece { profile, .. } => vec![*profile],
+        })
         .collect()
 }
 
@@ -499,7 +599,7 @@ fn gap(
 /// a planar face, the axis of a face whose carrier has one
 /// ([`topo::readback::face_carrier_kind`]). `None` for a face with
 /// neither, a cell that is no face, and one the replay did not build.
-fn pose_kinds(ev: &Evaluation<Lane>, row: &NamedCoincidence) -> [Option<crate::VarKind>; 2] {
+fn pose_kinds(ev: &ReadEvaluation<Lane>, row: &NamedCoincidence) -> [Option<crate::VarKind>; 2] {
     use crate::VarKind::{Axis, Plane};
     let kind = |cell| {
         let (body, face) = face_of(ev, cell)?;

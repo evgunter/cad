@@ -127,6 +127,17 @@ impl MateSense {
         }
     }
 
+    /// **The sense as a person is shown it on a mate of `kind`**: two
+    /// planes the same way are `flush`, and every other sense is its
+    /// [`Self::name`].
+    #[must_use]
+    pub fn said_of(self, kind: crate::VarKind) -> &'static str {
+        match (self, kind) {
+            (Self::Same, crate::VarKind::Plane) => "flush",
+            _ => self.name(),
+        }
+    }
+
     /// **The target's pose as the mate equates the copy's with it**:
     /// `to` itself where `Same`, its plane, axis or direction reversed
     /// where `Opposed`.
