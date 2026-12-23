@@ -1214,12 +1214,12 @@ pub fn frame_status_untargeted(
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> RankedVerdict {
+    let refusal = refusal.map(|refusal| (refusal, Subject::Document));
     // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
     // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
     // the document that raised them; `landed_speaker` with nothing landed, for a value built from
     // no run; and a value spelled in another document than the landed one, whose nodes this
     // document does not hold
-    let refusal = refusal.map(|refusal| (refusal, Subject::Document));
     frame_status(notices, ops, refusal, Speaker::TAG)
 }
 
