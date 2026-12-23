@@ -84,6 +84,23 @@ fn a_folder_keeps_the_changes_a_reopened_file_reaches() {
     stands(Some(SessionOp::Undo), Kept::Folder);
 }
 
+/// **A version the history holds twice** is reached only where both
+/// places reach the change, since the store says which of them a file
+/// opened again stands on.
+#[test]
+fn a_file_at_two_places_of_the_history_keeps_what_both_reach() {
+    let dir = common::tempdir("leaving-twice");
+    let (mut session, _, edit) = saved(&dir);
+    // One branch off the saved version, then back to it on another.
+    session.perform(edit(0.04));
+    session.perform(SessionOp::Undo);
+    session.perform(edit(0.02));
+    session.perform(edit(0.008));
+    assert_eq!(session.kept(), Kept::File, "the saved version, again");
+    session.perform(edit(0.03));
+    assert_eq!(session.kept(), Kept::Nowhere);
+}
+
 /// **A change the folder refused to keep is nobody's.**
 #[test]
 fn a_change_the_folder_did_not_take_is_not_kept() {

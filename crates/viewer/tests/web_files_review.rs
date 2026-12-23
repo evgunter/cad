@@ -513,6 +513,32 @@ mod driven {
         }
     }
 
+    /// **The click that commits a field is asked about with it**, in the
+    /// frame that does both: a slow frame takes a press and its release
+    /// together.
+    #[test]
+    fn a_new_document_asks_over_the_edit_its_own_click_committed() {
+        let (mut driver, _page) = opened("web-review-same-frame");
+        click(&mut driver, "New…");
+        driver.type_text("fresh").expect("typed");
+        driver.settle().expect("settles");
+        type_width(&mut driver, "35");
+        driver.settle().expect("settles");
+        let at = driver.find("Create document", 0).expect("the button");
+        driver.move_to(at);
+        let before = driver.session().history().len();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        driver.step(vec![button(true), button(false)]);
+        assert_eq!(driver.session().history().len(), before + 1, "committed");
+        driver.settle().expect("settles");
+        assert!(driver.shows("Create it"), "{}", driver.dump());
+    }
+
     /// **What a create form's fields hold is asked about when the tab
     /// closes**, each by itself: a new variable's name and New…'s name.
     /// Open… keeps them, so it opens unasked and only the tab asks.

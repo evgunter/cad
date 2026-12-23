@@ -31,15 +31,15 @@ pub(super) enum Leave {
 }
 
 impl Leave {
-    /// The leaving `op` is, or `op`, which leaves the document open.
-    fn of(op: SessionOp) -> Result<Self, SessionOp> {
+    /// The leaving `op` is, and `None` where it leaves the document open.
+    fn of(op: &SessionOp) -> Option<Self> {
         match op {
-            SessionOp::OpenHanded(file) => Ok(Self::OpenHanded(file)),
-            SessionOp::Open(path) => Ok(Self::Open(path)),
-            SessionOp::NewDocument { name } => Ok(Self::New(name)),
+            SessionOp::OpenHanded(file) => Some(Self::OpenHanded(file.clone())),
+            SessionOp::Open(path) => Some(Self::Open(path.clone())),
+            SessionOp::NewDocument { name } => Some(Self::New(name.clone())),
             op => {
                 debug_assert!(!op.replaces_the_document(), "asked about: {op:?}");
-                Err(op)
+                None
             }
         }
     }
@@ -107,12 +107,13 @@ impl ViewerApp {
     /// settled once the rest have landed ([`Self::settle_leaving`]).
     pub(super) fn hold_leaving(&mut self, mut ops: Vec<SessionOp>) -> Vec<SessionOp> {
         for held in [&mut ops, &mut self.offered] {
-            for op in core::mem::take(held) {
-                match Leave::of(op) {
-                    Ok(leave) => self.leave = Some(leave),
-                    Err(op) => held.push(op),
+            held.retain(|op| match Leave::of(op) {
+                Some(leave) => {
+                    self.leave = Some(leave);
+                    false
                 }
-            }
+                None => true,
+            });
         }
         ops
     }
