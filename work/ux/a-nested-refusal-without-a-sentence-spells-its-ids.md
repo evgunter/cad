@@ -4,6 +4,8 @@ kind: issue
 title: nested refusals whose inner type has no sentence spell ids as words through Display
 status: open
 opened: 2026-12-14
+priority: P3
+cost: M
 ---
 
 
