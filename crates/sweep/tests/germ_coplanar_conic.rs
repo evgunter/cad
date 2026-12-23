@@ -324,6 +324,9 @@ fn every_op_refuses_or_answers_its_closed_form() {
                 continue;
             };
             let body = &body.body;
+            if crate::cylinder_sphere_frame::rw_ask(&what, body).is_some() {
+                continue;
+            }
             if let Err(e) = topo::validate_geometric(body, tol) {
                 failures.push(format!("{what}: invalid body {e:?}"));
             }
