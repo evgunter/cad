@@ -808,14 +808,14 @@ fn a_wall_in_band_of_the_partner_clears_only_off_its_face() {
 /// `loop` or `twin` was checked.
 const CASES: &str = include_str!("cases.txt");
 
-/// Reads the cases of `families` at this band: no loop clears but `on_edge`
-/// ones, and `clear` of the twins do.
-fn cases(families: &[&str], on_edge: bool, clear: usize) {
+/// Reads the cases of `families` at this band: no loop clears, and `clear`
+/// of the twins do.
+fn cases(families: &[&str], clear: usize) {
     let (mut twins, mut asked) = (0, 0);
     each_case(families, |name, read| {
         asked += 1;
         if name.ends_with("|loop") {
-            assert_eq!(clears(read), on_edge, "{name}: {read:?}");
+            assert!(declines(read), "{name}: {read:?}");
         } else {
             twins += usize::from(clears(read));
         }
@@ -873,17 +873,13 @@ fn each_case(families: &[&str], mut row: impl FnMut(&str, FacesRead)) {
 /// **No loop of the hard families clears**, whichever row it starts from.
 #[test]
 fn the_hard_loops_that_finish_decline_and_their_twins_clear() {
-    cases(&["high", "lip2", "two2", "cap", "hook"], false, 10);
+    cases(&["high", "lip2", "two2", "cap", "hook"], 10);
 }
 
 /// The families whose sweeps do not finish in the budget: none clears.
 #[test]
 fn the_hard_loops_that_run_long_decline() {
-    cases(
-        &["part", "part-tan", "lip", "lip-tan", "two", "round"],
-        false,
-        0,
-    );
+    cases(&["part", "part-tan", "lip", "lip-tan", "two", "round"], 0);
 }
 
 /// **A loop that runs across a closed wall's seam is left to the seam's
@@ -909,15 +905,10 @@ fn a_hard_loop_across_a_seam_reports_the_seam() {
     assert_eq!(asked, 2, "a loop and its twin");
 }
 
-/// The loop wholly within ε of the rim clears, the rim's to answer.
+/// A loop 0.9 ε under the rim all round, one 2 ε under it, and one with a
+/// waist at the end. The first the stage would set aside, the rim's to
+/// answer, and it runs out before it has.
 #[test]
-fn the_hard_loop_on_the_edge_is_set_aside() {
-    cases(&["pocket"], true, 1);
-}
-
-/// The same loop two ε under the rim, and one with a waist at the end: not
-/// the rim's, and not cleared.
-#[test]
-fn the_hard_loops_deeper_than_the_edge_decline() {
-    cases(&["pocketd", "peanut"], false, 1);
+fn the_hard_loops_beside_the_edge_decline() {
+    cases(&["pocket", "pocketd", "peanut"], 2);
 }

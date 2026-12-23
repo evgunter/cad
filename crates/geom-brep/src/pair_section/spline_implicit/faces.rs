@@ -171,8 +171,12 @@ pub enum FacesDeclined {
 }
 
 /// **The most control points the stage reads** (module docs), a named
-/// resource wall. Measured once, on 2026-12-23, and re-taken by no row.
-const WORK: usize = 400_000;
+/// resource wall. Measured once, on 2026-12-23, and re-taken by no row: the
+/// walls of the tour's bottle that clear read 1 395 to 19 449, and the
+/// costliest wall of `faces/cases.txt` with no loop that clears reads
+/// 72 528. The loops there that no width of cell settles run on past a
+/// million.
+const WORK: usize = 100_000;
 
 /// The widest a cell is taken at an end, as a fraction of the rectangle, on
 /// each run of the sweep in turn. A wide cell at an end can meet a live one
