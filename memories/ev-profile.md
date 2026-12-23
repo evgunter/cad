@@ -1,7 +1,7 @@
 ---
 name: ev-profile
 description: "Ev's background and communication preferences for technical discussion"
-metadata: 
+metadata:
   node_type: memory
   type: user
   originSessionId: 11974b46-1641-48d9-9802-fdf44dcb6927

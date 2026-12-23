@@ -4,7 +4,7 @@ kind: unit
 title: The lily's bud is authored as an ovoid with ellipse_to, and wall 4 is deleted, not re-aimed
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
 blocked_on: [ellipse-to-draws-the-stretched-circle-from-a-point-tip, a-spheroid-face-tessellates-within-its-own-sizing-theorem, a-spheroid-writes-exact-step-as-a-surface-of-revolution]
@@ -53,3 +53,5 @@ something the ovoid breaks is a finding to report, not to re-pin.
 - Crosses the tour (`demos/tour/src/lily.rs`) and `docs/KERNEL-VERBS.md`.
 - Review: **single (STYLE)**, with the render frames looked at before
   merge. Difficulty **M**.
+
+- 2026-12-23 — Banded P0 on request in chat: every wall the demos pin as broken is P0, and this is lily wall 4's row.

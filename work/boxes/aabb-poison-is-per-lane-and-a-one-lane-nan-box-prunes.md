@@ -2,12 +2,13 @@
 id: aabb-poison-is-per-lane-and-a-one-lane-nan-box-prunes
 kind: issue
 title: bvh::Aabb promises a NaN bound poisons the whole box, but from_points folds per lane and overlaps prunes on a finite lane
-status: review
+status: closed
 opened: 2026-10-10
 priority: P1
 cost: E
 branch: boxes/aabb-one-lane-poison
 pr: 8858
+closed: 2026-12-10
 ---
 
 
@@ -66,3 +67,7 @@ one-lane-NaN case against a disjoint box.
 (`work.py territory --files -`).
 
 Moved from `work/issues/` to `work/boxes/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed
+
+PR 8858 merged 2026-12-10: poison is the whole box, at the constructors and at every query. The status was corrected at the 2026-12-23 sitting.

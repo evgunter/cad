@@ -467,7 +467,7 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
     let here = offers.here.expect("the second offer");
     assert_eq!(
         here.leaves.as_deref(),
-        Some("leaves peg in the space of slab")
+        Some("leaves peg in the space of slab, not in the world")
     );
 
     // What each document holds in the space left, once made.
