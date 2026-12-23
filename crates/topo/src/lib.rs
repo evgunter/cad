@@ -738,7 +738,7 @@ pub mod test_support {
     };
     /// The sliver whose wall closes a lens at one vertex, posed.
     pub mod lens {
-        pub use crate::lens_fixture::{Posed, every_pose, sliver};
+        pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use geom_core::{Interval, Point3, Tol, Vec3};
 
 use crate::clearance::{RestLine, STALL_CUTS, rest_census};
-use crate::lens_fixture::{HEIGHT, LEAN, Posed, RADIUS, every_pose, sliver};
+use crate::lens_fixture::{HEIGHT, LEAN, Pose, Posed, RADIUS, every_pose, sliver};
 use crate::rest_rows::oracle::{ROUNDING, V, band, oracle};
 use crate::{AtRestPolicy, Body, FaceKey, FinishedBody as _};
 
@@ -196,7 +196,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
         let body = sliver(&p, false, above).expect("every f64 pose builds");
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
-        if p.what.contains("as built") {
+        if p.pose == Pose::AsBuilt {
             let spline = on_a_spline(&body);
             let got = holds(&p, &spline, rest_census(&spline, band(), STALL_CUTS));
             assert_eq!(got, clear, "{}, on a spline", p.what);
@@ -204,7 +204,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
         read += 1;
     }
     for p in every_pose::<Interval>("Interval", tol) {
-        if p.what.contains("turned") || p.what.contains("mirrored") {
+        if p.pose.turns_the_axis() {
             continue;
         }
         let body = sliver(&p, false, above).expect("this pose builds");

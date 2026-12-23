@@ -3,6 +3,7 @@
 
 mod at_f64;
 mod at_interval;
+mod corner_sliver;
 pub(crate) mod neck;
 pub(crate) mod oracle;
 

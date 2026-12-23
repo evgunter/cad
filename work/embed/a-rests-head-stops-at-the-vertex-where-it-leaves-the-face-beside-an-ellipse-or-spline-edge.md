@@ -44,26 +44,48 @@ The argument is at `farthest_from_edge`. It differs from the form the
 brief proposed (`|D(mid)|` plus the reach times `|D′|`), which reads a
 straight piece leaving an edge at an angle by a box about its middle.
 
-- **What `s` must satisfy**: that its range lie strictly inside the span,
-  past the ends' brackets. Decided on two `f64`s, `s₀` and `s₁`, against
-  `inside_span`'s. Nothing else is owed: they are feet read in closed form
-  on a line or a circle and found by a few Gauss–Newton steps elsewhere
-  (`foot_near`), and a poor one only costs length.
+- **What `s` must satisfy for the bound to hold**: that its range lie
+  strictly inside the span, past the ends' brackets. Decided on two
+  `f64`s, `s₀` and `s₁`, against `inside_span`'s. Nothing else.
+- **What the head's length rests on**: that `s₀` be the first end's
+  *nearest* foot and `s₁` the last end's on the same branch. A foot a
+  little off costs length and a cut. A foot on another branch costs the
+  whole head, a refusal: the piece leaves that branch while it is still
+  on its own, however finely it is cut.
+- **How it is found** (`nearest_foot`): an edge past the level by its
+  carrier's clearance (a spline, by its net's box) is `None` at once. A
+  line, a circle, an ellipse and an oval have one search, from the point's
+  own parameter. A spline is walked over the edge's own span by
+  `Curve3::point_walk`: a piece is left only where it is decided past the
+  level or past a foot already held, and searched from once its reach is
+  within the level. So no branch within the level is passed over, whatever
+  the number of spans, and no parameter is read off the stored net (a
+  loop run back, or on a turn past its base, has another).
+- **What the walk can miss**: it reads 512 pieces at most. A
+  parametrisation that all but stalls beside the point can spend them, and
+  the foot is then the nearest found so far: a head can be lost there.
 - **At every scalar**: `D`, `c′` and `e′` are enclosures over the ranges,
   so the bound holds for every curve an `Interval` edge encloses.
 - **A closed edge's seam** is an end of the span: the piece there is the
   vertex's, and a piece whose feet fall either side of the seam reads a
-  map the whole way round and is cut. A closed spline's sampled seed can
-  take the seam's far side, so its search is also started from each end.
+  map the whole way round and is cut.
 - **A parametrisation that stalls** costs length: `e′` is still enclosed,
   and near the stall it turns fast against its length.
 - **A foot past the span**: the search is held to the span, answers its
   end, and the reading is `None`.
 
 **Measured and turned down on the way.**
-- `Curve3::foot_within` for the feet: it proves a bracket of the foot and
-  logs an admission, which nothing here reads. The necks' heads took two
-  to three times as long and the sliver's row passed a minute.
+- `Curve3::foot_within` for the feet, in `foot_near`'s place and from the
+  same seeds: it proves a bracket of the foot and logs an admission, which
+  nothing here reads. A near edge costs 697 µs a call for 21 on an
+  ellipse, 6.2 ms for 0.88 on a spline of 5 control points and 8.2 ms for
+  0.57 on one of 60; the heads it reaches are the same.
+- The first foot inside the span, or the first within the level, in place
+  of the nearest: beside a corner at a closed spline's seam it is the wrong
+  branch's, and the head stops near the vertex's reach.
+- 65 places over the span and its two ends, the nearest foot kept: as good
+  on every row and no faster on a face (4.0 s for 4.0 on the 120 splines
+  below), and a spline of many spans can hide a branch between places.
 - `D′` less the slope of the ends' own differences, in place of
   `D′ − D′(t̄)`: the differences carry the coordinates' rounding
   (`2e-16`), varying a little with the piece's length. On an edge leaving
@@ -83,11 +105,38 @@ every head stops at the cutter's floor before and after:
 | tongue | 84 Clear | 5698 → 5662 | 0.63 → 0.58 s |
 | EMBEDCORNER, 48 bodies | 4048 Clear | 261210 → 260688 | |
 
-Times are the fastest of three, alone. Where it costs more is a face with
-arc edges: a foot on a circle is read through its angle, once per edge
-and piece, where the closed form it replaces read a far arc off with no
-trigonometry. No body needs more cuts than before by more than the last
-halving's rounding, so no arm of the old reading earns its place.
+Times are the fastest of three, alone. No body needs more cuts than before
+by more than the last halving's rounding, so no arm of the old reading
+earns its place.
+
+**What it costs** (gate build, one box, alone). Per call, in µs, on a
+stretch `1e-6` long; "before" is the line's and the circle's old arms, the
+other carriers having read nothing:
+
+| Edge | Far, before → after | Near, before → after |
+|---|---|---|
+| line | 1.2 → 0.8 | 1.2 → 2.1 |
+| circle | 4.5 → 1.0 | 4.5 → 8.4 |
+| ellipse | 1.5 | 21 |
+| spline, 5 control points | 0.5 | 885 |
+| spline, 60 control points | 2.3 | 571 |
+
+- **A far edge is refused first**, by a lower bound, on every carrier: a
+  circle's by its clearance, with no angle read. Without that bound and
+  with a sampled seed the 60-point spline took milliseconds far as near.
+- **The necks' heads take 0.30 and 0.31 s where the old arms take 0.15
+  and 0.12** on the same box. The edges are not the cost: at least 38,168 of
+  the 53,184 edge readings in the necks' pinch row are refused far, and 81% of
+  that row's instructions are the placement's. The placement is asked 540
+  times for 388, because the bound is looser on an arc beside an arc
+  (`c′` and `e′` turn together and are enclosed apart), so pieces the old
+  arm took go on to the surface.
+- **A face of many spline edges**: a prism on a 120-gon whose top's edges
+  are cubics of 13 control points, the top against six walls: 4.0 s of
+  heads, for 28.2 s with a sampled seed and no far bound, and 0.31 s with
+  the edges lines.
+- The sliver's row takes 15.5 s for 21.6 s.
+
 EMBEDCORNER was read before the feet on a line or a circle were taken in
 closed form, a change of cost and of roundings alone.
 
@@ -102,13 +151,54 @@ planar bodies' heads against closed forms (`rest_rows::oracle`,
 points (`no_head_of_a_neck_or_a_tongue_…`); EMBEDCORNER's 4048 heads at
 465,520 points (run once, not committed).
 
-**Mutants**, each red on:
-- the span not checked, and `s` allowed to the brackets' near sides:
-  `a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`,
-  `a_piece_is_read_against_an_edge_on_any_carrier_from_above`, the
-  sliver's row;
-- the turn dropped: those first two, the heads' row, the necks' pinch and
-  the necks' sampled row;
-- the middle read alone: those two, the heads' row, the shallow walls',
-  the sliver's, the planar oracle and the sampled row;
-- one end read: the same but the any-carrier row, and the necks' pinch.
+**A body for the wrong branch** (`rest_rows::corner_sliver`): the lens's
+shape on a closed cubic with a corner at its seam, a flat cap over a
+leaning section with a wall ruled between their rims, built by three Euler
+operators. Its cap and section clear at corners of `0.5` and `1.5` radians
+and hold against the closed forms. Along the rim's start branch the feet on
+the section lie inside it by less than the placement decides, so the head
+is read to the section's rim, `sec` of the lean farther: the defect of
+`a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim`,
+half a percent at the fixture's lean of `0.1`.
+
+**Mutants**, each with the rows it reds. Rows by function:
+`part_distance::rows::` *span* =
+`a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`,
+*carrier* = `a_piece_is_read_against_an_edge_on_any_carrier_from_above`,
+*stratum* = `a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it`,
+*heads* = `an_edges_heads_end_where_it_leaves_the_level_and_its_rest_runs_between_them`,
+*branch* = `a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn`,
+*terms* = `each_term_of_a_pieces_bound_against_an_edge_is_held`; `rest_rows::`
+*pinch* = `the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears`,
+*walls* = `walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part`,
+*cube* = `the_cubes_rests_hold_against_the_closed_form_distance`,
+*planar* = `every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance`,
+*sampled* = `no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level`,
+*corner* = `the_rests_beside_a_splines_corner_hold_on_both_its_branches`.
+
+| Mutant | Red |
+|---|---|
+| the span not checked | span, carrier, stratum, planar |
+| the span to the brackets' near sides | span |
+| the turn dropped | span, carrier, heads, terms, pinch, sampled |
+| the middle read alone | span, carrier, stratum, heads, branch, terms, walls, planar, sampled |
+| one end read alone | those, pinch and corner |
+| ½ → ¼ | terms (the trapezoid) |
+| the ends' distances by `lo` | terms (the edge known to a box) |
+| the slope's sign flipped | terms (the creased pair) |
+| `span_deriv` asked at `s₀ = s₁` | terms (the segment square to a spline) |
+| a head 1% long | heads, walls, cube, planar, sampled |
+| the first foot inside the span, from a sampled seed | branch, corner (the head stops `3.8e-9` along, its leave at `1.96e-4`) |
+| the first foot within the level, not the nearest | branch |
+| the seed read off the stored net, the nearest kept | branch (the turns past the base and run back) |
+| no far bound | none: cost alone |
+
+The slope's flipped sign is sound: a component of `D` strays from the ends'
+segment by at most `¼(t₁ − t₀)` times the width of `G`'s enclosure there,
+the two forms have one width, and half of it is no more than either's
+greatest magnitude. What the creased pair holds is that the bound is not
+twice what it need be.
+
+The span rows' mutants, and the turn's and the ends', were read on the
+quick rows alone: the sliver's and the slotted pyramid's rows were not run
+under them.

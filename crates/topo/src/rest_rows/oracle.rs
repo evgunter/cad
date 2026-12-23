@@ -380,10 +380,12 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
 
 /// **Every sampled point of every head of `lines` stands within the level
 /// of a point found on the face it is read against**, on faces and edges
-/// of any kind; how many were sampled. The point is found apart from the
-/// reading: a point of an edge of the face, searched from three starts, or
-/// the point's foot on the face's surface where the point door places it
-/// in the face.
+/// of any kind; how many were sampled. The point is a point of an edge of
+/// the face, searched from three starts apart from the reading, or the
+/// point's foot on the face's surface where the point door
+/// ([`crate::cell_region::station_region`]) places it in the face. That
+/// door is one the reading asks too, about a piece's middle, so a station
+/// it wrongly places is not caught here.
 fn heads_hold(name: &str, body: &Body<f64>, lines: &[RestLine]) -> usize {
     let arcs: BTreeMap<FaceKey, Vec<_>> = body
         .faces()

@@ -25,9 +25,81 @@ fn point<T: AtRestPolicy>(x: [f64; 3]) -> Point3<T> {
     Point3::new(fixture::<T>(x[0]), fixture::<T>(x[1]), fixture::<T>(x[2]))
 }
 
+/// How the drum and its plane are carried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pose {
+    /// Not at all.
+    AsBuilt,
+    /// Turned 0.7 rad about `(1, 2, 3)` through the origin.
+    Turned,
+    /// Moved a hundred units along `(1, 2, 3)`.
+    FarOut,
+    /// Mirrored across the plane through `(0.1, −0.2, 0.3)` square to
+    /// `(1, 2, 3)`.
+    Mirrored,
+}
+
+impl Pose {
+    const EVERY: [Self; 4] = [Self::AsBuilt, Self::Turned, Self::FarOut, Self::Mirrored];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::AsBuilt => "as built",
+            Self::Turned => "turned",
+            Self::FarOut => "a hundred units out",
+            Self::Mirrored => "mirrored",
+        }
+    }
+
+    /// Whether it turns the drum's axis off `z`, where the split refuses
+    /// at `Interval` ([`sliver`]).
+    #[must_use]
+    pub const fn turns_the_axis(self) -> bool {
+        match self {
+            Self::AsBuilt | Self::FarOut => false,
+            Self::Turned | Self::Mirrored => true,
+        }
+    }
+
+    /// Its motion, or its inverse where `back`; `None` as built and
+    /// mirrored, which are none.
+    fn motion<T: AtRestPolicy>(self, back: bool, tol: Tol) -> Option<RigidMotion<T>> {
+        let signed = |x: f64| if back { -x } else { x };
+        let along = [1.0, 2.0, 3.0];
+        match self {
+            Self::AsBuilt | Self::Mirrored => None,
+            Self::Turned => {
+                let band = Band::linear(tol).unwrap();
+                let axis = UnitVec3::new(vec::<T>(along), "the turn's axis", band).unwrap();
+                Some(RigidMotion::rotation(axis, fixture::<T>(signed(0.7))).unwrap())
+            }
+            Self::FarOut => {
+                let by = along.map(|x| signed(100.0) * x / 14.0_f64.sqrt());
+                Some(RigidMotion::translation(vec::<T>(by)).unwrap())
+            }
+        }
+    }
+
+    /// Its inverse, at `f64`.
+    fn back(self, tol: Tol) -> Affine3<f64> {
+        match self {
+            Self::Mirrored => mirror::<f64>(tol).to_affine(),
+            _ => self
+                .motion::<f64>(true, tol)
+                .map_or_else(|| Affine3::translation(Vec3::zero()), |m| m.to_affine()),
+        }
+    }
+}
+
+fn mirror<T: AtRestPolicy>(tol: Tol) -> Reflection<T> {
+    Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol).expect("a mirror")
+}
+
 /// The drum and its cutting plane, each mapped as one pose maps them.
 pub struct Posed<T: AtRestPolicy> {
-    /// The pose and the scalar.
+    /// The pose.
+    pub pose: Pose,
+    /// The pose and the scalar, as a row names them.
     pub what: String,
     /// The drum, posed.
     pub drum: T::Finished,
@@ -39,83 +111,47 @@ pub struct Posed<T: AtRestPolicy> {
     pub back: Affine3<f64>,
 }
 
-/// The drum and its plane as built, turned 0.7 rad about `(1, 2, 3)`
-/// through the origin, moved a hundred units out along `(1, 2, 3)`, and
-/// mirrored across the plane through `(0.1, −0.2, 0.3)` square to
-/// `(1, 2, 3)`; its radius and height non-dyadic in every pose.
+/// The drum and its plane in every [`Pose`]; its radius and height
+/// non-dyadic in each.
 pub fn every_pose<T: AtRestPolicy>(scalar: &str, tol: Tol) -> Vec<Posed<T>> {
-    let band = Band::linear(tol).unwrap();
-    let axis = UnitVec3::new(vec::<T>([1.0, 2.0, 3.0]), "the turn's axis", band).unwrap();
-    let motions = [
-        ("as built", None),
-        (
-            "turned",
-            Some(RigidMotion::rotation(axis, fixture::<T>(0.7)).unwrap()),
-        ),
-        (
-            "a hundred units out",
-            Some(
-                RigidMotion::translation(vec::<T>(
-                    [1.0, 2.0, 3.0].map(|x| 100.0 * x / 14.0_f64.sqrt()),
-                ))
-                .unwrap(),
-            ),
-        ),
-    ];
-    let back = |name: &str| {
-        let axis = UnitVec3::new(vec::<f64>([1.0, 2.0, 3.0]), "the turn's axis", band).unwrap();
-        match name {
-            "turned" => RigidMotion::rotation(axis, -0.7).unwrap().to_affine(),
-            "a hundred units out" => {
-                Affine3::translation(vec([1.0, 2.0, 3.0].map(|x| -100.0 * x / 14.0_f64.sqrt())))
-            }
-            _ => Affine3::translation(Vec3::zero()),
-        }
-    };
     let built = || crate::test_support::seamless_drum::<T>(RADIUS, HEIGHT, tol);
     let (origin, normal) = (
         point::<T>([RADIUS, 0.0, HEIGHT]),
         vec::<T>([-Real::sin(LEAN), 0.0, Real::cos(LEAN)]),
     );
-    let mut posed: Vec<Posed<T>> = motions
-        .into_iter()
-        .map(|(name, motion)| {
-            let what = format!("the sliver {name}, at {scalar}");
-            let (body, origin, normal) = match motion {
-                None => (built(), origin, normal),
-                Some(m) => (
-                    crate::transform_rigid(&built(), &m).unwrap(),
+    Pose::EVERY
+        .map(|pose| {
+            let what = format!("the sliver {}, at {scalar}", pose.name());
+            let finished = |body| crate::test_support::finished(&what, body, tol);
+            let (drum, origin, normal) = match (pose, pose.motion::<T>(false, tol)) {
+                (Pose::Mirrored, _) => {
+                    let reflection = mirror::<T>(tol);
+                    let map = reflection.to_affine();
+                    (
+                        finished(built())
+                            .mirrored(&reflection, tol)
+                            .expect("a mirror keeps it finished"),
+                        map.transform_point(origin),
+                        map.transform_vec(normal),
+                    )
+                }
+                (_, None) => (finished(built()), origin, normal),
+                (_, Some(m)) => (
+                    finished(crate::transform_rigid(&built(), &m).unwrap()),
                     m.transform_point(origin),
                     m.transform_vec(normal),
                 ),
             };
             Posed {
-                back: back(name),
-                drum: crate::test_support::finished(&what, body, tol),
+                pose,
+                back: pose.back(tol),
+                drum,
                 what,
                 origin,
                 normal,
             }
         })
-        .collect();
-    let reflection =
-        Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol).expect("a mirror");
-    let mirror = reflection.to_affine();
-    let what = format!("the sliver mirrored, at {scalar}");
-    let drum = posed[0]
-        .drum
-        .mirrored(&reflection, tol)
-        .expect("a mirror keeps it finished");
-    posed.push(Posed {
-        back: Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol)
-            .expect("a mirror")
-            .to_affine(),
-        what,
-        drum,
-        origin: mirror.transform_point(origin),
-        normal: mirror.transform_vec(normal),
-    });
-    posed
+        .into()
 }
 
 /// The piece of the drum on the normal's side of the plane through the
@@ -135,7 +171,7 @@ pub fn sliver<T: AtRestPolicy>(
         Err(read) => {
             assert!(
                 interval
-                    && (p.what.contains("turned") || p.what.contains("mirrored"))
+                    && p.pose.turns_the_axis()
                     && read.starts_with("Join(Escalated")
                     && read.contains("split_ring_path_turn"),
                 "{}: splits: {read}",
