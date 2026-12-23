@@ -1838,7 +1838,6 @@ fn station_near(
 /// |---|---:|
 /// | an arc seven bands off a spline wall a million ε across, at three ε (`rows::an_arc_beside_a_spline_wall_never_clears_inside_the_band`) | 232 |
 /// | a thin lemon's lune, a point against a spindle's wall (`sweep`'s `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`, on the at-rest gate, ε 1e-9) | 215 |
-/// | the rests of the planar bodies, which `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance` reads at half this constant | 105 |
 /// | a thin slab's cap against the end wall leaning out past it, turned or mirrored (`sweep`'s `a_thin_slabs_end_face_is_read_whole`, asked alone, ε 1e-9) | 64 at `Interval`, 38 at `f64` |
 /// | the tour's coil springs, on the gate, ε 1e-9 | 46 |
 ///
