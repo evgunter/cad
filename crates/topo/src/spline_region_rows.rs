@@ -664,7 +664,7 @@ fn review_r2_parity_through_a_vertex_and_along_a_side() {
 
 /// A square tube closed in `u` (period 1), its seam mid-side on `x = 1`,
 /// straight in `z` along `v`.
-fn square_tube() -> NurbsSurface<f64> {
+pub(crate) fn square_tube() -> NurbsSurface<f64> {
     let ring = [
         (1.0, 0.0),
         (1.0, 1.0),
