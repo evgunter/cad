@@ -1342,7 +1342,8 @@ fn a_boolean_tool_waiting_is_not_lost_without_a_word() {
     let doc = session.committed_doc();
     let edit =
         |tools: &mut Tools, node| tools.open_placement_or_news(PlacementEditor::edit(doc, node));
-    let doors: [(&str, &dyn Fn(&mut Tools)); 3] = [
+    type Door<'a> = (&'a str, &'a dyn Fn(&mut Tools));
+    let doors: [Door; 3] = [
         ("the same placement again", &|tools| {
             let _ = edit(tools, one);
         }),
