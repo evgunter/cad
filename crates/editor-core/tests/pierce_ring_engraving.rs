@@ -25,8 +25,8 @@ use editor_core::Formula;
 use crate::corpus::{body_of, eval};
 use crate::fixture::{insert, len, len2, scl, slid};
 use editor_core::{
-    Evaluation, LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId,
+    Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId,
 };
 use geom_core::Tol;
 
@@ -133,7 +133,7 @@ fn a_blind_pocket_in_a_cylinder_cap_cuts_to_the_closed_form() {
         ("rectangle", rectangle, 0.01 * 0.04),
     ] {
         let (ev, [_, prism, _, cut]) = engrave(tool, 0.0);
-        if let Some(NodeResult::Failed(e)) = ev.nodes.get(&cut) {
+        if let Some(e) = crate::fixture::own_failure(&ev, cut) {
             panic!("{label}: the pocket refused: {e}");
         }
         let body = body_of(&ev, cut);
@@ -183,7 +183,7 @@ fn a_blind_pocket_in_a_cylinder_cap_cuts_to_the_closed_form() {
 fn a_pocket_across_the_rim_cuts_to_the_closed_form() {
     let tol = Tol::witness();
     let (ev, [_, _, _, cut]) = engrave(letter(), 0.035);
-    if let Some(NodeResult::Failed(e)) = ev.nodes.get(&cut) {
+    if let Some(e) = crate::fixture::own_failure(&ev, cut) {
         panic!("the rim-crossing pocket refused: {e}");
     }
     let body = topo::test_support::finished("body", topo::Body::clone(&(body_of(&ev, cut))), tol);

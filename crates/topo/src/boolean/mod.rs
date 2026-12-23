@@ -3869,7 +3869,9 @@ pub enum BooleanError {
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the
-    /// face included. A refusal read in the band escalates instead.
+    /// face included. From an edge's meeting with a spline face's boundary:
+    /// the two curves are parallel there, at a dual (`FlatSlope`). A
+    /// refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {
