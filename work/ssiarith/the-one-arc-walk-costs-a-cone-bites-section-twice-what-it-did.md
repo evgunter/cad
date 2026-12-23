@@ -4,7 +4,7 @@ kind: issue
 title: The ℝ³ one-arc walk costs a marched section's tube certificates about twice what it did on 12-14: twelve seconds of a 1e-12 cone bite's forty-four
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -70,3 +70,9 @@ tree in the table was built. The walk asks 1,988 faces for two walks and
 - PR 7776's step is before this row's first tree. It added the second pair
   of walks, the narrow rung's, which has its own row:
   `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`.
+
+## 2026-12-23: re-banded P1
+
+A blocker of `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md` (P1), which is parked on it: 17 % of the main thread's instructions
+of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
+section). (SECT orchestrator)

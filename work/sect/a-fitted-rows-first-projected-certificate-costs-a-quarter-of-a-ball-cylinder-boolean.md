@@ -2,7 +2,8 @@
 id: a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean
 kind: issue
 title: A fitted chord's first projected pcurve certificate (check 4 at the mint) costs about a quarter of a ball × cylinder boolean, and no row owns its cost
-status: open
+status: dispatched
+branch: sect/projected-certificate-cost
 opened: 2026-11-21
 priority: P1
 cost: H
@@ -33,3 +34,9 @@ split this row asks for: check 4 is 0.33 s, nearly all `projected_hull`,
 The swept box is 0.11–0.15 s and the parameter rate 0.05 s. Numbers and
 method: the 2026-12-23 section of
 `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`.
+
+## 2026-12-23: dispatched
+
+Letter H, tier single FULL: a certificate is made cheaper and may not
+become weaker, which takes more than reading to believe, and nothing
+about it is hard to change later. `work/nurbs/a-curve-cloned-before-its-speed-meters-first-read-computes-them-again.md` rides with it.
