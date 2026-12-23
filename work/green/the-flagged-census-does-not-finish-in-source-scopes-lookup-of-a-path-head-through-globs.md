@@ -2,10 +2,12 @@
 id: the-flagged-census-does-not-finish-in-source-scopes-lookup-of-a-path-head-through-globs
 kind: issue
 title: The flagged census does not finish: source-scope looks a path's head up through globs, and the lookup branches
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
+pr: 10019
 ---
 
 
@@ -33,3 +35,8 @@ trigger).
 
 **Not located:** the shipped file that triggers it, or the merge that
 brought it.
+
+## Closed (2026-12-23, PR 10019)
+
+Fixed on main, which filed and closed the same defect as
+`main-red-the-flagged-census-never-ends-since-pr-9245`.
