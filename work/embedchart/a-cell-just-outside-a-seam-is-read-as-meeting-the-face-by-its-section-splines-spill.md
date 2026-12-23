@@ -51,7 +51,17 @@ row holds as the face's part of the cell.
 Measured with its change on: the three pairs refuse as before, with the
 same 216, 165 and 170 splits.
 
-**A direction, not weighed.** The spline edge ends at a joint on the seam,
-and an edge's end is read as its joint's one enclosure, so the extent could
-end where the joint does. That the row's points really are on the near side
-has to be shown from its rate at that end, not from the spill being small.
+**The spill is the row's own end, not looseness in its box** (logged
+2026-12-23). On `4v1` the spline's row ends at `u = −2.98869e-12`, a point,
+where the meridian and its vertex are at `u = 0`; its box starts at
+`−2.98891e-12`. On `2v3` the end is at `−9.2549e-14`, the box at
+`−9.2556e-14`. So the spline's stored end lies past the seam, off its vertex
+by that much and well inside the body's tolerance.
+
+`extent_of` (`crates/topo/src/clearance.rs`) meets a moving row's end with
+the held line at their corner only where the two enclosures overlap; a
+disjoint pair is not met, and the row keeps its own end. These are disjoint.
+So letting a spline row be read at its ends, by the sign of its derivative,
+does not free the pairs by itself. The row's few points between the seam and
+its stored end would also have to be read as the vertex, as the lift reads
+the joint (`Lift::joint_point`).
