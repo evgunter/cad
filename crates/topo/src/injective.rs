@@ -24313,8 +24313,8 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
 /// ([`one_stated_conic`]), or the lifts lie in one plane ([`one_plane`]).
 ///
 /// The first is asked because a lift need not be a point: a circle whose
-/// stored frame is not exactly rigid (one a rigid motion turned) lifts to
-/// a bracket, and [`one_plane`] then reads no plane, not even of the
+/// stored frame is not exactly rigid (one a rigid motion turned, or one
+/// seamed at a computed point) lifts to a bracket, and [`one_plane`] then reads no plane, not even of the
 /// circle with itself. One conic has one plane whatever encloses it, and
 /// two stated alike lift alike, so each edge's lift lies on the plane read
 /// off the other's as on its own. The comparison is exact: two circles a
@@ -24322,6 +24322,8 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
 fn on_one_plane(r: &Rim, s: &Rim) -> bool {
     let stated = matches!((&r.stated, &s.stated), (Some(a), Some(b)) if one_stated_conic(a, b));
     let lifted = matches!((&r.arc, &s.arc), (Some((a, _)), Some((b, _))) if one_plane(a, b));
+        return lifted;
+    }
     stated || lifted
 }
 

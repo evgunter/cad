@@ -7,14 +7,16 @@
 
 use crate::seam_region_common::{sphere_faces, split_faces_at_equator, split_meridians_at_equator};
 use geom_core::{Affine3, Band, Point3, Tol, Vec3};
-use sweep::test_support::{ball_poled_z, finished};
+use sweep::test_support::ball_poled_z;
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+use topo::construction::Construct;
 
-/// The ball cut along its equator, the equator cut in two, then turned
-/// `angle` about `x`: its two halves asked of each other and of themselves.
-/// At `0` the circle's lift is a point and the plane was always read as one;
-/// at `1.2` it is a bracket. *Breaks if* two arcs of one stored circle are
-/// offered a plane each, neither of which lies on both.
+/// The ball cut along its equator, the equator cut in two, as built and
+/// turned `1.2` about `x`: its two halves asked of each other and of
+/// themselves. In neither pose is the equator's frame exactly rigid, so its
+/// lift is a bracket: as built the equator starts where the meridian was
+/// found to cross it. *Breaks if* two arcs of one stored circle are offered a
+/// plane each, neither of which lies on both.
 #[test]
 fn a_ball_cut_along_an_equator_in_two_arcs_is_embedded_however_it_is_turned() {
     let tol = Tol::witness();
@@ -40,11 +42,13 @@ fn a_ball_cut_along_an_equator_in_two_arcs_is_embedded_however_it_is_turned() {
         let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), angle);
         let turned =
             topo::transform_rigid(&ball, &geom_core::test_support::rigid(&turn, tol)).unwrap();
-        let turned = finished("the cut ball", turned, tol);
+        // Not finished: at rest a vertex that only joins two arcs of one
+        // circle is refused, so a rim is cut in two there by a seam or a tie.
+        let facts = topo::Geometric::fixture(&turned);
         let faces = sphere_faces(&turned);
         assert_eq!(faces.len(), 2, "two halves");
         let read = topo::clearance::embedded(
-            &turned.geometric(),
+            &facts,
             faces,
             Band::linear(tol).expect("a band"),
             Budgets {
