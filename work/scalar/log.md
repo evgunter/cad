@@ -2059,3 +2059,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10030** (the tour's frames at its scalar) merged as `cd22fa02aa5`: the tour's whole suite, 119 of 119, on `79ef4149648`. What the scenes still lift is owed to LATHE's start-frame row and to `an-eased-roll-has-no-power-at-the-scalar`. Lane archived.
 - **10043**, reviewed at `ca9bd9c3755`: not mergeable as it is. Two arcs that cross at a shallow angle stay within ε far past the crossing, and the new guard is never asked there, so 431 of 72,000 loops thinner than ε validate where main refused them. The sign itself held. The fixes are with its lane, and the same reviewer reads them.
 - **Said by the same review:** a loop 10 to 15ε thin now validates and extrudes, and every Boolean on it ends as a defect, at the ring run's winding. That is the second unit of the design on PR 10034.
+
+## 2026-12-23 11:48Z — 10047 read; one question back to its lane
+
+- **10047** (a spline face's split keeps its tangents) read at `d85bff494`. The weak spot in `stored_beside` was real: on a skewed spline edge the tangent came out −1.56 where the model's is −2.18, with no refusal. The door now takes the member's place from the meeting and searches for nothing.
+- **One thing is back with the lane before it merges.** At `Dual<f64>` the door gives a huge tangent off two curves that touch, and that arm read the right one before. The search keeps its tangent at that scalar, so the door may be needed only where an enclosure dropped it. The lane tries to break that first; if it breaks, the limit is filed as it stands.
