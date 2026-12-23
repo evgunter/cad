@@ -631,4 +631,67 @@ mod driven {
             driver.dump()
         );
     }
+
+    /// **A name typed back to what it was is nothing to lose**, though
+    /// its field still has the keyboard.
+    #[test]
+    fn a_name_typed_back_is_nothing_to_lose() {
+        let (mut driver, page) = opened("web-review-typed-back");
+        let text = driver.session().document_text().expect("saves");
+        assert!(text.contains("\"Profile 1\""), "the premise: {text}");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        for (text, asks) in [("lid", true), ("Profile 1", false)] {
+            driver
+                .key(egui::Key::A, egui::Modifiers::COMMAND)
+                .expect("select all");
+            driver.type_text(text).expect("typed");
+            driver.settle().expect("settles");
+            assert_eq!(
+                page.asks_before_leaving(),
+                asks,
+                "{text}\n{}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **A document undone to the empty one it started as holds nothing
+    /// to lose**, downloaded on the way or not.
+    #[test]
+    fn a_document_undone_to_its_start_is_not_asked_about() {
+        for downloaded in [false, true] {
+            let (mut driver, page) = in_page("web-review-undone-to-start");
+            let start = driver.session().committed_doc().clone();
+            click(&mut driver, "Add");
+            click(&mut driver, "New profile");
+            if downloaded {
+                click(&mut driver, "Save As…");
+            }
+            click(&mut driver, "Undo");
+            assert_eq!(driver.session().committed_doc(), &start, "the premise");
+            assert!(
+                !page.asks_before_leaving(),
+                "downloaded: {downloaded}\n{}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **A label typed in a tool that was then cancelled is let go of
+    /// with it**: no field on screen holds it.
+    #[test]
+    fn a_cancelled_tools_label_is_not_asked_about() {
+        let (mut driver, page) = opened("web-review-cancelled-label");
+        click(&mut driver, "Combine");
+        click(&mut driver, "Boolean tool…");
+        click(&mut driver, "Union 1");
+        driver.type_text("lid").expect("typed");
+        driver.settle().expect("settles");
+        assert!(driver.dump().contains("lid"), "{}", driver.dump());
+        assert!(page.asks_before_leaving(), "typed in the open form");
+        click(&mut driver, "Cancel");
+        assert!(!driver.dump().contains("lid"), "{}", driver.dump());
+        assert!(!page.asks_before_leaving(), "{}", driver.dump());
+    }
 }
