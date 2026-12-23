@@ -3829,7 +3829,7 @@ fn proper_crossings<T: Decide>(
                 let clearance = Margin::metered(frac, InfSpeed::new(len));
                 Rung::of_reading(
                     decide(ChartRegionRead::CrossSpan, clearance, band)
-                        .map_err(Escalation::erased)
+                        .map_err(geom_core::decision::Escalation::erased)
                         .map(|sign| {
                             touches |= sign == Sign::Zero;
                             (sign == Sign::Negative).then_some(())
