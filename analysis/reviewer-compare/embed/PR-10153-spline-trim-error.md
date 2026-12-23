@@ -8,3 +8,5 @@
 - First review: Fable 5.2 (served `claude-fable-5-2`), 2026-12-23T17:23:14Z to 18:39:38Z (76 min by the harness; its report says 1 h 45 min), tokens 106 / 93,061 / 263,748 / 13,284,114. NOT-MERGEABLE-AS-IS, 1/4/4, rubric 4/3/4. The MAJOR, DEMONSTRATED on a body with a planted row: a cell between the two rows of an edge used twice reads `Outside`. TAKEN, though no door mints such rows. A second review by Opus is owed on the fix pass's head.
 - Fix pass: session_018u3gVGjZhYzzyMWznZJtg1 (Opus), dispatched 2026-12-23T18:45:09Z.
 - Implementer, its last run in: 2026-12-23T19:03:23Z, tokens 6,568 / 156,120 / 640,190 / 64,759,985.
+- Fix pass reported 2026-12-23T21:36:57Z at `32ed663aaa5249bd0ad44a80d528cba1a3bfce21`; tokens then 5,141 / 116,203 / 409,293 / 49,264,336. Taken: the MAJOR, the four MINORs, and ten of twelve style findings; two (one error type with two meanings; one sequence of checks for the certificate and its error) not taken, with reasons, which the second reviewer is asked to judge.
+- Second reviewer: session_018u3gVKJDnoEr4dxPTkLUM4 (Opus), dispatched 2026-12-23T21:37:57Z on that head. Brief `briefs/review-spline-trim-error-second.md` @ 5515e9e1e50.
