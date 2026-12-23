@@ -6,6 +6,7 @@ The review is delta read 6, `review/PR-9031/delta-6.md` at `10b38fa096` on `oner
    - The uncommitted edit of 01:45Z in `rigid_motion.rs` is this. If it survived, check it is whole and the row `a_frame_about_a_held_axis_is_stored_within_the_keep_at_every_length` is there once; commit it before anything else.
    - Rows: the reviewer's axis from `topo::ring_path::parallel` (`w·w − 1 = 11.47u`); `m.turn(d)` as the axis, through `squared_about`, `squared_about_stated`, `aimed` and `from_aim_and_reference`. Red with the last squaring dropped.
    - The callers that keep an aim beside the frame: list each and what it reads from its own copy. The frame's `w` is the axis from then on. Where a caller can read that, change it and correct the doc; where one cannot, tell me which and why before changing it.
+     The reviewer swept none, and names two places to look first: `squared_about_stated`'s doc ("`w` kept bit for bit", `rigid_motion.rs:1807`), and what in `topo::ring_path::parallel` and after it compares its axis with the frame's `w`.
    - Correct the doc at `:203`: it says "measured", and the measurement was on axes already normalized.
 2. **M2.** geom-core's roster line names `self.w`; the code reads `self.w()`.
 3. **M3.** geom-brep's `within_band` census at 3 km now answers where main stalls. Re-pin it and say in the body what moved and why the answer is right.
