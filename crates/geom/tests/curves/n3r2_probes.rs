@@ -14,7 +14,6 @@
 use bvh::Aabb;
 use geom::Curve3;
 use geom::curves::boxes::{circle_arc_aabb, conic_arc_aabb, ellipse_arc_aabb};
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Vec3};
 
 fn escapes(b: &Aabb, p: Point3<f64>, slack: f64) -> bool {

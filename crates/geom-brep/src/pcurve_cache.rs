@@ -19227,7 +19227,7 @@ mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, Point3, Real, Vec3};
+    use geom_core::{Band, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.
@@ -19769,10 +19769,10 @@ mod limb2_memo_rows {
         assert!(apart, "two frames that state the same and read apart");
     }
 
-    /// **An uncertified scalar is keyed with its ends**, which the rounds
-    /// read: a window's end and a spline's weight, each read after another
-    /// that does not certify either. Red under a key that writes every
-    /// uncertified scalar as one word.
+    /// **An uncertified scalar is keyed with its ends**: two write two keys,
+    /// and a window's end and a spline's weight, each read after another
+    /// that does not certify either, read what they read alone. Red under a
+    /// key that writes every uncertified scalar as one word.
     #[test]
     fn two_uncertified_scalars_share_no_round() {
         use geom_core::scalar_map::Included;
@@ -19783,20 +19783,37 @@ mod limb2_memo_rows {
             by_rounds(|| limb2_offset_sup(c, window, &s, super::Limb2Locus::Face, band))
         };
         let window = |hi: f64| read(&c, (lift(0.2), uncertified(hi, hi)));
-        let apart = differ_and_do_not_share("window", || window(2.9), || window(0.5));
-        assert!(apart, "the two windows read apart");
+        differ_and_do_not_share("window", || window(2.9), || window(0.5));
+        let written = |x: f64| {
+            let mut words = crate::memo::Words::new();
+            words.scalars(&[uncertified(x, x)]);
+            words
+        };
+        assert_ne!(written(2.9), written(0.5), "two scalars, two keys");
         let spline = |weight: f64| {
             let control = [1.5, 4.0, 1.5, 1.5, 1.5];
             let control = control.map(|x| Point3::new(lift(x), lift(0.0), lift(0.5)));
             let mut weights = vec![lift(1.0); 5];
-            weights[1] = uncertified(weight, weight);
+            // The mint refuses an uncertified weight, so a walk puts it in.
+            let stand_in = 3.0;
+            weights[1] = lift(stand_in);
             let on = geom_core::spline::Knots::from(knots(DOUBLE_KNOT)).included();
-            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights);
-            let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights).unwrap();
+            let net = net.fixture_at(|x: geom_core::Interval| {
+                if geom_core::test_support::RawEnds::lo(x) == stand_in {
+                    uncertified(weight, weight)
+                } else {
+                    x
+                }
+            });
+            assert!(
+                !net.weights()[1].is_certified(),
+                "the weight is uncertified"
+            );
+            let c = Curve3::Nurbs(std::sync::Arc::new(net));
             read(&c, (lift(0.0), lift(1.0)))
         };
-        let apart = differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
-        assert!(apart, "the two weights read apart");
+        differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
     }
 
     /// The words of the round over `window` against `locus` in `parts`

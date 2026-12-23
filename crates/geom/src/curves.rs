@@ -3543,8 +3543,8 @@ mod tests {
     }
 
     mod spiric_interval {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval};
 
         use super::*;
 
@@ -3661,8 +3661,8 @@ mod tests {
     }
 
     mod ellipse_interval {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval};
 
         use super::*;
 
@@ -4036,8 +4036,8 @@ mod tests {
     // ------------------------------------------------------------------
 
     mod interval {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval};
 
         use super::*;
 

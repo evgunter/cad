@@ -40,7 +40,6 @@
 
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::test_support::RawEnds as _;
 use interval_transcendentals::{DInterval, Decoration};
 use num_bigint::{BigInt, BigUint, Sign};
 

@@ -1345,7 +1345,6 @@ pub(crate) mod exact_q;
 mod tests {
     use super::exact_q::{Q, QInt};
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::algebra::insert_knot_plan;
     use crate::spline::basis;
     use crate::spline::knots::{InteriorKnot, find_span_in};

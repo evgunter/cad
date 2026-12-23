@@ -2785,7 +2785,7 @@ pub(crate) fn ray_directions() -> [(f64, f64); N_RAYS] {
 #[cfg(test)]
 mod ray_table_tests {
     use super::{RAY_BASE, RAY_STEP, ray_directions};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
 
     /// Each written direction lies in the enclosure of `(cos, sin)` of
     /// its schedule angle (`Interval::sin_cos` of the angle's point,

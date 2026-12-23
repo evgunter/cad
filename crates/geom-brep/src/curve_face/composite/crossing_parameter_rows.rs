@@ -9,7 +9,7 @@
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point3, Vec3};
+use geom_core::{Band, Interval, Point3, Vec3};
 
 use crate::curve_face::cross::{PlaceWhy, place};
 use crate::curve_face::{Along, CrossWhy, OnSpan, cross};

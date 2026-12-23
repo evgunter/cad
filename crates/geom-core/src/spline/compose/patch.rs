@@ -802,7 +802,6 @@ mod tests {
     use super::super::binom_row;
     use super::super::tests::{bern_mul_row_base, same_bits};
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::KnotVector;
     use crate::test_support::RawEnds as _;
 

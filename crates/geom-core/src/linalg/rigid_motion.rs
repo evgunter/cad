@@ -2653,7 +2653,6 @@ impl RigidMotion<f64> {
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
     use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
     use geom_core::scalar_map::Included as _;
@@ -3771,7 +3770,6 @@ mod motion_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
     use crate::test_support::RawEnds as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
@@ -5462,7 +5460,6 @@ mod construction_mint_rows {
 mod least_turn_spelling_probe {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
     use crate::test_support::RawEnds as _;
 
     fn rodrigues<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {

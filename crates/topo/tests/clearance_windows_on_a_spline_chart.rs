@@ -17,7 +17,6 @@
 //! Every coordinate is dyadic, so each scalar lifts the fixture exactly.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use std::sync::Arc;
 
 use geom::{NurbsSurface, Surface};

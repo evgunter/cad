@@ -1524,8 +1524,8 @@ mod tests {
     /// in, as a `max`/`min` envelope would.
     #[test]
     fn a_duals_clip_narrows_the_value_and_keeps_the_tangent() {
+        use crate::Interval;
         use crate::spline::SpanLocate;
-        use crate::{Bounds, Interval};
         let t = Dual {
             value: Interval::from_bounds(0.2, 0.8),
             deriv: Interval::from_bounds(1.0, 1.0),
@@ -1553,7 +1553,7 @@ mod tests {
     /// a place is seeded or carries any tangent.
     #[test]
     fn a_place_at_a_dual_has_a_zero_tangent() {
-        use crate::{Bounds, Interval};
+        use crate::Interval;
         let p = <Dual<f64, f64> as Real>::from_place(0.5);
         assert_eq!((p.value, p.deriv), (0.5, 0.0));
         let p = <Dual<Interval, Interval> as Real>::from_place(0.5);
@@ -2534,7 +2534,6 @@ mod tests {
     mod interval_duals {
         use super::*;
         use crate::interval::Interval;
-        use crate::real::Bounds;
         use crate::test_support::RawEnds as _;
 
         /// Shorthand: a dual with enclosure channels `[vlo, vhi]` and
@@ -2910,7 +2909,6 @@ mod tests {
     /// narrowed away from the base scalar's own bracket.
     mod bracket {
         use super::*;
-        use crate::real::Bounds;
 
         /// Tangents chosen to be maximally hostile to any implementation
         /// that reads them: poison, both infinities, both zeros, and a
@@ -3507,7 +3505,6 @@ mod tests {
     /// box would leave the value assertion nothing to tell apart.
     #[test]
     fn a_dual_over_an_enclosure_squares_a_frame_through_its_base() {
-        use crate::Bounds;
         let w0 = [0.3, -0.4, 0.86];
         let u0 = [0.9, 0.2, 0.1];
         let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
@@ -3565,7 +3562,6 @@ mod tests {
     /// tangent is not the plain squaring's dual tangent. The two answer
     /// `None` together.
     fn squared_apart_from_the_door(name: &str, w0: [f64; 3], u0: [f64; 3], r: f64) -> usize {
-        use crate::Bounds;
         let bits = |x: Interval| {
             (
                 crate::test_support::RawEnds::lo(x).to_bits(),
@@ -3635,7 +3631,6 @@ mod tests {
     /// and every slot of its tangent the plain squaring's.
     #[test]
     fn a_slotted_duals_squared_frame_is_its_bases_door() {
-        use crate::Bounds;
         type Slotted = Dual<Interval, Slots<Interval, 4>>;
         let bits = |x: Interval| {
             (

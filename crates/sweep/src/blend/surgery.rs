@@ -7027,7 +7027,6 @@ const ARC_INTO: TestSite = TestSite::new(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use geom_core::Tol;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::{Point3, Vec3};
     use topo::construction::Construct;
 

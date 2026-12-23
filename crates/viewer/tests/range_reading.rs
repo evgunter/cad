@@ -14,7 +14,6 @@
 #![allow(clippy::panic)]
 
 use crate::common;
-use geom_core::test_support::RawEnds as _;
 
 use pncad::analysis::{CertifiedRange, RangeRefusal, RangeSeed};
 use pncad::document::{

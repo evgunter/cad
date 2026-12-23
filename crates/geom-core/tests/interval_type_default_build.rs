@@ -21,9 +21,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Decide, Dual, DualInterval, Interval, Real, Sign,
-};
+use geom_core::{Band, CertifiedEnclosure, Decide, Dual, DualInterval, Interval, Real, Sign};
 
 /// Construction, arithmetic and the certified decision door. The band
 /// is 1e-9/1e-8 and the values are orders away from it in

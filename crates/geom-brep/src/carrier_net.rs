@@ -1158,7 +1158,6 @@ mod tests {
     use geom::Curve3;
     use geom_core::exact::Expansion;
     use geom_core::interval::Interval;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::{Point3, Real, Vec3};
 
     /// The net encloses the carrier at a dense sample of every span,

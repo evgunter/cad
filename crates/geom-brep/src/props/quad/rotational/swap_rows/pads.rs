@@ -6,7 +6,6 @@
 
 use super::*;
 use crate::props::quad::run::{FaceCutBounds, LaneStop};
-use geom_core::test_support::RawEnds as _;
 
 /// Accepts the round the lane stops refining at, or one whose flux
 /// width is at most twice `face`'s chart-term pad plus `slack`: the pads

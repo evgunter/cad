@@ -52932,10 +52932,10 @@ mod presentation_rows {
     /// centred form** ([`on_side`]), which reads nothing on such a net:
     /// the net door refuses it, and so does the centred form's jet.
     /// A weight that is positive but not certified reaches the door as
-    /// NaI, since the restriction refuses an uncertified coefficient. A
-    /// zero or a negative weight, which [`geom::NurbsSurface::new`]
-    /// refuses but a walk carries, reaches it as itself over the
-    /// whole span, where the restriction is the net. The guard is on the
+    /// NaI, since the restriction refuses an uncertified coefficient; a
+    /// zero or a negative one reaches it as itself over the whole span,
+    /// where the restriction is the net. [`geom::NurbsSurface::new`]
+    /// refuses all three, and a walk carries them. The guard is on the
     /// restricted weights, so a cell whose restricted weights are all
     /// positive reads the hull, which is sound there.
     #[test]
@@ -52946,28 +52946,28 @@ mod presentation_rows {
             "a weight of 1 not certified: {unproven:?}"
         );
         let middle = std::f64::consts::FRAC_1_SQRT_2;
-        let lifted = |to: f64| {
+        let lifted = |to: Interval| {
             let Surface::Nurbs(net) = arc_wall(iv0(middle)) else {
                 panic!("a spline wall")
             };
             let mapped = net.fixture_at(|x| {
                 if x.lo() == middle && x.hi() == middle {
-                    iv0(to)
+                    to
                 } else {
                     x
                 }
             });
             assert!(
-                mapped.weights().iter().any(|w| w.lo() == to),
-                "the middle weight is {to}"
+                mapped.weights().iter().any(|w| w.lo() == to.lo()),
+                "the middle weight is {to:?}"
             );
             Surface::Nurbs(std::sync::Arc::new(mapped))
         };
         let flat = plane_psi((0.0, 0.0, 1.0), (0.0, 0.0, 0.0));
         for (what, wall, cell) in [
-            ("not certified", arc_wall(unproven), (0.2, 0.3)),
-            ("zero", lifted(0.0), (0.0, 1.0)),
-            ("negative", lifted(-0.5), (0.0, 1.0)),
+            ("not certified", lifted(unproven), (0.2, 0.3)),
+            ("zero", lifted(iv0(0.0)), (0.0, 1.0)),
+            ("negative", lifted(iv0(-0.5)), (0.0, 1.0)),
         ] {
             let Surface::Nurbs(net) = &wall else {
                 panic!("a spline wall")

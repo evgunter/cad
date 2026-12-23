@@ -6,7 +6,6 @@
 //! is.
 
 use super::*;
-use geom_core::test_support::RawEnds as _;
 
 fn eps() -> f64 {
     geom_core::Tol::witness().eps()

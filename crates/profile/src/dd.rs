@@ -30,7 +30,6 @@ pub(crate) fn radical_foot(c1: P, r1: f64, c2: P, r2: f64) -> (Dd, Dd) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geom_core::test_support::RawEnds as _;
 
     /// The residual separates a point an ulp off a large circle from one
     /// on it, which `f64`'s `|p − c| − r` cannot.

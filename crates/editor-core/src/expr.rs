@@ -2694,7 +2694,7 @@ mod tests {
     /// unknown is a different node), no tangent at a dual.
     #[test]
     fn an_authored_nominal_is_a_literal_at_sym_and_carries_no_tangent() {
-        use geom_core::{Bounds, Dual64, Interval, Sym};
+        use geom_core::{Dual64, Interval, Sym};
         let nominal = 12.5_f64;
         assert_eq!(authored::<f64>(nominal).to_bits(), nominal.to_bits());
         let i = authored::<Interval>(nominal);

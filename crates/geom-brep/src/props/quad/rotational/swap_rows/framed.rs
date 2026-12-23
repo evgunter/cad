@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::props::rational_rim::rational_edge_q_split;
-use geom_core::test_support::RawEnds as _;
 
 /// **A projected end read a turn off holds the closed form**: the
 /// image's evaluator lifts the edge's end onto the branch a whole turn
