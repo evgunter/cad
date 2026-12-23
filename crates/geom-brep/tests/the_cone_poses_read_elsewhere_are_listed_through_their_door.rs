@@ -633,6 +633,37 @@ fn two_cones_of_one_aperture_on_parallel_axes_list_their_plane_conic() {
     }
 }
 
+/// **An ellipse the region does not reach is not listed**: the facing
+/// cones of [`two_cones_of_one_aperture_on_parallel_axes_list_their_plane_conic`]
+/// read over a ball about `(0, 0, 6)` of radius `1.5`, clear of their
+/// ellipse about `z = 1`, list nothing, in both orders and at both
+/// placements. Red against a door that lists the loop whatever the
+/// region.
+#[test]
+fn an_ellipse_clear_of_the_region_is_not_listed() {
+    for at in [Placed::identity(), Placed::oblique()] {
+        let k = cone(at);
+        let other = cone_at(at, [0.3, 0.0, 2.0], -Vec3::unit_z());
+        let near = ExtentBall::fixture(at.point(Point3::new(0.0, 0.0, 1.0)), 3.0);
+        let clear = ExtentBall::fixture(at.point(Point3::new(0.0, 0.0, 6.0)), 1.5);
+        for (a, b) in [(&k, &other), (&other, &k)] {
+            let count = |region| {
+                listed(a, b, region, "the facing cones")
+                    .expect("listed")
+                    .counted()
+                    .expect("counted")
+                    .len()
+            };
+            assert_eq!(count(near), 1, "the region about the ellipse lists it");
+            assert_eq!(
+                count(clear),
+                0,
+                "a region clear of the ellipse lists nothing"
+            );
+        }
+    }
+}
+
 /// **The doors that list nothing stay read elsewhere**: two cones
 /// through one apex and two planes.
 #[test]
