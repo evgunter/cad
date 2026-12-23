@@ -506,3 +506,135 @@ fn review_what_a_live_chain_does_not_draw() {
         eprintln!("== {count} x {key}\n   {first}");
     }
 }
+
+/// Why `steps` stop being drawn: the kind, the step, and the words.
+fn why(steps: &[Step<f64>]) -> Option<(profile::PathErrorKind, usize, String)> {
+    let refused = drawable_prefix(steps, steps.len(), Tol::witness()).stopped?;
+    let words = refused.to_string();
+    match &refused.kind {
+        ReplayErrorKind::Path(source) => Some((source.kind(), refused.raised_at(), words)),
+        ReplayErrorKind::Transition { .. } => panic!("{words}"),
+    }
+}
+
+/// Whether `steps` replay whole, as a loop or as a path.
+fn whole(steps: &[Step<f64>]) -> bool {
+    replay_recording(steps, Tol::witness()).is_ok()
+        || replay_open_recording(steps, Tol::witness()).is_ok()
+}
+
+/// A short continuation of `steps` that replays whole, where a random
+/// search finds one.
+fn finishes(
+    steps: &[Step<f64>],
+    state: TipState,
+    rng: &mut Rng,
+    tries: usize,
+) -> Option<Vec<Step<f64>>> {
+    let tip = Point2::new(0.0, 0.0);
+    for _ in 0..tries {
+        let (mut on, mut state) = (steps.to_vec(), state);
+        for _ in 0..12 {
+            if on.len() > steps.len() + 5 {
+                break;
+            }
+            on.push(rng.step(state, tip));
+            match state_of(&on) {
+                Some(TipState::Closed) => return Some(on),
+                Some(next) => state = next,
+                None => {
+                    on.pop();
+                    continue;
+                }
+            }
+            if whole(&on) {
+                return Some(on);
+            }
+        }
+    }
+    None
+}
+
+/// **What is said to stop a chain is true of it, and stays**: over random
+/// walks, once a reason is given no later step makes the chain replay
+/// whole, neither the walk's own nor one of a random search for one, and
+/// neither the reason nor its step changes while steps are written past it.
+///
+/// Red if the respelling of a side as ended at its anchor refuses what
+/// the written steps do not.
+#[test]
+fn review_a_reason_to_stop_is_true_and_stays() {
+    let (mut stops, mut at_an_anchor) = (0, 0);
+    for seed in 0..2 * SEEDS {
+        let mut rng = Rng(seed ^ 0x5151_7777);
+        let mut steps: Vec<Step<f64>> = Vec::new();
+        let mut state = TipState::Entry;
+        let mut was = None;
+        for _ in 0..30 {
+            if steps.len() > 14 {
+                break;
+            }
+            let tip = drawn(&steps)
+                .and_then(|p| p.drawn.vertices().last().copied())
+                .unwrap_or(Point2::new(0.0, 0.0));
+            steps.push(rng.step(state, tip));
+            match state_of(&steps) {
+                Some(TipState::Closed) => {
+                    assert!(was.is_none(), "{seed}: {steps:?} closes past {was:?}");
+                    break;
+                }
+                Some(next) => state = next,
+                None => {
+                    steps.pop();
+                    continue;
+                }
+            }
+            let now = why(&steps);
+            if was.is_some() {
+                assert_eq!(now, was, "{seed}: {steps:?}");
+            }
+            if let Some(said) = &now {
+                stops += 1;
+                at_an_anchor += usize::from(matches!(
+                    state,
+                    TipState::DirectedPlain | TipState::DirectedIncoming
+                ));
+                let found = finishes(&steps, state, &mut rng, 20);
+                assert!(found.is_none(), "{seed}: {said:?}, and yet {found:?}");
+            }
+            was = now;
+        }
+    }
+    assert!(stops > 60 && at_an_anchor > 5, "{stops} {at_an_anchor}");
+}
+
+/// **A side anchored anywhere past its fillet is not refused for where
+/// its anchor is**, the fillet's own end and a hair past it included:
+/// where the written steps are taken, nothing is said to stop them.
+#[test]
+fn review_an_anchor_at_its_fillets_end_stops_nothing() {
+    use core::f64::consts::FRAC_PI_2;
+    let at = |x, y| Step::At(Point2::new(x, y));
+    let mut taken = 0;
+    for past in [
+        -0.5, -1e-7, -1e-10, 0.0, 1e-13, 1e-10, 3e-9, 1e-7, 1e-4, 2.0,
+    ] {
+        for heading_first in [false, true] {
+            let mut steps = vec![
+                at(0.0, 0.0),
+                Step::Angle(0.0),
+                Step::Fillet { radius: 1.0 },
+                at(4.0, 1.0 + past),
+                Step::Angle(FRAC_PI_2),
+            ];
+            if heading_first {
+                steps.swap(3, 4);
+            }
+            if state_of(&steps).is_some() {
+                taken += 1;
+                assert_eq!(why(&steps), None, "{past:e}");
+            }
+        }
+    }
+    assert!(taken >= 12, "{taken}");
+}
