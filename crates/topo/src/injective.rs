@@ -240,46 +240,48 @@
 //! undecided), by the face's rows in the chart, with no slack
 //! ([`SphereChain::places_off`], whose premise is more than P).
 //!
-//! **A corner at a listed vertex.** A separator concedes once more, at
-//! a vertex it lists ([`On`]): a corner presented there ([`Zero::Point`]).
+//! **A corner at a listed vertex.** A separator concedes once more, at a
+//! vertex it lists ([`On`]): a corner presented there ([`Zero::Point`]).
 //! A shared vertex lies on each of its faces' carriers only to within its
 //! residual, so the corner a face presents at it may sit off the vertex's
 //! stored point, off the carrier and within it, and so off a separator
 //! built on that point. Under a plane or a sphere (a plane through the
-//! shared cell or through a shared vertex alone, or a conic's own plane or
-//! sphere listing its arcs' ends, [`planes_through`]) the corner is read
-//! zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided
-//! within ε ([`sign_on`]), and under a plane through the vertex's stored
-//! point by the corner's slide along its face off that point as well,
-//! within ε, of which a plane steep to the slide sees little. The two are
-//! apart, as tier 3 decides them, so on a finished body the corner may be
-//! about 1.41ε from the vertex: ε along the face, by the edge's end pin,
-//! and ε square to it, by the vertex's own check. That bounds where the
-//! corner is, and not where the faces meet, which is below. Or, where a plane face's corner is spelled
-//! from the cell a plane separator holds by its construction (a line
-//! edge's end, or the stored vertex), in parts, its offset off the face
-//! check 5's or check 3's decision within ε; or, under the plane through
-//! the vertex at a corner spelled from the shared edge's end, the edge's
-//! end pin and check 5's residual as recorded, summed and decided once at
-//! the band ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
+//! shared cell or through a shared vertex alone, or a conic's own plane
+//! or sphere listing its arcs' ends, [`planes_through`]) the corner is
+//! read zero by `ψ`'s value at the corner as presented, over `|∇ψ|`,
+//! decided within ε ([`sign_on`]), and under a plane through the vertex's
+//! stored point by the corner's slide along its face off that point as
+//! well, within ε, of which a plane steep to the slide sees little. The
+//! two are apart, as tier 3 decides them, so on a finished body the
+//! corner may be about 1.41ε from the vertex: ε along the face, by the
+//! edge's end pin, and ε square to it, by the vertex's own check. That
+//! bounds where the corner is, and not where the faces meet, which is
+//! below. Or, where a plane face's corner is spelled from the cell a
+//! plane separator holds by its construction (a line edge's end, or the
+//! stored vertex), in parts, its offset off the face check 5's or check
+//! 3's decision within ε; or, under the plane through the vertex at a
+//! corner spelled from the shared edge's end, the edge's end pin and
+//! check 5's residual as recorded, summed and decided once at the band
+//! ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
 //! the order it is read at", in which order zero is among the lower
 //! orders. Each piece leaves its corner by a decided sign, so it lies on
 //! its side of the separator but where it dips across by at most the
-//! corner's own offset, within ε at every member. Two faces may then
-//! meet unread only within a slab no deeper than ε off the separator,
-//! about the presented corner, held
-//! within ε on its own and not summed with the vertex's residual; along
-//! the separator it reaches no farther than ε over the lesser departure
-//! sine from that corner. Between two planes a small angle apart that is
-//! far: a lift of ε moves their common line off the vertex by ε over the
-//! angle's sine, and the faces may share a run of it there
+//! corner's own offset, within ε at every member. Two faces may then meet
+//! unread only within a slab no deeper than ε off the separator, about
+//! the presented corner, held within ε on its own and not summed with the
+//! vertex's residual; along the separator it reaches no farther than ε
+//! over the lesser departure sine from that corner. Between two planes a
+//! small angle apart that is far: a lift of ε moves their common line off
+//! the vertex by ε over the angle's sine, and the faces may share a run
+//! of it there
 //! (`a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle`).
 //! A corner cut in two ([`present_cut_corner`]) is conceded this at each
 //! piece's own corner, under that piece pair's separator, the lesser sine
-//! being that of the leaned axis or the cut ray. The one exception is the sliver past a plane
-//! face's unspelled rim, below, which lies deeper near the vertex. The vertex must still be listed, or held to the
-//! band: that is what puts the corner's zero on a cell the pair shares,
-//! so that a common point on both zero sets is on the shared cell
+//! being that of the leaned axis or the cut ray. The one exception is the
+//! sliver past a plane face's unspelled rim, below, which lies deeper
+//! near the vertex. The vertex must still be listed, or held to the band:
+//! that is what puts the corner's zero on a cell the pair shares, so that
+//! a common point on both zero sets is on the shared cell
 //! ([`read_apart`]'s argument), and a corner at a vertex the separator
 //! does not list is read nowhere, however near it lies.
 //!
@@ -17213,7 +17215,7 @@ fn present_curves_corner<'a>(
 }
 
 /// Why [`present_cut_corner`] cuts no corner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Uncut {
     /// The face is no plane.
     Chart,
@@ -17231,8 +17233,9 @@ enum Uncut {
     OneRay,
     /// A quadrant is not presented over this cell: it holds more of the
     /// face's boundary than the corner, or an edge bends out of its
-    /// quadrant here. A smaller cell may read it ([`cut_in_a_smaller`]).
-    Reach,
+    /// quadrant here. A smaller cell about the corner, at this chart point,
+    /// may read it ([`cut_in_a_smaller`]).
+    Reach([f64; 2]),
 }
 
 /// **A plane's corner that is not decided under a straight angle, at a
@@ -17341,7 +17344,7 @@ fn present_cut_corner<'a>(
         let leg: Vec<Leg> = leg.into_iter().collect();
         match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band) {
             Ok(Presentation::Of(p)) => Ok(p),
-            _ => Err(Uncut::Reach),
+            _ => Err(Uncut::Reach(corner.map(mid))),
         }
     };
     let own = half(e, walls)?;
@@ -17355,20 +17358,11 @@ fn present_cut_corner<'a>(
 /// the corner's own: a rim so wide that its end is not read within ε, or a
 /// sector so near a full turn that its two rims stand in each other's
 /// quadrant. Splitting for such a corner would never end.
-fn cut_in_a_smaller(piece: &Piece<'_>, v: VertexKey, band: Band) -> bool {
-    let (Surface::Plane { frame }, Some(&p)) = (piece.surface, piece.boundary.vertices.get(&v))
-    else {
-        return false;
-    };
-    let off = pmid(p) - pmid(frame.origin());
-    let about = |c: f64| (c - band.escalate(), c + band.escalate());
-    let rect = (
-        about(off.dot(vmid(frame.u_ref()))),
-        about(off.dot(vmid(frame.v_ref()))),
-    );
-    let ball = chart_ball(piece.surface, rect.0, rect.1);
+fn cut_in_a_smaller(piece: &Piece<'_>, v: VertexKey, corner: [f64; 2], band: Band) -> bool {
+    let [u, w] = corner.map(|c| (c - band.escalate(), c + band.escalate()));
+    let ball = chart_ball(piece.surface, u, w);
     let local = Local::of(piece.boundary, ball, band);
-    present_cut_corner(&piece.grown(rect, &local, ball), v, band).is_ok()
+    present_cut_corner(&piece.grown((u, w), &local, ball), v, band).is_ok()
 }
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
@@ -23228,11 +23222,11 @@ fn cut_apart(
         present_cut_corner(x, v, band),
         present_cut_corner(y, v, band),
     );
-    let reach = |c: &Result<_, Uncut>| matches!(c, Err(Uncut::Reach));
+    let reach = |c: &Result<_, Uncut>| matches!(c, Err(Uncut::Reach(_)));
     if reach(&cx) || reach(&cy) {
         let read = |p: &Piece<'_>, c: &Result<_, Uncut>, whole: bool| match c {
             Ok(_) => true,
-            Err(Uncut::Reach) => cut_in_a_smaller(p, v, band),
+            Err(Uncut::Reach(corner)) => cut_in_a_smaller(p, v, *corner, band),
             Err(_) => whole,
         };
         return if read(x, &cx, px.is_ok()) && read(y, &cy, py.is_ok()) {

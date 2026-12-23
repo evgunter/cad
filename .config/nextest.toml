@@ -2040,6 +2040,12 @@ failure-output = "immediate-final"
 # Three bodies about a node, every pair of plane faces of each asked the
 # injectivity question alone (local, opt 1, alone):
 #    2.3 s  sweep::all rim_star_nodes::flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded
+# A plane's corner cut in two at a shared vertex, each certificate held to
+# the points the two faces share (local, opt 1, alone, the fastest of three):
+#     2.2 s  topo injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant
+#    0.55 s  topo injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it
+#    0.46 s  topo injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted
+#    0.32 s  topo injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector
 # The twisted loft's re-attach threshold, measured per sign by bisecting
 # the kernel's certifier (hosted, alone, the fastest of three):
 #    3.95 s  sweep::all offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured
@@ -2392,6 +2398,7 @@ not (
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |
   (binary_id(topo) & test(=solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh)) |
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
+  (binary_id(topo) & (test(=injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant) | test(=injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it) | test(=injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted) | test(=injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector))) |
   (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |

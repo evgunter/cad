@@ -875,7 +875,10 @@ fn a_corner_not_cut_is_named() {
         assert_eq!(cut(face, 0.01, edges, false), Some(why));
     }
     let crossed = |half, edges| cut(corner(4.0, 0.5), half, edges, true);
-    assert_eq!(crossed(0.01, vec![0, 1, 2]), Some(Uncut::Reach));
+    assert!(matches!(
+        crossed(0.01, vec![0, 1, 2]),
+        Some(Uncut::Reach(_))
+    ));
     assert_eq!(crossed(1e-3, vec![0, 1]), None);
     let wall = (
         cylinder_through_origin(),
