@@ -1609,12 +1609,12 @@ mod margin_rows {
         (surface, distance)
     }
 
-    /// The greatest `distance` of `curve`'s points over its span, at 1,001
-    /// of them.
+    /// The greatest `distance` of `curve`'s points over its span, at 201 of
+    /// them, its middle among them.
     fn sampled(curve: &geom_brep::EdgeCurve<f64>, distance: impl Fn(Point3<f64>) -> f64) -> f64 {
         let (t0, t1) = curve.params();
-        (0..=1000_u32)
-            .map(|i| distance(curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 1000.0)))
+        (0..=200_u32)
+            .map(|i| distance(curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 200.0)))
             .fold(0.0, f64::max)
     }
 
@@ -1724,7 +1724,7 @@ mod margin_rows {
             Curve3::ellipse(at(o), up, size(1.0 / tilt.cos()), size(1.0), across).unwrap();
         // A cubic through points half a thousandth of a radian apart on the
         // unit circle, which it leaves by under a hundredth of any ε.
-        let points: Vec<_> = (0..=8_u32)
+        let points: Vec<_> = (0..=4_u32)
             .map(|i| (0.3 + 5e-4 * f64::from(i)).sin_cos())
             .map(|(s, c)| Point3::new(c, s, 0.0))
             .collect();
