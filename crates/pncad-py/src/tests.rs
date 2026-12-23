@@ -3837,6 +3837,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             ],
             replay: pncad::document::coincide::Unreplayed::NotReplayed,
             axes: None,
+            untried: Vec::new(),
         }),
         recourse: pncad::document::coincide::Recourse::OneConstruction,
         restated: Vec::new(),
@@ -3861,8 +3862,8 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         E::UnprovenCoincidence {
             row: row.clone(),
             residual: residual.clone(),
-            recourse: *recourse,
-            restated: vec![(fold, (**residual).clone(), *recourse)],
+            recourse: recourse.clone(),
+            restated: vec![(fold, (**residual).clone(), recourse.clone())],
             quieting: quieting.clone(),
         }
     };

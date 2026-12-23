@@ -4144,6 +4144,7 @@ mod tests {
             constructions: Vec::new(),
             replay: editor_core::coincide::Unreplayed::Refused,
             axes: None,
+            untried: Vec::new(),
         };
         ChecksReport {
             document: doc.id(),
