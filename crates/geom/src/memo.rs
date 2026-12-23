@@ -3,9 +3,10 @@
 //! go stale:
 //!
 //! - a meter read once per value ([`session_memo`]);
-//! - an opt-in table of restrictions keyed by a parameter range's exact
-//!   bits ([`Table`], [`kept`]), switched on only for a chart that lives
-//!   as long as one question.
+//! - an opt-in table of readings keyed by a parameter range's exact bits
+//!   ([`Table`], [`kept`]): a net's restrictions, and a curve's cover over
+//!   a window. Switched on only for a chart or an edge that lives as long
+//!   as one question.
 
 use std::collections::HashMap;
 use std::hash::Hash;
