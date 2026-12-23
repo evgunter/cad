@@ -2,11 +2,13 @@
 id: a-mirror-across-its-own-face-reports-unproven-coincidences
 kind: issue
 title: mirroring a body across its own face reports its self-image walls as unproven coincidences
-status: dispatched
+status: closed
 opened: 2026-10-31
 priority: P1
 cost: E
 branch: coincide/startup-plate-is-a-rectangle
+pr: 9862
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -58,3 +60,11 @@ by the rectangle verb. The two behaviours are pinned in
 gets the finding, correctly, and the edit it should name (one variable
 for the two corners' coordinate) is
 `an-unproven-finding-names-the-variable-edit-that-would-construct-it`'s.
+
+## Closed
+
+PR 9862. `plate_with_hole` draws its outline with `LoopProgram::rectangle`,
+as do the tour documents that typed a rectangle's four literal corners.
+`a_mirror_is_a_construction.rs` pins both behaviours:
+`a_rectangles_mirror_across_its_wall_proves_every_row` and
+`typed_corners_mirror_leaves_the_square_walls_unproven`.
