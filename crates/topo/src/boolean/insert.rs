@@ -94,6 +94,7 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
+use crate::boolean::sectors::SectorRead;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
@@ -109,6 +110,18 @@ use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::{Proven, linked, proven};
 use crate::null::NewVertexSide;
+
+geom_core::decisions! {
+    /// Where a cut edge is inserted about a vertex.
+    pub enum InsertRead {
+        /// A bound has moved off the ray.
+        MovedRay,
+        /// An edge's flanker lies flush.
+        BesideFlush,
+        /// Which of two cuts on one ruling comes first.
+        SharedCutOrder,
+    }
+}
 
 /// Output of one vertex-pair insertion.
 #[derive(Debug)]
@@ -365,7 +378,7 @@ impl<T: geom_core::Real> Default for Hung<T> {
 /// ([`PairRecord::ray`]): the ray is a ray of the original pair's line
 /// `m = n_a × n_b`, and the moved pair's line `m′` holds the same germ,
 /// so it carries over where `m′` points along `m` (their cosine, levered
-/// at the moved A sector's reach, decided positive, `bool_moved_ray`).
+/// at the moved A sector's reach, decided positive, `InsertRead::MovedRay`).
 /// Where that is not decided the record refuses as the sectors'
 /// coincidence, rather than carry a ray it cannot vouch for. A record
 /// with no ray carries none.
@@ -391,7 +404,7 @@ fn moved_ray<T: geom_brep::ScalarLanes>(
     };
     let (m, m_moved) = (line(r.a, r.b)?, line(moved.a, moved.b)?);
     geom_core::k_stats::decide_positive(
-        "bool_moved_ray",
+        InsertRead::MovedRay,
         Margin::levered(m.dot(m_moved), a[moved.a].span()),
         band,
     )
@@ -1908,7 +1921,7 @@ fn on_arc<P: Copy, E>(
 /// reads. Each runs along one of the other solid's coincident edges
 /// there (a slit's or ring's, or a pinch line's), on the side of the
 /// line where that edge's flanker flush with `s` lies: the one of its
-/// two flankers ([`flankers_of`]) in `s`'s plane (`bool_beside_flush`).
+/// two flankers ([`flankers_of`]) in `s`'s plane (`InsertRead::BesideFlush`).
 /// Read at second order, `d + δ op` against `d + δ oq`, that is
 /// [`walks_after`] of `d` and `oq − op`: flankers on two sides read
 /// apart, and so do two on one side at different offsets from the
@@ -1932,10 +1945,12 @@ fn beside_order<T: Decide>(
         return Ok(Sign::Zero);
     };
     let off = |x: Vec3<T>| {
-        crate::validate::decide("bool_beside_flush", Margin::levered(n.dot(x), s.arm), band)
-            .map_err(|diag| {
-                BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-            })
+        crate::validate::decide(
+            InsertRead::BesideFlush,
+            Margin::levered(n.dot(x), s.arm),
+            band,
+        )
+        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))
     };
     let flush = |b: [Vec3<T>; 2]| -> Result<Option<Vec3<T>>, BooleanError> {
         Ok(match [off(b[0])?, off(b[1])?] {
@@ -1993,7 +2008,7 @@ fn walks_after<T: Decide>(
     let refuse = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     match s.apex() {
         Some(apex) => {
-            crate::validate::decide("bool_shared_cut_order", fan_turn(s, apex, x, y), band)
+            crate::validate::decide(InsertRead::SharedCutOrder, fan_turn(s, apex, x, y), band)
                 .map_err(refuse)
         }
         // The star's one sine of two germs' order.
@@ -2619,7 +2634,7 @@ fn walk_faces_first<T: Decide>(
     // germs of one entry, where a tie is a coincidence and refuses.
     if let Some(apex) = s.apex() {
         return crate::validate::decide_nonzero(
-            "bool_shared_cut_order",
+            InsertRead::SharedCutOrder,
             fan_turn(s, apex, first.line, second.line),
             band,
         )
@@ -3060,7 +3075,7 @@ mod tests {
     #[test]
     fn a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault() {
         let diag = crate::validate::decide(
-            "bool_sector_crescent",
+            SectorRead::Crescent,
             geom_core::Margin::of({
                 let band = Band::linear(Tol::witness()).unwrap();
                 0.5 * (band.zero() + band.escalate())

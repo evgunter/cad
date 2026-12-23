@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::solid_contain::SolidPointRead;
 use geom::{NurbsSurface, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::spline::KnotVector;
@@ -3415,7 +3416,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     let read: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
     assert!(
         read.contains(&crate::side_reader::SIDE)
-            && !read.contains(&"bool_point_in_solid_infinity")
+            && !read.contains(&SolidPointRead::AtInfinity.key())
             && answered
                 .iter()
                 .any(|a| a.name == crate::side_reader::SIDE && a.at < 6),

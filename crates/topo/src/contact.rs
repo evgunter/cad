@@ -11,6 +11,7 @@
 //! Upward layers RE-EXPORT these types; a parallel enum anywhere is
 //! the bug this module exists to make impossible.
 
+use crate::boolean::contact_verify::ContactVerifyRead;
 use geom_core::Indeterminate;
 
 use crate::entity::FaceKey;
@@ -294,13 +295,13 @@ impl TangentRow {
     #[must_use]
     pub const fn predicate(self) -> &'static str {
         match self {
-            Self::SensesAligned => "contact_tangent_opposed",
-            Self::Independent => "contact_tangent_independent",
-            Self::Parallel => "contact_tangent_parallel",
-            Self::Overlap => "contact_tangent_overlap",
-            Self::Gap => "contact_tangent_gap",
-            Self::Off(geom_brep::PairSide::First) => "contact_tangent_off_1",
-            Self::Off(geom_brep::PairSide::Second) => "contact_tangent_off_2",
+            Self::SensesAligned => ContactVerifyRead::Opposed.key(),
+            Self::Independent => ContactVerifyRead::Independent.key(),
+            Self::Parallel => ContactVerifyRead::Parallel.key(),
+            Self::Overlap => ContactVerifyRead::Overlap.key(),
+            Self::Gap => ContactVerifyRead::Gap.key(),
+            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst.key(),
+            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond.key(),
         }
     }
 }

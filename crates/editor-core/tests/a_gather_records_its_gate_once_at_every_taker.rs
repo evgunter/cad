@@ -102,6 +102,19 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
         .expect("the node holds a record")
 }
 
+/// Whether a logged verdict is a census pass's. The containment
+/// backstop's two readings are no pass's.
+fn census_question(verdict: &str) -> bool {
+    [
+        "topo::CensusRead::",
+        "topo::CensusSpeedRead::",
+        "topo::PointTouchRead::",
+    ]
+    .iter()
+    .any(|family| verdict.contains(family))
+        && !verdict.contains("::Backstop")
+}
+
 /// **The row's document, range-driven, certifies its leaves**: one leaf
 /// over `±0.01` rad, and over `±0.3` eight with the read door open (the
 /// shipped drive) and sixteen with it shut, each holding the witness's
@@ -151,7 +164,7 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     let tol = Tol::witness();
     let (doc, _, takers) = gathered(0.01, 2);
     let nominal = EvalOptions::default();
-    let census = |log: &[String]| log.iter().filter(|v| v.contains("pm_census")).count();
+    let census = |log: &[String]| log.iter().filter(|v| census_question(v)).count();
     let witness: Evaluation<f64> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
     let expected: Vec<_> = takers.iter().map(|&t| record(&witness, t)).collect();
     assert!(
@@ -242,7 +255,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let (read, witness, none) = read_then_take!(f64);
     runs("f64", none, 0);
     assert!(
-        !read.iter().any(|v| v.contains("pm_census")),
+        !read.iter().any(|v| census_question(v)),
         "f64: the census verdict read asks no census question: {read:?}"
     );
     assert!(

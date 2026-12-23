@@ -10,6 +10,7 @@
 //! (`tests/certify_turn_rule.rs`).
 #![allow(clippy::expect_used, clippy::panic)]
 
+use crate::solid_contain::SolidPointRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
@@ -62,13 +63,13 @@ fn hull(lo: f64, hi: f64) -> Extent<f64> {
     Extent::between(lo, hi)
 }
 
-/// **`bool_sphere_trim_period` agrees with its old spelling, bit for
+/// **`SolidPointRead::SphereTrimPeriod` agrees with its old spelling, bit for
 /// bit**: the headroom `(τ − (raw.1 − raw.0))·R` definitely positive.
 #[test]
 fn the_sphere_trim_window_agrees_with_the_old_headroom() {
     fn old<T: Decide>(raw: (T, T), radius: T, band: Band) -> Result<bool, Option<f64>> {
         let headroom = Margin::metered(T::tau() - (raw.1 - raw.0), InfSpeed::new(radius));
-        decide("bool_sphere_trim_period", headroom, band)
+        decide(SolidPointRead::SphereTrimPeriod, headroom, band)
             .map(|sign| sign == Sign::Positive)
             .map_err(margin)
     }

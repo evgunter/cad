@@ -18,6 +18,8 @@
 use super::search_kit::band;
 use super::section_cert_rows::{LEVER, cylinder, p, tangent, unit_cone, v};
 use super::*;
+use crate::boolean::fan::FanRead;
+use crate::boolean::section_cert::SectionCertRead;
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI};
 use geom::Surface;
 use geom_core::{Point3, Vec3};
@@ -288,7 +290,7 @@ fn two_cones_through_one_apex_meet_in_their_common_rulings() {
     let Section::Touch(t) = s else {
         panic!("not a touch: {s:?}")
     };
-    assert_eq!(t.name, "bool_cones_share_apex");
+    assert_eq!(t.name, FanRead::ShareApex.key());
     assert_eq!((t.at - Point3::origin()).norm(), 0.0);
     // Tilted 0.5 off the unit cone's axis, half-angle 0.4: the nappes
     // facing one way cross, `|π/4 − 0.4| < 0.5 < π/4 + 0.4`; the axes
@@ -550,7 +552,7 @@ fn coaxial_cones_a_hair_apart_over_a_hair_wide_region_refuse_on_the_aperture() {
     };
     for s in [read(&narrow, &partner), read(&partner, &narrow)] {
         assert!(
-            matches!(s, Section::Tangent("section_cone_at_the_band")),
+            matches!(s, Section::Tangent(read) if read == SectionCertRead::ConeAtTheBand.key()),
             "a cone on its convention's edge over the region: {s:?}"
         );
     }

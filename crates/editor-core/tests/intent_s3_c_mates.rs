@@ -35,7 +35,7 @@ fn band() -> Band {
 }
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
-    UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band()).expect("a direction")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band()).expect("a direction")
 }
 
 /// A deterministic stream of numbers in `[-1, 1)`, so a row's failure

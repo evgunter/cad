@@ -11,7 +11,7 @@
 //! Boolean's face-pair query for glue (`bool_glue_pairs`) hands on other
 //! candidates over a leaf's box than at the witness's point; at the
 //! first, the point-in-solid ray decides an extra advance
-//! (`bool_point_in_solid_advance`) where the witness's ray decides an
+//! (`topo::SolidPointRead::Advance`) where the witness's ray decides an
 //! edge. Both are readers that try readings in turn outside the reader
 //! door (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
 //! a known cause on `a-parted-leaf-panics-once-its-known-causes-are-closed`).

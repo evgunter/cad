@@ -6,7 +6,7 @@
 //! - a face's boundary vertex within the band of an edge's LINE, a
 //!   metre past the edge's end (`pm_census_ef_cut_gap`), and
 //! - an edge's end within the band of a face's PLANE, half a metre
-//!   outside the face (`pm_census_ef_residual`),
+//!   outside the face (`topo::CensusRead::EdgeFace`),
 //!
 //! both of which once escalated, and the boundary edge leaving the
 //! edge's end the other way, nearly collinear, which the crossing
@@ -46,8 +46,10 @@ const POSES: [(f64, &str, usize, f64, f64); 7] = [
 fn edge_face_lane(e: &ValidationError) -> bool {
     matches!(e, ValidationError::CensusEscalated { cause }
     if cause.decided::<geom::CarrierRead>().is_some() || cause.predicate.is_some_and(|p| {
-        p.starts_with("pm_census_ef_")
-            || p == "pm_census_vf_residual"
+        matches!(
+            <topo::CensusRead as geom_core::decision::Decision>::of_key(p),
+            Some(topo::CensusRead::VertexFace | topo::CensusRead::EdgeFace | topo::CensusRead::EdgeFaceSide | topo::CensusRead::PierceLever | topo::CensusRead::PierceLeverStraddle | topo::CensusRead::PierceSpan | topo::CensusRead::PierceSpanStraddle | topo::CensusRead::PiercePlace | topo::CensusRead::PierceStraddle | topo::CensusRead::PierceHeight | topo::CensusRead::PierceHeightStraddle | topo::CensusRead::PierceCurveClear | topo::CensusRead::CrossChord | topo::CensusRead::CrossArcSpan | topo::CensusRead::CrossArcStraddle | topo::CensusRead::CurvedResidual | topo::CensusRead::WallSide)
+        )
             || geom_brep::curve_pair::decided_by_curve_pair(p)
     }))
 }

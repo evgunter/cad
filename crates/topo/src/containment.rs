@@ -34,7 +34,7 @@
 //! direction k is `r_k − n(n·r_k)` for the k-th schedule vector `r_k`,
 //! accepted iff the in-plane displacement it commands at the loop's
 //! own scale — `(|r_k − n(n·r_k)| / |r_k|) · extent`, not the bare
-//! projected length — is definitely positive (**`point_in_loop_arm`**;
+//! projected length — is definitely positive (**`LoopRead::PolygonArm`**;
 //! a near-parallel `r_k` casts no ray, an in-band one is set aside like
 //! any ray-level reading ([`ray_walk::walk`]), and a loop collapsed
 //! onto `q` zeroes the arm for *every* member and ends in
@@ -42,29 +42,29 @@
 //!
 //! # Predicates (all K-tagged, meters)
 //!
-//! - **`point_in_loop_normal`**, **`point_in_loop_plane`**,
-//!   **`point_in_loop_query`**: the plane certification — `(|n| − 1)`
+//! - **`LoopRead::Normal`**, **`LoopRead::Plane`**,
+//!   **`LoopRead::Query`**: the plane certification — `(|n| − 1)`
 //!   levered by the loop's reach; a loop feature's distance off the
 //!   plane (a vertex, a conic's centre, its tilt levered by its larger
 //!   semi-axis, a spiric's cutting plane the same way, a spline's
 //!   control point); `q`'s distance off it.
 //!   Anything but `Zero` refuses ([`PointInLoopError::OffPlane`]).
-//! - **`point_in_loop_segment`**: an edge segment's own length — the
+//! - **`LoopRead::PolygonSegment`**: an edge segment's own length — the
 //!   degeneracy gate. Zero-length segments are legal null scaffolding
 //!   in mid-join loops, and the clamped-foot division would poison on
 //!   them, so they measure the point distance directly; a
 //!   certified-short-but-nonzero segment is a genuine sliver and
 //!   escalates. A *different question* from the row below, hence a
 //!   different name.
-//! - **`point_in_loop_boundary`**: distance of `q` to an edge segment
+//! - **`LoopRead::PolygonBoundary`**: distance of `q` to an edge segment
 //!   (perpendicular distance when the foot lies inside the span,
 //!   endpoint distance otherwise) — Zero ⇒ `OnBoundary`.
-//! - **`point_in_loop_arm`**: a projected schedule direction's
+//! - **`LoopRead::PolygonArm`**: a projected schedule direction's
 //!   in-plane fraction levered by the loop's reach from `q` (skip
 //!   gate, see above) — the loop's own extent is half of it.
-//! - **`point_in_loop_side`**: signed offset of an edge endpoint from
+//! - **`LoopRead::PolygonSide`**: signed offset of an edge endpoint from
 //!   the ray line — anything but definitely off it ⇒ grazing ⇒ next ray.
-//! - **`point_in_loop_advance`**: the crossing's advance along the
+//! - **`LoopRead::PolygonAdvance`**: the crossing's advance along the
 //!   ray — anything but definitely positive or negative would put a
 //!   crossing at `q` itself (contradicting the boundary pre-pass) ⇒
 //!   next ray.
@@ -82,7 +82,7 @@
 //!
 //! - **`point_in_arc_loop_{segment,boundary,side,advance}`**: the four
 //!   rows above, over the loop's STRAIGHT edges.
-//! - **`point_in_arc_loop_arm`**: the schedule gate, with the curved
+//! - **`LoopRead::ArcArm`**: the schedule gate, with the curved
 //!   edges' covers' reach in the extent.
 //! - **`point_in_arc_loop_spiric_{end,clear,on,leaf}`**: the boundary
 //!   reading of a spiric edge ([`PiecedArc::contact`] on a
@@ -100,7 +100,7 @@
 //!   control polygon, and a control point's advance along the ray —
 //!   where anything undecided halves the piece, and a piece still
 //!   unsettled at the depth grazes the ray.
-//! - **`point_in_arc_loop_conic_span`**: a conic arc's gap to a full
+//! - **`LoopRead::ConicSpan`**: a conic arc's gap to a full
 //!   period, `(τ − w)` levered by the smaller semi-axis — read only for a
 //!   window wound definitely PAST a period, which is no edge. Anything
 //!   else is an arc, a whole turn included (its two ends coincide).
@@ -116,12 +116,12 @@
 //!   spiric × plane door), on the curve × face pose's and
 //!   crossing's rows (`curve_face_pose_*`, `curve_face_cross_*`, the
 //!   root's place on the arc's span included),
-//!   then **`point_in_arc_loop_conic_advance`**, the root's distance
+//!   then **`LoopRead::ConicAdvance`**, the root's distance
 //!   along the ray in metres; an arc parallel to the ray's square plane
 //!   (only on the projected read) is the pose's offset. A `Zero` grazes
 //!   the ray and an in-band margin sets it aside.
 //!
-//! **`point_in_arc_loop_conic_straddle`** classifies nothing: it names an
+//! **`LoopRead::ConicStraddle`** classifies nothing: it names an
 //! ellipse's two decided bounds on its span's overlap straddling the
 //! whole band ([`geom_core::k_stats::straddle`]).
 
@@ -145,12 +145,74 @@ use crate::spiric_oval::SpiricOval;
 use crate::spline_arc::SplineArc;
 use crate::validate::decide;
 
+geom_core::decisions! {
+    /// Where a point lies against a planar loop.
+    pub enum LoopRead {
+        /// The ray has a direction to be cast along.
+        PolygonArm,
+        /// The loop's plane has a normal.
+        Normal,
+        /// The loop's vertices lie on its plane.
+        Plane,
+        /// The point is on the loop's plane.
+        Query,
+        /// A side has a length.
+        PolygonSegment,
+        /// The point is on a side.
+        PolygonBoundary,
+        /// Which side of the ray a vertex is on.
+        PolygonSide,
+        /// A side's crossing is ahead along the ray.
+        PolygonAdvance,
+        /// The ray has a direction to be cast along, in a loop with
+        /// curved edges.
+        ArcArm,
+        /// A conic edge's crossing is ahead along the ray.
+        ConicAdvance,
+        /// A straight edge has a length.
+        Segment,
+        /// The point is on a straight edge.
+        Boundary,
+        /// Which side of the ray a vertex is on, in a loop with
+        /// curved edges.
+        Side,
+        /// A straight edge's crossing is ahead along the ray.
+        Advance,
+        /// A conic edge's span holds the point.
+        ConicSpan,
+        /// A conic span's two readings disagree.
+        ConicStraddle,
+        /// Which side of the ray a spline piece is on.
+        SplineSide,
+        /// A spline piece crosses the ray once.
+        SplineTurn,
+        /// A spline piece's crossing is ahead along the ray.
+        SplineAdvance,
+        /// The point is an end of a spiric edge.
+        SpiricEnd,
+        /// The point is clear of a piece of a spiric edge.
+        SpiricClear,
+        /// The point is on a spiric edge.
+        SpiricOn,
+        /// A piece of a spiric edge is a point within the band.
+        SpiricLeaf,
+        /// The point is an end of a spline edge.
+        SplineEnd,
+        /// The point is clear of a piece of a spline edge.
+        SplineClear,
+        /// The point is on a spline edge.
+        SplineOn,
+        /// A piece of a spline edge is a point within the band.
+        SplineLeaf,
+    }
+}
+
 /// This consumer's K rows for the shared walk, and the greppable
 /// roster entry for all four (see [`ParityRows`]). The 3-D loop's
-/// `point_in_loop_arm` row is not among them: it gates the *frame*
+/// `LoopRead::PolygonArm` row is not among them: it gates the *frame*
 /// construction below, which is this consumer's own, and is written
 /// at its own `decide` call.
-const ROWS: ParityRows = crate::rows::POINT_IN_LOOP;
+const ROWS: ParityRows<LoopRead> = crate::rows::POINT_IN_LOOP;
 
 /// The trilean answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -755,7 +817,7 @@ fn polygon_walk<T: Decide>(
         r#loop,
         normal,
         extent,
-        "point_in_loop_arm",
+        LoopRead::PolygonArm,
         band,
         |d, side_axis| {
             RayFault::of(
@@ -778,11 +840,11 @@ fn polygon_walk<T: Decide>(
 /// handed to `ray` as the in-plane frame `(d, n̂ × d)`. A near-parallel
 /// member casts no ray, and an in-band arm is a reading about that
 /// member, not about `q`.
-fn walk_schedule<T: Decide>(
+fn walk_schedule<N: geom_core::decision::Names, T: Decide>(
     r#loop: LoopKey,
     normal: Vec3<T>,
     extent: Lever<T>,
-    arm_row: &'static str,
+    arm_row: N,
     band: Band,
     mut ray: impl FnMut(Vec3<T>, Vec3<T>) -> Result<bool, RayFault<PointInLoopError>>,
 ) -> Result<bool, PointInLoopError> {
@@ -820,16 +882,16 @@ fn walk_schedule<T: Decide>(
 /// boundary pre-pass and the straddle count, [`ParityRows`]' four —
 /// kept apart from [`point_in_vertex_polygon`]'s so the two walks'
 /// populations stay separable. Its own rows, written at their `decide` calls:
-/// `point_in_arc_loop_arm` (the schedule gate), and the conic and spiric
+/// `LoopRead::ArcArm` (the schedule gate), and the conic and spiric
 /// arcs' `point_in_arc_loop_conic_{span,advance,in_plane}` beside the
 /// curve × face pose's and crossing's (`curve_face_pose_*`,
 /// `curve_face_cross_*`, [`arc_crossings`]).
-const ARC_LOOP_ROWS: ParityRows = crate::rows::ARC_LOOP;
+const ARC_LOOP_ROWS: ParityRows<LoopRead> = crate::rows::ARC_LOOP;
 
 pub(crate) use crate::rows::ConicRows;
 
 /// [`point_in_loop`]'s rows for a loop's boundary.
-const WALK_ROWS: BoundaryRows = crate::rows::ARC_LOOP_WALK;
+const WALK_ROWS: BoundaryRows<LoopRead> = crate::rows::ARC_LOOP_WALK;
 
 /// A conic arc of a planar loop — a circle or an ellipse — over
 /// `θ ∈ [t0, t1]` of its carrier (for an ellipse `θ` is the eccentric
@@ -904,10 +966,10 @@ impl<T: Decide> ConicArc<T> {
     ///   sides of its own trim, and a point ON it would read off the
     ///   edge. A certified edge read at its certification's band reaches
     ///   neither: check 2 settled its turn on these readings.
-    pub(crate) fn of(
+    pub(crate) fn of<N: geom_core::decision::Names>(
         carrier: &geom::Curve3<T>,
         turn: Option<&geom_brep::SpanTurn<T>>,
-        rows: ConicRows,
+        rows: ConicRows<N>,
         band: Band,
     ) -> Result<Option<Self>, ConicArcError> {
         if !matches!(
@@ -923,11 +985,11 @@ impl<T: Decide> ConicArc<T> {
     }
 
     /// [`Self::of`] over an interval and its extent.
-    fn read(
+    fn read<N: geom_core::decision::Names>(
         carrier: &geom::Curve3<T>,
         span: (T, T),
         extent: Extent<T>,
-        rows: ConicRows,
+        rows: ConicRows<N>,
         band: Band,
     ) -> Result<Option<Self>, ConicArcError> {
         Ok(Self::read_turned(carrier, span, extent, rows, band)?.map(|(arc, _)| arc))
@@ -941,11 +1003,11 @@ impl<T: Decide> ConicArc<T> {
         clippy::disallowed_methods,
         reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: an arc's turn: superseded where the arc is kept on an unsettled turn not over at its sup, spliced otherwise"
     )]
-    fn read_turned(
+    fn read_turned<N: geom_core::decision::Names>(
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),
         extent: Extent<T>,
-        rows: ConicRows,
+        rows: ConicRows<N>,
         band: Band,
     ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         // A conic arc, read in its carrier's own period.
@@ -1182,11 +1244,11 @@ impl<T: Decide> LoopEdge<T> {
     /// segment ([`ray_walk::on_segment`]), a conic by
     /// [`ConicArc::hit`], a spiric or a spline by
     /// [`PiecedArc::contact`].
-    pub(crate) fn contact(
+    pub(crate) fn contact<N: geom_core::decision::Names>(
         &self,
         (a, b): (Point3<T>, Point3<T>),
         q: Point3<T>,
-        rows: BoundaryRows,
+        rows: BoundaryRows<N>,
         band: Band,
     ) -> Result<EdgeContact, ReadEscalation>
     where
@@ -1267,10 +1329,10 @@ impl<T: Decide> CarrierLoop<T> {
     /// # Errors
     ///
     /// The first edge's escalation.
-    pub(crate) fn place_off(
+    pub(crate) fn place_off<N: geom_core::decision::Names>(
         self,
         q: Point3<T>,
-        rows: BoundaryRows,
+        rows: BoundaryRows<N>,
         band: Band,
     ) -> Result<Result<OffLoop<T>, OnLoop<T>>, ReadEscalation>
     where
@@ -1377,9 +1439,9 @@ fn step_cover<T: Decide>(
 /// [`PointInLoopError::CorruptLoop`] for an edge with no cover, or a
 /// conic wound past a period; [`PointInLoopError::Escalated`] for an
 /// ellipse's span the band cannot place.
-pub(crate) fn carrier_loop<T: Decide>(
+pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
     lp: CycleLoop<'_, T>,
-    conic: ConicRows,
+    conic: ConicRows<N>,
     band: Band,
 ) -> Result<CarrierLoop<T>, PointInLoopError> {
     let (body, r#loop) = (lp.body(), lp.key());
@@ -1791,11 +1853,6 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     )
 }
 
-/// The names [`certify_plane`]'s data are decided under.
-const POINT_IN_LOOP_NORMAL: &str = "point_in_loop_normal";
-const POINT_IN_LOOP_PLANE: &str = "point_in_loop_plane";
-const POINT_IN_LOOP_QUERY: &str = "point_in_loop_query";
-
 /// **[`point_in_loop`]'s preconditions, certified**: `normal` is a unit
 /// vector, the whole loop lies in the plane through its first vertex
 /// with that normal, and so does `q` (the module docs' three rows). A
@@ -1820,7 +1877,7 @@ fn certify_plane<T: Decide>(
     // unit, every point and axis of the loop's carriers lies on the
     // plane, and so does `q`. Any datum decided apart answers "off the
     // plane", whatever an earlier one read; its cause only names which.
-    let mut data = vec![(POINT_IN_LOOP_NORMAL, unit, OffPlaneCause::NormalNotUnit)];
+    let mut data = vec![(LoopRead::Normal.key(), unit, OffPlaneCause::NormalNotUnit)];
     let off = |p: Point3<T>| Margin::of(geom::plane_offset(origin, normal, p));
     // Each edge's region off the plane, either way: its cover's range
     // along the normal, from the plane's own offset.
@@ -1832,9 +1889,13 @@ fn certify_plane<T: Decide>(
             margins.extend([Margin::of(lo - base), Margin::of(hi - base)]);
         }
         let cause = OffPlaneCause::Loop { edge: step.edge };
-        data.extend(margins.into_iter().map(|m| (POINT_IN_LOOP_PLANE, m, cause)));
+        data.extend(
+            margins
+                .into_iter()
+                .map(|m| (LoopRead::Plane.key(), m, cause)),
+        );
     }
-    data.push((POINT_IN_LOOP_QUERY, off(q), OffPlaneCause::Query));
+    data.push((LoopRead::Query.key(), off(q), OffPlaneCause::Query));
     match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
         IdentityLadder::Zero(_) => Ok(()),
         IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
@@ -1930,7 +1991,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         r#loop,
         normal,
         extent,
-        "point_in_arc_loop_arm",
+        LoopRead::ArcArm,
         band,
         |d, side_axis| {
             let mut crossings = RayFault::of(
@@ -1995,7 +2056,7 @@ pub(crate) fn loop_reach<T: Decide>(
 /// **The plane square to a ray, at its start**: on the loop's unit
 /// normal `normal` and the ray's direction `d`, which the walk's
 /// schedule decided in the loop's plane, levered over its extent
-/// (`point_in_arc_loop_arm`, [`walk_schedule`]): the frame they state
+/// (`LoopRead::ArcArm`, [`walk_schedule`]): the frame they state
 /// about the normal held as the caller's unit
 /// ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
@@ -2022,7 +2083,7 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 /// the projected read (`point_in_loop_projected`) an arc a little off the
 /// plane is read as its projection along `normal`, the region the walk
 /// reads there. Each root is then read along the ray
-/// (`point_in_arc_loop_conic_advance`) and on the arc's span by the
+/// (`LoopRead::ConicAdvance`) and on the arc's span by the
 /// crossing reading ([`OnSpan`](geom_brep::curve_face::OnSpan)): a meeting
 /// at an end grazes, and a window sets the ray aside.
 ///
@@ -2103,7 +2164,7 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         };
         let advance = Margin::of((point - q).dot(d));
         // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
-        match decide("point_in_arc_loop_conic_advance", advance, band)? {
+        match decide(LoopRead::ConicAdvance, advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
             Sign::Zero if on_carrier => continue,
@@ -2338,10 +2399,10 @@ mod tests {
 
     /// [`ConicArc::of`] over a fixture span, its extent decided forward
     /// as certification decides it.
-    fn conic_of<T: Decide>(
+    fn conic_of<N: geom_core::decision::Names, T: Decide>(
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),
-        rows: ConicRows,
+        rows: ConicRows<N>,
         band: Band,
     ) -> Result<Option<ConicArc<T>>, ConicArcError> {
         let extent = Extent::forward(
@@ -2356,10 +2417,10 @@ mod tests {
     }
 
     /// [`conic_of`] with the span's turn beside the arc.
-    fn conic_turn_of<T: Decide>(
+    fn conic_turn_of<N: geom_core::decision::Names, T: Decide>(
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),
-        rows: ConicRows,
+        rows: ConicRows<N>,
         band: Band,
     ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         let extent = Extent::forward(

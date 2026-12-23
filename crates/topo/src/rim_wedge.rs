@@ -47,6 +47,7 @@
 //! rim is found geometrically — a boundary edge of each face riding
 //! the same circle carrier, decided on the carrier's own data.
 
+use crate::contain::ContainRead;
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Vec3};
 
@@ -56,6 +57,40 @@ use geom_brep::PairSide;
 use geom_core::ladder::{
     Answering, Differing, IdentityLadder, Rung, climb, climb_differing, read_identity,
 };
+
+geom_core::decisions! {
+    /// How two rims on one circle cover each other.
+    pub enum RimWedgeRead {
+        /// The two radii are one.
+        Radius,
+        /// The two centres are one.
+        Center,
+        /// The two axes are parallel.
+        AxisParallel,
+        /// A seam's end is on a line.
+        LineCollinear,
+        /// A stretch between two cuts has a length.
+        CoverPiece,
+        /// Two stretches abut.
+        CoverAbut,
+        /// A junction is within a rim's extent.
+        InExtent,
+        /// Which of two cuts comes first.
+        CoverOrder,
+        /// Which side a rider leaves the seam to.
+        CoverRide,
+        /// A rim runs with its seam.
+        RimTraversal,
+        /// A line runs with its seam.
+        LineTraversal,
+        /// Two rims' axes point one way.
+        RimAxisSense,
+        /// A point is on the seam.
+        CoverOnLocus,
+        /// An edge crosses the seam.
+        CoverCrossing,
+    }
+}
 
 /// A rim circle: the circle itself, as the curve carries it
 /// ([`Rim::of_circle`]), so its every reading is the circle's own.
@@ -262,13 +297,6 @@ fn rims<T: Decide>(
     .into_reading()
 }
 
-/// The names [`same_circle`]'s data are decided under.
-const RIM_CIRCLE_RADIUS: &str = "rim_circle_radius";
-const RIM_CIRCLE_CENTER: &str = "rim_circle_center";
-const RIM_CIRCLE_AXIS_PARALLEL: &str = "rim_circle_axis_parallel";
-/// The name a seam's end points are each decided on a line under.
-const SEAM_LINE_COLLINEAR: &str = "seam_line_collinear";
-
 /// Whether two circles are one, on their own data at `band`: the
 /// identity ladder ([`read_identity`]), so an in-band radius never hides
 /// a centre decided elsewhere. Radius and centre first, angle last — the
@@ -282,10 +310,16 @@ fn same_circle<T: Decide>(
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
     match read_identity(
         [
-            (RIM_CIRCLE_RADIUS, Margin::of(ra.radius() - rb.radius())),
-            (RIM_CIRCLE_CENTER, Margin::norm3(ra.center() - rb.center())),
             (
-                RIM_CIRCLE_AXIS_PARALLEL,
+                RimWedgeRead::Radius.key(),
+                Margin::of(ra.radius() - rb.radius()),
+            ),
+            (
+                RimWedgeRead::Center.key(),
+                Margin::norm3(ra.center() - rb.center()),
+            ),
+            (
+                RimWedgeRead::AxisParallel.key(),
                 // The tilt pinned at `ra`'s centre, levered at both
                 // circles' far distance from there: their union's.
                 Margin::levered(
@@ -527,7 +561,11 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
         // place on the locus, and no stretch a seam claims lives
         // between them.
         if !matches!(
-            crate::validate::decide("seam_cover_piece", Margin::of((s1 - s0) * scale), band),
+            crate::validate::decide(
+                RimWedgeRead::CoverPiece,
+                Margin::of((s1 - s0) * scale),
+                band
+            ),
             Ok(geom_core::Sign::Positive)
         ) {
             continue;
@@ -573,7 +611,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
                 // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
                 let abut = climb(Answering::Any, [(ahi, blo), (alo, bhi)], |(x, y)| {
                     let gap = (locus_point(locus, x) - locus_point(locus, y)).norm();
-                    Rung::decide("seam_cover_abut", Margin::of(gap), band, |d| {
+                    Rung::decide(RimWedgeRead::CoverAbut, Margin::of(gap), band, |d| {
                         (d.sign == geom_core::Sign::Zero).then_some(x)
                     })
                 })
@@ -644,7 +682,7 @@ pub(crate) enum OnTouch {
 
 impl<T: Decide> Touch<T> {
     /// **Where `p`, a point decided on `rim`, lies against the touch**
-    /// (`junction_end_in_extent`, metered along the rim): inside a
+    /// (`RimWedgeRead::InExtent`, metered along the rim): inside a
     /// stretch, where the touch stops, or off it.
     ///
     /// # Errors
@@ -660,7 +698,7 @@ impl<T: Decide> Touch<T> {
         let tau = geom::conic_period::<T>().length();
         let at = locus_param(Locus::Rim(rim), p);
         let meter = |m: T| {
-            crate::validate::decide("junction_end_in_extent", Margin::of(m * rim.radius()), band)
+            crate::validate::decide(RimWedgeRead::InExtent, Margin::of(m * rim.radius()), band)
         };
         let (mut inside, mut starts, mut stops) = (Vec::new(), Vec::new(), Vec::new());
         let mut point = false;
@@ -721,7 +759,7 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, scale: T, band: Band) -> Result<(
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
             // question-mark: not-a-search — sort_params is a sort, which needs every comparison.
-            if crate::validate::decide("seam_cover_order", Margin::of((p - q) * scale), band)?
+            if crate::validate::decide(RimWedgeRead::CoverOrder, Margin::of((p - q) * scale), band)?
                 == geom_core::Sign::Negative
             {
                 at = i;
@@ -793,7 +831,7 @@ impl<T: Decide> FaceOnLocus<T> {
         // they answer past a ride kept in band (`climb_differing`); only
         // where every ride decided does one sign, or none, stand.
         let inside = |m: T| {
-            crate::validate::decide("seam_cover_ride", Margin::of(m * scale), band)
+            crate::validate::decide(RimWedgeRead::CoverRide, Margin::of(m * scale), band)
                 .map(|sign| sign == geom_core::Sign::Positive)
         };
         // A start in band is kept without reading the end. That gives up an
@@ -955,8 +993,8 @@ fn reach_as<T: Decide>(
             };
             let cos = along.dot(tangent) / (along.norm() * tangent.norm());
             let name = match locus {
-                Locus::Rim(_) => "seam_rim_traversal",
-                Locus::Line(_) => "seam_line_traversal",
+                Locus::Rim(_) => RimWedgeRead::RimTraversal.key(),
+                Locus::Line(_) => RimWedgeRead::LineTraversal.key(),
             };
             // A riding edge runs the locus one way or the other: a
             // traversal decided square to it has no direction to read.
@@ -1014,7 +1052,7 @@ fn curve_sense<T: Decide>(
             let frame = the_circle.frame();
             let axis = frame.axis();
             crate::validate::decide(
-                "seam_rim_axis_sense",
+                RimWedgeRead::RimAxisSense,
                 Margin::of(axis.dot(rim.axis().get())),
                 band,
             )
@@ -1072,7 +1110,7 @@ fn on_locus<T: Decide>(locus: Locus<T>, p: Point3<T>, band: Band) -> Result<bool
         }
     };
     Ok(
-        crate::validate::decide("seam_cover_on_locus", Margin::of(off), band)?
+        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band)?
             == geom_core::Sign::Zero,
     )
 }
@@ -1099,7 +1137,7 @@ fn crossings<T: Decide>(
     // candidate either branch yields is then KEPT only where it decides
     // on the locus and strictly inside the edge, so a lenient branch
     // adds candidates and never a verdict.
-    let read = |m: T| crate::validate::decide("seam_cover_crossing", Margin::of(m), band);
+    let read = |m: T| crate::validate::decide(RimWedgeRead::CoverCrossing, Margin::of(m), band);
     let maybe_zero = |m: T| {
         !matches!(
             read(m),
@@ -1277,7 +1315,7 @@ pub(crate) fn rides<T: Decide>(
             read_identity(
                 [t0, t1].map(|t| {
                     let off = line.distance(curve.carrier().eval(t));
-                    (SEAM_LINE_COLLINEAR, Margin::of(off))
+                    (RimWedgeRead::LineCollinear.key(), Margin::of(off))
                 }),
                 band,
             )
@@ -1697,7 +1735,7 @@ mod redfirst {
             5.06 + (b.zero() + b.escalate()) * 0.5,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RIM_CIRCLE_RADIUS)),
+            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Radius.key())),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06 + b.escalate() * 1e6);
@@ -1718,7 +1756,7 @@ mod redfirst {
             5.06,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RIM_CIRCLE_CENTER)),
+            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Center.key())),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06);
@@ -2362,7 +2400,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 turn,
-                "bool_contact_edge",
+                ContainRead::Edge.key(),
                 Departure::Opposite,
                 &format!("shallow corner, theta {theta}"),
             );
@@ -2421,10 +2459,9 @@ mod boundary_midpoint_rows {
                 matches!(
                     run,
                     Err(RimUnread::InBand(Indeterminate {
-                        predicate: Some("seam_cover_order"),
+                        predicate: Some(read),
                         ..
-                    }))
-                ),
+                    })) if read == RimWedgeRead::CoverOrder.key()),
                 "theta {theta}: at the run's K the piece escalates, got {run:?}"
             );
         }

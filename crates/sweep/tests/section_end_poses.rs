@@ -15,7 +15,7 @@
 //!
 //! (A frustum's rim vertex and a box face passing the seam vertex at the
 //! band's edge are read upstream now, against the section they end:
-//! `vertex_section_side`.)
+//! `topo::VertexSectionRead::Side`.)
 //!
 //! Each refuses typed with its lever, and the lever builds: the vertex
 //! moved onto the plane or clearly off it; the plane square or clearly
@@ -780,7 +780,7 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
-                            if format!("{e:?}").contains("point_in_loop_plane")) => {}
+                            if format!("{e:?}").contains(topo::LoopRead::Plane.key())) => {}
                 got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }

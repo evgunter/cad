@@ -3336,7 +3336,7 @@ impl Node {
     /// (`shell`) — every one of those is the kernel's own typed refusal
     /// at `evaluate`.
     ///
-    /// `thickness` is the node's `shell_thickness` slot, moved
+    /// `thickness` is the node's `topo::ShellRead::Thickness` slot, moved
     /// afterwards by `DocEdit.set_param`; a designated
     /// face that has come to denote the wrong face is repaired by
     /// `DocEdit.rebind`, which rewrites the list in place and

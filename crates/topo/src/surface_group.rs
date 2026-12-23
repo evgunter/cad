@@ -32,7 +32,7 @@
 //! (C6): rings, arena keys, mate adjacency and curve VARIANTS only. It
 //! has no in-band twin and does not move with ε, and a union it rules
 //! out answers `None` without deciding anything. Only the wrapped
-//! coordinate's rim test is a margin (`bool_wrap_rim`), and it is asked
+//! coordinate's rim test is a margin (`RoundWrapRead::Rim`), and it is asked
 //! only of a union whose every unmated edge is already a circle — so a
 //! windowed face, bounded by a meridian or section mated to a
 //! neighbour, never escalates here.
@@ -51,6 +51,14 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
 use crate::rim_wedge::Rim;
 use crate::solid_contain::PointInSolidError;
 
+geom_core::decisions! {
+    /// Whether two rims of a round face are one circle.
+    pub enum RoundWrapRead {
+        /// A rim's datum agrees with the face's.
+        Rim,
+    }
+}
+
 /// The distance of `c` from the axis line `(origin, axis)`.
 pub(super) fn off_axis<T: Decide>(origin: Point3<T>, axis: UnitVec3<T>, c: Point3<T>) -> T {
     geom::Line { origin, dir: axis }.distance(c)
@@ -64,8 +72,8 @@ pub(super) fn off_axis<T: Decide>(origin: Point3<T>, axis: UnitVec3<T>, c: Point
 ///
 /// Every site that asks it decides the margins under its own predicate
 /// name, because the names are its door's rows: [`WrapRims`]
-/// (`bool_wrap_rim`) and the sphere trim's latitude-rim class
-/// (`bool_sphere_iso_rim`).
+/// (`RoundWrapRead::Rim`) and the sphere trim's latitude-rim class
+/// (`SolidPointRead::SphereIsoRim`).
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -94,15 +102,12 @@ pub(super) struct WrapRims<T: geom_core::Real> {
     pub(super) axis: geom::Line<T>,
 }
 
-/// The name a rim's coaxial margins are each decided under.
-pub(super) const BOOL_WRAP_RIM: &str = "bool_wrap_rim";
-
 impl<T: Decide> WrapRims<T> {
     /// Coaxial is an identity: either margin decided apart answers
     /// "not coaxial", whatever the other read ([`read_identity`]).
     fn holds(self, circle: &geom::Circle<T>, band: Band) -> Result<bool, Indeterminate> {
         read_identity(
-            coaxial_margins(self.axis, circle).map(|margin| (BOOL_WRAP_RIM, margin)),
+            coaxial_margins(self.axis, circle).map(|margin| (RoundWrapRead::Rim.key(), margin)),
             band,
         )
         .holds()

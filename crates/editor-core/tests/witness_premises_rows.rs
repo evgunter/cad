@@ -399,7 +399,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
             RefusalReason::FlipCrossing { flipped } => {
                 flips += 1;
                 // Where a check turns before a choice at one node
-                // (`geom_brep::WedgeRead::Sign` before `bool_point_in_solid_denom`), the
+                // (`geom_brep::WedgeRead::Sign` before `topo::SolidPointRead::Denom`), the
                 // choice is named first: the checks are read beside the
                 // branch, never ahead of it.
                 let nodes: std::collections::BTreeSet<_> =

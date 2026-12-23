@@ -277,8 +277,8 @@ pub(crate) enum Holds {
 /// The escalation of a sign, or the straddle of its two readings, as
 /// `refuse` makes it; or `wraps`' own.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn corner_holds<T: Decide, E>(
-    names: &WedgeNames,
+pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
+    names: &WedgeNames<N>,
     d: Aim<T>,
     (out, back): (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, E>,

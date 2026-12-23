@@ -301,7 +301,7 @@ impl<T: Decide> BoxReach for Walls<T> {
 
     /// **The faces `name`'s decision finds definitely past**, each with
     /// its margin. `None` where none is.
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<PastWalls> {
+    fn past_the_box<N: geom_core::decision::Names>(self, name: N, band: Band) -> Option<PastWalls> {
         PastWalls::new(
             BoxWall::ALL
                 .into_iter()

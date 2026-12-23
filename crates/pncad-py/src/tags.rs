@@ -505,7 +505,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Distance => "distance",
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
-        SlotId::ShellThickness => "shell_thickness",
+        SlotId::ShellThickness => topo::ShellRead::Thickness.key(),
         SlotId::RevolveAngle => "revolve_angle",
         SlotId::AxisHeading => "axis_heading",
         SlotId::TubeMajorRadius => "tube_major_radius",

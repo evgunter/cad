@@ -51,12 +51,15 @@ use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
 use crate::validate::decide;
 
-/// A point's clearance from an analytic face's outer loop, along the
-/// chart.
-pub(crate) const RING_PLACE_CLEAR: &str = "ring_place_clear";
-/// An analytic chart's inf-side lever arm over a window, gated as a
-/// length.
-pub(crate) const RING_PLACE_ARM: &str = "ring_place_arm";
+geom_core::decisions! {
+    /// Where a ring's point lies in an analytic chart.
+    pub enum RingPlaceRead {
+        /// The point is clear of the outer loop.
+        Clear,
+        /// The chart has a lever over a window.
+        Arm,
+    }
+}
 
 /// A work bound, not a fact about the face, on two different counts:
 /// the shifts one closed channel may try in [`place_ring`], where a
@@ -725,13 +728,20 @@ impl<'a, T: Decide> Outer<'a, T> {
                 }
             };
             for (room, arm) in [(room[0], arms.0), (room[1], arms.1)] {
-                match decide(RING_PLACE_CLEAR, Margin::metered_bound(room, arm), band) {
+                match decide(RingPlaceRead::Clear, Margin::metered_bound(room, arm), band) {
                     Ok(Sign::Positive) => {}
                     Ok(_) => return Side::Near(pending),
                     Err(diag) => return Side::Near(Some(diag)),
                 }
             }
-            return ray_parity_as(RING_PLACE_CLEAR, &self.pieces, q, arms, PIECE_VISITS, band);
+            return ray_parity_as(
+                RingPlaceRead::Clear,
+                &self.pieces,
+                q,
+                arms,
+                PIECE_VISITS,
+                band,
+            );
         }
         Side::Near(pending)
     }
@@ -792,7 +802,7 @@ impl<'a, T: Decide> Outer<'a, T> {
         };
         let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
         let gate = |arm: T| {
-            crate::chart_region::gate_arm_as(RING_PLACE_ARM, arm, floor(arm), band).map_err(
+            crate::chart_region::gate_arm_as(RingPlaceRead::Arm, arm, floor(arm), band).map_err(
                 |gate| match gate {
                     crate::chart_region::ArmGate::Unbounded => None,
                     crate::chart_region::ArmGate::Escalated(diag) => Some(diag),

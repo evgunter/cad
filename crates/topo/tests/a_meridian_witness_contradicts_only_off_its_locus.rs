@@ -108,8 +108,8 @@ fn the_drift_gate_refusal_is_not_on_the_escalation_log() {
         log.escalations
     );
     for name in [
-        "contact_tangent_off_1",
-        "contact_tangent_touch",
+        topo::ContactVerifyRead::OffFirst.key(),
+        topo::ContactVerifyRead::Touch.key(),
         geom_brep::TangentRead::DriftCoaxial.key(),
     ] {
         assert!(

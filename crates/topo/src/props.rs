@@ -3219,7 +3219,7 @@ mod face_walk_composition_tests {
     }
 
     /// A detached run that records exactly one verdict, under `name`.
-    fn one_verdict_as(name: &'static str) -> Detached {
+    fn one_verdict_as<N: geom_core::decision::Names>(name: N) -> Detached {
         detached(|| {
             let _ = crate::validate::decide(name, Margin::of(1.0f64), band());
         })
@@ -7126,7 +7126,7 @@ pub enum ShellClassifyError {
 }
 
 /// The side read off a ray aimed at one of a shell's or a solid's faces
-/// (`side_at_infinity_order`): its margin is the gap along the ray
+/// (`SideAtInfinityRead::Order`): its margin is the gap along the ray
 /// between the two faces it met first, a magnitude, and it passes on a
 /// definite gap. One decision and one lever, at rest and at a boolean's
 /// door alike (`BooleanDecision::ShellRole`).
@@ -7701,7 +7701,7 @@ pub(crate) enum RoleWalkRefusal {
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
 ///   only (at a dual, at its base through its lane), under its own names
-///   (`bool_point_in_solid_infinity`), so its decisions log apart.
+///   (`SolidPointRead::AtInfinity`), so its decisions log apart.
 ///
 /// What the certificate it hands back claims, beside the role:
 ///

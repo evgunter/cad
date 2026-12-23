@@ -325,9 +325,9 @@ impl<T: Decide, H> Crossings<T, H> {
     /// # Errors
     ///
     /// [`RayFault::Graze`], or `escalate`'s fault.
-    pub(crate) fn closest<E>(
+    pub(crate) fn closest<N: geom_core::decision::Names, E>(
         self,
-        order: &'static str,
+        order: N,
         band: Band,
         escalate: impl FnOnce(geom_core::solved::Unreached, &H, &H) -> RayFault<E>,
     ) -> Result<Option<H>, RayFault<E>> {
@@ -398,9 +398,9 @@ impl<T: Decide, H> Crossings<T, H> {
     /// # Errors
     ///
     /// [`RayFault::Graze`] or [`RayFault::InBand`].
-    pub(crate) fn first_count_as<E>(
+    pub(crate) fn first_count_as<N: geom_core::decision::Names, E>(
         self,
-        order: &'static str,
+        order: N,
         band: Band,
         count: impl Fn(&H) -> i32,
         mut pair: impl FnMut(&H, &H) -> Result<(), RayFault<E>>,
@@ -557,10 +557,10 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
 /// returned rather than wrapped: the caller's own
 /// `.map_err(escalate)` stays visible at the call site, and this
 /// module has no way to drop the diagnostic on the way out.
-pub(crate) fn on_boundary<T, P>(
+pub(crate) fn on_boundary<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
-    rows: &ParityRows,
+    rows: &ParityRows<N>,
     band: Band,
 ) -> Result<bool, Indeterminate>
 where
@@ -590,11 +590,11 @@ where
 /// # Errors
 ///
 /// As [`on_boundary`].
-pub(crate) fn on_segment<T, P>(
+pub(crate) fn on_segment<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
     q: P,
-    rows: &SegmentRows,
+    rows: &SegmentRows<N>,
     band: Band,
 ) -> Result<bool, Indeterminate>
 where
@@ -610,11 +610,11 @@ where
 /// # Errors
 ///
 /// As [`on_segment`].
-pub(crate) fn on_segment_margin<T, P>(
+pub(crate) fn on_segment_margin<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
     q: P,
-    rows: &SegmentRows,
+    rows: &SegmentRows<N>,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate>
 where
@@ -648,12 +648,12 @@ where
 /// The raw [`Indeterminate`] of an in-band margin on the
 /// [`ParityRows::side`] or [`ParityRows::advance`] row — see
 /// [`on_boundary`] on why it is not wrapped here.
-pub(crate) fn ray_verdict<T, P>(
+pub(crate) fn ray_verdict<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
     d: P::Disp,
     side_axis: P::Disp,
-    rows: &ParityRows,
+    rows: &ParityRows<N>,
     band: Band,
 ) -> Result<Option<bool>, Indeterminate>
 where
@@ -673,12 +673,12 @@ where
 /// # Errors
 ///
 /// As [`ray_verdict`].
-pub(crate) fn ray_crossings<T, P>(
+pub(crate) fn ray_crossings<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
     d: P::Disp,
     side_axis: P::Disp,
-    rows: &ParityRows,
+    rows: &ParityRows<N>,
     band: Band,
     counted: impl Fn(usize) -> bool,
 ) -> Result<Option<usize>, Indeterminate>
@@ -731,7 +731,7 @@ where
 mod tests {
     use super::*;
 
-    const ROWS: ParityRows = crate::rows::TEST_RAY_WALK;
+    const ROWS: ParityRows<crate::rows::TestRead> = crate::rows::TEST_RAY_WALK;
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()

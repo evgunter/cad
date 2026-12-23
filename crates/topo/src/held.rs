@@ -21,6 +21,14 @@
 use geom::Surface;
 use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
 
+geom_core::decisions! {
+    /// Whether a face held in place is still on its carrier.
+    pub enum HeldRead {
+        /// A point of the face is on the carrier.
+        OnCarrier,
+    }
+}
+
 /// **A point held on a face's carrier**, with the premise that holds it
 /// ([`Held::constructed`], [`Held::decided`], [`Held::in_band`]).
 #[derive(Clone, Copy, Debug)]
@@ -153,7 +161,7 @@ impl<T: Decide> Held<T> {
             return;
         }
         let read = geom_core::k_stats::check_unlogged(
-            "held_on_carrier",
+            HeldRead::OnCarrier,
             Margin::of(residual).value(),
             band,
             "F38",
@@ -169,7 +177,7 @@ impl<T: Decide> Held<T> {
                 match undecided.margin.kind() {
                     MarginKind::Enclosure => !matches!(
                         geom_core::k_stats::check_unlogged(
-                            "held_on_carrier",
+                            HeldRead::OnCarrier,
                             Margin::of(residual).value(),
                             zero_edge(band),
                             "F38",

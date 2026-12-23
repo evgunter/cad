@@ -26,7 +26,7 @@
 //!    ([`SplitReduceError::CurvedEdgeUnsupported`]) on the same
 //!    reach-scoped terms.
 //! 2. **Vertex sweep (F6)**: every vertex classified against the plane
-//!    through the Q1 trilean `split_vertex_side` — definitely-off ⇒
+//!    through the Q1 trilean `SplitClassifyRead::VertexSide` — definitely-off ⇒
 //!    clean side, coincident ⇒ [`PlaneSide::On`], in-band ⇒ the typed
 //!    [`SplitReduceError::SliverVertex`] escalation (**no snapping**:
 //!    the book conscripts near vertices into ON; we refuse — the
@@ -68,7 +68,14 @@ pub(crate) mod join;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 pub(crate) mod neighborhood;
+pub use classify::SplitClassifyRead;
+pub use finish::SplitFinishRead;
+pub use join::SplitJoinRead;
+pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
+pub use order::SplitOrderRead;
+pub use parallel_face::SplitFaceRead;
+pub use rules::SplitRuleRead;
 mod order;
 pub mod parallel_face;
 #[cfg(test)]
@@ -82,6 +89,7 @@ mod section_cones;
 mod section_loops;
 pub use section_loops::UnplacedHole;
 
+use crate::vertex_section::VertexSectionRead;
 use geom_brep::curve_face::CrossWhy;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Point3, Real, UnitVec3, Vec3};
@@ -247,7 +255,7 @@ pub enum SectionGermReading {
     /// (`germ_line`, the star's germ rule).
     Line,
     /// The order of two germs about the plane's normal (`germ_side`,
-    /// `germ_sense`, `germ_order`, the star's one order), or of
+    /// `GermOrderRead::Sense`, `germ_order`, the star's one order), or of
     /// two along one tangent by how their sections curve off it
     /// (`geom_brep::EntersRead::SectorOrder2`, `geom_brep::EntersRead::SectorOrder2Arm`).
     Order,
@@ -563,7 +571,7 @@ pub enum SplitReduceError {
     /// (the local normal is plane-parallel) AND the second-order
     /// descent ties: the surface osculates the plane (its largest
     /// tangent-plane normal curvature is exactly zero at the site —
-    /// `tangent_sector_osculation`), so even the C12.2 lane cannot
+    /// `SplitRuleRead::Osculation`), so even the C12.2 lane cannot
     /// classify the contact — the surfaces under-determine it. Since
     /// M5 PR 9 a DEFINITELY-bending tangent contact classifies one
     /// order down instead of refusing here; in-band bending escalates
@@ -811,7 +819,7 @@ pub enum SectorReading {
 }
 
 /// The two decided readings a [`SectorReading::SmoothEdgeDisagrees`]
-/// holds: `split_sector_coplanar`'s sine margins, each over its face's
+/// holds: `SplitFaceRead::Coplanar`'s sine margins, each over its face's
 /// extent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TangencyReadings {
@@ -961,7 +969,7 @@ impl SplitReduceError {
                 .fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
-                    if diag.predicate == Some(crate::vertex_section::VERTEX_SECTION_SIDE) {
+                    if diag.predicate == Some(VertexSectionRead::Side.key()) {
                         "whether a vertex on the split plane lies on the section that plane \
                          cuts in a face at the vertex"
                     } else {

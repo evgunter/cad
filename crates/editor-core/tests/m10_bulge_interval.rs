@@ -124,9 +124,9 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// - `pcurve_fidelity_branch` is new, 0/0/0/24: fidelity's branch, two
 ///   sign decisions per row at the half-period marks, definite, read
 ///   off the value.
-/// - `pcurve_loop_branch` is new, 0/0/0/18: the walk's own branch
+/// - `topo::PcurveJointRead::Branch` is new, 0/0/0/18: the walk's own branch
 ///   decisions, definite.
-/// - `pcurve_loop_continuity` 9/0/0/9 -> 9/0/4/5: with no `floor`
+/// - `topo::PcurveJointRead::Continuity` 9/0/0/9 -> 9/0/4/5: with no `floor`
 ///   node between them, four joints' two ends go through the door.
 ///
 /// **The frame decided across the window's cut** renames one row and
@@ -146,7 +146,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// `geom_brep::EnvelopeRead::MapResidual`'s and 36 of `geom_brep::CertifyRead::MappedSource`'s
 /// are THEOREMS now, on this table and on the boss's alike. No numeric
 /// decision moved. On the merged tree (PCERT's restated certificate) the
-/// same fold takes four of `pcurve_loop_continuity`'s door decisions to
+/// same fold takes four of `topo::PcurveJointRead::Continuity`'s door decisions to
 /// theorems as well, on both tables.
 ///
 /// **The `*_on_surface_1`/`_2` slots are the pair's key order**
@@ -158,9 +158,9 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// No other row moved with it; the table below holds both changes.
 ///
 /// **PCERT's chart-angle unit** retires the loop's chart-space angle
-/// comparisons and check 5: `pcurve_loop_continuity` (16/0/0/8; the
+/// comparisons and check 5: `topo::PcurveJointRead::Continuity` (16/0/0/8; the
 /// boss's 16/0/2/6), `pcurve_trim_containment` (24/0/0/24; 0/24/0/24)
-/// and `pcurve_loop_pole_joint` (0/0/0/12 on both) leave both tables. A
+/// and `topo::PcurveJointRead::PoleJoint` (0/0/0/12 on both) leave both tables. A
 /// joint's element is decided as integers with its 3-D coincidence
 /// following from the rows' envelopes, the certificate tests no row
 /// against a window, and a cylinder has no singular set, so no joint of
@@ -196,7 +196,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **INTENT stage 3 D** (a construction stands in the world by a mate
 /// and the values it leaves): the copy's plane mate reads its chart,
-/// which decides its three directions (`pose_unit_norm` 0/2 -> 0/5),
+/// which decides its three directions (`topo::PoseQueryRead::UnitNorm` 0/2 -> 0/5),
 /// the two swings onto the mated direction
 /// (`mate_chart_reference_antipode`, new at 2/0) and the one at-rest
 /// verdict of the solved map (`solve_copy_at_identity`, new at 1/0).
@@ -231,7 +231,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **D′2** (a value charts on the target space): the fold no longer
 /// takes the mated direction back through the target body's motion, so
-/// the chart decides one direction fewer (`pose_unit_norm` 0/5 -> 0/4).
+/// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved. `profile::Gate::SegmentGap` is the tab profile's own
 /// validation, over its line pairs that share no vertex (a pair that
 /// shares one is not read; `profile::seg`'s `line_line`).
@@ -303,7 +303,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // coefficient ring, so the gap reads them numerically.
     (profile::Gate::CircleSide.key(), [0, 4]),
     (profile::Gate::ContactAtSharedVertex.key(), [8, 4]),
-    ("pose_unit_norm", [0, 2]),
+    (topo::PoseQueryRead::UnitNorm.key(), [0, 2]),
     // The extrude reads each of its 16 edges by its whole wedge, the
     // arm, the wedge and a corner's sign at 7 stations, where it read
     // the class at one witness: [0, 128] -> [0, 224], and the sign new.
@@ -329,7 +329,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     (geom_brep::EnvelopeRead::Envelope.key(), [8, 4]),
     (geom_brep::PcurveInterval::Forward.key(), [0, 12]),
     (geom_brep::ChartIncidence::Line.key(), [10, 4]),
-    ("pcurve_loop_branch", [0, 25]),
+    (topo::PcurveJointRead::Branch.key(), [0, 25]),
     (geom_brep::EnvelopeRead::MapResidual.key(), [18, 0]),
     // The direction mint asks each of its three straight sides' chords
     // whether a component is zero as an expression (no decision) and
@@ -440,7 +440,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// `geom_brep::EnvelopeRead::Envelope` 0/0/3/9 -> 6/6/0/0 (every one decided by the
 /// form, six theorems and six gated on a sign), the three derivation
 /// rows doubled, `pcurve_fidelity_branch` new at 0/0/0/24,
-/// `pcurve_loop_branch` new at 0/0/0/18, and `pcurve_loop_continuity`
+/// `topo::PcurveJointRead::Branch` new at 0/0/0/18, and `topo::PcurveJointRead::Continuity`
 /// 9/0/0/9 -> 9/0/6/3.
 ///
 /// **DECIDE-9** (a product with an ungated zero factor rests on that
@@ -466,7 +466,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **INTENT stage 3 D** (a construction stands in the world by a mate
 /// and the values it leaves): the copy's plane mate reads its chart,
-/// which decides its three directions (`pose_unit_norm` 0/2 -> 0/5),
+/// which decides its three directions (`topo::PoseQueryRead::UnitNorm` 0/2 -> 0/5),
 /// the two swings onto the mated direction
 /// (`mate_chart_reference_antipode`, new at 2/0) and the one at-rest
 /// verdict of the solved map (`solve_copy_at_identity`, new at 1/0).
@@ -487,7 +487,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// `geom_brep::ChartClass::Orientation` 0/12 -> 0/20, `geom_brep::PlacementRead::ChartPlacement`
 /// 0/52 -> 0/84, `geom_brep::ChartClass::RadialMoving` 14/12 -> 22/20,
 /// `geom_brep::EnvelopeRead::Envelope` 12/0 -> 20/0, `pcurve_fidelity_branch` 0/24 ->
-/// 0/40, `geom_brep::PcurveInterval::Forward` 0/12 -> 0/20, `pcurve_loop_branch`
+/// 0/40, `geom_brep::PcurveInterval::Forward` 0/12 -> 0/20, `topo::PcurveJointRead::Branch`
 /// 0/25 -> 0/42 and `geom_brep::EnvelopeRead::MapResidual` 18/0 -> 36/0, as on the
 /// D-tab. Under FORK-REST the boss's copy, mated and not the identity
 /// bundle, runs its map, as it did under the narrowing.
@@ -498,7 +498,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **D′2** (a value charts on the target space): the fold no longer
 /// takes the mated direction back through the target body's motion, so
-/// the chart decides one direction fewer (`pose_unit_norm` 0/5 -> 0/4).
+/// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved.
 ///
 /// **Every mint reads incidence first** (D3): the cylinder wall's
@@ -549,7 +549,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::CertifyRead::OnSurface2.key(), [90, 0]),
             (geom_brep::PoseRead::AxesParallel.key(), [1, 0]),
             (profile::Gate::ContactAtSharedVertex.key(), [6, 3]),
-            ("pose_unit_norm", [0, 2]),
+            (topo::PoseQueryRead::UnitNorm.key(), [0, 2]),
             // The extrude's 10 edges read whole: [0, 80] -> [0, 140],
             // and the sign new (the d-tab's table says how).
             (geom_brep::WedgeRead::Arm.key(), [0, 140]),
@@ -574,7 +574,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::EnvelopeRead::Envelope.key(), [12, 0]),
             (geom_brep::PcurveInterval::Forward.key(), [0, 12]),
             (geom_brep::ChartIncidence::Line.key(), [14, 0]),
-            ("pcurve_loop_branch", [0, 25]),
+            (topo::PcurveJointRead::Branch.key(), [0, 25]),
             (geom_brep::EnvelopeRead::MapResidual.key(), [18, 0]),
             // The direction mint reads the sign of its one straight
             // side's chord along its axis (audit row F43), and the

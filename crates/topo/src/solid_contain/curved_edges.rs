@@ -101,11 +101,11 @@ enum Folded<T> {
 /// it is a graze ([`super::edge_gap::start`]); else an unplaced gap sets
 /// the ray aside, and the edge is met by a gap decided Zero where one
 /// is, or the first.
-fn fold<T: Decide>(
+fn fold<N: geom_core::decision::Names, T: Decide>(
     found: &[(T, Result<Gap, Indeterminate>)],
     ray: &geom::Ray<T>,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Folded<T> {
     let Some(&(first, _)) = found.first() else {
         return Folded::Nothing;
@@ -153,7 +153,7 @@ fn fold<T: Decide>(
 ///
 /// A broken face, or a vertex that does not resolve.
 #[allow(clippy::too_many_arguments)] // the selection, its crossings, the ray and the rows
-pub(super) fn read<T: geom::StoresFoot>(
+pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     planes: &[PlaneCross<T>],
@@ -161,7 +161,7 @@ pub(super) fn read<T: geom::StoresFoot>(
     missed: &[FaceKey],
     (ray, reach): (&geom::Ray<T>, T),
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
     meets: &mut EdgeMeets<T>,
 ) -> Result<(), RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
@@ -427,7 +427,12 @@ enum Nearest {
 /// decided nearer than every other (`order`, a magnitude) from both ends
 /// of the span. Two crossings the two ends order apart are no nearer
 /// either way, a tie.
-fn nearest<T: Decide>(cs: &[(Cross, T)], (lo, hi): (T, T), band: Band, rows: RayRows) -> Nearest {
+fn nearest<N: geom_core::decision::Names, T: Decide>(
+    cs: &[(Cross, T)],
+    (lo, hi): (T, T),
+    band: Band,
+    rows: RayRows<N>,
+) -> Nearest {
     use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
     let cmp = |&(_, t): &(Cross, T), &(_, u): &(Cross, T)| {
         let mut signs = [Sign::Zero; 2];

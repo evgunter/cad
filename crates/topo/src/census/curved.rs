@@ -34,6 +34,16 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
 use crate::geometry::PointKey;
 
+geom_core::decisions! {
+    /// Whether a curved edge is long enough to be read along.
+    pub enum CensusSpeedRead {
+        /// The edge's greatest speed is positive.
+        Highest,
+        /// The edge's least speed is positive.
+        Floor,
+    }
+}
+
 /// An edge's certified curve as these lanes read it.
 struct Read<T: Real> {
     edge: EdgeKey,
@@ -81,8 +91,8 @@ fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut Vec<ValidationErr
 }
 
 /// `margin`'s sign, or `None` with the escalation pushed.
-pub(super) fn decided_as<T: Decide>(
-    name: &'static str,
+pub(super) fn decided_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -126,12 +136,12 @@ fn read<T: Decide>(
     // other kind's whole-carrier floor, as `speed_range`'s.
     let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
-    if decided_as("pm_census_curved_speed_hi", span_reach, band, errors)? != Sign::Positive {
+    if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
         return None;
     }
     let length = Margin::metered((span.1 - span.0).abs(), lo);
-    if decided_as("pm_census_curved_speed_floor", length, band, errors)? != Sign::Positive {
+    if decided_as(CensusSpeedRead::Floor, length, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoLength, errors);
         return None;
     }

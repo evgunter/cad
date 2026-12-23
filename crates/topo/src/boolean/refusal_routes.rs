@@ -28,6 +28,8 @@
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
 
+use crate::boolean::face_reading::FaceReadingRead;
+use crate::contain::ContainRead;
 use geom_brep::LeverRung;
 use geom_brep::recourse::{
     LeverOnly, Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized,
@@ -224,14 +226,14 @@ pub enum BooleanDecision {
     /// bound, so its margin never passes.
     ConicBend,
     /// Whether two directions at a corner, read parallel, point the same
-    /// way or opposite ways (`germ_sense`, the star's one sense reading): the cosine levered at the
+    /// way or opposite ways (`GermOrderRead::Sense`, the star's one sense reading): the cosine levered at the
     /// corner's arm, `|cos| ≈ 1` once parallelism read zero, so what it
     /// measures is the arm, and either definite sign passes. A decided
     /// zero refuses with its decided margin, as the in-band arm does.
     DirectionSense,
     /// Which side of a face a corner's bisector leaves on, between two
     /// edges of the corner definitely on one side of it
-    /// (`bool_sector_bisector_side`): either definite side passes, and a
+    /// (`ReclassifyRead::BisectorSide`): either definite side passes, and a
     /// reading in the zero band, reachable only where the band's ratio
     /// is 2 or less, refuses rather than read the wrong side.
     BisectorSide,
@@ -498,7 +500,7 @@ pub enum Coincide {
     /// Whether two plane faces of the two solids, meeting at a shared
     /// vertex, cross resolvably there: their normals' cross levered at the
     /// shorter of the two corners' arms (`fan::meeting`'s
-    /// `bool_faces_parallel`), a magnitude, where only a definite tilt
+    /// `FanRead::Parallel`), a magnitude, where only a definite tilt
     /// passes. A pair the glue door glued reads its record and never asks
     /// it; an unglued pair read parallel there is no coplanar lump, which
     /// speaks for the faces' whole spans, but a refusal. Making the pose
@@ -517,7 +519,7 @@ pub enum Coincide {
     /// clear angle.
     EdgeOnEdge,
     /// Whether plane faces of the two solids along an edge they share
-    /// overlap or only touch (`link_wedge`, the membership tie): where
+    /// overlap or only touch (`LinkRead::Wedge`, the membership tie): where
     /// one solid's flank lies in the plane of the other's, its distance
     /// from the common line in that plane, drawn in to the other flank's
     /// reach, so what it measures is the corner's shorter edge; either
@@ -928,7 +930,7 @@ const CUT_RING_WINDING: &str = "move the parts so the region one coincident face
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum SphereQuestion {
     /// Whether the sphere crosses a plane face's carrier or clears it
-    /// (`bool_sphere_extent_gap`, `r − |s|`): either definite side
+    /// (`BooleanOpsRead::SphereExtentGap`, `r − |s|`): either definite side
     /// passes. A decided zero, a tangency, passes where the section
     /// certificate places the touch off one of the faces, and refuses
     /// with its margin otherwise. An in-band margin refuses with its
@@ -1036,7 +1038,7 @@ pub enum SelfCheck {
     /// (`germ_line` at `insert::germ_dir`): the pair was sent down
     /// the crossing path because this same margin read definitely
     /// positive upstream (`sectors::pair_search`'s
-    /// `bool_faces_parallel`), and a zero one is a
+    /// `FanRead::Parallel`), and a zero one is a
     /// `ClassificationInvariant`. (`vtxfac::pierce_germ_dir` reads its
     /// margin at another arm than the transition reading that sent it,
     /// so its in-band arm is the corners' overlap undecided.)
@@ -1047,11 +1049,11 @@ pub enum SelfCheck {
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
     /// Which way a ring run of the section winds
-    /// (`bool_ring_run_winding`): a zero area is a degenerate run
+    /// (`LoopWindingRead::RingRun`): a zero area is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
-    /// (`bool_zip_one_vertex_sense`, `zip::one_vertex_sense`): the two
+    /// (`ZipRead::Sense`, `zip::one_vertex_sense`): the two
     /// halves leave one point along one closed curve, or one arc between
     /// two rays of a node, so a tangent or a span too short to read, or
     /// a reading in band, is a degenerate seam.
@@ -1704,7 +1706,7 @@ pub(in crate::boolean) mod tests {
         use geom_core::{Decided, Sign};
         let band = band();
         let straddle = geom_core::k_stats::straddle(
-            "bool_contact_arc_straddle",
+            ContainRead::ArcStraddle,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5 * band.zero()),
@@ -2854,7 +2856,7 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("an in-band point off the wall escalates: {refusal:?}");
         };
-        assert_eq!(diag.predicate, Some("bool_curved_contain_carrier"));
+        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.key()));
         assert_eq!(
             decision,
             Some(crate::boolean::ContainDecision::Carrier),
@@ -3783,7 +3785,7 @@ pub(in crate::boolean) mod tests {
             geom_brep::StoredRootRead::SplineFaceOn.key(),
             geom_brep::StoredRootRead::ConicBracket.key(),
             geom_brep::LiftRead::Slope.key(),
-            super::super::face_reading::RUN_BOX_APART,
+            FaceReadingRead::RunBoxApart.key(),
         ] {
             let words = super::super::decision_words(name);
             assert!(

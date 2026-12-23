@@ -599,7 +599,7 @@ fn a_crossing_decided_out_of_span_is_passed_over_though_another_reading_escalate
 /// **A pair at which the path says nothing answers past a pair read in
 /// band** ([`path_parity`] climbs every piece against every arc): a
 /// parallel against two rulings, the first crossing its plane at a
-/// cosine a mid-band width off square (`split_ring_path_line_across` in
+/// cosine a mid-band width off square (`RingPathRead::LineAcross` in
 /// band), the second exactly square to its axis (decided `Zero`: the
 /// path says nothing). The path says nothing, whatever the first ruling
 /// read. The first-refusal loop refused with the first ruling's

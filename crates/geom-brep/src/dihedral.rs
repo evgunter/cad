@@ -1387,7 +1387,7 @@ fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
 /// `crate::ssi::point_arm`'s, from the surfaces' largest principal
 /// curvature, which this fold's [`curvature_lever_arm`] is not on a
 /// cone or a torus. Nor do the two readers of [`gradient_alignment`]
-/// before tangency, `contact_verify`'s `contact_tangent_opposed` and
+/// before tangency, `contact_verify`'s `topo::ContactVerifyRead::Opposed` and
 /// `crate::certify`'s `CertifyRead::TangentGapOrientation`: they lever the
 /// normals' cosine by the faces' extent.
 /// A new site levering against its own fold is a silent

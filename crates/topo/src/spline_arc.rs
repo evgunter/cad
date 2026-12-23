@@ -29,6 +29,7 @@
 //! the line exactly once if its two ends lie on opposite sides, and not
 //! at all if on one.
 
+use crate::containment::LoopRead;
 use std::sync::Arc;
 
 use geom_brep::pcurve_cache::projected::piece_controls;
@@ -37,11 +38,6 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use crate::pieced_arc::{PieceBall, PiecedArc, PiecedCrossing, Ray};
 use crate::validate::decide;
-
-/// The rows of a ray's crossing of a spline arc — the walk's alone.
-const CROSS_SIDE: &str = "point_in_arc_loop_spline_side";
-const CROSS_TURN: &str = "point_in_arc_loop_spline_turn";
-const CROSS_ADVANCE: &str = "point_in_arc_loop_spline_advance";
 
 /// An arc of a spline.
 pub(crate) struct SplineArc<T: geom_core::Real> {
@@ -159,14 +155,14 @@ impl<T: Decide> PiecedCrossing<T> for SplineArc<T> {
         let offsets: Vec<T> = net.iter().map(|c| (*c - q).dot(side)).collect();
         let along = || net.iter().map(|c| (*c - q).dot(d));
         let offset = || offsets.iter().copied();
-        if all_as(CROSS_SIDE, offset(), Sign::Positive, band)
-            || all_as(CROSS_SIDE, offset(), Sign::Negative, band)
-            || all_as(CROSS_ADVANCE, along(), Sign::Negative, band)
+        if all_as(LoopRead::SplineSide, offset(), Sign::Positive, band)
+            || all_as(LoopRead::SplineSide, offset(), Sign::Negative, band)
+            || all_as(LoopRead::SplineAdvance, along(), Sign::Negative, band)
         {
             return Some(0);
         }
         let ends = [offsets[0], offsets[offsets.len() - 1]]
-            .map(|s| decide(CROSS_SIDE, Margin::of(s), band));
+            .map(|s| decide(LoopRead::SplineSide, Margin::of(s), band));
         let [
             Ok(a @ (Sign::Positive | Sign::Negative)),
             Ok(z @ (Sign::Positive | Sign::Negative)),
@@ -175,22 +171,22 @@ impl<T: Decide> PiecedCrossing<T> for SplineArc<T> {
             return None;
         };
         let steps = || offsets.windows(2).map(|w| w[1] - w[0]);
-        let monotone = all_as(CROSS_TURN, steps(), Sign::Positive, band)
-            || all_as(CROSS_TURN, steps(), Sign::Negative, band);
+        let monotone = all_as(LoopRead::SplineTurn, steps(), Sign::Positive, band)
+            || all_as(LoopRead::SplineTurn, steps(), Sign::Negative, band);
         if !monotone {
             return None;
         }
         if a == z {
             return Some(0);
         }
-        all_as(CROSS_ADVANCE, along(), Sign::Positive, band).then_some(1)
+        all_as(LoopRead::SplineAdvance, along(), Sign::Positive, band).then_some(1)
     }
 }
 
 /// Whether every margin of `xs` decides `sign` on `row`, read in order
 /// to the first that does not.
-fn all_as<T: Decide>(
-    row: &'static str,
+fn all_as<N: geom_core::decision::Names, T: Decide>(
+    row: N,
     xs: impl IntoIterator<Item = T>,
     sign: Sign,
     band: Band,
@@ -206,7 +202,7 @@ mod tests {
     use crate::pieced_arc::{ArcHit, ArcRows};
     use geom_core::{Interval, Tol, Vec3};
 
-    const ROWS: ArcRows = crate::rows::TEST_SPLINE_ARC;
+    const ROWS: ArcRows<crate::rows::TestRead> = crate::rows::TEST_SPLINE_ARC;
 
     /// The plane the curve lies in, `z = 0.7`.
     const Z: f64 = 0.7;

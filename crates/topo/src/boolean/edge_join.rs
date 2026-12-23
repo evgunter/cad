@@ -131,6 +131,24 @@ use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::readback::edge_sides_of;
 
+geom_core::decisions! {
+    /// Whether two edges join into one.
+    pub enum EdgeJoinRead {
+        /// A face is regular at the shared vertex.
+        RegularPoint,
+        /// The two faces meet at a crease.
+        CreaseAt,
+        /// The two edges are on one carrier.
+        OneCarrierPast,
+        /// The far end is on the first edge's carrier.
+        CarriedFar,
+        /// The joined edge comes a turn round.
+        FarATurnOn,
+        /// The joined edge is short of a turn.
+        FarShortOfATurn,
+    }
+}
+
 /// A joinable vertex's two edges: `gone` dies with the vertex, `kept`
 /// becomes the joined edge; `he` is `gone`'s half-edge that ends at the
 /// vertex, the one `kev` kills it through. `far` is `gone`'s other end;
@@ -539,7 +557,7 @@ pub(super) fn singular_at<T: Decide>(
         return Ok(false);
     };
     let arm = points.fold((p - first).norm(), |d, (_, x)| d.min((p - x).norm()));
-    geom_core::k_stats::decide("join_regular_point", Margin::of(arm), band)
+    geom_core::k_stats::decide(EdgeJoinRead::RegularPoint, Margin::of(arm), band)
         .map(|sign| sign != Sign::Positive)
 }
 
@@ -601,7 +619,7 @@ fn crease_read<T: Decide>(
 ) -> Result<Crease, Indeterminate> {
     let mut undecided = None;
     for k in creases {
-        match geom_core::k_stats::param_order("edge_join_crease_at", t, k) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::CreaseAt, t, k) {
             Ok(Sign::Zero) => return Ok(Crease::Decided),
             Ok(Sign::Positive | Sign::Negative) => {}
             Err(why) => {
@@ -1039,7 +1057,7 @@ fn one_carrier<T: geom::StoresFoot>(
         } else {
             Sign::Positive
         };
-        match geom_core::k_stats::param_order("edge_join_one_carrier_past", last, onto.at_w) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, last, onto.at_w) {
             Ok(past) if past == away => {}
             Ok(_) => return Ok(OneCarrier::Off),
             Err(why) => {
@@ -1490,7 +1508,7 @@ fn carried_far<T: Decide>(
         return None;
     }
     let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::choose("edge_join_carried_far", Margin::of(past), "F39");
+    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
@@ -1578,7 +1596,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                             let start = carrier.eval(if backward { t1 } else { t0 });
                             matches!(
                                 geom_core::k_stats::decide(
-                                    "edge_join_far_a_turn_on",
+                                    EdgeJoinRead::FarATurnOn,
                                     Margin::of((far - start).norm()),
                                     band
                                 ),
@@ -1587,7 +1605,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                         };
                         let short = matches!(
                             geom_core::k_stats::decide(
-                                "edge_join_far_short_of_a_turn",
+                                EdgeJoinRead::FarShortOfATurn,
                                 Margin::of(past),
                                 band
                             ),

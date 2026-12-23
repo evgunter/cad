@@ -29,6 +29,33 @@ pub(crate) use row_allowance::RowAllowance;
 
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
 
+geom_core::decisions! {
+    /// What a face's cover is built on.
+    pub enum CoverRead {
+        /// The plane's nearest point to a site is on the face.
+        ///
+        /// The point where a plane face's distance from a site is
+        /// least (a line's pierce, a point's foot) against the
+        /// face's plane, the point placement's on-plane read before
+        /// it places the point ([`face_nearest`]).
+        NearestFoot,
+        /// A sphere's polar axis has a direction.
+        SphereAxis,
+        /// A sphere's seam direction is square to its polar axis.
+        SphereSeam,
+        /// A sphere's seam direction has a length.
+        SphereSeamUnit,
+        /// A cover holds a point of its face.
+        ///
+        /// Whether a cover holds a point of its face, asked of a
+        /// cover that does not hold the face's stored points by its
+        /// construction (a surface's whole cover): the nearest the
+        /// cover stands from the point, definitely past the band
+        /// where it does not.
+        HoldsPoint,
+    }
+}
+
 /// **Why a face has no cover** ([`face_cover`]): its carrier's own
 /// refusal (a plane, a cylinder and a cone are unbounded whole; a net
 /// can carry poison) or the face's having no surface yet, and each
@@ -168,12 +195,6 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     }
 }
 
-/// K name: the point where a plane face's distance from a site is least
-/// (a line's pierce, a point's foot) against the face's plane, the
-/// point placement's on-plane read before it places the point
-/// ([`face_nearest`]).
-pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
-
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
@@ -216,7 +237,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         .all(geom_core::is_finite_length);
     let out = finite
         && constraint(|| {
-            match crate::contain::face_placement(body, face, least, band, NEAREST_FOOT) {
+            match crate::contain::face_placement(body, face, least, band, CoverRead::NearestFoot) {
                 Ok(crate::contain::CurvedPlacement::Trim(Some(
                     crate::contain::FaceContainment::Out,
                 ))) => Ok(()),
@@ -1169,20 +1190,6 @@ fn pole_side<T: geom_brep::ScalarLanes>(
     Cover::slab(center, aim, r, window)
 }
 
-/// The K funnel name of a sphere's polar axis read as a unit direction,
-/// before its chart window is read ([`sphere_window`]).
-pub(crate) const SPHERE_AXIS: &str = "cover_sphere_axis";
-
-/// The K funnel name of a sphere's seam direction against its polar
-/// axis: their cosine, levered by the radius, decided zero before the
-/// azimuth window is read in the frame they span ([`sphere_window`]).
-pub(crate) const SPHERE_SEAM: &str = "cover_sphere_seam";
-
-/// The K funnel name of a sphere's seam direction read as a unit
-/// direction, before the azimuth window is read in the frame it spans
-/// ([`sphere_window`]).
-pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
-
 /// **A sphere face's chart window**, from the window
 /// `solid_contain::sphere_chart_trim` pins: its latitude extremes and
 /// the azimuth window of its boundary walk, as the chart patch
@@ -1281,7 +1288,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
             Ok(None) | Err(PointInSolidError::Escalated { .. }) => return Err(()),
             Err(refusal) => torn_outer_loop(body, f, refusal),
         };
-        let unit = UnitVec3::new(axis.get(), SPHERE_AXIS, band).map_err(|_| ())?;
+        let unit = UnitVec3::new(axis.get(), CoverRead::SphereAxis.key(), band).map_err(|_| ())?;
         Ok((trim, unit))
     })?;
     let pole = |sign: T| (sign * radius.get(), T::zero());
@@ -1292,9 +1299,9 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         latitude(trim.north.unwrap_or_else(|| pole(T::one()))),
     );
     let seam = constraint(|| {
-        let seam = UnitVec3::new(u_ref, SPHERE_SEAM_UNIT, band).map_err(|_| ())?;
+        let seam = UnitVec3::new(u_ref, CoverRead::SphereSeamUnit.key(), band).map_err(|_| ())?;
         let square = crate::validate::decide(
-            SPHERE_SEAM,
+            CoverRead::SphereSeam,
             Margin::levered(
                 seam.get().dot(unit.get()),
                 geom_brep::ExtentBall::of_covered(surface.cover().as_ref().ok()).lever(),
@@ -2353,14 +2360,8 @@ pub(crate) fn minted_face_cover<T: Decide>(
     }
 }
 
-/// K name: whether a cover holds a point of its face, asked of a cover
-/// that does not hold the face's stored points by its construction (a
-/// surface's whole cover): the nearest the cover stands from the point,
-/// definitely past the band where it does not.
-pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
-
 /// **Whether `cover` holds every one of `points`**, one-sided: a point
-/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// the cover stands definitely off (`CoverRead::HoldsPoint`) is not held;
 /// a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
@@ -2397,7 +2398,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                COVER_HOLDS_POINT,
+                CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )

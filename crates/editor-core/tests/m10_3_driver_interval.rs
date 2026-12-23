@@ -1460,7 +1460,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
         .collect();
     assert_eq!(
         slivers.first(),
-        Some(&topo::POSE_UNIT_NORM),
+        Some(&topo::PoseQueryRead::UnitNorm.key()),
         "classes were {:?}",
         v.refused()
             .iter()

@@ -13,6 +13,7 @@
 //! `n_SP·m < 0` ⇒ **m = −n_SP**; symmetrically the below body's
 //! section face carries **m = +n_SP** ([`section_normal`]).
 
+use crate::loop_winding::LoopWindingRead;
 use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Indeterminate, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
@@ -177,7 +178,7 @@ pub(super) fn loop_sense<T: crate::props::AtRestPolicy>(
             geom_core::Sign::Negative => Ok(false),
             geom_core::Sign::Zero => Err(SenseFault::Undecided(Some(
                 geom_core::k_stats::gate_rejection(
-                    crate::loop_winding::WINDING_PREDICATE,
+                    LoopWindingRead::RingRun,
                     decided,
                     band,
                     geom_core::SizedPass::NonZero,

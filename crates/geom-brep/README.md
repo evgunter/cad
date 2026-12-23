@@ -2530,7 +2530,7 @@ decided before any mint: `RadiusMint::Offset` (margin `radius + d`;
 the ring's one mint, on the realized minor: margin
 `major − (minor + d)`; `TorusRing`). The cone has no door predicate
 because nothing stored degenerates; whether a face's `v`-window crosses
-the shifted apex is the consumer's question (`offset_apex_window` in
+the shifted apex is the consumer's question (`ReplaceFaceRead::ApexWindow` in
 `topo/src/replace_face.rs`). NURBS refuses `NotClosedUnderOffset` into
 the O2 lane. Self-intersection has no special case: where `d` reaches
 the collapse threshold the door refuses (O3), never a silently looped

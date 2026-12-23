@@ -816,7 +816,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// rims' level at a point of the first `1.5525e-12` from the second, the
 /// in-plane distance the stored numbers state there, inside the band. At 200
 /// the ops escalate in band too, the first rod first on a vertex's side
-/// of a face (`bool_vertex_face_side`), the second on the meeting, the
+/// of a face (`topo::ReduceRead::VertexFaceSide`), the second on the meeting, the
 /// transverse arm's swing (`geom_brep::EdgePairPose::Swing`). None reads the
 /// rims' crossings away.
 ///
@@ -920,7 +920,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        "bool_vertex_face_side",
+                        topo::ReduceRead::VertexFaceSide.key(),
                     ),
                     (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.key()),
                     _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key()),

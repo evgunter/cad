@@ -1037,20 +1037,14 @@ impl<D: crate::decision::Decision> TurnRows<D, D> {
 }
 
 impl TurnRows<&'static str> {
-    /// The rows of a [`Bounded`] site, two names of one reader's: a row
-    /// bundle. Crate-private: outside this crate a reader mints its two
-    /// names in its crate's `rows` registry ([`Self::registered`]).
+    /// The rows of a [`Bounded`] site, two names of one reader's.
     #[must_use]
     pub(crate) const fn bounded(turn: &'static str, straddle: &'static str) -> Self {
         Self { turn, straddle }
     }
 
-    /// **The rows of a [`Bounded`] site, minted by a crate's `rows`
-    /// registry alone**: the registry's own bundle type wraps it
-    /// (`topo::rows::ConicRows`, `geom_brep::rows::PeriodRows`), and
-    /// editor-core's tree-wide test refuses a call of this outside a
-    /// `rows.rs` in any crate's `src`. A test probe of the period door
-    /// calls it too.
+    /// The rows of a [`Bounded`] site named by text: a test probe's. A
+    /// reader's are its decisions ([`TurnRows::straddling`]).
     #[doc(hidden)]
     #[must_use]
     pub const fn registered(turn: &'static str, straddle: &'static str) -> Self {

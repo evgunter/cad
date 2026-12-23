@@ -801,14 +801,14 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when the pose
-/// direction's predicate was renamed `pose_unit_norm` (it was
+/// direction's predicate was renamed `topo::PoseQueryRead::UnitNorm` (it was
 /// `datum_unit_norm`): the vector's rows carry the name.
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when D′2 charted a
 /// value on the target space's axes rather than the target body's
 /// frame: the fold no longer takes the mated direction back through the
-/// target body's motion, one `pose_unit_norm` decision fewer among the
+/// target body's motion, one `topo::PoseQueryRead::UnitNorm` decision fewer among the
 /// vector's rows. The neck's copy lands where it landed.
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter

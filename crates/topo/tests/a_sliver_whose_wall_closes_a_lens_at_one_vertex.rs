@@ -122,7 +122,7 @@ fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
                 interval
                     && (p.what.contains("turned") || p.what.contains("mirrored"))
                     && read.starts_with("Join(Escalated")
-                    && read.contains("split_ring_path_turn"),
+                    && read.contains(topo::RingPathRead::Turn.key()),
                 "{}: splits: {read}",
                 p.what
             );

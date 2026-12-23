@@ -42,6 +42,7 @@
 //! Serves the ch. 15 boolean pipeline's output stage (M3 PRs 4–5) and
 //! tier 3's check 12.
 
+use crate::loop_winding::LoopWindingRead;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
@@ -57,7 +58,7 @@ use crate::euler::EulerOpError;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
-use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
+use crate::loop_winding::LoopWinding;
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
 
@@ -3491,7 +3492,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 return Err(MergeCoplanarError::Escalated {
                     decision: MergeDecision::LoopWinding,
                     diag: geom_core::k_stats::gate_rejection(
-                        WINDING_PREDICATE,
+                        LoopWindingRead::RingRun,
                         decided,
                         band,
                         LOOP_WINDING.passes,

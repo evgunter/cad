@@ -35,6 +35,7 @@
 //! ([`apex_arc`]). There the apex is a vertex of the cone, so the
 //! pierce mints the germs, each from the node's arc end it leaves along.
 
+use crate::boolean::factored_crossing::FactoredCrossingRead;
 use geom_core::{Band, Decide, Tol};
 
 use super::{BooleanError, Operand};
@@ -42,6 +43,18 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::VertexKey;
 use geom_core::scalar_map::MapScalar as _;
+
+geom_core::decisions! {
+    /// How the germs at one node are ordered.
+    pub enum NodeRead {
+        /// A germ is along a ray of the node.
+        Ray,
+        /// Which side of a ray a germ is on.
+        Side,
+        /// Which way a wall faces at the node.
+        WallSense,
+    }
+}
 
 /// Where a node lies in one face, as the containment door places it.
 enum Placed {
@@ -447,7 +460,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             let mut same = (0..4).filter(|&j| {
                 matches!(
                     crate::validate::decide(
-                        "bool_node_ray",
+                        NodeRead::Ray,
                         geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
                         band,
                     ),
@@ -654,7 +667,7 @@ fn node_side<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{Margin, Sign};
     match crate::validate::decide(
-        "bool_node_side",
+        NodeRead::Side,
         Margin::of((p - centre).dot(n0.cross(n1))),
         band,
     ) {
@@ -763,7 +776,7 @@ pub(super) fn wall_sense<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{Margin, Sign};
     match crate::validate::decide(
-        "bool_node_wall_sense",
+        NodeRead::WallSense,
         Margin::levered(n.dot(normal), arm),
         band,
     ) {
@@ -827,7 +840,7 @@ pub(super) fn bisector_datum<T: Decide>(
     };
     let side = |(origin, normal): Bisector<T>| {
         crate::validate::decide(
-            super::reduce::factored_crossing::FACTORED_PLANE_SIDE,
+            FactoredCrossingRead::PlaneSide,
             Margin::of(geom::plane_offset(origin, normal, p)),
             band,
         )

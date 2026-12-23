@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::construction::MevSite;
+use crate::ring_path::RingPathRead;
 use crate::ring_path::cone_islands::{Frame, band, frames, plane, read_at};
 use core::f64::consts::PI;
 use test_utils::fuzz::{Rng, pinned};
@@ -633,7 +634,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let reading = |w: Point3<f64>| {
             let path = quadric.paths((w, q), band()).unwrap().remove(0);
             let lean = decide(
-                "split_ring_path_lean",
+                RingPathRead::Lean,
                 Margin::levered(
                     -path.arrival.dot(left) / left.norm(),
                     quadric.lever(&surface, q),

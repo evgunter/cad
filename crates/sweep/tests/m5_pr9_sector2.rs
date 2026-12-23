@@ -70,7 +70,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     for name in [
         geom_brep::ConicBendRead::Bend.key(),
         geom_brep::ConicBendRead::Side.key(),
-        "tangent_sector_osculation",
+        topo::SplitRuleRead::Osculation.key(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),

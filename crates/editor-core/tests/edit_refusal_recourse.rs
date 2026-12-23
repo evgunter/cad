@@ -279,7 +279,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         &[
             geom_brep::ChartIncidence::Line.key(),
             geom_brep::ChartIncidence::Point.key(),
-            "positive_volume_exact",
+            topo::AtRestRead::VolumeExact.key(),
         ],
     ),
     (
@@ -288,7 +288,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // pre-pass — so no one decision's words are true of it
         // (`topo::decision_words`).
         "one name, two decisions",
-        &["bool_contact_vertex"],
+        &[topo::ContainRead::Vertex.key()],
     ),
     (
         // Raised by the loop-winding lane for every caller that asks a
@@ -297,7 +297,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // boolean door — so, as above, no one decision's words are true
         // of it.
         "one name, several decisions",
-        &["bool_ring_run_winding"],
+        &[topo::LoopWindingRead::RingRun.key()],
     ),
     (
         // `geom_brep::parting_side`'s two gates, raised by every
@@ -314,17 +314,17 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // Filed: work/doctail/flip-reports-name-no-decision-for-most-predicates.md.
         "no words yet",
         &[
-            "bool_chord_side",
-            "bool_contact_edge",
-            "bool_contact_edge_length",
-            "germ_line",
-            "bool_join_chord",
-            "bool_join_facing",
-            "bool_join_nearest",
-            "bool_pierce_sector_side_curved",
-            "bool_point_in_solid_advance",
-            "bool_point_in_solid_denom",
-            "bool_point_in_solid_order",
+            topo::BoundSideRead::ChordSide.key(),
+            topo::ContainRead::Edge.key(),
+            topo::ContainRead::EdgeLength.key(),
+            topo::StarCutRead::Line.key(),
+            topo::GermJoinRead::Chord.key(),
+            topo::GermJoinRead::Facing.key(),
+            topo::GermJoinRead::Nearest.key(),
+            topo::BoundSideRead::SectorSideCurved.key(),
+            topo::SolidPointRead::Advance.key(),
+            topo::SolidPointRead::Denom.key(),
+            topo::SolidPointRead::Order.key(),
             geom_brep::CertifyRead::EndpointEnd.key(),
             geom_brep::CertifyRead::EndpointStart.key(),
             geom_brep::CertifyRead::MappedSource.key(),

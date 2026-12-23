@@ -410,7 +410,7 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
 /// row that closed `work/pcert/loop-walk-branch-is-an-opaque-floor-atom`).
 /// Each wall row is its placed image (C4), and the loop walk decides each
 /// joint's whole periods as a literal `k` (`geom_brep::Period::decide`,
-/// once from the joint's margin, as `pcurve_loop_branch`), never a
+/// once from the joint's margin, as `topo::PcurveJointRead::Branch`), never a
 /// value in the row. So the stored image minus the one check 4
 /// re-derives from the carrier is the zero polynomial on every row,
 /// each loop's first and the twelve walked after them alike. Each
@@ -451,5 +451,8 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
     assert_eq!(split.get("pcurve_fidelity_branch"), None);
-    assert_eq!(split.get("pcurve_loop_branch"), Some(&[0, 34]));
+    assert_eq!(
+        split.get(topo::PcurveJointRead::Branch.key()),
+        Some(&[0, 34])
+    );
 }

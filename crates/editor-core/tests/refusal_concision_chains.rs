@@ -1998,7 +1998,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PoseDirectionEscalated",
             NodeErrorKind::PoseDirectionEscalated {
-                source: named(topo::POSE_UNIT_NORM),
+                source: named(topo::PoseQueryRead::UnitNorm.key()),
             },
         ),
         row(
@@ -2816,7 +2816,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "DegeneratePath",
                 J::DegeneratePath {
                     face,
-                    site: "split_ring_path_parallel_seam",
+                    site: topo::RingPathRead::ParallelSeam.key(),
                     cause: geom_core::UnitVec3Error::Degenerate,
                 },
             ),
@@ -2824,7 +2824,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "DegeneratePath(NonFiniteLength)",
                 J::DegeneratePath {
                     face,
-                    site: "split_ring_path_parallel_seam",
+                    site: topo::RingPathRead::ParallelSeam.key(),
                     cause: geom_core::UnitVec3Error::NonFiniteLength,
                 },
             ),
@@ -5232,7 +5232,7 @@ fn uncovered_face() -> topo::FaceUncovered {
 fn trace() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{TraceCrossing, TracePassage, TraceRefusal, TraceStepFault as F};
     use topo::boolean::trace::TraceFault;
-    let diag = || payloads::named(topo::boolean::trace::TRACE_CROSSING_SENSE);
+    let diag = || payloads::named(topo::TraceRead::CrossingSense.key());
     let faults = vec![
         ("Undrawn", F::Undrawn),
         ("Unevaluated", F::Unevaluated),
@@ -6512,7 +6512,9 @@ fn join_refused_offset() -> topo::ReplaceFaceError<f64> {
 fn join_refusal() -> topo::JoinRefusal {
     topo::JoinRefusal::Undecided(topo::JoinUndecided {
         vertex: topo::VertexKey::default(),
-        reading: topo::JoinReading::Regularity(payloads::named("join_regular_point")),
+        reading: topo::JoinReading::Regularity(payloads::named(
+            topo::EdgeJoinRead::RegularPoint.key(),
+        )),
     })
 }
 

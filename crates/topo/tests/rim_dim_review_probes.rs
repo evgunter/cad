@@ -3,8 +3,8 @@
 //! audit's FIXED predicates actually fire in the twin boolean
 //! configurations (coverage-vacuity check), and the linearity pins
 //! for the sites the twin configs leave silent (flush-face subtract →
-//! `geom_brep::PlaneEqRead::Orient`; oblique split → `split_join_frame_arm`,
-//! `split_section_area`). `germ_order` stays SILENT here too —
+//! `geom_brep::PlaneEqRead::Orient`; oblique split → `topo::SplitOrderRead::FrameArm`,
+//! `topo::SplitJoinRead::SectionArea`). `germ_order` stays SILENT here too —
 //! it is verified by code-read + suites-green only (rare germ-fan
 //! lane), stated in the audit doc's row.
 //!
@@ -30,16 +30,16 @@ use topo::{BooleanResult, subtract};
 
 const FIXED: &[&str] = &[
     geom_brep::RimRead::Side.key(),
-    "bool_join_facing",
-    "germ_order",
+    topo::GermJoinRead::Facing.key(),
+    topo::GermOrderRead::Order.key(),
     geom_brep::PlaneEqRead::Orient.key(),
-    "pm_census_ee_parallel",
-    "point_in_loop_arm",
-    "split_join_frame_arm",
-    "split_section_area",
+    topo::CensusRead::EdgesParallel.key(),
+    topo::LoopRead::PolygonArm.key(),
+    topo::SplitOrderRead::FrameArm.key(),
+    topo::SplitJoinRead::SectionArea.key(),
     // The F4 unit's site. `geom_brep::CertifyRead::WitnessAtMid` rides along as a
     // CONTROL: its own samples are coincident residuals.
-    "bool_ring_run_winding",
+    topo::LoopWindingRead::RingRun.key(),
     geom_brep::CertifyRead::WitnessAtMid.key(),
 ];
 
@@ -166,9 +166,9 @@ fn silent_fixed_predicates_scale_linearly() {
     // silence there is a red; `germ_order` stays optional (header).
     for (pred, required) in [
         (geom_brep::PlaneEqRead::Orient.key(), true),
-        ("split_join_frame_arm", true),
-        ("split_section_area", true),
-        ("germ_order", false),
+        (topo::SplitOrderRead::FrameArm.key(), true),
+        (topo::SplitJoinRead::SectionArea.key(), true),
+        (topo::GermOrderRead::Order.key(), false),
     ] {
         match (mm.get(pred), m.get(pred)) {
             (Some(a), Some(b)) => {

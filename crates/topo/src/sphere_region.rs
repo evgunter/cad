@@ -116,28 +116,28 @@
 //!
 //! # Predicates (meters)
 //!
-//! - `bool_sphere_region_arm`: a ray direction's share of the tangent
+//! - `SphereRegionRead::Arm`: a ray direction's share of the tangent
 //!   plane at `p`, at the sphere's radius — a schedule member near the
 //!   normal, or a target at `p` or its antipode, casts no ray.
-//! - `bool_sphere_region_at`: a crossing's place along a leg, from its
+//! - `SphereRegionRead::At`: a crossing's place along a leg, from its
 //!   start: arc length round the leg's circle (a ray's, at the sphere's
 //!   radius; a parallel's, at its own).
-//! - `bool_sphere_region_order`: two crossings' places along the ray.
-//! - `bool_sphere_region_parallel`: a two-leg path's parallel's radius,
+//! - `SphereRegionRead::Order`: two crossings' places along the ray.
+//! - `SphereRegionRead::Parallel`: a two-leg path's parallel's radius,
 //!   the sine of the target's angle from `p` at the sphere's radius.
-//! - `bool_sphere_region_corner`: a crossing's place along a path's first
+//! - `SphereRegionRead::Corner`: a crossing's place along a path's first
 //!   leg against its corner.
-//! - `bool_sphere_region_cross`: the sine between the ray and the arc's
+//! - `SphereRegionRead::Cross`: the sine between the ray and the arc's
 //!   face side at the closest crossing, at the sphere's radius.
-//! - `bool_sphere_region_component`: an arc's offset from a leg's plane
+//! - `SphereRegionRead::Component`: an arc's offset from a leg's plane
 //!   it is parallel to: on the leg's circle, or apart from it.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a leg's plane, the curve × face pose's and crossing's rows.
-//! - `bool_sphere_region_arc_span`: an arc's gap to a period. Where `p`
+//! - `SphereRegionRead::ArcSpan`: an arc's gap to a period. Where `p`
 //!   sits against the arc is [`ConicArc::hit`](crate::containment::ConicArc::hit), the on-carrier and span
-//!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `bool_sphere_region_arc_straddle`
+//!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `SphereRegionRead::ArcStraddle`
 //!   is the name an ellipse's straddle would carry; a circle never does.
-//! - `bool_sphere_region_spline_end`, `_clear`, `_on`, `_leaf`: a spline
+//! - `SphereRegionRead::SplineEnd`, `_clear`, `_on`, `_leaf`: a spline
 //!   arc's boundary reading
 //!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
@@ -160,11 +160,43 @@ use crate::region::{
 use crate::solid_contain::PointInSolidError;
 use crate::validate::decide;
 
+geom_core::decisions! {
+    /// Where a point lies against a sphere face's boundary.
+    pub enum SphereRegionRead {
+        /// A leg has a direction.
+        Arm,
+        /// A leg runs along an edge's circle.
+        Parallel,
+        /// A leg meets a boundary corner.
+        Corner,
+        /// The point is on an edge.
+        At,
+        /// A leg crosses an edge.
+        Component,
+        /// Which of two crossings comes first.
+        Order,
+        /// Which way a leg crosses an edge.
+        Cross,
+        /// A circle edge's span holds the point.
+        ArcSpan,
+        /// A circle span's two readings disagree.
+        ArcStraddle,
+        /// The point is an end of a spline edge.
+        SplineEnd,
+        /// The point is clear of a piece of a spline edge.
+        SplineClear,
+        /// The point is on a spline edge.
+        SplineOn,
+        /// A piece of a spline edge is a point within the band.
+        SplineLeaf,
+    }
+}
+
 /// A circle arc's boundary reading's rows (module docs).
-const BOUNDARY: ConicRows = crate::rows::SPHERE_REGION_CONIC;
+const BOUNDARY: ConicRows<SphereRegionRead> = crate::rows::SPHERE_REGION_CONIC;
 
 /// A spline arc's boundary reading's rows (module docs).
-const SPLINE: ArcRows = crate::rows::SPHERE_REGION_SPLINE;
+const SPLINE: ArcRows<SphereRegionRead> = crate::rows::SPHERE_REGION_SPLINE;
 
 /// The fraction of each arc's span [`SphereFaceRegion::aim`] steps from:
 /// the golden section ([`geom_core::GOLDEN_SECTION`]), off the middle a
@@ -317,7 +349,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                         raw.norm() / toward.norm(),
                         geom_brep::uniform_curvature_arm(self.charted.surface()),
                     );
-                    match decide("bool_sphere_region_arm", arm, band) {
+                    match decide(SphereRegionRead::Arm, arm, band) {
                         Ok(Sign::Positive) => self
                             .ray(foot, tangent(a, raw))
                             .and_then(|leg| region::read_leg(self, &leg, band)),
@@ -493,7 +525,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let across = a.cross(b);
         let (side, sin) = across.direction_and_length();
         match decide(
-            "bool_sphere_region_parallel",
+            SphereRegionRead::Parallel,
             Margin::levered(
                 sin,
                 geom_brep::uniform_curvature_arm(self.charted.surface()),
@@ -510,7 +542,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let corner = self.center + (a * cos + side * sin) * self.radius;
         let end = End {
             place: first.arc(corner),
-            row: "bool_sphere_region_corner",
+            row: SphereRegionRead::Corner.key(),
             open: false,
         };
         // The parallel about `a` through the corner, starting along
@@ -548,12 +580,8 @@ impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
 impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
     type Course = Round<T>;
 
-    const AT: &'static str = "bool_sphere_region_at";
-
-    const COMPONENT: &'static str = "bool_sphere_region_component";
-
     const SIDE_ROWS: (&'static str, &'static str) =
-        ("bool_sphere_region_order", "bool_sphere_region_cross");
+        (SphereRegionRead::Order.key(), SphereRegionRead::Cross.key());
 
     fn lever(&self) -> T {
         self.radius
@@ -1436,7 +1464,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some("bool_sphere_region_order")
+                        if diag.predicate == Some(SphereRegionRead::Order.key())
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1456,7 +1484,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some("bool_sphere_region_order")
+                        && diag.predicate == Some(SphereRegionRead::Order.key())
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"

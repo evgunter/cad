@@ -588,7 +588,7 @@ fn revalue_plate_param_apart_to_its_parting() {
             at_1e12: 1802,
         },
         &[],
-        "point_in_loop_arm",
+        topo::LoopRead::PolygonArm.key(),
         "work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md",
     );
 }
@@ -598,7 +598,7 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// mate, not the identity bundle, so it runs its map at `p0` as at `p1`
 /// (FORK-REST), and the two builds visit the separating axes in one
 /// order where `p0`'s exactly axis-aligned faces used to merge them
-/// (the owed item's `bool_pair_gap` swap). Its parting came later, as
+/// (the owed item's `topo::SeparatingRead::Gap` swap). Its parting came later, as
 /// `plate_param`'s did, when the least turn lost its identity shortcut.
 /// Then validation stopped reading an adjacent line pair's shared vertex
 /// (`profile::seg`'s `line_line`): its four corners, on both
@@ -670,7 +670,7 @@ macro_rules! rows {
 
 rows! {
     // In step: moved apart, the ray-schedule gate's margin is exactly 0
-    // at the nominal (`point_in_loop_arm`, an axis-aligned face normal on
+    // at the nominal (`topo::LoopRead::PolygonArm`, an axis-aligned face normal on
     // a schedule member, decision 6035), so the builds
     // part after it, from decision 6036 of 15539
     // (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`).
@@ -682,7 +682,7 @@ rows! {
 
 /// Apart: the cutter's placement reads a variable, so both builds run
 /// its map and decide its transform and unit norms alike (were `p0` to
-/// snap it at rest, the builds would part at `pose_unit_norm`).
+/// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
 /// Pinned red at the default ε. Since the arc-held ellipse's parameter
 /// was anchored at zero (PR 9159), decision 971, a `period_near_mark`,
@@ -710,7 +710,7 @@ fn revalue_cut_cylinder() {
     );
 }
 
-/// In step: moved apart, its `bool_pair_gap` margins are decided in
+/// In step: moved apart, its `topo::SeparatingRead::Gap` margins are decided in
 /// another order and the builds part after decision 3996, the first
 /// difference at #3997 (then `pcurve_chart_azimuth_frame`)
 /// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,

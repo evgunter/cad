@@ -75,9 +75,9 @@ use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
 use topo::clearance::{
-    BoundReport, BoundVerdict, Budgets, CLEARANCE_MARGIN, Candidate, CellBudget, CellReceipt,
-    CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, SharedCell, Side, Sweep,
-    Which, min_separation,
+    BoundReport, BoundVerdict, Budgets, Candidate, CellBudget, CellReceipt, CertificateArm,
+    ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, SharedCell, Side, Sweep, Which,
+    min_separation,
 };
 use topo::{Body, FaceKey, LoopBoundary, VertexKey};
 
@@ -1062,7 +1062,10 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
         matches!(met, Some(SharedCell::Edge(_))),
         "named on the shared edge: {met:?}"
     );
-    assert_eq!(CLEARANCE_MARGIN, ClearanceBound::at_least(0.1).predicate());
+    assert_eq!(
+        topo::ClearanceRead::Margin.key(),
+        ClearanceBound::at_least(0.1).predicate()
+    );
     let side = |f| Side {
         body: &body,
         faces: vec![f],
@@ -2701,7 +2704,7 @@ fn a_two_arc_lune_turned_then_hollowed_holds() {
     let moves = crate::common::charts::hollow_moves(&twin, Interval::from_f64(0.05));
     let refused = topo::offset_charts_together(&mut twin, &moves, band(), tol());
     assert!(
-        matches!(&refused, Err(error) if format!("{error:?}").contains("offset_axial_pole")),
+        matches!(&refused, Err(error) if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.key())),
         "the Interval axial door refuses at its offset's axial pole: {:?}",
         refused.err()
     );
@@ -4005,7 +4008,7 @@ fn a_flush_union_moved_off_the_dyadic_grid_holds() {
 
 /// **At the session box's wall**, built several hundred units out on
 /// every axis. At the tightest band the `Interval` union itself does not
-/// build there: the Boolean escalates at `bool_contact_edge`, its
+/// build there: the Boolean escalates at `topo::ContainRead::Edge`, its
 /// contact edge's enclosure (1.5e-12 m at 700 units) wider than the
 /// band's zero
 /// (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
@@ -4036,7 +4039,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds_row() {
     let interval = match flush_union_op::<Interval>(at, 1.0, false) {
         Err(e)
             if tol().eps() < 1e-11
-                && format!("{e:?}").contains("predicate: Some(\"bool_contact_edge\")") =>
+                && format!("{e:?}").contains("predicate: Some(\"topo::ContainRead::Edge\")") =>
         {
             println!(
                 "SKIPPED at ε {:e}: the flush union at the wall does not build at Interval: {e:?}",
@@ -8417,7 +8420,7 @@ fn cut_past_a_graze(r: f64, h: f64, delta: f64, psi: f64, above: bool) -> SplitC
 }
 
 /// Whether `refused` is the split's refusal to read the apex sector's
-/// window: `SliverSector` escalated at `sector_apex_window`, which every
+/// window: `SliverSector` escalated at `topo::ApexSectorRead::Window`, which every
 /// cut through the apex at `Interval` meets
 /// (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`).
 fn the_apex_window(refused: &SplitConeRefusal) -> bool {
@@ -8426,12 +8429,11 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
         refused,
         SplitConeRefusal::Split(SplitError::Reduce(SplitReduceError::SliverSector {
             reading: SectorReading::Escalated(geom_core::Indeterminate {
-                predicate: Some("sector_apex_window"),
+                predicate: Some(read),
                 ..
             }),
             ..
-        }))
-    )
+        })) if read == topo::ApexSectorRead::Window.key())
 }
 
 /// **A cone cut through its apex past a graze is embedded where its
@@ -8657,7 +8659,7 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// `at_floor`). Red, `Uncertified` on the departure arm at a
 /// cone–plane edge, where one forty-deep count is shared by both cells
 /// of a pair. At `Interval` the op refuses to read the apex sector's
-/// window (`sector_apex_window`, as the slivers' split does,
+/// window (`topo::ApexSectorRead::Window`, as the slivers' split does,
 /// [`the_apex_window`]); red the day it builds, until that leg is asked.
 ///
 /// Under an ε of `1e-9` every `f64` leg refuses instead, `Uncertified`
@@ -8730,12 +8732,11 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                 &twin,
                 Err(topo::BooleanError::Escalated {
                     diag: geom_core::Indeterminate {
-                        predicate: Some("sector_apex_window"),
+                        predicate: Some(read),
                         ..
                     },
                     ..
-                })
-            );
+                }) if *read == topo::ApexSectorRead::Window.key());
             if !at_the_apex_window {
                 failed.push(format!(
                     "the {alpha}° cone, {op}, at Interval: {:?}",
@@ -9147,7 +9148,7 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
 #[test]
 fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     use sweep::test_support::{brick, finished};
-    use topo::clearance::{Embedding, SELF_INTERSECTION_GAP};
+    use topo::clearance::Embedding;
     let e = tol().eps();
     let s = 30.0 * e;
     let tiny = |x0: f64, y0: f64| {
@@ -9173,7 +9174,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     else {
         panic!("the gap refuses by its bracket: {:?}", report.verdict)
     };
-    assert_eq!(predicate, SELF_INTERSECTION_GAP);
+    assert_eq!(predicate, topo::ClearanceRead::SelfGap.key());
     let band = geom_core::Band::linear(tol()).expect("the witness band");
     assert!(
         band.zero() < lo && lo <= band.escalate(),
@@ -10896,8 +10897,12 @@ fn try_split_cone<T: Scalar>(
     let normal = Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
     let plane = SplitPlane {
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
-        normal: geom_core::UnitVec3::new(normal.map(T::from_f64), topo::POSE_UNIT_NORM, band())
-            .expect("a cut normal has a length"),
+        normal: geom_core::UnitVec3::new(
+            normal.map(T::from_f64),
+            topo::PoseQueryRead::UnitNorm.key(),
+            band(),
+        )
+        .expect("a cut normal has a length"),
     };
     let result = split(&frustum, &plane, tol()).map_err(SplitConeRefusal::Split)?;
     let body = match if above { result.above } else { result.below } {
@@ -12220,8 +12225,12 @@ fn pencil_cut<T: Scalar>(
     let normal = geom_core::Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
     let plane = SplitPlane {
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
-        normal: geom_core::UnitVec3::new(normal.map(T::from_f64), topo::POSE_UNIT_NORM, band())
-            .expect("a cut normal has a length"),
+        normal: geom_core::UnitVec3::new(
+            normal.map(T::from_f64),
+            topo::PoseQueryRead::UnitNorm.key(),
+            band(),
+        )
+        .expect("a cut normal has a length"),
     };
     let result = split(&pencil, &plane, tol())?;
     match if above { result.above } else { result.below } {

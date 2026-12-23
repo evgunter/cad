@@ -346,7 +346,7 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         *histogram.entry(v.predicate).or_default() += 1;
     }
     assert!(
-        !histogram.contains_key("pose_unit_norm"),
+        !histogram.contains_key(topo::PoseQueryRead::UnitNorm.key()),
         "the plane's axes are the FRAME's decision, not the profile's: {histogram:?}"
     );
     // Seven from the replay's junctions (each read at its arriving

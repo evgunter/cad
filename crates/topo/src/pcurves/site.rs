@@ -19,6 +19,14 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::{JointElement, Winding};
 use crate::props::AtRestPolicy;
 
+geom_core::decisions! {
+    /// Whether a loop's images close.
+    pub enum PcurveSiteRead {
+        /// A loop's images come round to where they began.
+        TurnCloses,
+    }
+}
+
 /// The two rows a parameter split leaves where ONE parent half-edge's
 /// row was, named by where they go: the first child's `[t₀, t]` stays
 /// on the parent half (which IS the first child's half), the second
@@ -1180,7 +1188,7 @@ pub(crate) fn apply_site_rows<T: Decide>(
 /// `Ok(None)` where the half stores no image or its ends do not meet.
 ///
 /// Whether the ends meet is decided in 3-D, as the distance between the
-/// edge's two vertices (`pcurve_turn_closes`): the joint decision
+/// edge's two vertices (`PcurveSiteRead::TurnCloses`): the joint decision
 /// ([`decide_joint`]) takes the coincidence of the two points it joins as
 /// given, so it is not asked until the coincidence is decided. Where they
 /// meet, the turn is decided at that point as every joint is.
@@ -1212,7 +1220,11 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     };
     let chart = DescribedChart::of(&surface);
     let (start, end) = edge_vertex_points(body, half_edge);
-    match decide("pcurve_turn_closes", Margin::of(start.distance(end)), band) {
+    match decide(
+        PcurveSiteRead::TurnCloses,
+        Margin::of(start.distance(end)),
+        band,
+    ) {
         Ok(Sign::Zero) => {}
         Ok(Sign::Positive | Sign::Negative) => return Ok(None),
         Err(cause) => return Err(Some(cause)),

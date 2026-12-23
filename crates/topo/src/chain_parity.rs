@@ -38,12 +38,12 @@ impl<T: Decide> Gap<T> {
     /// The gap crossed to metres at the channel's `arm`, decided under
     /// `name`: a gap read in `T` through [`Margin::metered`], a bound
     /// through [`Margin::metered_bound`].
-    fn decide(
+    fn decide<N: geom_core::decision::Names>(
         self,
-        name: &'static str,
+        name: N,
         arm: InfSpeed<T>,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         match self {
             Self::Read(gap) => decide(name, Margin::metered(gap, arm), band),
             Self::Bound(gap) => decide(name, Margin::metered_bound(gap, arm), band),
@@ -108,8 +108,8 @@ pub(crate) fn gap((a0, a1): (f64, f64), (b0, b1): (f64, f64)) -> f64 {
 /// are curved and read off their boxes, so the crossing count is read
 /// off each clear piece's two ends, whose shared ends are bit-identical
 /// across the chain.
-pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
-    name: &'static str,
+pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPiece<T>>(
+    name: N,
     pieces: &[P],
     q: P::Query,
     (au, av): (InfSpeed<T>, InfSpeed<T>),

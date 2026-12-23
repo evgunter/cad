@@ -2973,8 +2973,7 @@ mod tests {
         assert!(
             matches!(
                 log_read(&log),
-                Some(Undecided::Sliver(geom_brep::WedgeRead::SecondOrder.key()))
-            ),
+                Some(Undecided::Sliver(read)) if read == geom_brep::WedgeRead::SecondOrder.key()),
             "the in-band second-order refusal is a sliver: {log:?}"
         );
     }

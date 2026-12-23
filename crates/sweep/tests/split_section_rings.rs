@@ -1319,7 +1319,11 @@ fn a_cut_along_a_cylinders_axis_refuses_its_rims_tie_at_interval() {
     else {
         panic!("the join order refuses, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("split_join_order_u"), "{err:?}");
+    assert_eq!(
+        diag.predicate,
+        Some(topo::SplitOrderRead::OrderU.key()),
+        "{err:?}"
+    );
 }
 
 /// **A cut parallel to a cylinder's axis answers whichever axis the

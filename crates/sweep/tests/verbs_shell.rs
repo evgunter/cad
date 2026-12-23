@@ -123,7 +123,7 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// them is the point.** The verb ends in a tier-3 validation, and two of
 /// its checks decide predicates the boolean shares:
 ///
-/// - `bool_ring_run_winding` — the planar-boundary check decides it
+/// - `topo::LoopWindingRead::RingRun` — the planar-boundary check decides it
 ///   through the one winding predicate the boolean's ring-run test also
 ///   reads (`topo::loop_winding`).
 /// - the point-in-solid walk's planar family — check 10 (shell winding)
@@ -145,14 +145,14 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// only through that machinery, so the coverage of SSI is by
 /// composition rather than by the filter — stated rather than implied.
 const VALIDATOR_SHARED: &[&str] = &[
-    "bool_ring_run_winding",
-    "bool_point_in_solid_plane",
-    "bool_point_in_solid_denom",
-    "bool_point_in_solid_clearance",
-    "bool_point_in_solid_beside",
-    "bool_point_in_solid_advance",
-    "bool_point_in_solid_order",
-    "bool_point_in_solid_infinity",
+    topo::LoopWindingRead::RingRun.key(),
+    topo::SolidPointRead::OnPlane.key(),
+    topo::SolidPointRead::Denom.key(),
+    topo::SolidPointRead::Clearance.key(),
+    topo::SolidPointRead::Beside.key(),
+    topo::SolidPointRead::Advance.key(),
+    topo::SolidPointRead::Order.key(),
+    topo::SolidPointRead::AtInfinity.key(),
 ];
 
 #[test]
@@ -1376,7 +1376,7 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
 /// kind; a size the band cannot tell from zero refuses at the band.** A
 /// zero or negative wall is not a thin solid, and NaN is no wall: each
 /// is the mint's refusal, told as given. A positive wall under the band's
-/// zero passes the mint and refuses at `shell_thickness`, with no
+/// zero passes the mint and refuses at `topo::ShellRead::Thickness`, with no
 /// refusal of the mint's.
 ///
 /// Mutant: the gate reading `is_finite_length` in place of the mint

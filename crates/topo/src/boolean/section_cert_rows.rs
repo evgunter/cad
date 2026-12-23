@@ -16,7 +16,9 @@
 
 use super::search_kit::band;
 use super::*;
+use crate::boolean::fan::FanRead;
 use crate::boolean::ops;
+use crate::boolean::section_cert::SectionCertRead;
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
 use crate::{Body, FaceKey, Operand};
@@ -673,7 +675,7 @@ fn cylinder_pairs_every_class() {
     // itself, not a curve, so it refuses as a tangency rather than
     // clearing as rulings.
     let s = classify(&a, &cylinder(p(0.0, 0.0, 3.0), v(0.0, 0.0, -1.0), 1.0));
-    assert_eq!(tangent(&s), "pair_section_coincident");
+    assert_eq!(tangent(&s), SectionCertRead::PairCoincident.key());
     // Apart.
     let s = classify(&a, &cylinder(p(0.0, 2.0, 0.0), Vec3::unit_x(), 0.5));
     assert_eq!(shape(&s).0, 0);
@@ -1081,7 +1083,10 @@ fn pinches_and_undecided_tangencies_are_not_touches() {
         geom_brep::CcDecision::CrossingNest.key()
     );
     let same = cylinder(p(0.0, 0.0, 3.0), Vec3::unit_z(), 1.0);
-    assert_eq!(tangent(&classify(&fat, &same)), "pair_section_coincident");
+    assert_eq!(
+        tangent(&classify(&fat, &same)),
+        SectionCertRead::PairCoincident.key()
+    );
     // A ball about a wall's axis touches it all round, and two spheres
     // one inside the other about one centre stand within the band of
     // each other everywhere: neither is the extreme of a level clear of
@@ -1093,7 +1098,7 @@ fn pinches_and_undecided_tangencies_are_not_touches() {
     );
     assert_eq!(
         tangent(&classify(&ball, &sphere(p(off, 0.0, 0.0), 1.0 - off))),
-        "pair_section_coincident"
+        SectionCertRead::PairCoincident.key()
     );
 }
 
@@ -1375,10 +1380,7 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
     assert_eq!(rule(true, [vertex, vertex]), tan);
     assert_eq!(rule(false, [vertex, IN]), tan);
     assert_eq!(rule(true, [vertex, OUT]), tan);
-    for name in [
-        "section_cone_coaxial_apexes",
-        super::super::fan::CONES_SHARE_APEX,
-    ] {
+    for name in [SectionCertRead::ConeApexes.key(), FanRead::ShareApex.key()] {
         let apex = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
@@ -3582,7 +3584,7 @@ fn every_torus_touch_holds_against_a_sampling_oracle() {
 
 /// **Two cones through one apex whose axes the pose leaves in band, and
 /// the pairings then read coaxial or undecided at the reach, are R-tan by
-/// the axes' name** (`section_cert::cone_cone`, `section_cone_pair_axes`):
+/// the axes' name** (`section_cert::cone_cone`, `SectionCertRead::ConePairAxes`):
 /// the unit cone against its copy turned `0.3ε` and `1.2ε` about `x`
 /// through the apex. The axes' pose (`axis_pose`, levered across the
 /// ball) leaves the tilt undecided, and the pairings' own pose at the
@@ -3602,7 +3604,7 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
         };
         let got = classify(&unit_cone(), &turned);
         assert!(
-            matches!(got, Section::Tangent("section_cone_pair_axes")),
+            matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.key()),
             "tilt {t:e}: {got:?}"
         );
     }

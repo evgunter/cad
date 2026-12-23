@@ -9,6 +9,16 @@ use crate::entity::{EdgeKey, EntityId, VertexKey};
 use crate::live::{Proven, proven};
 use crate::validate::decide;
 
+geom_core::decisions! {
+    /// Which of a carrier's arcs leaves along a direction.
+    pub enum ArcOrderRead {
+        /// An arc leaves along the direction.
+        Along,
+        /// An arc's end is ahead of its start.
+        Ahead,
+    }
+}
+
 /// One circle arc [`arcs_along`] found: the edge, the vertex it arrives
 /// at, and its tangent there in the direction of travel.
 #[derive(Clone, Copy, Debug)]
@@ -66,14 +76,18 @@ pub(super) fn arcs_along<T: Decide>(
         // direction; an arc decided backward is ruled out whatever its
         // offset. Only an arc neither rules out escalates.
         let off = decide(
-            "bool_arc_along",
+            ArcOrderRead::Along,
             Margin::levered(tangent.cross(d).norm(), arm),
             band,
         );
         if off == Ok(Sign::Positive) {
             continue;
         }
-        match decide("bool_arc_ahead", Margin::levered(tangent.dot(d), arm), band) {
+        match decide(
+            ArcOrderRead::Ahead,
+            Margin::levered(tangent.dot(d), arm),
+            band,
+        ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Negative | Sign::Zero) => continue,
             Err(diag) => return Err(diag),

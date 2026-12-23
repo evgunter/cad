@@ -243,6 +243,9 @@
 //! # run().unwrap();
 //! ```
 
+use crate::attach::AttachRead;
+use crate::pcurves::decision::PcurveJointRead;
+use crate::pcurves::site::PcurveSiteRead;
 use core::fmt;
 
 use geom::Surface;
@@ -266,6 +269,14 @@ use crate::pcurves::{SiteFace, SiteHalf, SiteLoop, SiteRows};
 use crate::provenance::Provenance;
 #[cfg(debug_assertions)]
 use crate::test_support_impl::ArenaCounts;
+
+geom_core::decisions! {
+    /// Whether two vertices join.
+    pub enum VertexJoinRead {
+        /// The two stored points are one within the band.
+        Join,
+    }
+}
 
 /// How a face-minting operator obtains the new face's surface, and
 /// the material side ([`crate::entity::Face::sense`]) the face carries
@@ -828,10 +839,6 @@ pub(crate) enum NewVertexAt<T: Real> {
     /// The old vertex's own stored point.
     Copy,
 }
-
-/// The predicate of the move's decision ([`Body::join_vertices_onto`]):
-/// the distance between two stored points, read in the band.
-pub(crate) const VERTICES_JOIN: &str = "vertices_join";
 
 /// What a make operator's gate made of its [`NewCurve`]: a certified
 /// carrier, or no carrier ([`crate::null`]).
@@ -2081,7 +2088,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("rechart_boundary_residual"),
+                predicate: Some(AttachRead::RechartBoundary.key()),
                 terminal_sliver: false,
             },
         },
@@ -2126,7 +2133,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(VERTICES_JOIN),
+                predicate: Some(VertexJoinRead::Join.key()),
                 terminal_sliver: false,
             },
         },
@@ -2225,7 +2232,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_loop_branch"),
+                predicate: Some(PcurveJointRead::Branch.key()),
                 terminal_sliver: false,
             }),
         },
@@ -2234,7 +2241,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_turn_closes"),
+                predicate: Some(PcurveSiteRead::TurnCloses.key()),
                 terminal_sliver: false,
             }),
         },
@@ -4475,7 +4482,7 @@ impl<T: Decide> Body<T> {
             }
             let p = self.resolve_vertex_point(vertex, Arg("vertices"))?;
             match geom_core::k_stats::decide_magnitude_reported(
-                VERTICES_JOIN,
+                VertexJoinRead::Join,
                 geom_core::Margin::norm3(p - p_onto),
                 band,
             ) {

@@ -21,6 +21,16 @@ use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
 pub use verdict::{PairVerdict, SameCarrier};
 
+geom_core::decisions! {
+    /// Whether a torus face's witness of two carriers is one.
+    pub enum CarrierWitnessRead {
+        /// The witness is on the ring.
+        Torus,
+        /// That witness's two readings disagree.
+        TorusStraddle,
+    }
+}
+
 /// **The one flush-pair door**: the carrier ladder for a single
 /// cross-body PLANAR face pair — [`carrier_pair_relation`] restricted
 /// to two planes (descriptions through [`face_plane`], outward and
@@ -434,14 +444,6 @@ pub fn cylinder_pair_data<T: geom_brep::ScalarLanes>(
     ))
 }
 
-/// The row a torus face's witness of two carriers is decided on
-/// ([`torus_pair_witnessed`]).
-const TORUS_WITNESS: &str = "carrier_torus_witness";
-
-/// The row a torus face's witness decided `Zero` straddles the band on,
-/// beside the ring's bound decided past it ([`torus_pair_witnessed`]).
-const TORUS_WITNESS_STRADDLE: &str = "carrier_torus_witness_straddle";
-
 /// **Two torus faces the ring reads apart are apart over their extent
 /// only where a point of one stands past the band from the other's
 /// carrier.** The torus coincidence reads the whole ring
@@ -485,16 +487,19 @@ fn torus_pair_witnessed<T: Decide>(
         .map(|p| torus_distance(cb, p))
         .chain(on(b, fb).into_iter().map(|p| torus_distance(ca, p)));
     let farthest = distances.fold(T::zero(), |m, d| m.max(d));
-    let coincidence = match CoincidenceMeasure::decide(TORUS_WITNESS, Margin::of(farthest), band) {
-        Ok(witness) if witness.sign == Sign::Positive => return Ok(CarrierVerdict::Apart(witness)),
-        Ok(witness) => CoincidenceMeasure::not_zero(geom_core::k_stats::straddle(
-            TORUS_WITNESS_STRADDLE,
-            witness,
-            upper,
-            band,
-        )),
-        Err(coincidence) => coincidence,
-    };
+    let coincidence =
+        match CoincidenceMeasure::decide(CarrierWitnessRead::Torus, Margin::of(farthest), band) {
+            Ok(witness) if witness.sign == Sign::Positive => {
+                return Ok(CarrierVerdict::Apart(witness));
+            }
+            Ok(witness) => CoincidenceMeasure::not_zero(geom_core::k_stats::straddle(
+                CarrierWitnessRead::TorusStraddle,
+                witness,
+                upper,
+                band,
+            )),
+            Err(coincidence) => coincidence,
+        };
     Err(CarrierEqError::Undecided {
         coincidence,
         relation,
@@ -1293,7 +1298,7 @@ mod lever_rows {
     /// ring's bound with it; the tilt moves a corner of the patch by about
     /// `θ·R·|cos u|·|sin v|`, `4·10⁻⁴·Kε`, so the corners' witness decides
     /// `Zero`. Both doors read the straddle on
-    /// `carrier_torus_witness_straddle`, the enclosure from the witness to
+    /// `CarrierWitnessRead::TorusStraddle`, the enclosure from the witness to
     /// the ring's bound, whose ending subdivides.
     #[test]
     fn a_torus_pair_the_ring_reads_apart_and_its_witness_zero_straddles() {
@@ -1352,7 +1357,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some("carrier_torus_witness_straddle"),
+            Some(CarrierWitnessRead::TorusStraddle.key()),
             "{at_door:?}"
         );
         let geom_core::ErrorTextReading::Enclosure { lo, hi } =

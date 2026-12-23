@@ -91,17 +91,17 @@
 //!
 //! # Predicates (meters)
 //!
-//! - `bool_torus_frame_radius`: `p`'s distance from the axis, on which
+//! - `TorusRegionRead::FrameRadius`: `p`'s distance from the axis, on which
 //!   every azimuth names a foot, and on a sheet an aimed path's corner's.
-//! - `bool_torus_region_at`: a crossing's place along its leg, from the
+//! - `TorusRegionRead::At`: a crossing's place along its leg, from the
 //!   leg's start, at the leg's radius.
-//! - `bool_torus_region_corner`: a first leg's crossing, or an end of an
+//! - `TorusRegionRead::Corner`: a first leg's crossing, or an end of an
 //!   edge on its circle, against its corner; on a sheet, a meridian's
 //!   crossing or corner against its apex.
-//! - `bool_torus_region_order`: two crossings' places along the path.
-//! - `bool_torus_region_cross`: the sine between the leg and the edge's
+//! - `TorusRegionRead::Order`: two crossings' places along the path.
+//! - `TorusRegionRead::Cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the tube's radius.
-//! - `bool_torus_region_component`: which of a plane's two curves a root
+//! - `TorusRegionRead::Component`: which of a plane's two curves a root
 //!   lies on, and an edge's offset from a leg's plane it is parallel to.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
@@ -151,20 +151,52 @@ use crate::solid_contain::PointInSolidError;
 use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
 
-/// The row a point's distance from the axis is read on.
-const FRAME_RADIUS: &str = "bool_torus_frame_radius";
-
-/// The row a place is read against a first leg's corner on.
-const TORUS_REGION_CORNER: &str = "bool_torus_region_corner";
+geom_core::decisions! {
+    /// Where a point lies against a torus face's boundary.
+    pub enum TorusRegionRead {
+        /// The point stands off the axis, so its azimuth is one.
+        FrameRadius,
+        /// A leg meets a boundary corner.
+        Corner,
+        /// The point is on an edge.
+        At,
+        /// A leg crosses an edge.
+        Component,
+        /// Which of two crossings comes first.
+        Order,
+        /// Which way a leg crosses an edge.
+        Cross,
+        /// A circle edge's span holds the point.
+        ArcSpan,
+        /// A circle span's two readings disagree.
+        ArcStraddle,
+        /// The point is an end of a spiric edge.
+        SpiricEnd,
+        /// The point is clear of a piece of a spiric edge.
+        SpiricClear,
+        /// The point is on a spiric edge.
+        SpiricOn,
+        /// A piece of a spiric edge is a point within the band.
+        SpiricLeaf,
+        /// The point is an end of a spline edge.
+        SplineEnd,
+        /// The point is clear of a piece of a spline edge.
+        SplineClear,
+        /// The point is on a spline edge.
+        SplineOn,
+        /// A piece of a spline edge is a point within the band.
+        SplineLeaf,
+    }
+}
 
 /// A circle edge's boundary reading's rows (module docs).
-const BOUNDARY: ConicRows = crate::rows::TORUS_REGION_CONIC;
+const BOUNDARY: ConicRows<TorusRegionRead> = crate::rows::TORUS_REGION_CONIC;
 
 /// An oval edge's boundary reading's rows (module docs).
-const SPIRIC: ArcRows = crate::rows::TORUS_REGION_SPIRIC;
+const SPIRIC: ArcRows<TorusRegionRead> = crate::rows::TORUS_REGION_SPIRIC;
 
 /// A spline edge's boundary reading's rows (module docs).
-const SPLINE: ArcRows = crate::rows::TORUS_REGION_SPLINE;
+const SPLINE: ArcRows<TorusRegionRead> = crate::rows::TORUS_REGION_SPLINE;
 
 /// A trimmed torus face's boundary: every edge of every loop, each with
 /// the direction its loop traverses it.
@@ -302,9 +334,9 @@ impl<T: Decide> TorusFaceRegion<T> {
         let (x, y, _) = self.frame().local(p);
         let rho = (x.powi(2) + y.powi(2)).sqrt();
         if self.apex.is_none() {
-            crate::validate::decide_positive(FRAME_RADIUS, Margin::of(rho), band)
+            crate::validate::decide_positive(TorusRegionRead::FrameRadius, Margin::of(rho), band)
                 .map_err(RegionRefusal::Escalated)?;
-        } else if crate::validate::decide(FRAME_RADIUS, Margin::of(rho), band)
+        } else if crate::validate::decide(TorusRegionRead::FrameRadius, Margin::of(rho), band)
             .map_err(RegionRefusal::Escalated)?
             == geom_core::Sign::Zero
         {
@@ -348,7 +380,7 @@ impl<T: Decide> TorusFaceRegion<T> {
             // leg stops, as at a corner, the lever and the metre the same.
             end: self.apex_ahead(forward).map(|apex| End {
                 place: course.arc(apex),
-                row: TORUS_REGION_CORNER,
+                row: TorusRegionRead::Corner.key(),
                 open: true,
             }),
         })
@@ -449,7 +481,7 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         };
         let end = End {
             place: first.course.arc(corner.at()),
-            row: TORUS_REGION_CORNER,
+            row: TorusRegionRead::Corner.key(),
             open: false,
         };
         if let Some(apex) = first.end {
@@ -457,7 +489,11 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         }
         if self.apex.is_some() && !parallel_first {
             let (x, y, _) = self.frame().local(corner.at());
-            on_the_sheet((x.powi(2) + y.powi(2)).sqrt(), FRAME_RADIUS, band)?;
+            on_the_sheet(
+                (x.powi(2) + y.powi(2)).sqrt(),
+                TorusRegionRead::FrameRadius,
+                band,
+            )?;
         }
         let then = move || {
             if parallel_first {
@@ -472,7 +508,11 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
 
 /// A sheet's aimed path kept where `margin`, a length, is decided
 /// positive on `row`: set aside as a graze at zero.
-fn on_the_sheet<T: Decide>(margin: T, row: &'static str, band: Band) -> Result<(), Fault> {
+fn on_the_sheet<N: geom_core::decision::Names, T: Decide>(
+    margin: T,
+    row: N,
+    band: Band,
+) -> Result<(), Fault> {
     match crate::validate::decide(row, Margin::of(margin), band).map_err(region::in_band)? {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Zero | geom_core::Sign::Negative => Err(crate::ray_walk::RayFault::Graze),
@@ -482,12 +522,8 @@ fn on_the_sheet<T: Decide>(margin: T, row: &'static str, band: Band) -> Result<(
 impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
     type Course = Round<T>;
 
-    const AT: &'static str = "bool_torus_region_at";
-
-    const COMPONENT: &'static str = "bool_torus_region_component";
-
     const SIDE_ROWS: (&'static str, &'static str) =
-        ("bool_torus_region_order", "bool_torus_region_cross");
+        (TorusRegionRead::Order.key(), TorusRegionRead::Cross.key());
 
     fn lever(&self) -> T {
         self.minor
@@ -1118,7 +1154,7 @@ mod tests {
     }
 
     /// **The axis is decided where the region is read, not premised.** A
-    /// point on the axis refuses under `bool_torus_frame_radius`, where
+    /// point on the axis refuses under `TorusRegionRead::FrameRadius`, where
     /// no foot is its own; the ring torus with the same band answers.
     /// The ring is the surface's (`geom::RingTorus`), and asked nothing
     /// here.
@@ -1134,7 +1170,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some("bool_torus_frame_radius")
+            Some(TorusRegionRead::FrameRadius.key())
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),
@@ -1301,7 +1337,7 @@ mod tests {
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
-            row: <TorusFaceRegion<f64> as Legs<f64>>::AT,
+            row: <TorusFaceRegion<f64> as Legs<f64>>::TorusRegionRead::At.key(),
             open: false,
         });
         let got = region::landings(&region, &side, &leg, b).unwrap();
@@ -1309,9 +1345,12 @@ mod tests {
             panic!("one landing: {got:?}")
         };
         let (y, reach) = at.into_parts();
-        let placed = leg
-            .values()
-            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT, b);
+        let placed = leg.values().place(
+            y,
+            reach,
+            <TorusFaceRegion<f64> as Legs<f64>>::TorusRegionRead::At.key(),
+            b,
+        );
         assert!(
             matches!(&placed, Err(crate::ray_walk::RayFault::InBand(_))),
             "{placed:?}"

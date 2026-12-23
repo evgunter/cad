@@ -4,7 +4,7 @@
 //! corner where the arc wall, a flat wall and the top meet. The section
 //! is a triangle about `30ε` across with one side an arc of an ellipse
 //! whose centre is as far off as the wall's. The margin
-//! `split_section_area` reads for it is in `(ε, 10ε)`, so the split
+//! `topo::SplitJoinRead::SectionArea` reads for it is in `(ε, 10ε)`, so the split
 //! escalates there. That margin is `2A/P` with the arc side counted at
 //! its carrier's greatest speed: at most the triangle's geometric width
 //! (which for the second cut is itself past `10ε`), and no less than
@@ -73,7 +73,7 @@ fn a_corner_cut_in_the_gap_escalates_at_the_sections_own_width() {
         };
         assert_eq!(
             diag.predicate,
-            Some("split_section_area"),
+            Some(topo::SplitJoinRead::SectionArea.key()),
             "normal {normal:?}: {diag:?}"
         );
         let read = diag

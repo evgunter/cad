@@ -51,6 +51,32 @@ use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
 use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
 
+geom_core::decisions! {
+    /// Which side of the other solid a corner or a ring falls on.
+    pub enum FateRead {
+        /// Which side of the other solid a corner leaves to.
+        Corner,
+        /// That side's two readings disagree.
+        CornerStraddle,
+        /// Which way a ring winds.
+        Ring,
+        /// The direction leaves the first bound inward.
+        WedgeAfterLeaving,
+        /// The direction is short of the second bound.
+        WedgeBeforeArriving,
+        /// The corner turns under or over a half turn.
+        WedgeTurn,
+        /// A corner of no turn is straight, or a spike.
+        WedgeStraight,
+        /// A side read at its arm's two bounds disagrees.
+        WedgeStraddle,
+        /// A direction along a bound leaves it to one side.
+        WedgeBend,
+        /// That side read at its arm's two bounds disagrees.
+        WedgeBendStraddle,
+    }
+}
+
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -462,11 +488,11 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
 /// The sign of `x`, a dimensionless reading levered at `arm`, known
 /// exactly or from both sides: read once where exact, else at both
 /// bounds, a verdict only where the two agree and their straddle of the
-/// band (`bool_fate_corner_straddle`) refused as an in-band sign is
+/// band (`FateRead::CornerStraddle`) refused as an in-band sign is
 /// ([`crate::validate::decide_levered`]).
 fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
     crate::validate::decide_levered(
-        ("bool_fate_corner", "bool_fate_corner_straddle"),
+        (FateRead::Corner.key(), FateRead::CornerStraddle.key()),
         x,
         arm,
         band,
@@ -495,12 +521,8 @@ pub(super) fn bisector<T: Decide>(
     // The bounds' sum, levered at the nearer of the bounds' reaches: the
     // gap between one bound's point there and the other's reflection.
     let [(_, start), (_, end)] = s.reached_bounds();
-    match crate::validate::decide(
-        "bool_fate_corner",
-        Margin::levered(len, start.min(end)),
-        band,
-    )
-    .map_err(corner_refused)?
+    match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)
+        .map_err(corner_refused)?
     {
         Sign::Positive => Ok(dir),
         Sign::Zero | Sign::Negative => Err(BooleanError::ClassificationInvariant {
@@ -789,7 +811,7 @@ fn tip_wraps<T: Decide>(
     let shares = T::integer(halves) * turn.half() * T::from_f64(0.5);
     let count = Period::new(turn.half())
         .decide(
-            "bool_fate_corner",
+            FateRead::Corner,
             whole - turned,
             |off| Margin::levered(off / shares, least),
             band,
@@ -1585,7 +1607,7 @@ fn ring_winding<T: Decide>(
     band: Band,
 ) -> Result<Sign, BooleanError> {
     let (area, len) = winding(points, n);
-    crate::validate::decide("bool_fate_ring", Margin::of(area / len), band).map_err(|diag| {
+    crate::validate::decide(FateRead::Ring, Margin::of(area / len), band).map_err(|diag| {
         BooleanError::Escalated {
             decision: super::BooleanDecision::CutRingWinding,
             diag,
@@ -2240,7 +2262,7 @@ mod corner_bounds_rows {
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), "bool_fate_corner_side_straddle");
+        straddles(at(arm), crate::boolean::fate::FateRead::WedgeStraddle.key());
     }
 
     /// **A kept edge tangent to a bound is read one order down at both
@@ -2280,7 +2302,7 @@ mod corner_bounds_rows {
                 below: fixture_lever(1.0),
                 above: fixture_lever(5.0),
             }),
-            "bool_fate_corner_bend_straddle",
+            crate::boolean::fate::FateRead::WedgeBendStraddle.key(),
         );
     }
 

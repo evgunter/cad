@@ -395,8 +395,8 @@ is reached only through a glue.
 *An end on a junction's rim.* Where an edge's parent face and the
 target face were glued a junction on a rim (C4's `Junction` row: both
 end on it, leaving it on opposite sides) and the edge's end lies on that
-rim (decided Zero, `junction_end_on_rim`) inside the stretch the two
-faces were glued over (`junction_end_in_extent`), the end's root on the
+rim (decided Zero, `ReduceRead::JunctionOnRim`) inside the stretch the two
+faces were glued over (`RimWedgeRead::InExtent`), the end's root on the
 target's carrier is the junction's, and no cover is claimed. The
 end-root door (`geom_brep::curve_face::end_root`) reads a line or a
 circle against a plane, a cylinder, a sphere, a cone or a torus; it
@@ -419,15 +419,15 @@ no window short of that root clears, and the spread holds it instead.
 once the edge stands on its own face's side of the rim beyond the band,
 since the target face lies on the other side. The edge's departure from
 the rim is signed, its component along its face's inward conormal there,
-and the side margin (`junction_end_side`) is that departure's lead over
+and the side margin (`ReduceRead::JunctionSide`) is that departure's lead over
 the spread less the edge's bend over it and the rim's exact offset where
 it reaches the spread's tangent coordinate, decided Positive (in band,
 `BooleanDecision::JunctionEndSide`). The margin is read under two
 premises, each proven over the spread: the target's carrier is one graph
-over the junction's tangent plane there (`junction_end_reach`: the
+over the junction's tangent plane there (`ReduceRead::JunctionReach`: the
 spread at most half its least radius of curvature, a cone's taken within
 the reach and short of its other nappe), and the spread is short of the
-rim's radius (`junction_end_rim_reach`). A root nearer the end
+rim's radius (`ReduceRead::JunctionRimReach`). A root nearer the end
 than where that margin clears the band lies within the band of the
 target face's boundary, not necessarily at the vertex, and is the touch
 the vertex's own placement records. No window, a premise not proven or a
@@ -441,7 +441,7 @@ that; any other edge passes where its carrier's distance floor clears
 the spread, and a lone vertex where its distance does. Anything else
 refuses `JunctionEndUnread` with `NearBoundary`. An end where the glued
 stretch stops is read only where the target face's corner there is
-decided within π (`junction_end_corner`), since only then does that face
+decided within π (`ReduceRead::JunctionCorner`), since only then does that face
 lie on its own side of the rim's tangent; a reflex or undecided corner
 refuses with `ReflexCorner`, and an end where two stretches ridden
 opposite ways meet with `OpposedStretches`. The rest of the span is the

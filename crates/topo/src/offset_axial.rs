@@ -280,7 +280,7 @@
 //!   rim corners still solves locally — each meets only ONE meridian
 //!   plane — but the rim edge between two of them reads backwards, and
 //!   the window's forward decision refuses it at the door
-//!   (`offset_axial_edge_window`, measured on `sf2b_r1_probes::r1p2`).
+//!   (`OffsetAxialRead::EdgeWindow`, measured on `sf2b_r1_probes::r1p2`).
 //!   That is a local symptom of a global fact, not a clearance meter.
 //! - **It does not build a body whose topology the offset changes.** Two
 //!   moved planes parallel to the axis that share no edge meet in a line
@@ -312,6 +312,7 @@
 //! between them has no transversal corner to solve, and the meter says
 //! so in the geometry's own terms rather than by a special case.
 
+use crate::replace_face::ReplaceFaceRead;
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
@@ -334,6 +335,118 @@ use crate::offset_restate::chart_moves;
 use crate::offset_together::{ChartMove, unmoved_in_scope, unplaced_in_scope};
 use crate::replace_face::{ReplaceFaceError, Unmoved};
 use slotmap::SecondaryMap;
+
+geom_core::decisions! {
+    /// What an offset of a body about one axis reads: its charts'
+    /// posture, its corners' solution, and the edges re-derived through
+    /// them.
+    pub enum OffsetAxialRead {
+        /// A datum has a lever.
+        DatumArm,
+        /// A re-derived edge is on the surfaces it separates.
+        EdgeOnSurface,
+        /// Two moved planes meet in a line.
+        MeetingLine,
+        /// That meeting's two readings disagree.
+        MeetingLineStraddle,
+        /// The line is cut away by a face.
+        MeetingLineCut,
+        /// Which side of a boundary the line is on.
+        MeetingLineSide,
+        /// A face supports the line within scope.
+        MeetingLineSupport,
+        /// A chart's axis is along the frame's.
+        Alignment,
+        /// That alignment's two readings disagree.
+        AlignmentStraddle,
+        /// A plane holds the axis's direction.
+        AxisParallel,
+        /// That parallelism's two readings disagree.
+        AxisParallelStraddle,
+        /// A chart is asked to move.
+        Request,
+        /// A corner is on the axis.
+        Pole,
+        /// A circle's centre is on the axis.
+        PoleCentre,
+        /// A corner's radius agrees on both carriers.
+        Radius,
+        /// A corner is on its third face.
+        Concurrence,
+        /// A corner stands off the axis.
+        AzimuthArm,
+        /// A plane varies round the corner's circle.
+        AzimuthAmp,
+        /// A plane cuts the corner's circle.
+        Azimuth,
+        /// Which of two azimuths is the nearer.
+        Branch,
+        /// The azimuth chosen is on its plane.
+        AzimuthResidual,
+        /// Two caps meet at an angle.
+        CapPair,
+        /// That angle's two readings disagree.
+        CapPairStraddle,
+        /// Two caps' line reaches the corner.
+        CapLine,
+        /// Three faces meet at an angle at the corner.
+        Corner,
+        /// That angle's two readings disagree.
+        CornerStraddle,
+        /// Two profiles touch at the corner.
+        Tangency,
+        /// Which of two roots is on the old corner's side.
+        BranchSide,
+        /// A seam moves radially.
+        SeamRadial,
+        /// A seam's circle keeps its centre.
+        SeamConcentric,
+        /// A seam's circle is a meridian.
+        SeamMeridian,
+        /// Which side of the axis a generator is on.
+        GeneratorSide,
+        /// A generator runs the way it ran.
+        GeneratorSense,
+        /// Which side of the axis a rim's start is on.
+        RimSide,
+        /// A rim runs the way it ran.
+        RimSense,
+        /// A profile reaches the axis.
+        PoleStation,
+        /// A carrier's centre is on the axis.
+        Centre,
+        /// A circle is square to the axis.
+        LatitudeTilt,
+        /// That squareness's two readings disagree.
+        LatitudeTiltStraddle,
+        /// An edge's end is at its corner.
+        EdgeAgreement,
+        /// A corner is on its edge's carrier.
+        EdgeAnchor,
+        /// A corner is at the parameter it was carried to.
+        EdgeCarried,
+        /// An edge's ends are a whole number of turns apart.
+        EdgeTurn,
+        /// An edge's window runs forward.
+        EdgeWindow,
+        /// An edge keeps the turn it had.
+        KeepTurn,
+        /// A recorded extrusion has a rise.
+        ReauthorRise,
+        /// An extrusion's start is where it was recorded.
+        ReauthorExtrudeStart,
+        /// An extrusion's end is where it was recorded.
+        ReauthorExtrudeEnd,
+        /// An end's plane holds the axis.
+        ReauthorPlane,
+        /// A revolution's end is where it was recorded.
+        ReauthorEnd,
+        /// A revolution's end moved by some angle.
+        ReauthorAzimuth,
+        /// Which side of the axis a point is on.
+        Side,
+    }
+}
 
 /// The revolution axis every accepted surface shares, and the region
 /// the scope occupies ([`ScopeRegion`]): each verdict about a direction
@@ -500,7 +613,7 @@ impl<T: Decide> Profile<T> {
                 let v = Vec3::new(rho - rho_c, h - h_c, T::zero());
                 let len = v.norm();
                 Ok(
-                    match decide("offset_axial_datum_arm", Margin::of(len), band)? {
+                    match decide(OffsetAxialRead::DatumArm, Margin::of(len), band)? {
                         Sign::Positive => Some((rho_c + v.x / len * r, h_c + v.y / len * r)),
                         Sign::Zero | Sign::Negative => None,
                     },
@@ -867,7 +980,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let mid = carrier.mid_point(t0, t1);
         for c in [ca, cb] {
             let gap = surface_residual(&c.new, mid, &frame);
-            match decide("offset_axial_edge_on_surface", Margin::of(gap), band) {
+            match decide(OffsetAxialRead::EdgeOnSurface, Margin::of(gap), band) {
                 Ok(Sign::Zero) => {}
                 Ok(_) => return Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
                 Err(source) => return Err(ReplaceFaceError::Escalated { source }),
@@ -1144,8 +1257,8 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             let pair = CapPair::of(old_a.0, old_b.0, frame);
             match crate::validate::decide_levered(
                 (
-                    "offset_axial_meeting_line",
-                    "offset_axial_meeting_line_straddle",
+                    OffsetAxialRead::MeetingLine.key(),
+                    OffsetAxialRead::MeetingLineStraddle.key(),
                 ),
                 pair.sine.abs(),
                 frame.region.reach_from(frame.axis.origin),
@@ -1215,7 +1328,7 @@ fn cut_away<T: Decide>(
 ) -> Result<bool, ReplaceFaceError<T>> {
     for ((m, c), out) in planes {
         let past = (m.dot(vec_of(point)) - c) * out;
-        match decide("offset_axial_meeting_line_cut", Margin::of(past), band) {
+        match decide(OffsetAxialRead::MeetingLineCut, Margin::of(past), band) {
             Ok(Sign::Positive) => return Ok(true),
             Ok(_) => {}
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
@@ -1260,7 +1373,7 @@ impl<T: Decide> Reach<T> {
     /// inner, `1` the outer) where the line reads in band against it.
     fn region(self, rho: T, band: Band) -> Result<Result<usize, usize>, ReplaceFaceError<T>> {
         let side = |x: T| {
-            decide("offset_axial_meeting_line_side", Margin::of(x), band)
+            decide(OffsetAxialRead::MeetingLineSide, Margin::of(x), band)
                 .map_err(|source| ReplaceFaceError::Escalated { source })
         };
         Ok(match self {
@@ -1420,7 +1533,7 @@ fn supports_scope<T: geom_brep::ScalarLanes>(
     };
     matches!(
         decide(
-            "offset_axial_meeting_line_support",
+            OffsetAxialRead::MeetingLineSupport,
             Margin::of(greatest - c),
             band
         ),
@@ -1525,13 +1638,16 @@ fn axial_frame<T: geom_brep::ScalarLanes>(
 
 /// A chart's alignment with the frame's axis, and its straddle row
 /// ([`classify`]).
-const ALIGNMENT: (&str, &str) = ("offset_axial_alignment", "offset_axial_alignment_straddle");
+const ALIGNMENT: (&str, &str) = (
+    OffsetAxialRead::Alignment.key(),
+    OffsetAxialRead::AlignmentStraddle.key(),
+);
 
 /// A plane's normal standing perpendicular to the frame's axis, and its
 /// straddle row ([`classify`]).
 const AXIS_PARALLEL: (&str, &str) = (
-    "offset_axial_axis_parallel",
-    "offset_axial_axis_parallel_straddle",
+    OffsetAxialRead::AxisParallel.key(),
+    OffsetAxialRead::AxisParallelStraddle.key(),
 );
 
 /// `surface`'s constraint on a corner, or the typed refusal that says
@@ -1727,7 +1843,7 @@ fn asked_to_move<T: Decide>(
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
     let requested = at.iter().fold(T::zero(), |acc, c| acc + c.distance.abs());
-    match decide("offset_axial_request", Margin::of(requested), band) {
+    match decide(OffsetAxialRead::Request, Margin::of(requested), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -1841,7 +1957,7 @@ fn solve_corner<T: Decide>(
     // LINE profile as for a circle, with the azimuth carried too. ----
     let mut carried: Option<(T, T)> = None;
     if profiles.len() < 2 {
-        let mut pole = match decide("offset_axial_pole", Margin::of(rho_old), band) {
+        let mut pole = match decide(OffsetAxialRead::Pole, Margin::of(rho_old), band) {
             Ok(Sign::Zero) => true,
             Ok(_) => false,
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
@@ -1937,7 +2053,7 @@ fn solve_corner<T: Decide>(
                     // number that is on no surface here. The arm decides
                     // the centre rather than the kind: it is the circle's
                     // own geometry that makes the step below valid.
-                    match decide("offset_axial_pole_centre", Margin::of(rho_c), band) {
+                    match decide(OffsetAxialRead::PoleCentre, Margin::of(rho_c), band) {
                         Ok(Sign::Zero) => {}
                         Ok(_) => {
                             return Err(refuse(
@@ -1987,7 +2103,7 @@ fn solve_corner<T: Decide>(
              miss",
         )
     })?;
-    match decide("offset_axial_radius", Margin::of(rho), band) {
+    match decide(OffsetAxialRead::Radius, Margin::of(rho), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(refuse("the solved corner is on or across the axis")),
         Err(source) => return Err(ReplaceFaceError::Escalated { source }),
@@ -2004,7 +2120,7 @@ fn solve_corner<T: Decide>(
     // is caught.
     for p in &profiles {
         let gap = p.residual(rho, h);
-        match decide("offset_axial_concurrence", Margin::of(gap), band) {
+        match decide(OffsetAxialRead::Concurrence, Margin::of(gap), band) {
             Ok(Sign::Zero) => {}
             Ok(_) => {
                 return Err(refuse(
@@ -2017,7 +2133,7 @@ fn solve_corner<T: Decide>(
     }
 
     // ---- The azimuth. ----
-    match decide("offset_axial_azimuth_arm", Margin::of(rho_old), band) {
+    match decide(OffsetAxialRead::AzimuthArm, Margin::of(rho_old), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => {
             return Err(refuse(
@@ -2045,7 +2161,7 @@ fn solve_corner<T: Decide>(
             // The plane's own reach across this corner's circle. A zero
             // amplitude means the plane is the axis itself as far as
             // this circle can tell, and there is no azimuth in it.
-            match decide("offset_axial_azimuth_amp", Margin::of(amp), band) {
+            match decide(OffsetAxialRead::AzimuthAmp, Margin::of(amp), band) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => {
                     return Err(refuse(
@@ -2058,7 +2174,7 @@ fn solve_corner<T: Decide>(
             let cos_d = clamp_unit(rhs / amp);
             let sin_d = (T::one() - cos_d.powi(2)).sqrt();
             let separation = T::from_f64(2.0) * rho * sin_d;
-            match decide("offset_axial_azimuth", Margin::of(separation), band) {
+            match decide(OffsetAxialRead::Azimuth, Margin::of(separation), band) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => {
                     return Err(refuse(
@@ -2085,7 +2201,7 @@ fn solve_corner<T: Decide>(
                 frame.place(rho, h, e_old * cph + w * s)
             };
             match decide(
-                "offset_axial_branch",
+                OffsetAxialRead::Branch,
                 Margin::of(other.distance(here) - p.distance(here)),
                 band,
             ) {
@@ -2101,7 +2217,7 @@ fn solve_corner<T: Decide>(
             }
             // The chosen root is VERIFIED onto the plane it came from.
             let gap = m.dot(vec_of(p)) - c;
-            match decide("offset_axial_azimuth_residual", Margin::of(gap), band) {
+            match decide(OffsetAxialRead::AzimuthResidual, Margin::of(gap), band) {
                 Ok(Sign::Zero) => Ok(p),
                 Ok(_) => Err(refuse("the azimuth solve did not land on its own plane")),
                 Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -2169,7 +2285,10 @@ fn cap_pair_corner<T: Decide>(
     // at both bounds and a disagreement is in band and escalates.
     for &arm in arms {
         match crate::validate::decide_levered(
-            ("offset_axial_cap_pair", "offset_axial_cap_pair_straddle"),
+            (
+                OffsetAxialRead::CapPair.key(),
+                OffsetAxialRead::CapPairStraddle.key(),
+            ),
             sine.abs(),
             arm,
             band,
@@ -2187,7 +2306,7 @@ fn cap_pair_corner<T: Decide>(
     let (alpha, beta) = pair.foot((c0, c1), frame);
     let (e1, e2) = (pair.e1, pair.e2);
     let rho_line = Vec3::new(alpha, beta, T::zero()).norm();
-    match decide("offset_axial_cap_line", Margin::of(rho_line), band) {
+    match decide(OffsetAxialRead::CapLine, Margin::of(rho_line), band) {
         // The caps still hold the axis: the pole arm's territory.
         Ok(Sign::Zero) => return Ok(None),
         Ok(Sign::Positive) => {}
@@ -2209,7 +2328,10 @@ fn cap_pair_corner<T: Decide>(
     let mut resolvable = true;
     for &arm in arms {
         match crate::validate::decide_levered(
-            ("offset_axial_corner", "offset_axial_corner_straddle"),
+            (
+                OffsetAxialRead::Corner.key(),
+                OffsetAxialRead::CornerStraddle.key(),
+            ),
             det.abs(),
             arm,
             band,
@@ -2241,7 +2363,7 @@ fn cap_pair_corner<T: Decide>(
             ));
         }
     };
-    match decide("offset_axial_radius", Margin::of(rho), band) {
+    match decide(OffsetAxialRead::Radius, Margin::of(rho), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(refuse("the solved corner is on or across the axis")),
         Err(source) => return Err(ReplaceFaceError::Escalated { source }),
@@ -2252,7 +2374,7 @@ fn cap_pair_corner<T: Decide>(
     // off a surface — the full planes below and the edge layer are the
     // meters that can.
     let gap = circle.residual(rho, h);
-    match decide("offset_axial_concurrence", Margin::of(gap), band) {
+    match decide(OffsetAxialRead::Concurrence, Margin::of(gap), band) {
         Ok(Sign::Zero) => {}
         Ok(_) => {
             return Err(refuse(
@@ -2268,7 +2390,7 @@ fn cap_pair_corner<T: Decide>(
     let p = frame.place(rho, h, e);
     for (m, c) in [(m0, c0), (m1, c1)] {
         let gap = m.dot(vec_of(p)) - c;
-        match decide("offset_axial_azimuth_residual", Margin::of(gap), band) {
+        match decide(OffsetAxialRead::AzimuthResidual, Margin::of(gap), band) {
             Ok(Sign::Zero) => {}
             Ok(_) => {
                 return Err(refuse(
@@ -2289,7 +2411,7 @@ fn cap_pair_corner<T: Decide>(
 ///
 /// The divisors are certified UPSTREAM, not here: the normals are unit
 /// normals whose axial component `classify` decided Zero at
-/// `offset_axial_axis_parallel` (levered by the scope's own extent), so
+/// `OffsetAxialRead::AxisParallel` (levered by the scope's own extent), so
 /// each projection keeps norm ~1 — a certified distance from zero these
 /// divisions stand on, cited rather than re-decided.
 struct CapPair<T: Real> {
@@ -2399,7 +2521,7 @@ fn tangent_foot<T: Decide>(
     let Some((r, d, foot)) = line_circle(a, b) else {
         return Ok(None);
     };
-    match decide("offset_axial_tangency", Margin::of(r - d.abs()), band) {
+    match decide(OffsetAxialRead::Tangency, Margin::of(r - d.abs()), band) {
         Ok(Sign::Zero) => Ok(Some(foot)),
         Ok(_) => Ok(None),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -2444,7 +2566,10 @@ fn solve_pairs<T: Decide>(
         let mut resolvable = true;
         for &arm in arms {
             match crate::validate::decide_levered(
-                ("offset_axial_corner", "offset_axial_corner_straddle"),
+                (
+                    OffsetAxialRead::Corner.key(),
+                    OffsetAxialRead::CornerStraddle.key(),
+                ),
                 det.abs(),
                 arm,
                 band,
@@ -2528,7 +2653,7 @@ fn nearest<T: Decide>(
     // The decided argmin, free of nothing: two roots no root is decided
     // nearer than are a tie, whatever order they come in.
     let cmp = |a: &(T, T), b: &(T, T)| {
-        decide("offset_axial_branch", Margin::of(far(*a) - far(*b)), band).map_err(Undecided::of)
+        decide(OffsetAxialRead::Branch, Margin::of(far(*a) - far(*b)), band).map_err(Undecided::of)
     };
     match argmin_decided(roots.iter().copied(), cmp, FreeOf::Nothing) {
         Ok(Some(root)) => Ok(Some(root)),
@@ -2571,7 +2696,7 @@ fn branch<T: Decide>(
     // `det` is certified positive, so the roots stand apart and `reach`
     // divides.
     let reach = Vec3::new(up.0 - foot.0, up.1 - foot.1, T::zero()).norm();
-    match decide("offset_axial_branch_side", Margin::of(along / reach), band) {
+    match decide(OffsetAxialRead::BranchSide, Margin::of(along / reach), band) {
         Ok(Sign::Positive) => Ok(Some(up)),
         Ok(Sign::Negative) => Ok(Some(down)),
         Ok(Sign::Zero) => Ok(None),
@@ -2685,7 +2810,7 @@ fn mint_carrier<T: Decide>(
             (Surface::Cylinder { .. }, Curve3::Line(geom::Line { origin, .. })) => {
                 let e = frame.radial(*origin);
                 let (e_hat, n) = e.direction_and_length();
-                match decide("offset_axial_seam_radial", Margin::of(n), band) {
+                match decide(OffsetAxialRead::SeamRadial, Margin::of(n), band) {
                     Ok(Sign::Positive) => {}
                     Ok(_) => {
                         return Err(refuse(
@@ -2712,7 +2837,7 @@ fn mint_carrier<T: Decide>(
                 let center = sphere_frame.origin();
                 let radius = circle.radius();
                 let off = cc.distance(center);
-                match decide("offset_axial_seam_concentric", Margin::of(off), band) {
+                match decide(OffsetAxialRead::SeamConcentric, Margin::of(off), band) {
                     Ok(Sign::Zero) => moved_seam(circle, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
@@ -2743,7 +2868,7 @@ fn mint_carrier<T: Decide>(
                 let center = torus_frame.origin();
                 let radius = circle.radius();
                 let off = tube_centre_offset(frame, cc, center, major_radius);
-                match decide("offset_axial_seam_meridian", Margin::of(off), band) {
+                match decide(OffsetAxialRead::SeamMeridian, Margin::of(off), band) {
                     Ok(Sign::Zero) => moved_seam(circle, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
@@ -2825,7 +2950,7 @@ fn mint_carrier<T: Decide>(
             line.distance(q_mid)
         };
         let chosen = match decide(
-            "offset_axial_generator_side",
+            OffsetAxialRead::GeneratorSide,
             Margin::of(off(&l2) - off(&l1)),
             band,
         ) {
@@ -2849,7 +2974,7 @@ fn mint_carrier<T: Decide>(
             .reach_from(old.mid_point(old_span.0, old_span.1))
             .below();
         return match decide(
-            "offset_axial_generator_sense",
+            OffsetAxialRead::GeneratorSense,
             Margin::levered(old_dir.normalize().dot(dir.get().normalize()), lever),
             band,
         ) {
@@ -2932,7 +3057,7 @@ fn mint_carrier<T: Decide>(
                 let normal = plane_frame.axis();
                 let q_mid = old.mid_point(old_span.0, old_span.1);
                 let side = axis.cross(normal).dot(q_mid - center);
-                match decide("offset_axial_rim_side", Margin::of(side), band) {
+                match decide(OffsetAxialRead::RimSide, Margin::of(side), band) {
                     Ok(Sign::Positive) => plus,
                     Ok(Sign::Negative) => minus,
                     Ok(Sign::Zero) => {
@@ -2976,7 +3101,7 @@ fn mint_carrier<T: Decide>(
             .reach_from(old.mid_point(old_span.0, old_span.1))
             .below();
         return match decide(
-            "offset_axial_rim_sense",
+            OffsetAxialRead::RimSense,
             Margin::levered(old_normal.dot(new_normal), lever),
             band,
         ) {
@@ -3155,7 +3280,7 @@ fn cone_cap_section<T: Decide>(
 
 /// A circle centre's distance from the tube-centre circle `(ρ, h) =
 /// (R, h_c)` in the meridian half-plane — the comparand a torus seam's
-/// meridian posture is decided on (`offset_axial_seam_meridian`).
+/// meridian posture is decided on (`OffsetAxialRead::SeamMeridian`).
 fn tube_centre_offset<T: Real>(
     frame: &Frame<T>,
     centre: Point3<T>,
@@ -3187,7 +3312,7 @@ fn torus_centre<T: Real>(torus: &Surface<T>) -> Point3<T> {
 fn pole_station<T: Decide>(n1: T, frame: &Frame<T>, band: Band) -> Result<Sign, Indeterminate> {
     let lever = frame.region.reach_from(frame.axis.origin).below();
     decide(
-        "offset_axial_pole_station",
+        OffsetAxialRead::PoleStation,
         Margin::levered(n1.abs(), lever),
         band,
     )
@@ -3207,7 +3332,7 @@ fn centre_on_axis<T: Decide>(
 ) -> Result<bool, Indeterminate> {
     Ok(matches!(
         decide(
-            "offset_axial_centre",
+            OffsetAxialRead::Centre,
             Margin::of(frame.radial(p).norm()),
             band
         )?,
@@ -3240,12 +3365,12 @@ fn latitude_posture<T: Decide>(
     // the rim reader refuses it, and the seam reader goes on to the seams
     // that are not latitudes, where a sphere's mints a great circle. So
     // the reach is read at both bounds and acted on where they agree, a
-    // straddle escalating under `offset_axial_latitude_tilt_straddle`.
+    // straddle escalating under `OffsetAxialRead::LatitudeTiltStraddle`.
     let tilt = axis.get().normalize().cross(frame.axis.dir.get()).norm();
     match crate::validate::decide_levered(
         (
-            "offset_axial_latitude_tilt",
-            "offset_axial_latitude_tilt_straddle",
+            OffsetAxialRead::LatitudeTilt.key(),
+            OffsetAxialRead::LatitudeTiltStraddle.key(),
         ),
         tilt,
         frame.region.reach_from(center),
@@ -3272,7 +3397,7 @@ fn latitude_posture<T: Decide>(
 /// ([`ReplaceFaceError::MovedCircleBeyondRange`]), each at the move
 /// `distance`. A corner whose station is not a number has a radius of no
 /// sign, which escalates as a moved circle's radius does
-/// ([`crate::replace_face::moved_radius`], `offset_moved_radius`), and
+/// ([`crate::replace_face::moved_radius`], `ReplaceFaceRead::MovedRadius`), and
 /// is never told as past the range.
 fn latitude_circle<T: Decide>(
     (edge, distance): (EdgeKey, T),
@@ -3327,7 +3452,7 @@ fn end_agrees<T: Decide>(
     band: Band,
 ) -> Result<T, ReplaceFaceError<T>> {
     let gap = carrier.eval(t).distance(p);
-    match decide("offset_axial_edge_agreement", Margin::of(gap), band) {
+    match decide(OffsetAxialRead::EdgeAgreement, Margin::of(gap), band) {
         Ok(Sign::Zero) => Ok(t),
         Ok(_) => Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -3355,7 +3480,7 @@ fn end_agrees<T: Decide>(
 /// carrier's frame can put the old parameter's point opposite `q` —
 /// where an interval read straddles the cut and is poison. So the
 /// guess is the old parameter or the one a half turn on, whichever
-/// names the point nearer `q` (`offset_axial_edge_anchor`, a difference
+/// names the point nearer `q` (`OffsetAxialRead::EdgeAnchor`, a difference
 /// of metre distances). An equal pair keeps the old parameter, as `q`
 /// then stands a quarter turn from both and neither read is near its
 /// cut; an undecided one escalates.
@@ -3379,7 +3504,7 @@ fn param_on<T: Decide>(
         Curve3::Circle(..) | Curve3::Spiric { .. } => {
             let across = t_old + T::pi();
             let lead = carrier.eval(across).distance(q) - carrier.eval(t_old).distance(q);
-            match decide("offset_axial_edge_anchor", Margin::of(lead), band) {
+            match decide(OffsetAxialRead::EdgeAnchor, Margin::of(lead), band) {
                 Ok(Sign::Negative) => across,
                 Ok(Sign::Zero | Sign::Positive) => t_old,
                 Err(source) => return Err(ReplaceFaceError::Escalated { source }),
@@ -3394,7 +3519,7 @@ fn param_on<T: Decide>(
     // at the speed's ceiling, so the two are one point in metres.
     let anchor = match param_speeds(carrier) {
         Some((_, ceiling)) => match decide(
-            "offset_axial_edge_carried",
+            OffsetAxialRead::EdgeCarried,
             Margin::metered_sup(read - t_old, ceiling),
             band,
         ) {
@@ -3423,7 +3548,7 @@ fn param_on<T: Decide>(
         _ => carrier.param_near(p, anchor).ok_or_else(unread)?,
     };
     let gap = carrier.eval(t).distance(p);
-    match decide("offset_axial_edge_agreement", Margin::of(gap), band) {
+    match decide(OffsetAxialRead::EdgeAgreement, Margin::of(gap), band) {
         Ok(Sign::Zero) => Ok(t),
         Ok(_) => Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -3460,7 +3585,7 @@ fn forward_window<T: Decide>(
             let kept = keep_turn(old, t1 - t0, floor, edge, band)?;
             // Zero or a whole number of turns, so never near the band.
             match decide(
-                "offset_axial_edge_turn",
+                OffsetAxialRead::EdgeTurn,
                 Margin::metered_sup(kept - (t1 - t0), ceiling),
                 band,
             ) {
@@ -3476,7 +3601,7 @@ fn forward_window<T: Decide>(
         Some((floor, _)) => Margin::metered(span, floor),
         None => Margin::of(span),
     };
-    match decide("offset_axial_edge_window", margin, band) {
+    match decide(OffsetAxialRead::EdgeWindow, margin, band) {
         Ok(Sign::Positive) => Ok(t1),
         Ok(Sign::Zero | Sign::Negative) => Err(ReplaceFaceError::TogetherAxialEdge {
             edge,
@@ -3514,7 +3639,7 @@ fn param_speeds<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(InfSpeed<T>, SupS
 /// ([`geom_brep::Period::decide`]): sign decisions at the half-turn
 /// marks of `read − old`, metered at `rate` ([`Margin::metered`]), so
 /// it is a literal at every scalar, and [`forward_window`]'s
-/// `offset_axial_edge_turn` reads `kept − read` as the constant it is. A mark decided either way admits
+/// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is. A mark decided either way admits
 /// a turn, so the rate is the carrier's speed FLOOR ([`param_speeds`]'
 /// rule for a decision whose sign admits); an arc's re-authored sweep
 /// meters at its circle's radius.
@@ -3542,7 +3667,7 @@ fn keep_turn<T: Decide>(
     let (gap, period) = (read - old, geom_brep::Period::angle());
     match period
         .decide(
-            "offset_axial_keep_turn",
+            OffsetAxialRead::KeepTurn,
             gap,
             |g| Margin::metered(g, rate),
             band,
@@ -3719,7 +3844,7 @@ fn reauthor<T: Decide>(
             // over the rise.
             let inv = place.inverse();
             let rise = inv.transform_vec(vec).z;
-            match decide("offset_axial_reauthor_rise", Margin::of(rise), band) {
+            match decide(OffsetAxialRead::ReauthorRise, Margin::of(rise), band) {
                 Ok(Sign::Positive | Sign::Negative) => {}
                 Ok(Sign::Zero) => {
                     return Err(refuse(
@@ -3743,12 +3868,12 @@ fn reauthor<T: Decide>(
             };
             let range = range.moved(
                 shift_as(
-                    "offset_axial_reauthor_extrude_start",
+                    OffsetAxialRead::ReauthorExtrudeStart,
                     p_start,
                     range.start(),
                 )?,
                 shift_as(
-                    "offset_axial_reauthor_extrude_end",
+                    OffsetAxialRead::ReauthorExtrudeEnd,
                     p_end,
                     Some(range.at(T::one())),
                 )?,
@@ -3798,9 +3923,9 @@ fn reauthor<T: Decide>(
                 )
             };
             let start = range.start().map(|u| u * angle);
-            let start_turn = turn_as("offset_axial_reauthor_plane", start, T::zero(), p_start)?;
+            let start_turn = turn_as(OffsetAxialRead::ReauthorPlane, start, T::zero(), p_start)?;
             let end_turn = turn_as(
-                "offset_axial_reauthor_end",
+                OffsetAxialRead::ReauthorEnd,
                 Some(range.at(T::one()) * angle),
                 T::one(),
                 p_end,
@@ -3816,7 +3941,7 @@ fn reauthor<T: Decide>(
             );
             let q = read(read_at, p_start);
             if start_turn.is_some() {
-                match decide("offset_axial_reauthor_azimuth", Margin::of(q.z), band) {
+                match decide(OffsetAxialRead::ReauthorAzimuth, Margin::of(q.z), band) {
                     Ok(Sign::Zero) => {}
                     Ok(_) => {
                         return Err(refuse(
@@ -3846,8 +3971,8 @@ fn reauthor<T: Decide>(
 /// out-of-plane coordinate there, a length, decided under `name`), and
 /// otherwise the signed turn about `axis` from the old corner's
 /// azimuth to the moved one's.
-fn azimuth_turn_as<T: Decide>(
-    name: &'static str,
+fn azimuth_turn_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     off: T,
     geom::Line { origin, dir }: geom::Line<T>,
     old: Point3<T>,
@@ -3893,7 +4018,7 @@ fn side_of<T: Decide>(
     what: &'static str,
     band: Band,
 ) -> Result<T, ReplaceFaceError<T>> {
-    match decide("offset_axial_side", Margin::of(x), band).map(Sign::nonzero) {
+    match decide(OffsetAxialRead::Side, Margin::of(x), band).map(Sign::nonzero) {
         Ok(Some(side)) => Ok(side.unit()),
         Ok(None) => Err(ReplaceFaceError::TogetherAxialCorner {
             vertex,
@@ -4282,7 +4407,7 @@ mod tests {
     /// an arm between 2 and 50 reads it Zero from below and definite
     /// from above. Acting on either alone answers (the foot, or the
     /// branch root); together they straddle the band
-    /// (`offset_axial_corner_straddle`). Red where the corner reads one
+    /// (`OffsetAxialRead::CornerStraddle`). Red where the corner reads one
     /// bound.
     #[test]
     fn a_corner_arm_between_two_bounds_straddles_where_they_disagree() {
@@ -4297,7 +4422,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some("offset_axial_corner_straddle")),
+                if source.predicate == Some(OffsetAxialRead::CornerStraddle.key())),
             "the two bounds straddle the band: {got:?}"
         );
     }
@@ -4342,7 +4467,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some("offset_axial_cap_pair_straddle")),
+                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.key())),
             "the cap pair's sine straddles the band: {got:?}"
         );
     }
@@ -5082,7 +5207,7 @@ mod keep_turn_rows {
 
     /// The window `forward_window` keeps, over a box: a read `k` turns
     /// from the old span lands on the old span, as the zero polynomial,
-    /// at `k` either side of zero — `offset_axial_edge_turn` reading
+    /// at `k` either side of zero — `OffsetAxialRead::EdgeTurn` reading
     /// `kept − read` as the constant it is.
     #[test]
     fn a_moved_window_keeps_the_old_turn_as_a_theorem_over_a_box() {
@@ -5644,12 +5769,13 @@ mod latitude_radius_rows {
     }
     /// **A latitude through a corner of no number escalates**: its radius
     /// is poison, which decides no sign, so the moved radius's decision
-    /// escalates (`offset_moved_radius`), as `moved_radius` does, and is
+    /// escalates (`ReplaceFaceRead::MovedRadius`), as `moved_radius` does, and is
     /// not told as past the range. Red with poison mapped to
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates = |predicate: Option<&str>| predicate == Some("offset_moved_radius");
+        let escalates =
+            |predicate: Option<&str>| predicate == Some(ReplaceFaceRead::MovedRadius.key());
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),

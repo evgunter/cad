@@ -259,7 +259,7 @@ fn certified_reads<T: CertifiedPolicy + CertifiedBounds>(body: &Body<T>) -> (usi
     let bracket = geom_core::k_stats::Bracket::open();
     let gated = topo::validate_geometric_certificate(body, Tol::witness());
     let recorded = bracket.finish();
-    let name = "positive_volume_exact";
+    let name = topo::AtRestRead::VolumeExact.key();
     (
         recorded
             .verdicts

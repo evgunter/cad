@@ -10,17 +10,17 @@
 //! added HERE rather than by moving them.
 //!
 //! **What this row reaches, and what it cannot.** The torus arm's two
-//! new `decide` sites are `offset_axial_seam_meridian` and
-//! `offset_axial_pole_centre`:
+//! new `decide` sites are `topo::OffsetAxialRead::SeamMeridian` and
+//! `topo::OffsetAxialRead::PoleCentre`:
 //!
-//! - `offset_axial_seam_meridian` is on the only path a full revolve's
+//! - `topo::OffsetAxialRead::SeamMeridian` is on the only path a full revolve's
 //!   torus wall has. `mint_carrier` has no other arm for a torus chart's
 //!   single seam — without it the barrel refuses `TogetherAxialEdge`
 //!   ("a seam whose carrier and chart are not one of the closed-form
 //!   pairs"), which is how the arm was found to be needed at all — so a
 //!   hollow that SUCCEEDS is a proof the site executed. This row is
 //!   that hollow, at `T = Interval`.
-//! - `offset_axial_pole_centre` is **not instantiable from a torus at
+//! - `topo::OffsetAxialRead::PoleCentre` is **not instantiable from a torus at
 //!   any scalar**, and that is geometry rather than a fixture gap: it
 //!   fires only where a single profile constraint at an axis pole is a
 //!   CIRCLE, and a ring torus's meridian stands `R − r > 0` clear of the
@@ -250,11 +250,11 @@ fn encloses_corner(body: &Body<Interval>, rho: f64, h: f64, what: &str) {
 /// moved caps' off-centre sections, `geom_brep::MeridianRead::Great`) — so the
 /// door is asked directly and the corner enclosures are the claim.
 ///
-/// One hollow executes the meridian-pair arm (`offset_axial_cap_pair`,
-/// `offset_axial_cap_line`, and the shared corner/concurrence/residual
+/// One hollow executes the meridian-pair arm (`topo::OffsetAxialRead::CapPair`,
+/// `topo::OffsetAxialRead::CapLine`, and the shared corner/concurrence/residual
 /// meters at its new call sites) and the off-axis rim mint
 /// (`offset_axial_rim_concentric` / `_great` / `_plane` / `_reach`).
-/// The carried-datum site (`offset_axial_datum_arm`) is the klein
+/// The carried-datum site (`topo::OffsetAxialRead::DatumArm`) is the klein
 /// elbow's and is executed by the refusal row below. Corners checked
 /// as ENCLOSURES that contain the closed form and stay tight:
 ///
@@ -342,7 +342,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
 
 /// **The klein elbow at `T = Interval`**: the carried-datum arm, the
 /// kind-changing spiric mint (its six `decide` sites), both endpoint
-/// meters, the rim window's forward read (`offset_axial_edge_window`)
+/// meters, the rim window's forward read (`topo::OffsetAxialRead::EdgeWindow`)
 /// and the equator seams' re-author — each end's out-of-plane decide
 /// and the turned start's verification — execute at the certified
 /// scalar, and the hollow passes tier 3 there: check 7 measures the

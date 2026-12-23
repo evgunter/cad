@@ -731,7 +731,7 @@ fn even_crossing_belly_cut_at_interval() {
     // twice + both seams once). Axis-parallel even-crossing planes put
     // crossing-vertex PAIRS at equal in-plane u (vertically aligned),
     // and at Interval the join's exact-band order comparator then
-    // escalates typed (`split_join_order_u` — the honest
+    // escalates typed (`topo::SplitOrderRead::OrderU` — the honest
     // subdivision-refusal posture for enclosure-width ties), so the
     // interval row uses the tilted variant, the same belly class with
     // all six section vertices order-distinct.

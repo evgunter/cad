@@ -42,6 +42,9 @@
 //! Postcondition (checked loudly): no surviving record carries an On
 //! code.
 
+use crate::boolean::BooleanSiteRead;
+use crate::bound_side::BoundSideRead;
+use crate::link::LinkRead;
 use geom_core::{Band, Decide, Sign, Vec3};
 
 use super::refusal_routes::RAY_COLLINEAR;
@@ -55,6 +58,14 @@ use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
 use geom_core::scalar_map::MapScalar as _;
+
+geom_core::decisions! {
+    /// Which side of the other face a tied corner is on.
+    pub enum ReclassifyRead {
+        /// Which side the corner's bisector is on.
+        BisectorSide,
+    }
+}
 
 /// **The carrier identity of a sector on another's plane at an edge**,
 /// which is the glue door's alone: a pair it glued one carrier reads the
@@ -2400,7 +2411,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     // second order, which the argument does not bound.
     if k1.code() == k2.code() && k1.code() != SideCode::On && !k1.tied() && !k2.tied() {
         let on = super::sectors::OnReading {
-            predicate: "bool_sector_bisector_side",
+            predicate: ReclassifyRead::BisectorSide.key(),
             decided: geom_core::Decided {
                 sign: geom_core::Sign::Zero,
                 margin: geom_core::MarginDiag::enclosure(-band.zero(), band.zero()),
@@ -2688,7 +2699,7 @@ mod tests {
             "the first face's side, named: {unread:?}"
         );
         let diag = unread.escalation_as(band).expect("an escalation");
-        assert_eq!(diag.predicate, Some(crate::link::LINK_PLANE));
+        assert_eq!(diag.predicate, Some(LinkRead::Plane.key()));
         let margin = diag
             .margin
             .diagnostic_f64_for_error_text()
@@ -2867,12 +2878,12 @@ mod tests {
         };
         assert_eq!(
             refused_on(&read(6e-10, 11.0)),
-            Some("link_wedge"),
+            Some(LinkRead::Wedge.key()),
             "6e-9 to 6.6e-9 over the reach: in band"
         );
         assert_eq!(
             refused_on(&read(6e-10, 30.0)),
-            Some("link_wedge"),
+            Some(LinkRead::Wedge.key()),
             "in band from below, decided from above: no verdict"
         );
         let past = read(1.2e-9, 11.0);
@@ -2900,7 +2911,7 @@ mod tests {
     /// `t = 6e-10`, `6e-9` from below, in band, and the site refuses; at
     /// `t = 1.2e-9` it is decided from below, and the site reads on to the
     /// corner's bound, which this fixture leaves on the plane
-    /// (`bool_chord_side`, in band of zero).
+    /// (`BoundSideRead::ChordSide`, in band of zero).
     #[test]
     fn a_curved_line_across_a_sector_is_read_over_its_reach() {
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -2925,12 +2936,12 @@ mod tests {
         };
         assert_eq!(
             refused_on(&read(6e-10, 11.0)),
-            Some("link_wedge"),
+            Some(LinkRead::Wedge.key()),
             "6e-9 to 6.6e-9 over the reach: in band"
         );
         assert_eq!(
             refused_on(&read(6e-10, 30.0)),
-            Some("link_wedge"),
+            Some(LinkRead::Wedge.key()),
             "in band from below, decided from above: no verdict"
         );
         let past = read(1.2e-9, 11.0);
@@ -2940,7 +2951,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
                     diag,
-                }) if diag.predicate == Some("bool_chord_side")
+                }) if diag.predicate == Some(BoundSideRead::ChordSide.key())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -2955,10 +2966,10 @@ mod tests {
     /// against `+x` is levered at the lesser of the two, 40, and the
     /// divider is no part of that comparison. At ε 1e-9:
     /// - `t = 3e-11`: `1.2e-9`, in band, and the site refuses on the turn
-    ///   (`link_wedge`); at the cone's shortest reach, 1e-3, it would read
+    ///   (`LinkRead::Wedge`); at the cone's shortest reach, 1e-3, it would read
     ///   `3e-14`, under the zero, and read on;
     /// - `t = 5e-6`: `2e-4`, decided, and the site reads on to the corner's
-    ///   bound, which this fixture leaves on the plane (`bool_chord_side`);
+    ///   bound, which this fixture leaves on the plane (`BoundSideRead::ChordSide`);
     ///   at 1e-3 the turn would read `5e-9`, in band, and refuse.
     #[test]
     fn a_line_cones_reading_is_levered_at_what_it_compares_not_its_shortest_ray() {
@@ -2989,7 +3000,7 @@ mod tests {
         };
         assert_eq!(
             refused_on(&read(3e-11)),
-            Some("link_wedge"),
+            Some(LinkRead::Wedge.key()),
             "1.2e-9 at 40: in band"
         );
         let past = read(5e-6);
@@ -2999,7 +3010,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
                     diag,
-                }) if diag.predicate == Some("bool_chord_side")
+                }) if diag.predicate == Some(BoundSideRead::ChordSide.key())
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3330,7 +3341,7 @@ mod tests {
             );
         };
         // UNDECIDED-NAME: the bisector's hand-built Zero, which no door decides (a row)
-        assert_eq!(diag.predicate, Some("bool_sector_bisector_side"));
+        assert_eq!(diag.predicate, Some(ReclassifyRead::BisectorSide.key()));
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(geom_core::Sign::Zero),
@@ -3655,7 +3666,7 @@ mod tests {
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
-                assert_eq!(diag.predicate, Some("link_wedge"), "{label}");
+                assert_eq!(diag.predicate, Some(LinkRead::Wedge.key()), "{label}");
                 assert_eq!(
                     diag.margin.diagnostic_f64_for_error_text().value(),
                     Some(arm),
@@ -3664,7 +3675,7 @@ mod tests {
                 assert!(
                     log.escalations
                         .iter()
-                        .any(|e| e.source.predicate == Some("link_wedge")),
+                        .any(|e| e.source.predicate == Some(LinkRead::Wedge.key())),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
@@ -4030,7 +4041,10 @@ mod tests {
         let flush = run(0.0, 0.0);
         assert_eq!(
             corner(&flush),
-            Some((Some("bool_chord_side"), Some(geom_core::Sign::Zero))),
+            Some((
+                Some(BoundSideRead::ChordSide.key()),
+                Some(geom_core::Sign::Zero)
+            )),
             "flush, the flank's tie, Zero: {flush:?}"
         );
         // Dipped in band at one point: no side, so the cone reads the flank
@@ -4052,7 +4066,7 @@ mod tests {
         let slack = run(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
-            Some((Some("bool_corner_side_slack_straddle"), None)),
+            Some((Some(BooleanSiteRead::CornerSideSlackStraddle.key()), None)),
             "dipped within the slack, on the face to the orders read: the dip moved by the \
              slack either way straddles the band: {slack:?}"
         );
@@ -4809,7 +4823,7 @@ mod tests {
     fn keyed(codes: [SideCode; 2]) -> [FlankKey; 2] {
         codes.map(|code| match code {
             SideCode::On => FlankKey::On(super::super::sectors::OnReading {
-                predicate: "bool_chord_side",
+                predicate: BoundSideRead::ChordSide.key(),
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),

@@ -777,7 +777,7 @@ fn e_collinear_mixed_with_transversal() {
     // re-homing probe — a verbatim record of the diagnostic as
     // observed, so the name is the one that shipped then; the
     // degeneracy question it names now reports as
-    // `point_in_loop_segment` —
+    // `topo::LoopRead::PolygonSegment` —
     // `point_in_loop`'s boundary pre-pass divided by
     // a ZERO-LENGTH segment length (null scaffolding is legal in
     // mid-join loops), NaN-poisoning the foot distance. Degenerate

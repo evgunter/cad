@@ -162,12 +162,15 @@ fn probe_needles_point_in_solid() {
             let aimed = log
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate.starts_with("side_at_infinity"))
+                .filter(|v| {
+                    <topo::SideAtInfinityRead as geom_core::decision::Decision>::of_key(v.predicate)
+                        .is_some_and(|read| read != topo::SideAtInfinityRead::Side)
+                })
                 .count();
             let volume = log
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "bool_point_in_solid_infinity")
+                .filter(|v| v.predicate == topo::SolidPointRead::AtInfinity.key())
                 .count();
             println!(
                 "EMR pis eps={e:e} m={m} {name}: {} | in band on {} rows {in_band:?} | aimed verdicts {aimed} | volume verdicts {volume}",

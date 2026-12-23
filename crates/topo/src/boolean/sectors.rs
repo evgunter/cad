@@ -79,6 +79,10 @@
 //! (a spline's) reads none there, and non-plane faces never reach that
 //! reading. The faces' senses play no part.
 
+use crate::boolean::fan::FanRead;
+use crate::bound_side::BoundSideRead;
+use crate::sector_shape::ApexSectorRead;
+use crate::star::order::GermOrderRead;
 use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
@@ -106,6 +110,40 @@ pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
+
+geom_core::decisions! {
+    /// How the corners two faces leave at one vertex meet.
+    pub enum SectorRead {
+        /// Two corners' planes meet in a line.
+        DividerSection,
+        /// A departure rises off the face.
+        EntersRise,
+        /// Two tangent faces face one way.
+        LumpSenses,
+        /// A junction is at the vertex.
+        JunctionSite,
+        /// A bound rides the rim at the junction.
+        JunctionBoundRidesRim,
+        /// Which side of the locus a bound leaves to.
+        BoundSideOfLocus,
+        /// Which side of a corner's wall a direction is on.
+        Wall,
+        /// A tied germ is in the face's plane.
+        GermTiePlane,
+        /// A bound bends into the corner.
+        RunsIntoBend,
+        /// A touching pair lies across the crescent.
+        CrescentAcross,
+        /// Two corners share a crescent.
+        Crescent,
+        /// A run is within half a turn.
+        RunAhead,
+        /// A cut leaves along a bound.
+        CutOnRay,
+        /// Which side of a face a bound leaves to.
+        DepartureSense,
+    }
+}
 
 /// One (convex) sector of a vertex neighborhood.
 #[derive(Clone, Debug)]
@@ -267,7 +305,7 @@ fn section_span<T: Decide>(
                         l.param_near(at, T::zero()).is_some_and(|t| {
                             let off = (l.eval(t) - at).norm();
                             matches!(
-                                decide("bool_divider_section", Margin::of(off), band),
+                                decide(SectorRead::DividerSection, Margin::of(off), band),
                                 Ok(Sign::Zero)
                             )
                         })
@@ -298,7 +336,7 @@ fn section_span<T: Decide>(
     // The section leaves along the divider or against it: the cosine of
     // its tangent against the divider, levered at the divider's arm.
     let forward = decide(
-        "bool_divider_section",
+        SectorRead::DividerSection,
         Margin::levered(tangent.normalize().dot(dir.normalize()), arm),
         band,
     )
@@ -997,7 +1035,7 @@ fn at_departure<T: Decide>(
         return escalation;
     }
     match geom_core::k_stats::decide_positive(
-        "enters_material_rise",
+        SectorRead::EntersRise,
         Margin::of(departure.abs()),
         band,
     ) {
@@ -1137,7 +1175,7 @@ pub(super) fn tangent_lump<T: Decide>(
         // conformal, so the pair's sense bit picks the Eq. 15.3 posture.
         Ok(Climb::Passed) => {
             let posture = match crate::validate::decide(
-                "tangent_lump_senses",
+                SectorRead::LumpSenses,
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
                 band,
             ) {
@@ -1224,7 +1262,7 @@ pub(super) fn junction_lump<T: Decide>(
         }
         let at = other.resolve_vertex_point(vertex, crate::live::Proven);
         let off =
-            crate::validate::decide("junction_site_vertex", Margin::of((at - p).norm()), band)
+            crate::validate::decide(SectorRead::JunctionSite, Margin::of((at - p).norm()), band)
                 .map_err(in_band)?;
         if off != Sign::Zero {
             continue;
@@ -1257,7 +1295,7 @@ pub(super) fn junction_lump<T: Decide>(
 /// the junction never read. It is refused typed
 /// ([`BooleanError::CurvedBooleanUnsupported`] on the sector's face). The
 /// bound's sine against the rim's tangent is decided at the bound's own
-/// reach, the first-order code's lever, under `junction_bound_rides_rim`;
+/// reach, the first-order code's lever, under `SectorRead::JunctionBoundRidesRim`;
 /// in band it, or the edge's identity, is the rim's coincidence.
 ///
 /// # Errors
@@ -1292,7 +1330,7 @@ pub(super) fn junction_bound_side<T: Decide>(
     let tangent = rim.axis().get().cross(p - rim.center()).normalize();
     let sine = d.normalize().cross(tangent).norm();
     match crate::validate::decide(
-        "junction_bound_rides_rim",
+        SectorRead::JunctionBoundRidesRim,
         Margin::levered(sine, support.lever()),
         band,
     )
@@ -1369,7 +1407,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
     };
     // Which side of the locus the direction leaves to, over its reach.
     let lean = crate::validate::decide(
-        "bool_tangent_bound_side_of_locus",
+        SectorRead::BoundSideOfLocus,
         Margin::levered(d_hat.dot(across), reach),
         band,
     )
@@ -1859,7 +1897,7 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     };
     let left = n.normalize().cross(leaving(bound).1.normalize());
     let above_is_left = match decide(
-        "bool_sector_wall",
+        SectorRead::Wall,
         Margin::levered(normal.dot(left), arm),
         band,
     )
@@ -1958,8 +1996,8 @@ fn within_signs<T: Decide>(
     let c2 = Margin::levered(dir.cross(s.end).dot(s.tangent().vec()), lever(s.end_reach));
     let escalate = |diag| sectors_coincide(read, diag);
     Ok((
-        decide("bool_sector_within", c1, band).map_err(escalate)?,
-        decide("bool_sector_within", c2, band).map_err(escalate)?,
+        decide(ApexSectorRead::Within, c1, band).map_err(escalate)?,
+        decide(ApexSectorRead::Within, c2, band).map_err(escalate)?,
     ))
 }
 
@@ -2489,7 +2527,7 @@ enum PlaneRead {
 }
 
 /// **Where `p` lies against the planar `face` of `body`**: its height
-/// over the face's plane decided first (`bool_germ_tie_plane`), then its
+/// over the face's plane decided first (`SectorRead::GermTiePlane`), then its
 /// place in the face's trim ([`crate::solid_contain::point_in_face`]).
 /// A trim the walk cannot read is refused.
 fn on_planar_face<T: geom_brep::ScalarLanes>(
@@ -2502,7 +2540,7 @@ fn on_planar_face<T: geom_brep::ScalarLanes>(
         return Ok(PlaneRead::NotPlane);
     };
     let height = Margin::of(geom::plane_offset(origin, normal, p));
-    match decide("bool_germ_tie_plane", height, band).map_err(|diag| {
+    match decide(SectorRead::GermTiePlane, height, band).map_err(|diag| {
         BooleanError::coincidence(Coincide::EdgeOnPlane, DeclarationRead::Moot, diag)
     })? {
         Sign::Zero => {}
@@ -2747,7 +2785,7 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
             (m - d * m.dot(d)).normalize()
         };
         let entered = geom_brep::parting(k - kb, u, l.min(lb));
-        return Ok(decide("bool_sector_runs_into_bend", entered, band)
+        return Ok(decide(SectorRead::RunsIntoBend, entered, band)
             .map_err(|diag| sectors_coincide(DeclarationRead::Moot, diag))?
             == Sign::Positive);
     }
@@ -2788,7 +2826,7 @@ pub(super) fn parallel_same_as<T: Decide>(
 
 /// Whether two directions read parallel point the same way (`true`)
 /// or opposite ways: the star's one sense reading
-/// ([`crate::star::same_sense`], `germ_sense`), its zero or band refused
+/// ([`crate::star::same_sense`], `GermOrderRead::Sense`), its zero or band refused
 /// as [`BooleanDecision::DirectionSense`].
 pub(super) fn direction_sense<T: Decide>(
     u: Vec3<T>,
@@ -3022,7 +3060,7 @@ fn crescent<T: Decide>(
         // this reads that premise where the claim rests on it.
         let across = || {
             let across = Margin::levered(square(b.middle()).normalize().dot(u), arm);
-            decide("bool_sector_crescent_across", across, band)
+            decide(SectorRead::CrescentAcross, across, band)
                 .map_err(escalate)
                 .map(|s| s == Sign::Negative)
         };
@@ -3033,7 +3071,7 @@ fn crescent<T: Decide>(
         let run = || any_holds([&off_run as &dyn Fn() -> _, &along]);
         let opened = || {
             let opened = geom_brep::parting(kb - ka, u, l);
-            decide("bool_sector_crescent", opened, band)
+            decide(SectorRead::Crescent, opened, band)
                 .map_err(escalate)
                 .map(|s| s == Sign::Positive)
         };
@@ -3232,7 +3270,7 @@ fn within_half_turn<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let ahead = Margin::of(dir.normalize().dot(chord));
-    Ok(decide("bool_sector_run_ahead", ahead, band)
+    Ok(decide(SectorRead::RunAhead, ahead, band)
         .map_err(|diag| sectors_coincide(DeclarationRead::Moot, diag))?
         == Sign::Positive)
 }
@@ -3299,7 +3337,7 @@ fn cut_ray<T: Decide>(
             // need decided off it.
             let arm = s.start_reach.lever();
             let read = k_stats::decide_reported(
-                "bool_cut_on_ray",
+                SectorRead::CutOnRay,
                 Margin::levered(s.start.normalize().dot(other.tangent().vec()), arm),
                 band,
             )
@@ -3310,7 +3348,7 @@ fn cut_ray<T: Decide>(
                 SizedPass::Zero
             };
             return Err(refuse(k_stats::gate_rejection(
-                "bool_cut_on_ray",
+                SectorRead::CutOnRay,
                 read,
                 band,
                 passes,
@@ -3325,28 +3363,29 @@ fn cut_ray<T: Decide>(
     // Along the line within the band: the bound's sine off it at its reach
     // decided zero. Past the band, within the charge too: the charge
     // `L/R` less the sine, at the reach, not negative.
-    let within_band = k_stats::decide_reported("bool_cut_on_ray", Margin::levered(sine, arm), band)
-        .is_ok_and(|read| read.sign == Sign::Zero);
+    let within_band =
+        k_stats::decide_reported(SectorRead::CutOnRay, Margin::levered(sine, arm), band)
+            .is_ok_and(|read| read.sign == Sign::Zero);
     if !within_band {
         // The charge is read on the value channel, where its lever is.
         let arm = arm.projected();
         let charge = arm.length() / charge_lever(other, arm.length())?;
         let off = k_stats::decide_reported(
-            "bool_cut_on_ray",
+            SectorRead::CutOnRay,
             Margin::levered(charge - sine.without_tangent(), arm),
             band,
         )
         .map_err(refuse)?;
         if off.sign == Sign::Negative {
             return Err(refuse(k_stats::gate_rejection(
-                "bool_cut_on_ray",
+                SectorRead::CutOnRay,
                 off,
                 band,
                 SizedPass::NonNegative,
             )));
         }
     }
-    match k_stats::decide_nonzero("bool_cut_on_ray", Margin::levered(d.dot(m), arm), band)
+    match k_stats::decide_nonzero(SectorRead::CutOnRay, Margin::levered(d.dot(m), arm), band)
         .map_err(refuse)?
     {
         geom_core::NonzeroSign::Positive => Ok(true),
@@ -3785,7 +3824,7 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
         return Ok(None);
     };
     let sense = decide(
-        "bool_departure_sense",
+        SectorRead::DepartureSense,
         Margin::of(
             along
                 .map(geom_core::Real::without_tangent)
@@ -4186,8 +4225,8 @@ mod tests {
     /// A reading in band, kept by its standing, and a kernel fault, which
     /// aborts ([`BooleanError::refusal`]).
     fn in_band() -> BooleanError {
-        let diag = decide("bool_sector_crescent", Margin::of(gray()), band_witness())
-            .expect_err("mid-band");
+        let diag =
+            decide(SectorRead::Crescent, Margin::of(gray()), band_witness()).expect_err("mid-band");
         sectors_coincide(DeclarationRead::Moot, diag)
     }
     fn fault() -> BooleanError {
@@ -4454,7 +4493,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
                     diag,
-                }) if diag.predicate == Some("bool_faces_parallel")
+                }) if diag.predicate == Some(FanRead::Parallel.key())
             ),
             "overlapping, the corner's tilt: {over:?}"
         );
@@ -4567,7 +4606,7 @@ mod tests {
             *decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
-        assert_eq!(diag.predicate, Some("bool_sector_within"));
+        assert_eq!(diag.predicate, Some(ApexSectorRead::Within.key()));
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")
@@ -4744,7 +4783,7 @@ mod tests {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(*decision, BooleanDecision::DirectionSense, "{arm:e}");
-            assert_eq!(diag.predicate, Some("germ_sense"), "{arm:e}");
+            assert_eq!(diag.predicate, Some(GermOrderRead::Sense.key()), "{arm:e}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
                 Some(arm),
@@ -4805,7 +4844,7 @@ mod tests {
                     .map(|v| (v.predicate, v.sign))
                     .collect::<Vec<_>>(),
                 if decided {
-                    vec![("germ_sense", Sign::Zero)]
+                    vec![(GermOrderRead::Sense.key(), Sign::Zero)]
                 } else {
                     vec![]
                 },
@@ -5735,7 +5774,7 @@ mod tests {
     fn the_charge_resolves_the_slope_against_the_band_at_every_radius() {
         let charge_escalated = |r: Result<SideCode, BooleanError>| {
             matches!(r, Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("bool_pierce_sector_side_curved"))
+                if diag.predicate == Some(BoundSideRead::SectorSideCurved.key()))
         };
         let b = band();
         let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
@@ -6061,7 +6100,7 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some("enters_material_rise"));
+        assert_eq!(diag.predicate, Some(SectorRead::EntersRise.key()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(recourse_markers(&text), 1, "{text}");

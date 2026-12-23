@@ -108,6 +108,7 @@
 //!   shells that lie on each other by their `On` verdict, or that read
 //!   sides ([`OnDeferred::answered`] states the rule).
 
+use crate::boolean::ops::interior_cuts::InteriorCutRead;
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -147,6 +148,20 @@ use crate::solid_contain::SolidContainment;
 use crate::validate::decide;
 use geom_brep::recourse::Refused;
 use geom_core::NonzeroSign;
+
+geom_core::decisions! {
+    /// What the operation reads of whole faces and records.
+    pub enum BooleanOpsRead {
+        /// A ball stands off a plane.
+        SphereExtentGap,
+        /// Two records' points are one.
+        SharedRecordPoints,
+        /// Which side of a crossing the pole is on.
+        SphereCutHitPole,
+        /// A crossing is at a vertex.
+        SphereCutVertex,
+    }
+}
 
 /// How a boolean result body came to be (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3304,7 +3319,7 @@ pub(crate) fn no_crossings_certificates(
 }
 
 /// **A ball against a plane's CARRIER: the one home of that gap.**
-/// Decides `r − |s|` under `bool_sphere_extent_gap`, where `s` is the
+/// Decides `r − |s|` under `BooleanOpsRead::SphereExtentGap`, where `s` is the
 /// centre's signed distance to the plane along its stored normal, which
 /// the plane convention makes unit (and which is read as stored rather
 /// than re-normalised, because at the interval scalar a division by the
@@ -3324,7 +3339,7 @@ fn ball_against_plane<T: Decide>(
 ) -> Result<(NonzeroSign, T), geom_core::Indeterminate> {
     let s = geom::plane_offset(origin, normal, center);
     let sign = crate::validate::decide_nonzero(
-        "bool_sphere_extent_gap",
+        BooleanOpsRead::SphereExtentGap,
         Margin::of(radius - s.abs()),
         band,
     )?;
@@ -5733,7 +5748,9 @@ fn record_classes<T: Decide>(
             continue;
         };
         let (ka, kb) = (key(a)?, key(b)?);
-        if ka != kb && !vertices_meet(body, [a, b], "bool_shared_record_points", band)?.0 {
+        if ka != kb
+            && !vertices_meet(body, [a, b], BooleanOpsRead::SharedRecordPoints.key(), band)?.0
+        {
             let carried = row.cites.iter().find_map(|b| match b {
                 Backing::Carried { input, record } => Some((input, record)),
                 Backing::Decided(_) => None,
@@ -8208,7 +8225,7 @@ fn meridian_arc<T: Decide>(
 }
 
 /// **The sphere cut's meridian plane** on its normal `k`, which the
-/// cut decided a direction (`bool_sphere_cut_meridian`) and holds, and
+/// cut decided a direction (`InteriorCutRead::Meridian`) and holds, and
 /// `h` square to it: the frame they state about the held normal
 /// ([`geom_core::RigidMotion::squared_about_stated`]), whose stated-point
 /// read at an enclosure scalar a mint at the scalar would widen. The
@@ -8313,7 +8330,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 })?,
             (None, CutSection::Loop { toward: d, .. }) => {
                 let k = axis.cross(*d);
-                if sign_as("bool_sphere_cut_meridian", Margin::of(k.norm()))? == Sign::Zero {
+                if sign_as(InteriorCutRead::Meridian, Margin::of(k.norm()))? == Sign::Zero {
                     return Err(refuse_at(
                         cut.face,
                         "the section loop has no meridian of the face's chart",
@@ -8562,7 +8579,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     // not read for it, since a piece's box near the pole
                     // can reach past the sphere's own height.
                     if pole {
-                        sign_as("bool_sphere_cut_hit_pole", Margin::of(s.1))
+                        sign_as(BooleanOpsRead::SphereCutHitPole, Margin::of(s.1))
                     } else {
                         interior_cuts::height_against_tube(corners, (cut.center, axis), s.1, band)
                             .map_err(esc)
@@ -8644,7 +8661,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             {
                                 poles.push((v, q));
                             } else if meridian
-                                .section_of(q, None, "bool_sphere_cut_half", band)
+                                .section_of(q, None, InteriorCutRead::Half.key(), band)
                                 .map_err(|e| esc(e.diag()))?
                                 != Sign::Negative
                             {
@@ -8655,7 +8672,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             .section_of(
                                 carrier.mid_point(t0, t1),
                                 None,
-                                "bool_sphere_cut_half",
+                                InteriorCutRead::Half.key(),
                                 band,
                             )
                             .map_err(|e| esc(e.diag()))?
@@ -8741,7 +8758,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     )? == Sign::Zero;
                     if !at_pole
                         && meridian
-                            .section_of(p, None, "bool_sphere_cut_half", band)
+                            .section_of(p, None, InteriorCutRead::Half.key(), band)
                             .map_err(|e| esc(e.diag()))?
                             != Sign::Positive
                     {
@@ -8752,7 +8769,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         let end = proven(&body.half_edges, hd.next, EntityId::HalfEdge).start;
                         let at = |v| {
                             let q = body.resolve_vertex_point(v, crate::live::Proven);
-                            sign_as("bool_sphere_cut_vertex", Margin::of((q - p).norm()))
+                            sign_as(BooleanOpsRead::SphereCutVertex, Margin::of((q - p).norm()))
                         };
                         match (at(start)?, at(end)?) {
                             (Sign::Zero, _) => Some(start),

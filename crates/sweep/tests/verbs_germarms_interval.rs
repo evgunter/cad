@@ -3,7 +3,7 @@
 //! Three predicates are new or newly reached here and all three are
 //! metered as LENGTHS (the root-span gaps, the chart certificate, and
 //! the discriminant's half-chord depth), so the lane's honesty depends
-//! on the enclosures being tight rather than lucky: `bool_pierce_normal_on_chart` (the
+//! on the enclosures being tight rather than lucky: `topo::FaceNormalRead::OnChart` (the
 //! point-on-chart certificate behind the per-point outward normal),
 //! the span's reading of a wall root against its ends
 //! (`geom_brep::curve_pair::Span::place_param`, once

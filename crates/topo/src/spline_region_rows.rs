@@ -8,6 +8,8 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
+use crate::spline_region::SplineRegionRead;
+use crate::spline_trim::SplineTrimRead;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::KnotVector;
@@ -255,7 +257,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(super::SPLINE_REGION_CARRIER),
+        Some(SplineRegionRead::Carrier.key()),
         "{diag:?}"
     );
 }
@@ -286,7 +288,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_CLEAR)),
+            matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(SplineTrimRead::Clear.key())),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -789,7 +791,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_CLEAR)),
+        matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(SplineTrimRead::Clear.key())),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -1873,7 +1875,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     let mut cells = bezier_cells(&chart(lift(0.7))).unwrap();
     let q = Point3::new(0.5, 0.5, 9.0).map(lift);
     let floor = |cell: &super::Patch<Interval>| {
-        crate::validate::decide(super::SPLINE_REGION_CARRIER, cell.floor(q), tight_band())
+        crate::validate::decide(SplineRegionRead::Carrier, cell.floor(q), tight_band())
     };
     assert!(
         matches!(floor(&cells[0]), Ok(geom_core::Sign::Positive)),
@@ -1893,7 +1895,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     .unwrap();
     plain[0].net[1][3] = -0.7;
     let at_f64 = crate::validate::decide(
-        super::SPLINE_REGION_CARRIER,
+        SplineRegionRead::Carrier,
         plain[0].floor(Point3::new(0.5, 0.5, 9.0)),
         tight_band(),
     );

@@ -174,13 +174,13 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", AXIS_KEY,
+        "topo::SeparatingRead::Axis:Positive:Choice", "topo::SeparatingRead::Gap:Negative:Choice", AXIS_KEY,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
-        "offset_chart_motion:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+        "topo::OffsetRestateRead::ChartMotion:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
         "geom_brep::SphereFaceRead::CircleOn:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,

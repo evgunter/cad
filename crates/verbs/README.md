@@ -62,7 +62,7 @@ implementation under both.
   consume `Node`'s structural traversal doors instead of matching
   variants. Every door migrated after §2 is costed against it (§6).
 - **The K census.** The one decided selector site here is
-  `SelectionRead::PlaneDistance` in `topo::query`, with `pose_unit_norm` under it
+  `SelectionRead::PlaneDistance` in `topo::query`, with `PoseQueryRead::UnitNorm` under it
   as the pose vocabulary's own decision; both carry K-REPORT rows.
 - **The demand this answers.** Whole-body edge sets spelled as arena
   walks (#757).

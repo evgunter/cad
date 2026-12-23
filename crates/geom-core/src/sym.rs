@@ -896,7 +896,7 @@
 //! **IMPLICIT — 3**, and this is the census's load-bearing claim:
 //! `geom_brep::SectionLimbRead::OnLocus` and `geom_brep::SectionLimbRead::OnLocusFoot` (a marched intersection
 //! point's residual and the foot of its projection, the plane × NURBS
-//! lane's chart-image foot among them) and `offset_corner_on_surface`
+//! lane's chart-image foot among them) and `topo::OffsetDeriveRead::CornerOnSurface`
 //! (an offset corner found by a root solve) — EXACTLY the quantities
 //! S-CERT's frontier item
 //! (`work/tier/param-box-certification-of-implicit-quantities.md`)

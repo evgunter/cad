@@ -1,5 +1,5 @@
 //! **A piece's crossing of a spline arc is levered at the piece's reach
-//! from the meeting** (`spline_crossings`, `split_ring_path_spline_across`),
+//! from the meeting** (`spline_crossings`, `RingPathRead::SplineAcross`),
 //! whatever the piece's kind: the sine is read where the two curves meet
 //! and claims a definite crossing, so its arm is how far the piece runs
 //! from there, from below. A piece met away from its far end reaches less
@@ -19,14 +19,13 @@
 //! `geom_brep::MeetRead::Stretch`, or says nothing (`work/oneround/diameter-levers-of-a-datum-read-at-a-point.md`
 //! holds that as open).
 
+use crate::ring_path::RingPathRead;
 use geom::Curve3;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3};
 
 use super::spline_wall::IsoPiece;
 use super::{Piece, PieceSpan, SplineArc, spline_crossings};
-
-const ACROSS: &str = "split_ring_path_spline_across";
 
 /// The steepness of the spline's cubic term: past the band within a few
 /// hundredths of the meeting.
@@ -122,7 +121,7 @@ fn iso_line() -> PieceSpan<f64> {
 ///   it would read Zero, and the path would say nothing.
 /// - At `s = 6·10⁻³` it is `1.8·10⁻²`, definite: one crossing.
 fn reads_its_reach_from_the_meeting(what: &str, piece: fn() -> PieceSpan<f64>) {
-    let escalated = format!("Err({:?})", Some(ACROSS));
+    let escalated = format!("Err({:?})", Some(RingPathRead::SplineAcross.key()));
     for (s, want) in [
         (3e-3, escalated.clone()),
         (5e-4, escalated),

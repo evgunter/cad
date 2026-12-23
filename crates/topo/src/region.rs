@@ -137,10 +137,10 @@ impl RegionRefusal {
 /// span walk past its budget, under a foot the carrier reads `p` on and
 /// the span's ends read past, where the end rule reads an end first. A
 /// circle's foot is its nearest point, so its span walk never runs.
-pub(crate) fn circle_edge_hit<T: geom::StoresFoot>(
+pub(crate) fn circle_edge_hit<N: geom_core::decision::Names, T: geom::StoresFoot>(
     circle: &geom::Curve3<T>,
     turn: Option<&geom_brep::SpanTurn<T>>,
-    rows: ConicRows,
+    rows: ConicRows<N>,
     p: Point3<T>,
     band: Band,
 ) -> Result<bool, RegionRefusal> {
@@ -173,10 +173,10 @@ pub(crate) fn circle_edge_hit<T: geom::StoresFoot>(
 ///
 /// [`RegionRefusal::Escalated`] in band; [`RegionRefusal::Unreadable`]
 /// where the pieces outlast the depth or the budget.
-pub(crate) fn pieced_edge_hit<T: Decide>(
+pub(crate) fn pieced_edge_hit<N: geom_core::decision::Names, T: Decide>(
     arc: &impl PiecedArc<T>,
     edge: &RegionEdge<T>,
-    (rows, carrier): (ArcRows, UncrossableCarrier),
+    (rows, carrier): (ArcRows<N>, UncrossableCarrier),
     p: Point3<T>,
     band: Band,
 ) -> Result<bool, RegionRefusal> {
@@ -197,10 +197,10 @@ pub(crate) fn pieced_edge_hit<T: Decide>(
 ///
 /// As [`pieced_edge_hit`]; [`RegionRefusal::Unreadable`] for a span with
 /// no piece cut.
-pub(crate) fn spline_edge_hit<T: Decide>(
+pub(crate) fn spline_edge_hit<N: geom_core::decision::Names, T: Decide>(
     spline: &std::sync::Arc<geom::NurbsCurve3<T>>,
     edge: &RegionEdge<T>,
-    rows: ArcRows,
+    rows: ArcRows<N>,
     p: Point3<T>,
     band: Band,
 ) -> Result<bool, RegionRefusal> {
@@ -550,11 +550,11 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 /// off the leg** ([`Leg::place`]): behind its start, past its end, or at
 /// an open end. A reading that does not decide it, a straddle included,
 /// is not off the leg.
-fn off_leg<V: Decide>(
+fn off_leg<N: geom_core::decision::Names, V: Decide>(
     values: &Leg<V, Places<V>>,
     y: Point3<V>,
     reach: Option<V>,
-    at: &'static str,
+    at: N,
     band: Band,
 ) -> bool {
     matches!(values.place(y, reach, at, band), Ok(None))
@@ -912,7 +912,12 @@ pub(crate) trait Placing<T: Decide> {
     /// # Errors
     ///
     /// A crossing at the start grazes; an in-band one sets the path aside.
-    fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault>;
+    fn place<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault>;
 
     /// Where `y`, an end of an edge lying along the course, lies along
     /// it: as a crossing does ([`Placing::place`]), unless the course
@@ -921,7 +926,12 @@ pub(crate) trait Placing<T: Decide> {
     /// # Errors
     ///
     /// As [`Placing::place`]'s.
-    fn reach(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+    fn reach<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault> {
         self.place(y, at, band)
     }
 
@@ -1029,10 +1039,10 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
     ///
     /// The leg reaching the edge grazes; an in-band reading sets the path
     /// aside.
-    pub(crate) fn along(
+    pub(crate) fn along<N: geom_core::decision::Names>(
         &self,
         edge: &RegionEdge<T>,
-        at: &'static str,
+        at: N,
         band: Band,
     ) -> Result<(), Fault> {
         let mut behind = 0;
@@ -1075,11 +1085,11 @@ impl<T: Decide> Leg<T, Places<T>> {
     ///
     /// A graze or an in-band reading sets the path aside; so does a
     /// spread that straddles the start or the end ([`reached`]).
-    pub(crate) fn place(
+    pub(crate) fn place<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<T>,
-        at: &'static str,
+        at: N,
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
         let Some(spread) = self.course.spread(y, reach, at, band)? else {
@@ -1429,11 +1439,11 @@ impl<T: Decide> Places<T> {
     ///
     /// A graze or an in-band reading sets the path aside; so does a
     /// spread that straddles the start ([`reached`]).
-    fn spread(
+    fn spread<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<T>,
-        at: &'static str,
+        at: N,
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
         let decide = |value, reach| decide_reaching_signed(at, value, reach, band).map_err(reached);
@@ -1488,7 +1498,12 @@ impl<T: Decide> Places<T> {
 
 impl<T: Decide> Placing<T> for Places<T> {
     /// [`Places::spread`]'s place, for `y` alone.
-    fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+    fn place<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault> {
         Ok(self.spread(y, None, at, band)?.map(|spread| spread.place))
     }
 
@@ -1500,7 +1515,12 @@ impl<T: Decide> Placing<T> for Places<T> {
     /// ([`Leg::short_of_end`]). An edge's end at the leg's start reads
     /// `0`, short of the end, so the leg grazes, or a whole turn, past it;
     /// both are true of an edge that ends at the start.
-    fn reach(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+    fn reach<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault> {
         match self {
             Self::Round(circle) => Ok(Some(arc(circle, y))),
             Self::Line(_) => self.place(y, at, band),
@@ -1521,11 +1541,21 @@ impl<T: Decide> Placing<T> for Places<T> {
 
 /// Places round the circle ([`Places::Round`]).
 impl<T: Decide> Placing<T> for Round<T> {
-    fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+    fn place<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault> {
         Places::Round(self.circle).place(y, at, band)
     }
 
-    fn reach(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+    fn reach<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault> {
         Places::Round(self.circle).reach(y, at, band)
     }
 
@@ -1569,7 +1599,12 @@ impl<T: Decide> Line<T> {
 
 /// Places along the line ([`Places::Line`]).
 impl<T: Decide> Placing<T> for Line<T> {
-    fn place(&self, y: Point3<T>, at: &'static str, band: Band) -> Result<Option<T>, Fault> {
+    fn place<N: geom_core::decision::Names>(
+        &self,
+        y: Point3<T>,
+        at: N,
+        band: Band,
+    ) -> Result<Option<T>, Fault> {
         Places::Line(self.line).place(y, at, band)
     }
 

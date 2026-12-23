@@ -312,7 +312,12 @@
 //! identity claim about the carriers — what the declared pair itself
 //! must satisfy is the confirm pass's, on C3's ladder.
 
+use crate::chart_region::ChartRegionRead;
+pub use curved::CensusSpeedRead;
+pub use depth_gap::DepthGapRead;
 use geom_core::UnitVec3;
+pub use in_plane::InPlaneRead;
+pub use point::PointTouchRead;
 use std::collections::BTreeSet;
 
 use crate::live::NAMES_ONLY_LIVE;
@@ -348,6 +353,147 @@ use crate::validate::{
     CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, StaleDeclaration,
     Undecidable, ValidationError, decide,
 };
+
+geom_core::decisions! {
+    /// What the census of a solid's contacts reads, pair by pair.
+    pub enum CensusRead {
+        /// Two vertices are one point.
+        VertexVertex,
+        /// A vertex is at a curved edge's end.
+        VertexCurvedEnd,
+        /// A vertex is on a face's plane.
+        VertexFace,
+        /// Which of two points comes first along a straight edge.
+        SpanOrder,
+        /// A point on an edge is at one of its ends.
+        BoundEnd,
+        /// A face's vertex is at a point on an edge.
+        BoundVertex,
+        /// An edge's end is on a face's plane.
+        EdgeFace,
+        /// Which side of a face's plane an edge's end is on.
+        EdgeFaceSide,
+        /// An edge's line crosses a face's plane.
+        PierceLever,
+        /// That crossing's two readings disagree.
+        PierceLeverStraddle,
+        /// The crossing is within the edge's span.
+        PierceSpan,
+        /// That span's two readings disagree.
+        PierceSpanStraddle,
+        /// The crossing is inside the face.
+        PiercePlace,
+        /// That place's two readings disagree.
+        PierceStraddle,
+        /// The edge stands off the face where they would meet.
+        PierceHeight,
+        /// That height's two readings disagree.
+        PierceHeightStraddle,
+        /// The crossing is clear of the face's curved edges.
+        PierceCurveClear,
+        /// A crossing of two boundaries is on the faces' shared
+        /// carrier.
+        ConfinedCarrier,
+        /// An undecided reading lies where a touch already found
+        /// lies.
+        UnreadShadow,
+        /// An undecided reading's end lies where a touch already
+        /// found lies.
+        UnreadShadowEnd,
+        /// Two faces near one plane share area thicker than the band.
+        UnreadSlab,
+        /// Two faces that oppose overlap past the band.
+        OpposedSink,
+        /// A corner of an opposed overlap is past the band.
+        OpposedSinkCorner,
+        /// Two straight edges are parallel.
+        EdgesParallel,
+        /// Two parallel edges are on one line.
+        EdgesLineGap,
+        /// Two edges on one line share a length.
+        EdgesOverlap,
+        /// Two crossing edges' lines meet.
+        EdgesGap,
+        /// That gap's two readings disagree.
+        EdgesGapStraddle,
+        /// Two edges' meeting is within their spans.
+        EdgesSpan,
+        /// That span's two readings disagree.
+        EdgesSpanStraddle,
+        /// A span is long enough to be ordered on.
+        SpanPrecision,
+        /// Two cuts along an edge stand apart.
+        SpanGap,
+        /// Which of two points comes first along a curved edge.
+        ArcCutOrder,
+        /// A piece of a curved edge has a length.
+        ArcPiece,
+        /// A boundary edge has a length.
+        CrossChord,
+        /// A boundary arc's span holds a crossing.
+        CrossArcSpan,
+        /// That span's two readings disagree.
+        CrossArcStraddle,
+        /// A point of an edge is on a curved face.
+        CurvedResidual,
+        /// Two sheets share a run.
+        SheetRun,
+        /// Which side of a wall an edge is on.
+        WallSide,
+        /// Two vertices a record names are one point.
+        ConfirmVertices,
+        /// A vertex a record names is on the face.
+        ConfirmVertexFace,
+        /// An edge a record names is on the face.
+        ConfirmEdgeFace,
+        /// The direction leaves the first bound inward.
+        OverlapCornerAfterLeaving,
+        /// The direction is short of the second bound.
+        OverlapCornerBeforeArriving,
+        /// The corner turns under or over a half turn.
+        OverlapCornerTurn,
+        /// A corner of no turn is straight, or a spike.
+        OverlapCornerStraight,
+        /// A side read at its arm's two bounds disagrees.
+        OverlapCornerStraddle,
+        /// A direction along a bound leaves it to one side.
+        OverlapCornerBend,
+        /// That side read at its arm's two bounds disagrees.
+        OverlapCornerBendStraddle,
+        /// The direction leaves the first bound inward.
+        WedgeAfterLeaving,
+        /// The direction is short of the second bound.
+        WedgeBeforeArriving,
+        /// The corner turns under or over a half turn.
+        WedgeTurn,
+        /// A corner of no turn is straight, or a spike.
+        WedgeStraight,
+        /// A side read at its arm's two bounds disagrees.
+        WedgeStraddle,
+        /// A direction along a bound leaves it to one side.
+        WedgeBend,
+        /// That side read at its arm's two bounds disagrees.
+        WedgeBendStraddle,
+        /// Two spans' ends are in order past their rounding charge.
+        ///
+        /// The census's own rows for two spans' ends read past
+        /// their charge ([`span_charge`]): each comparison's lower
+        /// and upper bound, and the straddle between them. An
+        /// escalation under any of them is the representation's
+        /// rounding at the spans' length, not a near-coincidence of
+        /// the geometry, and its doors say so
+        /// ([`is_span_precision`]).
+        SpanOrderCharged,
+        /// Two edges share a length past their rounding charge.
+        EdgeEdgeOverlapCharged,
+        /// A charged reading's two bounds disagree.
+        SpanRounding,
+        /// Two solids' boxes are apart.
+        BackstopGap,
+        /// One solid's box is within the other's.
+        BackstopContainment,
+    }
+}
 
 /// One edge's exact census geometry (post-gate: a `Line` carrier).
 struct EdgeGeo<T: Real> {
@@ -1573,7 +1719,7 @@ fn drop_shadows<T: Decide>(
     let near = |cell, u| {
         distance(geo, u, cell).is_some_and(|m| {
             !matches!(
-                geom_core::k_stats::decide_magnitude_reported("pm_census_unread_shadow", m, band),
+                geom_core::k_stats::decide_magnitude_reported(CensusRead::UnreadShadow, m, band),
                 Ok((Magnitude::Positive, _))
             )
         })
@@ -1581,11 +1727,7 @@ fn drop_shadows<T: Decide>(
     let off = |cell, u| {
         distance(geo, u, cell).is_some_and(|m| {
             matches!(
-                geom_core::k_stats::decide_magnitude_reported(
-                    "pm_census_unread_shadow_end",
-                    m,
-                    band
-                ),
+                geom_core::k_stats::decide_magnitude_reported(CensusRead::UnreadShadowEnd, m, band),
                 Ok((Magnitude::Positive, _))
             )
         })
@@ -1713,10 +1855,10 @@ fn planar_face<T: Real>(geo: &Geo<T>, key: FaceKey) -> Option<&FaceGeo<T>> {
 /// is a silent non-answer — the pair simply does not hold the event —
 /// while an in-band residual escalates through the shared row.
 ///
-/// `pm_census_confined_carrier` is the THIRD spelling of a signed
+/// `CensusRead::ConfinedCarrier` is the THIRD spelling of a signed
 /// point-to-plane residual in this module, beside the v-on-f sweep's
-/// `pm_census_vf_residual` and the confirm pass's
-/// `pm_census_confirm_vf` (and [`pair_holds_edges`] reads this same
+/// `CensusRead::VertexFace` and the confirm pass's
+/// `CensusRead::ConfirmVertexFace` (and [`pair_holds_edges`] reads this same
 /// row at edge endpoints). One quantity, one `Margin::of` door, three
 /// sites: they are separate rows because each site meters its own
 /// question and a shared name would let one site's distribution mask
@@ -1733,7 +1875,7 @@ fn pair_holds_point<T: geom_brep::ScalarLanes>(
     for f in [fa, fb] {
         let residual = geom::plane_offset(f.origin, f.normal, q);
         if signed_is_zero_as(
-            "pm_census_confined_carrier",
+            CensusRead::ConfinedCarrier,
             Margin::of(residual),
             band,
             errors,
@@ -1782,7 +1924,7 @@ fn pair_holds_edges<T: Decide>(
             for p in [e.p0, e.p1] {
                 let residual = geom::plane_offset(f.origin, f.normal, p);
                 if signed_is_zero_as(
-                    "pm_census_confined_carrier",
+                    CensusRead::ConfinedCarrier,
                     Margin::of(residual),
                     band,
                     errors,
@@ -1944,7 +2086,7 @@ fn corners_meet<T: Decide>(
 }
 
 /// [`corners_meet`]'s predicate names.
-const OVERLAP_CORNER: crate::validate::WedgeNames = crate::rows::OVERLAP_CORNER;
+const OVERLAP_CORNER: crate::validate::WedgeNames<CensusRead> = crate::rows::OVERLAP_CORNER;
 
 /// A face's material about a point of its closure, in the plane
 /// tangent to it there.
@@ -3134,16 +3276,7 @@ fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bo
 /// [`strictly_inside`]'s predicate names: tier 3's pinch-corner
 /// reading, asked of a line's wedges under names of its own, so the K
 /// stream keeps the two questions apart.
-const LINE_WEDGE: crate::validate::WedgeNames = crate::rows::LINE_WEDGE;
-
-/// [`LINE_WEDGE`]'s first-bound sign.
-pub(crate) const LINE_WEDGE_AFTER_LEAVING: &str = crate::rows::LINE_WEDGE.after_leaving();
-/// [`LINE_WEDGE`]'s second-bound sign.
-pub(crate) const LINE_WEDGE_BEFORE_ARRIVING: &str = crate::rows::LINE_WEDGE.before_arriving();
-/// [`LINE_WEDGE`]'s turn.
-pub(crate) const LINE_WEDGE_TURN: &str = crate::rows::LINE_WEDGE.turn();
-/// [`LINE_WEDGE`]'s straight-or-cusp sign.
-pub(crate) const LINE_WEDGE_STRAIGHT: &str = crate::rows::LINE_WEDGE.straight();
+const LINE_WEDGE: crate::validate::WedgeNames<CensusRead> = crate::rows::LINE_WEDGE;
 
 fn snapshot<T: Decide>(body: &Body<T>) -> Geo<T> {
     let resolved: Vec<(VertexKey, PointKey, Point3<T>)> = body
@@ -3331,8 +3464,8 @@ pub(crate) const CONFORMAL_REGION_WITNESS: &str = "their shared region";
 /// Every caller's gap is nonnegative by construction (a norm, an `abs`
 /// over a norm, a norm levered by a chord length), the magnitude door's
 /// precondition.
-fn gap_is_zero_as<T: Decide>(
-    name: &'static str,
+fn gap_is_zero_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -3342,8 +3475,8 @@ fn gap_is_zero_as<T: Decide>(
 
 /// [`gap_is_zero_as`], keeping the Zero's reading: `Some(Some(margin))`
 /// zero, `Some(None)` definitely positive, `None` escalated (pushed).
-fn gap_zero_reading<T: Decide>(
-    name: &'static str,
+fn gap_zero_reading<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -3409,9 +3542,12 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
         band,
         errors,
         |errors| {
-            let Some(zero) =
-                gap_zero_reading("pm_census_vv_gap", Margin::norm3(pa - pb), band, errors)
-            else {
+            let Some(zero) = gap_zero_reading(
+                CensusRead::VertexVertex,
+                Margin::norm3(pa - pb),
+                band,
+                errors,
+            ) else {
                 return;
             };
             if let Some(margin) = zero
@@ -3596,7 +3732,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     // decides the pair, and escalates the band itself.
     let clear_of_end = |p: Point3<T>| {
         matches!(
-            geom_core::k_stats::decide("pm_census_ve_curved_sweep_end", Margin::norm3(q - p), band),
+            geom_core::k_stats::decide(CensusRead::VertexCurvedEnd, Margin::norm3(q - p), band),
             Ok(Sign::Positive | Sign::Negative)
         )
     };
@@ -3710,8 +3846,8 @@ pub(crate) fn on_edge_interior_margin<T: geom::StoresFoot>(
 
 /// A signed residual as a trilean on-verdict: `Some(true)` on,
 /// `Some(false)` definitely off, `None` escalated (pushed).
-fn signed_is_zero_as<T: Decide>(
-    name: &'static str,
+fn signed_is_zero_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -3721,8 +3857,8 @@ fn signed_is_zero_as<T: Decide>(
 
 /// [`signed_is_zero_as`], keeping the Zero's reading, as
 /// [`gap_zero_reading`] does.
-fn signed_zero_reading<T: Decide>(
-    name: &'static str,
+fn signed_zero_reading<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -3898,7 +4034,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
             let residual = geom::plane_offset(f.origin, f.normal, q);
             let mut refused = Vec::new();
             match signed_zero_reading(
-                "pm_census_vf_residual",
+                CensusRead::VertexFace,
                 Margin::of(residual),
                 band,
                 &mut refused,
@@ -3929,7 +4065,7 @@ fn tri_cmp<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<core::cmp::Ordering> {
-    match decide("pm_census_span_order", Margin::of(a - b), band) {
+    match decide(CensusRead::SpanOrder, Margin::of(a - b), band) {
         Ok(Sign::Positive) => Some(core::cmp::Ordering::Greater),
         Ok(Sign::Negative) => Some(core::cmp::Ordering::Less),
         Ok(Sign::Zero) => Some(core::cmp::Ordering::Equal),
@@ -3949,12 +4085,12 @@ fn edge_vertex_at<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<VertexKey> {
-    match signed_is_zero_as("pm_census_bound_end", Margin::of(s), band, errors) {
+    match signed_is_zero_as(CensusRead::BoundEnd, Margin::of(s), band, errors) {
         Some(true) => return Some(e.v0),
         Some(false) => {}
         None => return None,
     }
-    match signed_is_zero_as("pm_census_bound_end", Margin::of(e.len - s), band, errors) {
+    match signed_is_zero_as(CensusRead::BoundEnd, Margin::of(e.len - s), band, errors) {
         Some(true) => Some(e.v1),
         _ => None,
     }
@@ -3983,12 +4119,8 @@ fn any_boundary_vertex_at<T: Decide>(
         let Some(&pw) = geo.vmap.get(&w) else {
             continue;
         };
-        if gap_is_zero_as(
-            "pm_census_bound_vertex",
-            Margin::norm3(pw - q),
-            band,
-            errors,
-        ) == Some(true)
+        if gap_is_zero_as(CensusRead::BoundVertex, Margin::norm3(pw - q), band, errors)
+            == Some(true)
             && backs(w)
         {
             return true;
@@ -4168,8 +4300,8 @@ fn pair_edge_face<T: geom_brep::ScalarLanes>(
         return;
     }
     let r = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
-    let read = r
-        .map(|r| geom_core::k_stats::decide_reported("pm_census_ef_residual", Margin::of(r), band));
+    let read =
+        r.map(|r| geom_core::k_stats::decide_reported(CensusRead::EdgeFace, Margin::of(r), band));
     let pair = EfPair {
         body,
         geo,
@@ -4216,7 +4348,7 @@ fn pair_edge_face<T: geom_brep::ScalarLanes>(
 /// and the side `r` itself lies on, read at the least band. Where that
 /// side cannot be read (an enclosure across zero), all three.
 fn undecided_signs<T: Decide>(r: T) -> Vec<Sign> {
-    match geom_core::k_stats::prove("pm_census_ef_residual_side", Margin::of(r)) {
+    match geom_core::k_stats::prove(CensusRead::EdgeFaceSide, Margin::of(r)) {
         Ok(side @ (Sign::Positive | Sign::Negative)) => vec![Sign::Zero, side],
         Ok(Sign::Zero) | Err(_) => vec![Sign::Negative, Sign::Zero, Sign::Positive],
     }
@@ -4376,7 +4508,7 @@ impl<T: Decide> EfPair<'_, T> {
 /// the same rounding, and a vertex of the face by up to the band's zero.
 ///
 /// The lever is read on its enclosure `|ℓ| ∓ (c₀ + c₁)` through the
-/// magnitude door (`pm_census_ef_pierce_lever`, its straddle
+/// magnitude door (`CensusRead::PierceLever`, its straddle
 /// `…_lever_straddle`). Past the band, moving the residuals within their
 /// charges moves the fraction by at most
 /// `δ = (c₀|r₁| + c₁|r₀|) / (|ℓ|·(|ℓ| − c₀ − c₁))`. The enclosure is
@@ -4405,9 +4537,9 @@ fn pierce_span<T: Decide>(
     let [c0, c1] = [e.p0, e.p1].map(|p| residual_charge(f, p));
     let lever = r0 - r1;
     let (size, slack) = (lever.abs(), c0 + c1);
-    let door = magnitude_door("pm_census_ef_pierce_lever", band);
+    let door = magnitude_door(CensusRead::PierceLever, band);
     let bounds = [(size - slack).max(T::zero()), size + slack];
-    match enclosure_reading(bounds, "pm_census_ef_pierce_lever_straddle", band, door) {
+    match enclosure_reading(bounds, CensusRead::PierceLeverStraddle.key(), band, door) {
         Ok(Enclosed::Above) => {}
         Ok(Enclosed::AtMost(_)) => return None,
         Err(cause) => {
@@ -4453,7 +4585,7 @@ fn residual_charge<T: Real>(f: &FaceGeo<T>, p: Point3<T>) -> T {
 ///   escalation inside (outside). The ends answer for the crossing where
 ///   no boundary of the face meets `S`:
 ///   - `L/2` at most ε ([`enclosure_reading`] of `[0, L/2]` through the
-///     magnitude door, `pm_census_ef_pierce_span`): every point of `S`
+///     magnitude door, `CensusRead::PierceSpan`): every point of `S`
 ///     lies within ε of an end, so no boundary point does;
 ///   - else [`span_clear_as`].
 ///
@@ -4469,8 +4601,8 @@ fn residual_charge<T: Real>(f: &FaceGeo<T>, p: Point3<T>) -> T {
 ///   `S`, so the crossing is within `L` of it, and the band's zero more
 ///   where an end read on it. That distance, enclosed by `[0, L + ε]`,
 ///   is read through the magnitude door: past the band it straddles
-///   (`pm_census_ef_pierce_straddle`), in it escalates
-///   (`pm_census_ef_pierce_place`), either pushed. It reads at most ε
+///   (`CensusRead::PierceStraddle`), in it escalates
+///   (`CensusRead::PiercePlace`), either pushed. It reads at most ε
 ///   only below ε's rounding of `L`, where the ends coincide and an arm
 ///   above has answered.
 fn pierce_inside<T: geom_brep::ScalarLanes>(
@@ -4490,8 +4622,8 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
     let length = (q_hi - q_lo).norm();
     let short = || {
         let half = [T::zero(), length * T::from_f64(0.5)];
-        let door = magnitude_door("pm_census_ef_pierce_span", band);
-        enclosure_reading(half, "pm_census_ef_pierce_span_straddle", band, door)
+        let door = magnitude_door(CensusRead::PierceSpan, band);
+        enclosure_reading(half, CensusRead::PierceSpanStraddle.key(), band, door)
             .map(|read| matches!(read, Enclosed::AtMost(_)))
     };
     let on = |at| matches!(at, OnEdge(_) | OnVertex(_));
@@ -4515,11 +4647,11 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
         errors.push(ValidationError::CensusEscalated { cause });
         return None;
     }
-    let door = magnitude_door("pm_census_ef_pierce_place", band);
+    let door = magnitude_door(CensusRead::PiercePlace, band);
     let reach = length + band.zero_width().at::<T>();
     if let Err(cause) = enclosure_reading(
         [T::zero(), reach],
-        "pm_census_ef_pierce_straddle",
+        CensusRead::PierceStraddle.key(),
         band,
         door,
     ) {
@@ -4550,7 +4682,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 /// `b` stands within `g·(1 + σ) + ε` of `S` along any path below. That
 /// reach, `g·(1 + σ)` charged its rounding, is read within `Kε` through
 /// the magnitude door at the band `[(K − 1)ε, Kε]`
-/// (`pm_census_ef_pierce_height`, its straddle `…_height_straddle`), at
+/// (`CensusRead::PierceHeight`, its straddle `…_height_straddle`), at
 /// most `(K − 1)ε` or not clear; past `Kε`, a boundary point over `S`
 /// could read apart from it. That reading is the ladder's first rung, so
 /// an undecided height is kept, and a member meeting `S` still answers
@@ -4580,7 +4712,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 /// bound on the distance from `S`'s middle `m` ([`crate::link::clearance`]).
 /// Every point of `S` stands within `L/2 + c` of the computed `m`, so a
 /// bound past `L/2 + reach` by more than `Kε`
-/// (`pm_census_ef_pierce_curve_clear`) leaves every point of the curve
+/// (`CensusRead::PierceCurveClear`) leaves every point of the curve
 /// more than `Kε + reach − c` from every point of `S`. The height gate
 /// holds `h`, and so `2c`, under `(K − 1)ε`, so that is past `g`: no
 /// point of the curve lies over `S`. At `f64` the bound's own rounding is
@@ -4671,8 +4803,8 @@ fn span_clear_as<T: geom::StoresFoot>(
         let mut report = Vec::new();
         let read = match member {
             Member::Height => {
-                let door = magnitude_door("pm_census_ef_pierce_height", within);
-                let straddle = "pm_census_ef_pierce_height_straddle";
+                let door = magnitude_door(CensusRead::PierceHeight, within);
+                let straddle = CensusRead::PierceHeightStraddle.key();
                 match enclosure_reading([T::zero(), reach], straddle, within, door) {
                     Ok(Enclosed::AtMost(_)) => Some(false),
                     Ok(Enclosed::Above) => Some(true),
@@ -4693,7 +4825,7 @@ fn span_clear_as<T: geom::StoresFoot>(
                 Err(_) => Some(true),
                 Ok(bound) => {
                     let gap = Margin::of(bound - half - reach);
-                    let name = "pm_census_ef_pierce_curve_clear";
+                    let name = CensusRead::PierceCurveClear.key();
                     match geom_core::k_stats::decide(name, gap, band) {
                         Ok(sign) => Some(sign != Sign::Positive),
                         Err(cause) => {
@@ -4814,13 +4946,13 @@ fn ef_overlap_lane<T: geom_brep::ScalarLanes>(
 /// readers. The readings are in band, so `Ok(true)` says the line lies on
 /// the carrier at the band, and a residual the band cannot read, with
 /// none off, is `Err`.
-pub(crate) fn line_on_quadric_carrier<T: Decide>(
+pub(crate) fn line_on_quadric_carrier<N: geom_core::decision::Names, T: Decide>(
     surface: &geom::Surface<T>,
     p0: Point3<T>,
     p1: Point3<T>,
-    name: &'static str,
+    name: N,
     band: Band,
-) -> Option<Result<bool, Indeterminate>> {
+) -> Option<Result<bool, N::Escalation>> {
     use geom_brep::variety::{Piece, Variety};
     let variety = Variety::ruled(surface)?;
     Some(
@@ -4997,7 +5129,7 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
     let Some(Ok(surface)) = body.face(f).map(|f| f.surface()) else {
         return Vec::new();
     };
-    match line_on_quadric_carrier(surface, e.p0, e.p1, "pm_census_ef_curved_residual", band) {
+    match line_on_quadric_carrier(surface, e.p0, e.p1, CensusRead::CurvedResidual, band) {
         Some(Ok(true)) => {}
         None | Some(Ok(false)) => return Vec::new(),
         Some(Err(cause)) => {
@@ -5024,7 +5156,7 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
     }
     let mut out = Vec::new();
     for pair in cuts.windows(2) {
-        match decide("pm_census_span_gap", Margin::of(pair[1] - pair[0]), band) {
+        match decide(CensusRead::SpanGap, Margin::of(pair[1] - pair[0]), band) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => continue,
             Err(cause) => {
@@ -5144,7 +5276,7 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     };
     let behind = |sheet: Vec3<T>| {
         decide(
-            "pm_census_ef_wall_side",
+            CensusRead::WallSide,
             // Unsourced lever: the wedge's arm, the edge's length; it waits
             // on that record (the metering-arm family).
             Margin::levered(sheet.dot(floor), geom_core::Lever::unsourced(w.arm)),
@@ -5247,7 +5379,7 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
             return Ok(false);
         };
         let margin = Margin::of(run(face, sheet) - lever);
-        let sign = decide("pm_census_sheet_run", margin, band).map_err(|_| TouchUnread::InBand)?;
+        let sign = decide(CensusRead::SheetRun, margin, band).map_err(|_| TouchUnread::InBand)?;
         Ok(sign != Sign::Negative)
     };
     for e in edges {
@@ -5874,7 +6006,7 @@ struct Cell<T: Real> {
 /// conic arc's span by [`crate::containment::carrier_loop`].
 /// The crossings themselves are the meeting reading's
 /// ([`edge_crossings`]).
-const EF_CROSS_CONIC: crate::rows::ConicRows = crate::rows::EF_CROSS_CONIC;
+const EF_CROSS_CONIC: crate::rows::ConicRows<CensusRead> = crate::rows::EF_CROSS_CONIC;
 
 /// The cells of edge `e` lying in face `f`'s interior: the edge cut at
 /// every face vertex on its interior ([`on_edge_interior_reading`]) and
@@ -5934,7 +6066,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         // The sort decided each adjacent pair's order on this same
         // difference, so this reads `Zero` (an empty cell) or `Positive`;
         // an escalation here is pushed all the same, never passed by.
-        match decide("pm_census_span_gap", Margin::of(hi.s - lo.s), band) {
+        match decide(CensusRead::SpanGap, Margin::of(hi.s - lo.s), band) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => continue,
             Err(cause) => {
@@ -6109,7 +6241,7 @@ fn edge_crossings<T: geom::StoresFoot>(
     // One whose length is undecided is read as a chord by
     // [`read_undecided`].
     let (a, b) = side.ends;
-    match decide("pm_census_ef_cross_chord", Margin::norm3(b - a), band) {
+    match decide(CensusRead::CrossChord, Margin::norm3(b - a), band) {
         Ok(Sign::Zero) => Some(Vec::new()),
         Ok(Sign::Positive | Sign::Negative) => meets(errors),
         Err(cause) => {
@@ -6211,7 +6343,7 @@ fn meetings<T: geom::StoresFoot>(
 /// and read without a coordinate. The census's one test of it:
 /// [`shares_an_end`], the curved readers' joint ([`curved::joined`]),
 /// and [`one_point`]'s first arm. Only `one_point` goes on to read two
-/// distinct stored vertices by value (`pm_census_vv_gap`), since the
+/// distinct stored vertices by value (`CensusRead::VertexVertex`), since the
 /// line census orders ends along an axis and must place two in band of
 /// each other somewhere; a joint takes topology alone, as an end on
 /// another edge's interior on its own key is a meeting to report, not
@@ -6630,7 +6762,7 @@ fn parallel_reading<T: Decide>(
 ) -> Option<bool> {
     let (a, b) = (a.span(), b.span());
     gap_is_zero_as(
-        "pm_census_ee_parallel",
+        CensusRead::EdgesParallel,
         Margin::levered(
             a.dir.get().cross(b.dir.get()).norm(),
             a.extent().min(b.extent()),
@@ -6974,7 +7106,7 @@ fn span_mid<T: Real>(ea: &EdgeGeo<T>, span: (T, T)) -> Point3<T> {
 
 /// Whether two non-parallel edges cross at a point inside both their
 /// spans: the lines' closest point is strictly interior to each
-/// (`pm_census_ee_span`) and the lines meet there (`pm_census_ee_gap`),
+/// (`CensusRead::EdgesSpan`) and the lines meet there (`CensusRead::EdgesGap`),
 /// each read off its enclosure ([`ee_lines_closest`]).
 /// `Some(Some(margin))` a crossing, with the reading of the Zero that
 /// made the lines meet; `Some(None)` none; `None` where a decision
@@ -7042,10 +7174,10 @@ fn enclosure_reading<T: Decide>(
 /// The magnitude door under the row `name`, as a sign
 /// [`enclosure_reading`] reads: `Zero` at most ε, `Positive` past `Kε`.
 /// Its margins are nonnegative, the door's precondition.
-fn magnitude_door<T: Decide>(
-    name: &'static str,
+fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     band: Band,
-) -> impl Fn(T) -> Result<geom_core::Decided, Indeterminate> {
+) -> impl Fn(T) -> Result<geom_core::Decided, N::Escalation> {
     move |m| {
         geom_core::k_stats::decide_magnitude_reported(name, Margin::of(m), band).map(
             |(magnitude, margin)| geom_core::Decided {
@@ -7063,8 +7195,8 @@ fn magnitude_door<T: Decide>(
 /// span: `Ok(true)` above `Kε`; `Ok(false)` at most `ε`, so the closest
 /// point lies at an end or past it ([`enclosure_reading`]).
 fn span_reading<T: Decide>(reach: [T; 2], band: Band) -> Result<bool, Indeterminate> {
-    let door = |m| geom_core::k_stats::decide_reported("pm_census_ee_span", Margin::of(m), band);
-    enclosure_reading(reach, "pm_census_ee_span_straddle", band, door)
+    let door = |m| geom_core::k_stats::decide_reported(CensusRead::EdgesSpan, Margin::of(m), band);
+    enclosure_reading(reach, CensusRead::EdgesSpanStraddle.key(), band, door)
         .map(|read| matches!(read, Enclosed::Above))
 }
 
@@ -7074,8 +7206,8 @@ fn span_reading<T: Decide>(reach: [T; 2], band: Band) -> Result<bool, Indetermin
 /// (`lo` a `max` from zero, `hi` the least `|e·n|/s` plus its charge), the magnitude
 /// door's precondition.
 fn gap_reading<T: Decide>(gap: [T; 2], band: Band) -> Result<Option<MarginDiag>, Indeterminate> {
-    let door = magnitude_door("pm_census_ee_gap", band);
-    enclosure_reading(gap, "pm_census_ee_gap_straddle", band, door).map(|read| match read {
+    let door = magnitude_door(CensusRead::EdgesGap, band);
+    enclosure_reading(gap, CensusRead::EdgesGapStraddle.key(), band, door).map(|read| match read {
         Enclosed::Above => None,
         Enclosed::AtMost(margin) => Some(margin),
     })
@@ -7135,18 +7267,6 @@ fn ee_crossing_lane<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The census's own rows for two spans' ends read past their charge
-/// ([`span_charge`]): each comparison's lower and upper bound, and the
-/// straddle between them. An escalation under any of them is the
-/// representation's rounding at the spans' length, not a
-/// near-coincidence of the geometry, and its doors say so
-/// ([`is_span_precision`]).
-pub(crate) const SPAN_ORDER_CHARGED: &str = "pm_census_span_order_charged";
-/// [`SPAN_ORDER_CHARGED`]'s row for the overlap's length.
-pub(crate) const EE_OVERLAP_CHARGED: &str = "pm_census_ee_overlap_charged";
-/// The straddle row of [`SPAN_ORDER_CHARGED`] and [`EE_OVERLAP_CHARGED`].
-pub(crate) const SPAN_ROUNDING: &str = "pm_census_span_rounding";
-
 /// The recourse of a census span read past its charge
 /// ([`is_span_precision`]), at every door it reaches: the decision's own
 /// lever. The charge grows with the spans' lengths, not with where they
@@ -7157,19 +7277,23 @@ pub(crate) const SPAN_PRECISION_RECOURSE: &str = "make the straight edges along 
      this tolerance's room";
 
 /// **Whether an escalation is a census span read past its charge**
-/// ([`SPAN_ORDER_CHARGED`], [`EE_OVERLAP_CHARGED`], [`SPAN_ROUNDING`]):
+/// (`CensusRead::SpanOrderCharged`, `CensusRead::EdgeEdgeOverlapCharged`, `CensusRead::SpanRounding`):
 /// a precision limit, whose recourse is shorter edges
 /// ([`SPAN_PRECISION_RECOURSE`]), never a move apart.
 pub(crate) fn is_span_precision(predicate: Option<&str>) -> bool {
     matches!(
         predicate,
-        Some(SPAN_ORDER_CHARGED | EE_OVERLAP_CHARGED | SPAN_ROUNDING)
+        Some(
+            "pm_census_span_order_charged"
+                | "pm_census_ee_overlap_charged"
+                | "pm_census_span_rounding"
+        )
     )
 }
 
 /// **The charge the census's span comparisons carry**: `None` where they
 /// read uncharged, `Some(noise)` where the projections' charge is large
-/// enough to matter. The threshold (`pm_census_span_precision`) is the
+/// enough to matter. The threshold (`CensusRead::SpanPrecision`) is the
 /// room the charge leaves, `(K − 1)·ε − noise`, read in metres of the
 /// spans' summed length (divided by [`geom_core::rounding_charge`]'s
 /// rate): definitely positive reads uncharged, and anything else, in
@@ -7212,7 +7336,7 @@ fn span_charge<T: Decide>(noise: T, band: Band) -> Option<T> {
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let per_metre = geom_core::rounding_charge(T::one());
     let room = ((band.escalate_width() - band.zero_width()).at::<T>() - noise) / per_metre;
-    match geom_core::k_stats::check_unlogged("pm_census_span_precision", room, band, "F25") {
+    match geom_core::k_stats::check_unlogged(CensusRead::SpanPrecision, room, band, "F25") {
         Ok(Sign::Positive) => None,
         _ => Some(noise),
     }
@@ -7220,10 +7344,10 @@ fn span_charge<T: Decide>(noise: T, band: Band) -> Option<T> {
 
 /// `a − b`, read with the charge it carries (`name`'s bounds, decided
 /// through the funnel): the verdict where its enclosure's two ends
-/// agree, and the straddle between them ([`SPAN_ROUNDING`]) where they
+/// agree, and the straddle between them (`CensusRead::SpanRounding`) where they
 /// do not. `None` escalated (pushed).
-fn charged_cmp<T: Decide>(
-    name: &'static str,
+fn charged_cmp<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     m: geom_core::Rounded<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -7244,7 +7368,10 @@ fn charged_cmp<T: Decide>(
     if lower.sign == upper.sign {
         Some(lower.sign)
     } else {
-        escalated(straddle(SPAN_ROUNDING, lower, upper, band), errors)
+        escalated(
+            straddle(CensusRead::SpanRounding, lower, upper, band),
+            errors,
+        )
     }
 }
 
@@ -7262,7 +7389,7 @@ struct End<T: Real> {
 /// Whether two ends are one point: `Some(true)` the same point key,
 /// read without a coordinate (topology is the truth there), or two
 /// stored vertices the census's own coincidence reading
-/// (`pm_census_vv_gap`, the vertex pass's question of the same pair)
+/// (`CensusRead::VertexVertex`, the vertex pass's question of the same pair)
 /// reads as one, whatever their keys: bit-identical stored coordinates
 /// read zero there exactly. `Some(false)` otherwise; `None` where that
 /// reading escalated (pushed), a near-coincidence of the geometry the
@@ -7279,12 +7406,12 @@ fn one_point<T: Decide>(
     let (Some(p), Some(q)) = (x.stored, y.stored) else {
         return Some(false);
     };
-    Some(gap_zero_reading("pm_census_vv_gap", Margin::norm3(p - q), band, errors)?.is_some())
+    Some(gap_zero_reading(CensusRead::VertexVertex, Margin::norm3(p - q), band, errors)?.is_some())
 }
 
 /// `x` against `y` along the axis: [`tri_cmp`] where `charge` is
 /// `None`, and past it, `Equal` where the two ends are [`one_point`] and
-/// [`charged_cmp`] on [`SPAN_ORDER_CHARGED`] otherwise. (Uncharged, one
+/// [`charged_cmp`] on `CensusRead::SpanOrderCharged` otherwise. (Uncharged, one
 /// point's two readings differ only by rounding: `a`'s far end is the
 /// chord's norm, `b`'s end on it a projection, a few ulps of the span
 /// apart. That is inside the charge, so within the room it reads Zero.)
@@ -7304,7 +7431,7 @@ fn span_cmp<T: Decide>(
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Some(
         match charged_cmp(
-            SPAN_ORDER_CHARGED,
+            CensusRead::SpanOrderCharged,
             geom_core::Rounded {
                 value: x.at - y.at,
                 error: n,
@@ -7372,7 +7499,7 @@ fn collinear_overlap<T: Decide>(
     let gap = overlap_gap(&ea, &eb, (t0, t1));
     match (
         span,
-        gap_zero_reading("pm_census_ee_line_gap", gap, band, &mut held),
+        gap_zero_reading(CensusRead::EdgesLineGap, gap, band, &mut held),
     ) {
         (Some(Some(span)), Some(Some(margin))) => Some(Some((span, margin))),
         (_, Some(None)) => Some(None),
@@ -7405,11 +7532,11 @@ fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<
 }
 
 /// `b`'s ends on `a`'s axis clipped to `a`'s span `(0, len)`:
-/// `Some(Some((lo, hi)))` a positive length (`pm_census_ee_overlap`),
+/// `Some(Some((lo, hi)))` a positive length (`CensusRead::EdgesOverlap`),
 /// `Some(None)` a point or empty, `None` escalated (pushed). Every
 /// comparison is of two of the ends, so each is within the projections'
 /// charge of its real value, and reads past `charge` where
-/// [`span_charge`] gives one ([`span_cmp`], [`EE_OVERLAP_CHARGED`]); an
+/// [`span_charge`] gives one ([`span_cmp`], `CensusRead::EdgeEdgeOverlapCharged`); an
 /// overlap whose two ends are [`one_point`] is a point there, read
 /// without a coordinate.
 fn projected_overlap<T: Decide>(
@@ -7438,7 +7565,7 @@ fn projected_overlap<T: Decide>(
             } else {
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 charged_cmp(
-                    EE_OVERLAP_CHARGED,
+                    CensusRead::EdgeEdgeOverlapCharged,
                     geom_core::Rounded {
                         value: hi.at - lo.at,
                         error: n,
@@ -7448,7 +7575,7 @@ fn projected_overlap<T: Decide>(
                 )?
             }
         }
-        None => match decide("pm_census_ee_overlap", Margin::of(hi.at - lo.at), band) {
+        None => match decide(CensusRead::EdgesOverlap, Margin::of(hi.at - lo.at), band) {
             Ok(sign) => sign,
             Err(cause) => {
                 errors.push(ValidationError::CensusEscalated { cause });
@@ -7793,7 +7920,7 @@ pub(crate) enum AreaUnread {
     /// undecided.
     Meeting,
     /// The region door's area gate rejected the sign it decided for the
-    /// region the two share less the holes of either (`chart_region_area`:
+    /// region the two share less the holes of either (`ChartRegionRead::Area`:
     /// a conservative ring deduction, never an in-band reading), and the
     /// faces' own reading did not decide it either.
     Deduced,
@@ -7811,7 +7938,7 @@ impl AreaUnread {
     fn of(unread: SameSideUnread) -> Self {
         match unread {
             SameSideUnread::Region(ChartRegionError::Escalated(diag))
-                if diag.predicate == Some("chart_region_area")
+                if diag.predicate == Some(ChartRegionRead::Area.key())
                     && diag.margin.rejected_sign().is_some() =>
             {
                 Self::Deduced
@@ -8442,12 +8569,6 @@ enum Sink {
     Spread,
 }
 
-/// The reader-door question [`opposed_sink`] asks: whether some face of
-/// an opposed pair reads no deeper into the other's solid than the band.
-const OPPOSED_SINK: &str = "pm_census_opposed_sink";
-/// The reading each of its attempts takes: one face's deepest corner.
-const OPPOSED_SINK_CORNER: &str = "pm_census_opposed_sink_corner";
-
 /// **How deep an opposed planar pair Door 1 left undecided may sink one
 /// face into the other's solid.** A point of one face lying behind the
 /// other's plane, against that face's outward normal, lies inside the
@@ -8496,16 +8617,19 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
         };
     }
     let attempt = |depth: T| -> Result<Sign, Ended<Sink>> {
-        let decided =
-            geom_core::k_stats::decide_reported(OPPOSED_SINK_CORNER, Margin::of(depth), band)
-                .map_err(|diag| Ended {
-                    report: if diag.edge_reach().above {
-                        Sink::Spread
-                    } else {
-                        Sink::Shallow
-                    },
-                    ending: AttemptEnd::Undecided(diag),
-                })?;
+        let decided = geom_core::k_stats::decide_reported(
+            CensusRead::OpposedSinkCorner,
+            Margin::of(depth),
+            band,
+        )
+        .map_err(|diag| Ended {
+            report: if diag.edge_reach().above {
+                Sink::Spread
+            } else {
+                Sink::Shallow
+            },
+            ending: AttemptEnd::Undecided(diag),
+        })?;
         match decided.sign {
             Sign::Positive => Err(Ended {
                 ending: AttemptEnd::Unread,
@@ -8514,7 +8638,7 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
             sign @ (Sign::Zero | Sign::Negative) => Ok(sign),
         }
     };
-    let read = geom_core::k_stats::read_in_turn(OPPOSED_SINK, faces, |depth| {
+    let read = geom_core::k_stats::read_in_turn(CensusRead::OpposedSink, faces, |depth| {
         Ok::<_, core::convert::Infallible>(attempt(depth))
     });
     let unanswered = match read {
@@ -8567,7 +8691,7 @@ fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band:
         };
         matches!(
             geom_core::k_stats::decide_reported(
-                "pm_census_unread_slab",
+                CensusRead::UnreadSlab,
                 Margin::of(ha.min(hb) - la.max(lb)),
                 band
             ),
@@ -10637,7 +10761,7 @@ enum TouchSite {
     /// Two edges crossing at one point interior to both
     /// ([`CensusContact::EdgeEdgeCross`]). The finding exists only
     /// where the pass-5 sweep decided the two lines meet
-    /// (`pm_census_ee_gap`, in band escalated there), so the two edges
+    /// (`CensusRead::EdgesGap`, in band escalated there), so the two edges
     /// always span one plane: a beam's bottom edge over a support's top
     /// edge, or two ridges crossed edge on edge. The touch is the
     /// crossing point, and the two links are the edges' two faces
@@ -12080,14 +12204,14 @@ pub(crate) fn answered_in_band(
 ///    its construction (`boxes`' ceiling rows pin that).
 ///
 /// Arm 1 clears a pair ONLY on a definitely-positive separation margin
-/// (`census_backstop_gap` — metre coordinate differences — then the
+/// (`CensusRead::BackstopGap` — metre coordinate differences — then the
 /// turned directions of [`faces_apart`], then a gap in depth about
-/// an axis, a centre or a circle, `census_backstop_depth_gap`, for the
+/// an axis, a centre or a circle, `DepthGapRead::Gap`, for the
 /// nested walls no direction separates: [`depth_gap`], then two planar
 /// faces apart where each meets the other's plane, edge gaps and
 /// placements read in that plane: [`in_plane`]) and refuses anything
 /// weaker; arm 2's box clears only on a definitely-negative
-/// margin (`census_backstop_containment`) and hands anything weaker to
+/// margin (`CensusRead::BackstopContainment`) and hands anything weaker to
 /// the material test.
 ///
 /// A planar × planar pair is skipped only when BOTH faces are bounded
@@ -12438,7 +12562,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 .any(|(alo, ahi, blo, bhi)| {
                     let gap = (blo - ahi).max(alo - bhi);
                     matches!(
-                        decide("census_backstop_gap", Margin::of(gap), band),
+                        decide(CensusRead::BackstopGap, Margin::of(gap), band),
                         Ok(Sign::Positive)
                     )
                 });
@@ -12856,7 +12980,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
                     ];
                     let separated = margins.into_iter().any(|m| {
                         matches!(
-                            decide("census_backstop_containment", Margin::of(m), band),
+                            decide(CensusRead::BackstopContainment, Margin::of(m), band),
                             Ok(Sign::Negative)
                         )
                     });
@@ -13079,7 +13203,12 @@ fn confirm_vertex_vertex<T: Decide>(
         errors.push(stale);
         return;
     };
-    match gap_is_zero_as("pm_census_confirm_vv", Margin::norm3(pa - pb), band, errors) {
+    match gap_is_zero_as(
+        CensusRead::ConfirmVertices,
+        Margin::norm3(pa - pb),
+        band,
+        errors,
+    ) {
         Some(true) | None => {}
         Some(false) => errors.push(stale),
     }
@@ -13129,7 +13258,7 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     if let (Some(e), Some(f)) = (line, plane) {
         for p in [e.p0, e.p1] {
             match signed_is_zero_as(
-                "pm_census_confirm_ef",
+                CensusRead::ConfirmEdgeFace,
                 Margin::of(geom::plane_offset(f.origin, f.normal, p)),
                 band,
                 errors,
@@ -13410,12 +13539,12 @@ pub(crate) fn in_both<E>(
 /// [`placed`]. `Some(None)` where the curved door
 /// leaves the point unread; `None` where a decision escalated or the door
 /// refused (pushed).
-pub(crate) fn face_holds<T: geom_brep::ScalarLanes>(
+pub(crate) fn face_holds<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    on_plane: &'static str,
+    on_plane: N,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<FaceContainment>> {
     use crate::contain::{CurvedPlacement, PlacementError};
@@ -13468,7 +13597,7 @@ fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
         errors.push(stale);
         return;
     }
-    match face_holds(body, face, q, band, "pm_census_confirm_vf", errors) {
+    match face_holds(body, face, q, band, CensusRead::ConfirmVertexFace, errors) {
         Some(Some(FaceContainment::In)) => {}
         Some(Some(_)) => errors.push(stale),
         // `None` is the door's remainder, not a refusal: no
@@ -13980,7 +14109,7 @@ pub fn line_segments_overlap<T: Decide>(
 
 /// **Whether two straight segments that share nothing meet**, read as the census
 /// reads two line edges no record covers: an end of each on an end of
-/// the other (pass 1's `pm_census_vv_gap`), an end of each on the
+/// the other (pass 1's `CensusRead::VertexVertex`), an end of each on the
 /// other's interior (pass 2's reading), then the interiors (pass 5's,
 /// [`ee_meeting`]). `Ok(false)` is the census's "apart": every reading
 /// decided the pair's distance definitely positive.
@@ -13996,7 +14125,12 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
     let (ea, eb) = (segment(a), segment(b));
     let mut errors = Vec::new();
     for (p, q) in [(a.0, b.0), (a.0, b.1), (a.1, b.0), (a.1, b.1)] {
-        match gap_zero_reading("pm_census_vv_gap", Margin::norm3(p - q), band, &mut errors) {
+        match gap_zero_reading(
+            CensusRead::VertexVertex,
+            Margin::norm3(p - q),
+            band,
+            &mut errors,
+        ) {
             Some(Some(_)) => return Ok(true),
             Some(None) => {}
             None => return Err(escalation_pushed(errors)),
@@ -14813,7 +14947,7 @@ fn cuts_of<T: Decide>(
 /// meets the other face's boundary nowhere but along a shared run, and
 /// it is connected, so off a run it lies wholly inside the other face
 /// or wholly out of it, and its midpoint says which; a piece whose
-/// midpoint the band cannot part from an end (`pm_census_arc_piece`) is
+/// midpoint the band cannot part from an end (`CensusRead::ArcPiece`) is
 /// that end's point, read Zero, and one in the escalation gap leaves the
 /// pair unread. With no piece inside, each face's boundary misses the
 /// other's interior: its points are pieces held out or on a run, and
@@ -14956,13 +15090,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
         let q = curve.eval(geom::mid_param(t0, t1));
         // A piece whose midpoint the band cannot part from an end is that
         // end's meeting point; one read in the escalation gap is unread.
-        let apart = |t| {
-            decide(
-                "pm_census_arc_piece",
-                Margin::norm3(q - curve.eval(t)),
-                band,
-            )
-        };
+        let apart = |t| decide(CensusRead::ArcPiece, Margin::norm3(q - curve.eval(t)), band);
         match (apart(t0), apart(t1)) {
             (Ok(Sign::Positive), Ok(Sign::Positive)) => {}
             (Ok(_), Ok(_)) => return Rung::Passes,
@@ -14995,7 +15123,7 @@ fn run_ends<T: Decide>(on: &CarrierSpan<'_, T>, from: &CarrierSpan<'_, T>) -> Ve
 
 /// **`cuts` put in order along `curve`** ([`arc_interiors_meet`]), each
 /// step read as the arc length it subtends, bounded above
-/// (`pm_census_arc_cut_order`): two cuts the band reads as one point
+/// (`CensusRead::ArcCutOrder`): two cuts the band reads as one point
 /// keep either order, and `false` where a step escalated.
 fn along<T: Decide>(curve: &geom::Curve3<T>, cuts: &mut [T], band: Band) -> bool {
     let (_, sup) = geom::carrier_speed::speed_range(curve);
@@ -15003,7 +15131,7 @@ fn along<T: Decide>(curve: &geom::Curve3<T>, cuts: &mut [T], band: Band) -> bool
         let mut j = i;
         while j > 0 {
             let step = Margin::metered_sup(cuts[j] - cuts[j - 1], sup);
-            match decide("pm_census_arc_cut_order", step, band) {
+            match decide(CensusRead::ArcCutOrder, step, band) {
                 Ok(Sign::Negative) => cuts.swap(j - 1, j),
                 Ok(_) => break,
                 Err(_) => return false,
@@ -15548,7 +15676,7 @@ mod tests {
             &mut errors,
             |out| {
                 out.push(pierce.clone());
-                out.push(escalation("pm_census_ef_residual"));
+                out.push(escalation(CensusRead::EdgeFace.key()));
             },
         );
         assert!(found, "the lane found something");
@@ -15559,7 +15687,7 @@ mod tests {
             || ([fa], [fb]),
             &mut errors,
             |out| {
-                out.push(escalation("pm_census_vf_residual"));
+                out.push(escalation(CensusRead::VertexFace.key()));
             },
         );
         assert_eq!(errors, vec![pierce, unread_finding(&pair)]);
@@ -15607,7 +15735,7 @@ mod tests {
                 (EntityId::Vertex(v), EntityId::Face(fb)),
                 || ([first, second], [fb]),
                 &mut errors,
-                |out| out.push(escalation("pm_census_vf_residual")),
+                |out| out.push(escalation(CensusRead::VertexFace.key())),
             );
             assert_eq!(errors, vec![unread_finding(&may)], "{first:?} first");
         }
@@ -16935,13 +17063,13 @@ mod tests {
                     .collect();
                 found.sort();
                 let mut want: Vec<String> = [
-                    ["escalated bool_contact_edge"; 4].as_slice(),
-                    ["escalated pm_census_ee_span"; 4].as_slice(),
+                    ["escalated topo::ContainRead::Edge"; 4].as_slice(),
+                    ["escalated topo::CensusRead::EdgesSpan"; 4].as_slice(),
                     // The merge base reads a vertex-on-edge contact here,
                     // the vertex standing in band off the edge: the edge's
                     // halves now carry that offset as their gap, and the
                     // side reads in band.
-                    &["escalated pm_census_overlap_corner_after_leaving"],
+                    &["escalated topo::CensusRead::OverlapCornerAfterLeaving"],
                     &["contact contradicted"],
                     // The base's alike: the two faces share a strip
                     // `2e-8` wide by at most `5e-10`, inside the band
@@ -18305,7 +18433,7 @@ mod tests {
     fn an_undecided_residual_escalates_by_each_arm_its_signs_reach() {
         let residual = |what: &str, found: Vec<ValidationError>| {
             assert!(
-                escalated(&found).contains(&"pm_census_ef_residual"),
+                escalated(&found).contains(&CensusRead::EdgeFace.key()),
                 "{what}: {found:?}"
             );
             assert!(
@@ -18354,14 +18482,14 @@ mod tests {
         let rows = escalated(&found);
         assert_eq!(
             rows.iter()
-                .filter(|p| **p == "pm_census_ef_residual")
+                .filter(|p| **p == CensusRead::EdgeFace.key())
                 .count(),
             2,
             "{found:?}"
         );
         assert_eq!(
             rows.iter()
-                .filter(|p| **p == "pm_census_ef_pierce_lever")
+                .filter(|p| **p == CensusRead::PierceLever.key())
                 .count(),
             1,
             "{found:?}"
@@ -18396,9 +18524,9 @@ mod tests {
             &mut errors,
         );
         let rows = escalated(&errors);
-        assert!(rows.contains(&"pm_census_vf_residual"), "{errors:?}");
+        assert!(rows.contains(&CensusRead::VertexFace.key()), "{errors:?}");
         assert!(
-            rows.iter().any(|p| *p != "pm_census_vf_residual"),
+            rows.iter().any(|p| *p != CensusRead::VertexFace.key()),
             "the containment read at the vertex: {errors:?}"
         );
     }
@@ -18448,7 +18576,7 @@ mod tests {
         let (cuts, errors) = crossings(0.5, 0.5);
         assert!(cuts.is_none(), "across the line: {cuts:?}");
         assert!(
-            escalated(&errors).contains(&"pm_census_ef_cross_chord"),
+            escalated(&errors).contains(&CensusRead::CrossChord.key()),
             "across the line: {errors:?}"
         );
         let (cuts, errors) = crossings(0.5, 1.5);
@@ -18471,7 +18599,7 @@ mod tests {
         let found = pair_reads([0.3, 0.5, 1.0 + 4e-9], [0.7, 0.5, 1.0 - 4e-9], true);
         let lever = found
             .iter()
-            .filter(|p| **p == "pm_census_ef_pierce_lever")
+            .filter(|p| **p == CensusRead::PierceLever.key())
             .count();
         assert_eq!(lever, 1, "{found:?}");
     }
@@ -18694,7 +18822,7 @@ mod tests {
     fn separated_edges_turned_in_band_read_apart_in_both_sweeps() {
         // The second cube 10 m away and turned by 5e-9 rad: its edges
         // meet the first cube's at sin θ · min_len = 5e-9, inside the
-        // escalation zone of `pm_census_ee_parallel`, metres from any
+        // escalation zone of `CensusRead::EdgesParallel`, metres from any
         // edge. The exact sweep settles the in-band angle by the pair's
         // overlap reading, which finds the segments apart, so no edge
         // pair escalates in either sweep.
@@ -18725,7 +18853,19 @@ mod tests {
             predicates.insert(cause.predicate.expect("a named predicate"));
         }
         assert!(
-            !predicates.iter().any(|p| p.starts_with("pm_census_ee_")),
+            !predicates.iter().any(|p| matches!(
+                <CensusRead as geom_core::decision::Decision>::of_key(p),
+                Some(
+                    CensusRead::EdgesParallel
+                        | CensusRead::EdgesLineGap
+                        | CensusRead::EdgesOverlap
+                        | CensusRead::EdgesGap
+                        | CensusRead::EdgesGapStraddle
+                        | CensusRead::EdgesSpan
+                        | CensusRead::EdgesSpanStraddle
+                        | CensusRead::EdgeEdgeOverlapCharged
+                )
+            )),
             "an edge pair escalated: {predicates:?}"
         );
         assert!(ideal.ee.accepted().is_empty(), "{:?}", ideal.ee.accepted());
@@ -20620,7 +20760,7 @@ mod tests {
     /// arc of the unit circle over 0°–100° and a lone vertex at the
     /// circle's centre, inside the arc's box and a metre off it: the walk
     /// clears the pair and the census records none of the reading's
-    /// decisions (`pm_census_curved_speed_hi`, its first) for it. A lone
+    /// decisions (`CensusSpeedRead::Highest`, its first) for it. A lone
     /// vertex on the arc at 50° is read, and is the unrecorded contact.
     /// Red when the walk's skip is dropped and every candidate is read.
     #[test]
@@ -20656,7 +20796,7 @@ mod tests {
                 .finish()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "pm_census_curved_speed_hi")
+                .filter(|v| v.predicate == CensusSpeedRead::Highest.key())
                 .count();
             assert_eq!(reads > 0, read, "{q:?}: read {reads} times; {errors:?}");
             let found = errors.iter().any(|e| {
@@ -22528,7 +22668,7 @@ mod two_carrier_records {
                 matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause }]
-                        if cause.predicate == Some("pm_census_point_kappa")
+                        if cause.predicate == Some(PointTouchRead::Kappa.key())
                 ),
                 "phi {phi:e}: {errors:?}"
             );
@@ -24382,7 +24522,7 @@ mod edge_pairs_as_segments {
     /// `ε = 10⁻¹²` and a summed length of about `3.6·10³` m (inside the
     /// room, so uncharged): `b` starts `1.1534·10⁻¹²` m before `a`'s end
     /// in ℝ (exact, to 80 digits), a real overlap in `(ε, Kε]`. The
-    /// census escalates `pm_census_ee_overlap` on a margin in band. The
+    /// census escalates `CensusRead::EdgesOverlap` on a margin in band. The
     /// band's own Zero would have been as sound, and the review read
     /// exactly that where `a`'s length was its projection, before it took
     /// the span's one spelling: the derivation at [`span_charge`] rules
@@ -24430,7 +24570,7 @@ mod edge_pairs_as_segments {
         assert!(read.is_none(), "{read:?}");
         assert!(
             matches!(errors.as_slice(), [ValidationError::CensusEscalated { cause }]
-                if cause.predicate == Some("pm_census_ee_overlap")),
+                if cause.predicate == Some(CensusRead::EdgesOverlap.key())),
             "{errors:?}"
         );
     }
@@ -25122,7 +25262,8 @@ mod same_solid_tangent_lines {
         ] {
             let (errors, said) = bore(bands, ub, zb);
             assert!(
-                said.last().map(String::as_str) == Some("escalated contact_tangent_second_order")
+                said.last().map(String::as_str)
+                    == Some("escalated topo::ContactVerifyRead::SecondOrder")
                     && reads_no_touch(&said),
                 "{what}: the second order escalates and reads no touch: {said:?} {errors:?}"
             );

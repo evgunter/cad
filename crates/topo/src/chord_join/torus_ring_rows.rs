@@ -366,8 +366,8 @@ fn winds_as_the_oracle(
     // whether the run's first piece joining it to the end is on the
     // surface (`geom_brep::EndRunRead::At`, one per end-side read: the end
     // rule, PR 7920), and a path's parallel and crest meet
-    // the direction they are placed on (`split_ring_path_parallel_seam`,
-    // `split_ring_path_crest_radial`), which differ by pose, so the
+    // the direction they are placed on (`RingPathRead::ParallelSeam`,
+    // `RingPathRead::CrestRadial`), which differ by pose, so the
     // record per run is a mean, read in twentieths of a verdict; every
     // scale records the same.
     assert_eq!(

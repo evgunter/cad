@@ -11,6 +11,7 @@
 use super::search_kit::band;
 use super::section_cert_rows::{IN, OUT, at, p, plane, v};
 use super::*;
+use crate::boolean::section_cert::SectionCertRead;
 use geom::Surface;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3};
@@ -377,7 +378,7 @@ fn a_wall_within_the_band_everywhere_is_refused_named() {
     let tilted = net(&|i, _| t * (f64::from(u8::try_from(i).unwrap()) - 1.0));
     let s = read(&level(0.0), &tilted);
     assert!(
-        matches!(s, Section::Tangent("pair_section_coincident")),
+        matches!(s, Section::Tangent(read) if read == SectionCertRead::PairCoincident.key()),
         "the wall on the plane: {s:?}"
     );
 }
