@@ -4871,9 +4871,7 @@ fn carrier_foot<T: Decide>(
             t,
             along,
             clamped: None,
-            place: t
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid),
+            place: t.middle().unwrap_or(f64::NAN),
         },
         geom_brep::SplineFootAt::End(HeldEnd::Lo) => CarrierFoot {
             t: held_lo,
@@ -7449,7 +7447,8 @@ mod spline_corner {
     fn a_corner_root_inside_the_carrier_is_admitted_through_the_crossing_door() {
         use crate::offset_derive::{SplineRoot, plane_spline_root};
         use geom_brep::curve_face::Candidates;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let (tol, band) = (Tol::witness(), band());
         let spline = std::sync::Arc::new(segment());
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
@@ -8400,7 +8399,8 @@ mod corner_rows {
 mod moved_radius_rows {
     use geom::{Curve3, Surface};
     use geom_brep::Nappe;
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Unmoved, transport_curve};
 
@@ -8666,7 +8666,8 @@ mod iso_row_span_rows {
     use geom::Surface;
     use geom_brep::Pcurve;
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds as _, Decide, Interval, Point3, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Decide, Interval, Point3, Real};
 
     /// The bilinear patch over `[lo, hi] × [0, 1]`.
     fn patch<T: Decide>(lo: f64, hi: f64) -> Surface<T> {

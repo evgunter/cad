@@ -6160,7 +6160,8 @@ mod torn_hop_rows {
 #[test]
 #[allow(clippy::unwrap_used, reason = "a row over its own fixture")]
 fn a_short_arc_edges_room_is_its_distance() {
-    use geom_core::{Bounds as _, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let zero = tol.eps();
     let of = |x: f64| Interval::from_bounds(x, x);
