@@ -3962,9 +3962,8 @@ pub struct CarriedComponent<T: Real> {
     /// The certificate of the fitted carrier: the general rung's, or the
     /// spline × implicit whole reading's ([`ClassCarrier::Fitted`]);
     /// `None` for a closed form, which lies on both surfaces to rounding.
-    /// A closed form whose carrier is a spline is a smooth arc cut into
-    /// rational spans, its direction continuous at every knot: today a
-    /// plane × cone parabola's or hyperbola's
+    /// A closed form whose carrier is a spline is an exact smooth arc:
+    /// a plane × cone parabola's or hyperbola's
     /// ([`crate::ConicBranch::arc`]).
     pub certificate: Option<SsiCertificate>,
     /// Whether it winds about each surface's carrier, in the order the

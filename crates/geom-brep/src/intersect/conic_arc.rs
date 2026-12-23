@@ -389,15 +389,15 @@ impl<T: Real> OpenConicSection<T> {
     }
 }
 
+/// A branch's vertex, and its arc or the refusal its mint took
+/// ([`OpenConicSection::arcs_over`]).
+pub(crate) type BranchArc<T> = (Point3<T>, Result<Curve3<T>, ConicArcError>);
+
 impl<T: Decide> OpenConicSection<T> {
     /// **The section's arcs over `region`** ([`ConicBranch::arc_over`]),
     /// one per branch the region holds a part of, each beside its
     /// branch's vertex, or the refusal its mint took.
-    pub(crate) fn arcs_over(
-        &self,
-        region: crate::ExtentBall<T>,
-        band: Band,
-    ) -> Vec<(Point3<T>, Result<Curve3<T>, ConicArcError>)> {
+    pub(crate) fn arcs_over(&self, region: crate::ExtentBall<T>, band: Band) -> Vec<BranchArc<T>> {
         self.branches()
             .into_iter()
             .filter_map(|b| Some((b.vertex(), b.arc_over(region, band)?)))
@@ -577,11 +577,11 @@ impl<T: Decide> ConicBranch<T> {
         region: crate::ExtentBall<T>,
         band: Band,
     ) -> Option<Result<Curve3<T>, ConicArcError>> {
-        let pad = band.escalate();
+        let pad: T = band.escalate_width().at();
         let clear = |x: T| {
             matches!(
                 // NO-DECISION: which branches to list, a listed one clear of the region sound.
-                (x - T::from_f64(2.0 * pad)).sign_within(band),
+                (x - (pad + pad)).sign_within(band),
                 Ok(Decided {
                     sign: Sign::Negative,
                     ..
@@ -591,7 +591,7 @@ impl<T: Decide> ConicBranch<T> {
         let centre = region.center();
         let (x, y) = self.frame.in_plane(centre);
         let off = (centre - self.frame.origin()).dot(self.frame.axis());
-        let reach = region.radius() + T::from_f64(3.0 * pad);
+        let reach = region.radius() + (pad + pad + pad);
         let disc = reach.powi(2) - off.powi(2);
         let r = disc.max(T::zero()).sqrt();
         // copysign-mint: asked — which way the branch opens along û, signed by its own L as its

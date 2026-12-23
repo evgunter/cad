@@ -80,7 +80,7 @@ its own arm back off with the rest left on.
 | class | poses | chain | end of the road with every door peeled |
 |---|---|---|---|
 | **plane × cone, ellipse or circle** | R1, R2, R7, B4, C1, X3, T1 | **D1** (cone-first orders) or **D2** (other-first) → D1/D2 → D3 → D4 → D5 → D6 → D7 | **bodies**, all correct (§0.2), ∪ and cone ∖ other included where the result keeps a ring on the cone face (R2, T1): D7's arm reads it (§1.7). |
-| **plane × cone, hyperbola or parabola** | B1, C2, C3, C4 | **D1/D2** → D3, where `plane_cone_section` serves the open conic | the conic refusal (below) |
+| **plane × cone, hyperbola or parabola** | B1, C2, C3, C4 | **D1/D2** → D3, where the section value carries each branch's arc | **bodies** (the open conic, below) |
 | **cone × cylinder, general pose** | R3, R4, B3 | **D1/D2** → D3, `(Cone, Cylinder)` has no frame | `GermFrameUnsupported`: `cone-pairs-in-general-pose-have-no-section-arm` |
 | **coaxial, events on the caps only** | R5, B2 | **D6** first: no germ lands on the cone face | **bodies**, all correct, once D6 lets the cone pairs through |
 | **the apex** | R8; R9; X1, X2; R6 | R8 `CrossingAtConeApex`, R9 `CurvedPierceUnsupported`, both in the sweep, by design. **X1, X2:** past D1, `Escalated { Corner(Straight) }` at `sector_straight`, the apex vertex's cone sector read with a poisoned normal. **R6:** past D1–D5, `Join(Escalated { chord_arc_leave_germ, MarginDiag::Invalid })` | typed refusals; X1, X2 and R6 refuse under the wrong name (§1.2, §1.6) |
@@ -220,7 +220,7 @@ ellipse per Ev's 2026-10-01 ruling):
 | `ApexLinePair` | `Ok(None)`, proved straight (two generators). The table serves it only where the pair stands within the zero band of the real plane's section over the cone face's reach (`pn_apex_pair_reach`: the far start `\|δ\|/D`, or the bound over the face's window along the axis, which a face clear of the apex holds to about the asymptote's offset): in the band the frame escalates, past it the section is the hyperbola below |
 | `ApexTangentLine`, `ApexPoint` | `FrameError::Desync`: a touching configuration the reduction should not have paired, exactly as the sphere arm's `TangentPoint` |
 | `Err(Escalated)`, or the ellipse constructor's `Escalated` or `CircularAxes` | `FrameError::Escalated`: the classifier read a definite tilt, but the carrier cannot tell the curve from a circle |
-| `OpenConic`, a parabola or hyperbola | **a typed refusal naming the conic**, not a desync: its arcs are NURBS carriers the Boolean has no crossing layer for |
+| `OpenConic`, a parabola or hyperbola | each branch's arc over the region, a carried component; **a typed refusal naming the conic**, not a desync, where the arc cannot be written |
 
 **The extent** `plane_cone_section` meters its aperture and conic-type
 margins at is the frame's own `FrameExtent::Reach`: the cone face's
