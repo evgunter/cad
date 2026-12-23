@@ -8,7 +8,9 @@
 //! by the sideways displacement it runs up while `s` keeps that sign. On
 //! a plane that is the levered sine, `s` times the face's extent along
 //! that line. On a curved face `s` falls to zero at the silhouette, and
-//! what the face runs up past it is of second order.
+//! what the face runs up past it is of second order. The extent is the
+//! leaning part's reach along that direction, and not the longest line in
+//! it, which at a face's corner is shorter.
 //!
 //! **It is the face that is read, never its carrier past the face.** Each
 //! way is bounded from both sides ([`LeanRun`]): from below at points

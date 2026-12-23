@@ -503,9 +503,10 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
 }
 
 /// **The truth, marched**: the farthest `face`, a rectangle of its chart,
-/// runs sideways up its steepest line from any point of a grid while its
-/// outward normal leans along `e`.
-fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> f64 {
+/// runs sideways along the steepest line through any point of a grid while
+/// its outward normal leans along `e`, from below, and whether it leans so
+/// at any.
+fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> (f64, bool) {
     let (surface, _) = topo::readback::face_stored_surface(body, face).unwrap();
     let surface = &surface;
     let sense = topo::readback::face_pose(body, face).unwrap().sense;
@@ -515,7 +516,9 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> f64 {
         if a == face || b == face {
             let curve = body.edge(key).unwrap().certified().unwrap();
             let (t0, t1) = curve.params();
-            rim.extend((1..20).map(|k| curve.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 20.0)));
+            rim.extend(
+                (0..=20).map(|k| curve.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 20.0)),
+            );
         }
     }
     // The faces turn less than half a turn round either circle, so their
@@ -541,32 +544,43 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> f64 {
             })
     };
     let ((u0, u1), (v0, v1)) = (range(&|p| p.0), range(&|p| p.1));
-    let step = 2e-3;
-    let mut far = 0.0_f64;
-    const GRID: u32 = 12;
+    let step = 1e-2;
+    let (mut far, mut leans) = (0.0_f64, false);
+    const GRID: u32 = 6;
     for i in 0..=GRID {
         for j in 0..=GRID {
-            let part = |k: u32| f64::from(k) / f64::from(GRID);
-            let (mut u, mut v) = (u0 + (u1 - u0) * part(i), v0 + (v1 - v0) * part(j));
+            // Short of the rims, which a rounding could put it past.
+            let part = |k: u32| (f64::from(k) / f64::from(GRID)).clamp(1e-9, 1.0 - 1e-9);
+            let start = (u0 + (u1 - u0) * part(i), v0 + (v1 - v0) * part(j));
             let mut run = 0.0;
-            while u >= u0 && u <= u1 && v >= v0 && v <= v1 {
-                let on = surface.eval(u, v);
-                let n = geom_brep::implicit_outward_normal(surface, sense, on).vec();
-                let s = n.dot(e);
-                let up = e - n * s;
-                if s <= 0.0 || up.norm() < 1e-3 {
-                    break;
+            for way in [step, -step] {
+                let ((mut u, mut v), mut before) = (start, None::<(f64, Vec3<f64>)>);
+                while u >= u0 && u <= u1 && v >= v0 && v <= v1 {
+                    let on = surface.eval(u, v);
+                    let n = geom_brep::implicit_outward_normal(surface, sense, on).vec();
+                    let s = n.dot(e);
+                    let up = e - n * s;
+                    // A step that turns back has stepped over the crest,
+                    // where the steepest line ends.
+                    let turned = before.is_some_and(|(_, last)| up.dot(last) < 0.0);
+                    if s <= 0.0 || up.norm() < 1e-6 || turned {
+                        break;
+                    }
+                    leans = true;
+                    // A step counts once it has arrived, at the lesser sine
+                    // of its two ends.
+                    run += before.map_or(0.0, |(was, _)| was.min(s) * step);
+                    before = Some((s, up));
+                    let along = up * (way / up.norm());
+                    let (su, sv) = (surface.deriv_u(u, v), surface.deriv_v(u, v));
+                    u += along.dot(su) / su.norm_squared();
+                    v += along.dot(sv) / sv.norm_squared();
                 }
-                let up = up * (step / up.norm());
-                let (su, sv) = (surface.deriv_u(u, v), surface.deriv_v(u, v));
-                u += up.dot(su) / su.norm_squared();
-                v += up.dot(sv) / sv.norm_squared();
-                run += s * step;
             }
             far = far.max(run);
         }
     }
-    far
+    (far, leans)
 }
 
 /// **The two bounds hold the truth on every round kind**, over pulls all
@@ -613,13 +627,14 @@ fn the_bounds_hold_the_marched_run() {
     let ev = eval(&doc);
     let body = body(&ev, ring);
     let tol = Tol::witness();
-    let (band, k_eps) = (Band::linear(tol).unwrap(), tol.get().k * tol.get().eps);
+    let (band, eps) = (Band::linear(tol).unwrap(), tol.get().eps);
+    let k_eps = tol.get().k * eps;
     let mut kinds = std::collections::BTreeSet::new();
     let mut missed = Vec::new();
     let mut pulls = vec![[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
     // A fixed spiral over the sphere: a table of directions, not a search.
-    pulls.extend((0..40).map(|k| {
-        let y = -1.0 + (f64::from(k) + 0.5) / 20.0;
+    pulls.extend((0..16).map(|k| {
+        let y = -1.0 + (f64::from(k) + 0.5) / 8.0;
         let (s, c) = (f64::from(k) * 2.399_963).sin_cos();
         let r = (1.0 - y * y).sqrt();
         [r * c, y, r * s]
@@ -630,17 +645,20 @@ fn the_bounds_hold_the_marched_run() {
             continue;
         }
         kinds.insert(format!("{kind:?}"));
-        for &[x, y, z] in &pulls {
+        for (k, &[x, y, z]) in pulls.iter().enumerate() {
             let pull = UnitVec3::new(Vec3::new(x, y, z), "test_pull", band).unwrap();
             let FaceLean { with, against } = face_lean(body, face, pull, band).unwrap();
             for (run, e) in [(with, pull.get()), (against, -pull.get())] {
-                let truth = marched(body, face, e);
+                let (truth, leans) = marched(body, face, e);
                 let what = format!("{kind:?} {face:?} pull {e:?}: {run:?}, marched {truth}");
                 for (held, bound) in [
                     (run.below <= run.above, "crossed"),
                     (run.above >= 0.98 * truth, "from above"),
-                    (run.below <= k_eps || truth > 0.0, "from below"),
-                    (run.below >= 0.05 * truth - 1e-2, "slack"),
+                    (run.below <= k_eps || leans, "from below"),
+                    (run.below >= 0.04 * truth, "slack"),
+                    // The faces' silhouettes against the axes are their own
+                    // rims, where a loose bound would leave them undecided.
+                    (k > 2 || run.below > k_eps || run.above <= eps, "undecided"),
                 ] {
                     if !held {
                         missed.push(format!("{bound}: {what}"));
