@@ -10717,6 +10717,131 @@ fn present_plane<'a>(
         };
         Some(read())
     };
+    // The face's stored vertices in its chart, by key.
+    let face_points = || -> Vec<(VertexKey, Point2<Interval>)> {
+        b.vertices
+            .iter()
+            .map(|(&k, &p)| (k, plane_point(&frame, p, [None; 2])))
+            .collect()
+    };
+    // Whether each vertex of the face stands on the face side of the line
+    // of every edge it does not end, read by its sign: a face of one loop is
+    // then the convex hull of its vertices. `None` where an edge is unread.
+    let convex_by_sign = || -> Option<bool> {
+        let points = face_points();
+        for i in 0..b.edges.len() {
+            let ((p, _), (q, _)) = segment(i).ok()?;
+            let n = toward_face([q.x - p.x, q.y - p.y], orientation);
+            let ends = b.edges.get(i)?.ends;
+            let inside = |(k, w): &(VertexKey, Point2<Interval>)| {
+                ends.contains(k) || leans_in(lean(n, [w.x - p.x, w.y - p.y]))
+            };
+            if !points.iter().all(inside) {
+                return Some(false);
+            }
+        }
+        Some(true)
+    };
+    // **A convex face on its one shared edge**: a face bounded by one loop
+    // of three or more line edges, each vertex on the face side of the line
+    // of every edge it does not end (a side, read by its sign), in a cell
+    // near one edge `e` the pair shares and no other shared cell but its
+    // ends. It is read as the half-plane on the face side of `e`'s line,
+    // over the cell's part of the face's own reach along it and off it.
+    //
+    // **Why that holds the face's part of the cell.** A convex face lies on
+    // the face side of each of its edges' lines, whichever of them the cell
+    // holds, so nothing is asked of the other edges but their sides.
+    //
+    // **Why its zero is the shared edge alone.** The side `y = 0` runs on
+    // past `e`'s ends, where a partner may cross `e`'s line. The rectangle's
+    // points there are the plane's and not the face's: each vertex but
+    // `e`'s own two stands strictly off the line, so the face meets it in
+    // `e` and nowhere else. A separator zero on the line and signed off it
+    // then parts the face from whatever lies on its other side, and a
+    // partner that comes back over the line is not signed.
+    //
+    // No width is asked. A wall far smaller than its partner's smallest cell
+    // keeps three edges or more in every cell walked, and its partner's own
+    // surface has the whole of it on one side: here it is presented, so
+    // that surface signs it. `None` where the face is not so convex or the
+    // pair shares more than `e` here.
+    let on_one_edge = || -> Option<Result<Presentation<'a>, Unpresented>> {
+        let &[e] = near_edges else {
+            return None;
+        };
+        let order = b.walk_alone()?;
+        if b.edges.len() < 3 || order.len() != b.edges.len() || !edges.contains(&e) {
+            return None;
+        }
+        let ends = b.edges.get(e)?.ends;
+        if !near_vertices.iter().all(|v| ends.contains(v)) || !convex_by_sign()? {
+            return None;
+        }
+        let ((p, ta), (q, tb)) = match segment(e) {
+            Ok(ends) => ends,
+            Err(unread) => return Some(Err(unread)),
+        };
+        let a = [q.x - p.x, q.y - p.y];
+        let bv = toward_face(a, orientation);
+        let len2 = a[0].powi(2) + a[1].powi(2);
+        let place = |u: Interval, v: Interval| {
+            let d = [u - p.x, v - p.y];
+            (
+                (d[0] * a[0] + d[1] * a[1]) / len2,
+                (d[0] * bv[0] + d[1] * bv[1]) / len2,
+            )
+        };
+        let (x, y) = place(cell_u, cell_v);
+        // The face's own reach, over its stored vertices and its edges' ends,
+        // which differ by the vertex residual.
+        let ends_of_edges = (0..b.edges.len())
+            .filter_map(|i| segment(i).ok())
+            .flat_map(|((p, _), (q, _))| [p, q]);
+        let (mut left, mut right, mut top) = (0.0_f64, 1.0_f64, 0.0_f64);
+        for w in face_points()
+            .into_iter()
+            .map(|(_, w)| w)
+            .chain(ends_of_edges)
+        {
+            let (xw, yw) = place(w.x, w.y);
+            if !(xw.is_certified() && yw.is_certified()) {
+                return Some(Err(Unpresented::Local(None)));
+            }
+            left = left.min(certified_lo(xw));
+            right = right.max(certified_hi(xw));
+            top = top.max(certified_hi(yw));
+        }
+        if !(x.is_certified() && y.is_certified()) {
+            return Some(Err(Unpresented::Local(None)));
+        }
+        let (x0, x1) = (certified_lo(x).max(left), certified_hi(x).min(right));
+        let y1 = certified_hi(y).min(top);
+        // Off the line on its other side, or past the face's reach along it,
+        // the cell holds none of the face.
+        if x0 >= x1 || y1 <= 0.0 {
+            return Some(Ok(Presentation::Vacuous));
+        }
+        Some(Ok(Presentation::Of(Box::new(Presented {
+            surface: piece.surface,
+            map: Map::Affine {
+                o: [p.x, p.y],
+                a,
+                b: bv,
+            },
+            x: (x0, x1),
+            y: (0.0, y1),
+            zero: Zero::Side(
+                Side::YLo,
+                Along::over(piece.surface, b, e, 0.0 <= x0 && x1 <= 1.0, || {
+                    segment_params(ta, tb, (x0, x1))
+                }),
+            ),
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        }))))
+    };
     // **A convex face held whole**: a cell holding every edge of a face
     // bounded by one loop of three or more line edges, each vertex on the
     // face side of the line of every edge it does not end (a side, read
@@ -10882,7 +11007,7 @@ fn present_plane<'a>(
                     read => return read,
                 }
             }
-            whole().unwrap_or(last)
+            on_one_edge().or_else(whole).unwrap_or(last)
         }
         // Four or more line edges. Where four or more end at one vertex
         // of the cell, every cell holding that vertex holds them all, so
@@ -10900,7 +11025,9 @@ fn present_plane<'a>(
             };
             match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
                 Some(v) if edges.len() == at(v) && piece.local.vertices == [v] => sectors(v),
-                _ => whole().unwrap_or(Err(Unpresented::Local(None))),
+                _ => on_one_edge()
+                    .or_else(whole)
+                    .unwrap_or(Err(Unpresented::Local(None))),
             }
         }
     }
@@ -35535,17 +35662,16 @@ mod presentation_rows {
     /// **A whole face read whole is thin, convex and framed on what the
     /// pair shares, or `Local`**: in a cell listing every edge and vertex,
     /// a pentagon whose reflex corner dips below its first edge's line,
-    /// the parallelogram of the row above shared on two opposite edges,
-    /// and shared on its first edge with its far vertex shared too, each
-    /// half the band across, and that parallelogram two and a half bands
-    /// across and a unit across, wider than twice the band, read `Local`.
-    /// Red where a whole face is read with no convexity decided (the
-    /// pentagon's rectangle on its first corner then drops the dip),
-    /// framed on a corner what the pair shares does not lie on, or read
-    /// wider than twice the band: at three bands or more (the two and a
-    /// half bands' face), or at any width (a body's faces are then read
-    /// whole in its first cell, and the walk certifies there what it
-    /// split before).
+    /// sharing nothing and sharing that edge, a parallelogram a unit across
+    /// dented by `1.1ε` at a vertex added to its far side, sharing its first
+    /// edge, the parallelogram of the row above shared on two opposite
+    /// edges, and shared on its first edge with its far vertex shared too,
+    /// and that parallelogram two and a half bands across and a unit
+    /// across, sharing nothing, read `Local`.
+    /// Red where a face is read with no convexity decided (the pentagon's
+    /// rectangle then drops the dip), or with a dent past ε let through,
+    /// framed on a corner what the pair shares does not lie on, or, but
+    /// for a face on its one shared edge, read wider than twice the band.
     #[test]
     fn a_whole_face_not_convex_or_shared_off_its_frame_is_local() {
         let tol = Tol::witness();
@@ -35569,6 +35695,17 @@ mod presentation_rows {
         let bands = vec![at(0.0, 0.0), at(5.0, 0.0), at(6.0, 5.0), at(1.0, 5.0)];
         let bands_cell = ((3.0 - s, 3.0 + 7.0 * s), (-2.0 - s, -2.0 + 6.0 * s));
         let wide_cell = ((2.0, 4.0), (-3.0, 0.0));
+        // Its far side, `y = 1` over a base on `y = 0`, dented inward.
+        let dented: Vec<(f64, f64)> = [
+            (0.0, 0.0),
+            (0.9, 0.0),
+            (0.9, 1.0),
+            (0.4, 1.0 - 1.1 * tol.eps()),
+            (0.0, 1.0),
+        ]
+        .iter()
+        .map(|&(x, y)| (3.0 + x, -2.0 + y))
+        .collect();
         for (what, pts, (edges, near), cell) in [
             (
                 "a pentagon dipping below its first edge",
@@ -35589,15 +35726,27 @@ mod presentation_rows {
                 cell,
             ),
             (
+                "a pentagon dipping below its shared edge",
+                &dipped,
+                (&[0][..], &[][..]),
+                cell,
+            ),
+            (
+                "a parallelogram dented past ε",
+                &dented,
+                (&[0][..], &[][..]),
+                wide_cell,
+            ),
+            (
                 "a parallelogram two and a half bands across",
                 &bands,
-                (&[0][..], &[][..]),
+                (&[][..], &[][..]),
                 bands_cell,
             ),
             (
                 "a parallelogram a unit across",
                 &wide,
-                (&[0][..], &[][..]),
+                (&[][..], &[][..]),
                 wide_cell,
             ),
         ] {
@@ -35611,6 +35760,77 @@ mod presentation_rows {
                 ),
                 "{what}: Local"
             );
+        }
+    }
+
+    /// **A convex face on its one shared edge is read at any width**: a
+    /// dovetail wider below than its shared edge, half a band, `500ε` and a
+    /// unit across, in cells listing three of its edges or all four and
+    /// both its shared edge's ends. The rectangle holds every point of the
+    /// face in the cell, its zero is the shared edge's side, and that side is
+    /// on the edge only in a cell that stays inside its ends. Cells off the
+    /// edge's line, and past the face along it, hold none of the face.
+    /// Red where such a cell is `Local`, where the rectangle stops at the
+    /// shared edge's ends (the dovetail's flanks are dropped), or where a
+    /// side run past them is taken as on the edge.
+    #[test]
+    fn a_convex_face_on_its_one_shared_edge_is_read_at_any_width() {
+        let tol = Tol::witness();
+        for s in [0.5 * tol.eps() * tol.k(), 500.0 * tol.eps(), 1.0] {
+            let at = |x: f64, y: f64| (3.0 + s * x, -2.0 + s * y);
+            let pts = [at(0.0, 0.0), at(1.0, 0.0), at(2.0, 1.0), at(-1.0, 1.0)];
+            let (plane, b) = polygon_face(&pts);
+            let cell = |x: (f64, f64), y: (f64, f64)| {
+                let (p, q) = (at(x.0, y.0), at(x.1, y.1));
+                ((p.0, q.0), (p.1, q.1))
+            };
+            let points = polygon_points(&pts);
+            let (all, three) = (
+                holding(&[0, 1, 2, 3], &[1, 2]),
+                holding(&[0, 1, 3], &[1, 2]),
+            );
+            for (what, cell, on_edge) in [
+                ("boxing it", cell((-3.0, 4.0), (-1.0, 3.0)), Some(false)),
+                ("across one end", cell((0.5, 1.5), (-0.2, 0.3)), Some(false)),
+                ("inside the edge", cell((0.2, 0.8), (-0.2, 0.3)), Some(true)),
+                ("off the line", cell((-1.0, 2.0), (-1.0, -0.1)), None),
+                ("past the face", cell((2.5, 3.0), (-0.5, 0.5)), None),
+            ] {
+                for local in [&all, &three] {
+                    let what = format!("{s:e} across, a cell {what}");
+                    let read = present_near(&plane, &b, cell, local, (&[0], &[]))
+                        .unwrap_or_else(|e| panic!("{what}: presented, not {e:?}"));
+                    let Some(on_edge) = on_edge else {
+                        assert!(matches!(read, Presentation::Vacuous), "{what}: Vacuous");
+                        continue;
+                    };
+                    let Presentation::Of(q) = read else {
+                        panic!("{what}: one rectangle")
+                    };
+                    assert!(
+                        matches!(&q.zero, Zero::Side(Side::YLo, a)
+                            if a.edges == [edge(1)] && a.on_edges == on_edge),
+                        "{what}: {:?}",
+                        q.zero
+                    );
+                    let slack = 1e-6_f64.max(30.0 * f64::EPSILON / s);
+                    for &p in points.iter().filter(|p| {
+                        cell.0.0 <= p.0 && p.0 <= cell.0.1 && cell.1.0 <= p.1 && p.1 <= cell.1.1
+                    }) {
+                        let [x, y] = in_frame(&q, [p.0, p.1]);
+                        assert!(
+                            q.x.0 - slack <= x
+                                && x <= q.x.1 + slack
+                                && q.y.0 - slack <= y
+                                && y <= q.y.1 + slack,
+                            "{what}: the face's point {p:?} at {:?} is in {:?} × {:?}",
+                            (x, y),
+                            q.x,
+                            q.y
+                        );
+                    }
+                }
+            }
         }
     }
 
