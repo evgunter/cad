@@ -598,22 +598,29 @@ quantified over its points, and its name says how.
 
 - `AllZero`: every point's stand-off is Zero, proved by a bound from
   above over the cover, decided Zero.
-- `AllNonzero`: every point's is past the band on one side, proved by a
+- `AllOnSide`: every point's is past the band on one side, proved by a
   bound from below over the cover, decided past it.
+- `AllOnSideOrZero`: every point's is on one side or Zero, so none
+  stands off the other way by more than ε, proved by a bound from above
+  over the cover on how far the extent stands the other way, decided
+  Zero or on the side.
 - `SomeNonzero`: a known point's is past the band.
 
 Each is a type that holds what proves it: an All claim its cover,
-`SomeNonzero` its point and a bound from below on that point's
-stand-off. `AllNonzero` proves `SomeNonzero` at any known point;
-`SomeNonzero` proves neither All claim and refutes `AllZero`.
-`SomeZero`: a known point's is Zero. It proves neither All claim,
-refutes `AllNonzero`, and is no type of its own. A number decided past
-the band that is neither a bound from below over the cover nor a known
-point's stand-off proves none of them. At one point the claims are the
-band's Zero and definite sign. Where none of the claims a verdict acts
-on is proved, the reading is refused, and its refusal says which: in
-band where a number it read lies in the band, unread where no point it
-needs is known.
+`AllOnSideOrZero` its side besides, and `SomeNonzero` its point and a
+bound from below on that point's stand-off. `AllOnSide` proves
+`SomeNonzero` at any known point; `SomeNonzero` proves no All claim and
+refutes `AllZero`. `AllZero` is `AllOnSideOrZero` of both sides,
+`AllOnSide` proves it of its own side, and a `SomeNonzero` on the other
+side refutes it. An `AllOnSideOrZero` alone proves neither a contact nor
+a definite sign. `SomeZero`: a known point's is Zero. It proves no All
+claim, refutes `AllOnSide`, and is no type of its own. A number decided
+past the band that is neither a bound from below over the cover nor a
+known point's stand-off proves none of them. At one point the claims are
+the band's Zero and definite sign. Where none of the claims a verdict
+acts on is proved, the reading is refused, and its refusal says which:
+in band where a number it read lies in the band, unread where no point
+it needs is known.
 
 **What a tilt proves.** A tilt moves a point by the tilt times its
 distance from the line it turns about, which passes through the site the
@@ -640,18 +647,35 @@ A lever read from one point is known from another only to within the
 distance between the two, and a datum read at the first has their offset
 as a term of its reading at the second, in metres.
 
-- *Two directions.* A verdict on the turn between two directions out of
-  one point, each with its own extent, when used over the part where
-  both run, is levered at the lesser of the two extents' far distances
-  from that point, each read from below and from above. A verdict used
-  over more or less reads the extent it is used over.
-- *A direction drawn between two such directions* has no extent of its
-  own, and a verdict on it reads the extent it is used over, as far as
-  that runs along the direction. Inside the wedge of two extents that is
-  the segment joining their far points, each read from below and from
-  above, and not their lesser; turned outside it (a corner past half a
-  turn), that same part; else the face the direction lies in, or, for a
-  cone's axis, its rulings.
+- *Two edges out of one point.* One lies on the side of the other, about
+  the normal of the face they are read in, on which it first stands
+  clear of it, going out over the part where both run: as far as the
+  lesser of their two far distances from the point. Two vertices within
+  ε of each other are one point here, and each edge is read where it
+  stands. The side is proved on a part of that, from the point out to a
+  point known on the shorter edge: the known point is `SomeNonzero` off
+  the other edge on that side, and the part is `AllOnSideOrZero` there.
+  Such parts are nested, so no two can disagree, and the verdict says
+  nothing past its part. The two run together only where the whole part
+  where both run is `AllZero`; a shorter one says nothing, since any two
+  curves out of one point are within ε near it. Where the two bound no
+  common face, what is read is that they stand clear, and in which
+  direction.
+
+  The stand-off is from the other edge itself: a surface through that
+  edge stands in for it only where it is shown to cut the face squarely
+  enough. The tilt between their tangents proves a side only where the
+  edges' bend is bounded over the part. Between straight edges the known
+  point is the shorter one's far end, and its stand-off is the tilt
+  times that length.
+- *A direction drawn between two such edges* has no extent of its own.
+  It is a line that an edge out of the point is held against. A verdict
+  on the direction itself, against a surface, reads the extent it is
+  used over, as far as that runs along the direction. Inside the wedge
+  of two extents that is the segment joining their far points, each read
+  from below and from above, and not their lesser; turned outside it (a
+  corner past half a turn), that same part; else the face the direction
+  lies in, or, for a cone's axis, its rulings.
 
 ## The session box
 
