@@ -218,11 +218,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
-    // Whether a crossing or meeting a spline edge or face found lies on
-    // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
-    // own subjects.
-    (geom_brep::CompositeRead::RootOn.key(), &BOOLEAN),
-    (geom_brep::SplineFaceRead::RootOn.key(), &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door
@@ -547,6 +542,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("enclosure_sign_as"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
+    NameCarrier::Const("TIED_VERTEX_NORMAL"),
     NameCarrier::Const("MOVED_RADIUS"),
     NameCarrier::Const("SPLIT_SIDE_FACE_REACH"),
     NameCarrier::Const("SPLIT_EDGE_SIDE"),
