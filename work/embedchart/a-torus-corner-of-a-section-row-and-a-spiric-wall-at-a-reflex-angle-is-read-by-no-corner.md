@@ -3,6 +3,7 @@ id: a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-
 kind: issue
 title: A torus face's corner between a section spline's row and a spiric wall image, just past three quarters of a turn, is read by no corner
 status: open
+priority: P1
 opened: 2026-12-23
 cost: M
 refs: [a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading]
@@ -33,6 +34,60 @@ face's side. Here it leaves onto the other side, and the reading as one
 run is offered only where `runs_through` holds, which a torus's chart does
 not. That much is read off the code; the exit was not traced on this body.
 
-A fix is a run of a projected row on into a wall image on a torus, or a
-notch's reading (`present_notch`), which reads a reflex corner as two
-convex pieces.
+## Traced on the bodies (2026-12-23)
+
+On main with PRs 9967, 9971 and 10029 and the obtuse-corner change, f64,
+ε 1e-9. The general pose reaches 14 bodies in 15 minutes, and 8 refuse, each
+on torus/plane pairs across the section after 142 to 176 splits. Three were
+read, with the same leans and the same readings: torus `3v1` with plane
+`9v1` at edge 16v1, stuck at 8v1 (and met at 10v1); plane `5v1` with torus
+`10v5` at 31v1, at 19v1 and 20v1; plane `4v3` with torus `7v3` at 15v1, at
+7v1 and 9v1. At each vertex the torus holds the section's projected row
+(shared) and a spiric, and reads `Structural`; the plane is stuck there too.
+The other five were not read.
+
+## One corner, in coordinates
+
+The donut is `R = 2`, `r = 0.5` about `y`; the bar B3 is a 0.02 m square
+prism along `d = (0, 0.3, 1)/1.0440` through `(0, 0.25, 2)`. It goes through
+the tube, so each torus face that keeps the outside of the bar has a square
+hole of four edges. Two opposite edges lie on the planes `x = ±0.01`,
+parallel to the torus's axis: **spirics**, whose images are walls, almost
+meridians. The other two lie on the bar's oblique sides: **section
+splines**, projected rows, almost parallels.
+
+The corner at 8v1 of torus `3v1` (computed from the surfaces; the traced
+body's 270.19 agrees):
+
+| | |
+|---|---|
+| `V` | `(0.01, 0.092117, 1.508526)` |
+| angle of the face at `V` | 270.193 degrees (the hole's is 89.807) |
+| shared edge | the row, curvature 0.733 per metre, 0.336 of it in the torus's tangent plane |
+| next edge | the spiric, curvature 2.000, 0.013 of it in the tangent plane |
+| lean, over the edge's 0.02 m | −0.01999989 m: decided, onto the far side |
+| partner | the bar's side `9v1`, a plane, 62.7 degrees from the torus along the row |
+| the partner's corner at `V` | the row and the bar's straight edge, 90.42 degrees or 89.58 |
+
+The other seven corners of the two holes are 269.79, 269.91, 270.10 and
+270.19 degrees, each twice (the last counting this one).
+
+## Why each reading declines
+
+- **The shared curve alone** (`present_curved`): the next edge has to leave
+  onto the curve's face side. It leaves onto the other, decided, so
+  `Structural`.
+- **The two edges as one run**: offered on a chart with no periodic axis
+  (`runs_through`), for two wall images (`walls_run`), for two shared edges
+  (`shared_run`), or at a vertex shared alone (`alone_run`). This is none.
+- **The shared curve as a wall** (`present_wall`): the shared edge is the row,
+  which is no wall image.
+- **A line corner**: neither edge is a coordinate line. At `V` the row is
+  0.12 degrees off a parallel and the spiric 0.07 degrees off a meridian.
+- **The notch** (`present_notch`, a torus's reflex corner in two pieces): for
+  two wall images. Its first piece is the face above the shared edge and that
+  edge continued past `V`, held by the graph separator on the carrier. A
+  spiric's closed form continues; a projected row has none past its end
+  (`extends_past_span`).
+- **The quadrant at a vertex alone** (`present_vertex_corner`): the edge is
+  shared, and a reflex sector has no plane through `V` that signs it.
