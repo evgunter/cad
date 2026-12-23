@@ -1003,14 +1003,15 @@ impl Cleared {
     }
 }
 
-/// **A clearance claim's row**, its answer the run's own: `answer`.
+/// **A clearance claim's row**, its answer the run's own: `answer`,
+/// its seats said by `by`, the speaker for the run's names.
 fn cleared(
     doc: &Doc<ProfileProgram>,
+    by: Speaker<'_>,
     [a, b]: [pncad::document::VarId; 2],
     bounds: &pncad::document::ClearanceBounds<pncad::document::VarId>,
     answer: pncad::analysis::ClearanceOutcome,
 ) -> Cleared {
-    let by = Speaker::of(doc);
     let bound = |var: pncad::document::VarId| match crate::props::variable_value(doc, var) {
         Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
             value: Computed {
@@ -1990,14 +1991,14 @@ fn requirement_readout(
         ValuePayload::Assertion(verdict) => verdict.clone(),
         other => unreachable!("an assertion evaluated to {}", other.kind_name()),
     };
+    let by = Speaker::of(doc).within(evaluation);
     match (claim, stand) {
         (Claim::Clearance { a, b, bounds }, stand) => {
             let answer = match stand {
                 Stand::Value(value) => match verdict(value) {
-                    AssertionVerdict::Clearance(report) => pncad::analysis::ClearanceOutcome::of(
-                        report.verdict(),
-                        Speaker::of(doc).within(evaluation),
-                    ),
+                    AssertionVerdict::Clearance(report) => {
+                        pncad::analysis::ClearanceOutcome::of(report.verdict(), by)
+                    }
                     AssertionVerdict::Holds { .. }
                     | AssertionVerdict::Violated { .. }
                     | AssertionVerdict::Unevaluated { .. } => {
@@ -2008,7 +2009,13 @@ fn requirement_readout(
                 // none of them, in the certifying door's words.
                 Stand::Family(_) => pncad::analysis::ClearanceOutcome::over_members(doc, id),
             };
-            Some(Readout::Clearance(cleared(doc, [*a, *b], bounds, answer)))
+            Some(Readout::Clearance(cleared(
+                doc,
+                by,
+                [*a, *b],
+                bounds,
+                answer,
+            )))
         }
         (
             Claim::Value {
@@ -2310,21 +2317,17 @@ pub fn part_file(node: &Node<ProfileProgram>, files: &PartFiles) -> Option<Strin
 /// the last is the failing node's own refusal.
 ///
 /// Each line is that node's refusal exactly as its own document says it,
-/// a node of `doc` spoken from it and a part's node as the pinned part
+/// a node of the document on screen by `by` and a part's node as the pinned part
 /// holds it ([`pncad::document::CarriedLevel::line_in`]); the document
 /// it is in is its label ([`CarriedLine::document`]).
-pub fn carried_lines(
-    doc: &Doc<ProfileProgram>,
-    kind: &NodeErrorKind,
-    files: &PartFiles,
-) -> Vec<CarriedLine> {
+pub fn carried_lines(by: Speaker<'_>, kind: &NodeErrorKind, files: &PartFiles) -> Vec<CarriedLine> {
     kind.carried_chain()
         .map(|level| CarriedLine {
             document: match level.document {
                 CarriedIn::ThisDocument => THIS_DOCUMENT.to_owned(),
                 CarriedIn::Part { doc_ref, .. } => files.name(doc_ref.id).to_owned(),
             },
-            line: level.line_in(doc),
+            line: level.line_in(by),
         })
         .collect()
 }
@@ -2511,7 +2514,7 @@ fn status_of(
         // asks which node a failure is
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
-            carried: carried_lines(doc, &error.kind, files),
+            carried: carried_lines(Speaker::of(doc).within(evaluation), &error.kind, files),
             site: site_lines(doc, evaluation, error.node, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })

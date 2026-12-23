@@ -1681,7 +1681,7 @@ fn product_fault<T: topo::AtRestPolicy + Decide>(
             })
         }
     };
-    let held = crate::spoken::held_by(&InPart(&arm(Arc::default())), part);
+    let held = crate::spoken::held_within(&InPart(&arm(Arc::default())), part, &evaluation);
     arm(Arc::new(held))
 }
 

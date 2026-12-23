@@ -138,11 +138,9 @@ fn a_part_not_at_hand_says_the_copy_and_the_kind() {
     );
 }
 
-/// **An instance in a part is said too, and the gather of the part's
-/// product is not**: its own document's drawing never says it. Red if a
-/// level is left out, or if the gather is said as a read.
-#[test]
-fn a_copy_in_a_copy_is_said_from_the_outside_in() {
+/// An assembly that adds a pin, added to a host: the host, the copy, and
+/// the options that find both parts.
+fn copy_in_a_copy() -> (ProfileDoc, RecipeNodeId, EvalOptions) {
     let mut store = PartStore::new();
     let (pin, _) = block("nested-pin", "the pin's block");
     let part = store.insert(pin, Tol::witness());
@@ -155,6 +153,15 @@ fn a_copy_in_a_copy_is_said_from_the_outside_in() {
     let (host, copy) = with_copy(host, assembly, "assembly 1");
     let opts = with_resolver(store);
     let host = fixture::pinned(host, copy, &opts);
+    (host, copy, opts)
+}
+
+/// **An instance in a part is said too, and the gather of the part's
+/// product is not**: its own document's drawing never says it. Red if a
+/// level is left out, or if the gather is said as a read.
+#[test]
+fn a_copy_in_a_copy_is_said_from_the_outside_in() {
+    let (host, copy, opts) = copy_in_a_copy();
     let run = fixture::run(&host, &opts);
 
     let mut caps: Vec<String> = run
@@ -174,6 +181,15 @@ fn a_copy_in_a_copy_is_said_from_the_outside_in() {
             r#""assembly 1"'s copy of the end cap of "the plate""#,
         ]
     );
+}
+
+/// A face read at a copy, as a pick of it says it.
+struct Picked(StableName, RecipeNodeId);
+
+impl editor_core::Say for Picked {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> std::fmt::Result {
+        f.name(by.at(self.1).name(&self.0))
+    }
 }
 
 /// **A name nothing places is said by its kind alone, and is of no node**:
@@ -206,13 +222,6 @@ fn a_name_nothing_places_is_said_by_its_kind_alone() {
 /// was, or the part's document, is not kept with the nodes.
 #[test]
 fn a_kept_name_outlives_its_copy() {
-    /// A face read at a copy, as a pick of it says it.
-    struct Picked(StableName, RecipeNodeId);
-    impl editor_core::Say for Picked {
-        fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> std::fmt::Result {
-            f.name(by.at(self.1).name(&self.0))
-        }
-    }
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
     let kept = held_within(&Picked(end_cap(plate), copy), &host, &run);
@@ -223,6 +232,30 @@ fn a_kept_name_outlives_its_copy() {
     assert_eq!(
         said_by(by, &end_cap(plate)),
         r#""pin 1"'s copy of the end cap of "the pin's block""#
+    );
+}
+
+/// **So does a face of a copy inside the copy**, though the later run
+/// reads neither part. Red if the parts inside a kept part are looked for
+/// in the run alone.
+#[test]
+fn a_kept_name_of_a_copy_in_a_copy_outlives_both() {
+    let (host, copy, opts) = copy_in_a_copy();
+    let run = fixture::run(&host, &opts);
+    let inner = run
+        .table_at(copy)
+        .expect("the copy evaluated")
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| said(&host, &run, copy, name).ends_with(r#"the end cap of "the pin's block""#))
+        .expect("the pin's cap is drawn");
+    let kept = held_within(&Picked(inner.clone(), copy), &host, &run);
+    let without = fixture::step(host, DocEdit::DeleteNode { id: copy }).0;
+    let run = fixture::run(&without, &opts);
+    let by = Speaker::of(&without).within(&run).or_held(&kept).at(copy);
+    assert_eq!(
+        said_by(by, &inner),
+        r#""assembly 1"'s copy of "pin 1"'s copy of the end cap of "the pin's block""#
     );
 }
 

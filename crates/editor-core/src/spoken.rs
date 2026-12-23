@@ -500,7 +500,7 @@ impl HoldsNodes for SpokenNameParts {
     }
 
     fn part(&self, part: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
-        self.held.part(part)
+        HoldsNodes::part(&self.held, part)
     }
 
     fn site_of(&self, var: crate::var::VarId) -> Option<RecipeNodeId> {
@@ -680,10 +680,20 @@ pub struct Speaker<'a> {
     subject: Option<RecipeNodeId>,
     /// The name tables a name is said within ([`Speaker::within`]),
     /// `None` for the full form.
-    scope: Option<&'a dyn NameTables>,
+    scope: Option<Scope<'a>>,
     /// Where the sentence this one is nested in reads its names
     /// ([`Speaker::here`]).
     enclosing: Site,
+}
+
+/// **The run a [`Speaker`] says names within**, and whether its tables
+/// are of the document the speaker speaks for. Inside a part they are
+/// not: they are keyed by the ids of the document that adds it, which can
+/// be the part's too, and only the run's parts are read off it.
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    run: &'a dyn NameTables,
+    own: bool,
 }
 
 /// **A [`Speaker`] of the names read at one place**
@@ -780,6 +790,18 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> NameTables for crate::eval::Read
 
     fn part(&self, part: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
         self.evaluated().part(part)
+    }
+}
+
+/// The parts kept with the nodes, and no table: what a value said from
+/// them says a part's entity in the words of ([`held_within`]).
+impl NameTables for HeldNodes {
+    fn tables(&self, _: RecipeNodeId) -> Vec<&NameTable> {
+        Vec::new()
+    }
+
+    fn part(&self, part: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
+        HoldsNodes::part(self, part)
     }
 }
 
@@ -1561,7 +1583,10 @@ pub fn held_within<T: Say + ?Sized, P: ProfilePayload>(
         doc: Some(&recording),
         kept: None,
         subject: None,
-        scope: Some(&heard),
+        scope: Some(Scope {
+            run: &heard,
+            own: true,
+        }),
         enclosing: Site::Unread,
     };
     let _ = sentence::saying(|| value.say(&mut Sentence::new(), speaker));
@@ -1632,16 +1657,19 @@ impl<'a> SiteSpeaker<'a> {
         let Speaker {
             scope, kept, doc, ..
         } = self.by;
-        let part = scope
-            .and_then(|tables| tables.part(&entry.part))
-            .or_else(|| kept?.part(&entry.part))
+        // A part the run no longer holds is read off what was kept, and so
+        // are the parts inside it.
+        let in_run = scope.and_then(|scope| scope.run.part(&entry.part));
+        let from = Speaker {
+            scope: scope.filter(|_| in_run.is_some()),
+            ..self.by
+        };
+        let part = in_run
+            .or_else(|| HoldsNodes::part(kept?, &entry.part))
             .or_else(|| doc?.part(&entry.part))?;
         let site = part.product().and_then(|read| part.read_operation(read));
         let gather = site.filter(|&at| matches!(part.node(at), Some(crate::Node::Assemble { .. })));
-        let by = Speaker {
-            scope,
-            ..Speaker::of(part.as_ref())
-        };
+        let by = from.in_part(part);
         let site = site.map_or(Site::Lost, Site::Node);
         Some((Self { by, site }, gather))
     }
@@ -1656,8 +1684,10 @@ impl<'a> SiteSpeaker<'a> {
         };
         self.by
             .scope
-            .and_then(|tables| {
-                tables
+            .filter(|scope| scope.own)
+            .and_then(|scope| {
+                scope
+                    .run
                     .tables(holder)
                     .into_iter()
                     .find_map(|table| table.detail(name))
@@ -1711,8 +1741,25 @@ impl<'a> Speaker<'a> {
     #[must_use]
     pub fn within(self, tables: &'a dyn NameTables) -> Self {
         Self {
-            scope: Some(tables),
+            scope: Some(Scope {
+                run: tables,
+                own: true,
+            }),
             ..self
+        }
+    }
+
+    /// **The speaker for `part`**, a part of this speaker's document at
+    /// any depth, saying `part`'s own ids: a copy that `part` holds is
+    /// said in its part's words from what this speaker has at hand.
+    pub(crate) fn in_part(self, part: &'a crate::ProfileDoc) -> Self {
+        let run = self
+            .scope
+            .map(|scope| scope.run)
+            .or_else(|| self.kept.map(|kept| -> &dyn NameTables { kept }));
+        Self {
+            scope: run.map(|run| Scope { run, own: false }),
+            ..Speaker::of(part)
         }
     }
 

@@ -132,7 +132,12 @@ fn node_failure(
         error.spoken(doc, evaluation).to_string(),
         None,
     );
-    with_carried(py, err, error.kind.carried_chain(), Some(doc))
+    with_carried(
+        py,
+        err,
+        error.kind.carried_chain(),
+        Some(d::Speaker::of(doc).within(evaluation)),
+    )
 }
 
 /// **`node`'s standing in `evaluation` raised**, with the REAL typed
@@ -236,7 +241,7 @@ pub(crate) fn with_carried(
     py: Python<'_>,
     err: PyErr,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> PyErr {
     if let Some(cause) = carried_cause(py, chain, here) {
         err.set_cause(py, Some(cause));
@@ -271,11 +276,11 @@ pub(crate) const LINKED_LEVELS: usize = 256;
 pub(crate) fn carried_cause(
     py: Python<'_>,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> Option<PyErr> {
     let levels: Vec<d::CarriedLevel<'_>> = chain.collect();
     let line = |level: &d::CarriedLevel<'_>| match here {
-        Some(doc) => level.line_in(doc).to_string(),
+        Some(by) => level.line_in(by).to_string(),
         None => level.line().to_string(),
     };
     let (linked, folded) = levels.split_at(levels.len().min(LINKED_LEVELS).saturating_sub(1));
@@ -361,7 +366,12 @@ fn poisoning(
         &fields,
     );
     match root {
-        Some(error) => with_carried(py, err, error.kind.carried_chain(), Some(doc)),
+        Some(error) => with_carried(
+            py,
+            err,
+            error.kind.carried_chain(),
+            Some(d::Speaker::of(doc).within(evaluation)),
+        ),
         None => err,
     }
 }

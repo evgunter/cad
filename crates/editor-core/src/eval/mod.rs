@@ -674,7 +674,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             measure::ObservedRefusal::Measure(standing) => {
                 self.node_error(standing.node()).map_or_else(
                     || (Some(standing.node()), standing.spoken(doc)),
-                    |e| (Some(e.node), e.kind_spoken(doc)),
+                    |e| (Some(e.node), e.kind_spoken(doc, self)),
                 )
             }
             measure::ObservedRefusal::Expr(source) => (
@@ -3853,15 +3853,15 @@ pub struct CarriedLevel<'a> {
 
 impl CarriedLevel<'_> {
     /// The level as its node's own tree draws it
-    /// ([`NodeRefusal::line_at`]), its nodes spoken from `here`, the
-    /// document the outermost refusal was raised in, when the level is
-    /// in it. A level in a part says its nodes as the part's fault holds
+    /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
+    /// for the document the outermost refusal was raised in, when the
+    /// level is in it. A level in a part says its nodes as the part's fault holds
     /// them, never from `here`: ids are not document-scoped, so `here`
     /// may hold the same id as another node.
     #[must_use]
-    pub fn line_in<P: crate::program::ProfilePayload>(&self, here: &Doc<P>) -> crate::Sentence {
+    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::of(here),
+            CarriedIn::ThisDocument => here,
             CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
         };
         self.refusal.line_at(self.node, by)
@@ -3871,11 +3871,7 @@ impl CarriedLevel<'_> {
     /// document by its tag, a part's as its fault holds it.
     #[must_use]
     pub fn line(&self) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::TAG,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+        self.line_in(crate::spoken::Speaker::TAG)
     }
 }
 
@@ -3956,14 +3952,20 @@ impl NodeError {
     }
 
     /// **The kind's prose alone, spoken from `doc`**: each node and
-    /// each formula's reader as `doc` holds them now, and the failing
+    /// each formula's reader as `doc` holds them now, each name within
+    /// its table in `evaluation`, the one that raised it, and the failing
     /// node as `this <noun>` where the prose names one of its seats.
     /// What a consumer that names the node itself quotes as the cause,
     /// in place of the kind's documentless `Display`, which writes a
     /// reader `#<ordinal>:<hex>`.
     #[must_use]
-    pub fn kind_spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
-        crate::spoken::Said(&self.kind, crate::spoken::Speaker::of(doc).about(self.node)).sentence()
+    pub fn kind_spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+        evaluation: &dyn crate::NameTables,
+    ) -> crate::Sentence {
+        let by = crate::spoken::Speaker::of(doc).within(evaluation);
+        crate::spoken::Said(&self.kind, by.about(self.node)).sentence()
     }
 }
 

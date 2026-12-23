@@ -855,7 +855,7 @@ impl<'a> SaidFinding<'a> {
                 interference_words(
                     f,
                     &finding.finding,
-                    crate::spoken::Speaker::of(&**finding.doc.get()),
+                    by.in_part(finding.doc.get()),
                     self.depth,
                     false,
                 )
@@ -903,10 +903,13 @@ impl<'a> SaidFinding<'a> {
 
     /// A part's own finding as this one says it: from the part's
     /// document, at this depth.
-    fn of_the_part<'b>(&self, carried: &'b at_rest::CarriedCoincidence) -> SaidFinding<'b> {
+    fn of_the_part<'b>(&self, carried: &'b at_rest::CarriedCoincidence) -> SaidFinding<'b>
+    where
+        'a: 'b,
+    {
         SaidFinding {
             finding: &carried.finding,
-            by: crate::spoken::Speaker::of(&**carried.doc.get()),
+            by: self.by.in_part(carried.doc.get()),
             depth: self.depth,
             beside: false,
         }
@@ -985,9 +988,7 @@ impl<'a> SaidFinding<'a> {
                 &finding.route,
                 interference_recourse(
                     finding.finding.quieting.as_ref(),
-                    self.depth
-                        .whole()
-                        .then(|| crate::spoken::Speaker::of(&**finding.doc.get())),
+                    self.depth.whole().then(|| by.in_part(finding.doc.get())),
                 ),
             ),
             CheckEvidence::CarriedCoincidence { finding } => {

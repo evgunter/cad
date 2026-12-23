@@ -282,7 +282,7 @@ pub fn clearances_at_nominal(
                                 " did not evaluate"
                             )
                         },
-                        |e| e.kind_spoken(doc),
+                        |e| e.kind_spoken(doc, &*ev),
                     ),
                 },
             };

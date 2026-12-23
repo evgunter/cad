@@ -35,7 +35,7 @@
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
     MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarName, pose,
+    RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -396,7 +396,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
 /// offers one), and an unused body's product door.
 fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     let doc = current.doc();
-    let by = Speaker::of(doc);
+    let by = current.speaker();
     // The assertion the kernel minted by the rule that quiets the row,
     // authored as it is: never seats built from the finding's cell
     // names, which are keyed by the `⊔` that gathered them.
@@ -847,7 +847,7 @@ fn node_offers(current: Current<'_>, error: &NodeError) -> Vec<Offer> {
     let doc = current.doc();
     failure_offers(
         Some(current),
-        &error.failure(doc, Speaker::of(doc)),
+        &error.failure(doc, current.speaker()),
         &error.kind,
     )
 }

@@ -1071,6 +1071,12 @@ impl<'a> Current<'a> {
         &self.run.doc
     }
 
+    /// **Who says what this run reports**: each node as its document holds
+    /// it, each name within the run's tables.
+    pub fn speaker(self) -> pncad::document::Speaker<'a> {
+        pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
+    }
+
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
