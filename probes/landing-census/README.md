@@ -19,6 +19,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   already, `a706d710cd` to `300744510a`, read from the diff and not run. "Not
   the gate's" marks a kernel fix made on the branch, which lands with it. A
   test whose text is unchanged but whose result moves is not in it.
+  Clauses are quoted from main at `f838576a79`. "Pin strength" names each pin that
+  checks less than it did. The rows with none noted on `injective.rs`,
+  `tongue_rows` and `clearance.rs` were judged by the diff reader alone.
 - `time-bar.tsv`: the fast-set tests over their CI time bar on the merged gate.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
