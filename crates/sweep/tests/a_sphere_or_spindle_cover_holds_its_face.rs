@@ -601,10 +601,15 @@ fn every_cut_face_lies_in_its_cover() {
     }
 }
 
-/// **A wedge through a pole is held off its azimuths only near the pole**:
-/// a pole-to-pole wedge reads a cover that ends within the
-/// caps' radius, `√(π·ε)` and `2ε`, of its own edge planes. So its reach
-/// past its axis, away from the wedge, is that radius and no more.
+/// **A wedge through a pole is held at every azimuth near the pole, and
+/// only there.** Its stored rows may sit `ε` off its edges, so an edge
+/// through the pole may pass it by `ε` on the side away from the wedge:
+/// every point of the sphere that near the axis lies in the cover. The
+/// cover reaches past the axis by its caps' radius, `√(π·ε)` and `2ε`, and
+/// no farther.
+///
+/// *Breaks if* the window's caps are dropped, are hulled in at one pole
+/// alone, or stand wider than the slack asks.
 #[test]
 fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
     let wedge = built::<f64>(&shape(
@@ -625,13 +630,27 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
         let flat = Vec3::new(sum.x, 0.0, sum.z);
         flat * (1.0 / flat.norm())
     };
-    let past = topo::face_cover(&wedge, face, band())
-        .unwrap()
-        .support(-mid);
+    let cover = topo::face_cover(&wedge, face, band()).unwrap();
     let eps = Tol::witness().eps();
+    for pole in [1.0, -1.0] {
+        for i in 0..12 {
+            let (u, rho) = (TAU * f64::from(i) / 12.0, eps);
+            let p = Point3::new(
+                rho * u.cos(),
+                pole * (1.0 - rho * rho).sqrt(),
+                rho * u.sin(),
+            );
+            let off = cover.distance_range(&Site::Point(p)).0;
+            assert!(
+                off <= 1e-15,
+                "{p:?}, by the pole, stands {off:e} off the cover"
+            );
+        }
+    }
+    let past = cover.support(-mid);
     let cap = (PI * eps).sqrt() + 2.0 * eps;
     assert!(
-        (0.0..=cap * 1.01 + 1e-11).contains(&past),
+        (cap * 0.99..=cap * 1.01 + 1e-11).contains(&past),
         "the wedge's cover reaches {past} past its axis, its caps' radius {cap}"
     );
 }
