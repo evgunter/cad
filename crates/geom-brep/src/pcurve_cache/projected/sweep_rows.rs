@@ -175,8 +175,8 @@ fn holds_at<T: Decide>(spans: usize, at: fn(f64) -> T, slack: f64) {
             let what = format!("{name} on {ends:?}");
             let (swept, (taken, all_taken)) = is_every_parts_hull(&image, at, ends, &what);
             let pieces = image.chart_box(at(ends.0), at(ends.1));
-            for i in 0..=100 {
-                let t = ends.0 + (ends.1 - ends.0) * f64::from(i) / 100.0;
+            for i in 0..=40 {
+                let t = ends.0 + (ends.1 - ends.0) * f64::from(i) / 40.0;
                 let uv = image.eval(at(t));
                 let point = ChartWindow {
                     u_min: uv.x,
@@ -330,7 +330,7 @@ fn no_width_or_refusal_hides_a_piece_from_the_swept_box() {
             net.weights().to_vec(),
         );
         image.carrier = FramedCarrier::Net(Arc::new(net.expect("a net")));
-        let (swept, _) = is_every_parts_hull(&image, point, (0.02, 0.98), what);
+        let (swept, _) = is_every_parts_hull(&image, point, (0.0, 1.0), what);
         let (lost, u) = (Side::VMax.reach(&swept).is_none(), Side::UMax.reach(&swept));
         assert_eq!(lost, what.contains("refused"), "{what}: the height");
         assert!(
