@@ -396,6 +396,7 @@ impl Locus {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use geom_core::scalar_map::Included as _;
     use geom_core::{Interval, Point3, Real, Size, Vec3};
