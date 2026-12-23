@@ -1199,8 +1199,8 @@ impl<T: Decide> Station<T> {
 /// `(u, v)` a reader chose on a face's chart to the coordinates
 /// [`Station::of`] evaluates its point at.
 fn station_step<T: geom_core::Real<Value = T>>((u, v): (f64, f64)) -> Point2<T> {
-    // from_computed: place-step — contain::station_step: a station's place, stepped to the
-    //   scalar once for the station's coordinates and the point evaluated at them
+    // from_computed: found — contain::station_step: a station's coordinates, a cell's middle or
+    //   a foot a reader found, read at and never held, stepped to the scalar once
     Point2::new(T::from_computed(u), T::from_computed(v))
 }
 
