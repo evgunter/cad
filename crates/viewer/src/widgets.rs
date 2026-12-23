@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-six — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are thirty — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -31,7 +31,9 @@
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
 //! memory, and [`clicked_away`], which lets a button that goes give the
-//! focus up; [`type_over`], which opens a value field to be typed over, and
+//! focus up, noting when under `let_go_id`, with `hand_keyboard` and
+//! `take_keyboard`, which pass it to the commit the press leads to;
+//! `context_menu`, which hangs a menu on a `Response`; [`type_over`], which opens a value field to be typed over, and
 //! `select_all`, which selects its text;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
@@ -3259,6 +3261,10 @@ mod roster_tests {
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
             "clicked_away",
+            "let_go_id",
+            "hand_keyboard",
+            "take_keyboard",
+            "context_menu",
             "select_all",
             "type_over",
             "doors_context",
