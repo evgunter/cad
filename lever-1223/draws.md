@@ -16,3 +16,5 @@ Corners A, first report: 149008 tokens, 411 s (2026-12-23).
 Split-wall A, first report: 166741 tokens, 371 s (2026-12-23).
 
 Served versions, read from each designer's transcript: A `claude-fable-5-2` (Fable 5.2), B `claude-opus-5-6` (Opus 5.6), both forks.
+
+Round 2, tokens as the harness reports them for the agent at the end of the round: corners B 268122, split-wall B 299869. Each was shown the other's round-1 report, PR 9727, PR 8972's decision 2 (corners), and that both forks need a one-sided claim.
