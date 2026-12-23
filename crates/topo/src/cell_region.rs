@@ -884,9 +884,10 @@ mod margin_rows {
         let (body, [edge, _]) = two_cubes_on_one_spline_edge(tol());
         let face = body.face_of_linked(body.proven_edge(edge).record().he_plus);
         let stops = lift_boundary(&body, face);
+        let at = |x: f64| Interval::from_bounds(x, x);
         let ball = |(x, y): (f64, f64), reach: f64| Ball {
-            centre: Point3::new(x, y, 0.5).map(Interval::from_f64),
-            reach: Interval::from_f64(reach),
+            centre: Point3::new(at(x), at(y), at(0.5)),
+            reach: at(reach),
         };
         let ask = |b: Ball| clear_of_boundary(&stops, b, band());
         let (clear, met) = (ball((0.5, 0.5), 0.1), ball((1.0, 1.0), 1e-3));
