@@ -1147,6 +1147,8 @@ mod sign_walk_plus_v;
 
 #[path = "shell_census_is_thread_count_invariant.rs"]
 mod shell_census_is_thread_count_invariant;
+#[path = "shell_pipe_tee.rs"]
+mod shell_pipe_tee;
 #[path = "shell_winding_curved.rs"]
 mod shell_winding_curved;
 

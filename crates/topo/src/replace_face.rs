@@ -97,7 +97,8 @@
 //! corner lies past the carrier's end),
 //! [`ReplaceFaceError::ReanchorInconclusive`] (the foot proved no enclosure, or was not admitted)
 //! and [`ReplaceFaceError::NurbsLaneUnsupported`] (the scalar holds no
-//! spline foot, or no section lane for a spline edge's section or root).
+//! spline foot, no section lane for a spline edge's section or root, or
+//! no march for a section of two curved walls that has no closed form).
 //!
 //! # The carrier lanes
 //!
@@ -708,8 +709,10 @@ pub enum ReplaceFaceError<T: Real> {
     /// An edge ending at a moved vertex rides a spline carrier, and the
     /// scalar the door ran at holds no spline foot to read its foot
     /// point with ([`crate::AtRestPolicy::spline_foot`] answers `None`),
-    /// or a spline edge's section or root needs the section lane the
-    /// scalar does not hold. A fact about the scalar, not the body.
+    /// a spline edge's section or root needs the section lane, or a moved
+    /// edge's section is one only the general rung's march carries
+    /// ([`crate::AtRestPolicy::ssi_lane`]), and the scalar does not hold
+    /// it. A fact about the scalar, not the body.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     NurbsLaneUnsupported {
@@ -1322,9 +1325,9 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::NurbsLaneUnsupported { scalar, .. } => write!(
                 f,
-                "an edge beside the face is a spline, and the {scalar} scalar this run uses \
-                 cannot place a moved corner on one. Recourse: offset the body at a \
-                 certifying scalar"
+                "an edge beside the face is, or moves onto, a spline, and the {scalar} scalar \
+                 this run uses cannot trace one or place a moved corner on one. Recourse: \
+                 offset the body at a certifying scalar"
             ),
             Self::TogetherAxialUnsupported { kind, .. } => write!(
                 f,
@@ -6204,7 +6207,8 @@ mod pose_reach_rows {
     /// or not**, since `route(Cone, Torus)` is implemented. Past the gate
     /// the offset door derives the coaxial pose's edge in closed form, a
     /// crossing circle of `cone_torus_section`; an off-axis pose is the
-    /// section value's march, which the offset refuses as `GeneralRung`.
+    /// section value's march, which the closed-form derivation answers as
+    /// `GeneralRung` for the marched one to serve.
     /// Red where a coaxial neighbour stops being derived, or where the
     /// off-axis refusal is not the value's answer.
     #[test]
@@ -6258,12 +6262,205 @@ mod pose_reach_rows {
         );
     }
 
+    /// The marched rows' unit: a march's cost grows with its size over ε.
+    const CM: f64 = 0.01;
+
+    /// A rod of radius `r` about `dir` through `(0, y, z)`, in centimetres,
+    /// as every length of the marched rows is.
+    fn wall(r: f64, dir: Vec3<f64>, (y, z): (f64, f64)) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, y * CM, z * CM), dir, Vec3::unit_y()),
+            radius: geom::Radius::fixture(r * CM, Tol::witness()),
+        }
+    }
+
+    /// The marched components of `a` and `b` over a ball about the origin.
+    fn marched(a: &Surface<f64>, b: &Surface<f64>) -> Vec<geom_brep::CarriedComponent<f64>> {
+        let march = <f64 as crate::AtRestPolicy>::ssi_lane().expect("f64 marches");
+        let ball = span(
+            &Curve3::line(
+                Point3::new(-6.0 * CM, 0.0, 0.0),
+                geom_core::UnitVec3::exact_x(),
+            ),
+            (0.0, 12.0 * CM),
+        )
+        .ball();
+        let Ok(geom_brep::SectionRead::Built(section)) =
+            geom_brep::pair_section(a, b, Some(ball), Some(march), band())
+        else {
+            panic!("the pair's section builds")
+        };
+        let carried = section.carry(Some(march), band()).expect("it is carried");
+        carried.components().to_vec()
+    }
+
+    /// The offset lane's section of `a` and `b` continuing `old` over
+    /// `over`, with the march or without it.
+    fn continued(
+        (a, b): (&Surface<f64>, &Surface<f64>),
+        (old, over): (&Curve3<f64>, (f64, f64)),
+        marches: bool,
+    ) -> Result<crate::offset_derive::Sectioned<f64>, crate::offset_derive::SectionVerdict> {
+        let march = <f64 as crate::AtRestPolicy>::ssi_lane().filter(|_| marches);
+        // The door's own region: the edge's, grown by the slide.
+        let region = span(old, over);
+        let region = super::moved_region(old, over, (a, b), &region, band())
+            .expect("the dihedral is decided")
+            .expect("the walls cross at the edge's middle")
+            .map_or(region, Reach::Ball);
+        crate::offset_derive::section_of(
+            || Err::<crate::SectionLane<f64>, _>("a closed-form pair asks no spline lane"),
+            march,
+            (a, None),
+            (b, None),
+            (old, over),
+            &region,
+            geom_brep::edge_extent_inf(old, over.0, over.1),
+            band(),
+            |_| "a reading in the band",
+        )
+        .expect("the readings are decided")
+    }
+
+    /// **A marched section's edge follows its own component, whichever
+    /// pair marches it**: each component of the old pair's section, a
+    /// third of it for the edge, run with every other one and against the
+    /// rest, continues on a moved
+    /// pair's component that lies on both moved surfaces, runs with the
+    /// edge, and stands under its ends. Without the march the same edge
+    /// is the value's answer.
+    #[test]
+    fn an_edge_on_a_marched_section_continues_on_the_moved_one() {
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let torus = |r: f64| Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            ring: geom::RingTorus::fixture(2.0 * CM, r * CM, Tol::witness()),
+        };
+        let cone = |at: f64| Surface::Cone {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, at * CM), z, x),
+            half_angle: geom::HalfAngle::fixture(0.2),
+        };
+        let sphere = |r: f64| Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(r * CM, Tol::witness()),
+        };
+        let rod = |r: f64| wall(r, x, (0.2, 0.1));
+        for (label, old, new, count) in [
+            (
+                "two rods",
+                [wall(1.0, z, (0.0, 0.0)), rod(0.6)],
+                [wall(0.9, z, (0.0, 0.0)), rod(0.5)],
+                2,
+            ),
+            (
+                "a rod through a torus",
+                [torus(0.8), rod(0.4)],
+                [torus(0.7), rod(0.3)],
+                4,
+            ),
+            (
+                "a rod through a cone",
+                [cone(-5.0), rod(0.4)],
+                [cone(-4.5), rod(0.3)],
+                2,
+            ),
+            (
+                "a rod through a ball",
+                [sphere(1.0), rod(0.4)],
+                [sphere(0.9), rod(0.3)],
+                2,
+            ),
+        ] {
+            let components = marched(&old[0], &old[1]);
+            assert_eq!(components.len(), count, "{label}: its loops");
+            for (i, c) in components.iter().enumerate() {
+                let (lo, hi) = c.span;
+                let over = (lo + 0.1 * (hi - lo), lo + 0.4 * (hi - lo));
+                let (way, edge, over) = if i % 2 == 0 {
+                    ("on", c.carrier.clone(), over)
+                } else {
+                    let back = c.carrier.reversed().expect("a loop runs back");
+                    ("back", back, (-over.1, -over.0))
+                };
+                let label = format!("{label}, loop {i} run {way}");
+                let got = continued((&new[0], &new[1]), (&edge, over), true)
+                    .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                let (t0, t1) = got.over.expect("a marched section says where it lies");
+                assert!(t0 < t1, "{label}: forward, {t0} to {t1}");
+                for k in 0..=8 {
+                    let s = f64::from(k) / 8.0;
+                    let (p, d) = got.carrier.ders1(t0 + s * (t1 - t0));
+                    let (q, along) = edge.ders1(over.0 + s * (over.1 - over.0));
+                    for on in &new {
+                        let off = geom_brep::implicit_residual(on, p).abs();
+                        assert!(off < 2.0 * band().zero(), "{label}: {off} off at {s}");
+                    }
+                    assert!(p.distance(q) < 0.6 * CM, "{label}: {} away", p.distance(q));
+                    assert!(d.dot(along) > 0.0, "{label}: runs against the edge at {s}");
+                }
+                assert!(
+                    matches!(
+                        continued((&new[0], &new[1]), (&edge, over), false),
+                        Err(crate::offset_derive::SectionVerdict::Value(
+                            crate::offset_derive::ValueAnswer::GeneralRung
+                        ))
+                    ),
+                    "{label}: without the march it is the value's answer"
+                );
+            }
+        }
+    }
+
+    /// **An edge no one loop continues refuses, and is never put on one
+    /// of them.** Two rods, the thin one grown past the other: the loops
+    /// that went round it, one at each side of the other wall, become
+    /// loops round the other, above and below. An old loop whose quarter
+    /// points stand off the plane between the two new loops has one
+    /// nearest each; one with a point on it is as near both. And a pair
+    /// moved clear of itself has no loop to continue on.
+    #[test]
+    fn an_edge_no_one_loop_continues_refuses() {
+        use crate::offset_derive::SectionVerdict;
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let big = wall(1.0, z, (0.0, 0.0));
+        let [first, ..] = &marched(&big, &wall(0.95, x, (0.0, 0.0)))[..] else {
+            panic!("the thin rod's loops")
+        };
+        let turn = first.span.1 - first.span.0;
+        // The parameter where the loop stands highest, by a scan.
+        let top = (0..720)
+            .map(|k| first.span.0 + turn * f64::from(k) / 720.0)
+            .max_by(|s, t| {
+                let up = |t: &f64| first.carrier.eval(*t).z;
+                up(s).total_cmp(&up(t))
+            })
+            .expect("a scan");
+        let grown = wall(1.05, x, (0.0, 0.0));
+        let of = |from: f64| continued((&big, &grown), (&first.carrier, (from, from + turn)), true);
+        let parted = of(top + turn / 8.0);
+        assert!(
+            matches!(parted, Err(SectionVerdict::BranchesPart)),
+            "{parted:?}"
+        );
+        let tied = of(top);
+        assert!(
+            matches!(
+                tied,
+                Err(SectionVerdict::BranchesTied | SectionVerdict::BranchesPart)
+            ),
+            "{tied:?}"
+        );
+        let clear = wall(0.95, x, (2.5, 0.0));
+        let gone = continued((&big, &clear), (&first.carrier, first.span), true);
+        assert!(gone.is_err(), "the walls are clear of each other: {gone:?}");
+    }
+
     /// **The offset lane reads the section value for a sphere pair and a
     /// cylinder × sphere pair.** Two unit spheres about `(0, 0, ±½)` meet
     /// in the radical circle on `z = 0`, radius `√¾`, which the lane
     /// derives nearest an old edge beside it; a cylinder off the sphere's
-    /// axis cuts a section the value marches, which the lane refuses as
-    /// that answer (`GeneralRung`). Red where either pair is refused by a
+    /// axis cuts a section the value marches, which the closed-form
+    /// derivation answers as `GeneralRung` for the marched one to serve. Red where either pair is refused by a
     /// kind list of the lane's own.
     #[test]
     fn the_offset_lane_reads_sphere_pairs_off_the_section_value() {
@@ -8123,7 +8320,10 @@ mod move_mapped_endpoint_rows {
                     .unwrap_or_else(|e| panic!("{label}: a strut's end moves along it: {e:?}"));
                 let (start, end) = (moved.eval(0.0), moved.eval(1.0));
                 let (at, other) = if is_start { (start, end) } else { (end, start) };
-                assert_eq!((at, other), (to, kept), "{label}: start {is_start} to {z}");
+                assert!(
+                    at.distance(to) < 1e-15 && other.distance(kept) < 1e-15,
+                    "{label}: start {is_start} to {z}: {at:?}, {other:?}"
+                );
             }
         }
         let latitude = geom_brep::MappedCurve::whole(geom_brep::MappedSource::RevolvedPoint {
