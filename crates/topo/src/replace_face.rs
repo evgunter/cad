@@ -228,7 +228,7 @@ use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, NOT_YET_ENDING,
-    Point3, Real, Sign, Tol, Vec3,
+    Point3, Real, Sign, Tol, Vec3, WorkAllowance,
 };
 
 use crate::attach::Rechart;
@@ -993,7 +993,8 @@ impl<T: Real> ReplaceFaceError<T> {
     /// `[sizes]` Q6): a corner past the range
     /// ([`VertexBeyondRange`](Self::VertexBeyondRange)), an offset radius
     /// past it, and a section's size refusal, which takes its own
-    /// standing. Exhaustive with no catch-all arm, so an
+    /// standing; and but for a fit that reached a cap
+    /// ([`geom_brep::OffsetFitError::capped`]). Exhaustive with no catch-all arm, so an
     /// added variant states its standing here before it compiles.
     ///
     /// # Errors
@@ -1044,6 +1045,12 @@ impl<T: Real> ReplaceFaceError<T> {
                 verdict: crate::offset_derive::CornerVerdict::Undecided { source },
                 ..
             } => Ok(geom_core::ladder::Refusal::Margin(*source)),
+            // A fit whose cap was reached is that cap; every other fit
+            // refusal mixes classes and aborts below.
+            Self::Fit { error, .. } => match error.capped() {
+                Some(capped) => Ok(geom_core::ladder::Refusal::Capped(capped)),
+                None => Err(geom_core::ladder::Aborts),
+            },
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -1069,7 +1076,6 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::TogetherEdgeDisagreement { .. }
             | Self::ResultNotClosed { .. }
             | Self::Offset { .. }
-            | Self::Fit { .. }
             | Self::IsoRow { .. }
             | Self::EdgeSection { .. }
             | Self::CornerSection { .. }
@@ -1795,6 +1801,9 @@ struct EdgePlan<T: Real> {
 /// the run's ε_precision and meters at the band it derives from the
 /// same witness. The boundary re-derivation reads the same band.
 ///
+/// `allowance` is what the call lets a fit's refinement spend
+/// ([`WorkAllowance`]). It moves nothing in a body that comes back.
+///
 /// The body is **untouched on every `Err`**: the mint, the refusals and
 /// the whole boundary plan are decided read-only, the mutation runs on
 /// a clone, and the clone is adopted only after it validates at tier 2
@@ -1820,8 +1829,9 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
-    replace_faces_offset(body, &[face], d, tol)
+    replace_faces_offset(body, &[face], d, tol, allowance)
 }
 
 /// [`replace_face_offset`] for a CHART: every face carrying one surface
@@ -1866,9 +1876,10 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     faces: &[FaceKey],
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = replace_faces_offset_staged(body, faces, d, tol, true)?;
+    let joins = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
     Ok(OffsetOutcome::of(source, joins))
 }
 
@@ -1893,6 +1904,7 @@ pub fn offset_edge_plans_for_tests<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(
     EdgeKey,
     Result<Option<ReplaceFaceError<T>>, ReplaceFaceError<T>>,
@@ -1919,6 +1931,7 @@ pub fn offset_edge_specs_for_tests<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgeCurveSpec<T>, ReplaceFaceError<T>>)> {
     planned_edges(body, face, d, tol)
         .into_iter()
@@ -1944,6 +1957,7 @@ pub fn offset_charts_edge_plans_for_tests<T: Decide + crate::props::AtRestPolicy
     body: &Body<T>,
     moves: &[(&[FaceKey], T)],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(
     EdgeKey,
     Result<Option<ReplaceFaceError<T>>, ReplaceFaceError<T>>,
@@ -1990,6 +2004,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 d,
                 band,
                 tol,
+                allowance,
                 <T as crate::props::AtRestPolicy>::offset_fit_lane(),
             )
             .unwrap_or_else(|e| panic!("the offset mints: {e}"));
@@ -2054,6 +2069,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Curve3<T>, T)> {
     let band = Band::linear(tol).expect("the witness band");
     let view = body.proven_face(face);
@@ -2065,6 +2081,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
         d,
         band,
         tol,
+        allowance,
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     )
     .unwrap_or_else(|e| panic!("the offset mints: {e}"));
@@ -2203,12 +2220,13 @@ pub(crate) fn replace_faces_offset_staged<T: Decide + crate::props::AtRestPolicy
     faces: &[FaceKey],
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
     join: bool,
 ) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
     // The one band every decision classifies at, derived from the same
     // witness the fit door reads.
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
-    offset_charts_staged(body, &[(faces, d)], band, tol, join)
+    offset_charts_staged(body, &[(faces, d)], band, tol, allowance, join)
 }
 
 /// One chart the door moves, resolved and minted before anything is
@@ -2299,6 +2317,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     moves: &[(&[FaceKey], T)],
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
     join: bool,
 ) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the groups. ----
@@ -2389,6 +2408,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             d,
             band,
             tol,
+            allowance,
             <T as crate::props::AtRestPolicy>::offset_fit_lane(),
         )?;
 
@@ -2666,6 +2686,7 @@ fn mint_offset<T: Decide>(
     d: T,
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
 ) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
@@ -2676,7 +2697,9 @@ fn mint_offset<T: Decide>(
             });
         };
         let fit = |error| ReplaceFaceError::Fit { face, error };
-        let spec = lane.fit_spec(Arc::clone(base), d, tol).map_err(fit)?;
+        let spec = lane
+            .fit_spec(Arc::clone(base), d, tol, allowance)
+            .map_err(fit)?;
         let slot = crate::geometry::Described::certify_by(spec, |description, net, window| {
             lane.minted(description, net, window, tol)
         })
@@ -5777,7 +5800,8 @@ mod offset_fit_door_rows {
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
         let base = Surface::Nurbs(Arc::new(crate::fixtures::bowed_patch()));
-        mint_offset(face, &base, 0.05, band, tol, door).map(crate::SurfaceSlot::of)
+        mint_offset(face, &base, 0.05, band, tol, WorkAllowance::ONE, door)
+            .map(crate::SurfaceSlot::of)
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it

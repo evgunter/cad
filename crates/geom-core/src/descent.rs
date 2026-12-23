@@ -2,27 +2,26 @@
 //! until a certified bound clears its target stops, short of that, on
 //! one of two questions: is refinement still paying, and is the work
 //! bounded? Four loops answer both here, each keeping its own body, its
-//! own units and its own action on an idle round: the offset fit
-//! ([`crate::offset_fit`]), limb 2's hull subdivision
-//! (`ssi::certify::subdivide`), limb 3's cover of a carrier at a rung
-//! (`ssi::certify`, its bound the widest box still to halve, the one
-//! whose stall is a backstop no row reaches), and, past this crate, the
+//! own units and its own action on an idle round: `geom-brep`'s offset
+//! fit (`offset_fit`), its limb 2's hull subdivision
+//! (`ssi::certify::subdivide`) and its limb 3's cover of a carrier at a
+//! rung (`ssi::certify`, its bound the widest box still to halve, the
+//! one whose stall is a backstop no row reaches), and `topo`'s
 //! clearance engine's bracket of two faces that share nothing
 //! (`topo::clearance`'s `least_distance`, its bound the bracket's
 //! width). The bracket's round halves one cell of a pair on one axis,
 //! not the whole object, so its two idle rounds are weaker evidence
 //! that refinement has stopped paying than the other loops' are. The
-//! quadrature lanes in `props::quad` take the cumulative budget
-//! ([`Work`]) as their budget stop. None of those lanes takes the stall
+//! quadrature lanes in `geom-brep`'s `props::quad` take the cumulative
+//! budget ([`Counter`]) as their budget stop. None of those lanes takes the stall
 //! today: each splits a round's width into the
 //! part a later round removes and the part none does, so refinement
 //! stopping paying is a reading of the round itself
 //! (`props::quad::Run`'s floor). The stall stays the backstop the
 //! measure door's R2 names, for a lane that cannot split the two. Not
-//! every such loop in the crate reads this home:
+//! every such loop reads this home: `geom-brep`'s
 //! `ssi::refine::refine_by_certificate` compares each round with the
-//! previous one and is bounded by the march's step wall. Past this
-//! crate, nor does `topo::clearance`'s reading of a part's distance to a
+//! previous one and is bounded by the march's step wall. Nor does `topo::clearance`'s reading of a part's distance to a
 //! face beside what two faces share (`part_distance::STALL_CUTS`): it
 //! keeps a bracket of two ends, not one bound, and its round cuts one
 //! pair of a frontier, so a round that moves neither end is the common
@@ -39,16 +38,27 @@
 //! - **Work** has two bounds, each in the loop's own units: a cap on
 //!   the object one round builds (a grid's sample count, a composite's
 //!   cuts), and a cumulative budget on all rounds together
-//!   ([`Work`]), which bounds the wait where the cap bounds only the
+//!   ([`Counter`]), which bounds the wait where the cap bounds only the
 //!   size.
 //! - **Precedence** ([`Descent::stop`]): where a stall and a wall both
 //!   end one round, the stall speaks. It is the finding about the
 //!   request; a wall says only that the loop ran out before learning
-//!   more. Every stop of the three loops in this crate goes through it.
+//!   more. Every stop of the three loops in `geom-brep` goes through it.
 //!   The clearance bracket's stall does, and so does its pair budget
 //!   where a round refuses a split for it; a round that would not fit
 //!   the budget at all is not started, by the walk the bracket shares
 //!   with `topo::clearance`'s `min_separation`, and stops it as a wall.
+//! - **Whether more work might have answered** ([`Descent::capped`]) is
+//!   said only where the last round still lowered the bound. A wall
+//!   after an idle round is neither finding: the loop has not stalled
+//!   yet, and nothing shows that it was still being paid. DESIGN
+//!   `[failure]` reads that as the kernel's limit, and so the loop's
+//!   refusal carries the token alone.
+
+#[cfg(doc)]
+use crate::work::Counter;
+use crate::work::RanOut;
+use core::num::NonZeroU32;
 
 /// How many idle rounds in a row stop a loop: it stops on the second,
 /// so one is let pass.
@@ -62,7 +72,7 @@
 /// evidence that refinement has stopped paying: stopping on one would
 /// refuse loops that are still converging, and waiting for more pays a
 /// whole round each time for what the lowest bound already reports.
-pub(crate) const PATIENCE: usize = 2;
+pub const PATIENCE: usize = 2;
 
 /// The lowest certified bound a loop's rounds reached, what was
 /// reached on it, and how many rounds in a row have not lowered it.
@@ -108,7 +118,7 @@ impl<T> Descent<T> {
 
     /// How many rounds in a row, the last included, have not lowered
     /// the lowest finite bound.
-    pub(crate) fn idle(&self) -> usize {
+    pub fn idle(&self) -> usize {
         self.idle
     }
 
@@ -125,46 +135,96 @@ impl<T> Descent<T> {
         }
     }
 
+    /// **The standing of a loop that `out` stopped after this round**:
+    /// a cap reached, where the round lowered the lowest bound, so that
+    /// refining still narrowed the question when the work ran out.
+    /// `None` where it did not, and where no factor reaches the cap,
+    /// since no allowance would then answer.
+    #[must_use]
+    pub fn capped(&self, out: RanOut) -> Option<Capped> {
+        if self.idle == 0 && self.lowest.0.is_finite() {
+            Capped::of(out)
+        } else {
+            None
+        }
+    }
+
+    /// **The standing of a loop whose first round `out` does not
+    /// admit**: a cap reached. The allowed work is all that stopped it,
+    /// since a loop that has run no round cannot have stopped narrowing.
+    /// `None` where something was spent, or no factor reaches the cap.
+    #[must_use]
+    pub fn not_begun(out: RanOut) -> Option<Capped> {
+        if out.spent() == 0 {
+            Capped::of(out)
+        } else {
+            None
+        }
+    }
+
     /// The lowest bound reached and what it was first reached on: the
     /// first round's where no round's bound was finite.
-    pub(crate) fn lowest(&self) -> (f64, &T) {
+    pub fn lowest(&self) -> (f64, &T) {
         (self.lowest.0, &self.lowest.1)
     }
 
     /// [`Self::lowest`], by value.
-    pub(crate) fn into_lowest(self) -> (f64, T) {
+    pub fn into_lowest(self) -> (f64, T) {
         self.lowest
     }
 }
 
-/// A loop's cumulative work budget, in the loop's own units, spent
-/// round by round. A round is admitted only if its cost fits in what is
-/// left, so the budget is never passed.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Work {
-    budget: usize,
-    spent: usize,
+/// **A cap reached** (DESIGN `[failure]`): the allowed work ran out
+/// while refining still narrowed the question, so a larger allowance may
+/// answer it. The payload of [`crate::ladder::Refusal::Capped`].
+///
+/// Made only by a [`Descent`], which holds the stall rule that speaks
+/// first ([`Descent::capped`], [`Descent::not_begun`]). A loop with
+/// neither a floor nor a stall rule cannot tell a cap from a stall, so it
+/// carries its [`RanOut`] and has no way to this type:
+///
+/// ```compile_fail,E0451
+/// use geom_core::work::{Cap, WorkAllowance};
+/// let allowed = WorkAllowance::ONE;
+/// let out = allowed.of(Cap::new("walk", "pieces", 8)).ran_out(8);
+/// let claimed = geom_core::descent::Capped { out, factor: allowed.factor() };
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capped {
+    out: RanOut,
+    factor: NonZeroU32,
 }
 
-impl Work {
-    /// A budget of `budget` units, none spent.
-    pub(crate) const fn new(budget: usize) -> Self {
-        Self { budget, spent: 0 }
+impl Capped {
+    /// `out`, where the call's factor reaches its cap.
+    fn of(out: RanOut) -> Option<Self> {
+        out.factor().map(|factor| Self { out, factor })
     }
 
-    /// Whether a round costing `cost` fits in what is left.
-    pub(crate) fn admits(&self, cost: usize) -> bool {
-        self.spent.saturating_add(cost) <= self.budget
+    /// What ran out.
+    #[must_use]
+    pub const fn ran_out(self) -> RanOut {
+        self.out
     }
 
-    /// Spends `cost`.
-    pub(crate) fn spend(&mut self, cost: usize) {
-        self.spent = self.spent.saturating_add(cost);
+    /// The factor in force when it ran out.
+    #[must_use]
+    pub const fn factor(self) -> NonZeroU32 {
+        self.factor
     }
 
-    /// What has been spent.
-    pub(crate) fn spent(&self) -> usize {
-        self.spent
+    /// **The lever**: allowing more work, by the name every door gives
+    /// the factor and past the value that did not do. A fragment, for
+    /// `Recourse: ` before it and the decision's own lever after.
+    #[must_use]
+    pub fn lever(self) -> impl core::fmt::Display {
+        core::fmt::from_fn(move |f| {
+            write!(
+                f,
+                "allow more work, with a work factor above {}",
+                self.factor()
+            )
+        })
     }
 }
 
@@ -181,7 +241,8 @@ pub enum Stop<W> {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod tests {
-    use super::{Descent, PATIENCE, Stop, Work};
+    use super::{Descent, PATIENCE, Stop};
+    use crate::work::{Allowed, Cap, WorkAllowance};
 
     fn run(bounds: &[f64]) -> (Vec<usize>, Descent<usize>) {
         let mut d = None;
@@ -233,12 +294,21 @@ mod tests {
         assert_eq!(stalled.stop(false, Some('w')), Some(Stop::Stall));
     }
 
+    /// A cap is claimed only after a round that lowered the bound, or
+    /// before any round, and never for a cap no factor reaches.
     #[test]
-    fn the_budget_admits_a_round_that_spends_it_exactly() {
-        let mut w = Work::new(10);
-        assert!(w.admits(10) && !w.admits(11));
-        w.spend(4);
-        assert!(w.admits(6) && !w.admits(7));
-        assert_eq!(w.spent(), 4);
+    fn a_cap_is_claimed_only_while_the_bound_still_falls() {
+        const CAP: Cap = Cap::new("a_cap", "steps", 8);
+        let out = WorkAllowance::ONE.of(CAP).ran_out(6);
+        let claims = |bounds: &[f64]| run(bounds).1.capped(out).is_some();
+        assert!(claims(&[1.0]) && claims(&[1.0, 0.5]));
+        assert!(!claims(&[1.0, 1.0]), "an idle round");
+        assert!(!claims(&[f64::INFINITY]), "no bound to have lowered");
+        let fixed = Allowed::fixed(CAP);
+        assert_eq!(run(&[1.0, 0.5]).1.capped(fixed.ran_out(6)), None);
+        let unspent = WorkAllowance::ONE.of(CAP).ran_out(0);
+        assert!(Descent::<()>::not_begun(unspent).is_some());
+        assert_eq!(Descent::<()>::not_begun(out), None, "work was spent");
+        assert_eq!(Descent::<()>::not_begun(fixed.ran_out(0)), None);
     }
 }

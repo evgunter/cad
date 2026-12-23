@@ -51,6 +51,7 @@ use geom_core::interval::{self, Interval};
 use geom_core::k_stats::Detached;
 use geom_core::{
     Band, BandError, Bounds, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Tol,
+    WorkAllowance,
 };
 use quantity::Length;
 use slotmap::Key;
@@ -8426,7 +8427,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
 pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     /// [`ShellDoor::open`]'s body — `crate::shell_open`, and nothing
     /// else can be written here (`wiring_rows` pins the pointer).
-    open: fn(&T::Finished, T, &[FaceKey], Tol) -> Result<Shelled<T>, ShellError<T>>,
+    open: fn(&T::Finished, T, &[FaceKey], Tol, WorkAllowance) -> Result<Shelled<T>, ShellError<T>>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
@@ -8460,7 +8461,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 /// below every method is written out, so the seal is what refuses it:
 ///
 /// ```compile_fail,E0277
-/// use geom_core::Tol;
+/// use geom_core::{Tol, WorkAllowance};
 /// use topo::{AtRestBody, FaceKey, ShellError, Shelled};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
@@ -8471,6 +8472,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///         _thickness: f64,
 ///         _open: &[FaceKey],
 ///         _tol: Tol,
+///         _allowance: WorkAllowance,
 ///     ) -> Result<Shelled<f64>, ShellError<f64>> {
 ///         unimplemented!()
 ///     }
@@ -8488,6 +8490,7 @@ pub trait ShellDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         thickness: T,
         open_faces: &[FaceKey],
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>>;
 }
 
@@ -8498,8 +8501,9 @@ impl<T: geom_core::Certifies + AtRestPolicy> ShellDoorOf<T> for ShellDoor<T> {
         thickness: T,
         open_faces: &[FaceKey],
         tol: Tol,
+        allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
-        (self.open)(body, thickness, open_faces, tol)
+        (self.open)(body, thickness, open_faces, tol, allowance)
     }
 }
 
@@ -8510,6 +8514,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
         _thickness: T,
         _open_faces: &[FaceKey],
         _tol: Tol,
+        _allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
         match self {}
     }
@@ -8592,7 +8597,7 @@ mod wiring_rows {
     >() -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
             ShellDoor::<T>::certified().open,
-            crate::shell::shell_open_at::<T> as fn(_, _, _, _) -> _,
+            crate::shell::shell_open_at::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("open is not `shell_open`");
         }

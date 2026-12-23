@@ -838,7 +838,9 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
             Ranked::Neither => Witness::Side(inside),
             Ranked::Blocked(e) => Witness::Blocked(e),
             Ranked::InBand(e) => Witness::InBand(e),
-            Ranked::Unsettled(_) => unreachable!("no shell's rung is unsettled"),
+            Ranked::Unsettled(_) | Ranked::Capped(_) => {
+                unreachable!("a shell's rung is kept blocked or in band alone")
+            }
         }),
     }
 }

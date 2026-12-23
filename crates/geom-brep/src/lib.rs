@@ -70,7 +70,6 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -277,8 +276,8 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb,
-    certify_minted, certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
+    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetLimb, certify_minted,
+    certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
     classified_at_run, fit_offset, fit_offset_at, fit_offset_spec, recertify_approx,
     recertify_approx_at, run_classification,
 };

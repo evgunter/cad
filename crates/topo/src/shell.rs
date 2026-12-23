@@ -378,7 +378,7 @@ use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol,
+    Sign, Tol, WorkAllowance,
 };
 use slotmap::SecondaryMap;
 
@@ -1591,6 +1591,10 @@ pub struct ShellRetired {
 /// the witness travels down the offset chain and the number is read
 /// once, at the site that classifies the residual.
 ///
+/// `allowance` is what the call lets such a fit's refinement spend
+/// ([`WorkAllowance`]): it decides whether a cavity comes back, and never
+/// which.
+///
 /// The operand is a finished body (module docs, "The operand is at
 /// rest"): an inside-out or stale-row body refuses where it is gated,
 /// at the scalar's finish ([`crate::finish`](fn@crate::finish)), and never reaches the verb.
@@ -1614,11 +1618,12 @@ pub fn shell<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open(body, thickness, &[], tol)
+    shell_open(body, thickness, &[], tol, allowance)
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
@@ -1649,11 +1654,12 @@ pub fn shell_open<F: crate::FinishedBody>(
     thickness: F::Scalar,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open_at(body, thickness, open_faces, tol)
+    shell_open_at(body, thickness, open_faces, tol, allowance)
 }
 
 /// [`shell_open`] at its scalar: the body of the door
@@ -1665,6 +1671,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     thickness: T,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
@@ -1894,6 +1901,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &moves,
                 band,
                 tol,
+                allowance,
                 false,
             ),
         };
@@ -2178,7 +2186,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ),
             OffsetDoor::Planar | OffsetDoor::General => {
                 crate::offset_general::offset_surfaces_together_staged(
-                    &mut out, &moves, band, tol, false,
+                    &mut out, &moves, band, tol, allowance, false,
                 )
             }
         };

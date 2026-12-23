@@ -715,7 +715,9 @@ impl EdgeTangentUnread {
             Ending::NotYet => touch!(concat!(geom_core::not_yet_ending!(), " for this shape")),
             Ending::KernelLimit => touch!(geom_core::kernel_limit_recourse!()),
             Ending::Move => touch!(geom_core::move_recourse!()),
-            Ending::Sized(_) => unreachable!("a curved edge's reason carries no margin to size"),
+            Ending::Sized(_) | Ending::MoreWork(_) => {
+                unreachable!("a curved edge's reason carries no margin to size and no cap")
+            }
         }
     }
 
@@ -739,7 +741,9 @@ impl EdgeTangentUnread {
             Ending::NotYet => backstop!(concat!(geom_core::not_yet_ending!(), " for this shape")),
             Ending::KernelLimit => backstop!(geom_core::kernel_limit_recourse!()),
             Ending::Move => backstop!(geom_core::move_recourse!()),
-            Ending::Sized(_) => unreachable!("a curved edge's reason carries no margin to size"),
+            Ending::Sized(_) | Ending::MoreWork(_) => {
+                unreachable!("a curved edge's reason carries no margin to size and no cap")
+            }
         }
     }
 
@@ -4269,14 +4273,20 @@ fn classify_offset_fit(
                 m.end().standing(Reading::AtRest),
             );
         }
-        // The fit's limits a smaller face clears: its lever.
-        O::WallReached { .. } => (DRIFT, "Recourse: split the face", Ok(Refusal::InBand)),
-        O::SeedOverCap { .. } => (
-            "its fitted surface has more knot spans than the fit's sample limit can seed",
-            "Recourse: split the face",
-            Ok(Refusal::InBand),
-        ),
-        O::RefinementStalled { .. } | O::BoundNotFinite { best: Some(_), .. } => (
+        // A cap reached says nothing against the body: more work, or a
+        // smaller face, may answer. At rest nothing refits, so neither is
+        // raised there.
+        O::WallReached { capped, .. } | O::SeedOverCap { capped, .. } => {
+            return (
+                "the check ran out of allowed work before it could bound its fitted surface's \
+                 error",
+                format!("Recourse: {}, or split the face", capped.lever()).into(),
+                Ok(Refusal::Capped(*capped)),
+            );
+        }
+        O::RefinementStalled { .. }
+        | O::IdleAtWall { .. }
+        | O::BoundNotFinite { best: Some(_), .. } => (
             DRIFT,
             geom_core::KERNEL_LIMIT_RECOURSE,
             Ok(Refusal::Unsettled),

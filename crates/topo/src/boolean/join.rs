@@ -4986,8 +4986,9 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     };
     let (mut o, mut r) = (read(outer)?, read(ring)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
-    // a limit either loop's witnesses met still refuses as its own.
-    let undecided = |x: &Reading| matches!(x, Reading::Undecided(t) if !t.kept.met_a_limit());
+    // a limit or a cap either loop's witnesses met still refuses as its own.
+    let undecided =
+        |x: &Reading| matches!(x, Reading::Undecided(t) if !t.kept.met_a_limit_or_cap());
     if undecided(&o) && undecided(&r) {
         if sliver_along_a_slit(red, side, face, ring)? {
             r = Reading::Side(SideCode::Out);
@@ -5488,10 +5489,13 @@ fn loop_roles(
         (Reading::Side(o), _) => Ok(in_first(o, outer, ring)),
         (Reading::Undecided(_), Reading::Side(r)) => Ok(in_first(r, ring, outer)),
         // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
-        // a limit is named, an in-band reading is not (it is about one
-        // point), so both of those and an empty one read undecided.
+        // a cap reached and a limit are named, an in-band reading is not
+        // (it is about one point), so both of those and an empty one read
+        // undecided.
         (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_core::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
+            geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+                BooleanError::Containment(e)
+            }
             geom_core::ladder::Ranked::InBand(_)
             | geom_core::ladder::Ranked::Unsettled(_)
             | geom_core::ladder::Ranked::Neither => {

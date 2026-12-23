@@ -25,6 +25,7 @@ pub mod bit_identity;
 pub mod certify_half;
 pub mod constant;
 pub mod decision;
+pub mod descent;
 pub mod dual;
 mod ends;
 pub mod exact;
@@ -54,6 +55,7 @@ pub mod test_support;
 pub mod told;
 pub mod tolerance;
 pub mod value_view;
+pub mod work;
 
 /// **The golden angle**, `2π·(1 − 1/φ)` radians: as far from every
 /// low-order rational multiple of a turn as an angle gets, so a direction
@@ -125,3 +127,4 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
+pub use work::WorkAllowance;

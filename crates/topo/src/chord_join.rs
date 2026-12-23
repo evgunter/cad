@@ -6293,7 +6293,10 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         Err(e) => match e.refusal() {
             Ok(Refusal::Margin(diag)) => Err(JoinError::Escalated { face: newf, diag }),
             Ok(Refusal::InBand | Refusal::Unsettled) => Ok(None),
-            Ok(Refusal::Limit) => Err(ring_island_unread(newf, &surface)),
+            // A reached cap refuses as the limit does: read as no verdict it
+            // would leave the ring to another reader, and a cap decides
+            // whether there is an answer, never which.
+            Ok(Refusal::Limit | Refusal::Capped(_)) => Err(ring_island_unread(newf, &surface)),
             Err(_) => Err(JoinError::SectionInvariant {
                 face: newf,
                 what: "the point-in-face door aborts at a strut ring's pierce point",

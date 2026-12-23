@@ -1007,7 +1007,8 @@ impl TouchUnread {
     /// **The touch refusal a kept standing reads as**, for a reading whose
     /// standing has its home elsewhere ([`Refusal::of_apex`]): a reading
     /// in band, by margin or not, or unsettled, is [`Self::InBand`]; a
-    /// limit is [`Self::Unanalysed`]. **Lossy**, not an inverse of
+    /// limit, or a reached cap, which no arm here carries and no band
+    /// decided, is [`Self::Unanalysed`]. **Lossy**, not an inverse of
     /// [`Self::refusal`]: a margin's diagnostics are dropped (no arm here
     /// carries one), and an unsettled reading reads
     /// back as in band, ranked ahead of where it stood.
@@ -1015,7 +1016,7 @@ impl TouchUnread {
     pub const fn kept(standing: Refusal) -> Self {
         match standing {
             Refusal::Margin(_) | Refusal::InBand | Refusal::Unsettled => Self::InBand,
-            Refusal::Limit => Self::Unanalysed,
+            Refusal::Limit | Refusal::Capped(_) => Self::Unanalysed,
         }
     }
 
@@ -1876,8 +1877,9 @@ fn turn_unread<T>(why: Unsettled<T>) -> Undecided<TouchUnread> {
         Ok(Refusal::Margin(diag)) => Undecided::of(diag).map(|_| ()),
         // Band-dependent: a tighter band may part it.
         Ok(Refusal::InBand | Refusal::Unsettled) => Undecided::InBand(()),
-        // A limit no tolerance moves, or an abort, stops the argmin.
-        Ok(Refusal::Limit) | Err(Aborts) => Undecided::Aborts(()),
+        // A limit no tolerance moves, a reached cap, which no tighter band
+        // parts, or an abort, stops the argmin.
+        Ok(Refusal::Limit | Refusal::Capped(_)) | Err(Aborts) => Undecided::Aborts(()),
     };
     kept.map(|()| TouchUnread::PieceInBand)
 }

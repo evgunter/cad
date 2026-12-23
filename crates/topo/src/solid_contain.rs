@@ -5185,7 +5185,11 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             let fault = match kept.ranked() {
-                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                // A fault has no kind for a reached cap, and `Blocked` is
+                // the one that keeps it ahead of a reading in band.
+                geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+                    RayFault::Blocked(e)
+                }
                 geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)

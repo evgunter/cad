@@ -7,9 +7,9 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::work::{Allowed, Cap, Counter};
 use geom_core::{Band, Decide, Margin, Sign};
 
-use crate::descent::Work;
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
 use crate::props::{PropsCheck, PropsError};
 
@@ -402,7 +402,7 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
     window: RoundWindow,
-    work: Work,
+    work: Counter,
     cost: &'c dyn Fn(usize) -> usize,
     /// Work spent once per call beside its rounds ([`Run::charge_entry`]).
     entry: usize,
@@ -422,7 +422,11 @@ impl<'c> Run<'c> {
     pub(in crate::props) fn enter(window: RoundWindow, cost: &'c dyn Fn(usize) -> usize) -> Self {
         Self {
             window,
-            work: Work::new(window.budget),
+            work: Counter::new(Allowed::fixed(Cap::new(
+                "quadrature_work",
+                "weighted cell evaluations",
+                window.budget,
+            ))),
             cost,
             entry: 0,
             held: None,

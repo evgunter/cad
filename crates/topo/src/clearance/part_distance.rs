@@ -2432,7 +2432,7 @@ pub(crate) fn piece_off_plane(
 /// more pairs than this, or at [`RUN_CUTS`], whichever comes first
 /// (`rows::an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget`).
 ///
-/// It is not `geom_brep::descent`'s stop rule: that one tracks one
+/// It is not `geom_core::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
 /// of two; this reading keeps two ends and cuts one pair a round.
 pub(crate) const STALL_CUTS: u32 = 256;

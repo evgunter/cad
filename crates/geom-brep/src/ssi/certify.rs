@@ -135,9 +135,11 @@
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::descent::{Descent, Stop};
 use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
+use geom_core::work::{Allowed, Cap, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Indeterminate, Interval,
     Margin, Real, Sign, Vec3,
@@ -145,7 +147,6 @@ use geom_core::{
 
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
-use crate::descent::{Descent, Stop, Work};
 use crate::dihedral::{decide_positive, decide_reported};
 use geom_core::k_stats::straddle;
 
@@ -1196,7 +1197,11 @@ pub(crate) fn subdivide<P, E>(
     use crate::HullStop;
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
-    let mut work = Work::new(SSI_HULL_WORK);
+    let mut work = Counter::new(Allowed::fixed(Cap::new(
+        "ssi_hull_work",
+        "parameter-span hulls",
+        SSI_HULL_WORK,
+    )));
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
@@ -2025,7 +2030,11 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         };
         let ordinary = cubes.trim(ordinary.to_vec(), |l| l.raw, radius);
         let mut links: Vec<Read<T>> = ordinary.into_iter().map(read).collect();
-        let mut work = Work::new(COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())));
+        let mut work = Counter::new(Allowed::fixed(Cap::new(
+            "cover_work",
+            "boxes halved",
+            COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())),
+        )));
         let mut descent: Option<Descent<()>> = None;
         let stop = loop {
             let clearance = least_clearance(links.iter().map(|l| l.clearance));

@@ -18,9 +18,11 @@
 //!   wider than [`FIRST_CELL_RUNGS`] rungs, [`FIRST_CUTS`] times at most.
 //! - **Refinement** ([`apart`]) halves the cells of two arcs that stand
 //!   within reach of each other until the section's arcs read apart, or
-//!   stops as `crate::descent` stops a refining loop.
+//!   stops as `geom_core::descent` stops a refining loop.
 
 use geom::NurbsSurface;
+use geom_core::descent::{Descent, Stop};
+use geom_core::work::{Allowed, Cap, Counter};
 use geom_core::{Band, Bounds as _, Interval, Point3, Real};
 
 use super::super::{
@@ -28,7 +30,6 @@ use super::super::{
     PadsStop, TubeRun, farthest, parts, witness_reach,
 };
 use super::Bracketed;
-use crate::descent::{Descent, Stop, Work};
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::{SsiBranch, SsiTube};
@@ -815,8 +816,8 @@ impl Scan {
 /// **Refined until that resolves**: the cells of two arcs that meet are
 /// halved, the cleared halves dropped, round by round, until no pair is
 /// left, so an arc with no close neighbour keeps its first reading.
-/// Short of that the loop stops through `crate::descent`
-/// ([`crate::descent::Descent::stop`]), and the arcs still meeting carry
+/// Short of that the loop stops through `geom_core::descent`
+/// ([`geom_core::descent::Descent::stop`]), and the arcs still meeting carry
 /// neither, the refusal naming the stop:
 ///
 /// - **the stall** ([`PadsStop::Stall`]): the pair has stopped
@@ -841,7 +842,11 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
     let count = |a: &Listed<'_>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
-    let mut work = Work::new(REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)));
+    let mut work = Counter::new(Allowed::fixed(Cap::new(
+        "section_refine_work",
+        "cells halved",
+        REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)),
+    )));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
         let scan = Scan::of(arcs, &active, by);

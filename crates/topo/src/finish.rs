@@ -2003,7 +2003,13 @@ impl NotFinished {
     /// 1. any definite finding aborts, whatever stands beside it;
     /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
     ///    no tolerance clears it, so none is offered for the rest;
-    /// 3. else, where any finding is in band, the refusal offers a
+    /// 3. else any finding whose allowed work ran out makes it a reached
+    ///    cap: more work changes nothing in the body or the tolerance, so
+    ///    it is offered before a lever that does. It stands behind a limit
+    ///    here, where a ladder ranks it ahead: a ladder needs one reading
+    ///    to answer, and a gate needs every finding cleared, which more
+    ///    work cannot do beside a limit;
+    /// 4. else, where any finding is in band, the refusal offers a
     ///    tolerance only where every finding left (in band, or at the
     ///    kernel's limit) offers one, and then the binding one, the
     ///    smallest, which decides every other margin too. Where any offers
@@ -2013,7 +2019,7 @@ impl NotFinished {
     ///    the kernel's limit no tolerance clears both, since tightening
     ///    does not settle that limit and loosening, its last resort, widens
     ///    the band the margins sit in;
-    /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
+    /// 5. else the kernel's limit ([`Refusal::Unsettled`]).
     ///
     /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
     /// of each kind, which is a climb's order; a gate's findings are in
@@ -2035,6 +2041,9 @@ impl NotFinished {
         if standings.contains(&Refusal::Limit) {
             return Ok(Refusal::Limit);
         }
+        if let Some(capped) = standings.iter().find(|s| matches!(s, Refusal::Capped(_))) {
+            return Ok(*capped);
+        }
         if !standings
             .iter()
             .any(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
@@ -2045,7 +2054,7 @@ impl NotFinished {
             .iter()
             .map(|s| match s {
                 Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
-                Refusal::InBand | Refusal::Limit | Refusal::Unsettled => None,
+                Refusal::InBand | Refusal::Limit | Refusal::Unsettled | Refusal::Capped(_) => None,
             })
             .collect();
         Ok(offers
