@@ -115,6 +115,7 @@
 //!   bound on the cone face's reach from its apex), the displacement the
 //!   crossing angle buys within that scale of the crossing.
 
+use geom_core::k_stats::{AttemptEnd, Ended};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
@@ -410,11 +411,24 @@ fn one_nappe<T: Decide>(surface: &Ruled<T>, edge: &Edge<T>, band: Band) -> bool 
     let axis = surface.axis();
     let apex = (surface.base() - Point3::origin()).dot(axis);
     let (lo, hi) = cover.range_along(axis);
-    let past = |h: T, side: Sign| {
-        // reader_door: refusal — a height in band places the edge on no nappe, and the region is refused whole
-        matches!(decide("bool_ruled_region_nappe", Margin::of(h - apex), band), Ok(s) if s == side)
-    };
-    past(lo, Sign::Positive) || past(hi, Sign::Negative)
+    // Each side is a reading of its own, sufficient where it answers. The
+    // question records its answer once, under the name of the decision
+    // each reading takes.
+    let read = geom_core::k_stats::read_in_turn(
+        "bool_ruled_region_nappe",
+        [(lo, Sign::Positive), (hi, Sign::Negative)],
+        |(end, side)| {
+            let ended = |ending| Ended { ending, report: () };
+            Ok::<_, core::convert::Infallible>(
+                match decide("bool_ruled_region_nappe", Margin::of(end - apex), band) {
+                    Ok(sign) if sign == side => Ok(sign),
+                    Ok(_) => Err(ended(AttemptEnd::Unread)),
+                    Err(cause) => Err(ended(AttemptEnd::Undecided(cause))),
+                },
+            )
+        },
+    );
+    matches!(read, Ok(Ok(_)))
 }
 
 /// **A ruled face's reach** ([`RuledReach`]): the cylinder's radius, or

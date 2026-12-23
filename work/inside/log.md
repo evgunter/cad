@@ -232,4 +232,4 @@ Process notes for a successor:
   - INSIDE P3s (from the lanes): `a-slit-is-not-paired-at-the-symbolic-scalar`, `seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of`, `the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge`;
   - INSIDE P2 (from PR 8921): `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`;
   - ONEROUND P3: `a-lever-folded-about-one-point-is-consumed-about-another` (the class from PR 8916's review).
-- 2026-12-23 — (EMBEDGATE, `cone-spline-region`) **Seam note.** `ruled_region` reads a spline edge on a cone face decided to lie on one nappe; `point-in-solid-refuses-a-ruled-face-a-spline-bounds` is closed with it.
+- 2026-12-23 — (EMBEDGATE, `cone-spline-region`) **Seam note.** `ruled_region` reads a spline edge on a cone face decided to lie on one nappe; `point-in-solid-refuses-a-ruled-face-a-spline-bounds` is closed with it. The apex pose of its 2026-12-05 section now builds down to `d = 10⁻⁴`; at `10⁻⁵` it refuses `RayExhausted`, filed as `a-cone-less-a-ball-1e-5-from-its-apex-exhausts-the-shell-probes-rays`.

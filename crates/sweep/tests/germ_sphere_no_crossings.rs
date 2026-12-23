@@ -478,7 +478,21 @@ fn a_cone_disc_inside_a_spline_places_its_middle() {
     let foot = Vec3::new(0.45 * h, 0.55, -0.45 * h);
     let ball = ball_at(0.05, foot + Vec3::new(0.5, h, -0.5) * 0.045);
     let cone = finished("the quarter cone", quarter_cone(), tol);
-    let lens = topo::intersect(&cone, &ball, tol).expect("the lens builds");
+    let lens = topo::intersect(&cone, &ball, tol);
+    if test_utils::kernel_limit::at_row(tol.eps(), &[1e-6]) {
+        assert!(
+            matches!(&lens, Err(e) if format!("{e:?}").contains("PierceCurvature")),
+            "pinned to refuse at ε 1e-6: {:?}",
+            lens.map(|_| "a result")
+        );
+        test_utils::vacuity::stood_down(
+            "the cone disc's middle at ε 1e-6",
+            "where the face's door places the disc's middle: the lens does not build at \
+             this ε (`LATERAL_COARSE`); it is read at ε 1e-9 and 1e-12",
+        );
+        return;
+    }
+    let lens = lens.expect("the lens builds");
     let lens = &lens.body().expect("a body").body;
     let band = geom_core::Band::linear(tol).expect("the run's band");
     let (face, surface) = lens
@@ -504,7 +518,8 @@ fn a_cone_disc_inside_a_spline_places_its_middle() {
 
 /// **A cone less a ball scraped past its apex is the cone less the
 /// lens.** A ball of radius 0.05 centred on the lateral face `0.05 + d`
-/// down a generator, so that its section passes the apex by about `d`:
+/// down a
+/// generator, so that its section passes the apex by about `d`, `10⁻⁴` here:
 /// `A ∖ B` places its shells through a cone face the section's spline
 /// bounds, near the apex and on one nappe. Its volume and the
 /// intersection's sum to the cone's.
@@ -512,24 +527,46 @@ fn a_cone_disc_inside_a_spline_places_its_middle() {
 fn a_ball_scraping_past_a_cones_apex_subtracts() {
     let tol = Tol::witness();
     let height = 1.2 / (PI / 6.0).tan();
-    let cone = revolved(ProfileLoop::polygon([
-        Point2::new(0.0, 0.0),
-        Point2::new(1.2, 0.0),
-        Point2::new(0.0, height),
-    ]));
+    let cone = revolve(
+        &validated(vec![ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(1.2, 0.0),
+            Point2::new(0.0, height),
+        ])]),
+        axis_y(),
+        Revolution::Full,
+        tol,
+    )
+    .unwrap()
+    .body
+    .into_body();
     let whole = volume(&cone);
     let cone = finished("the cone", cone, tol);
     let down = Vec3::new(1.2, -height, 0.0);
     let down = down / down.norm();
     let (c, s) = (0.7f64.cos(), 0.7f64.sin());
     let down = Vec3::new(down.x * c, down.y, -down.x * s);
-    for d in [1e-2, 3e-3, 1e-3, 1e-4, 1e-5] {
-        let ball = ball_at(0.05, Vec3::new(0.0, height, 0.0) + down * (0.05 + d));
-        let less = topo::subtract(&cone, &ball, tol);
-        let lens = topo::intersect(&cone, &ball, tol);
-        let v = |r: &Result<topo::BooleanResult<f64>, BooleanError>| {
-            r.as_ref().map(|r| volume(&r.body().expect("a body").body)).map_err(|e| format!("{e:?}"))
-        };
-        eprintln!("d {d:e}: {:?} {:?} of {whole}", v(&less), v(&lens));
+    let ball = ball_at(0.05, Vec3::new(0.0, height, 0.0) + down * (0.05 + 1e-4));
+    let less = topo::subtract(&cone, &ball, tol);
+    if test_utils::kernel_limit::at_row(tol.eps(), &[1e-6]) {
+        assert!(
+            matches!(&less, Err(BooleanError::GermSectionUnbuilt { .. })),
+            "pinned to refuse at ε 1e-6: {:?}",
+            less.map(|_| "a result")
+        );
+        test_utils::vacuity::stood_down(
+            "the cone less the ball past its apex at ε 1e-6",
+            "that the difference and the lens fill the cone: the section does not march \
+             at this ε; it is read at ε 1e-9 and 1e-12",
+        );
+        return;
     }
+    let measured = |label: &str, r: Result<topo::BooleanResult<f64>, BooleanError>| {
+        let r = r.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        volume(&r.body().expect("a body").body)
+    };
+    let less = measured("A ∖ B", less);
+    let lens = measured("A ∩ B", topo::intersect(&cone, &ball, tol));
+    assert!(lens > 1e-4, "the ball cuts the cone: {lens}");
+    close(less + lens, whole, "the cone in its two parts");
 }

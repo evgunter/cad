@@ -61,6 +61,10 @@ point answered:
   second: 291 of 291 in each op, none wrong, and its difference, which
   refused at the shell probe, builds at its volume.
 
+The apex pose above builds its difference at `d` of 3·10⁻³, 10⁻³ and
+10⁻⁴. At 10⁻⁵ it refuses `RayExhausted` instead, which is
+`a-cone-less-a-ball-1e-5-from-its-apex-exhausts-the-shell-probes-rays`.
+
 A cone face whose spline edge ends at the apex, crosses it, or comes
 within the band of its level still has no region and refuses
 `PartialConeFace`.
