@@ -62504,7 +62504,11 @@ mod posed_rows {
         let dropped = asked;
         assert_eq!(drops, Tally { dropped, ..none }, "a level that did not");
         assert_eq!(taken_by(all).1, fresh, "so each is presented again");
-        let toward = || cells.iter().map(|&c| ask(c, &nears[0], Some(0))).count();
+        let toward = || {
+            for &cell in &cells {
+                ask(cell, &nears[0], Some(0));
+            }
+        };
         assert_eq!(taken_by(toward).1, none, "toward an edge");
     }
 
