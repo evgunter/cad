@@ -2426,6 +2426,13 @@ fn a_splined_hole_read_alone_holds_the_points_past_it() {
 /// the spline's own rows, and past the escalation on its side.
 #[test]
 fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
+    let splined = [
+        RuledRegionRead::SplineNappe,
+        RuledRegionRead::SplineEnd,
+        RuledRegionRead::SplineClear,
+        RuledRegionRead::SplineOn,
+        RuledRegionRead::SplineLeaf,
+    ];
     let (us, vs) = ((-0.7, 0.9), (1.0, 2.0));
     for mirror in [false, true] {
         let region = cone(splined_window(us, vs, mirror, true), vs.1);
@@ -2452,10 +2459,7 @@ fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
                                 region.contains(p, band),
                                 Err(RegionRefusal::Escalated(diag)) if diag
                                     .predicate
-                                    .is_some_and(|row| [
-                                        RuledRegionRead::SplineEnd, RuledRegionRead::SplineClear, RuledRegionRead::SplineOn,
-                                        RuledRegionRead::SplineLeaf, RuledRegionRead::SplineNappe,
-                                    ].iter().any(|r| r.key() == row))
+                                    .is_some_and(|row| splined.iter().any(|r| r.key() == row))
                             ),
                             "{band:?}: in band at {p:?}: {:?}",
                             region.contains(p, band)
