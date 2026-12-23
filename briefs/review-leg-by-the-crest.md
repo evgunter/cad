@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/leg-by-the-crest`, at the frozen head `@@HEAD@@`. @@STACK@@ The kernel change is in `crates/geom-brep/src/curve_pair/on_surface.rs` (`SurfaceCurve::square`, `Section::Square`, `section_side_as`, `meet`), with its reader in `crates/topo/src/region.rs` (`landings`, `offer`).
+**PR 10152**, `embed/leg-by-the-crest`, at the frozen head `e50383d0a6e9cb33872830b287c6605623ae4da6`. Its base is main at `5c9d84333327`, which holds PR 10052: read `git diff 5c9d84333327c01c6dbaba8e4a61cc7ff30e48c2...e50383d0a6e9cb33872830b287c6605623ae4da6`. The kernel change is in `crates/geom-brep/src/curve_pair/on_surface.rs` (`SurfaceCurve::square`, `Section::Square`, `section_side_as`, `meet`), with its reader in `crates/topo/src/region.rs` (`landings`, `offer`).
 
 Read the PR body; every tracker row it carries; `on_surface.rs` whole; `region.rs` whole: how a leg's landings are placed, counted, compared with one another and with the leg's start and end, and a side named from the nearest; `crates/topo/src/torus_region.rs`; `co_surface` and the crossing reading it calls, for a sphere, a cone and a plane; `placement_band` and `StopError` in `crates/topo/src/cell_region.rs`; `[topology.tiers]` in `docs/DESIGN.md`; and PR 7301, where the direction table was ratified.
 
