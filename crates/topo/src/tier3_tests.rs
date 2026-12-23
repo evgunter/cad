@@ -1737,6 +1737,7 @@ fn dangling_description_is_a_tier1_error() {
     // the arena: the geometry-to-geometry reference check (tier 1,
     // pass 1) fires — alongside the face's own dangling reference.
     let (mut body, split) = coplanar_pillow(tol);
+    crate::test_support_fixtures::widen_pillow(&mut body, split.edge, tol);
     let s_plus = body.get_face(split.face).unwrap().surface;
     let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
     let s_seed = body.get_face(seed_face).unwrap().surface;
@@ -1770,6 +1771,7 @@ fn description_references_keep_a_surface_alive() {
     // the hygiene guard refuses to remove it and tier 1 does not report
     // OrphanGeometry.
     let (mut body, split) = coplanar_pillow(tol);
+    crate::test_support_fixtures::widen_pillow(&mut body, split.edge, tol);
     let s_plus = body.get_face(split.face).unwrap().surface;
     let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
     let s_seed = body.get_face(seed_face).unwrap().surface;

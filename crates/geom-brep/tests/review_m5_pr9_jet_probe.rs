@@ -30,6 +30,17 @@ fn certify_line(
     x: f64,
     y: f64,
 ) -> Result<EdgeCurve<f64>, CertifyError> {
+    certify_line_between(s1, s2, x, y, 1.0)
+}
+
+/// [`certify_line`] between faces that run `run` across the line.
+fn certify_line_between(
+    s1: Surface<f64>,
+    s2: Surface<f64>,
+    x: f64,
+    y: f64,
+    run: f64,
+) -> Result<EdgeCurve<f64>, CertifyError> {
     let (k1, k2, map) = arena2(s1, s2);
     let carrier = Curve3::line(
         Point3::new(x, y, 0.0),
@@ -50,7 +61,7 @@ fn certify_line(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(run)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -94,33 +105,50 @@ fn an_offset_ruling_cannot_thread_the_tube_beyond_eps() {
     // d = 1e-3: definitively second-order separated (margin ~ 5e-4).
     // A parallel line at azimuth theta on cyl1 is on cyl1 exactly and
     // within ~d*theta^2/2 of cyl2 — residuals pass for large theta.
-    // The claim under attack: only the parallelism check (lever arm
-    // 1/kappa_rel) stops a distinct locus from certifying. Spatial
-    // separation at the acceptance boundary must be ~eps, not
-    // sqrt(2 eps / kappa).
+    // The claim under attack: only the parallelism check stops a distinct
+    // locus from certifying. Its lever is the lesser of the faces' run R
+    // and 1/kappa_rel = (1 + d)/d, about 1000 m here. Between faces that
+    // run past that, the separation at the acceptance boundary is ~eps,
+    // not sqrt(2 eps / kappa). Between faces that run R short of it, the
+    // locus is placed to eps/(kappa_rel*R) alone, over which the faces
+    // they bound part by no more than the band.
     let d = 1e-3;
     let b = band();
-    // theta = separation in metres on the r=1 wall.
-    let mut max_accepted: f64 = 0.0;
-    let mut min_rejected = f64::MAX;
-    for exp in [-12.0, -10.0, -9.5, -9.0, -8.5, -8.0, -7.0, -6.0, -5.0, -4.0] {
-        let theta = 10f64.powf(exp);
-        let (x, y) = (theta.cos(), theta.sin());
-        match certify_line(zcyl(0.0, 1.0), zcyl(-d, 1.0 + d), x, y) {
-            Ok(_) => max_accepted = max_accepted.max(theta),
-            Err(_) => min_rejected = min_rejected.min(theta),
+    let kappa_rel = d / (1.0 + d);
+    for run in [1.0, 100.0, 1e4] {
+        // theta = separation in metres on the r=1 wall.
+        let mut max_accepted: f64 = 0.0;
+        let mut min_rejected = f64::MAX;
+        for exp in [-12.0, -10.0, -9.5, -9.0, -8.5, -8.0, -7.0, -6.0, -5.0, -4.0] {
+            let theta = 10f64.powf(exp);
+            let (x, y) = (theta.cos(), theta.sin());
+            match certify_line_between(zcyl(0.0, 1.0), zcyl(-d, 1.0 + d), x, y, run) {
+                Ok(_) => max_accepted = max_accepted.max(theta),
+                Err(_) => min_rejected = min_rejected.min(theta),
+            }
         }
+        eprintln!("run {run}: max accepted {max_accepted:e}, min rejected {min_rejected:e}");
+        // The tube holds iff no distinct locus beyond the escalate width
+        // certifies definitely, K * eps = band.escalate() over the lever.
+        let tube = b.escalate() * (1.0 / (kappa_rel * run)).max(1.0);
+        assert!(
+            max_accepted <= tube,
+            "faces {run} m across: a ruling {max_accepted:e} m away from the true locus \
+             certified definitely (tube {tube:e}) — the tube is threaded"
+        );
+        let past = 20.0 * tube;
+        let refused = certify_line_between(
+            zcyl(0.0, 1.0),
+            zcyl(-d, 1.0 + d),
+            past.cos(),
+            past.sin(),
+            run,
+        );
+        assert!(
+            refused.is_err(),
+            "faces {run} m across: a ruling {past:e} m off, past the tube {tube:e}, certified"
+        );
     }
-    eprintln!("max accepted offset {max_accepted:e}, min rejected {min_rejected:e}");
-    // The tube holds iff no distinct locus beyond the escalate width
-    // certifies definitely: K * eps = band.escalate() (metres at the
-    // r = 1 lever arm).
-    assert!(
-        max_accepted <= b.escalate(),
-        "a ruling {max_accepted:e} m away from the true locus certified definitely \
-         (band escalate {:e}) — the tube is threaded",
-        b.escalate()
-    );
 }
 
 #[test]

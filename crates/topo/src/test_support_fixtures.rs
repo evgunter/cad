@@ -545,6 +545,38 @@ pub fn unit_circle_from<T: geom_core::Decide>(p: Point3<T>) -> geom_brep::EdgeCu
         .unwrap_or_else(|| unreachable!("a circle carrier states an arc"))
 }
 
+/// **A pillow of two unit chords given a width**: the one beside `edge`,
+/// stored from `p` to `p + x̂`, restated as the half circle between them in
+/// the plane through `p` normal to `ẑ`, so both faces run half a unit
+/// across `edge`.
+///
+/// # Panics
+///
+/// Where `set_edge_curve` refuses: a fixture's circle certifies.
+// pcurve-posture: Completes — `set_edge_curve` on the one edge, on that entry's terms
+// tier1: survives — a test-support fixture builder: one `set_edge_curve`, which asserts
+pub fn widen_pillow(body: &mut Body<f64>, edge: EdgeKey, tol: Tol) {
+    let other = body.edges().map(|(key, _)| key).find(|&key| key != edge);
+    let other = other.expect("a pillow has two edges");
+    let (start, _) = crate::query::edge_ends(body, other);
+    let p = *body
+        .get_point(body.get_vertex(start).unwrap().point)
+        .unwrap();
+    let centre = p + geom_core::Vec3::unit_x() * 0.5;
+    let circle = geom::Circle::new(
+        geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(centre)),
+        geom_core::Size::fixture(0.5),
+    );
+    let half = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom::Curve3::Circle(circle),
+        0.0,
+        core::f64::consts::PI,
+    )
+    .unwrap_or_else(|| unreachable!("a circle carrier states an arc"));
+    body.set_edge_curve(other, half, tol)
+        .expect("a fixture's stated half circle certifies");
+}
+
 /// **A split plane through `origin` with normal direction `normal`**,
 /// the length decided and divided out by [`geom_core::UnitVec3::new`]
 /// at `tol`'s band.
@@ -1154,8 +1186,9 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
 /// construction), never applied to an op result: split and boolean
 /// results carry honest descriptions natively (the retired
 /// `upgrade_edges_to_intersections` review posture). Smooth edges
-/// (coplanar neighbors — collinear profile runs) keep their
-/// conventional chord, mirroring the pipeline's D2 split.
+/// (coplanar neighbors — collinear profile runs) and those whose wedge
+/// is in band keep their conventional chord, mirroring the pipeline's D2
+/// split.
 // pcurve-posture: Completes — `set_edge_curve` per transverse edge, on that entry's terms
 // tier1: survives — a test-support fixture builder: rewrites each transverse edge's description
 // through `set_edge_curve` (asserting)
@@ -1181,17 +1214,15 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
         );
         let mut spec = EdgeCurveSpec::line_between(p0, p1);
         let (chord, interval) = (spec.carrier.clone(), (spec.param_start, spec.param_end));
-        match geom_brep::classify_dihedral_at(
+        let wedge = geom_brep::classify_dihedral_at(
             &surf1,
             &surf2,
             geom_brep::Station::on(&chord, geom::mid_param(interval.0, interval.1)),
             crate::edge_wedge_reach_over(body, edge_key, &chord, interval, band).bounds(),
             band,
-        )
-        .unwrap()
-        {
-            geom_brep::Dihedral::Tangent(_) => continue,
-            geom_brep::Dihedral::Corner(_) => {}
+        );
+        if !matches!(wedge, Ok(geom_brep::Dihedral::Corner(_))) {
+            continue;
         }
         spec.description = EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(s1, s2),

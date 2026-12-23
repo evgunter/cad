@@ -5814,6 +5814,7 @@ mod tests {
     fn the_gate_carries_and_refuses_a_line_under_an_intersection_description() {
         let tol = Tol::witness();
         let (mut body, _seg, split) = described_pillow(tol);
+        crate::test_support_fixtures::widen_pillow(&mut body, split.edge, tol);
         let s_plus = body.get_face(split.face).unwrap().surface;
         let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
         let s_seed = body.get_face(seed_face).unwrap().surface;
