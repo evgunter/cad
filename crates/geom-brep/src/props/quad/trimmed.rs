@@ -396,6 +396,9 @@ impl TrimPiece {
 /// so they are not the caller's to fix.
 #[derive(Clone, Debug)]
 pub struct TrimChord {
+    /// Which of the face's loops the edge is on, `0` its outer one: a
+    /// loop's chords stand together, in its walk's order.
+    pub r#loop: usize,
     /// The traversal-start chart point.
     pub a: RPt2,
     /// The traversal-end chart point.
@@ -424,6 +427,7 @@ impl TrimChord {
     fn transposed(&self) -> Self {
         let swap = |p: RPt2| (p.1, p.0);
         Self {
+            r#loop: self.r#loop,
             a: swap(self.a),
             b: swap(self.b),
             piece: self.piece.as_ref().map(|img| TrimPiece {
@@ -780,6 +784,24 @@ fn lune_area(block: &[RPt2], a: (f64, f64), b: (f64, f64)) -> f64 {
     let along = project(|q, du, dv| q.0 * du + q.1 * dv);
     let across = project(|q, du, dv| q.1 * du - q.0 * dv);
     along * across
+}
+
+/// The typed refusal a loop with too few pieces to bound a region earns.
+const TRIM_NO_INTERIOR: &str = "a trim loop of fewer than three chart pieces — a loop with no \
+                                interior for Green's theorem to bound";
+
+/// **The pieces of each loop**, as ranges of `cells`: consecutive cells
+/// whose chords are on one loop ([`TrimChord::loop`]).
+fn loops_of(chords: &[TrimChord], cells: &[TrimCell]) -> Vec<core::ops::Range<usize>> {
+    let mut start = 0;
+    cells
+        .chunk_by(|x, y| chords[x.edge].r#loop == chords[y.edge].r#loop)
+        .map(|cells| {
+            let range = start..start + cells.len();
+            start = range.end;
+            range
+        })
+        .collect()
 }
 
 /// The typed refusal a caller's chord list that does not CLOSE earns.
@@ -2790,6 +2812,12 @@ impl Winding {
 /// rational patch lane's quotient statement per hull block
 /// ([`QuotientBlocks`]).
 ///
+/// **Every loop is read alike**: Green's sum runs over every chord,
+/// whichever loop it is on, and a ring wound against its outer loop takes
+/// its own flux and area off. The lane closes each loop by itself and does
+/// not ask whether the loops bound one region: that is the caller's, and
+/// the area's reads assume it ([`Winding`], [`AreaRule::by_density`]).
+///
 /// `held` is the face's area as an earlier call on it left it
 /// ([`LaneRun::held`]), `None` on the face's first call: the area is the
 /// face's state, not the window's ([`HeldArea`]).
@@ -2808,10 +2836,9 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     held: Option<HeldArea>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    if chords.len() < 3 {
+    if chords.is_empty() {
         return Err(PropsError::QuadratureUnsupported {
-            what: "a trim loop of fewer than three chart images — a region with no \
-                   interior for Green's theorem to bound",
+            what: TRIM_NO_INTERIOR,
         });
     }
     if reads_transposed(net, chords) {
@@ -3097,30 +3124,32 @@ impl Polygon {
         crossing: CrossingCut,
     ) -> Result<Self, PropsError> {
         let cells = trim_cells(chords, m)?;
-        if cells.len() < 3 {
-            return Err(PropsError::QuadratureUnsupported {
-                what: "a trim loop of fewer than three chart images — a region with no \
-                       interior for Green's theorem to bound",
-            });
-        }
-        // **The walk must close.** Each chord's end has to meet the
+        // **Each loop's walk must close.** Each chord's end has to meet the
         // next chord's start inside their brackets; the disagreement
         // that survives INSIDE them is real (two pcurves read one
         // shared vertex) and is paid at `|Δu|·sup|G_f|`, which is
         // exactly what the closing segment would contribute.
         let (mut gap_u, mut gap_v) = (0.0f64, 0.0f64);
-        for i in 0..cells.len() {
-            let end = cells[i].b;
-            let next = &cells[(i + 1) % cells.len()];
-            let (gu, gv) = (end.0 - next.a.0, end.1 - next.a.1);
-            let d = (gu.powi(2) + gv.powi(2)).sqrt();
-            if d.is_nan() || d > cells[i].slack + next.slack {
+        for range in loops_of(chords, &cells) {
+            let walk = &cells[range];
+            if walk.len() < 3 {
                 return Err(PropsError::QuadratureUnsupported {
-                    what: TRIM_OPEN_WALK,
+                    what: TRIM_NO_INTERIOR,
                 });
             }
-            gap_u += gu.abs();
-            gap_v += gv.abs();
+            for (i, cell) in walk.iter().enumerate() {
+                let end = cell.b;
+                let next = &walk[(i + 1) % walk.len()];
+                let (gu, gv) = (end.0 - next.a.0, end.1 - next.a.1);
+                let d = (gu.powi(2) + gv.powi(2)).sqrt();
+                if d.is_nan() || d > cell.slack + next.slack {
+                    return Err(PropsError::QuadratureUnsupported {
+                        what: TRIM_OPEN_WALK,
+                    });
+                }
+                gap_u += gu.abs();
+                gap_v += gv.abs();
+            }
         }
         let mut edge_len = vec![0.0f64; chords.len()];
         for c in &cells {
@@ -3340,9 +3369,10 @@ impl AreaRule<'_> {
     /// reach the band and by the vertex connectors and closure gaps. Its
     /// `g` is read over the band by the range of the boundary's pieces in
     /// it: every point of the region has the boundary above and below it
-    /// in its own column. The envelope is paid in metres, as in the cell
-    /// rule. The bracket reads the region as covered once, which a trim
-    /// loop's is: it is a simple closed curve.
+    /// in its own column, a ring's as an outer loop's. The envelope is paid in metres, as in the cell
+    /// rule. The bracket reads the region as covered once, which a face's
+    /// loops' is: they are simple, and its rings lie inside its outer
+    /// loop, wound against it, apart from each other.
     ///
     /// It asks nothing of how thin the region is beyond `a` itself, where
     /// the cell rule's `u` pads are the size of the chords' climb and a
@@ -4115,6 +4145,7 @@ mod tests {
     /// endpoints by structure, no arc, no lune.
     fn iso(a: (f64, f64), b: (f64, f64)) -> TrimChord {
         TrimChord {
+            r#loop: 0,
             a: (pt(a.0), pt(a.1)),
             b: (pt(b.0), pt(b.1)),
             piece: None,
@@ -4131,6 +4162,7 @@ mod tests {
         knots.extend(std::iter::repeat_n(1.0, p + 1));
         let (a, b) = (points[0], points[points.len() - 1]);
         TrimChord {
+            r#loop: 0,
             a: (pt(a.0), pt(a.1)),
             b: (pt(b.0), pt(b.1)),
             piece: Some(
@@ -6485,6 +6517,7 @@ mod tests {
                 .collect();
             let n = control.len();
             TrimChord {
+                r#loop: 0,
                 a: (pt(a.0), pt(a.1)),
                 b: (pt(b.0), pt(b.1)),
                 piece: Some(TrimPiece::new(kv, control, vec![1.0; n]).unwrap()),
@@ -6590,6 +6623,7 @@ mod tests {
                 .collect();
             let n = image.len();
             let line = TrimChord {
+                r#loop: 0,
                 a: (pt(a.0), pt(a.1)),
                 b: (pt(b.0), pt(b.1)),
                 piece: Some(
@@ -6929,6 +6963,7 @@ mod tests {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, at, at, 1.0, 1.0, 1.0], 2).unwrap();
         let net = [points[0], points[0], points[0], points[1], points[2]];
         TrimChord {
+            r#loop: 0,
             piece: Some(
                 TrimPiece::new(
                     kv,
@@ -7467,6 +7502,7 @@ mod tests {
         let mut knots = vec![0.0; n + 1];
         knots.extend(std::iter::repeat_n(1.0, n + 1));
         let chord = TrimChord {
+            r#loop: 0,
             a: control[0],
             b: control[n],
             piece: Some(

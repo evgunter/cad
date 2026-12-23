@@ -473,15 +473,14 @@ fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
         ),
         t,
     );
-    for (what, run) in [
-        ("prism ∪ brick", topo::union(&prism, &brick, t)),
-        ("prism ∖ brick", topo::subtract(&prism, &brick, t)),
-        ("prism ∩ brick", topo::intersect(&prism, &brick, t)),
-        ("brick ∪ prism", topo::union(&brick, &prism, t)),
-        ("brick ∖ prism", topo::subtract(&brick, &prism, t)),
-    ] {
-        builds_or_stops_past_the_join(what, run, t);
-    }
+    // The prism holds the brick up to its flat wall `y = 1`.
+    every_op_builds_and_its_volumes_agree(
+        "the brick inside the flat wall",
+        &prism,
+        &brick,
+        (PRISM_VOLUME, 0.125, 0.5 * 0.25 * 0.5),
+        t,
+    );
 }
 
 /// **A fork with two prongs inside the flat wall's face closes two
@@ -516,7 +515,19 @@ fn a_fork_inside_a_lofted_walls_face_closes_two_rings_on_the_wall() {
         &joined(&brick((-0.6, -0.3), (0.75, 1.5)), &bridge),
         &brick((0.3, 0.6), (0.75, 1.5)),
     );
-    builds_or_stops_past_the_join("prism ∪ fork", topo::union(&prism, &fork, t), t);
+    // Each prong is 0.3 by 0.75 by 0.5 and stands 0.25 deep in the prism;
+    // the bridge over them is 1.2 by 0.3 by 0.5.
+    every_op_builds_and_its_volumes_agree(
+        "the fork inside the flat wall",
+        &prism,
+        &fork,
+        (
+            PRISM_VOLUME,
+            2.0 * (0.3 * 0.75 * 0.5) + 1.2 * 0.3 * 0.5,
+            2.0 * (0.3 * 0.25 * 0.5),
+        ),
+        t,
+    );
 }
 
 /// **A fork with one prong inside the flat wall's face and one across
