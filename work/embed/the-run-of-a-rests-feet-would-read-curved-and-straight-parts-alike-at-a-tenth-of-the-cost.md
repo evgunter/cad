@@ -82,4 +82,22 @@ No ask was decided two ways. On topo's rows the readings take 10.8 s in all
 against 23.7 s.
 
 **Rows** (`part_distance/feet_rows.rs`): each a clear beside a near miss,
-with its distance in closed form, at rest and moved.
+with its distance in closed form, at rest and moved. They cover parts that
+come down over the face, a slot and a tongue, laps of a closed carrier, a
+cone and a sphere's pole, a trim with no error of its own, and a circle on
+the face's own cylinder or ring torus far from the face.
+
+**A circle on the face's own carrier.** A rocker's rim on its plate's
+cylinder took 65 537 pieces before, for its distance to the carrier is
+nothing all along. It clears at once where the part's box is past the band
+from the face's window, and by its feet where the boxes overlap: 17 asks of
+the face's door for the cylinder's, 35 and 47 for the torus's.
+
+**Mutants.** Red: a run that hands its side on past a piece that stands
+clear; an unplaced run read as clear; stops dropped, or arcs alone; a set read at no
+reach; a stop with no error of its own read at none; a set of two pieces of
+the carrier taken for one (a line between a cone's two nappes then clears at
+0.79 of a band from the face). Two guards of the argument no row
+distinguishes: that the carrier is cut in one piece at the band as well as
+at the set's reach, and that a cone's box of feet is read only on its nearer
+line. On every fixture tried another guard refuses the same part.
