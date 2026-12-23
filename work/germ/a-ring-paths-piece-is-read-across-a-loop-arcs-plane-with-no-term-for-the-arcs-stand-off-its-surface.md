@@ -4,7 +4,7 @@ kind: issue
 title: A ring path's piece is read across a loop arc's plane, with no term for how far the arc stands off its surface
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -24,15 +24,31 @@ plane and the surface from the section. The path's slack
 span (`span_readings`) and on the piece's own is read against the slack
 alone.
 
-**Not demonstrated.** No wrong parity was built. The same reading in the
-region doors, a leg across an edge's plane, was shown wrong on a torus and
-now holds the edge's stand in the meeting's reach
-(`work/embed/a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus.md`,
-`OnSurface::stand` in `crates/geom-brep/src/curve_pair/on_surface.rs`). A
-parity is asked of arcs that a cut has just minted on both carriers, and
-of a face's own edges. Only the second may stand off by more than
-rounding.
+**Shown at the reading, and not at a door.** `path_parity` over the paths
+of `Quadric::paths`, on a cone's face moved ±0.9e-9 along its normal under
+one of its plane sections, tilted half way to its rulings, on two half
+arcs. Each path runs from a point 1.2 to 1000 bands from the edge's foot,
+along its ruling, to one far outside the section, so its parity is whether
+the first is inside. Of 512 readings, right / wrong / none:
 
-**To settle it**: a loop on a cone or a cylinder moved within the band
-under its edges, on a plane tilted near its rulings, and a path that ends
-between the section and the foot.
+| half-angle, face | band (0.5e-9, 1e-9) | band (1e-9, 1e-8) |
+|---|---|---|
+| 45°, moved either way | 440 / 0 / 72 | 460 / 0 / 52 |
+| 80°, not moved | 290 / 0 / 222 | 368 / 0 / 144 |
+| 80°, moved either way | 343 / 29 / 140 | 357 / 0 / 155 |
+| 89°, moved either way | 231 / 90 / 191 | 222 / 0 / 290 |
+
+Two causes are possible, and were not told apart: the arc's plane, and a
+path's own parallel piece, whose plane a cone's edge is off by `m·tan a`.
+
+**What is not known** is whether a door can ask it so. A parity is asked of
+arcs that a cut has just minted on both carriers, which stand off by
+rounding, and of a face's own edges, which may stand off by as much as
+their body was admitted with (`chord_join.rs`'s climbs, `boolean/join.rs`).
+No body was built that asks the second at a point this near an edge. If one
+can be, this is a live wrong answer and P0.
+
+The same reading in the region doors, a leg across an edge's plane, was
+shown wrong on a torus and now holds the edge's stand in the meeting's reach
+(`work/embed/a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus.md`,
+`OnSurface::stand` in `crates/geom-brep/src/curve_pair/on_surface.rs`).
