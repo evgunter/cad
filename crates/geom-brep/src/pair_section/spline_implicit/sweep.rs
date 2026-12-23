@@ -224,41 +224,18 @@ pub(super) fn sweep(
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.
-    let value = |cell: UvRect| {
-        let metres = chart.metres(boxes, cell.window());
-        if metres.is_certified() {
-            Ok(metres)
-        } else {
-            Err(SsiError::UnsupportedCertificate {
-                what: "a partner's form over a cell of the wall does not certify",
-            })
-        }
-    };
+    let value = |cell: UvRect| certified_metres(chart.metres(boxes, cell.window()));
     // The side of the partner a cell is decided on (`true` above), or
     // `None` where it is not excluded.
     let side = |cell: UvRect, metres: Interval| {
-        match decide("spline_sweep_excluded", Margin::of(metres), band) {
+        match decide(EXCLUDED, Margin::of(metres), band) {
             Ok(Sign::Positive) => Some(true),
             Ok(Sign::Negative) => Some(false),
             _ => None,
         }
         .filter(|_| cell.window().is_some())
     };
-    // Why a cell's `φ` in metres is not excluded: the band's escalation,
-    // where it reads within the band, decided Zero or in band. A cell
-    // decided within zero of the partner is nearer than one in band.
-    let in_band =
-        |metres: Interval| match decide_reported("spline_sweep_excluded", Margin::of(metres), band)
-        {
-            Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
-                "spline_sweep_excluded",
-                d,
-                band,
-                SizedPass::NonZero,
-            )),
-            Ok(_) => None,
-            Err(why) => Some(why),
-        };
+    let in_band = |metres: Interval| in_band(metres, band);
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The points decided so far; why the sweep stopped, once it has.
@@ -460,6 +437,41 @@ pub(super) fn sweep(
             Sweep::Enclosing { decided }
         }
         declined => declined,
+    }
+}
+
+/// The name a piece of the wall is decided off the partner under: a cell,
+/// a piece of a crease line, a crossing of two, and a stretch of a side
+/// ([`super::sides`]).
+pub(super) const EXCLUDED: &str = "spline_sweep_excluded";
+
+/// **`φ` over a piece of the wall, in metres** ([`ChartPhi::metres`],
+/// [`ChartPhi::metres_of`]), where it certifies.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] where it does not.
+pub(super) fn certified_metres(metres: Interval) -> Result<Interval, SsiError> {
+    if metres.is_certified() {
+        Ok(metres)
+    } else {
+        Err(SsiError::UnsupportedCertificate {
+            what: "a partner's form over a cell of the wall does not certify",
+        })
+    }
+}
+
+/// **Why a piece's `φ` in metres is not excluded** ([`certified_metres`]):
+/// the band's escalation, where it reads within the band, decided Zero or
+/// in band; `None` where it is decided past it. A piece decided within
+/// zero of the partner is nearer than one in band.
+pub(super) fn in_band(metres: Interval, band: Band) -> Option<geom_core::Indeterminate> {
+    match decide_reported(EXCLUDED, Margin::of(metres), band) {
+        Ok(d) if d.sign == Sign::Zero => {
+            Some(gate_rejection(EXCLUDED, d, band, SizedPass::NonZero))
+        }
+        Ok(_) => None,
+        Err(why) => Some(why),
     }
 }
 

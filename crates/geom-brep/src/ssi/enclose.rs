@@ -1136,10 +1136,32 @@ impl ChartPhi<'_> {
         boxes: &NurbsBoxes<'_, T>,
         w: Option<UvWindow>,
     ) -> Interval {
+        self.floor_over(boxes, w, None)
+    }
+
+    /// [`ChartPhi::metres`] of `f`, an enclosure of `φ` over `w` its
+    /// reader holds already (a side's composite with the form).
+    pub(crate) fn metres_of<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: Option<UvWindow>,
+        f: Interval,
+    ) -> Interval {
+        self.floor_over(boxes, w, Some(f))
+    }
+
+    /// `f`, or without one `φ` on the wall's box over `w`, as a floor in
+    /// metres over that box.
+    fn floor_over<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: Option<UvWindow>,
+        f: Option<Interval>,
+    ) -> Interval {
         let seated = self.seat(boxes);
         let form = &*seated.form;
         let q = form.framed(w.map_or_else(refused_box, |w| seated.boxes.rect_box(w)));
-        form.floor_metres(form.value(q), q)
+        form.floor_metres(f.unwrap_or_else(|| form.value(q)), q)
     }
 
     /// `form`'s `∇f` over the window `w` of the wall, in the frame both
