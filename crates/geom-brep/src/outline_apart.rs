@@ -175,7 +175,6 @@ impl<T: Decide> Edge<T> {
         }
         let mut at = last;
         for (k, &stop) in self.stops.iter().enumerate().take(last).skip(1) {
-            // question-mark: not-a-search — a cut's place needs its order against each before it.
             match read(height - stop)? {
                 Sign::Zero => return Ok(Along::Stop(k)),
                 Sign::Negative => {
@@ -379,7 +378,6 @@ pub fn every_pair_placed<T: Decide>(
     let (mut of_a, mut of_b) = (Edge::of(a), Edge::of(b));
     for ea in &mut of_a {
         for eb in &mut of_b {
-            // question-mark: not-a-search — every pair must be placed.
             pair(ea, eb, band)?;
         }
     }
@@ -404,7 +402,6 @@ pub fn interiors<T: Decide, E>(
     let (mut touching, mut crossed) = (false, false);
     for ea in &mut of_a {
         for eb in &mut of_b {
-            // question-mark: not-a-search — every pair must be placed.
             match pair(ea, eb, band).map_err(&undecided)? {
                 EdgeMeet::Clear => {}
                 EdgeMeet::Touch => touching = true,
@@ -420,7 +417,6 @@ pub fn interiors<T: Decide, E>(
     for (edges, other) in [(&of_a, b), (&of_b, a)] {
         for edge in edges {
             for height in edge.alone() {
-                // question-mark: not-a-search — every piece must be placed.
                 match middle(other, edge.at(height))? {
                     Middle::Outside => {}
                     Middle::Inside => inside = true,
