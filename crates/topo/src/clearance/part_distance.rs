@@ -1207,7 +1207,8 @@ pub(crate) enum HeadStop {
 /// there is read from below with the slack left over, so the more is given
 /// up, the shorter the rest's first pieces.
 ///
-/// At an eighth the rest beside a head has 7/8 of the slack at least.
+/// At an eighth the rest beside a head has 7/8 of the slack at least, and
+/// reads as many pieces as beside one that ends at the level itself.
 const SHARE: f64 = 0.125;
 
 /// **Every point of a stretch of an edge within the head's level
@@ -1481,15 +1482,16 @@ const LEAVE_STEPS: u32 = 80;
 
 /// **Where an edge first leaves the head's level of something, guessed**:
 /// a place where `apart`, its plain distance from it, is under the level by
-/// a quarter of [`SHARE`] of the slack to the whole of it, or the far end of `span` where no
-/// place read is past the level; `None` where no such place is found.
+/// a quarter of [`SHARE`] of the slack to the whole of it, or the far end of
+/// `span` where no place read is past the level; `None` where no such place
+/// is found.
 ///
 /// Stepped out from the near end by doubling, the first step the level's
 /// own length at the edge's `speed` there, then closed in between the last
-/// place under the level and the first past it (by false position
-/// and halving in turn). **A guess**: an edge that leaves and is back
-/// between two places read is passed over, and whoever takes the place
-/// certifies the stretch up to it.
+/// place under the level and the first past it, by false position and
+/// halving in turn. **A guess**: an edge that leaves and is back between two
+/// places read is passed over, and whoever takes the place certifies the
+/// stretch up to it.
 fn leave(
     speed: f64,
     span: (f64, f64),
@@ -1677,10 +1679,10 @@ impl<'a> Feet<'a> {
     /// How far the edge's point at `t` stands from the face, by plain
     /// values: from the nearest of its vertices, its edges and the
     /// carrier's foot. The foot is taken for a point of the face unasked,
-    /// since placing it is a certified reading that the stretch up to the
-    /// leave makes in any case. Where it is off the face the distance reads
-    /// short, so a guess by it lies too far out, and costs that stretch's
-    /// failure and its cuts.
+    /// since placing it is a certified reading and a guess reads tens of
+    /// feet. Where it is off the face the distance reads short and a guess
+    /// by it lies too far out: [`course`] places the guess's own foot, and
+    /// where that does not mend it, it costs a failed piece and its halves.
     fn apart(&mut self, boundary: &Keyed<Interval>, t: f64) -> f64 {
         let from = self.last.into_iter().collect::<Vec<_>>();
         let foot = self.at(t, &from);

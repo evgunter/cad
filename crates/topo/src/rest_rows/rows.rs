@@ -250,11 +250,9 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
 /// 1e-6).
 ///
 /// Every head ends at its leave as guessed, and the heads together read no
-/// more than [`PYRAMID_PIECES`]. Red where the feet on a wall of a piece
-/// nearly square to it are read as a line however loosely their chord is
-/// known (`part_distance::plane_feet`), and where an edge that glides off a
-/// wall beside its trim, or over the slot and onto the wall again, is not
-/// placed where the trim lets it go: its head is then cut to there.
+/// more than [`PYRAMID_PIECES`]. Red where an edge that glides off a wall
+/// beside its trim, or over the slot and onto the wall again, is not placed
+/// where the trim lets it go: its head is then halved to there.
 ///
 /// At `Interval`, a half-width whose product with ε is under
 /// [`PROJECTION_WIDTH_LIMIT`] stands down: there the projection onto the
