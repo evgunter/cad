@@ -1041,7 +1041,7 @@ impl NurbsCellGrid {
     /// keeps no measured face sound
     /// (`work/tesslane/the-lower-malign-arm-is-unwitnessed` carries the
     /// measurement); on uneven-station lofts it saves triangles
-    /// (`work/budget/uneven-station-lofts-cost-triangles-without-the-column-snap`).
+    /// (`work/instr/uneven-station-lofts-cost-triangles-without-the-column-snap`).
     ///
     /// **Rows for narrow-column bands.** One face-wide metric cannot
     /// square bands whose aspects spread far apart (an uneven-station

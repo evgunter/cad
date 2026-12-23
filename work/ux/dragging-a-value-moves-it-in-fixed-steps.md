@@ -2,10 +2,13 @@
 id: dragging-a-value-moves-it-in-fixed-steps
 kind: issue
 title: dragging a variable's value moves it half a millimetre per point whatever its size: 100 points turns a 3 mm depth into 53 mm
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: E
+branch: ux/number-fields
+closed: 2026-12-23
+pr: 9997
 ---
 
 
@@ -34,3 +37,9 @@ click).
 Scale the drag rate to the value (a fixed fraction of it, or of the
 model's size, per point) and snap to the notation's step; let a drag
 that starts on the value drag it rather than select the row.
+
+## Closed (2026-12-23)
+
+PR 9997. A point of drag is a hundredth of the value, landing on round numbers
+of the field's unit. A zero length goes by what the picture shows. A drag back
+to where it began leaves the exact number and nothing to undo.
