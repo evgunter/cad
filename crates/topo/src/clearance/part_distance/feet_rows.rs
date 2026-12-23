@@ -8,7 +8,7 @@ use geom_brep::{NearRun, RunFrom};
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 
 use super::rows::on_body;
-use super::{PartAt, Read, by_feet, lo, past_the_band};
+use super::{PartAt, Read, Regions, by_feet, distance_to_face, lo, past_the_band};
 use crate::test_support_fixtures as fixtures;
 use crate::{Body, FaceKey};
 
@@ -49,7 +49,7 @@ impl Part {
         let p = |q: &Point3<f64>| pose.transform_point(*q);
         let over = |curve: Curve3<f64>, (a, b): (f64, f64)| {
             Placed::Edge(
-                geom_core::scalar_map::Reads::read_brackets(&curve),
+                Box::new(geom_core::scalar_map::Reads::read_brackets(&curve)),
                 (iv(a), iv(b)),
             )
         };
@@ -83,7 +83,7 @@ impl Part {
 
 enum Placed {
     Point(Point3<Interval>),
-    Edge(Curve3<Interval>, (Interval, Interval)),
+    Edge(Box<Curve3<Interval>>, (Interval, Interval)),
 }
 
 /// The reading of `part` against `face` of `body`, both moved by `pose`,
@@ -156,8 +156,11 @@ fn top_of(prism: &fixtures::Prism<f64>) -> FaceKey {
 /// band of the part and nothing is asked; so the danger is a part that is
 /// low on the one side, high across, and low on the other.
 ///
-/// Red where a run hands its side on past a piece that stands clear, where
-/// a run is not placed, and where a piece is read at its ends or its middle.
+/// Red where a run hands its side on past a piece that stands clear; where
+/// a set clears no edge of the trim (the line down over the face is then
+/// one piece, on its middle's side); and where a set is read at no reach
+/// (the shallow curve is then one piece, which stands off the edge and
+/// whose feet do not).
 #[test]
 fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
     let b = band().escalate();
@@ -187,6 +190,16 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
             (-1.0, 1.0),
         )
     };
+    // A cubic whose middle's foot is 0.41 outside the edge, over which it
+    // stands about 0.005, down to `h` over the face.
+    let shallow = |h: f64| {
+        Part::Cubic([
+            over(0.5, -0.9, 0.02),
+            over(0.5, -0.6, 0.02),
+            over(0.5, -0.3, 0.02),
+            over(0.5, 0.3, h),
+        ])
+    };
     let rows = [
         (
             "beside the edge, low",
@@ -209,6 +222,30 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
         (
             "low outside, up, across, down half a band over the face",
             cubic((0.3, 0.5 * b)),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a line from high outside down to two bands over the face",
+            Part::Line(over(0.5, -0.9, 0.5), over(0.5, 0.3, 2.0 * b)),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a line from high outside down to half a band over the face",
+            Part::Line(over(0.5, -0.9, 0.5), over(0.5, 0.3, 0.5 * b)),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a shallow curve in over the edge, two bands over the face",
+            shallow(2.0 * b),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a shallow curve in over the edge, half a band over the face",
+            shallow(0.5 * b),
             0.5 * b,
             Want::InBand,
         ),
@@ -248,7 +285,11 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
     // `y = 0`, over which its arc stands; from the arc's circle in
     // `x = 1/2`, that is the edge's distance from the centre less a half.
     let mut rows = rows;
-    rows[5].2 = 0.5_f64.hypot(0.5 + 0.5 * b) - 0.5;
+    let dip = rows
+        .iter_mut()
+        .find(|row| row.0 == "a dip outside")
+        .unwrap();
+    dip.2 = 0.5_f64.hypot(0.5 + 0.5 * b) - 0.5;
     let wrong = every_row(&cube.body, top_of(&cube), &rows);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -412,12 +453,17 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
 ///   circle half a band off its middle refuses, and a point on the axis `1.2`
 ///   bands over the apex, `1.2 sin 20°` of a band from the cone all round,
 ///   is handed on: the carrier within the band of it holds the apex.
+/// - The cone of half angle 80°: a line half a band off the other nappe of
+///   the double cone, off the face, clears far from the apex and is handed
+///   on where it begins nearer: the face's own nappe stands 0.79 of a band
+///   from its start, and the carrier within the band of that is two pieces.
 /// - The unit sphere's cap below `z = -1/2`: an arc over the north pole,
 ///   down to a band and a half short of the rim either side, clears; one
 ///   through the south pole half a band off refuses.
 ///
 /// Red where the cone is read with no reach of its own (every row on it is
-/// handed on), and where the point over the apex is placed by one foot.
+/// handed on), and where a set is placed that is not shown to be one piece
+/// (the line in between the nappes then clears).
 #[test]
 fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI, TAU};
@@ -461,6 +507,34 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
             ),
         ],
     );
+    // The cone of half angle 80°: a line about half a band off the other
+    // nappe of the double cone, on which the face is not, that begins a
+    // tenth of a band under the apex's plane and four bands out. Its start
+    // is its nearest point of the face's own nappe.
+    let wide = 80.0_f64.to_radians();
+    let (flat, flat_cap) = fixtures::cone_cap(wide, 1.0, tol());
+    let own = |out: f64, under: f64| (out * wide.cos() + under * wide.sin()) * b;
+    let under = |a: (f64, f64), c: (f64, f64)| {
+        Part::Line(p(a.0 * b, 0.0, -a.1 * b), p(c.0 * b, 0.0, -c.1 * b))
+    };
+    wrong.extend(every_row(
+        &flat,
+        flat_cap,
+        &[
+            (
+                "in between the two nappes",
+                under((4.0, 0.1), (20.0, 3.0)),
+                own(4.0, 0.1),
+                Want::HandedOn,
+            ),
+            (
+                "along the other nappe",
+                under((20.0, 3.0), (40.0, 6.5)),
+                own(20.0, 3.0),
+                Want::Clear,
+            ),
+        ],
+    ));
     let (ball, south) = fixtures::sphere_cap(-0.5, tol());
     // The meridian circle in `y = 0`, its angle from the north pole.
     let meridian = |r: f64, span: (f64, f64)| {
@@ -492,9 +566,10 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
 /// cube left at the scaffolding door, its edges carrying no locus: a line
 /// over its top's plane by half a band with its feet 0.95 of a band outside
 /// the edge stands past the band and is handed on, its feet within the band
-/// of a stop; with its feet two bands outside it clears.
+/// of a stop; so is one that starts half outside, whose station the door
+/// places; with its feet two bands outside a line clears.
 ///
-/// Red where such a stop is read at no error: the first is then cleared by
+/// Red where such a stop is read at no error: the second is then cleared by
 /// a trim whose own place is not known so finely.
 #[test]
 fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
@@ -522,6 +597,15 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
                 Want::HandedOn,
             ),
             (
+                "from half out to 0.95 of a band out",
+                Part::Line(
+                    p(0.5, -0.5, 1.0 + 0.5 * b),
+                    p(0.5, -0.95 * b, 1.0 + 0.5 * b),
+                ),
+                0.95_f64.hypot(0.5) * b,
+                Want::HandedOn,
+            ),
+            (
                 "two bands out",
                 beside(2.0),
                 2.0_f64.hypot(0.5) * b,
@@ -529,5 +613,127 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
             ),
         ],
     );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A circle on the face's own carrier, far from the face, costs next to
+/// nothing.** Its distance to the carrier is nothing all along, so only the
+/// face's trim parts it from the face. The rim of a wall beside it on the
+/// same cylinder, half a unit past the drum's top; and a whole tube circle
+/// of the ring torus `R = 2, r = 1/2`, a fifth of a radian and two fifths
+/// past the side of a patch of it. Each beside one that runs half a band off
+/// the face, which refuses.
+///
+/// At rest the face's window clears both, and the face's door is asked
+/// nothing. Turned, the windows overlap and the feet clear them: the door's
+/// asks are counted, one or two a piece and one a station.
+///
+/// Red where the window is not read before the boundary (asks at rest), and
+/// where a circle is cut into pieces shorter than its distance to the trim
+/// is wide.
+#[test]
+fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
+    use core::f64::consts::TAU;
+    let b = band().escalate();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let drum = fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
+    let wall = drum
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(
+                drum.face(k).unwrap().surface().unwrap(),
+                geom::Surface::Cylinder { .. }
+            )
+        })
+        .unwrap();
+    let ring = |h: f64, r: f64| Part::Arc(p(0.0, 0.0, h), z, x, r, (0.3, 0.3 + TAU));
+    let (major, minor, side) = (2.0, 0.5, 1.8);
+    let (elbow, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        x,
+        major,
+        minor,
+        (0.3, side),
+        (-1.0, 1.0),
+    );
+    // The tube's circle of radius `r` at azimuth `u`. Past the patch's side
+    // by `d` it stands at least `(R − r) sin d` from it, every azimuth of the
+    // patch being within a half turn of `u`.
+    let tube = |u: f64, r: f64| {
+        let out = Vec3::new(u.cos(), u.sin(), 0.0);
+        Part::Arc(
+            Point3::origin() + out * major,
+            out.cross(z),
+            out,
+            r,
+            (0.3, 0.3 + TAU),
+        )
+    };
+    let mut wrong = Vec::new();
+    for (what, body, face, part, clear) in [
+        ("past the drum's top", &drum, wall, ring(1.5, 1.0), true),
+        (
+            "about the drum",
+            &drum,
+            wall,
+            ring(0.5, 1.0 + 0.5 * b),
+            false,
+        ),
+        (
+            "a fifth past the elbow's side",
+            &elbow,
+            patch,
+            tube(side + 0.2, minor),
+            true,
+        ),
+        (
+            "two fifths past the elbow's side",
+            &elbow,
+            patch,
+            tube(side + 0.4, minor),
+            true,
+        ),
+        (
+            "about the elbow",
+            &elbow,
+            patch,
+            tube(1.0, minor + 0.5 * b),
+            false,
+        ),
+    ] {
+        for (pose, motion) in &poses() {
+            let moved = crate::transform_rigid(body, motion).unwrap();
+            let Placed::Edge(carrier, span) = part.at(motion) else {
+                unreachable!("each part is an arc")
+            };
+            let mut asks = 0u32;
+            let got = on_body(&moved, face, None, band(), |w, keyed, regions| {
+                let mut counted = |of: &super::FaceRead<'_>, ask| {
+                    asks += 1;
+                    (regions.read)(of, ask)
+                };
+                let mut regions = Regions { read: &mut counted };
+                distance_to_face(
+                    &PartAt::Edge(&carrier, span),
+                    w,
+                    keyed,
+                    &mut regions,
+                    band(),
+                )
+            });
+            println!("{what}, {pose}: {asks} asks, {got:?}");
+            let right = match got {
+                Read::Clear => clear && asks <= if *pose == "at rest" { 0 } else { 100 },
+                Read::InBand(_) => !clear,
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{what}, {pose}: {got:?} in {asks} asks"));
+            }
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

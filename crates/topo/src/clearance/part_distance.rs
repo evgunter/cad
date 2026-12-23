@@ -340,11 +340,16 @@ fn point_on(
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
+thread_local! {
+    static LAST: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static STN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 /// **How many pieces of a part [`by_feet`] reads**: each is one carrier
 /// floor and, near the carrier, one or two sets cleared of the face's
-/// stops.
+/// stops, each stop's near run under `cell_region`'s own cap. Past ten times
+/// what any part read here has taken ([`by_feet`]).
 const FEET_PIECES: u32 = 1024;
-thread_local! { static LAST: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 
 /// How far a stretch climbs off the carrier, over its length, for its stops
 /// to be left unread ([`feet_of`]).
@@ -403,9 +408,17 @@ const RUN_STATIONS: usize = 8;
 ///
 /// `None` where this reading does not decide, and the cells then read the
 /// part: `trim_low` not past the band; a carrier with no closed form, or not
-/// shown cut in one piece at the band; a piece not cleared at the cutter's floor; a
-/// run none of whose stations is placed, an answer on the trim itself being
-/// no side; a window read through a motion; [`FEET_PIECES`] read.
+/// shown cut in one piece at the band; a piece not cleared at the cutter's
+/// floor; a run none of whose stations is placed, an answer on the trim
+/// itself being no side; a window read through a motion; [`FEET_PIECES`]
+/// read.
+///
+/// **What it costs.** A piece's length is set by its own feet's distance
+/// from the trim and not by the part's, so a part takes tens of pieces: 89
+/// at most on every body the topo and sweep rows ask. A part that runs
+/// beside a curved trim a band or two off is the dear one: a piece clears it
+/// only where its bulge is under that distance, so its length goes as the
+/// distance's root, and a long one is handed on.
 fn by_feet(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
@@ -429,9 +442,6 @@ fn by_feet(
             }
             let s = stretch_of(at, t)?;
             if !stands_off(at, t, &s, w.surface, band) {
-                // question-mark: not-a-search — `None` hands the part to the cell reading, which
-                // reads it whole: a fallback, never a refusal ahead of a later reading that could
-                // answer
                 match one_side_at_the_band(&s, w.surface, band)
                     .then(|| feet_of(&s, w, trim_low, region, band))
                 {
@@ -443,10 +453,11 @@ fn by_feet(
         }
         // The run ends here, at a piece past the band or the part's end.
         if !run.is_empty() {
-            // question-mark: not-a-search — as above
             if side_of_run(&run, w, region)? == CellRegion::Inside {
                 for piece in &run {
-                    // question-mark: not-a-search — as above
+                    // question-mark: not-a-search — `None` hands the part to the cell reading, which
+                    // reads it whole: a fallback, never a refusal ahead of a later reading that
+                    // could answer
                     if let Some(gap) = on_the_face(at, piece.t, w, &mut read, band)? {
                         return Some(Read::InBand(gap));
                     }
@@ -627,7 +638,10 @@ fn side_of_run(run: &[Placed], w: &FaceRead<'_>, region: &mut Regions<'_>) -> Op
         .into_iter()
         .take(RUN_STATIONS)
         .filter_map(|p| p.uv)
-        .map(|uv| region.side(w, uv))
+        .map(|uv| {
+            STN.with(|s| s.set(s.get() + 1));
+            region.side(w, uv)
+        })
         .find(|side| *side != CellRegion::Undecided)
 }
 
@@ -658,6 +672,8 @@ fn on_the_face(
             continue;
         }
         let mid = s.mid;
+        // question-mark: not-a-search — `None` hands the part to the cell reading, which reads it
+        // whole: a fallback, never a refusal ahead of a later reading that could answer
         let uv = foot_station(w.surface, mid, band)?;
         let gap = separation(&mid, &w.surface.point_jet(uv.0, uv.1).point);
         if !past_the_band(hi(gap), band) {
@@ -668,177 +684,12 @@ fn on_the_face(
     Some(None)
 }
 
-/// **How many pieces of a part [`by_placement`] reads**: each is one
-/// enclosure and one closed-form distance, with a placement only where a
-/// run of pieces near the carrier starts.
-const PLACEMENT_PIECES: u32 = 1 << 16;
-
-/// **The part read by placement beside a trim it is clear of**
-/// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from the part
-/// to the face's trim from below, past the band.
-///
-/// Let `L` be the lesser of `trim_low` and a quarter of the carrier's
-/// reach. No carrier point within `L` of the part is a trim point, so
-/// each connected set of such points lies wholly on the face or wholly
-/// off it.
-///
-/// **Why one placement answers for a run of pieces.** The part is read in
-/// pieces, in order along it. For a piece every point of which lies
-/// within `L` of the carrier, the carrier points within `L` of the piece
-/// are the union, over its points `c`, of the ball of radius `L` about
-/// `c` cut by the carrier: each cut is one disc (its radius is under the
-/// carrier's reach and its centre nearer the carrier than its radius),
-/// and the discs move continuously along the connected piece, so the
-/// union is one connected set. Two consecutive pieces share an end, whose
-/// disc lies in both sets, so a run of consecutive such pieces is one
-/// connected set too, on the face or off it as a whole. The number of
-/// connected sets of carrier points within the band of the part is never
-/// counted: each is met by a run, and each run is placed.
-///
-/// A piece's carrier distance is bounded above by its middle's plus the
-/// piece's reach about its middle (the distance to the carrier moves no
-/// faster than the point), and below by its enclosure's. A piece more
-/// than the band off the carrier holds nothing near the face and ends a
-/// run. A piece within `L`: at a run's start, ONE station, the foot of
-/// its middle on the carrier, is placed by the face's point door as it
-/// stands (`RegionMemo::station`). `Out`: the run is off the face; its
-/// pieces clear. `In`: the face near the run is the carrier near it, so
-/// the piece refuses where a station within the band of it is found, and
-/// is cut where its carrier distance straddles the band. Any other piece
-/// is cut, which ends the run. `None` where this reading does not decide:
-/// a carrier with no closed form or reach here, a quarter of the reach
-/// not past the band (the caller holds the trim's share past it), a
-/// station on the chart's singular set or not within `L` of the piece,
-/// the door answering neither `In` nor `Out`, a window read through a
-/// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
-fn by_placement(
-    at: &PartAt<'_, Interval>,
-    w: &FaceRead<'_>,
-    trim_low: f64,
-    region: &mut Regions<'_>,
-    band: Band,
-) -> Option<Read> {
-    if w.posed {
-        return None;
-    }
-    let surface = w.surface;
-    let quarter = crate::cell_region::one_disc_radius(surface)?;
-    // The caller asks only where `trim_low` is past the band
-    // ([`distance_to_face`]); what is left to check is the reach's share.
-    if !past_the_band(quarter, band) {
-        return None;
-    }
-    // Every ball the argument below cuts the carrier with has radius `l`,
-    // under a quarter of the reach, and a centre on a piece wholly within
-    // `l` of the carrier (`top < l` below): the one-disc premise, read
-    // here and at each piece. It is not asserted here: given a true
-    // reach it holds by `l`'s construction, so an assertion of it would
-    // read nothing, and whether the reach is true is
-    // `carrier_distance::reach`'s own, which no check at this site can
-    // read. The row `each_run_of_a_part_is_placed_on_its_own` varies it:
-    // its two-unit trim reads a reach taken as unbounded as one run.
-    let l = trim_low.min(quarter);
-    let mut pieces: Vec<Option<(f64, f64)>> = vec![match at {
-        PartAt::Edge(_, span) => Some((place(span.0).0, place(span.1).1)),
-        PartAt::Point(_) => None,
-    }];
-    // The run the last piece read belongs to: its end parameter and
-    // where its station was placed.
-    let mut run: Option<(Option<f64>, FaceContainment)> = None;
-    let mut read = 0u32;
-    while let Some(t) = pieces.pop() {
-        read += 1;
-        if read > PLACEMENT_PIECES {
-            return None;
-        }
-        let Stretch { enc, mid, .. } = match (at, t) {
-            (PartAt::Edge(carrier, _), Some(t)) => Stretch::of(carrier, t)?,
-            (PartAt::Point(p), _) => Stretch::point(*p),
-            (PartAt::Edge(..), None) => return None,
-        };
-        let adjacent = match (run, t) {
-            (Some((Some(end), _)), Some((t0, _))) => end == t0,
-            _ => false,
-        };
-        let split = |pieces: &mut Vec<Option<(f64, f64)>>| -> bool {
-            let Some((t0, t1)) = t else { return false };
-            let tm = geom::mid_param(t0, t1);
-            if !(t0 < tm && tm < t1) {
-                return false;
-            }
-            pieces.push(Some((tm, t1)));
-            pieces.push(Some((t0, tm)));
-            true
-        };
-        // question-mark: not-a-search — `None` hands the part to the cell reading, which reads it
-        // whole: a fallback, never a refusal ahead of a later reading that could answer
-        if past_the_band(lo(carrier_distance::distance(surface, enc)?.0.abs()), band) {
-            run = None;
-            continue;
-        }
-        // The piece's reach about its middle, and so its carrier distance
-        // from above.
-        let spread = [enc.x, enc.y, enc.z]
-            .iter()
-            .zip([mid.x, mid.y, mid.z])
-            .map(|(&e, m)| (hi(e) - lo_signed(m)).max(hi(m) - lo_signed(e)).powi(2))
-            .sum::<f64>()
-            .sqrt();
-        let top = hi(carrier_distance::distance(surface, mid)?.0.abs()) + spread;
-        if top.partial_cmp(&l) != Some(core::cmp::Ordering::Less) {
-            run = None;
-            if !split(&mut pieces) {
-                return None;
-            }
-            continue;
-        }
-        let placed = match run {
-            Some((_, placed)) if adjacent => placed,
-            _ => {
-                // question-mark: not-a-search — `None` hands the part to the cell reading, which
-                // reads it whole: a fallback, never a refusal ahead of a later reading that could
-                // answer
-                let uv = foot_station(surface, mid, band)?;
-                let station = surface.point_jet(uv.0, uv.1).point;
-                if hi(separation(&mid, &station)).partial_cmp(&l) != Some(core::cmp::Ordering::Less)
-                {
-                    return None;
-                }
-                match region.station(w, uv)? {
-                    p @ (FaceContainment::In | FaceContainment::Out) => p,
-                    _ => return None,
-                }
-            }
-        };
-        run = Some((t.map(|(_, t1)| t1), placed));
-        if placed == FaceContainment::In {
-            // The face near the piece is the carrier near it: a foot of
-            // its middle within the band refuses; a piece whose carrier
-            // distance straddles the band is cut.
-            // question-mark: not-a-search — `None` hands the part to the cell reading, which reads
-            // it whole: a fallback, never a refusal ahead of a later reading that could answer
-            let uv = foot_station(surface, mid, band)?;
-            let gap = separation(&mid, &surface.point_jet(uv.0, uv.1).point);
-            if !past_the_band(hi(gap), band) {
-                return Some(Read::InBand(gap));
-            }
-            run = None;
-            if !split(&mut pieces) {
-                return None;
-            }
-        }
-    }
-    Some(Read::Clear)
-}
-
 /// **The station of a face's chart under `p`**: the foot of `p` on the
 /// carrier (`chart_point`), read as one place of the chart. `None` where
-/// the foot does not read or lies on the chart's singular set, but at a
-/// sphere's pole. Within the band of a pole the chart's azimuth is no
-/// reading (its enclosure may hold the whole turn), so a sphere's is read
-/// here off the foot's direction about the axis, at its middle and scaled
-/// to a unit. It is a place, and nothing is owed it: each reader takes
-/// the station's own distance.
+/// the foot does not read or lies on the chart's singular set. At a
+/// sphere's pole, where the chart's azimuth may be the whole turn, it is
+/// read off the foot's direction about the axis at its middle: only a
+/// place, whose own distance each reader takes.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
@@ -846,78 +697,18 @@ fn foot_station(
 ) -> Option<(f64, f64)> {
     let foot = surface.chart_point(p, band).ok()?;
     let v = place_mid(foot.uv.y);
-    let geom::Surface::Sphere { frame, .. } = surface else {
+    let Some(frame) = surface.frame().filter(|_| is_sphere(surface)) else {
         return (!foot.singular).then(|| (place_mid(foot.uv.x), v));
     };
     let (x, y, _) = frame.local(p);
     let (x, y) = (place_mid(x), place_mid(y));
-    let rho = (x * x + y * y).sqrt();
+    let rho = (x.powi(2) + y.powi(2)).sqrt();
     if rho == 0.0 {
         return Some((0.0, v));
     }
     // from_f64: concrete — a direction the reading chose, exact f64s
     let [y, x] = [y, x].map(|c| Interval::from_f64(c / rho));
     Some((place_mid(geom::Azimuth::of(y, x).principal(band)), v))
-}
-
-/// **A straight part beside a plane face, read by its projection**
-/// (`docs/DESIGN.md` `[topology.tiers]`), where `trim_low`, the part's
-/// distance to the face's trim from below, is past the band.
-///
-/// The part's feet on the face's plane are its projection, a segment (or
-/// a point). The face's region places that set of the carrier
-/// ([`crate::cell_region::near_region_lifted`]): clear of every stop of
-/// the trim past its certified error, and on the side its station says.
-/// `Outside`: the foot of every point of the part lies off the face, so
-/// the point's nearest point of the face lies on the face's boundary.
-///
-/// That boundary is the trim as the point door reads it on the carrier,
-/// which lies within the stop's certified error
-/// ([`crate::cell_region::StopError`]) of the lifted edges `trim_low` is
-/// read against. So the part's distance to the face is at least
-/// `trim_low` less that error, not `trim_low`. It clears all the same:
-/// the error is the edge's own residual off the face's carrier, so the
-/// face's extent is known no finer than it, whichever of its two
-/// readings of the trim is taken; `trim_low` is decided past the band
-/// at that resolution, as [`by_placement`] reads its own trim.
-///
-/// Any other answer is `None`, and the next reading runs: `Inside` puts
-/// the face near the part in its plane, whose distance the carrier
-/// reading and the cells read. `None` too where this reading does not
-/// apply: `trim_low` not past the band; a face that is no plane (a
-/// curved carrier's nearest point is not a projection's); a part that
-/// is no line or point (a curve's feet are not its chord's); a window
-/// read through a motion.
-fn by_projection(
-    at: &PartAt<'_, Interval>,
-    w: &FaceRead<'_>,
-    trim_low: f64,
-    region: &mut Regions<'_>,
-    band: Band,
-) -> Option<Read> {
-    if !past_the_band(trim_low, band)
-        || w.posed
-        || !matches!(w.surface.kind(), geom::SurfaceKind::Plane)
-    {
-        return None;
-    }
-    let ends = match at {
-        PartAt::Point(p) => [*p; 2],
-        PartAt::Edge(carrier, span) => {
-            carrier.as_line()?;
-            [carrier.eval(span.0), carrier.eval(span.1)]
-        }
-    };
-    let (piece, mid) = plane_feet(w, ends)?;
-    let uv = foot_station(w.surface, mid, band)?;
-    // The feet lie on the plane up to the projection's rounding, and the
-    // set is read at that.
-    let within = piece_farthest_from_carrier(w.surface, &piece)?;
-    let near = crate::cell_region::Near { piece, within };
-    match region.near(w, near, uv) {
-        CellRegion::Outside => Some(Read::Clear),
-        CellRegion::Inside | CellRegion::Undecided => None,
-    }
 }
 
 /// **The feet on a plane face's carrier of the segment between `ends`**:
@@ -1130,9 +921,8 @@ pub(super) fn read_to_face(
         {
             return Read::InBand(h);
         }
-        // **Beside a trim it is clear of, by projection or by placement**
-        // ([`by_projection`], [`by_placement`]): the low end of the part's
-        // distance to the trim, which is the whole boundary's where the
+        // **Beside a trim it is clear of, by its feet** ([`by_feet`]): the low
+        // end of the part's distance to the trim, which is the whole boundary's where the
         // face has no seam.
         let (trim, seams) = boundary.trim_parts();
         let trim_low = if seams {
@@ -1147,65 +937,41 @@ pub(super) fn read_to_face(
             Some(lo(run.low()))
         };
         if let Some(trim_low) = trim_low {
-            if std::env::var_os("FEETDIFF").is_some() {
+            {
+                STN.with(|s| s.set(0));
+                LAST.with(|s| s.set(0));
                 let was = std::time::Instant::now();
                 let feet = by_feet(at, w, trim_low, region, band);
-                let t_new = was.elapsed();
-                let was = std::time::Instant::now();
-                let old = by_projection(at, w, trim_low, region, band).or_else(|| {
-                    if past_the_band(trim_low, band) {
-                        by_placement(at, w, trim_low, region, band)
-                    } else {
-                        None
-                    }
-                });
-                let t_old = was.elapsed();
-                let n = |r: &Option<Read>| match r {
-                    None => "none",
-                    Some(Read::Clear) => "clear",
-                    Some(Read::InBand(_)) => "inband",
-                    Some(_) => "other",
-                };
-                let c = match at {
-                    PartAt::Point(_) => "Point".to_string(),
-                    PartAt::Edge(c, _) => format!("{:?}", c)[..5].to_string(),
-                };
-                {
+                if let Some(path) = std::env::var_os("STATS") {
                     use std::io::Write as _;
                     let line = format!(
-                        "FEETDIFF {} {c} {:?} old={} new={} old_us={} new_us={} past={} read={} {}\n",
-                        if n(&feet) == n(&old) { "same" } else { "DIFF" },
+                        "STATS {} {:?} pieces={} stations={} us={} past={} {}\n",
+                        match at {
+                            PartAt::Point(_) => "Point".to_string(),
+                            PartAt::Edge(c, _) => format!("{c:?}")[..5].to_string(),
+                        },
                         w.surface.kind(),
-                        n(&old),
-                        n(&feet),
-                        t_old.as_micros(),
-                        t_new.as_micros(),
-                        past_the_band(trim_low, band),
-                        LAST.with(|l| l.replace(0)),
+                        LAST.with(|l| l.get()),
+                        STN.with(|l| l.get()),
+                        was.elapsed().as_micros(),
+                        match &feet {
+                            None => "handed",
+                            Some(Read::Clear) => "clear",
+                            Some(_) => "inband",
+                        },
                         std::thread::current().name().unwrap_or("?")
                     );
-                    let mut f = std::fs::OpenOptions::new()
+                    std::fs::OpenOptions::new()
                         .append(true)
                         .create(true)
-                        .open(std::env::var_os("FEETDIFF").unwrap())
+                        .open(path)
+                        .unwrap()
+                        .write_all(line.as_bytes())
                         .unwrap();
-                    f.write_all(line.as_bytes()).unwrap();
                 }
-                if let Some(read) = feet.or(old) {
+                if let Some(read) = feet {
                     return read;
                 }
-            } else if std::env::var_os("OLD").is_none() {
-                if let Some(read) = by_feet(at, w, trim_low, region, band) {
-                    return read;
-                }
-            } else if let Some(read) = by_projection(at, w, trim_low, region, band) {
-                return read;
-            }
-            if std::env::var_os("OLD").is_some()
-                && past_the_band(trim_low, band)
-                && let Some(read) = by_placement(at, w, trim_low, region, band)
-            {
-                return read;
             }
         }
     }
@@ -1937,6 +1703,11 @@ fn within_by_surface(
 /// Whether a carrier is a plane.
 fn is_plane(surface: &geom::Surface<Interval>) -> bool {
     matches!(surface.kind(), geom::SurfaceKind::Plane)
+}
+
+/// Whether a carrier is a sphere.
+fn is_sphere(surface: &geom::Surface<Interval>) -> bool {
+    matches!(surface.kind(), geom::SurfaceKind::Sphere)
 }
 
 /// **A stretch's greatest distance to the whole carrier, from above**: a
@@ -2915,7 +2686,7 @@ pub(super) mod rows {
         out
     }
 
-    /// **Each run of a part is placed on its own** ([`super::by_placement`]):
+    /// **Each run of a part is placed on its own** ([`super::by_feet`]):
     /// a segment a metre and a half either side of a ring torus's axis
     /// (`R = 1`, `r = 0.3`), half a band over the top of the tube at both
     /// `x = −1` and `x = 1`, and far from the torus between, so its
@@ -2924,10 +2695,9 @@ pub(super) mod rows {
     /// where `x < 0`: the first run is off the face, the second on it, half
     /// a band under the part, so the reading refuses in the band. Red if
     /// one station answers for the whole part (the first run's `Out` would
-    /// clear it). The trim is read half a unit off and two units off: red
-    /// also if the balls the runs are cut by grow past a quarter of the
-    /// carrier's reach (the reach read as unbounded), where the two-unit
-    /// trim's ball holds the whole line as one run.
+    /// clear it). The trim is read half a unit off and two units off. A
+    /// door that answers every station on the trim places no run, and the
+    /// part is handed on: red if a run with no side is cleared.
     #[test]
     fn each_run_of_a_part_is_placed_on_its_own() {
         use super::super::{Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions};
@@ -2961,8 +2731,11 @@ pub(super) mod rows {
             posed: false,
             side_b: true,
             // No cell is read: the reading under test places stations only.
-            cell_on: Box::new(|_, _| unreachable!("by_placement reads no cell")),
+            cell_on: Box::new(|_, _| unreachable!("by_feet reads no cell")),
         };
+        // Whether the door places a station, or answers that it is on the
+        // trim.
+        let places = std::cell::Cell::new(true);
         let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
             RegionAsk::Station((u, v)) => {
                 let x = of.surface.point_jet(u, v).point.x;
@@ -2980,6 +2753,7 @@ pub(super) mod rows {
                     && crate::cell_region::one_disc_radius(of.surface)
                         .is_some_and(|quarter| near.within.max(holding) < quarter),
             ),
+            RegionAsk::Side(_) if !places.get() => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Side((u, v)) => {
                 let x = of.surface.point_jet(u, v).point.x;
                 RegionAnswer::Cell(if lo_signed(x) > 0.0 {
@@ -2997,7 +2771,8 @@ pub(super) mod rows {
         // the reach; read at the trim's distance (the reach read as
         // unbounded), the two-unit ball holds the whole line, one run
         // placed once at its start off the face.
-        for trim_low in [0.5, 2.0] {
+        for (trim_low, placed) in [(0.5, true), (2.0, true), (0.5, false)] {
+            places.set(placed);
             let got = super::by_feet(
                 &crate::injective::near_run::PartAt::Edge(
                     &part,
@@ -3012,8 +2787,12 @@ pub(super) mod rows {
                 band,
             );
             assert!(
-                matches!(got, Some(Read::InBand(_))),
-                "trim {trim_low} off: {got:?}"
+                if placed {
+                    matches!(got, Some(Read::InBand(_)))
+                } else {
+                    got.is_none()
+                },
+                "trim {trim_low} off, a station placed {placed}: {got:?}"
             );
         }
     }
@@ -3298,43 +3077,18 @@ pub(super) mod rows {
         ) -> R,
     ) -> R {
         use super::super::{
-            FaceRead, LocalMemo, RegionAnswer, RegionAsk, RegionMemo, Regions, Which, part_gap,
-            window_of,
+            FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
         };
         let Ok(w) = window_of(body, face, Which::Second, motion) else {
             panic!("the face's window reads");
         };
         let mut memo = RegionMemo::at(band);
         let mut locals = LocalMemo::default();
-        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
-            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
-            RegionAsk::Free(near, reach) => {
-                RegionAnswer::Free(memo.free(of.side_b, 0, &w, &near, reach))
-            }
-            RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(of.side_b, 0, &w, uv)),
-            RegionAsk::Part(cell, enc, band) => {
-                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
-            }
+        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+            answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
-    }
-
-    /// The head of `carrier` from the start of `span` against `face`, at
-    /// the head's level.
-    pub(crate) fn head_of(
-        body: &crate::Body<f64>,
-        face: crate::FaceKey,
-        carrier: &Curve3<Interval>,
-        span: (f64, f64),
-        band: geom_core::Band,
-    ) -> super::Within {
-        on_body(body, face, None, band, |w, boundary, regions| {
-            let level = super::head_level(band);
-            super::within_band_from(carrier, span, false, w, boundary, regions, level, band)
-        })
     }
 
     /// **A piece whose distance to the carrier does not certify has none**
@@ -3487,7 +3241,7 @@ pub(super) mod rows {
     }
 
     /// **A part square to the plane, and a point, are cleared by their
-    /// projection** (`by_projection`, asked alone through the engine's
+    /// projection** (`by_feet`, asked alone through the engine's
     /// region door): on the described cube's top face, a segment rising
     /// from `0.3` outside its edge `y = 0`, half a unit up from the face's
     /// plane, and a point there `0.2` up, each with its trim distance
@@ -3510,14 +3264,14 @@ pub(super) mod rows {
             ("a point", PartAt::Point(point)),
         ] {
             let got = on_body(&cube, top, None, band, |w, _, regions| {
-                super::by_projection(&part, w, 0.3, regions, band)
+                super::by_feet(&part, w, 0.3, regions, band)
             });
             assert!(matches!(got, Some(Read::Clear)), "{what}: {got:?}");
         }
     }
 
     /// **The projection is not read where the trim distance is inside
-    /// the band** (`by_projection`, asked alone through the engine's
+    /// the band** (`by_feet`, asked alone through the engine's
     /// region door): on the described cube's top face, a segment in its
     /// plane 3ε outside its edge `y = 0`, its trim distance read as `3ε`.
     /// Its feet are decided off the face past the stop's error, so a
@@ -3536,7 +3290,7 @@ pub(super) mod rows {
         let (cube, top) = cube_top(tol);
         let (line, span) = exact_segment([0.2, -3.0 * eps, 1.0], [0.8, -3.0 * eps, 1.0]);
         let got = on_body(&cube, top, None, band, |w, _, regions| {
-            super::by_projection(&PartAt::Edge(&line, span), w, 3.0 * eps, regions, band)
+            super::by_feet(&PartAt::Edge(&line, span), w, 3.0 * eps, regions, band)
         });
         assert!(got.is_none(), "3 eps outside: {got:?}");
     }

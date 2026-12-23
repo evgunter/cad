@@ -5,6 +5,7 @@ title: A spline's derivative over an interval at a generic scalar is read off it
 status: open
 opened: 2026-12-23
 priority: P3
+cost: E
 ---
 
 

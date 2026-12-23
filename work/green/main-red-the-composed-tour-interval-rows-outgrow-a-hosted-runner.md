@@ -2,8 +2,9 @@
 id: main-red-the-composed-tour-interval-rows-outgrow-a-hosted-runner
 kind: issue
 title: Main red (nightlies 12-21 and 12-22): the composed tour's two interval rows and the fillet spine-token pair grow several times over, to 27 GB, and take the nightly's runners with them
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: M
 ---
@@ -60,3 +61,12 @@ PR 9514's, close this on the row that fixes it, after timing these four.
 
 Reproduce, with an eye on the process's memory:
 `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=the_lanes_record_alike_at_the_nominal_interval::die_composed_tour)'`.
+
+## Closed (GREEN, lane D, PR 9977, 2026-12-23): every row is held
+
+Bisected by local builds to PR 9514's merge: each of the five finishes at its first parent `48ce8e0285` and runs away at the merge `cee484d9fd`.
+
+- The four memory rows are held by EMBEDSMOOTH's `work/embedsmooth/a-touch-asked-of-the-symbolic-tier-per-piece-grows-a-fillets-build-past-ten-gigabytes.md` (P1), which has their times and memory at both heads and closes on timing them.
+- `sym11_the_exact_channel_never_contradicts_past_the_ceiling` at 1e-12 is held by EMBEDSMOOTH's `work/embedsmooth/the-contact-readers-crossing-margins-take-the-contradiction-instrument-from-seconds-to-half-an-hour.md` (P1): 11 s before, unfinished at 600 s since.
+
+None is pinned or ignored, so the nightly's legs that hold them stay at risk until the first of these is fixed. The open PR 9707 does not fix either.
