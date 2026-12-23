@@ -36,13 +36,16 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar.
-pub(crate) const WILD_IMPORTS: [&str; 12] = [
+pub(crate) const WILD_IMPORTS: [&str; 13] = [
     "adafruit/328_2500mAh_battery.step",
     "adafruit/1982_MPR121.step",
     "adafruit/805_slide_switch.step",
     "adafruit/931_OLED_128x32_I2C.step",
     "adafruit/64_Halfsize_Breadboard.step",
     "stepcode/sg1-c5-214.stp",
+    // Edges on a marched cylinder × sphere loop, one of them across the
+    // loop's start.
+    "stepcode/TAIL_TURBINE.stp",
     // The two band-class fixtures, refusal-class until M7-5's seam
     // re-mint (`the_band_re_mint_reports_its_normalizations`).
     "nist/nist_ftc_11_asme1_rb.stp",
@@ -58,15 +61,10 @@ pub(crate) const WILD_IMPORTS: [&str; 12] = [
     "partcad/Arm.step",
 ];
 
-/// A refusal class pinned not here but by ε, in `tier_gate`'s cells
-/// ([`crate::tier_gate::refusal_at_run_eps`]).
-const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
-
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
-/// its message must carry — the class, not the prose — or, for a file
-/// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 11] = [
+/// its message must carry — the class, not the prose.
+const WILD_REFUSALS: [(&str, &str); 10] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -96,9 +94,6 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
     // weights 1 and 2), and the bolts and nuts sit on the bracket, so
     // two instances share vertex positions the gate finds unrecorded.
     ("stepcode/dm1-id-214.stp", "is an unrecorded contact"),
-    // Its two records of one cylinder are one; its cylinder × sphere
-    // section edges then refuse by ε, each pinned in its `tier_gate` cell.
-    ("stepcode/TAIL_TURBINE.stp", TAIL_TURBINE_BY_EPS),
     // Its cylinder #5130 bites parallel planes #5116 and #5144 by 56.8 µm, in
     // the band of the file's ε_in ≈ 34 µm: whether it is tangent is the
     // file's ambiguity, refused at the snap at every ε.
@@ -169,6 +164,9 @@ pub(crate) fn wild(name: &str) -> String {
 struct Oracle {
     census: (usize, usize, usize, usize, usize),
     volume_mm3: f64,
+    /// How far the two readers' volumes may stand apart beyond rounding,
+    /// `VOLUME_MOVE_MM3` where the sidecar states and explains one.
+    volume_move_mm3: f64,
 }
 
 fn oracle(name: &str) -> Oracle {
@@ -196,6 +194,10 @@ fn oracle(name: &str) -> Oracle {
             kernel("KERNEL_VERTICES", "ORACLE_VERTICES"),
         ),
         volume_mm3: get("ORACLE_VOLUME_MM3").parse().unwrap(),
+        volume_move_mm3: text
+            .lines()
+            .find_map(|l| l.strip_prefix("VOLUME_MOVE_MM3="))
+            .map_or(0.0, |v| v.parse().unwrap()),
     }
 }
 
@@ -354,7 +356,10 @@ fn assert_sub_tolerance_obligation(row: &str) {
 /// 158 faces, so they may differ in the last few bits and must not
 /// differ anywhere else. The measured spread over this corpus is
 /// ~1e-16 to ~1e-13 relative; nothing here is near the budget, and a
-/// fixture that moved to it would be reporting a real disagreement.
+/// fixture that moved to it would be reporting a real disagreement. A
+/// file whose printed edges stand off its surfaces is read differently
+/// by the two (the kernel builds each edge from its two surfaces), and
+/// its sidecar states by how much.
 #[test]
 fn wild_files_import_and_agree_with_the_oracle() {
     if !wild_scale_gate("wild_files_import_and_agree_with_the_oracle") {
@@ -386,7 +391,8 @@ fn wild_files_import_and_agree_with_the_oracle() {
             )
         });
         let volume_mm3 = props.enclosure.volume * 1e9;
-        let tolerance = 1e-11 * e.volume_mm3.abs() + props.enclosure.volume_pad * 1e9;
+        let tolerance =
+            1e-11 * e.volume_mm3.abs() + e.volume_move_mm3 + props.enclosure.volume_pad * 1e9;
         assert!(
             (volume_mm3 - e.volume_mm3).abs() <= tolerance,
             "{name}: volume {volume_mm3} mm3 vs the oracle's {} mm3 (tolerance {tolerance})",
@@ -633,12 +639,6 @@ fn wild_refusals_are_typed_and_name_their_class() {
             .err()
             .unwrap_or_else(|| panic!("{name}: this fixture must refuse"));
         let message = err.render();
-        let class = if class == TAIL_TURBINE_BY_EPS {
-            crate::tier_gate::refusal_at_run_eps(&format!("tests/fixtures/wild/{name}"))
-                .unwrap_or_else(|| panic!("{name}: pinned by ε to a refusal at this ε"))
-        } else {
-            class
-        };
         assert!(
             test_utils::pinned_text::reads(&message, class),
             "{name}: refusal must name {class:?}, got: {message}"
@@ -795,7 +795,7 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// * INSIDE the window, this row does nothing but pin the corpus
 ///   count. All 23 are imported with an EXACT disposition by the two
 ///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
-///   walks all 12 `WILD_IMPORTS` (census, three tiers, oracle volume)
+///   walks all 13 `WILD_IMPORTS` (census, three tiers, oracle volume)
 ///   and [`wild_refusals_are_typed_and_name_their_class`] walks 10 of
 ///   the 11 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
 ///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.

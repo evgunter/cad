@@ -2,10 +2,13 @@
 id: tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance
 kind: issue
 title: step-import: TAIL_TURBINE's edge #170 refuses at its end's foot since spline_end_param reads the foot's distance (PR 9446), ahead of #217's marched-loop refusal
-status: open
+status: closed
 opened: 2026-12-19
 priority: P2
 cost: M
+closed: 2026-12-23
+pr: PRNUM
+branch: importgate/curved-rings
 ---
 
 
@@ -54,3 +57,11 @@ Reproduce:
       -E 'test(=tier_gate::every_corpus_import_passes_the_shared_gate) | test(=wild::wild_refusals_are_typed_and_name_their_class)'
 
 (the pinned cells pass; the reading is "entity #170: …" at every ε)
+
+## Closed
+
+The second: the run stopped short of a foot that is on the point.
+`spline_end_param` seeded the projection at the loop's own start, and from
+there the run stops against the clamped end. The end is projected from no
+seed (`geom::NurbsCurve3::project`), on the loop opened off the edge, and the
+file imports at every ε the suite pins.

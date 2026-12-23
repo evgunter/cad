@@ -2,10 +2,13 @@
 id: step-import-refuses-a-ring-the-kernel-measures
 kind: issue
 title: step import refuses every ring on a curved face, though the kernel measures one on a cone wall and on a rim-and-ruling cylinder or torus wall
-status: open
+status: closed
 opened: 2026-10-10
 priority: P0
 cost: M
+closed: 2026-12-23
+pr: PRNUM
+branch: importgate/curved-rings
 ---
 
 Filed by GERM's PR 4484 fix pass, which corrected the prose that gave
@@ -49,3 +52,28 @@ measured: whether each file's ring is one the kernel can already measure.
 - `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/STEP/STI/piston/piston.stp` (ST-ACIS; US-Gov PD as asserted by NIST; sha256 `53e51989a305`)
 - `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/STEP/STI/clevis21/clevis21.stp` (ST-ACIS; US-Gov PD as asserted by NIST; sha256 `4fff420338c4`)
 - `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/STEP/STI/mohne/mohne.stp` (ST-ACIS; US-Gov PD as asserted by NIST; sha256 `6055a001a96b`)
+
+## Closed
+
+A curved face with several bounds is read off how each bound winds its
+surface's axis (`entities::curved_bounds`): bounds that wind nothing nest,
+two that wind oppositely are a seamless band's rims, one alone on a cone or
+a sphere is a cap's rim, and any of the three may hold rings. A spline face
+with more than one bound still refuses, and so do bounds that name no one
+region. `crates/step-import/tests/a_ringed_curved_face_reads_back.rs` reads
+back ringed cylinder, cone, sphere and torus walls the kernel built, each
+stated several ways.
+
+The eight files, against Open CASCADE (`BRepGProp::VolumePropertiesGK`,
+cadquery-ocp 8.0.1.1):
+
+| file | now | import, mm³ | Open CASCADE, mm³ |
+|---|---|---|---|
+| Amazing Hand Link | imports | 1559.3701954382 | 1559.3701954382 |
+| transmission pulley | imports | 226.9848232942 | 226.9848232942 |
+| varistor | imports | 223.2692892832 (± 6e-7) | 223.2692892671 |
+| custom shaft | SHAFTNOW | | 413.3991345330 |
+| foot structure | FOOTNOW | | 3172.3246262972 |
+| clevis21 | refuses at the at-rest census: `the-census-cannot-pose-two-tiny-rims-of-an-imported-cone-band` | | 1712743.5687404 |
+| mohne | refuses at `#2191`: `a-seamless-band-with-a-rim-that-is-not-coaxial-refuses` | | 231879.2916232796 |
+| piston | refuses at `#265`: `degenerate-toroidal-surface-imports-as-a-spindle-sheet` | | 113104.9016505486 |

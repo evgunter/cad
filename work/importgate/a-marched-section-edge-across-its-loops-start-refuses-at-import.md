@@ -2,9 +2,12 @@
 id: a-marched-section-edge-across-its-loops-start-refuses-at-import
 kind: issue
 title: step-import: TAIL_TURBINE's cylinder × sphere section edges refuse once its two cylinder records are one (a built spline carrier whose end reads at or before its start)
-status: open
+status: closed
 opened: 2026-11-19
 priority: P2
+closed: 2026-12-23
+pr: PRNUM
+branch: importgate/curved-rings
 ---
 
 
@@ -41,3 +44,12 @@ at 1e-9 and 1e-12, `TAIL_TURBINE_SECTION_UNCERTIFIED` at 1e-6), and
 An edge on a periodic marched loop read as the arc between its built
 ends whichever way the loop's start falls, and `TAIL_TURBINE` importing
 (or refusing on its next frontier).
+
+## Closed
+
+A marched loop is turned to run with the printed edge and then opened at the
+middle of the part the edge leaves out (`build.rs`, `opened`), so the edge's
+ends read in order on it wherever the loop's own start falls.
+`TAIL_TURBINE.stp` imports at ε 1e-9, 1e-6 and 1e-12, at 82452.623 mm³
+against Open CASCADE's 82452.381; its edges are printed to 5 µm and the
+import builds them where their surfaces meet, which is that difference.

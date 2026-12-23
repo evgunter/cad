@@ -2,11 +2,14 @@
 id: step-import-refuses-a-ringed-cylinder-wall-the-kernel-measures
 kind: issue
 title: STEP import refuses a ringed cylinder wall that the kernel builds and measures
-status: open
+status: closed
 opened: 2026-10-10
 priority: P0
 cost: M
 refs: [step-import-refuses-a-ring-the-kernel-measures]
+closed: 2026-12-23
+pr: PRNUM
+branch: importgate/curved-rings
 ---
 
 
@@ -45,3 +48,10 @@ P0 on request in chat (2026-12-23): a hole or a boss in a cylinder wall is
 everyday geometry. The third-party files that refuse here are listed in
 `step-import-refuses-a-ring-the-kernel-measures`, which covers the other
 curved walls; one change may close both.
+
+## Closed
+
+With `step-import-refuses-a-ring-the-kernel-measures`. The round trip this
+row had not run is `a_ringed_cylinder_wall_reads_back` and
+`a_wall_ringed_by_ellipse_arcs_reads_back`
+(`crates/step-import/tests/a_ringed_curved_face_reads_back.rs`).

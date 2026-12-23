@@ -454,7 +454,7 @@ fn edge_faces(solid: &SolidSpec) -> Result<BTreeMap<u64, (usize, usize)>, StepIm
 /// ambiguity at edge `id` ([`crate::interpret::Refusal::in_band`]), or as
 /// the build's escalation where its margin is no point value.
 fn ambiguous(id: u64, source: &geom_core::Indeterminate, file: FileBand) -> StepImportError {
-    match crate::interpret::Refusal::in_band(Reading::EdgeOnDescription, source, file.run_eps()) {
+    match crate::interpret::Refusal::in_band(Reading::EdgeSection, source, file.run_eps()) {
         Some(refusal) => file.refused(id, refusal),
         None => escalated(file, id, *source),
     }
@@ -611,19 +611,22 @@ fn choose(
             (file, eps_band),
         );
     }
-    let region = swept_region((sa, sb), region);
+    let region = swept_region((sa, sb), region, file.band());
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band))
 }
 
 /// **The region an edge's section is swept in**: the edge's own, and for
-/// two ruled surfaces its ball widened by an eighth. Their section is
-/// swept by its rulings and cut at the region's ball, and the edge's own
-/// ball touches the edge where it reaches farthest: a cut there reads in
-/// the band at every ε. The widened ball holds the edge clear of its
-/// boundary at the edge's own scale.
+/// two ruled surfaces its ball widened by an eighth, and by no less than
+/// four escalation widths of the file's band. Their section is swept by
+/// its rulings and cut at the region's ball, and the edge's own ball
+/// touches the edge where it reaches farthest: a cut there reads in the
+/// band at every ε. The widened ball holds the edge clear of its boundary
+/// at the edge's own scale, and outside the band where the edge is a few
+/// bands long.
 fn swept_region(
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     region: geom_brep::Reach<f64>,
+    band: geom_core::Band,
 ) -> geom_brep::Reach<f64> {
     let ruled = |s: &Surface<f64>| matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. });
     match region {
@@ -631,7 +634,7 @@ fn swept_region(
             let radius = geom_brep::ExtentBall::of_cover(&cover).radius();
             geom_brep::Reach::Ball(geom_brep::ExtentBall::of_cover_within(
                 &cover,
-                0.125 * radius,
+                (0.125 * radius).max(4.0 * band.escalate()),
             ))
         }
         other => other,
@@ -1446,6 +1449,9 @@ fn running_with(
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
     let Some(at) = param_at(&built, mid, file.band()) else {
+        // A printed middle standing off the built carrier is the file's
+        // miss; one on it with no foot read is the projection's.
+        file.agree_at(id, Reading::EdgeOnDescription, gap_to(&built, mid))?;
         return Err(unbuilt(
             file,
             id,
@@ -1549,6 +1555,7 @@ fn span_on(
 fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
     match c {
         Curve3::Nurbs(n) => spline_gap(n, p).unwrap_or(f64::INFINITY),
+        Curve3::Periodic(n) => spline_gap(n.whole_loop(), p).unwrap_or(f64::INFINITY),
         _ => c
             .param_near(p, 0.0)
             .map_or(f64::INFINITY, |t| c.eval(t).distance(p)),

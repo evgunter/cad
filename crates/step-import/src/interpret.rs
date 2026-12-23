@@ -59,6 +59,10 @@ geom_core::decisions! {
         /// far it stands off the built carrier over its trim (`build::description_gap`),
         /// read at the file's band.
         EdgeOnDescription,
+        /// What the section of an edge's two surfaces decides on (how they
+        /// stand to each other, where the section is cut), read at the file's
+        /// band: a length of the surfaces' own, and no gap of the edge's.
+        EdgeSection,
         /// Whether a wall's column lies on the arc of an edge's printed circle (a
         /// promoted spline's, or a stated `CIRCLE`) that it covers: the column's
         /// `recognize_curve::arc_residual` against that circle's frame,

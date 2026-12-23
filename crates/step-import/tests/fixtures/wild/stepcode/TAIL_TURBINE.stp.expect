@@ -1,0 +1,22 @@
+# ORACLE: Open CASCADE through cadquery-ocp 8.0.1.1 (`STEPControl_Reader`),
+# run 2026-12-23 on the committed file. Volume is
+# `BRepGProp::VolumePropertiesGK`, in mm3. An independent IMPLEMENTATION,
+# not a proof.
+#
+# The file states its precision as 0.000197 in (5 um), and its edges are
+# printed splines that stand off their surfaces by up to that. Open CASCADE
+# trims each face at the printed edge; the import builds the edge where its
+# two surfaces meet. VOLUME_MOVE_MM3 is the room that leaves between the two
+# volumes, measured 0.242 mm3, 3e-6 of the whole.
+#
+# At two vertices only two edges meet, two arcs of one curve; the import
+# joins each pair (`JoinedEdges`, `docs/DESIGN.md`, maximal edges).
+ORACLE_SOLIDS=1
+ORACLE_SHELLS=1
+ORACLE_FACES=20
+ORACLE_EDGES=56
+ORACLE_VERTICES=38
+KERNEL_EDGES=54
+KERNEL_VERTICES=36
+ORACLE_VOLUME_MM3=82452.3814507593
+VOLUME_MOVE_MM3=0.3
