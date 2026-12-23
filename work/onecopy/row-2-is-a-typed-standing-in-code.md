@@ -4,7 +4,7 @@ kind: issue
 title: Row 2 is ratified as Refusal::Unbuilt behind a shared Standing trait (6702), and no code carries it
 status: open
 opened: 2026-11-16
-priority: P2
+priority: P1
 cost: H
 refs: [6702]
 ---
@@ -31,3 +31,6 @@ PR 6702 (72496d084c) ratified `docs/DESIGN.md`'s `[failure.taxonomy]` text (`doc
 
    `Carrier(EllipseInvalid::SemiAxisNotFinite)` stays `Limit`, since it is row 1(b).
 4. **Measure** which ladder outcomes move where `Unbuilt` ranks apart from `Limit`.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  every new refusal type entrenches the old standing further.

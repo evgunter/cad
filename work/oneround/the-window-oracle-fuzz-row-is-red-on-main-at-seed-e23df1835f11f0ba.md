@@ -27,3 +27,5 @@ CAD_FUZZ_SEED=0xe23df1835f11f0ba CAD_FUZZ_EFFORT=1 \
 It is main's red, not PR 9591's: the PR does not touch `curve_pair/pose/window/`. A seed drawn at random will redden a hosted run that reaches the row.
 
 `work/cpair/a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12.md` (open) is the same oracle's sibling row, `…_at_a_touch`, at seeds 0x810fa45f837dd426 and 0x9ac83e19a6f5b5a3. Not root-caused here. A contradiction against the dense distance is a soundness question until shown otherwise; pin the seed as a deterministic row beside the fix.
+
+- 2026-12-23: also red at seed `0x208ab4352b7956aa` (`CAD_FUZZ_EFFORT=1`), ε 1e-12, draw 33 at `f64`, `Recedes`. Found by the review of PR 9842 at `ef6b94220b`, whose diff changes no executable line.

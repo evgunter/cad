@@ -414,6 +414,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. } => true,
         SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::Hover(_)
@@ -446,6 +447,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
@@ -473,8 +475,8 @@ fn sampled_creation(op: &SessionOp) -> bool {
 
 /// **Every create gesture selects what it makes**, over the gesture
 /// table's every-op roster, labelled or not: an op that creates a node
-/// selects it, but for the one a finding's button runs and Place, whose
-/// editor opens on what it made, and no other op selects. Red where a creation is left out of the rule.
+/// selects it, but for the one a finding's button runs, and no other op
+/// selects. Red where a creation is left out of the rule.
 #[test]
 fn every_create_gesture_selects_the_node_it_makes() {
     let dir = common::tempdir("node-labels-selects-roster");
@@ -489,11 +491,7 @@ fn every_create_gesture_selects_the_node_it_makes() {
         if matches!(op, SessionOp::CreateLabelled { .. }) {
             continue;
         }
-        let selects = sampled_creation(&op)
-            && !matches!(
-                op,
-                SessionOp::AssertQuieting { .. } | SessionOp::Place { .. }
-            );
+        let selects = sampled_creation(&op) && !matches!(op, SessionOp::AssertQuieting { .. });
         assert_eq!(op.selects_what_it_makes(), selects, "{op:?}");
         if let Ok(creation) = Creation::of(op) {
             creations += 1;
@@ -571,6 +569,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Intersect(vec![block.into(), moved.into()]),
+            relates: Vec::new(),
         },
         "overlap",
     );
@@ -677,36 +676,45 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "second",
     );
+    // The mirrors, on a scene of their own: an image across its own
+    // body's face leaves coincidences only the symbolic door can prove,
+    // and it replays the whole document at every landing after them.
+    let mut mirrored = asm::open_bench(&bench, tol);
+    let own = common::xy_box_in(&mut mirrored, [0.02, 0.02, 0.02]);
+    let pair = mirrored
+        .perform(SessionOp::AddPattern {
+            input: own.into(),
+            count: 2,
+            rule: row(),
+        })
+        .made
+        .expect("a row of the block");
+    mirrored.pump();
+    let across = || {
+        viewer::session::ToolPlane::Face(FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: own,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: own,
+            body: 0,
+        })
+    };
     run(
-        &mut session,
+        &mut mirrored,
         SessionOp::AddMirror {
-            body: block.into(),
-            plane: viewer::session::ToolPlane::Face(FaceSelection {
-                name: pncad::prelude::StableName {
-                    kind: pncad::prelude::EntityKind::Face,
-                    node: block,
-                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
-                },
-                node: block,
-                body: 0,
-            }),
+            body: own.into(),
+            plane: across(),
         },
         "image",
     );
     // The mirror at a pattern, taken once per member.
     run(
-        &mut session,
+        &mut mirrored,
         SessionOp::EachMember(viewer::session::EachMember::Mirror {
-            body: pattern.into(),
-            plane: viewer::session::ToolPlane::Face(FaceSelection {
-                name: pncad::prelude::StableName {
-                    kind: pncad::prelude::EntityKind::Face,
-                    node: block,
-                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
-                },
-                node: block,
-                body: 0,
-            }),
+            body: pair.into(),
+            plane: across(),
         }),
         "images",
     );
@@ -1377,6 +1385,7 @@ fn a_degenerate_creation_still_mints_the_node_it_labels() {
                 from: block.into(),
                 tool: vec![block.into()],
             },
+            relates: Vec::new(),
         },
     ];
     for op in degenerate {
