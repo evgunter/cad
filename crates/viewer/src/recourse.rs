@@ -1033,6 +1033,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::Frame(_)
         | Refusal::Edit(_)
         | Refusal::Dimension(_)
+        | Refusal::EntryReadsNoVariable { .. }
         | Refusal::NoGesture
         | Refusal::GestureInFlight
         | Refusal::WrongGesture

@@ -277,7 +277,10 @@ fn section_narration(label: &str, body: &Body<f64>, exact: f64, tol: Tol) -> Str
             matches!(curve.description(), EdgeDescription::Intersection { .. }),
             "{label}: a section edge must be described as the wall x plane intersection"
         );
-        worst = worst.max(curve.certificate().max_residual);
+        let certificate = curve.certificate();
+        worst = worst
+            .max(certificate.max_residual)
+            .max(certificate.limb_sup);
         arcs += 1;
     }
     assert!(arcs > 0, "{label}: the tilted cut must mint ellipse arcs");

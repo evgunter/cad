@@ -234,12 +234,12 @@ pub enum ChartLayout {
 /// The region limb 3 proved one-arc-ness over, by the kind of tube
 /// that proved it.
 ///
-/// **Ladder structure** (C6's `f64` selection lane), lifted to the
-/// certificate's scalar for uniformity. No trilean reads it, but it is
+/// **Ladder structure** (C6's `f64` selection lane). No trilean reads it,
+/// but it is
 /// what the exhaustiveness accounting banks: a cell inside the recorded
 /// region is accounted, so the region recorded must be the one proved.
 #[derive(Clone, Copy, Debug)]
-pub enum SsiTube<T> {
+pub enum SsiTube {
     /// The ℝ³ arm: limb 3's cover of the carrier at a rung
     /// ([`noded_chain`]), each box padded by the rung, or less beside a
     /// node, and a node end's box its cube, is the proved region.
@@ -248,12 +248,12 @@ pub enum SsiTube<T> {
         /// cover of the carrier, each box padded by it (or less beside a
         /// node), is proved one arc. The exhaustiveness accounting reads it, and its box
         /// count is [`SsiCertificate::tube_boxes`].
-        radius: T,
+        radius: f64,
         /// A second rung proved over its own cover, where a carry asked
         /// one of the branch ([`narrow_rung`]); `None` where none was
         /// asked: on an edge certified at rest and on a search's branch
         /// nobody carries.
-        narrow: Option<NarrowRung<T>>,
+        narrow: Option<NarrowRung>,
         /// At each end of the carrier, start first, that is a node (C2's
         /// node end, at a cone's apex or a crossing tangency): the
         /// half-width of the cube about
@@ -270,11 +270,11 @@ pub enum SsiTube<T> {
     /// proved region.
     Chart {
         /// The ladder rung tried, in metres.
-        rung: T,
+        rung: f64,
         /// The pad along `u`, in chart units.
-        pad_u: T,
+        pad_u: f64,
         /// The pad along `v`, in chart units.
-        pad_v: T,
+        pad_v: f64,
         /// At each end of the pcurve, start first, that is a node (C2's
         /// node end): the half-widths along `u` and `v` of the box about
         /// the end that the node's own reading holds, the chain's last
@@ -290,11 +290,11 @@ pub enum SsiTube<T> {
     /// ladder radius tried and the pads are the proved region.
     TwoChart {
         /// The ladder rung tried, in metres.
-        rung: T,
+        rung: f64,
         /// The first chart's pads along `u` and `v`, in its units.
-        pad_a: (T, T),
+        pad_a: (f64, f64),
         /// The second chart's pads along `u` and `v`, in its units.
-        pad_b: (T, T),
+        pad_b: (f64, f64),
     },
 }
 
@@ -305,91 +305,46 @@ pub enum SsiTube<T> {
 /// and a loop's winding are read off. It is the tube's rung and count
 /// where no narrower rung proves.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct NarrowRung<T> {
+pub struct NarrowRung {
     /// The rung, in metres.
-    pub rung: T,
+    pub rung: f64,
     /// How many boxes its chain has, which a reader re-deriving the
     /// chain checks ([`counted_chain`]).
     pub boxes: u32,
 }
 
-impl<T> SsiTube<T> {
-    /// The tube at another scalar, field by field.
-    pub(crate) fn map<U>(self, f: impl Fn(T) -> U) -> SsiTube<U> {
-        match self {
-            Self::Spatial {
-                radius,
-                narrow,
-                nodes,
-            } => SsiTube::Spatial {
-                radius: f(radius),
-                narrow: narrow.map(|n| NarrowRung {
-                    rung: f(n.rung),
-                    boxes: n.boxes,
-                }),
-                nodes,
-            },
-            Self::Chart {
-                rung,
-                pad_u,
-                pad_v,
-                nodes,
-                layout,
-            } => SsiTube::Chart {
-                rung: f(rung),
-                pad_u: f(pad_u),
-                pad_v: f(pad_v),
-                nodes,
-                layout,
-            },
-            Self::TwoChart { rung, pad_a, pad_b } => SsiTube::TwoChart {
-                rung: f(rung),
-                pad_a: (f(pad_a.0), f(pad_a.1)),
-                pad_b: (f(pad_b.0), f(pad_b.1)),
-            },
-        }
-    }
-}
-
-impl<T: Real> geom_core::solved::net_certificate_roster::Listed for SsiCertificate<T> {}
+impl geom_core::solved::net_certificate_roster::Listed for SsiCertificate {}
 
 /// The three-limb certificate of a rung-3 fitted carrier. Every field
 /// is a bound the corresponding limb proved, in the unit its own doc
 /// names: metres, except the chart tube's pads ([`SsiTube::Chart`]).
 ///
-/// **Generic since M6-2.** The certificate is carried at the scalar it
-/// was derived at, so an interval-lane body's cache holds enclosures of
-/// its own bounds rather than an `f64` shadow of somebody else's run.
-/// Which fields are genuinely scalar-typed and which are lifted ring or
-/// ladder structure is stated per field — the distinction is the whole
-/// C6/C9 boundary and folding it away would be dishonest.
+/// Every field is an `f64` whatever scalar the limbs ran at: each is a
+/// bound, a rung or a count that the run decided against, and none is an
+/// operand of the scalar's arithmetic (`geom-core` README, DL5.2).
 #[derive(Clone, Copy, Debug)]
-pub struct SsiCertificate<T: Real> {
+pub struct SsiCertificate {
     /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in
     /// meters (the sampled max — it steers, it does not certify), the
     /// worst over the operands, and of two kinds. Against an analytic
-    /// operand it is **lifted**: the measured miss's floor, an `f64`
-    /// lower bound on the distance decided at `f64`, entered as a point
-    /// (zero where every sample's form value encloses zero). Against a
-    /// chart it is **scalar-typed**: the foot distance evaluated at `T`,
-    /// an enclosure of it on the interval lane.
-    pub on_locus_max: T,
+    /// operand it is the measured miss's floor, a lower bound on the
+    /// distance (zero where every sample's form value encloses zero).
+    /// Against a chart it is the upper end of the foot distance, the
+    /// distance itself where the scalar is a point.
+    pub on_locus_max: f64,
     /// Limb 2: the certified **sup-norm** bound over the whole span, in
-    /// meters. This is the number that certifies. **Certification-derived**: the
-    /// certification produces an `f64` upper bound (that is what a hull bound
-    /// IS), lifted here so consumers band one scalar; at the interval
-    /// scalar it is a thin enclosure of that bound, and the widening of
-    /// a lifted operand has already been paid inside interval arithmetic.
-    pub hull_sup: T,
+    /// meters. This is the number that certifies: the certification's own
+    /// upper bound, the operands' widths paid inside interval arithmetic.
+    pub hull_sup: f64,
     /// Limb 3: the region the tube proved, by kind ([`SsiTube`]).
-    pub tube: SsiTube<T>,
+    pub tube: SsiTube,
     /// Limb 3: the smallest certified transversality margin over the
     /// box chain, in meters — the headroom of the one-arc proof. The
-    /// ring's zero-free lower bound times the caller's feature extent,
-    /// so it carries the extent's scalar.
-    pub tube_transversality: T,
+    /// ring's zero-free lower bound times the lower end of the caller's
+    /// feature extent, rounded down.
+    pub tube_transversality: f64,
     /// Limb 3: how many boxes the tube's chain has (on the ℝ³ arm the
     /// cover at [`SsiTube::Spatial`]'s `radius`, not its narrow rung's,
     /// which carries its own count). A reader that re-derives the chain
@@ -597,7 +552,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     surface: &Surface<T>,
     band: Band,
     at: &mut Refused,
-) -> Result<(T, T), SsiError> {
+) -> Result<(f64, f64), SsiError> {
     use crate::pcurve_cache::projected::Offset;
     let ((t0, t1), (h0, h1)) = crate::carrier_net::carrier_span(carrier, params);
     // The reader runs once, when limb 1 refuses (to locate its uncleared
@@ -651,19 +606,16 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             at,
         )?;
     }
-    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — analytic_limbs: limb
-    //   1's worst measured-miss floor, an f64 bound, held as T in on_locus_max
-    let worst = T::from_computed(worst);
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
     // predicate, then the bound over the carrier at the bound's; a
     // refusal locates the reading's uncleared parts.
     let read = read.unwrap_or_else(reader).map_err(offset_refusal)?;
     let arm = &ANALYTIC_HULL;
+    let upper = read.upper();
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
-        Offset::Miss { bound, .. } => {
-            let floor = read.floor;
+        Offset::Miss { floor, bound } => {
             let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
             limb_verdict(
@@ -675,11 +627,10 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             bound.map_err(offset_refusal)?
         }
     };
-    let decided = decide_reported(arm.sup, Margin::of(sup), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::bound(sup), band);
     if locatable(&decided) {
         at.spans.extend(read.uncleared.iter().copied());
     }
-    let upper = read.upper;
     limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(upper), at)?;
     Ok((worst, sup))
 }
@@ -690,10 +641,12 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// None is located for refinement ([`Refused`]): the reader's own
 /// refusals carry no residual a denser carrier drives down. An
-/// escalation is a cone's lever undecided by the band at a part beside
-/// the apex, which no refit moves; a carrier with no net over a span is
-/// a closed form's (a fitted carrier is its own net); and the rest are
-/// the composite refusing the kernel's own data.
+/// escalation or a sector is a face's nappe undecided at the window's
+/// middle, which no refit moves, and a search reads the whole carrier
+/// ([`crate::pcurve_cache::Limb2Locus::Carrier`]) and asks for none; a
+/// carrier with no net over a span is a closed form's (a fitted carrier
+/// is its own net); and the rest are the composite refusing the
+/// kernel's own data.
 fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
     use crate::PcurveCertifyError as E;
     match e {
@@ -729,7 +682,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     surface: &NurbsSurface<T>,
     band: Band,
     at: &mut Refused,
-) -> Result<(T, T), SsiError> {
+) -> Result<(f64, f64), SsiError> {
     // The carrier's held span, whose parameter the pcurve shares.
     let ((t0, t1), (h0, h1)) = crate::carrier_net::carrier_span(carrier, params);
     // Limb 2's hull: `S(P(t)) − C(t)` enclosed as one composite, cut
@@ -752,7 +705,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // ---- limb 1: the fixed schedule, through certified foot points --
     // The schedule on the held span (its ends held, its interior
     // stations chosen points); the value channel names a refused sample.
-    let mut worst = T::zero();
+    let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         let th = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
@@ -802,7 +755,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             }
             (_, decided) => decided,
         };
-        worst = worst.max(proj.distance);
+        worst = crate::carrier_net::widest(worst, crate::certify::certified_ends(proj.distance).1);
         if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(hull) = hull(&[]) {
@@ -861,7 +814,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         _ => &CHART_HULL,
     };
     let reach = chart_domain_limb::<T>(&escape, arm, band, at)?;
-    let sup = hull_limb(arm, stopped, reach, band, at)?;
+    let sup = hull_limb::<T>(arm, stopped, reach, band, at)?;
     Ok((worst, sup))
 }
 
@@ -1392,16 +1345,15 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
 
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
-/// Interval arithmetic answers with `f64` bounds, lifted here so the
-/// limb is banded at the caller's scalar like every other residual
-/// (field docs).
+/// The bounds are `f64`s, decided at the caller's scalar as bounds
+/// ([`Margin::bound`]).
 pub(crate) fn hull_limb<T: Decide>(
     arm: &HullArm,
     stopped: Subdivided,
     reach: f64,
     band: Band,
     at: &mut Refused,
-) -> Result<T, SsiError> {
+) -> Result<f64, SsiError> {
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
@@ -1422,15 +1374,12 @@ pub(crate) fn hull_limb<T: Decide>(
     } else {
         (Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach)).hi()
     };
-    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — hull_limb: a limb bound
-    //   held as T, the hull with its knot-rectangle reach
-    let sup = T::from_computed(bound);
-    let decided = decide_reported(arm.sup, Margin::of(sup), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::bound(bound), band);
     if locatable(&decided) {
         hull.uncleared(band, &mut at.spans);
     }
     limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(bound), at)?;
-    Ok(sup)
+    Ok(bound)
 }
 
 /// **How a 2-D image lies past its spline chart's knot rectangle**
@@ -2343,7 +2292,7 @@ fn least_clearance(reads: impl Iterator<Item = Option<Clearance>>) -> Option<Cle
 /// refused ([`Rung::unmeasured`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rung {
-    pub(crate) tube: SsiTube<f64>,
+    pub(crate) tube: SsiTube,
     pub(crate) clearance: Option<Clearance>,
     pub(crate) boxes: u32,
     pub(crate) one_arc: Option<Result<(), Shortfall>>,
@@ -2369,7 +2318,7 @@ impl Rung {
     ///
     /// As [`tube_transversality`], for a proved rung whose margin the
     /// band refuses.
-    fn certifies<T: Decide>(&self, extent: T, band: Band) -> Result<Option<T>, SsiError> {
+    fn certifies<T: Decide>(&self, extent: T, band: Band) -> Result<Option<f64>, SsiError> {
         match self.clearance.filter(|_| self.proved()) {
             Some(clearance) => {
                 tube_transversality(clearance, extent, (self.boxes, None), band).map(Some)
@@ -2381,7 +2330,7 @@ impl Rung {
     /// A rung at which a box's transversality enclosure was refused
     /// ([`tube_margin`]): it measured nothing, so it has no margin and
     /// no proof, and [`limb_three`] counts it rather than reading it.
-    fn unmeasured(tube: SsiTube<f64>) -> Self {
+    fn unmeasured(tube: SsiTube) -> Self {
         Self {
             tube,
             clearance: None,
@@ -3482,7 +3431,7 @@ pub(crate) fn narrow_rung(
     (slab, extent, band): (Box3, f64, Band),
     tube: (f64, u32),
     nodes: CubeHalves,
-) -> NarrowRung<f64> {
+) -> NarrowRung {
     let (t0, t1) = carrier.domain();
     let ends = [t0, t1].map(|t| {
         let p = carrier.eval(t);
@@ -3672,7 +3621,7 @@ fn chart_ladder<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
     mut probe: impl FnMut(f64, ChartLayout, ChainRead) -> Result<Option<Rung>, SsiError>,
-) -> Result<(Rung, T), SsiError> {
+) -> Result<(Rung, f64), SsiError> {
     let first = ChainRead::ToStraddle;
     match climb_tube((widest, extent), band, first, |radius, read| {
         probe(radius, ChartLayout::Runs, read)
@@ -3818,7 +3767,7 @@ impl SpansOnly {
 
     /// The carrier certified on the chart lane, limb 3 alone
     /// ([`certify_located`]).
-    pub(crate) fn certified(&self) -> Result<SsiCertificate<f64>, SsiError> {
+    pub(crate) fn certified(&self) -> Result<SsiCertificate, SsiError> {
         let lane = Lane::Chart {
             partner: &self.rod,
             wall: super::ChartedNurbs::mint(&self.wall).unwrap(),
@@ -3851,7 +3800,7 @@ impl SpansOnly {
     }
 
     /// The branch of the carrier and its pcurve under `certificate`.
-    pub(crate) fn branch(&self, certificate: SsiCertificate<f64>) -> super::SsiBranch {
+    pub(crate) fn branch(&self, certificate: SsiCertificate) -> super::SsiBranch {
         super::SsiBranch {
             witness: self.carrier.eval(0.5),
             carrier: Curve3::Nurbs(std::sync::Arc::new(self.carrier.clone())),
@@ -3965,7 +3914,7 @@ fn limb_three<T: Decide>(
     span: (f64, T),
     band: Band,
     mut probe: impl FnMut(f64) -> Result<Option<Rung>, SsiError>,
-) -> Result<(Rung, T), SsiError> {
+) -> Result<(Rung, f64), SsiError> {
     climb_tube(span, band, ChainRead::Whole, |radius, _| probe(radius))
 }
 
@@ -3984,7 +3933,7 @@ fn climb_tube<T: Decide>(
     band: Band,
     first: ChainRead,
     mut probe: impl FnMut(f64, ChainRead) -> Result<Option<Rung>, SsiError>,
-) -> Result<(Rung, T), SsiError> {
+) -> Result<(Rung, f64), SsiError> {
     // The ladder is materialised so its EMPTINESS is a distinguishable
     // outcome. An empty ladder means every rung fell below the floor —
     // a structural fact about extent against ε, decided before any box
@@ -4097,7 +4046,7 @@ fn narrowest_proving(
     (widest, band): (f64, Band),
     (radius, boxes): (f64, u32),
     probe: impl Fn(f64) -> Option<Rung>,
-) -> NarrowRung<f64> {
+) -> NarrowRung {
     let below: Vec<f64> = tube_ladder(widest, band).filter(|r| *r < radius).collect();
     below
         .into_iter()
@@ -4115,19 +4064,21 @@ fn narrowest_proving(
         })
 }
 
-/// The certificate the three limbs proved.
-fn certificate<T: Real>(
-    (on_locus, hull_sup): (T, T),
-    (rung, transversality): (Rung, T),
-) -> SsiCertificate<T> {
+/// The certificate the three limbs proved: `clearance` the zero-free
+/// lower bound limb 3 cleared ([`tube_transversality`]), and `extent`
+/// what it was levered at.
+fn certificate<T: geom_core::CertifiedBounds>(
+    (on_locus, hull_sup): (f64, f64),
+    (rung, clearance): (Rung, f64),
+    extent: T,
+) -> SsiCertificate {
+    let levered = Interval::from_certified(extent) * Interval::from_bounds(clearance, clearance);
     SsiCertificate {
-        // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — certificate:
-        //   rung.tube lifted into T
         samples: CERT_SAMPLES,
         on_locus_max: on_locus,
         hull_sup,
-        tube: rung.tube.map(T::from_computed),
-        tube_transversality: transversality,
+        tube: rung.tube,
+        tube_transversality: levered.lo(),
         tube_boxes: rung.boxes,
     }
 }
@@ -4161,16 +4112,15 @@ pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     operands: &[IncidenceOperand<'_, T>],
     band: Band,
     at: &mut Refused,
-) -> Result<(T, T), SsiError> {
-    let mut on_locus = T::zero();
-    let mut hull_sup = T::zero();
+) -> Result<(f64, f64), SsiError> {
+    let (mut on_locus, mut hull_sup) = (0.0_f64, 0.0_f64);
     for op in operands {
         let (l1, l2) = match *op {
             IncidenceOperand::Analytic(s) => analytic_limbs(carrier, params, s, band, at)?,
             IncidenceOperand::Chart(s, p) => nurbs_limbs(carrier, params, p, s, band, at)?,
         };
-        on_locus = on_locus.max(l1);
-        hull_sup = hull_sup.max(l2);
+        on_locus = crate::carrier_net::widest(on_locus, l1);
+        hull_sup = crate::carrier_net::widest(hull_sup, l2);
     }
     Ok((on_locus, hull_sup))
 }
@@ -4321,7 +4271,7 @@ pub(crate) fn certify_located(
     extent: f64,
     band: Band,
     limbs: Limbs,
-) -> Result<SsiCertificate<f64>, Located> {
+) -> Result<SsiCertificate, Located> {
     let mut refused = Refused::default();
     let (params, carrier) = (
         carrier.domain(),
@@ -4510,7 +4460,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     limbs: Limbs,
     at: &mut Refused,
-) -> Result<SsiCertificate<T>, SsiError> {
+) -> Result<SsiCertificate, SsiError> {
     // Limb 3 reads its theorem over the region the search is cut to: an
     // ℝ³ search's slab; the wall's knot rectangle, which every chart
     // enclosure is clipped to.
@@ -4688,7 +4638,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
             }
         }
     };
-    Ok(certificate((on_locus, hull_sup), three))
+    Ok(certificate((on_locus, hull_sup), three, extent))
 }
 
 /// **Which ends of a chart chain are nodes** (C2's node end), with
@@ -4965,12 +4915,13 @@ pub fn tube_enclosure_undecided(cause: &Indeterminate) -> bool {
 }
 
 /// Limb 3's verdict on the chosen rung, one rule for every enclosure:
-/// its near end past the band passes; the whole enclosure inside the
+/// its near end past the band passes, and is what this answers; the
+/// whole enclosure inside the
 /// zero band refuses as a sliver; anything else escalates.
 ///
 /// A [`Clearance::Clear`]'s near end is interval arithmetic's zero-free
-/// lower bound (`f64`, C9) and `arm` the caller's scalar, so the product
-/// — the number the trilean classifies — is scalar-typed. Where it does
+/// lower bound (`f64`, C9) and `arm` the caller's scalar, so the trilean
+/// classifies the bound levered at it ([`Margin::bound_levered`]). Where it does
 /// not pass, it escalates in the band as an in-band clearance does, or,
 /// decided zero, the enclosure's far end decides the rest. A
 /// [`Clearance::Straddles`] decides both its ends. Two ends that agree
@@ -4990,7 +4941,7 @@ fn tube_transversality<T: Decide>(
     arm: T,
     (boxes, stop): (u32, Option<CoverStop>),
     band: Band,
-) -> Result<T, SsiError> {
+) -> Result<f64, SsiError> {
     // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
     let arm = geom_core::Lever::unsourced(arm);
     // An unbounded end (the chart margin's straddle where the stretch
@@ -5017,11 +4968,9 @@ fn tube_transversality<T: Decide>(
     let verdict = match clearance {
         Clearance::Clear(i) => {
             let clearance = i.lo();
-            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — tube_transversality:
-            //   a clearance bound held as T
-            let transversality = Margin::levered(T::from_computed(clearance), arm);
+            let transversality = Margin::bound_levered(clearance, arm);
             match decide_reported("ssi_tube_transversality", transversality, band) {
-                Ok(near) if near.sign == Sign::Positive => return Ok(transversality.value()),
+                Ok(near) if near.sign == Sign::Positive => return Ok(clearance),
                 Ok(near) => ends(Ok(near), end(i.hi())),
                 Err(cause) => BandVerdict::Undecided(cause),
             }
@@ -6754,7 +6703,7 @@ mod tests {
     fn the_chart_tube_records_its_per_axis_pad_and_accounting_banks_its_windows() {
         use geom::{NurbsSurface, Surface};
         use geom_core::spline::KnotVector;
-        use geom_core::{Band, Margin, Point3, Vec3};
+        use geom_core::{Band, Bounds, Point3, Vec3};
 
         use super::{Box3, ChainRead, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
@@ -6865,9 +6814,10 @@ mod tests {
             ) else {
                 panic!("branch {i}: the recorded pad proved one arc with no clearance");
             };
-            // Unsourced lever: the production row's own arm, `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
-            let levered =
-                Margin::levered(margin, geom_core::Lever::unsourced(domain.extent)).value();
+            // The recorded number is the clearance at the extent, rounded
+            // down.
+            let exact = |x: f64| Interval::from_bounds(x, x);
+            let levered = (exact(domain.extent) * exact(margin)).lo();
             assert_eq!(
                 (levered.to_bits(), boxes),
                 (
@@ -8340,9 +8290,9 @@ mod tests {
                     let at = read.uncleared[0].lo;
                     let (d, scale) = distance(at);
                     assert!(
-                        read.floor <= slack(d, scale),
+                        read.floor() <= slack(d, scale),
                         "break {at}: floor {:e} over the distance {d:e}; {ctx}",
-                        read.floor
+                        read.floor()
                     );
                 }
             }
@@ -8471,12 +8421,12 @@ mod node_end_rows {
     /// The degree-1 chain through the chart points `pts` (its carrier
     /// their images on the plane), on their chord-length parameters, at
     /// the certificate door, on the unit saddle.
-    fn certified(pts: &[(f64, f64)]) -> Result<SsiTube<f64>, SsiError> {
+    fn certified(pts: &[(f64, f64)]) -> Result<SsiTube, SsiError> {
         certified_on(1.0, pts)
     }
 
     /// [`certified`] on the saddle of least singular value `s`.
-    fn certified_on(s: f64, pts: &[(f64, f64)]) -> Result<SsiTube<f64>, SsiError> {
+    fn certified_on(s: f64, pts: &[(f64, f64)]) -> Result<SsiTube, SsiError> {
         let mut t = vec![0.0];
         for w in pts.windows(2) {
             let last = *t.last().unwrap();

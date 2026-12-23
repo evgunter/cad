@@ -224,6 +224,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // names the boolean's, the first to raise them.
     ("spline_trim_arm", &BOOLEAN),
     ("spline_trim_clear", &BOOLEAN),
+    ("spline_trim_side", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
@@ -347,6 +348,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("rejected_negative_as"),
     NameCarrier::Call("resolved_as"),
     NameCarrier::Call("ring_outer_contact_about_as"),
+    NameCarrier::Call("short_of_as"),
     NameCarrier::Call("side_at_closest_as"),
     NameCarrier::Call("one_side_along"),
     NameCarrier::Call("signed_is_zero_as"),
@@ -448,12 +450,15 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
     NameCarrier::Const("SPAN_ROUNDING"),
     NameCarrier::Const("SPHERE_SEAM"),
+    NameCarrier::Const("OUTLINE_SLOT"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_SIDE"),
     NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
+    NameCarrier::Const("SPLINE_TRIM_SIDE"),
     NameCarrier::Const("SPLIT_GATE_BOX_SIDE"),
     NameCarrier::Const("TORUS_WITNESS"),
     NameCarrier::Const("TORUS_WITNESS_STRADDLE"),
@@ -565,6 +570,8 @@ const IDENTITY: &str = "a `read_identity` call over data named by declared const
 const CLOSED_TYPE: &str = "a closed type's `predicate()`, whose names the census reads where the \
                            type spells them: `TangentRow`'s table, a declared `NameCarrier::Table`, \
                            or the consts `ClearanceBound`'s arms return, declared carriers";
+const CLOSED_ENUM: &str = "a variant of one of `geom`'s closed decision enums, whose key `geom` \
+                           spells (`geom_core::decision::Decision`)";
 const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: the name comes from \
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
@@ -592,12 +599,6 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
                                 keyed by its `fn` until the census keys a closure by its binding \
                                 (`work/onecopy/the-census-keys-no-closure-forwarder-by-its-binding.md`)";
 
-/// The site names its decision by a variant of one of `geom`'s closed
-/// enums, no string this census reads. Its words are given by an
-/// exhaustive match (`geom_brep::carrier_pose::decision_words`), so it needs
-/// no door here.
-const CLOSED_NAME: &str = "a decision `geom` names by a closed enum's variant";
-
 const SAME_NAMED_SINE: &str = "the revolved notch rows' fixture `sine()`, which shares the declared \
                                `sine` carrier's token and takes no name";
 const SAME_NAMED_AHEAD: &str = "link/second_order.rs's closure `ahead_of`, which shares the \
@@ -611,6 +612,15 @@ const ROWS_NAME: &str = "a declared `geom_brep::ReachRows` carrier, read off its
 /// The indirect sites whose expression is not a declared `const`, as
 /// `<file>: <expr>`, with what carries the name there.
 const INDIRECT: &[(&str, &str)] = &[
+    (
+        "offset_axial.rs: a_moved_rims_frame_escalation_is_the_edges_escalation: \
+         geom::SpiricFrame::Basis",
+        CLOSED_ENUM,
+    ),
+    (
+        "solid_contain/curved_edges.rs: passes: geom::CarrierRead::Clear",
+        CLOSED_ENUM,
+    ),
     (
         "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN.name",
         ROWS_NAME,
@@ -723,6 +733,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/sectors.rs: runs_into: dir", CARRIER_CALL),
     (
         "solid_contain.rs: a_root_whose_reach_margin_lies_in_band_is_set_aside: SCHEDULE_ROWS.reaches()",
+        ROW_FIELD,
+    ),
+    (
+        "solid_contain.rs: an_unread_face_is_passed_over_only_beside_one_of_its_own_sense: SCHEDULE_ROWS.order()",
         ROW_FIELD,
     ),
     (
@@ -1098,6 +1112,15 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("spline_arc.rs: all_as: row", FORWARDS),
+    ("spline_arc.rs: short_of_as: row", FORWARDS),
+    (
+        "spline_arc.rs: short_of_never_reads_the_band_as_short: ROWS.clear()",
+        ROW_FIELD,
+    ),
+    (
+        "spline_arc.rs: short_of_reads_the_whole_arc: ROWS.clear()",
+        ROW_FIELD,
+    ),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,
@@ -1173,15 +1196,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("torus_region.rs: aimed: apex.place - end.place", NOT_FIRST),
     ("injective.rs: enclosure_sign_as: row", FORWARDS),
     ("one_record.rs: read_as: name", FORWARDS),
-    (
-        "offset_axial.rs: a_moved_rims_frame_escalation_is_the_edges_escalation: geom::SpiricFrame::Basis",
-        CLOSED_NAME,
-    ),
     ("order_two.rs: depth_within: site", FORWARDS),
-    (
-        "solid_contain/curved_edges.rs: passes: geom::CarrierRead::Clear",
-        CLOSED_NAME,
-    ),
     ("region.rs: spread: (radius * s).abs()", LOCAL_DECIDE),
     ("region.rs: spread: at", CARRIER_CALL),
     ("region.rs: spread: radius", LOCAL_DECIDE),

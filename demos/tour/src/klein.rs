@@ -113,9 +113,11 @@
 //!    `union` stops at the section of the neck's outer cylinder and a
 //!    spline wall that touches it on a side past the neck's end, which
 //!    is not listed, or at ε 1e-12 describing a quarter of the neck's
-//!    inner rim (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
-//!    cone face the containment door cannot read, or at ε 1e-12 at its
-//!    volume (`wall4_pinned`). So the bottle cannot be one body, and the
+//!    inner rim (`wall3_pinned`); the `subtract` sorts its pieces and
+//!    stops at the interior-loop guard, which cannot rule out a loop
+//!    between the neck's cylinder and a loop wall tangent to it along the
+//!    rim, or at ε 1e-12 at its volume (`wall4_pinned`). So the bottle
+//!    cannot be one body, and the
 //!    self-intersection — the neck piercing the bulb, the one place a
 //!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
@@ -229,7 +231,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey, PieceSortError, PointInSolidError};
+use pncad::topo::{AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, PairRefusalSite};
 
 use crate::booleans::finished;
 use crate::scalar::{Scalar, frame_across};
@@ -639,24 +641,31 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
         )
 }
 
-/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined and
-/// described, and sorting its pieces asks whether a point lies in a shell
-/// one of whose cone faces has an outline the containment door does not
-/// read. At 1e-12 it is built, and its volume stops on a face under a trim
-/// image past the trimmed lane's span limit.
+/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined,
+/// described and sorted, and the interior-loop guard stops on the neck's
+/// cylinder and a spline wall of the loop, which touches that cylinder's
+/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and
+/// its volume stops on a face under a trim image past the trimmed lane's
+/// span limit, once for each of its two solids: the bulb is a thin wall
+/// and the loop a hollow tube, so the cut takes a ring out of the wall and
+/// leaves the disc inside the tube's bore loose. A disc whose role is
+/// unread would stay filed under the bulb's solid, and stop once.
 pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
     if tol.eps() <= 1e-12 {
         let shown = format!("{e:?}");
         matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 1
-            && shown.contains(crate::lily::SPAN_LIMIT)
+            && shown.matches("VolumeUncomputable").count() == 2
+            && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
     } else {
         matches!(
             e,
-            BooleanError::Pieces(PieceSortError::Probe {
-                source: PointInSolidError::PartialConeFace { .. },
+            BooleanError::CurvedPairUnsupported {
+                op: Some(BooleanOp::Subtract),
+                site: PairRefusalSite::InteriorLoopGuard,
+                kind: SurfaceKind::Cylinder,
+                other_kind: SurfaceKind::Nurbs,
                 ..
-            })
+            }
         )
     }
 }

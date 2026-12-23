@@ -1201,7 +1201,7 @@ mod side_rows {
         partner: &Surface<f64>,
         wall: &NurbsSurface<f64>,
         p: f64,
-    ) -> Result<crate::ssi::certify::SsiCertificate<f64>, crate::ssi::certify::Located> {
+    ) -> Result<crate::ssi::certify::SsiCertificate, crate::ssi::certify::Located> {
         use crate::ssi::certify::{Lane, Limbs, certify_located};
         use geom_core::Point2;
         let charted = crate::ssi::ChartedNurbs::mint(wall).expect("the wall mints");
@@ -1287,7 +1287,7 @@ mod side_rows {
     ];
 
     /// Whether the certificate has a node at the row's start.
-    fn starts_at_a_node(tube: &crate::ssi::SsiTube<f64>) -> bool {
+    fn starts_at_a_node(tube: &crate::ssi::SsiTube) -> bool {
         matches!(tube, crate::ssi::SsiTube::Chart { nodes, .. } if nodes[0].is_some())
     }
 
