@@ -3756,7 +3756,7 @@ fn proper_crossings<T: Decide>(
             // outcomes speak: an in-band span escalates (a genuine
             // near-endpoint crossing), an exact Zero is a true
             // boundary touch.
-            let outcomes = outline_apart::settled(|| {
+            let outcomes = outline_apart::read_past(|| {
                 let read = spans.map(|(frac, len)| {
                     decide(
                         "chart_region_cross_span",
@@ -4114,11 +4114,11 @@ fn shared_area<T: Decide + Bounds>(
 /// clear of each other (no area). Undecided, the pair is, on the outlines'
 /// own reading, though the walk stopped on a decided touch: the walk may
 /// have stopped on a pair of edges nowhere near each other.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the walk inside the door's own attempt: superseded where the outlines are decided apart, spliced otherwise"
 )]
-// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn walk_or_apart<T: Decide + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -4147,7 +4147,12 @@ fn walk_or_apart<T: Decide + Bounds>(
     let outside = |outline: &[Point2<T>], q| {
         point_in_polygon(outline, q, band).map(|at| at == PolyContainment::Out)
     };
-    let outlines = outline_apart::interiors((&a.outer, &b.outer), outside, band);
+    let outlines = outline_apart::interiors(
+        (&a.outer, &b.outer),
+        outside,
+        ChartRegionError::refusal,
+        band,
+    );
     if let Ok(Interiors::Apart { touching }) = outlines {
         geom_core::k_stats::splice_superseded(recording);
         return if touching {

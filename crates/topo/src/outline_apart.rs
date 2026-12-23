@@ -53,6 +53,7 @@
 //! over in silence.
 
 use geom_core::k_stats::{decide, detached, splice, splice_superseded};
+use geom_core::ladder::{Aborts, Answering, Refusal, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Line2, Margin, Point2, Sign};
 
 /// The signed distance of an edge's end from the other edge's line.
@@ -112,6 +113,7 @@ impl<T: Decide> Edge<T> {
     fn cut(&mut self, height: T, band: Band) -> Result<(), Indeterminate> {
         let mut at = self.cuts.len();
         for (k, &c) in self.cuts.iter().enumerate() {
+            // question-mark: not-a-search — a cut's place needs its order against each before it.
             match decide(ALONG, Margin::of(height - c), band)? {
                 Sign::Zero => return Ok(()),
                 Sign::Negative => {
@@ -136,14 +138,25 @@ impl<T: Decide> Edge<T> {
         Ok(held.is_some())
     }
 
+    /// The middle of each piece between two cuts, along the edge.
+    fn pieces(&self) -> impl Iterator<Item = T> {
+        let stops = core::iter::once(T::zero())
+            .chain(self.cuts.iter().copied())
+            .chain([self.length]);
+        let two = T::one() + T::one();
+        (stops.clone().zip(stops.skip(1))).map(move |(from, to)| (from + to) / two)
+    }
+
     /// Whether some run holds the point `height` along the edge.
     fn shared(&self, height: T, band: Band) -> Result<bool, Indeterminate> {
-        for &(from, to) in &self.runs {
-            if within([height - from, to - height], band)? == Some(Sign::Positive) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        climb(Answering::First, &self.runs, |&(from, to)| {
+            Rung::of_reading(
+                within([height - from, to - height], band)
+                    .map(|at| (at == Some(Sign::Positive)).then_some(())),
+            )
+        })
+        .into_reading()
+        .map(|held| held.is_some())
     }
 }
 
@@ -154,7 +167,7 @@ impl<T: Decide> Edge<T> {
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a segment pair read by several of its ends: superseded where the decided ends settle it alone, spliced where the undecided one is the answer"
 )]
-pub(crate) fn settled<R>(
+pub(crate) fn read_past<R>(
     read: impl FnOnce() -> Result<R, Indeterminate>,
 ) -> Result<R, Indeterminate> {
     let (out, recording) = detached(read);
@@ -170,7 +183,7 @@ pub(crate) fn settled<R>(
 /// `Positive` between them, `Zero` at one, `None` past one, whatever the
 /// other reads.
 fn within<T: Decide>(ends: [T; 2], band: Band) -> Result<Option<Sign>, Indeterminate> {
-    settled(|| {
+    read_past(|| {
         let ends = ends.map(|m| decide(ALONG, Margin::of(m), band));
         if ends.contains(&Ok(Sign::Negative)) {
             return Ok(None);
@@ -181,7 +194,7 @@ fn within<T: Decide>(ends: [T; 2], band: Band) -> Result<Option<Sign>, Indetermi
 }
 
 /// How an edge of each outline stand to each other.
-enum Placed {
+enum EdgePair {
     /// They do not meet, or meet only where a neighbour's pair says so.
     Clear,
     /// They cross between their ends.
@@ -195,7 +208,7 @@ enum Placed {
     Touch([bool; 2], [bool; 2]),
 }
 
-fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<Placed, Indeterminate> {
+fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, Indeterminate> {
     use Sign::{Negative, Positive, Zero};
     let sides = |of: &Edge<T>, to: &Edge<T>| {
         of.ends
@@ -207,44 +220,48 @@ fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<Placed, Inde
             [Ok(Positive), Ok(Positive)] | [Ok(Negative), Ok(Negative)]
         )
     };
-    settled(|| {
+    read_past(|| {
         let second = sides(b, a);
         if clear(&second) {
-            return Ok(Placed::Clear);
+            return Ok(EdgePair::Clear);
         }
         if second == [Ok(Zero), Ok(Zero)] {
-            return Ok(Placed::AlongFirst);
+            return Ok(EdgePair::AlongFirst);
         }
         let first = sides(a, b);
         if clear(&first) {
-            return Ok(Placed::Clear);
+            return Ok(EdgePair::Clear);
         }
         if first == [Ok(Zero), Ok(Zero)] {
-            return Ok(Placed::AlongSecond);
-        }
-        if [second, first].iter().flatten().any(Result::is_err)
-            && (beyond(a, b, band) || beyond(b, a, band))
-        {
-            return Ok(Placed::Clear);
+            return Ok(EdgePair::AlongSecond);
         }
         let ([b0, b1], [a0, a1]) = (second, first);
-        let (second, first) = ([b0? == Zero, b1? == Zero], [a0? == Zero, a1? == Zero]);
+        let ends = || Ok(([b0?, b1?], [a0?, a1?]));
+        let (second, first) = match ends() {
+            Ok(ends) => ends,
+            Err(unplaced) => {
+                let gap = gap_along(a, b).max(gap_along(b, a));
+                return if decide(ALONG, Margin::of(gap), band)? == Positive {
+                    Ok(EdgePair::Clear)
+                } else {
+                    Err(unplaced)
+                };
+            }
+        };
+        let (second, first) = (second.map(|s| s == Zero), first.map(|s| s == Zero));
         Ok(if second == [false; 2] && first == [false; 2] {
-            Placed::Cross
+            EdgePair::Cross
         } else {
-            Placed::Touch(second, first)
+            EdgePair::Touch(second, first)
         })
     })
 }
 
-/// Whether `of` lies decidedly past one end of `to`, measured along `to`.
-fn beyond<T: Decide>(of: &Edge<T>, to: &Edge<T>, band: Band) -> bool {
-    let heights = of.ends.map(|p| to.line.height(p));
-    let past = |over: [T; 2]| {
-        over.into_iter()
-            .all(|m| decide(ALONG, Margin::of(m), band) == Ok(Sign::Positive))
-    };
-    past(heights.map(|h| T::zero() - h)) || past(heights.map(|h| h - to.length))
+/// How far `of` lies past the nearer end of `to`, along `to`: negative
+/// where the two overlap along it.
+fn gap_along<T: Decide>(of: &Edge<T>, to: &Edge<T>) -> T {
+    let [h0, h1] = of.ends.map(|p| to.line.height(p));
+    (T::zero() - h0.max(h1)).max(h0.min(h1) - to.length)
 }
 
 /// How an edge of each outline meet.
@@ -288,47 +305,16 @@ fn run<T: Decide>(
     Ok(Along::Opposed)
 }
 
-/// What every pair of the two outlines' edges reads.
-enum Meetings {
-    /// A pair crosses, or walks a shared run the same way: the interiors
-    /// meet beside it.
-    Proven,
-    /// Every pair is placed, none so; the cuts and runs are noted.
-    Decided { touching: bool },
-}
-
-/// Places every pair of edges, cutting each where they meet. A pair that
-/// proves the interiors meet answers past any no reading places; without
-/// one, the first of those is the refusal.
-fn meetings<T: Decide>(
-    of_a: &mut [Edge<T>],
-    of_b: &mut [Edge<T>],
-    band: Band,
-) -> Result<Meetings, Indeterminate> {
-    let (mut touching, mut unplaced) = (false, None);
-    for ea in of_a {
-        for eb in of_b.iter_mut() {
-            match pair(ea, eb, band) {
-                Ok(Along::Clear) => {}
-                Ok(Along::Corner | Along::Opposed) => touching = true,
-                Ok(Along::Alike) => return Ok(Meetings::Proven),
-                Err(diag) => unplaced = unplaced.or(Some(diag)),
-            }
-        }
-    }
-    unplaced.map_or(Ok(Meetings::Decided { touching }), Err)
-}
-
 /// Places one edge of each outline and cuts them where they meet. A
 /// crossing puts one interior on the other's side as a run walked alike
 /// does.
 fn pair<T: Decide>(a: &mut Edge<T>, b: &mut Edge<T>, band: Band) -> Result<Along, Indeterminate> {
     let (second, first) = match place(a, b, band)? {
-        Placed::Clear => return Ok(Along::Clear),
-        Placed::Cross => return Ok(Along::Alike),
-        Placed::AlongFirst => return run(a, b, band),
-        Placed::AlongSecond => return run(b, a, band),
-        Placed::Touch(second, first) => (second, first),
+        EdgePair::Clear => return Ok(Along::Clear),
+        EdgePair::Cross => return Ok(Along::Alike),
+        EdgePair::AlongFirst => return run(a, b, band),
+        EdgePair::AlongSecond => return run(b, a, band),
+        EdgePair::Touch(second, first) => (second, first),
     };
     let mut touching = false;
     for (p, _) in b.ends.into_iter().zip(second).filter(|&(_, on)| on) {
@@ -346,35 +332,51 @@ fn pair<T: Decide>(a: &mut Edge<T>, b: &mut Edge<T>, band: Band) -> Result<Along
 
 /// **Whether the interiors of two simple outlines, each walked with its
 /// interior on its left, are decided disjoint** (module docs). `outside`
-/// reads a point decided outside the outline it is given.
+/// reads whether a point is decided outside the outline it is given, and
+///
+/// `standing` says how a refusal of it stands on the ladder.
 ///
 /// # Errors
 ///
-/// The first pair, cut or piece no reading decides, as `E`.
+/// The pair or piece no reading decides, where none after it decides the
+/// rule's premise to fail.
 pub(crate) fn interiors<T: Decide, E: From<Indeterminate>>(
     (a, b): (&[Point2<T>], &[Point2<T>]),
     outside: impl Fn(&[Point2<T>], Point2<T>) -> Result<bool, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
     band: Band,
 ) -> Result<Interiors, E> {
     let (mut of_a, mut of_b) = (Edge::of(a), Edge::of(b));
-    let met = settled(|| meetings(&mut of_a, &mut of_b, band))?;
-    let Meetings::Decided { touching } = met else {
+    let mut touching = false;
+    let pairs = (0..a.len()).flat_map(|i| (0..b.len()).map(move |j| (i, j)));
+    // A pair that proves the interiors meet answers past any no reading
+    // places.
+    // any-climb: pin — a_pair_no_reading_places_ends_the_rule_undecided
+    let met = climb(Answering::Any, pairs, |(i, j)| {
+        Rung::of_reading(pair(&mut of_a[i], &mut of_b[j], band).map(|along| {
+            touching |= !matches!(along, Along::Clear);
+            matches!(along, Along::Alike).then_some(())
+        }))
+    });
+    if met.into_reading()?.is_some() {
         return Ok(Interiors::Unproven);
-    };
-    for (edges, other) in [(&of_a, b), (&of_b, a)] {
-        for edge in edges {
-            let ends = core::iter::once(T::zero())
-                .chain(edge.cuts.iter().copied())
-                .chain([edge.length]);
-            for (from, to) in ends.clone().zip(ends.skip(1)) {
-                let middle = (from + to) / (T::one() + T::one());
-                if !edge.shared(middle, band)? && !outside(other, edge.at(middle))? {
-                    return Ok(Interiors::Unproven);
-                }
-            }
-        }
     }
-    Ok(Interiors::Apart { touching })
+    let pieces = [(&of_a, b), (&of_b, a)]
+        .into_iter()
+        .flat_map(|(edges, other)| edges.iter().map(move |edge| (edge, other)))
+        .flat_map(|(edge, other)| edge.pieces().map(move |middle| (edge, other, middle)));
+    // any-climb: pin — a_piece_inside_answers_past_one_undecided
+    let inside = climb(Answering::Any, pieces, |(edge, other, middle)| {
+        let clear = edge
+            .shared(middle, band)
+            .map_err(E::from)
+            .and_then(|shared| Ok(shared || outside(other, edge.at(middle))?));
+        Rung::holds(clear.map(|clear| !clear), (), &standing)
+    });
+    Ok(match inside.into_reading()?.transpose()? {
+        Some(()) => Interiors::Unproven,
+        None => Interiors::Apart { touching },
+    })
 }
 
 #[cfg(test)]
@@ -391,6 +393,11 @@ mod tests {
             (p.y > q.y) != (r.y > q.y) && q.x < p.x + (q.y - p.y) * (r.x - p.x) / (r.y - p.y)
         });
         Ok(crossed.count() % 2 == 0)
+    }
+
+    /// An undecided reading stands by its margin.
+    fn margin(diag: &Indeterminate) -> Result<Refusal, Aborts> {
+        Ok(Refusal::Margin(*diag))
     }
 
     const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
@@ -507,7 +514,7 @@ mod tests {
                     let (a, b) = (from(a, i), from(b, j));
                     for (x, y) in [(&a, &b), (&b, &a)] {
                         assert_eq!(
-                            interiors((x, y), outside, band),
+                            interiors((x, y), outside, margin, band),
                             Ok(want),
                             "{what}: {i}, {j}"
                         );
@@ -527,16 +534,43 @@ mod tests {
         let block = |x0: f64, y0: f64| {
             [(x0, y0), (6.0, y0), (6.0, 3.0), (x0, 3.0)].map(|(x, y)| Point2::new(x, y))
         };
-        assert!(interiors((&square, &block(4.0 - near, 1.0)), outside, band).is_err());
+        assert!(interiors((&square, &block(4.0 - near, 1.0)), outside, margin, band).is_err());
         // A run walked the same way proves the interiors meet, past a side in
         // band of the square's read before it.
         let lapping = [(near, 1.0), (near, 0.0), (6.0, 0.0), (6.0, 1.0)];
         let lapping = lapping.map(|(x, y)| Point2::new(x, y));
         for (x, y) in [(&square[..], &lapping[..]), (&lapping, &square)] {
-            assert_eq!(interiors((x, y), outside, band), Ok(Interiors::Unproven));
+            assert_eq!(
+                interiors((x, y), outside, margin, band),
+                Ok(Interiors::Unproven)
+            );
         }
         // The block's floor is in band of the square's, a length away.
-        let apart = interiors((&square, &block(5.0, near)), outside, band);
+        let apart = interiors((&square, &block(5.0, near)), outside, margin, band);
         assert_eq!(apart, Ok(Interiors::Apart { touching: false }));
+    }
+
+    /// A piece decided inside fails the premise, whatever a piece read
+    /// before it left undecided; with none inside, that one is the refusal.
+    #[test]
+    fn a_piece_inside_answers_past_one_undecided() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let square = SQUARE.map(|(x, y)| Point2::new(x, y));
+        let clear = square.map(|p| Point2::new(p.x + 9.0, p.y));
+        let undecided = decide(SIDE, Margin::of(3.0 * band.zero()), band).unwrap_err();
+        let read = |second: bool| {
+            let asked = core::cell::Cell::new(0);
+            let outside = |_: &[Point2<f64>], _: Point2<f64>| {
+                asked.set(asked.get() + 1);
+                match asked.get() {
+                    1 => Err(undecided),
+                    2 => Ok(second),
+                    _ => Ok(true),
+                }
+            };
+            interiors((&square, &clear), outside, margin, band)
+        };
+        assert_eq!(read(false), Ok(Interiors::Unproven));
+        assert_eq!(read(true), Err(undecided));
     }
 }
