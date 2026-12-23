@@ -1421,6 +1421,7 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
         ProfileError::TangentJointOnFullTurn { .. } => "tangent_joint_on_full_turn",
         ProfileError::TangencyContradicted { .. } => "tangency_contradicted",
+        ProfileError::SliverLoop { .. } => "sliver_loop",
         ProfileError::MultipleOuterLoops { .. } => "multiple_outer_loops",
         ProfileError::NestingTooDeep { .. } => "nesting_too_deep",
         ProfileError::RayCastingExhausted { .. } => "ray_casting_exhausted",

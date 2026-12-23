@@ -18,6 +18,7 @@ use crate::common;
 test_utils::gated_to![
     "crates/profile/src/seg.rs",
     "crates/profile/src/validate.rs",
+    "crates/profile/tests/common/",
 ];
 
 fn eps() -> f64 {
@@ -296,6 +297,27 @@ fn a_small_loop_far_from_the_origin_keeps_its_orientation() {
                 "at ({x}, {y}), clockwise {clockwise}"
             );
         }
+    }
+}
+
+/// **A loop too large for ε to state its area refuses.** Three corners
+/// about 10⁶ m out, stored on one line to the last bit, decided apart
+/// from each other's segments only by rounding that 1e-12 is finer than.
+#[test]
+fn a_loop_whose_coordinates_state_no_area_refuses() {
+    let p = one_loop(bulge_loop(vec![
+        (Point2::new(520240.0343475459, 462469.3579562903), 0.0),
+        (Point2::new(1176778.6238010009, 586209.8574867428), 0.0),
+        (Point2::new(1024876.5760196701, 557580.2604240509), 0.0),
+    ]));
+    let got = p.validate(Tol::witness()).map(|_| ());
+    if (eps() - 1e-12).abs() < 1e-15 {
+        assert_eq!(got, Err(ProfileError::SliverLoop { loop_index: 0 }));
+    } else {
+        assert!(
+            matches!(got, Err(ProfileError::NonSimple { .. })),
+            "within ε of one line: {got:?}"
+        );
     }
 }
 

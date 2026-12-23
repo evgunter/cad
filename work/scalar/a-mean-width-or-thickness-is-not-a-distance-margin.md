@@ -275,6 +275,7 @@ That was wrong: the row has the check.
 `loop_orientation` reads the sign of the area alone, and the simplicity
 pass refuses the slivers that only the mean width had refused
 (`seg::run_together`: two arcs that lie along each other between two
-places where both are within ε are an overlap). `SliverLoop` is gone: no
-loop that passes simplicity has a zero area. `chart_region`, the `props`
-signs, `face_extent` and the rest of the census wait for the design.
+places where both are within ε are an overlap). `SliverLoop` stays for
+an area of exactly zero, which a simple loop reaches only on coordinates
+far past the session box (10⁵ m at ε = 1e-12). `chart_region`, the
+`props` signs, `face_extent` and the rest of the census wait for the design.

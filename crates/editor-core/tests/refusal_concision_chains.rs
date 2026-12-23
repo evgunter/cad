@@ -181,6 +181,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/NestingTooDeep",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
+    "Profile/SliverLoop",
     "Profile/TangencyContradicted",
     // Its sample is `Profile/NonSimple`'s refusal, which is filed above.
     "RepeatedProfile",
@@ -833,7 +834,7 @@ mod kernel {
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
-            TangencyContradicted, MultipleOuterLoops, NestingTooDeep,
+            TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
         ];
     }
@@ -4604,6 +4605,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
                 joint: 2,
             },
         ),
+        ("SliverLoop", E::SliverLoop { loop_index: 1 }),
         (
             "MultipleOuterLoops",
             E::MultipleOuterLoops {

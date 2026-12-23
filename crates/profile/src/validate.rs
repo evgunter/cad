@@ -588,6 +588,16 @@ pub enum ProfileError {
         /// The joint's vertex index (input chain).
         joint: usize,
     },
+    /// A loop that meets itself nowhere and whose area reads exactly
+    /// zero. A simple loop bounds a region, so this is one whose
+    /// coordinates cannot state it: they are past the size whose rounding
+    /// ε resolves ([`geom_core::tolerance::rounding_reach`]), where three
+    /// corners decided apart from each other's segments can still be
+    /// stored on one line.
+    SliverLoop {
+        /// Index of the offending loop.
+        loop_index: usize,
+    },
     /// More than one loop at containment depth 0: multiple outer
     /// boundaries (multi-region profiles are deferred past M2).
     MultipleOuterLoops {
@@ -689,6 +699,7 @@ impl ProfileError {
             Self::EmptyLoop { loop_index }
             | Self::TangentJointOutOfRange { loop_index, .. }
             | Self::TangentJointOnFullTurn { loop_index }
+            | Self::SliverLoop { loop_index }
             | Self::NestingTooDeep { loop_index, .. }
             | Self::Escalated {
                 site: EscalationSite::Loop { loop_index },
@@ -781,6 +792,11 @@ impl fmt::Display for ProfileError {
                  the carriers definitely meet transversally — author the corner sharp or \
                  make the tangency exact (the PATHS .fillet(r) door computes it); a \
                  constructed tangency is verified, never trusted"
+            ),
+            Self::SliverLoop { loop_index } => write!(
+                f,
+                "loop {loop_index} encloses no area that its coordinates can state at this \
+                 tolerance. Recourse: draw it nearer the origin or smaller, or loosen the tolerance"
             ),
             Self::MultipleOuterLoops { outer_loops } => write!(
                 f,
@@ -2552,16 +2568,12 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     let reversed = match recorded {
         Some(rec) => rec.reversed,
         None => {
-            let (orientation, twice_area) = loop_orientation(segs).map_err(|source| {
+            let orientation = loop_orientation(segs).map_err(|source| {
                 ProfileError::escalated(EscalationSite::Loop { loop_index }, source)
             })?;
             let want_ccw = matches!(role, LoopRole::Outer);
             match orientation {
-                Sign::Zero => unreachable!(
-                    "loop {loop_index} encloses no area (twice it reads {twice_area:?}), but \
-                     it is simple: no two of its {} segments run within ε of each other",
-                    segs.len()
-                ),
+                Sign::Zero => return Err(ProfileError::SliverLoop { loop_index }),
                 Sign::Positive => !want_ccw,
                 Sign::Negative => want_ccw,
             }
@@ -2721,19 +2733,20 @@ struct LoopPermutation {
 }
 
 /// **`loop_orientation`**: which way round a loop runs, by the sign of
-/// its arc-polygon area alone, with twice that area.
+/// its arc-polygon area alone.
 ///
 /// The loop is simple by now, so it bounds a region and its area has a
 /// sign however thin the region is. A sign is no distance, so no
 /// tolerance governs it (DESIGN `[tolerance.margins]`): it is read by
 /// its enclosure ([`Band::enclosure_sign`]), and only an enclosure
-/// holding zero is undecided.
+/// holding zero is undecided. An area of exactly zero is one the
+/// coordinates cannot state ([`ProfileError::SliverLoop`]).
 ///
 /// Twice the area is the shoelace sum about the loop's first vertex plus
 /// each arc's circular segment, `r²·(θ − sin θ)` for the sweep `θ`. Read
 /// about a point of the loop, its terms are the size of the loop and not
 /// of its distance from the origin.
-fn loop_orientation<T: Decide>(segs: &[Seg<T>]) -> Result<(Sign, T), Escalation> {
+fn loop_orientation<T: Decide>(segs: &[Seg<T>]) -> Result<Sign, Escalation> {
     let origin = segs[0].a;
     let mut twice_area = T::zero();
     for s in segs {
@@ -2763,7 +2776,6 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>]) -> Result<(Sign, T), Escalation>
         Margin::sign_of(twice_area),
         Band::enclosure_sign(),
     )
-    .map(|sign| (sign, twice_area))
 }
 
 /// The candidate rays' directions as `f64`, `(cos, sin)`: what a test
