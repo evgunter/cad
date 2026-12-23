@@ -2435,12 +2435,10 @@ fn net_pieces<T: Decide>(
             let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
             let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
             let gap = lo.abs().max(hi.abs()) / least;
+            let gap = Margin::of(gap).hull_bound();
             // question-mark: not-a-search — every span of the row must lie on the plane.
-            if crate::dihedral::decide_magnitude(
-                CONTACT_ROW_ON_PLANE,
-                Margin::of(gap).hull_bound(),
-                band,
-            )? != geom_core::k_stats::Magnitude::Zero
+            if crate::dihedral::decide_magnitude(CONTACT_ROW_ON_PLANE, gap, band)?
+                != geom_core::k_stats::Magnitude::Zero
             {
                 return Err(crate::dihedral_side::unread(CONTACT_ROW_ON_PLANE, band));
             }
