@@ -223,6 +223,8 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_door_words.rs"]
+mod product_door_words;
 #[path = "product_group.rs"]
 mod product_group;
 #[path = "profile_draw.rs"]
