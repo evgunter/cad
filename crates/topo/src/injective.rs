@@ -9070,6 +9070,13 @@ fn present_posed<'h>(
             toward: None,
         };
         let got = present_chart_in(&posed, near_edges, near_vertices, band, true);
+        if let Some(path) = std::env::var_os("PTRACE").filter(|_| !near_vertices.is_empty()) {
+            use std::io::Write;
+            let pb = &p.pose.boundary;
+            let e = |i: &usize| { let e = &pb.edges[*i]; (e.key, e.ends, seam(e), e.uses.iter().map(|u| (u.iso.map(|i| (i.held == Axis::U, i.at.lo(), i.at.hi())), u.plus)).collect::<Vec<_>>()) };
+            let line = format!("{:?} near {:?} {near_vertices:?} cell u {:?} v {:?} pose x {:?} y {:?} local {:?} {:?} sheets {:?} -> {}\n", piece.face, near_edges.iter().map(|&i| piece.boundary.edges[i].key).collect::<Vec<_>>(), piece.u, piece.v, p.x, p.y, p.local.edges.iter().map(e).collect::<Vec<_>>(), p.local.vertices, sheets(&p.pose.surface, pb, (p.x, p.y), band).is_ok(), match &got { Ok(_) => "presented".to_string(), Err(e) => format!("{e:?}") });
+            std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all(line.as_bytes()).expect("log");
+        }
         if let Ok(read) = got {
             return Some(Ok(read));
         }
@@ -23150,7 +23157,7 @@ fn departure(
     if let Some(path) = std::env::var_os("BTRACE").filter(|_| !near.edges.is_empty() && !matches!(got, Outcome::Certified { .. })) {
         use std::io::Write;
         let own = |second: bool| near.edges.iter().map(|&(i, j)| if second { j } else { i }).collect::<Vec<usize>>();
-        let (sx, sy) = (Poses::none(faces.0), Poses::none(faces.1));
+        let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
         let show = |p: &Presented<'_>| {
             let z = match &p.zero { Zero::None => "none".into(), Zero::Side(s, a) => format!("side {s:?} {:?}", a.edges), Zero::Past(s, a) => format!("past {s:?} {:?}", a.edges), Zero::Corner(a, b) => format!("corner {:?}{:?} {:?}{:?}", a.0, a.1.edges, b.0, b.1.edges), Zero::Point(a, b, v) => format!("point {a:?} {b:?} {v:?}"), Zero::Through(s, a, v) => format!("through {s:?} {:?} {v:?}", a.edges), Zero::Curve(s, c) => format!("curve {s:?} {:?} past {:?} run {}", c.along.edges, c.past, c.run.is_some()) };
             format!("{z} corner {} x {:?} y {:?}", p.corner, p.x, p.y)
