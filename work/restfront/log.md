@@ -490,3 +490,18 @@ the fuzz's `Interval` scales, a filed row false for the spiric, a lost
 certification on wide semi-axes, no row from below on a boxed station,
 one claim in the body, two multipliers no row holds. The fix pass is a
 separate lane, the author being on the meter.
+
+**The loop-crossing arm is PR 9830, in review (2026-12-23).** It reads
+two *voids* lying apart as a touch as well as two sectors (a notch's
+corner reaching the far side of its face; the rod bridge PR 9726 calls
+legal). That is `[topology.tiers]`' own words, "the face covers no point
+of its surface twice": a loop whose self-meetings are all touches can be
+moved off each to a simple one, so it covers nothing twice.
+
+PR 9726's question 2 rested on a shape said to have no legal form, a
+hole's corner on the interior of a straight outline edge. Measured: it
+has one. `subtract` builds it as one loop on one point key with its
+edge–edge record, for a through hole and a blind pocket alike, and it
+finishes. So the case for changing today's rule is gone for that shape,
+and the question is not asked again unless the review finds a touching
+hole with no legal form (a rim tangent to the outline is being tried).
