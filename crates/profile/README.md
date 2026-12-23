@@ -70,6 +70,12 @@ verifies that structure instead of choosing (the profile-parameter lift,
 - **`prefix_emission` says what a prefix has drawn**, each piece by step
   and role. No later step moves an emitted piece's start or carrier, but
   for a seam fillet's close, which retrims the first.
+- **What is written and what is finished are two types.** A
+  `ProfileProgram` is the steps as they are written, closed or not, and
+  its type promises nothing of their order. A `ValidatedProfile` is a
+  finished outline, and a program becomes one only by evaluation. So
+  nothing that builds a body can be handed an outline that is not
+  finished.
 - **The edit and load doors do not judge an outline.** The order of its
   verbs (`chain_shape`) and its geometry are judged at evaluation, at
   every binding it runs. *Not yet*: the doors still judge the order
