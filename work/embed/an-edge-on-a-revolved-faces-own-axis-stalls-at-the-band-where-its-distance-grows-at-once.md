@@ -2,10 +2,13 @@
 id: an-edge-on-a-revolved-faces-own-axis-stalls-at-the-band-where-its-distance-grows-at-once
 kind: issue
 title: An edge on a revolved face's own axis stalls at the band beside the apex it starts at, though its distance to the face grows at a fixed share of the way along
-status: open
+status: closed
 opened: 2026-12-23
-priority: P1
+priority: P0
 cost: M
+closed: 2026-12-23
+pr: 10102
+branch: embed/rest-on-the-axis
 ---
 
 Found by the rest ask as wired on `embed/rest-ask-wired`
@@ -43,9 +46,52 @@ slanted stretch is as wide across the axis as the stretch is long.
 starting where the face meets its axis:
 - a cone, from its apex: the case measured;
 - a spindle, through its pole: near the pole it is a cone, so the same
-  forms hold to first order, and the distance to its circle in the
-  half-plane is exact along the axis;
+  forms hold to first order, and the distance to the whole circle its
+  meridian is an arc of is a bound from below along the axis;
 - a sphere, through a pole: the distance is the way along itself, and only
   the chart is singular there. It has a closed form already
   (`carrier_distance::distance`), so it may not stall. Not run.
 A ring torus and a cylinder do not meet their axes.
+
+**Priority: P0.** The rest ask cannot be wired while it refuses a body that
+holds on main, and EMBEDGATE's P0 gate waits on what waits on that ask.
+
+**Tier: single, full, letter M** (EMBED orchestrator, 2026-12-23, before any
+draw): a reading from below on a closed form.
+
+## Built (2026-12-23, `embed/rest-on-the-axis`)
+
+`off_round_along` (`crates/topo/src/clearance/part_distance.rs`), one more
+floor in `piece_of`. The distance to a surface of revolution is a function of
+the offset from its axis and the height along it (`geom::cover::Meridian`),
+and both are enclosed along the stretch from quantities affine in the point, so
+the axis is no special place. It serves a cone, a cylinder, a ring torus and
+either sheet of a spindle, and any edge whose derivative encloses.
+An arc is read jointly in the two by its own angle (`geom::cover::arc_forms`),
+through the same closed forms, off a spindle's sheets too.
+
+- **The body.** With the ask wired (a scratch merge of `embed/rest-ask-wired`
+  and this branch), `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex`
+  passes, and fails with this one reading switched off.
+- **On main's bodies.** With the reading off and then on over 10,895 readings
+  of 45 rows with a cone, a spindle or a rest in them, no answer moves. 54
+  readings differ, all clear in fewer pieces, on two bodies: a cone's top across
+  a box's edge at its apex, and the caps of a cone's cavity (5 pieces to 1).
+- **Which surface needs which reading.** On the axis of a cone or a spindle no
+  other floor reads anything. Beside the axis of a cylinder or a ring torus a
+  segment was read already, by the level the surface stands at; there both
+  readings gain on arcs in planes tilted to the axis, and this one on some
+  splines. Off a sphere the level reads every segment, arc and cubic tried
+  (10,500 of them) as well as either reading does, so neither reads a sphere.
+  `each_half_plane_reading_clears_what_no_other_floor_does` holds a stretch
+  for each surface and reading.
+- **Where it does not clear and the trim would.** It is a distance to the whole
+  carrier. An edge on the axis on the far side of the apex from the face's nappe
+  stands `|h|` from the face and reads `|h| sin a`. A spindle's is to the whole
+  circle: inside an apple's pole and outside a lemon's tip the sheet's nearest
+  point is the pole, which is farther (at `R = ±0.4`, `r = 1` the reading is
+  0.917 of the distance). The later readings then read it as before.
+- **Cost.** By instructions counted, on and off, before the sphere was left to
+  its level: with the arc's new surfaces in both, two sweep rows move by +0.09%
+  and -0.003%; with those switched too, on two bodies with no edge near an axis,
+  by +0.0013% and +0.0006%.

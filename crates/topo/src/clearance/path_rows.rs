@@ -60,25 +60,16 @@ fn collapsed() -> NurbsSurface<f64> {
 fn a_paths_bounds_hold_its_every_point() {
     let mut rng = test_utils::fuzz::start("a_paths_bounds");
     let replay = test_utils::fuzz::replay();
-    let frame = geom::Frame::new(
-        Point3::new(0.3, -0.2, 0.1),
-        Vec3::new(1.0, 2.0, 3.0),
-        Vec3::new(3.0, 0.0, -1.0),
-    );
-    let lemon = Surface::Spindle {
-        frame,
-        sheet: geom::SpindleSheet::fixture(0.4, 1.0, Tol::witness()),
-    };
     let window = |what: &str| match what {
         "sphere" => ((-4.0, 4.0), (-1.5, 1.5)),
         "cone" => ((-4.0, 4.0), (-1.0, 1.5)),
-        "spindle" => ((-4.0, 4.0), (-1.5, 1.5)),
+        "apple" => ((-4.0, 4.0), (-1.5, 1.5)),
+        "lemon" => ((-4.0, 4.0), (-1.0, 1.0)),
         "spline" => ((0.0, 1.0), (0.0, 1.0)),
         _ => ((-4.0, 4.0), (-4.0, 4.0)),
     };
     let spline = |net: NurbsSurface<f64>| ("spline", Surface::Nurbs(std::sync::Arc::new(net)));
     let mut all = carriers();
-    all.push(("spindle", lemon));
     all.extend([
         spline(twisted(0.6)),
         spline(ruled(&[(0.0, 0.0), (1.0, 0.0), (1.2, 1.0)])),
@@ -616,6 +607,37 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     }
 }
 
+/// **A head off a spline face's side names its stop by the face**, where the
+/// foot beside the trim is placed on neither side:
+/// - along the wall over its side, it ends at its leave outside;
+/// - rising steeply along the side it stops short, over the face and inside
+///   the band, where the path is no longer clear of the side and the side is
+///   past the level ([`a_head_ends_where_a_spline_face_does_and_not_at_a_seam`]
+///   says why).
+///
+/// Red where such a foot is read as the face's, or as off it, alone.
+#[test]
+fn a_head_off_a_spline_faces_side_names_its_stop_by_the_face() {
+    let wall = twisted(0.6);
+    let (body, face) = sheet(&wall, &rect((0.1, 0.9), (0.1, 0.9)));
+    let (p, j) = (wall.eval(0.5, 0.9), wall.ders(0.5, 0.9));
+    let (n, along) = (j.du.cross(j.dv).normalize(), j.du.normalize());
+    let (sin, cos) = 1.2_f64.sin_cos();
+    let out = n.cross(along);
+    let from = p - out * (20.0 * band().zero());
+    for (sine, want) in [
+        (0.0_f64, HeadStop::Leave),
+        (0.3, HeadStop::Inside(RunStop::Floor)),
+    ] {
+        let d = (out * cos + along * sin) * (1.0 - sine * sine).sqrt() + n * sine;
+        let q = from + d * 0.05;
+        let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [q.x, q.y, q.z]);
+        let span = (0.0, super::place_mid(length));
+        let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
+        assert_eq!(head.stop, Some(want), "sine {sine}: {head:?}");
+    }
+}
+
 /// **A path is placed on its own sheet**: a chart folded back on itself,
 /// its upper sheet rising nine tenths of `ε` over the unit run, and the
 /// face on its lower one. A piece a level over the lower sheet and more,
@@ -670,7 +692,8 @@ fn over_the_top(knees: &[(f64, f64)]) -> Curve3<Interval> {
 ///
 /// Red where a guess is taken as the head with nothing certified (the
 /// return is passed over, a guess past the leave is the head), where a
-/// failed guess is not cut, and where a guess inside the band ends a head.
+/// failed guess is not cut, and where a guess inside the band, or past it and
+/// short of the window of a leave, ends a head.
 #[test]
 fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
     let (body, face) = cube_top(Tol::witness());
@@ -737,6 +760,10 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
             ("at the leave", Some(Some(out(leaves)))),
             ("just past the leave", Some(Some(out(1.1 * on)))),
             ("far past the leave", Some(Some(out(0.1)))),
+            (
+                "past the band, short of the window",
+                Some(Some(out(0.97 * on))),
+            ),
             ("inside the band", Some(Some(out(0.5 * on)))),
             ("on the face", Some(Some(out(-0.05)))),
             (
@@ -784,7 +811,11 @@ fn a_head_gives_up_no_piece_that_could_bring_it_past_the_band_or_to_its_leave() 
         ] {
             let (reached, length) = (top + from_top * eps, length * eps);
             let window = Window::of(band());
-            let got = gives_up(&mut feet, (w, boundary), regions, reached, length, window);
+            let rest = Way {
+                from: reached,
+                to: 1.0,
+            };
+            let got = gives_up(&mut feet, (w, boundary), regions, rest, length, window);
             assert_eq!(
                 got, want,
                 "{from_top} of the slack from the top, {length:e} long"
@@ -795,8 +826,8 @@ fn a_head_gives_up_no_piece_that_could_bring_it_past_the_band_or_to_its_leave() 
 
 /// **A head's stop says where it ended** (`super::Window::ended`): in the
 /// window of a leave whatever stopped it, past the band and short of the
-/// window, or inside the band. Red where an end inside the band and one past
-/// it are named alike.
+/// window, or inside the band; and not inside it by a foot of neither side.
+/// Red where an end inside the band and one past it are named alike.
 #[test]
 fn a_heads_stop_says_whether_it_ended_past_the_band() {
     let (top, eps) = (band().escalate(), band().zero());
@@ -809,8 +840,10 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
             (0.8, HeadStop::Past(by)),
             (0.9, HeadStop::Leave),
         ] {
-            let got = window.ended(top + from_top * eps, by);
+            let got = window.ended([top + from_top * eps; 2], by);
             assert_eq!(got, want, "{from_top} of the slack from the top");
         }
+        let got = window.ended([0.0, top + 0.9 * eps], by);
+        assert_eq!(got, HeadStop::Past(by), "a foot of neither side");
     }
 }

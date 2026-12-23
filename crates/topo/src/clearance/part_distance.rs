@@ -51,9 +51,8 @@
 //!
 //! **How a pair is read**, each where those before it do not clear it:
 //! - by the two's boxes, and by the piece's distance to the face's whole
-//!   carrier where that has a closed form (a plane, a sphere, a cylinder, a
-//!   torus, a spindle sheet's outer side, a cone), a distance to any part
-//!   of it from below: off a plane a straight piece is read exactly in any
+//!   carrier where that has a closed form ([`piece_of`]), a distance to any
+//!   part of it from below: off a plane a straight piece is read exactly in any
 //!   pose, where its box is as thick as it is long;
 //! - along the cell's own normal ([`along_the_normal`]), which follows a
 //!   part running beside a curved face at a slant, where both boxes are as
@@ -177,17 +176,19 @@ fn off_flat(
     }
 }
 
+/// The least magnitude among a carrier's signed `forms`, from below.
+fn least_form(forms: impl IntoIterator<Item = Interval>) -> f64 {
+    let magnitudes = forms.into_iter().map(least_magnitude);
+    magnitudes.reduce(f64::min).unwrap_or(0.0)
+}
+
 /// **The box `b`'s distance to the whole carrier, from below**: the
 /// least magnitude of its signed forms ([`signed_forms`]), and its range
 /// off a carrier at a level ([`off_level`]), the greater. Zero for any
 /// other carrier.
 fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
-    let forms = signed_forms(surface, b).map_or(0.0, |forms| {
-        forms
-            .iter()
-            .map(|(g, _)| least_magnitude(*g))
-            .fold(f64::INFINITY, f64::min)
-    });
+    let forms =
+        signed_forms(surface, b).map_or(0.0, |forms| least_form(forms.into_iter().map(|(g, _)| g)));
     let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
     forms.max(level)
 }
@@ -1003,19 +1004,42 @@ fn plane_feet(w: &FaceRead<'_>, ends: [Point3<Interval>; 2]) -> Option<NearPiece
 }
 
 /// **A stretch's distance to the whole carrier from below, by its signed
-/// forms**: the least magnitude over them
-/// ([`forms_along`]). A stretch running along the carrier (an arc
+/// forms**: the least magnitude over them ([`forms_along`]), or over a
+/// circle's by its own angle alone ([`geom::cover::arc_forms`]) off a
+/// spindle sheet, which has no other. A stretch running along the carrier (an arc
 /// concentric with a cone, a line in a parallel plane) reads its distance
 /// however long it is, where its box, as thick as it is long once posed,
 /// reads none. Zero where it does not certify.
 fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
-    let least = forms_along(surface, s).map_or(0.0, |forms| {
-        forms
-            .iter()
-            .map(|g| least_magnitude(*g))
-            .fold(f64::INFINITY, f64::min)
-    });
-    if least.is_finite() { least } else { 0.0 }
+    let circles = || {
+        let (carrier, t) = s.over?;
+        geom::cover::arc_forms(surface, carrier, t)
+    };
+    forms_along(surface, s)
+        .or_else(circles)
+        .map_or(0.0, least_form)
+}
+
+/// **A stretch's distance to a whole surface of revolution from below,
+/// read in its meridian half-plane** ([`geom::cover::Meridian`]): its
+/// height `h = w·n` along the axis and its offset `ρ = |w × n|` from it,
+/// `w` from the frame's origin and `n` the axis, each by the mean value
+/// ([`Stretch::mean`]) of a quantity affine in the point. On the axis the
+/// distance has no gradient for [`off_carrier_along`] to read, and `h`
+/// and `w × n` have theirs. Zero for a carrier with no such meridian, and
+/// where a spline's derivative does not evaluate.
+fn off_round_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
+    let (Some(frame), Some(meridian), Some(rate)) = (
+        surface.frame(),
+        geom::cover::Meridian::of(surface),
+        s.rate(),
+    ) else {
+        return 0.0;
+    };
+    let (w, n) = (s.mid - frame.origin(), frame.axis_unit().get());
+    let h = s.mean(w.dot(n), rate.dot(n));
+    let rho = s.mean(w.cross(n), rate.cross(n)).norm();
+    meridian.off(rho, h)
 }
 
 /// **The gap between a stretch and a cell of `surface` along the cell's
@@ -1073,17 +1097,45 @@ fn is_less(h: Interval, high: Option<Interval>) -> bool {
     high.is_none_or(|best| hi(h) < hi(best))
 }
 
+/// The cover of `carrier`'s stretch over `t`, where it has one.
+fn cover_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Option<Cover<Interval>> {
+    carrier
+        .cover_over(geom::cover::ParamWindow::new(
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t0),
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t1),
+        ))
+        .ok()
+}
+
+/// **The distance of a stretch to the whole of `surface`, from below, by
+/// the stretch's `cover`**: its range about a level's sites
+/// ([`off_level`]), and its support along a plane's normal from its middle
+/// `on`'s distance ([`off_flat`]). Zero where it has no cover.
+fn off_cover_along(
+    surface: &geom::Surface<Interval>,
+    cover: Option<&Cover<Interval>>,
+    on: &Point3<Interval>,
+) -> f64 {
+    cover.map_or(0.0, |piece| {
+        off_level(surface, piece).max(off_flat(surface, piece, on))
+    })
+}
+
 /// **The piece of `carrier` over `t`, enclosed, with its floor**: its
 /// distance to the WHOLE carrier of `surface` from below, the greatest
-/// of four readings, each a distance from below wherever it applies and
+/// of these readings, each a distance from below wherever it applies and
 /// zero elsewhere, so their max is one too:
 /// - [`carrier_floor`], the box's: the least magnitude of the carrier's
 ///   signed forms (plane, sphere, cylinder, ring torus; a cone's two
 ///   lines), and its range off a carrier at a level;
-/// - [`off_level`] and [`off_flat`], the piece's cover's: its range about
-///   a level's sites, and its support along a plane's normal from its
-///   middle's distance, which read an arc or a segment as it runs rather
-///   than as its box;
+/// - [`off_cover_along`], the piece's cover's, about a level's sites or
+///   along a plane's normal, which reads an arc or a segment as it runs
+///   rather than as its box; off a sphere, and for a segment beside the
+///   axis of a cylinder or a ring torus, the level's is the whole distance;
+/// - [`off_round_along`], the piece's `ρ` and `h` each along it, which
+///   reads a piece on the axis of a cone or a spindle, or beside it;
 /// - [`off_carrier_along`], the signed forms along the piece, which read a
 ///   piece running along the carrier however long it is.
 fn piece_of<'a>(
@@ -1101,19 +1153,10 @@ fn piece_of<'a>(
             ends: core::cell::OnceCell::new(),
         }
     });
-    let cover = carrier
-        .cover_over(geom::cover::ParamWindow::new(
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            Interval::from_f64(t0),
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            Interval::from_f64(t1),
-        ))
-        .ok();
-    let along = cover.as_ref().map_or(0.0, |piece| {
-        off_level(surface, piece).max(off_flat(surface, piece, &stretch.mid))
-    });
+    let cover = cover_of(carrier, (t0, t1));
     let floor = carrier_floor(surface, &stretch.enc)
-        .max(along)
+        .max(off_cover_along(surface, cover.as_ref(), &stretch.mid))
+        .max(off_round_along(surface, &stretch))
         .max(off_carrier_along(surface, &stretch));
     Piece::of(stretch, floor, cover, surface)
 }
@@ -1444,15 +1487,33 @@ fn halved(cell: &Cell, w: &FaceRead<'_>, axis: Axis) -> Option<[Cell; 2]> {
     })
 }
 
-/// A cell halved across the wider side of its rectangle.
+/// **A cell's two halves, across its side longer in model space**
+/// ([`longer_side`]): the cut of every walk of a face's cells here.
+/// `None` where the `f64` grid does not halve that side.
 fn cell_halves(cell: &Cell, w: &FaceRead<'_>) -> Option<[Cell; 2]> {
-    let (u, v) = (cell.u, cell.v);
-    let wider = if u.1 - u.0 < v.1 - v.0 {
-        Axis::V
-    } else {
+    halved(cell, w, longer_side(w.surface, cell.u, cell.v))
+}
+
+/// **Which side of the cell `u` × `v` of `surface` is the longer in model
+/// space**: the two half-chords across `u` through the cell's middle
+/// against the two across `v` (two, so a whole turn's side is not read as
+/// its closed chord's nothing). A chart's `u` and `v` have no common unit
+/// (an angle against a length), so their spans are never compared: by them
+/// a small cone's cells are cut round its axis and never along it. At a
+/// pole, which shrinks the `u` side to nothing, a cell is cut toward the
+/// pole.
+///
+/// Plain `f64` middles, which only choose: any cut is sound.
+fn longer_side(surface: &geom::Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Axis {
+    let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+    let at = |a: f64, b: f64| surface.point_eval(a, b).map(place_mid);
+    let mid = at(um, vm);
+    let across = |p: Point3<f64>, q: Point3<f64>| (p - mid).norm() + (q - mid).norm();
+    if across(at(u.0, vm), at(u.1, vm)) >= across(at(um, v.0), at(um, v.1)) {
         Axis::U
-    };
-    halved(cell, w, wider)
+    } else {
+        Axis::V
+    }
 }
 
 /// The places a curve is sampled at to read how it bends ([`bend`]): its
@@ -1516,7 +1577,7 @@ const BEND_SHARE: f64 = 0.25;
 fn bend_in_the_way(pair: &Pair<'_>, w: &FaceRead<'_>, band: Band) -> Option<Side> {
     let along = &pair.piece.hull.as_ref()?.along;
     let parting = pair.parting?;
-    let n = parting.along * (1.0 / parting.along.norm());
+    let n = parting.along.normalize();
     let [us, vs] = [pair.cell.u, pair.cell.v].map(sampled);
     let on = |u: f64, v: f64| w.surface.point_eval(u, v).map(place_mid);
     // The cell's two ends and its middle on the other axis.
@@ -1673,14 +1734,17 @@ pub(crate) struct Within {
 
 /// **How a head ended short of its edge's other end** ([`Within`]), by where
 /// its last point stands from the face ([`Feet::off_face`]). That is read by
-/// plain values, distances from above: a point named past the band may
-/// still be decided inside it, and whoever refuses by it asks.
+/// plain values, distances from above: a point named past the band may still
+/// be decided inside it, and whoever refuses by it asks. A foot decided of
+/// neither side is no point found on the face, so none is named `Inside` by
+/// it, nor `Leave` against it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HeadStop {
     /// In the window of a leave ([`Window`]), past the band with room for
     /// the rest, whether guessed or cut down to.
     Leave,
-    /// Past the band and short of the window, at a piece it did not decide.
+    /// Not found inside the band nor in the window, at a piece it did not
+    /// decide: between the two, or its foot is of neither side.
     Past(RunStop),
     /// Inside the band, at a piece it did not decide: the head is short, and
     /// its rest starts in the band.
@@ -1694,11 +1758,11 @@ pub(crate) enum HeadStop {
 const SHARE: f64 = 0.125;
 
 /// **Where a head may end as at its leave, in distances from the face**: from
-/// `least`, the level less [`SHARE`] of the slack, to `level`. Every end but
-/// the edge's own is held to it at one place ([`head_to`]). A guess aims at
-/// `low..=high` inside it: the edge's distance is read again at the end,
-/// where another start of a search may round it otherwise, and the piece up
-/// to it is certified with room under the level.
+/// `least`, the level less [`SHARE`] of the slack, to `level`. An end is held
+/// to it by one reading ([`Feet::off_face`]). A guess aims at `low..=high`
+/// inside it: the edge's distance is read again at the end, where another
+/// start of a search may round it otherwise, and the piece up to it is
+/// certified with room under the level.
 #[derive(Clone, Copy, Debug)]
 struct Window {
     /// The band's top.
@@ -1707,8 +1771,6 @@ struct Window {
     low: f64,
     high: f64,
     level: f64,
-    /// `level` less `least`.
-    give: f64,
 }
 
 impl Window {
@@ -1721,7 +1783,6 @@ impl Window {
             low: level - 0.75 * give,
             high: level - 0.25 * give,
             level,
-            give,
         }
     }
 
@@ -1734,12 +1795,12 @@ impl Window {
         self.least <= off && off <= self.level
     }
 
-    /// How a head ended whose last point stands `off` the face, `by` what
-    /// stopped it.
-    fn ended(self, off: f64, by: RunStop) -> HeadStop {
-        if off >= self.least {
+    /// How a head ended whose last point stands `least` to `most` off the
+    /// face, `by` what stopped it.
+    fn ended(self, [least, most]: [f64; 2], by: RunStop) -> HeadStop {
+        if least >= self.least {
             HeadStop::Leave
-        } else if off >= self.top {
+        } else if most >= self.top {
             HeadStop::Past(by)
         } else {
             HeadStop::Inside(by)
@@ -1762,13 +1823,6 @@ impl Way {
     fn along((t0, t1): (f64, f64), from_end: bool) -> Self {
         let (from, to) = if from_end { (t1, t0) } else { (t0, t1) };
         Self { from, to }
-    }
-
-    fn back(self) -> Self {
-        Self {
-            from: self.to,
-            to: self.from,
-        }
     }
 
     /// Its two ends, low to high.
@@ -1829,7 +1883,7 @@ pub(super) fn within_band_from(
     let mut feet = Feet::on(carrier, w.surface, head_level(band));
     let way = Way::along(span, from_end);
     let guess = leave(feet.rate_at(way.from), way, Window::of(band), |t| {
-        feet.apart(boundary, t)
+        feet.apart((w, boundary), t)
     });
     head_to(guess, &mut feet, way, (w, boundary), region, band)
 }
@@ -1838,10 +1892,10 @@ pub(super) fn within_band_from(
 /// ([`within_band_from`]), in pieces cut first where one stratum is guessed
 /// to give way to the next ([`course`]).
 ///
-/// **An end that is not `way`'s own stands in the window of a leave**
-/// ([`Window`]), whoever proposed it: the last place of the course is held
-/// to it once the head has come there, and one that stands short of it is no
-/// end. The head then goes on, `way`'s whole remainder the next piece.
+/// The last place of the course is an end where it is `way`'s own or stands
+/// off the face by the least of a leave ([`Window`]). One that stands short
+/// of it is no end, and the head goes on, `way`'s whole remainder the next
+/// piece.
 ///
 /// A piece that no one stratum decides is halved, until an undecided one is
 /// too short to matter ([`gives_up`]) or does not halve, or the cuts are
@@ -1860,15 +1914,14 @@ fn head_to(
     // may lie a rounding out of order, and the second is then the first.
     let mut stack = Vec::new();
     let mut from = way.from;
-    let (places, ran_off) = course(feet, Way { to: goal, ..way }, face, region, window);
-    for to in places {
+    for to in course(feet, way, goal, face, region, window) {
         if (Way { from, ..way }).passes(to) {
             stack.push(Way { from, to });
             from = to;
         }
     }
     stack.reverse();
-    let ran_off = ran_off.then_some(from);
+    let rest = |from: f64| Way { from, ..way };
     let mut reached = way.from;
     let mut cuts = 0u32;
     let by = loop {
@@ -1879,22 +1932,14 @@ fn head_to(
                     stop: None,
                 };
             }
-            let off = if ran_off == Some(reached) {
-                feet.off_trim(face.1, reached, 2.0 * window.level)
-            } else {
-                let [off, _] = feet.off_face(face, region, reached);
-                off
-            };
+            let [off, _] = feet.off_face(face, region, rest(reached));
             if off >= window.least {
                 return Within {
                     reached,
                     stop: Some(HeadStop::Leave),
                 };
             }
-            stack.push(Way {
-                from: reached,
-                ..way
-            });
+            stack.push(rest(reached));
             continue;
         };
         #[cfg(test)]
@@ -1903,7 +1948,8 @@ fn head_to(
             reached = piece.to;
             continue;
         }
-        if gives_up(feet, face, region, reached, feet.length_of(piece), window) {
+        let length = feet.length_of(piece);
+        if gives_up(feet, face, region, rest(reached), length, window) {
             break RunStop::Floor;
         }
         if cuts >= RUN_CUTS {
@@ -1916,135 +1962,121 @@ fn head_to(
         stack.push(after);
         stack.push(next);
     };
-    let [off, _] = feet.off_face(face, region, reached);
+    let off = feet.off_face(face, region, rest(reached));
     Within {
         reached,
         stop: Some(window.ended(off, by)),
     }
 }
 
-/// **Where to cut a head up to its goal, `way`'s end**, in order and the
-/// head's end last, by plain values alone. A vertex of the face may hold the
-/// edge up to where it leaves every vertex, one edge of the trim from there
-/// to where it leaves the trim, and a path of the chart past that, which no
-/// stretch that starts on the trim has.
+/// **Where to cut a head of `way` up to its `goal`**, in order and the head's
+/// end last, by plain values alone. A vertex of the face may hold the edge up
+/// to where it leaves every vertex, one edge of the boundary from there to
+/// where it leaves the boundary, and a path of the chart past that, which no
+/// stretch that starts on the boundary has.
 ///
 /// The first of these places that stands in the window of a leave
 /// ([`Window`], by [`Feet::off_face`]) ends the head: the edge has left the
 /// face there. The goal took the edge's foot for a point of the face
-/// ([`Feet::apart`]). Where its foot is not placed inside, the edge may have
+/// ([`Feet::apart`]). Where that foot is not placed inside, the edge may have
 /// run off over the trim on the way, and the head is to end past that
-/// ([`run_off`]): with the places, whether the last is such an end of an edge
-/// whose foot at the goal is decided off the face. No trim lies between the
-/// two, so the trim's distance is the face's there, though a foot so near the
-/// trim may be decided of neither side.
+/// ([`run_off`]).
 fn course(
     feet: &mut Feet<'_>,
     way: Way,
+    goal: f64,
     face: (&FaceRead<'_>, &Keyed<Interval>),
     region: &mut Regions<'_>,
     window: Window,
-) -> (Vec<f64>, bool) {
-    let (goal, boundary) = (way.to, face.1);
+) -> Vec<f64> {
+    let (to_goal, boundary) = (Way { to: goal, ..way }, face.1);
     let speed = feet.rate_at(way.from);
-    let vertices = leave(speed, way, window, |t| feet.off_vertices(boundary, t));
-    let mut ends =
-        |feet: &mut Feet<'_>, t: f64| t == goal || window.holds(feet.off_face(face, region, t)[0]);
+    let mut ends = |feet: &mut Feet<'_>, t: f64| {
+        t == goal || window.holds(feet.off_face(face, region, Way { from: t, ..way })[0])
+    };
+    let vertices = leave(speed, to_goal, window, |t| feet.off_vertices(boundary, t));
     let mut places: Vec<f64> = vertices.into_iter().collect();
     if vertices.is_some_and(|t| ends(feet, t)) {
-        return (places, false);
+        return places;
     }
-    let trim = leave(speed, way, window, |t| {
-        feet.off_trim(boundary, t, 2.0 * window.level)
+    let sides = leave(speed, to_goal, window, |t| {
+        feet.off_boundary(boundary, t, 2.0 * window.level)
     });
-    places.extend(trim);
-    if trim.is_some_and(|t| ends(feet, t)) {
-        return (places, false);
+    places.extend(sides);
+    if sides.is_some_and(|t| ends(feet, t)) {
+        return places;
     }
-    let at_goal = feet
-        .guessed(goal)
-        .map_or(CellRegion::Undecided, |foot| region.side(face.0, foot.at));
-    let past_trim = Way {
-        from: trim.unwrap_or(way.from),
-        to: goal,
+    let inside = feet
+        .guessed(face.0, goal)
+        .is_some_and(|foot| region.side(face.0, foot.at) == CellRegion::Inside);
+    let past = Way {
+        from: sides.unwrap_or(way.from),
+        ..way
     };
-    let off = at_goal == CellRegion::Outside;
-    let over = if at_goal == CellRegion::Inside {
+    let over = if inside {
         None
     } else {
-        run_off(feet, past_trim, off, face, region, window)
+        run_off(feet, past, goal, boundary, window)
     };
-    let ran_off = off && over.is_some();
     match over {
         Some(over_and_end) => places.extend(over_and_end),
         None => places.push(goal),
     }
-    (places, ran_off)
+    places
 }
 
 /// The most steps [`run_off`] takes back to the trim.
 const TRIM_STEPS: u32 = 80;
 
-/// **The leave of an edge that runs off the face over `way`**, and before it
-/// the place where the edge comes over the trim. Off the face the trim is
-/// the face's nearest, so the leave is the trim's own. It is looked for from
-/// `way`'s end back, each step no longer than the way to it
-/// ([`Feet::no_longer`]), so none passes it or the trim; `off` says that the
-/// edge's foot is decided off the face at that end, and so all the way back.
-///
-/// `None` where the edge does not stand in the window of a leave there (else
-/// by [`Feet::off_face`]: it may be over the face), or [`TRIM_STEPS`] steps
-/// do not come to it, as beside a trim it closes on slowly.
+/// **The leave of an edge that runs off the face over `way`**, looked for
+/// from `goal` back, and before it the place where the edge comes over the
+/// trim. Off the face the boundary is the face's nearest, so a leave there is
+/// the boundary's own. Each step back is no longer than the way to it
+/// ([`Feet::no_longer`]), so none passes the first place that near the
+/// boundary. Where the edge came over the trim high above it that place is
+/// over the face and no leave, which [`head_to`] asks of it as of any end.
+/// `None` where a step comes to `way`'s start.
 fn run_off(
-    feet: &mut Feet<'_>,
+    feet: &Feet<'_>,
     way: Way,
-    off: bool,
-    face: (&FaceRead<'_>, &Keyed<Interval>),
-    region: &mut Regions<'_>,
+    goal: f64,
+    boundary: &Keyed<Interval>,
     window: Window,
 ) -> Option<[f64; 2]> {
-    let (back, boundary) = (way.back(), face.1);
-    let mut t = back.from;
+    let to = way.from;
+    let mut t = goal;
     for _ in 0..TRIM_STEPS {
-        let past = feet.off_trim(boundary, t, f64::INFINITY);
+        let past = feet.off_boundary(boundary, t, f64::INFINITY);
         if past <= window.high {
             break;
         }
-        t = feet.no_longer(Way { from: t, ..back }, past - window.aim())?;
-    }
-    let stands = if off {
-        feet.off_trim(boundary, t, 2.0 * window.level)
-    } else {
-        feet.off_face(face, region, t)[0]
-    };
-    if !window.holds(stands) {
-        return None;
+        t = feet.no_longer(Way { from: t, to }, past - window.aim())?;
     }
     // Back over the trim, to where it lets go on the face's side.
-    let over = leave(feet.rate_at(t), Way { from: t, ..back }, window, |t| {
-        feet.off_trim(boundary, t, 2.0 * window.level)
+    let over = leave(feet.rate_at(t), Way { from: t, to }, window, |t| {
+        feet.off_boundary(boundary, t, 2.0 * window.level)
     });
-    Some([over.unwrap_or(way.from), t])
+    Some([over.unwrap_or(to), t])
 }
 
-/// **Whether a head that reached `reached` gives up the undecided piece
-/// after it, `length` long**: one no longer than [`SHARE`] of the slack that
-/// brings the head past neither the band's top nor the window's least
-/// ([`Window`]). The distance to a face moves no faster than the point, so
+/// **Whether a head gives up the undecided piece that `rest`, the way after
+/// it, starts with, `length` long**: one no longer than [`SHARE`] of the
+/// slack that brings the head past neither the band's top nor the window's
+/// least ([`Window`]). The distance to a face moves no faster than the point, so
 /// all a piece can add to the head's distance is its length.
 fn gives_up(
     feet: &mut Feet<'_>,
     face: (&FaceRead<'_>, &Keyed<Interval>),
     region: &mut Regions<'_>,
-    reached: f64,
+    rest: Way,
     length: f64,
     window: Window,
 ) -> bool {
-    if length > window.give {
+    if length > window.level - window.least {
         return false;
     }
     let bars = [window.top, window.least];
-    feet.off_face(face, region, reached)
+    feet.off_face(face, region, rest)
         .into_iter()
         .all(|off| bars.iter().all(|&bar| off >= bar || off + length < bar))
 }
@@ -2140,8 +2172,8 @@ fn piece_within(
     {
         return true;
     }
-    let arcs = || boundary.edges.values().filter_map(|part| part.arc.as_ref());
-    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
+    let mut arcs = boundary.edges.values().filter_map(|part| part.arc.as_ref());
+    if arcs.any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
     // No path is read of a window seen through a motion, whose carrier
@@ -2160,17 +2192,31 @@ fn piece_within(
     if reach > level {
         return false;
     }
-    let near = boundary
-        .vertices
-        .values()
-        .map(|v| farthest_from_vertex(v, &mid))
-        .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid, level)))
-        .fold(f64::INFINITY, f64::min);
-    about(near)
+    about(off_boundary(boundary, &mid, level))
         || !w.posed
             && feet.at_middle(way).is_some_and(|foot| {
                 about(foot.off) && region.path(w, FacePath::at(w.surface, foot.at))
             })
+}
+
+/// The distance from above from the point `p` to the nearest of a face's
+/// vertices.
+fn off_vertices(boundary: &Keyed<Interval>, p: &Stretch) -> f64 {
+    let vertices = boundary.vertices.values();
+    vertices
+        .map(|v| farthest_from_vertex(v, p))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The distance from above from the point `p` to the nearest of a face's
+/// vertices and edges, a closed chart's seams among them. An edge is searched
+/// only as far as `reach` and as the nearest found, which a spline's search
+/// needs told: it finds every branch within what it is given.
+fn off_boundary(boundary: &Keyed<Interval>, p: &Stretch, reach: f64) -> f64 {
+    let edges = boundary.edges.values().filter_map(|part| part.arc.as_ref());
+    edges.fold(off_vertices(boundary, p), |near, (edge, span)| {
+        farthest_from_edge(edge, *span, p, near.min(reach)).map_or(near, |off| near.min(off))
+    })
 }
 
 /// **A place of a face's chart near a point of an edge**, and the
@@ -2264,76 +2310,90 @@ impl<'a> Feet<'a> {
     }
 
     /// The foot of the edge's point at `t` as a guess reads it: searched from
-    /// the last one so read, and not kept ([`Self`]).
-    fn guessed(&mut self, t: f64) -> Option<Foot> {
+    /// the last one so read, and not kept ([`Self`]). None on a window seen
+    /// through a motion, as none is there for a path ([`piece_within`]).
+    fn guessed(&mut self, w: &FaceRead<'_>, t: f64) -> Option<Foot> {
+        if w.posed {
+            return None;
+        }
         let foot = self.search(t, self.last.as_slice());
         self.last = foot.map(|f| f.at).or(self.last);
         foot
     }
 
     /// How far the edge's point at `t` stands from the face, by plain values,
-    /// its foot on the carrier taken for a point of the face unasked: from
-    /// the nearest of the face's vertices, its edges and that foot. It reads
-    /// short where the foot is off the face, and serves to guess a place;
+    /// **its foot on the carrier taken for a point of the face unasked**: from
+    /// the nearest of the face's boundary and that foot. It reads short where
+    /// the foot is off the face, and serves to guess a place;
     /// [`Self::off_face`] is what an end is held to.
-    fn apart(&mut self, boundary: &Keyed<Interval>, t: f64) -> f64 {
-        let off = self.guessed(t).map_or(f64::INFINITY, |f| f.off);
-        // Well under the level the foot says enough. Near it the trim is
+    fn apart(&mut self, (w, boundary): (&FaceRead<'_>, &Keyed<Interval>), t: f64) -> f64 {
+        let off = self.guessed(w, t).map_or(f64::INFINITY, |f| f.off);
+        // Well under the level the foot says enough. Near it the boundary is
         // read too: a spline's foot held to the end of its domain is not
         // the nearest point there, and reads long.
         if off <= 0.5 * self.level {
             off
         } else {
-            off.min(self.off_trim(boundary, t, 2.0 * self.level))
+            off.min(self.off_boundary(boundary, t, 2.0 * self.level))
         }
     }
 
-    /// **How far the edge's point at `t` stands from the face as trimmed, by
-    /// plain values**, at the least and at the most: the trim's distance where
-    /// its foot on the carrier is decided off the face, else the foot's where
-    /// that is nearer. A foot no side is decided of may be either. Past twice
-    /// the level it says that much and no more.
+    /// **How far the edge's point where `on` starts stands from the face as
+    /// trimmed, by plain values**, at the least and at the most: the
+    /// boundary's distance where its foot on the carrier is off the face, else
+    /// the foot's where that is nearer. Past twice the level it says that much
+    /// and no more.
+    ///
+    /// Beside the trim a foot may be decided of neither side, and either
+    /// distance be far from the other's. Where the boundary is past the level
+    /// the foot is taken for the face's: a head certified up to the point has
+    /// nothing else to be within the level of. Else it is taken for the side
+    /// the edge goes on to: that of the first foot decided further along `on`,
+    /// looked for by doubling. That is a guess, wrong where the edge crosses
+    /// the trim in between, and no head is certified by it. Where none is
+    /// decided the two distances differ; and on a window seen through a
+    /// motion, of which no foot is read, the least is none.
     fn off_face(
         &mut self,
         (w, boundary): (&FaceRead<'_>, &Keyed<Interval>),
         region: &mut Regions<'_>,
-        t: f64,
+        on: Way,
     ) -> [f64; 2] {
-        let trim = self.off_trim(boundary, t, 2.0 * self.level);
-        let Some(foot) = self.guessed(t).filter(|foot| foot.off < trim) else {
-            return [trim; 2];
+        let sides = self.off_boundary(boundary, on.from, 2.0 * self.level);
+        if w.posed {
+            return [0.0, sides];
+        }
+        let Some(foot) = self.guessed(w, on.from).filter(|foot| foot.off < sides) else {
+            return [sides; 2];
         };
-        match region.side(w, foot.at) {
-            CellRegion::Outside => [trim; 2],
+        let mut side = region.side(w, foot.at);
+        if side == CellRegion::Undecided && sides > self.level {
+            side = CellRegion::Inside;
+        }
+        let (mut t, mut past) = (on.from, self.level / self.rate_at(on.from));
+        while side == CellRegion::Undecided && past > 0.0 && t != on.to {
+            t = on.at(past);
+            past *= 2.0;
+            side = self
+                .guessed(w, t)
+                .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at));
+        }
+        match side {
+            CellRegion::Outside => [sides; 2],
             CellRegion::Inside => [foot.off; 2],
-            CellRegion::Undecided => [foot.off, trim],
+            CellRegion::Undecided => [foot.off, sides],
         }
     }
 
-    /// How far the edge's point at `t` stands from the face's trim, by
-    /// plain values. An edge is searched only as far as `reach` and as the
-    /// nearest vertex, which a spline's search needs told: it finds every
-    /// branch within what it is given.
-    fn off_trim(&self, boundary: &Keyed<Interval>, t: f64, reach: f64) -> f64 {
-        let p = Stretch::point(self.point(t));
-        let mut near = self.off_vertices(boundary, t);
-        for (edge, span) in boundary.edges.values().filter_map(|part| part.arc.as_ref()) {
-            if let Some(off) = farthest_from_edge(edge, *span, &p, near.min(reach)) {
-                near = near.min(off);
-            }
-        }
-        near
+    /// [`off_boundary`] of the edge's point at `t`: a leave of the face only
+    /// where the edge's foot is off it.
+    fn off_boundary(&self, boundary: &Keyed<Interval>, t: f64, reach: f64) -> f64 {
+        off_boundary(boundary, &Stretch::point(self.point(t)), reach)
     }
 
-    /// How far the edge's point at `t` stands from the nearest of the
-    /// face's vertices.
+    /// [`off_vertices`] of the edge's point at `t`.
     fn off_vertices(&self, boundary: &Keyed<Interval>, t: f64) -> f64 {
-        let p = Stretch::point(self.point(t));
-        boundary
-            .vertices
-            .values()
-            .map(|v| farthest_from_vertex(v, &p))
-            .fold(f64::INFINITY, f64::min)
+        off_vertices(boundary, &Stretch::point(self.point(t)))
     }
 
     /// The feet of a piece's two ends, in the parameter's order; `None`
@@ -3344,14 +3404,13 @@ fn a_point_clear_of(
             farthest.1 = farthest.1.max(bound);
             continue;
         }
-        let Some(halves) = across_its_longer_side(mine_w.surface, cell.u, cell.v) else {
+        let Some(halves) = cell_halves(&cell, mine_w) else {
             tally.met(Met::Unhalvable);
             floored = true;
             continue;
         };
         tally.met(Met::Halved);
-        for (u, v) in halves {
-            let cell = (mine_w.cell_on)(u, v);
+        for cell in halves {
             live.push((key, bound, width(&cell.enc), cell));
         }
     }
@@ -3560,33 +3619,6 @@ pub(crate) mod witness_stats {
     /// The searches since the last take, in order.
     pub(crate) fn take() -> Vec<Search> {
         SEARCHES.with(|v| std::mem::take(&mut *v.borrow_mut()))
-    }
-}
-
-/// A cell's `u` and `v` spans.
-type CellSpan = ((f64, f64), (f64, f64));
-
-/// **The two halves of the cell `u` × `v` of `surface`, across its side
-/// longer in model space**: the two half-chords across `u` through the
-/// cell's middle against the two across `v` (two, so a whole turn's side
-/// is not read as its closed chord's nothing), so that a cell at a pole,
-/// whose `u` side the pole shrinks to nothing, is halved toward the pole.
-/// `None` where the longer side's middle is one of its ends.
-fn across_its_longer_side(
-    surface: &geom::Surface<Interval>,
-    u: (f64, f64),
-    v: (f64, f64),
-) -> Option<[CellSpan; 2]> {
-    let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
-    let at = |a: f64, b: f64| surface.point_jet(a, b).point;
-    let chord = |p: Point3<Interval>, q: Point3<Interval>| hi(separation(&p, &q));
-    let mid = at(um, vm);
-    let across_u = chord(at(u.0, vm), mid) + chord(mid, at(u.1, vm));
-    let across_v = chord(at(um, v.0), mid) + chord(mid, at(um, v.1));
-    if across_u >= across_v {
-        (um > u.0 && um < u.1).then_some([((u.0, um), v), ((um, u.1), v)])
-    } else {
-        (vm > v.0 && vm < v.1).then_some([(u, (v.0, vm)), (u, (vm, v.1))])
     }
 }
 
@@ -3867,6 +3899,10 @@ mod feet_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod axis_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rows;
 
 #[cfg(test)]
@@ -3876,11 +3912,15 @@ pub(super) mod rows {
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
     use super::super::Cell;
-    use super::{Stretch, along_the_normal, carrier_floor, lo_signed, off_carrier_along, piece_of};
+    use super::{
+        Stretch, along_the_normal, carrier_floor, cover_of, lo_signed, off_carrier_along,
+        off_cover_along, off_round_along, piece_of,
+    };
     use crate::test_support_fixtures::exact_segment;
 
     /// The carriers a floor reads, posed about a generic axis and off the
-    /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
+    /// origin: a plane, a sphere, a cylinder, a cone, a ring torus and the
+    /// two sheets of a spindle.
     pub(super) fn carriers() -> Vec<(&'static str, Surface<f64>)> {
         let o = Point3::new(0.3, -0.2, 0.1);
         let axis = Vec3::new(1.0, 2.0, 3.0);
@@ -3915,6 +3955,20 @@ pub(super) mod rows {
                 Surface::Torus {
                     frame: frame(),
                     ring: geom::RingTorus::fixture(1.0, 0.3, tol),
+                },
+            ),
+            (
+                "apple",
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(0.4, 0.8, tol),
+                },
+            ),
+            (
+                "lemon",
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(-0.4, 0.8, tol),
                 },
             ),
         ]
@@ -4037,44 +4091,73 @@ pub(super) mod rows {
         }
     }
 
-    /// The distance from `p` to the whole carrier, in closed form at
-    /// `f64` (a cone: the double cone).
-    fn distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
-        let around = |frame: &geom::Frame<f64>| {
-            let a = frame.axis_unit().get();
-            let w = p - frame.origin();
-            let h = w.dot(a);
-            ((w - a * h).norm(), h)
-        };
+    /// The least distance from `p` to a surface of revolution over its own
+    /// points, read off its chart and no closed form: along the meridian
+    /// at `p`'s azimuth, where the nearest point lies (a cone's other
+    /// nappe is on the meridian across from it), in so many `passes`
+    /// ([`least_over`]). Never less than the least distance.
+    pub(super) fn to_its_points(surface: &Surface<f64>, p: Point3<f64>, passes: u32) -> f64 {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let (x, y, _) = surface.frame().unwrap().local(p);
+        let u = y.atan2(x);
+        let of = |u: f64, span| least_over(span, passes, |v| (surface.eval(u, v) - p).norm()).1;
         match surface {
-            Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis_unit().get()).abs(),
-            Surface::Sphere { frame, radius } => ((p - frame.origin()).norm() - radius.get()).abs(),
-            Surface::Cylinder { frame, radius } => (around(frame).0 - radius.get()).abs(),
-            Surface::Cone { frame, half_angle } => {
-                let (rho, h) = around(frame);
-                let (s, c) = half_angle.get().sin_cos();
-                (rho * c - h * s).abs().min((rho * c + h * s).abs())
+            Surface::Sphere { .. } => of(u, (-FRAC_PI_2, FRAC_PI_2)),
+            Surface::Torus { .. } => of(u, (-PI, PI)),
+            Surface::Spindle { sheet, .. } => {
+                let (major, minor) = sheet.radii();
+                let end = (-major / minor).acos();
+                of(u, (-end, end))
             }
-            Surface::Torus { frame, ring } => {
-                let (rho, h) = around(frame);
-                (((rho - ring.major_radius()).powi(2) + h * h).sqrt() - ring.minor_radius()).abs()
-            }
-            _ => unreachable!(),
+            Surface::Cone { .. } => of(u, (0.0, 8.0)).min(of(u + PI, (-8.0, 0.0))),
+            Surface::Cylinder { .. } => of(u, (-8.0, 8.0)),
+            _ => unreachable!("a surface of revolution"),
         }
+    }
+
+    /// Where `f` is least over `span` and its value there: the best of a
+    /// coarse pass, closed in on by each of the `passes` after it, so a
+    /// value `f` takes.
+    fn least_over((first, last): (f64, f64), passes: u32, f: impl Fn(f64) -> f64) -> (f64, f64) {
+        let mut best = (first, f64::INFINITY);
+        let (mut lo, mut hi) = (first, last);
+        for _ in 0..passes {
+            let step = (hi - lo) / 32.0;
+            for i in 0..=32 {
+                let at = (lo + step * f64::from(i)).clamp(first, last);
+                let d = f(at);
+                if d < best.1 {
+                    best = (at, d);
+                }
+            }
+            (lo, hi) = ((best.0 - step).max(first), (best.0 + step).min(last));
+        }
+        best
+    }
+
+    /// Every floor [`piece_of`] takes the greatest of, by name.
+    pub(super) fn floors(
+        carrier: &Curve3<Interval>,
+        t: (f64, f64),
+        surface: &Surface<Interval>,
+    ) -> [(&'static str, f64); 4] {
+        let stretch = Stretch::of(carrier, t).unwrap();
+        [
+            ("box", carrier_floor(surface, &stretch.enc)),
+            (
+                "cover",
+                off_cover_along(surface, cover_of(carrier, t).as_ref(), &stretch.mid),
+            ),
+            ("forms", off_carrier_along(surface, &stretch)),
+            ("along", off_round_along(surface, &stretch)),
+        ]
     }
 
     /// The pieces read: chords through each carrier's singular set (the
     /// axis, the centre, the apex and its plane, the torus's spine) and
     /// a spread of segments and arcs about it.
     fn pieces(surface: &Surface<f64>) -> Vec<(Curve3<f64>, (f64, f64))> {
-        let frame = match surface {
-            Surface::Plane { frame }
-            | Surface::Sphere { frame, .. }
-            | Surface::Cylinder { frame, .. }
-            | Surface::Cone { frame, .. }
-            | Surface::Torus { frame, .. } => *frame,
-            _ => unreachable!(),
-        };
+        let frame = surface.frame().unwrap();
         let (o, a, u) = (frame.origin(), frame.axis_unit().get(), frame.u_ref());
         let v = a.cross(u);
         let mut out = Vec::new();
@@ -4265,45 +4348,40 @@ pub(super) mod rows {
     /// singular sets included**: over chords through a cylinder's or
     /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
     /// torus's spine, and a spread of posed segments and arcs, each
-    /// floor (the box's, the signed forms', a circle's exact height off a
-    /// plane) is no more than the piece's sampled least distance to the
-    /// carrier, less what the samples' spacing may hide; and its greatest
+    /// floor ([`floors`], and [`piece_of`]'s) is no more than the least
+    /// distance found from the piece's points to the carrier's own
+    /// ([`to_its_points`]; a plane's by its normal); and its greatest
     /// distance from above ([`farthest_from_carrier`](super::farthest_from_carrier)),
-    /// where it reads one, no less than the sampled greatest. Read at
-    /// `Interval`, where the floors are taken. Red if a floor encloses
-    /// a gradient that does not hold on its box (the axis, the centre,
-    /// where the cone's two lines are equally near), or reads a
+    /// where it reads one, no less than the distance of the farthest point
+    /// found. Read at `Interval`, where the floors are taken. Red if a
+    /// floor encloses a gradient that does not hold on its box (the axis,
+    /// the centre, where the cone's two lines are equally near), or reads a
     /// circle's coefficients wrongly (`geom::cover::arc_forms`).
     #[test]
     fn every_carrier_floor_is_a_distance_from_below_across_its_singular_sets() {
         let mut wrong = Vec::new();
         for (name, surface) in carriers() {
             let lifted = surface.fixture_at(geom_core::lift::Certified);
-            for (k, (curve, (t0, t1))) in pieces(&surface).into_iter().enumerate() {
-                const N: usize = 4000;
-                let step = (t1 - t0) / N as f64;
-                let (least, greatest) = (0..=N)
-                    .map(|i| distance(&surface, curve.eval(t0 + step * i as f64)))
-                    .fold((f64::INFINITY, 0.0_f64), |(l, g), d| (l.min(d), g.max(d)));
-                let speed = (0..=8)
-                    .map(|i| curve.deriv(t0 + (t1 - t0) * i as f64 / 8.0).norm())
-                    .fold(0.0_f64, f64::max);
-                let slack = 2.0 * speed * step + 1e-12;
+            let off = |p: Point3<f64>, passes| match &surface {
+                Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis_unit().get()).abs(),
+                _ => to_its_points(&surface, p, passes),
+            };
+            for (k, (curve, span)) in pieces(&surface).into_iter().enumerate() {
+                let (_, least) = least_over(span, 3, |t| off(curve.eval(t), 3));
                 let icurve = curve.fixture_at(geom_core::lift::Certified);
-                let along = Stretch::of(&icurve, (t0, t1)).unwrap();
-                let far = super::farthest_from_carrier(&lifted, &along);
-                if far.is_some_and(|far| far.is_nan() || far < greatest - 1e-12) {
-                    wrong.push(format!(
-                        "{name} piece {k}: read as within {far:?}, {greatest:e} off"
-                    ));
+                let along = Stretch::of(&icurve, span).unwrap();
+                if let Some(far) = super::farthest_from_carrier(&lifted, &along) {
+                    let (at, _) = least_over(span, 1, |t| -off(curve.eval(t), 1));
+                    let greatest = off(curve.eval(at), 8);
+                    if far.is_nan() || far < greatest - 1e-12 {
+                        wrong.push(format!(
+                            "{name} piece {k}: read as within {far:e}, {greatest:e} off"
+                        ));
+                    }
                 }
-                let floors = [
-                    ("box", carrier_floor(&lifted, &along.enc)),
-                    ("forms", off_carrier_along(&lifted, &along)),
-                    ("piece", piece_of(&icurve, (t0, t1), &lifted).floor),
-                ];
-                for (which, floor) in floors {
-                    if floor.is_nan() || floor > least + slack {
+                let piece = ("piece", piece_of(&icurve, span, &lifted).floor);
+                for (which, floor) in floors(&icurve, span, &lifted).into_iter().chain([piece]) {
+                    if floor.is_nan() || floor > least + 1e-12 {
                         wrong.push(format!(
                             "{name} piece {k}: {which} floor {floor:e} past the least {least:e}"
                         ));
