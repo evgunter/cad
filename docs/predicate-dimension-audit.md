@@ -2615,6 +2615,11 @@ Flagged, NOT fixed here (dispositions):
   - Logged, a wide stretch's in-band reading would leave an escalation
     where its halves were each decided past the band.
 
+  **Carried as `k_stats::check_unlogged(.., "F58")`**, read at `f64`'s
+  certification arithmetic. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
+
 - **F59** (added by BOXES' axis-key unit) `topo/src/separating.rs`
   `face_axes`, under `bool_pair_same_axis`: the chord between two
   candidate axes, or from one to the other's negation, levered at the
@@ -2639,11 +2644,6 @@ Flagged, NOT fixed here (dispositions):
   move. Rows: `topo`
   `separating::tests::the_axes_of_a_turned_pair_are_the_same_at_every_scalar`
   and `a_leafs_box_of_turns_reads_the_axes_its_witness_does`.
-
-  **Carried as `k_stats::check_unlogged(.., "F58")`**, read at `f64`'s
-  certification arithmetic. Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
-  `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
