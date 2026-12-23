@@ -3813,3 +3813,97 @@ reviewer had seen two slow kernel rows red
 `the_migrated_world_is_the_pre_c_product`). They are main's, not 9796's: the
 values the tip computes are, all 132 placements and the one product, the
 pins that GREEN's PR 9840 put on main at the same hour.
+
+**03:49Z. 9796 and 9820 are merged; main is 5b766bc820.** All four of
+the stack are in, on local runs listed in each body; no hosted run was
+waited for. The waiting lanes (9153, 9782, 9783, 9810, 9816, 9837, 9873 and
+`ux/ask-before-replacing`) have been told to merge main, with the numbers
+`gesture_table.rs` has now. They land the same way: each lane gates its own
+head once, and I run the whole suite once over the ones that go in together.
+
+- Friction: from the first whole run to the merge took 75 minutes, 10 of them
+  one sweep now in the slow set, and about 25 a rebuild of the tests after
+  each merge of main. Main moved three times meanwhile. The next batch merges
+  main once, last, and only compiles after it.
+- Busy mode stays on: PR jobs waited a median of 14 minutes over the last two
+  hours, 38 at the 90th percentile.
+
+**03:50Z. 9783's second read is in: merge after named fixes**
+(`reviews/9783-delta.md` on `ux/briefs`). Its MAJOR, the united bolt, was
+fixed before the report came. About 250 random documents with every live
+product offer pressed, and 12 runs of the trial worker against a fresh
+session, found no wrong answer. Taken: words from the last answer are dimmed
+while a trial is out; two README sentences. Left to run: the neighbours of
+`held_together`.
+
+**9837: what moved the docked callouts was the order they dock in**, not the
+overflow line's row, as I had guessed. A fillet whose point left the view
+docked ahead of the standing ones and pushed them along. Which are tried and
+the order they dock in are two rules now. Jumps: 47 against main's 112 at
+1280 x 700, 36 against 35 at 1600 x 1000. Per callout of one kind it is no
+worse than main anywhere; accepted, both numbers go in the body.
+
+**03:57Z. 9887 is open: a door that would replace unsaved work asks
+first** (`ux/ask-before-replacing`, head 5fde8d4927). One window and one set
+of words for New…, Open…, the part chooser's open button, Reopen and closing
+the desktop window; each loss is named. Its lane found Reopen going past the
+gate, since a refusal's offers wait outside the frame's ops, so the reviewer
+is asked first to list every path that replaces or drops the document. Full
+review, on Opus: a door missed loses a person's work. Still to come here: the
+function 9782 holds for what an open tool would lose.
+
+**04:07Z. 9887's review: don't merge yet** (`reviews/9887.md` on
+`ux/briefs`). Every operation that replaces the document passes the gate.
+Two losses go unasked, both checked by me in the source:
+
+- **A minimised or covered window.** eframe runs `App::logic` and no `ui`
+  then, and the question was raised from `ui`. Main has this too, since
+  9804. The driver ran `ui` always, so no row could see it; it gets
+  eframe's hidden path as well.
+- **Another writer.** Whether the folder keeps a change was answered from
+  memory, so a file someone else saved, or a fork another window made, went
+  unasked until a Save found it. Ruled: the folder is read when a document
+  is about to be left, and one function answers from that.
+
+Also ruled in: the sentence names a way that works, Cancel puts the New…
+name and the part chooser back, a file that does not open is refused before
+anything is asked. The same reviewer reads the change. The class it leaves,
+a change past a fork that nothing reaches, is filed on VERSIONS.
+
+**04:13Z. 9873's review: no MAJOR, all five claims hold**
+(`reviews/9873.md` on `ux/briefs`). About 5800 rows of the coincidence
+door were answered both ways, whole document and only what is read, and
+agree but for the budget row. Ruled: the guard against a node left out goes
+into `ReadEvaluation`'s own reads, since three of the four lookups would
+have answered a miss quietly; the door takes the parts the run read, as the
+certify job does; an at-rest row's deciding node is not replayed. I read the
+change and land it.
+
+9783's last fixes (4c5dda1107, main merged) are read, nothing to change; its
+reviewer runs the neighbours of `held_together` next, then one full gate.
+
+**04:25Z. PR 9893 is merged: the fast-test bar's script reads
+nextest's report where nextest writes it.** With `CARGO_TARGET_DIR` set, as
+every lane sets it, the script looked in the wrong place, and answered "no
+report" or read an old one. 9887's lane found it. So a bar result a lane
+reported before this from a build directory of its own is weak evidence; the
+nightly's drift check is the one to go by for what has landed. Lanes are told
+at their next merge of main.
+
+9887's own gate was green on 7c6e84e862, before the review's six rulings,
+which the lane now builds.
+
+**04:40Z. 9153 goes in: a tool places or moves a body only by a
+button that says so.** Ev approved it on 2026-12-22. Read whole, its last
+merges and two clippy commits included. One slip fixed on landing: a rename
+had caught an unrelated test's name in `view_toggles.rs`. On the tip with
+current main: fmt, clippy at every feature and target, wasm32 clippy, 216
+rows of what it touches (216 passed), the script gates, the slow-set names.
+Closes `a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`;
+`a-row-of-holes-lights-the-checks` now waits on 9816 alone. The fork-log row
+is complete.
+
+9782 is ready too (9f2ddb32d7: 2474 of 2475, the red main's own). One more
+row flaked there once at 1e-6 and then passed 6 of 6:
+`undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
+panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
