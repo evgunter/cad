@@ -72496,7 +72496,7 @@ mod tied_rows {
                 let (psi, wall) = near_coaxial(d, r, &m);
                 for x in [(0.0, 0.1), (0.5, 0.9), (-1.6, -0.2), (2.0, 4.0)] {
                     let p = piece(&wall, x, (-1.0, 2.0), Zero::None);
-                    let read = about_cylinder(&psi, &p, p.x, p.y).expect("two cylinders");
+                    let read = about_cylinder(&psi, &p, p.x, p.y).unwrap();
                     for k in 0..=16 {
                         let u = x.0 + (x.1 - x.0) * f64::from(k) / 16.0;
                         let rho = (d * d + r * r + 2.0 * d * r * u.cos()).sqrt();
