@@ -14,7 +14,7 @@ refs: [8651]
 
 PR 8651 (`embedcorner/pinched-plane-vertex`, merged at `da10a7fa3f`) makes `present_plane` refuse `Structural` on a plane face pinched at a vertex where no reading reads it:
 - no walk;
-- more than four edges at the vertex;
+- edges at the vertex its walks do not pass as two a visit;
 - a spike or slit sector.
 
 Before that PR, the face read `Local` and the pair was split.

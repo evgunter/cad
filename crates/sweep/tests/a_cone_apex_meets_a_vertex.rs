@@ -605,25 +605,121 @@ fn two_cones_through_one_apex_build_across_the_pose_families() {
     }
 }
 
-/// **The body two tipped cones through one apex share is refused within
+/// **A foot a few ε round from a ruling's end is placed on its own side
+/// of a cone's face**, on the body two tipped cones share, as built and
+/// turned: a circle edge that leaves a cone face at a vertex runs on the
+/// face's own parallel there, so the feet of its first points stand level
+/// with the vertex, beside the ruling that ends at it. Each is asked at the
+/// band its face's trim sets the point door, `9.8ε` and `3ε` from the
+/// vertex, and stands where the foot a hundredth on does. Red where a
+/// ruling edge beside a leg along the foot's own ruling is left to the crossing reading: none
+/// of them is then placed.
+#[test]
+fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
+    use geom::{Curve3, Surface};
+    use topo::{FaceContainment, curved_face_containment};
+    let eps = tol().eps();
+    let wide = geom_core::Band::linear(tol()).unwrap();
+    let tipped = |alpha: f64| {
+        forms(alpha)
+            .into_iter()
+            .find(|(form, _)| *form == "tipped")
+            .expect("the tipped form")
+            .1
+    };
+    let about = |axis: Vec3<f64>, by: f64| Affine3::rotation_about_axis(NORTH, axis, by);
+    let second = moved(
+        &tipped(50.0),
+        about(Vec3::new(0.0, 0.0, 1.0), 35.0_f64.to_radians()),
+    );
+    let Ok(BooleanResult::Body(shared)) =
+        intersect(&finished("a", tipped(20.0), tol()), &second, tol())
+    else {
+        panic!("the two cones share a body")
+    };
+    let shared = shared.body.into_body();
+    let generic = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+    let turned = moved(&shared, about(generic, 0.7)).into_body();
+    for (pose, body) in [("as built", &shared), ("turned", &turned)] {
+        let faces = topo::query::all_faces(body);
+        let of = |f| -> Vec<topo::EdgeKey> {
+            faces
+                .iter()
+                .filter(|&&g| g != f)
+                .filter_map(|&g| topo::query::edges_between(body, f, g))
+                .flatten()
+                .collect()
+        };
+        let curve = |e| body.edge(e).unwrap().certified().unwrap();
+        let ends = |e| {
+            let (c, (t0, t1)) = (curve(e).carrier(), curve(e).params());
+            [(c.eval(t0), t0, 1.0), (c.eval(t1), t1, -1.0)]
+        };
+        let mut asked = 0;
+        for &face in &faces {
+            let Ok(cone @ Surface::Cone { .. }) = body.face_surface(face) else {
+                continue;
+            };
+            let place = |p, band| match curved_face_containment(body, face, p, band) {
+                Ok(Some(FaceContainment::In)) => Some(true),
+                Ok(Some(FaceContainment::Out)) => Some(false),
+                _ => None,
+            };
+            let fine = topo::test_support::trim_band(body, face, wide).unwrap();
+            assert!(fine.escalate() < 1.5 * eps, "{pose}: {fine:?} on {face:?}");
+            let own = of(face);
+            for edge in topo::query::all_edges(body) {
+                let Curve3::Circle(circle) = curve(edge).carrier() else {
+                    continue;
+                };
+                if own.contains(&edge) {
+                    continue;
+                }
+                for (at, t, way) in ends(edge) {
+                    let ruling = own.iter().any(|&e| {
+                        matches!(curve(e).carrier(), Curve3::Line(_))
+                            && ends(e).iter().any(|(p, ..)| (*p - at).norm() < 1e-7)
+                    });
+                    let on = |metres: f64| {
+                        let p = curve(edge)
+                            .carrier()
+                            .eval(t + way * metres / circle.radius());
+                        cone.foot(p).unwrap()
+                    };
+                    if !ruling {
+                        continue;
+                    }
+                    let want = place(on(0.01), wide);
+                    assert!(want.is_some(), "{pose}: the far foot is placed");
+                    for off in [3.0, 9.8] {
+                        assert_eq!(
+                            place(on(off * eps), fine),
+                            want,
+                            "{pose}: {off} ε along {edge:?} from {at:?}, on {face:?}"
+                        );
+                        asked += 1;
+                    }
+                }
+            }
+        }
+        println!("FEET\t{pose}\t{asked}");
+        assert!(asked > 0, "{pose}: no foot asked");
+    }
+}
+
+/// **The body two tipped cones through one apex share is embedded within
 /// a few splits.** Apertures 20 and 50, the second turned about `z` by
 /// half their sum, both tipped: their intersection's two cone faces
-/// meet at vertices where a section arc meets a ruling, a corner no
-/// reading reads on either, so the pair is stuck at a common vertex and
-/// the embedding question refuses `Departure`. The two are first asked
-/// in cells where they are stuck at different vertices, which is split;
-/// the refusal comes at the pair holding the common one, 3 splits in.
+/// meet at vertices where a section arc meets a ruling, and each face's
+/// arc leaves the other's cone tangent to nothing. The body is valid, and
+/// each reading beside such a corner decides.
 ///
 /// The bound is a cost guard: red if a pair stuck at one vertex is
-/// split to the depth floor before it is refused. Red the day the corner
-/// is read and the body holds.
+/// split to the depth floor before it is read there.
 #[test]
-fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
-    use topo::clearance::{
-        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-    };
-    /// More than the walk makes before it asks the pair stuck at one
-    /// vertex (3 measured), far fewer than a walk to the depth floor.
+fn the_body_two_tipped_cones_share_is_embedded_within_a_few_splits() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    /// More than the walk makes, far fewer than a walk to the depth floor.
     const WITHIN: usize = 16;
     let (alpha1, alpha2) = (20.0f64, 50.0f64);
     let m = Affine3::rotation_about_axis(
@@ -654,20 +750,10 @@ fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
             max_cell_pairs: 65_536,
         },
     );
-    assert!(
-        matches!(
-            report.verdict,
-            Embedding::Refused(EngineRefusal::Uncertified {
-                arm: CertificateArm::Departure,
-                ..
-            })
-        ),
-        "refused at Departure: {:?}",
-        report.verdict
-    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
     assert!(
         report.receipt.splits <= WITHIN,
-        "refused within a few splits: {:?}",
+        "embedded within a few splits: {:?}",
         report.receipt
     );
 }

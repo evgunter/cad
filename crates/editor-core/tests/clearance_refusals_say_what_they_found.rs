@@ -18,7 +18,9 @@ use editor_core::clearance::{
     CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
     MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell, StrangerPart, Which,
 };
-use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
+use editor_core::{
+    EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName, names::Entry,
+};
 use geom_core::{BandError, Tol};
 use topo::entity::{EdgeKey, FaceKey};
 
@@ -278,6 +280,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         b: k,
         max_bracket_pairs: 4096,
         separation: (5e-9, 0.05),
+        near: None,
     };
     assert_eq!(
         budget.to_string(),
@@ -292,6 +295,83 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
          second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(budget.name(), "bracket_budget");
+    let spent = EngineRefusal::BracketBudget {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        max_bracket_pairs: 4096,
+        separation: (0.0, f64::INFINITY),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::First,
+            stranger: StrangerPart::Edge(topo::EdgeKey::default()),
+            length: (0.0, f64::INFINITY),
+        })),
+    };
+    assert_eq!(
+        spent.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
+         the first face to the other face lies in [0e0, inf] m, which self_intersection_gap's \
+         ambiguity band does not decide, after 4096 cuts, its budget",
+        "a part's spent budget names the part and its bracket"
+    );
+    assert_eq!(
+        spent.payload(),
+        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+         second=FaceKey(null) [0, inf] face FaceKey(null) first Edge(EdgeKey(null))"
+    );
+}
+
+/// **An edge that meets what two faces share says how it refused**: one
+/// with no rest says every point of it was decided within the level, and
+/// one whose head stopped short says how far it was followed, by which
+/// bound, and never a distance found.
+#[test]
+fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
+    let k = FaceKey::default();
+    let e = EdgeKey::default();
+    let whole = EngineRefusal::Sliver {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::Second,
+            stranger: StrangerPart::WholeEdge(e),
+            length: (0.0, 1.1e-8),
+        })),
+    };
+    assert_eq!(
+        whole.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the edge EdgeKey(null) of the second face, which \
+         meets the shared cell, was decided within 1.1e-8 of the other face at every point of \
+         it, which self_intersection_gap does not decide past its band"
+    );
+    let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
+    let followed = "beside a cell shared by face FaceKey(null) of the first side and face \
+                    FaceKey(null) of the second side, the edge EdgeKey(null), which meets it, \
+                    was followed 5e-5 m from it, where it is still within the band of the other \
+                    face, ";
+    assert_eq!(
+        head(CellBudget::HeadCuts {
+            edge: e,
+            reached: 5e-5,
+            max_run_cuts: 4096,
+        }),
+        format!("{followed}in 4096 cuts, its budget, and where it leaves the band is not decided")
+    );
+    assert_eq!(
+        head(CellBudget::HeadFloor {
+            edge: e,
+            reached: 5e-5,
+        }),
+        format!(
+            "{followed}to a piece that does not halve, so the f64 grid itself is the bound, and \
+             where it leaves the band is not decided"
+        )
+    );
 }
 
 /// **A refusal about one face names its side too**: two bodies'
@@ -435,7 +515,7 @@ fn a_named_scope_asks_what_a_name_denotes_before_how_many_answer() {
         "the tie's words give the count and a tie's recourse: {said}"
     );
     for c in candidates {
-        let editor_core::EntityKey::Face(k) = c.key else {
+        let editor_core::names::EntityKey::Face(k) = c.key else {
             panic!("a tied face name's candidates are faces: {c:?}");
         };
         let listed = format!("face {k} of body 0");

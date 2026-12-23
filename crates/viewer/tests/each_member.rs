@@ -88,7 +88,7 @@ fn refused_offering(session: &mut DocSession, op: SessionOp, label: &str) -> Ses
 }
 
 /// **`op` lands, the binder the family `pattern` is yielded from
-/// yielding every output of the node it made**, which the tree shows
+/// yielding every output of the node it made**, which the graph shows
 /// evaluated; answers the made node.
 fn lands_in_the_binder(
     session: &mut DocSession,
@@ -123,12 +123,12 @@ fn lands_in_the_binder(
         eval.node_error(made).map(|e| &e.kind)
     );
     let row = session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .find(|row| row.id == made)
-        .expect("the tree shows the node the binder holds");
+        .expect("the graph shows the node the binder holds");
     assert!(
-        matches!(row.status, viewer::tree::RowStatus::Ok),
+        matches!(row.status, viewer::nodes::RowStatus::Ok),
         "its row reads Ok: {:?}",
         row.status
     );
@@ -140,8 +140,9 @@ fn lands_in_the_binder(
 fn member_bounds(session: &DocSession, node: RecipeNodeId, port: u8) -> Vec<([f64; 3], [f64; 3])> {
     let eval = session.evaluation().expect("landed");
     let family = eval
-        .result(node)
-        .and_then(editor_core::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(editor_core::Stand::family)
         .unwrap_or_else(|| panic!("{node:?} is one result per member"));
     family
         .bodies(port)
@@ -267,7 +268,7 @@ fn a_pattern_at_a_subtracts_kept_body_cuts_each_member() {
             },
             relates: Vec::new(),
         },
-        "Each member: Place Extrude into the space of Extrude and subtract",
+        "Each member: Place Extrude into space 1 of Extrude and subtract",
     );
     assert!(
         matches!(&each, SessionOp::EachMember(EachMember::Subtract { .. })),

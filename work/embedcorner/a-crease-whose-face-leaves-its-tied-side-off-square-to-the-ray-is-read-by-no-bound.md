@@ -34,8 +34,24 @@ What it refuses is sound to read under the bridge:
 - `crease_rows::a_face_leaning_along_the_ray_over_a_long_reach_is_not_read`.
 
 **Reach (likely)**: creases on cone generators, on oblique cylinders, and
-on charts skewed along the ray. Nothing measured reaches it. The census
-door and the 16 bore-rim pairs asked alone have `off·reach ≤ 4e-15`.
+on charts skewed along the ray. The census door and the 16 bore-rim pairs
+asked alone have `off·reach ≤ 4e-15`.
+
+**Measured (PR 9990): valid bodies reach it.** Two equal bosses on a plate,
+their rims tangent at one vertex, leaning apart by 0.05 across the rims'
+common tangent and both by 0.2 along it, are refused; so are two holes, and
+two pockets. They come from plain unions and subtractions. The same bodies
+without the lean along the tangent are `Embedded`.
+`sweep`'s `two_curved_rims_tangent_at_a_vertex_alone` holds the refusal
+(`two_rods_leaning_along_the_rims_tangent_are_refused_at_once`): re-pin it
+`Embedded` with the fix.
+
+The refusal is at the root. The pair is asked of the arm only where the arm
+reads it at the vertex (`injective::tied_at_a_limit`), and there the lean along
+the ray is levered at the tie's arm. Asked at every cell instead, the pair
+took 9,769 splits and 158 s to refuse. So the fix changes that guard with
+`opening`'s: both read the lean through `opening`, and the guard goes with the
+narrowing.
 
 ## What a fix needs
 

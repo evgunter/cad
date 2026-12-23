@@ -40,7 +40,7 @@
 //! | [`cone_ruled_ssi`] | **ℝ³** implicit pair, 2×3 SVD | a cone against an oblique cylinder, another cone or a sphere, past its pose's ruling sweep and closed-form margins, the cone read through its elevation |
 //! | [`sphere_torus_ssi`], [`cylinder_torus_ssi`], [`torus_torus_ssi`], [`cone_torus_ssi`] | **ℝ³** implicit pair, 2×3 SVD | the torus pairs, each past its pose's critical gap, the torus read through its quartic and the cone through its elevation, limb 2 read through the edge certificate's reader |
 //! | [`Section`] | **ℝ⁴** on two NURBS charts, 3×4 SVD | the shelled loft's wall–wall seams — all three limbs, the third the two-chart tube; one complete operation read at a seed or whole (`pair`) |
-//! | [`ImplicitSection`] | **ℝ²** residual × chart, 1×2 SVD | a plane, cylinder, sphere or ring torus against a NURBS wall: shape (iii)'s substrate (M5 PR 7b, folded onto this trace), and the classification's whole reading where its sweep declines — all three limbs, the third the chart tube read against the partner's form; one complete operation read at a seed or whole (`implicit_chart`) |
+//! | [`ImplicitSection`] | **ℝ²** residual × chart, 1×2 SVD | a plane, cylinder, cone, sphere or ring torus against a NURBS wall: shape (iii)'s substrate (M5 PR 7b, folded onto this trace), and the classification's whole reading where its sweep declines — all three limbs, the third the chart tube read against the partner's form; one complete operation read at a seed or whole (`implicit_chart`) |
 //!
 //! # The plane × NURBS arm
 //!
@@ -98,9 +98,10 @@
 /// [`residual::ImplicitForm::kind`].
 macro_rules! implicit_partners {
     () => {
-        "a plane, cylinder, sphere or ring torus"
+        "a plane, cylinder, cone, sphere or ring torus"
     };
 }
+pub(crate) use implicit_partners;
 
 pub mod boundary;
 pub mod certify;
@@ -1581,7 +1582,6 @@ impl SsiError {
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
-            | E::BeyondOperandExtent { .. }
             | E::CoincidentSurfaces
             | E::Carrier(_)
             | E::Spiric(_)
@@ -4526,7 +4526,7 @@ fn plane_nurbs_ssi_within(
     band: Band,
     max_steps: usize,
 ) -> Result<SsiOutcome, SsiError> {
-    if residual::ImplicitForm::kind(plane) != Some(residual::PLANE) {
+    if residual::ImplicitForm::kind(plane.kind()) != Some(residual::PLANE) {
         return Err(SsiError::WrongLane {
             expected: PLANE_AND_WALL,
         });

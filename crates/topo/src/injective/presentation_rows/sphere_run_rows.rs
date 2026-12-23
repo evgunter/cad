@@ -99,7 +99,7 @@ impl Arcs {
             edges: vec![e, o],
             vertices: BTreeMap::from([(vertex(1), Point3::origin() + up(p)), a, b]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -289,7 +289,7 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
             (vertex(3), on_cyl(-4.0, -12.0)),
         ]),
         extent: None,
-        outer: None,
+        walk: None,
         facts: None,
     }
     .with_runs();
