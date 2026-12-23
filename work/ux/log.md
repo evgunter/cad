@@ -3892,3 +3892,18 @@ at their next merge of main.
 
 9887's own gate was green on 7c6e84e862, before the review's six rulings,
 which the lane now builds.
+
+**04:40Z. 9153 goes in: a tool places or moves a body only by a
+button that says so.** Ev approved it on 2026-12-22. Read whole, its last
+merges and two clippy commits included. One slip fixed on landing: a rename
+had caught an unrelated test's name in `view_toggles.rs`. On the tip with
+current main: fmt, clippy at every feature and target, wasm32 clippy, 216
+rows of what it touches (216 passed), the script gates, the slow-set names.
+Closes `a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`;
+`a-row-of-holes-lights-the-checks` now waits on 9816 alone. The fork-log row
+is complete.
+
+9782 is ready too (9f2ddb32d7: 2474 of 2475, the red main's own). One more
+row flaked there once at 1e-6 and then passed 6 of 6:
+`undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
+panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.

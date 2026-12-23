@@ -7,8 +7,8 @@ opened: 2026-12-13
 priority: P1
 cost: M
 design: true
-branch: ux/ev-holes-checks
-pr: 9153
+branch: ux/connectedness
+pr: 9816
 ---
 
 
@@ -229,3 +229,10 @@ plate's side, and the note that the result is not in the product.
   not made (`a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`).
 - `SessionOp::AddBoolean`'s doc still says a copy placed by values alone
   is re-targeted in place. The code refuses it.
+
+## Built so far
+
+- 2026-12-23, PR 9153: decisions 3 and 4, and why an empty result is empty. The
+  Boolean tool places or moves a body only by a press that names it.
+- Left: decisions 1 and 2, connectedness as an advisory and the count
+  asserted in one press, PR 9816. This row closes with it.
