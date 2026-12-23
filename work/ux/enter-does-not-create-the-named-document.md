@@ -2,16 +2,17 @@
 id: enter-does-not-create-the-named-document
 kind: issue
 title: in New…, Enter in the document name field does nothing
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/variable-offer
 ---
 
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 ```text
 window 1280 800

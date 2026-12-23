@@ -14,7 +14,7 @@ use crate::blocks::{block, block_on, failure, run};
 use crate::fixture::{insert, table};
 
 use editor_core::{
-    EntityKind, Node, ProfileDoc, Qualifier, Resolution, RoleSeg, RunCtx, StableName,
+    EntityKind, Node, ProfileDoc, Resolution, RoleSeg, RunCtx, StableName, names::Qualifier,
 };
 use geom_core::Tol;
 
