@@ -2,10 +2,12 @@
 id: an-edge-on-a-revolved-faces-own-axis-stalls-at-the-band-where-its-distance-grows-at-once
 kind: issue
 title: An edge on a revolved face's own axis stalls at the band beside the apex it starts at, though its distance to the face grows at a fixed share of the way along
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
+closed: 2026-12-23
+branch: embed/rest-on-the-axis
 ---
 
 Found by the rest ask as wired on `embed/rest-ask-wired`
@@ -55,3 +57,25 @@ holds on main, and EMBEDGATE's P0 gate waits on what waits on that ask.
 
 **Tier: single, full, letter M** (EMBED orchestrator, 2026-12-23, before any
 draw): a reading from below on a closed form.
+
+## Built (2026-12-23, `embed/rest-on-the-axis`)
+
+`off_round_along` (`crates/topo/src/clearance/part_distance.rs`), one more
+floor in `piece_of`. The distance to a surface of revolution is a function of
+the offset from its axis and the height along it (`geom::cover::off_meridian`),
+and both are enclosed along the stretch from quantities affine in the point, so
+the axis is no special place. It serves a cone, a sphere, a cylinder, a ring
+torus and either sheet of a spindle, and any edge whose derivative encloses.
+`arc_off_round` ends in the same function, so an arc is read jointly off all
+five and not off a cone and a ring torus alone.
+
+- **The body.** With the ask wired (a scratch merge of `embed/rest-ask-wired`
+  and this branch), `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex`
+  passes, and fails with this one reading switched off.
+- **Where it does not clear and the trim would.** It is a distance to the whole
+  carrier. An edge on the axis on the far side of the apex from the face's nappe
+  stands `|h|` from the face and reads `|h| sin a`. The later readings then
+  read it as before.
+- **Cost.** By instructions counted with this reading on and off (the arc's
+  new carriers in both), two sweep rows move by +0.09% and
+  -0.003%.
