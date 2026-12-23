@@ -38,3 +38,15 @@ zero reach the same way, and is the die's next stop once the gap reads.
 
 `geom` `curves::on_carrier::rows::a_point_on_a_closed_kind_reads_on_over_a_box`:
 no deletion needed.
+
+## The corpus: `kitchen_sink`
+
+Seven variables whose leaf main certifies at half-width ε/16 end
+undecided on `curve_carrier_gap` with the switch deleted (the corner-gap
+lane's finding). Measured on its probe over the deletion at `700b45667e`:
+with either fix, the closed foot's gap or the bound read at its number,
+no gap is left undecided in any of the seven. Ordinals 19, 25, 41, 43 and
+62 then certify in one leaf, with that lane's one record per corner
+reading on too; without it they are refused as `Parted`, at the records
+that lane owns. Ordinals 1 and 161 are left on
+`a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies`.
