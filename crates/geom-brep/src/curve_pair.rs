@@ -473,11 +473,6 @@ fn closed<T: geom::StoresFoot>(
             }
             let mut run = Found::default();
             for c in witnesses {
-                if std::env::var("BF_F2").is_ok()
-                    && found.points.iter().any(|m| matches!((m.on_a, m.on_b), (Hit::End(_), Hit::End(_))) && ringed(core::slice::from_ref(m), c.point, band))
-                {
-                    continue;
-                }
                 run.read(a, b, c, band);
             }
             run.finish(a, b, Some(sense), band)

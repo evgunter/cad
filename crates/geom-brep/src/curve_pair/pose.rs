@@ -1796,12 +1796,7 @@ fn line_conic<T: geom::StoresFoot>(
     // point is clear of either span, by the span's own walk, the stretch
     // holds no pair on the spans.
     let place = |theta: T| -> Result<Option<Candidate<T>>, MeetFault> {
-        let got = level.read(theta);
-        if got.is_err() && std::env::var("BF_LC").is_ok() {
-            let (t0, t1) = b.params();
-            println!("LC line o {:?} d {:?} ends {:?}\nLC conic at0 {:?} at1 {:?} axis {:?} semi {:?} span {:?}\nLC theta {theta:?} range {:?} known {:?}", o, d.get(), ends_a, b.carrier().eval(t0), b.carrier().eval(t1), n, k.semi_axes(), (t0, t1), level.r.extremes(), known.iter().map(|c| (c.point, c.tb)).collect::<Vec<_>>());
-        }
-        let (floor, run) = got?;
+        let (floor, run) = level.read(theta)?;
         let point = k.point_at(theta);
         let reach = k.speed_hi() * run + level.e;
         if a.clear_by(point, reach, band) || b.clear_by(point, reach, band) {
