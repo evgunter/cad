@@ -6515,7 +6515,7 @@ impl DocSession {
     ) -> Option<crate::one_mate::OneMate> {
         let key = (tool.proposal_inputs(), tool.pending().is_some());
         if self.gesture.held().is_some() {
-            return self.one_mates.last(&key)?;
+            return self.one_mates.last(|kept| *kept == key)?;
         }
         if self.busy() {
             return None;
