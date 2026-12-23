@@ -6349,6 +6349,23 @@ mod callout_leader_tests {
 
     use super::{CALLOUT_WIDTH, CalloutWanted, Stands, place_callouts};
 
+    /// **A callout whose point the overflow line covers is said in the
+    /// line**: in a room the line fills, it has no place clear of the
+    /// point, and the callout is given none.
+    #[test]
+    fn a_callout_whose_point_the_line_covers_is_given_no_place() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let wanted = [CalloutWanted {
+            size: egui::vec2(60.0, 30.0),
+            stands: Stands::Over(egui::pos2(150.0, 20.0)),
+        }];
+        let line = egui::vec2(284.0, 160.0);
+        let (places, at) = place_callouts(rect, &wanted, &[false], Some(line));
+        let at = at.expect("the line always has a place");
+        assert!(at.contains(egui::pos2(150.0, 20.0)), "the premise: {at:?}");
+        assert_eq!(places, [None]);
+    }
+
     /// Whether the segment `a`–`b` meets `rect`, exactly (Liang–Barsky).
     fn meets(a: egui::Pos2, b: egui::Pos2, rect: egui::Rect) -> bool {
         let d = b - a;
