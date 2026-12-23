@@ -65,4 +65,8 @@ elif name=='boxlong':  # the author's trace: the box reading, 40 000 cuts and no
             return Read::AtBand((low, high_at));
         }
         if cuts >= RUN_CUTS {''','''        if cuts >= 40_000 {''')
+elif name=='box2':     # the piece read as its box, in piece_of
+    sub(PD,'let ends = stretch.straight_ends().copied().unwrap_or([enc; 2]);','let ends = [enc; 2];')
+elif name=='oneend2':  # one end alone, in piece_of
+    sub(PD,'let ends = stretch.straight_ends().copied().unwrap_or([enc; 2]);','let ends = stretch.straight_ends().map(|e| [e[0]; 2]).unwrap_or([enc; 2]);')
 else: raise SystemExit('unknown')
