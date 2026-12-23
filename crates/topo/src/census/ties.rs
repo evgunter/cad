@@ -4,7 +4,7 @@
 //! reads a shared vertex or edge, and the sides at every tied point. A
 //! kind the question has no reading for refuses, naming it.
 
-use geom_core::Band;
+use geom_core::{Band, Margin};
 
 use super::{edge_geo, edge_is_line};
 use crate::body::Body;
@@ -230,7 +230,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                     let read = slit_ends(body, (e, f), &pairs, &resting, &on_faces_of, &crossing)
                         .and_then(|ends| {
                             let geo = geo.get_or_init(|| super::snapshot(body));
-                            Ok((ends, one_overlap(body, geo, (e, f), band)?))
+                            Ok((ends, one_overlap(body, geo, (e, f), ends, band)?))
                         });
                     match read {
                         Ok((ends, sides)) => {
@@ -417,7 +417,7 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     let mut escalated = Vec::new();
     super::gap_is_zero_as(
         "pm_census_ee_meeting_transversal",
-        geom_core::Margin::levered(da.cross(db).norm(), xa.min(xb)),
+        Margin::levered(da.cross(db).norm(), xa.min(xb)),
         band,
         &mut escalated,
     )
@@ -436,16 +436,27 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
 /// again (across a notch of its rim, say) lies in it over two cells, and
 /// two named ends do not say which of the rim's crossings bound which.
 ///
+/// **The one cell runs between `ends`**, the two its records name
+/// ([`slit_ends`]): each of its bounds is where one of them lies along the
+/// edge. An end named on the face's rim need not be where the edge enters
+/// the face: the edge may leave the face there and enter it further on, at
+/// a point no record names. Where a named end lies names nothing here. It
+/// is only held to the overlap it is said to end.
+///
 /// # Errors
 ///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where the snapshot holds `e` as no
 ///   line or `f` as no plane;
 /// - [`UnreadTie::EdgeFace`] where the cells are not exactly one, or a
-///   cut between them does not read.
+///   cut between them does not read;
+/// - [`UnreadTie::EdgeFaceAcrossRim`] where neither end is shown to lie at
+///   a bound of the cell where the edge crosses the face's rim, and
+///   [`UnreadTie::EdgeFaceEndUnrecorded`] at a bound that is a vertex.
 fn one_overlap<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
     (e, f): (EdgeKey, crate::FaceKey),
+    ends: [VertexKey; 2],
     band: Band,
 ) -> Result<Vec<ValidationError>, UnreadTie> {
     let (Some(line), Some(plane)) = (super::line_edge(geo, e), super::planar_face(geo, f)) else {
@@ -453,14 +464,32 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     };
     let mut undecided = Vec::new();
     let cells = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
-    match cells[..] {
-        [ref cell] if undecided.is_empty() => {
-            Ok(super::edge_in_own_face(body, geo, line, f, cell.mid, band)
-                .into_iter()
-                .collect())
-        }
-        _ => Err(UnreadTie::EdgeFace),
+    let [cell] = &cells[..] else {
+        return Err(UnreadTie::EdgeFace);
+    };
+    if !undecided.is_empty() {
+        return Err(UnreadTie::EdgeFace);
     }
+    for bound in [cell.lo, cell.hi] {
+        let named = ends.iter().any(|v| {
+            geo.vmap.get(v).is_some_and(|&p| {
+                let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
+                super::signed_is_zero_as("pm_census_span_gap", gap, band, &mut undecided)
+                    == Some(true)
+            })
+        });
+        if !named {
+            return Err(match bound.at {
+                super::CutAt::Vertex => UnreadTie::EdgeFaceEndUnrecorded,
+                super::CutAt::Crossing(_) | super::CutAt::CurvedCrossing(_) => {
+                    UnreadTie::EdgeFaceAcrossRim
+                }
+            });
+        }
+    }
+    Ok(super::edge_in_own_face(body, geo, line, f, cell.mid, band)
+        .into_iter()
+        .collect())
 }
 
 /// **The sides at every tied point of `body`** (`[topology.tiers]`: tier
@@ -632,10 +661,17 @@ fn span_ends<T: crate::props::AtRestPolicy>(
 /// **The two vertices that end the part of line edge `e` lying in planar
 /// face `f`'s interior**, each named by a record or a key, never by where
 /// it lies: an end of `e` that a confirmed vertex–face record ties inside
-/// `f` (`on_faces`), a vertex of `f`'s boundary that a confirmed
-/// vertex–edge record ties inside `e` (`resting`), or an end of `e` that is
-/// one point with a vertex of `f`'s boundary (`one_point`). The edge–face
-/// record states that `e` meets `f`'s interior; it names neither end.
+/// `f` (`on_faces`) or inside an edge of `f`'s boundary (`resting`), an end
+/// of `e` that is one point with a vertex of `f`'s boundary (`one_point`),
+/// or a vertex of `f`'s boundary that a confirmed vertex–edge record ties
+/// inside `e` (`resting`). The edge–face record states that `e` meets `f`'s
+/// interior; it names neither end.
+///
+/// An end inside an edge that does not bound `f` is no end on `f`. One
+/// inside an edge that does is read here by its record alone, and held to
+/// the overlap by [`one_overlap`]. The question cuts that edge there for
+/// the vertex's own tie, which is the vertex of `f`'s lifted boundary the
+/// slit ends at (`clearance::boundary_of`).
 ///
 /// One overlap reads: records naming more than two ends refuse here, and
 /// an edge lying in the face over more than one cell refuses where its
@@ -668,7 +704,11 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
         .unwrap_or_default();
     let mut named: Vec<VertexKey> = Vec::new();
     for v in <[VertexKey; 2]>::from(crate::query::edge_ends(body, e)) {
-        if on_faces.contains(&(v, f)) || rim.iter().any(|&w| one_point(body, pairs, v, w)) {
+        let on_rim = |&(w, g): &(VertexKey, EdgeKey)| w == v && bounds_face(body, g, f);
+        if on_faces.contains(&(v, f))
+            || rim.iter().any(|&w| one_point(body, pairs, v, w))
+            || resting.iter().any(on_rim)
+        {
             named.push(v);
         }
     }
