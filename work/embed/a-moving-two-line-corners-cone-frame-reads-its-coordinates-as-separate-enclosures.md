@@ -67,3 +67,7 @@ They promise different things, and this row does not choose.
 - none of those switches clears the `± 0.05` / `± 0.1` leaves here, measured with the full switch.
 
 Measure branch @ `c0ecaaeb46`, `moving-corner-measure/README.md`.
+
+## Re-measured on main (dispatched 2026-12-22)
+
+`embed/moving-corner-remeasure` measures this again after PR 9706, with no test-only switch (brief `briefs/measure-moving-corner-after-part2.md` on `embed/w3-briefs`). The numbers above predate that PR. The design question goes to designers with the new ones (EMBED orchestrator)

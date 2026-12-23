@@ -35,13 +35,15 @@ use crate::Surface;
 /// place (a parameter, a point to read at), where any point serves, is
 /// read off `structure_bracket` too.
 pub(crate) fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
-    x.certified_bracket().map_or(f64::NEG_INFINITY, geom_core::Ends::lo)
+    x.certified_bracket()
+        .map_or(f64::NEG_INFINITY, geom_core::Ends::lo)
 }
 
 /// **The high end of `x`, where its enclosure certifies** ([`low_end`]):
 /// `+∞` where it does not, a high end that decides nothing.
 pub(crate) fn high_end<T: CertifiedEnclosure>(x: T) -> f64 {
-    x.certified_bracket().map_or(f64::INFINITY, geom_core::Ends::hi)
+    x.certified_bracket()
+        .map_or(f64::INFINITY, geom_core::Ends::hi)
 }
 
 /// **The least magnitude of `x`, from below** ([`low_end`],

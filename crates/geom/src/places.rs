@@ -1,5 +1,5 @@
 //! **A place, handed to the evaluator as an `f64`** (DL5.2's place row,
-//! `geom_core`'s README, "Reading a bracket where nothing certifies").
+//! `geom_core`'s README, "Numbers in and out of a scalar").
 //!
 //! A place is an `f64` the code chose to evaluate at: a sample, a
 //! station, a cell corner, a foot that is only read. The evaluators of

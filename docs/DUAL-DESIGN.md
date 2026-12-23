@@ -167,7 +167,7 @@ reason it needs none," on the public surface.
 
 **Proposal — the written reason, as a ratified general rule**: the
 delegation rule, whose text is `crates/geom-core/README.md`,
-"Reading a bracket where nothing certifies": a bracket read whose
+"Numbers in and out of a scalar": a bracket read whose
 `f64` leaves or is only compared needs no lane (DL5.1), a computed
 `f64` that re-enters the scalar answers to DL5.2, and a read that
 mints a certificate object or feeds a `CertifiedEnclosure` consumer

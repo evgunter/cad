@@ -20,9 +20,7 @@ use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{
-    Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, SpanLocate as _, Vec3,
-};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
 use super::enclose::{JetOrder, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
@@ -152,7 +150,7 @@ pub(crate) fn range((lo, hi): (f64, f64)) -> Option<Interval> {
 
 /// The middle of an interval.
 pub(crate) fn mid(x: Interval) -> f64 {
-    x.middle().unwrap_or(f64::NAN)
+    geom_core::interval::middle_of(x)
 }
 
 /// `φ`'s Hessian over `x`, the hull of its readings over a
