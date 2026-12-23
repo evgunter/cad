@@ -183,10 +183,55 @@ The causes, all in the reading and none in the ask:
    the middle decide. Seen on
    `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64`.
 
-**The cost.** The rests that clear are what costs, on curved faces read by
-their cells: over the first twelve bodies of the tour (`embed_walk`,
-release, each reading `Embedded` with and without the ask) the question
-takes 9.2 s without the ask and 561 s with it, 490 s of that in 2679 rests
-and 55 s in their heads. Rests of circle and line edges against cylinder
-faces are nearly all of it; the slowest is 6.6 s. The tour's rocker goes
-from 0.6 s to 156 s.
+**The rows red at `f64` with the ask on and green with it off** (43
+`sweep::all` rows, by the refusal each body meets; the measuring build
+above, before PR 9856's last pass). A lower bound: a row stops at its
+first refusal.
+- **A head stopped short, or at a stop not decided past the band
+  (`HeadFloor`), 20.** `a_reflex_corner_on_a_cells_side`:
+  `the_coaxial_seam_is_embedded_at_f64`, `the_coaxial_seam_off_the_grid…`.
+  `a_torus_wall_corner_against_its_cutting_plane`: the narrow notch, the
+  wide bar, the pierced ring, the tie bar turned.
+  `germ_plane_torus_frame::the_tie_bars_every_op…`,
+  `germ_plane_torus_spiric::the_fat_torus_less…`,
+  `a_split_through_a_wrap_edges_vertex::the_strut_unions…`,
+  `a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall…`,
+  `pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall…`,
+  `split_section_rings::a_seam_corners_section_faces…`,
+  `wedge_end_doors::a_box_over_the_cusp_line…`.
+  `self_intersection_proves_injectivity`: the cone cut a thousandth past a
+  graze, through its apex, and out through its base (two rows), the cone
+  top against a box edge, the split cone, the one-face torus cut.
+- **A rest that spends its cuts (`RunCuts`), 12.** The lens cell wide past
+  its ball, the vertex on the box face, the bore rim's cap and wall, the
+  cone below a steep cut, the lens cell whose plane side is undecided, a
+  sphere face's poses, and the two-arc lunes' hollow (five rows); and
+  `the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs`,
+  a refusal that changed its cause and not a body lost.
+- **A rest at the cutter's floor (`RunFloor`), 8.** The fat one-face ring's
+  corner bars, the needle's fillet, the band across a rod's seam, the cut
+  rod and its stub, the node's lens, the pencil's cut, the wall and cap
+  sharing two arcs of one ellipse, and
+  `sheets_part_on_slanted_rims::no_body_at_the_crossing_rims…`.
+- **At the band (`BandGap`), 1.** The cone wedge past a half turn.
+- **A budget, against `Interval`'s `Holds`, 2.** The ball clear of the
+  lune's cavity, and the torus cut off its axis: the two scalars are held
+  to one verdict class, and the rests stand down at `Interval`.
+
+Not finished under a cap of 400 to 600 s with the ask on: the curved pair
+beside a shared arc and the crossing rods' booleans (both green with it
+off, and both hold rests that refuse), the notched rod (green with it
+off), and three that did not finish with it off either.
+
+**The cost.** The rests that clear are most of it, on curved faces read by
+their cells.
+- The tour (`embed_walk`, release): over the first 48 of its 84 bodies the
+  question takes 32 s without the ask and 986 s with it, 837 s in 4018
+  rests and 103 s in their heads; the slowest rest is 11.9 s. The rocker
+  goes from 0.6 s to 156 s. Two of the 48 lose their verdict:
+  `lily_leaf_a` (`BandGap`) and `twisted_loft` (`HeadFloor`). The run was
+  killed for memory at the 49th, beside a build.
+- The 50 slow sweep rows that stay green (598 questions, opt level 1): 547 s
+  without, 1319 s with, 684 s in rests and 165 s in heads.
+- Circle and line edges against cylinder faces are nearly all of the
+  tour's; circle edges against cylinders and tori, of sweep's.
