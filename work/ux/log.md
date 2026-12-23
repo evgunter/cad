@@ -3647,3 +3647,25 @@ count", ruled:** a family's count is offered only where no member has a count
 of its own; the edit refuses where what is written is no longer what it was
 made over; a count on a copy is a count of what it copies, and the button
 rewrites the failing one wherever it stands.
+
+**02:10Z. 9804 is in main (fbdb9ceb36).** The page's daily deploy at 06:47Z
+runs its new round-trip step for the first time; I read that run rather than
+publish the page early.
+
+**9837 (callouts measured first) read on its delta: two small fixes, then I
+merge.** The line held its place in every scene. Ruled: failures whose place
+is on the model are tried before those that point at nothing, since a callout
+is there to show where the fault is; the hover that names them all is capped
+to the window. Callouts that jump are no worse than main's and have a row.
+
+**9810 (what a pick will give a mate) read on its delta: small fixes, then I
+merge.** Ruled:
+
+- *A mark never lies on an edge of the part it is about.* The plane's circle
+  stood exactly on the bore rim of Ev's elbow, because 0.8 of its reach is
+  its bore. Its radius now comes from the face's own boundary.
+- *A joint of a rim's arcs is no corner* wherever the seat can take the rim;
+  where a side has its rim, the seat asks only for a point and the rim has no
+  corner, its joints are drawn as what the click can take. The button told a
+  person to pick a corner no tube has.
+- What a pick can't be read for is said at the pointer.
