@@ -11,7 +11,9 @@ use geom_core::{Band, Interval, Point3, Size, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{carriers, cube_top, on_body};
 use super::{Feet, Foot, Stretch, head_level, hi, path_beside, piece_within, separation};
-use crate::cell_region::{BoundaryStop, FacePath, StopError, lift_boundary, path_on_face};
+use crate::cell_region::{
+    BoundaryStop, FacePath, NearPiece, StopError, lift_boundary, path_on_face,
+};
 use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
 use crate::test_support_fixtures::exact_segment;
 
@@ -412,6 +414,69 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     assert!(reached >= 16, "heads held to their leave: {reached}");
 }
 
+/// **A path is led on as far as a slanted chart asks**: a wall whose two
+/// chart directions stand a thirtieth of a radian apart, from each of its
+/// two sharp corners, where the point door's margin is short of the trim's
+/// distance by about that slant: each head reaches its leave. Red where a
+/// path is led on fewer than four times (`cell_region::LEADS`): the heads
+/// stop at 0.03 of it.
+#[test]
+fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
+    let slant = 0.03;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, slant, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(2.0, slant, 0.6 * slant),
+    ];
+    let chart = NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let sine = 1e-3;
+    let want = head_level(band()) / sine;
+    for (corner, a, b) in [((0.9, 0.1), -1.0, 1.0), ((0.1, 0.9), 1.0, -1.0)] {
+        for (a, b) in [(0.5 * a, b), (a, 0.5 * b)] {
+            let j = chart.ders(corner.0, corner.1);
+            let along = (j.du * a + j.dv * b).normalize();
+            let n = j.du.cross(j.dv).normalize();
+            let d = along * (1.0f64 - sine * sine).sqrt() + n * sine;
+            let from = chart.eval(corner.0, corner.1);
+            let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), from, d, 0.05);
+            assert!(
+                (0.99 * want..=1.01 * want).contains(&got),
+                "from {corner:?} along ({a}, {b}): {got:e} of {want:e}"
+            );
+        }
+    }
+}
+
+/// **A segment between two loose points reads no farther than its own
+/// length off them**: its ends enclosed to a tenth of its length up to
+/// just under the half that leaves the length no low end. Red where the
+/// segment is read as a line while its length is decided to no better than
+/// a factor of three: its enclosure is then three lengths wide, and at a
+/// width of 0.499 a thousand.
+#[test]
+fn a_chord_of_loose_ends_reads_no_farther_than_its_length() {
+    let end = |x: f64, w: f64| {
+        let about = |x: f64| Interval::from_bounds(x - w, x + w);
+        Point3::new(about(x), about(0.0), about(0.0))
+    };
+    for w in [1e-13, 0.1, 0.15, 0.2, 0.3, 0.4, 0.499] {
+        let read = match NearPiece::chord([end(0.0, w), end(1.0, w)]).0 {
+            NearPiece::Point(hull) => hull,
+            NearPiece::Span(arc) => {
+                let (a, b) = (super::place(arc.1.0).0, super::place(arc.1.1).1);
+                arc.0.eval(Interval::from_bounds(a, b))
+            }
+        };
+        let far = [hi(read.x) - 1.0, hi(read.y), hi(read.z)];
+        assert!(
+            far.iter().all(|far| *far <= 1.0),
+            "ends to {w}: past them by {far:?}"
+        );
+    }
+}
+
 /// **A head runs no farther than the face, and through what is no edge of
 /// it**:
 /// - past the end of the chart's domain, where the wall's form goes on and
@@ -421,10 +486,13 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 ///   right angle: to the level off the rising half;
 /// - across a closed chart's seam, on it and three tenths of the level off
 ///   it: to the level past the face's far side;
-/// - half the level off it: **to a band before the far side**, short of its
-///   leave. A spline's trim carries no error, so the path is cleared of the
-///   side at the band, while the side's own stratum takes the edge up only
-///   from `√(1 − ¼)` of the level, nine and a half `ε`. The tracker's
+/// - eight tenths of the level off it: **to 8 to 10 `ε` before the far
+///   side**, inside the band and short of its leave, six and a half `ε`
+///   past it. A spline's trim carries no error, so the path is cleared of
+///   the side at the band; the reading about a piece's middle goes 2.2 `ε`
+///   on; and the side's own stratum takes the edge up only from
+///   `√(1 − 0.8²)` of the level. (From about 0.45 of the level the two meet
+///   or not by where the halving falls.) The tracker's
 ///   `a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band`
 ///   is this; with it mended the head ends as the others do;
 /// - from a vertex on the seam and from a side beside it, into the face on
@@ -493,13 +561,12 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
             past,
         );
     }
-    let start = Point3::new(1.0 + 0.5 * level, -0.37, 0.5);
+    let start = Point3::new(1.0 + 0.8 * level, -0.37, 0.5);
     let got = head(&tube, &across, start, Vec3::unit_y(), 1.5);
-    let before = band().escalate();
+    let before = (1.17 - got) / band().zero();
     assert!(
-        (1.17 - 1.001 * before - 1e-15..1.17 - 0.95 * before).contains(&got),
-        "a seam, half the level off it: {:e} before the far side",
-        1.17 - got
+        (7.8 - 1e-3..=10.0 + 1e-3).contains(&before),
+        "a seam, eight tenths of the level off it: {before} ε before the far side"
     );
     for y in [0.0, -0.051, 1e-6] {
         for (hand, sine) in [1.0, -1.0]

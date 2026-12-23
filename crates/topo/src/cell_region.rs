@@ -825,10 +825,9 @@ impl NearPiece {
     ///
     /// The factor is a choice. A line whose length is decided within it has
     /// its direction within that factor, and the hull of a shorter one is
-    /// no longer than its ends' enclosures are wide, to that factor. On the
-    /// slotted pyramid's heads any factor from 1.01 to 10 makes as many
-    /// cuts to about a hundredth, a hundred makes an eighth more, and at a
-    /// million eight heads spend their budgets.
+    /// no longer than its ends' enclosures are wide, to that factor. A
+    /// factor of three already reads a segment three lengths wide
+    /// (`path_rows`).
     pub(crate) fn chord(ends: [Point3<Interval>; 2]) -> (Self, Point3<Interval>) {
         use geom_core::spline::SpanLocate as _;
         let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
@@ -1137,7 +1136,8 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// eight reach some hundred bands: the point door's margin is short of the
 /// trim's true distance by how unevenly the chart runs there, and a
 /// station that many times farther off is past it on any chart but one
-/// that all but collapses beside the trim.
+/// that all but collapses beside the trim. A chart slanted by a thirtieth
+/// takes four (`path_rows`); no row takes the last four.
 const LEADS: i32 = 8;
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
