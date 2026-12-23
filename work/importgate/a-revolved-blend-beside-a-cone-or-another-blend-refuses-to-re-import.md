@@ -46,7 +46,7 @@ meridian circle, or the two circles, touch at one point.
 tori fit the contract `tangent_locus`'s docs state for coaxial pairs, that
 each carrier lies on one side of the other. A cone's carrier goes on
 through its apex, and its second nappe can meet the torus elsewhere. In the
-bulb it does not: the nappe's meridian line passes 0.677 from the tube's
+bulb it does not: the nappe's meridian line passes 0.678 from the tube's
 centre, whose radius is 0.275. In general the arm has to read that, or not
 promise a side. `topo` reads the same kinds list
 (`crates/topo/src/boolean/glue.rs`, `coaxial_tangent_kinds`) and
