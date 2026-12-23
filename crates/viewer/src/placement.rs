@@ -926,18 +926,16 @@ fn carrier_in(
     var: VarId,
     name: &StableName,
 ) -> Option<Result<pose::Carrier, pncad::select::InterrogateError>> {
-    match name.kind {
+    use pose::Carrier::{Curve, Surface};
+    let carrier = match name.kind {
         // standing-read: admitted — `carrier_in` asks only what a mate's entity lies on, to say how
         // a kind reads it; where none is known the draft is held until it is, or, where the kind
         // reads it one way only, the placement the mate is committed into states its own refusal
-        EntityKind::Face => {
-            Some(pncad::select::face_carrier_kind(ev, var, name).map(pose::Carrier::Surface))
-        }
-        EntityKind::Edge => {
-            Some(pncad::select::edge_carrier_kind(ev, var, name).map(pose::Carrier::Curve))
-        }
-        EntityKind::Vertex | EntityKind::Body => None,
-    }
+        EntityKind::Face => pncad::select::face_carrier_kind(ev, var, name).map(Surface),
+        EntityKind::Edge => pncad::select::edge_carrier_kind(ev, var, name).map(Curve),
+        EntityKind::Vertex | EntityKind::Body => return None,
+    };
+    Some(carrier)
 }
 
 /// **The node whose failure leaves the body `read` selects in with no
