@@ -60,8 +60,11 @@ difference quotient of rounding ([-1.2, 14.3] where the rate at the vertex
 is 5.872), so the seam's leave was undecided. The rate is now read off a
 longer stretch of the same piece too (`Pieces::rate_over`).
 
-**What stays.** A corner whose other edge is held on neither axis has no
-such second reading. No body is known to stop there.
+**A next edge on neither axis** (2026-12-23, `embedgate/corner-frame`) has the
+second reading too: the corner is read in columns along the next edge itself,
+straight or curved, at any angle under a straight one (`along_the_next_edge`).
+That replaces the reading over the line's axis, which is its case for a
+coordinate line.
 
 ## Bodies that reach it (2026-12-23)
 

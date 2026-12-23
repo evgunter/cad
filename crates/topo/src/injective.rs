@@ -69,8 +69,10 @@
 //! torus's wall image runs on into another wall image alone where the next
 //! is not shared), and on a torus
 //! two wall images, over `u` where they leave the vertex on one side of
-//! its `v` column ([`Reading::Wedge`]). At a vertex the pair shares
-//! alone, a corner of a line and a curve, or of two curves, is the
+//! its `v` column ([`Reading::Wedge`]). A corner under a straight angle
+//! that no chart axis reads so, or whose run parts nothing, is read in
+//! columns along its next edge, up to the vertex
+//! ([`along_the_next_edge`]). At a vertex the pair shares alone, a corner of a line and a curve, or of two curves, is the
 //! quadrant of an affine chart about it ([`present_vertex_corner`],
 //! [`present_curves_corner`]). A face's own lens, a curve tangent to a
 //! straight side at both its ends, both in the cell (a cylinder's
