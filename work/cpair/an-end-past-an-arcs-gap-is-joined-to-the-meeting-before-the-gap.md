@@ -47,8 +47,8 @@ It is the one place where the review found a box and its member to disagree.
 
 ## Closed
 
-`run_joins` asks two things of each step of a run, from one meeting to the
-next: that the run lies on the other span's carrier, and that the other span
+`run_joins` asks two things of a run, from the meeting at its end to each that
+it reaches: that the run lies on the other span's carrier, and that the other span
 goes from the one meeting to the other along it. Along it, the point of the
 other span halfway between the two is nearer the run's halfway point than they
 are to each other; where the span goes round the other way it is across the

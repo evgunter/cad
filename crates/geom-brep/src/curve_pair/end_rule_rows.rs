@@ -530,3 +530,30 @@ fn a_joined_stretch_over_a_seam_is_one_meeting() {
         }
     }
 }
+
+/// **The first span's end stands for a stretch that holds one.** A line starts
+/// where an ellipse touches it, and the ellipse's arc stops a little past the
+/// touch. A run is certified on a circle or a line only, so the arc's run to the
+/// line's start makes the join and the line's own makes none. Still the line's
+/// start is listed where the line comes first, and the arc's stop where the arc
+/// does. Red where the end whose run made the join stands for it.
+#[test]
+fn the_first_spans_end_stands_for_its_stretch() {
+    let l = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+    let [a, b] = [1.0, 0.8].map(geom_core::Size::fixture);
+    let centre = Point3::new(0.0, 0.8, 0.0);
+    let e = Curve3::ellipse(centre, Vec3::unit_z(), a, b, Vec3::unit_x()).unwrap();
+    let foot = -core::f64::consts::FRAC_PI_2;
+    let line = Span::new(&l, (0.0, 0.5));
+    for past in [2.0, 20.0, 200.0].map(|past| past * k() * eps()) {
+        let arc = Span::new(&e, (foot - 2.0, foot + past));
+        let ends = [(&line, &arc, SpanEnd::Start), (&arc, &line, SpanEnd::Stop)];
+        for (first, second, end) in ends {
+            let points = meet(first, second, band()).unwrap().points;
+            let [m] = &*points else {
+                panic!("one stretch, {past:e} past: {points:?}")
+            };
+            assert_eq!(m.on_a, Hit::End(end), "{past:e} past");
+        }
+    }
+}

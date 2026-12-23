@@ -1142,8 +1142,8 @@ fn window_off<T: geom::StoresFoot>(
 /// Answers, for each of `points`, the index of the one that stands for it.
 /// Each end's run is read over all the meetings found, whichever another
 /// end's has joined, and the joins are combined after: meetings joined to one
-/// another are one. An end's meeting stands for what its run joins, unless an
-/// earlier end's run has joined it too.
+/// another are one. **The first span's end stands for them if they hold one,
+/// else the second's**, a start before a stop.
 fn joined_to_ends<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -1156,14 +1156,22 @@ fn joined_to_ends<T: Decide>(
     for (own, other, hits) in [(a, b, on_a), (b, a, on_b)] {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
             for (to_end, joined) in run_from(own, end, other, &hits, band) {
-                let (stands, was) = (of[to_end], of[joined]);
+                let (one, was) = (of[to_end], of[joined]);
                 of.iter_mut()
                     .filter(|of| **of == was)
-                    .for_each(|of| *of = stands);
+                    .for_each(|of| *of = one);
             }
         }
     }
-    of
+    let rank = |&k: &usize| match (points[k].on_a, points[k].on_b) {
+        (Hit::End(SpanEnd::Start), _) => 0,
+        (Hit::End(SpanEnd::Stop), _) => 1,
+        (_, Hit::End(SpanEnd::Start)) => 2,
+        (_, Hit::End(SpanEnd::Stop)) => 3,
+        (Hit::On { .. }, Hit::On { .. }) => 4,
+    };
+    let stands = |one: usize| (0..of.len()).filter(|&k| of[k] == one).min_by_key(rank);
+    of.iter().map(|&one| stands(one).unwrap_or(one)).collect()
 }
 
 /// The meetings that `own`'s run from `end` joins to the meeting there, each
