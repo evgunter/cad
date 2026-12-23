@@ -1543,7 +1543,8 @@ fn a_running_sheet_is_cut_where_its_partner_ends<T: Decide>() {
 }
 
 /// Where [`slot`]'s edges stand, in degrees from `+y` toward `+z`. Its lens
-/// starts at 45, where the rod and the bore share an edge.
+/// starts where the rod and the bore share an edge: at 45, or at 0 along a
+/// ruling of both.
 #[derive(Clone, Copy, Debug)]
 struct Slot {
     /// The bore's edge, where the lens opens into the slot.
@@ -1554,6 +1555,9 @@ struct Slot {
     seam: Option<f64>,
     /// The slot below the rod's wall, in its material, not above it.
     below: bool,
+    /// The bore's wall of radius 2 about the rod's own direction, the two
+    /// tangent along the ruling at 0.
+    ruled: bool,
     /// The picture turned over about the plane `z = 0`, so the lens is the
     /// last part of the rod's fan and not its first.
     mirrored: bool,
@@ -1564,7 +1568,8 @@ struct Slot {
 /// 1, axis `z`, its material above) from the same edge round to `mouth`, and
 /// a plane wall square to them at `mouth` and one at `end`. The bore stands
 /// `sin² − cos²` over the rod at an angle: above it from 45 to 135 degrees,
-/// where the slot above is a body, and through it at 135.
+/// where the slot above is a body, and through it at 135. `ruled`, it
+/// stands `sin²/2` over it.
 fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
     let flip = if at.mirrored { -1.0 } else { 1.0 };
     let k = edges(5);
@@ -1574,7 +1579,12 @@ fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
     };
     let bent = |edge, deg: f64, rod: bool| {
         let (s, c) = deg.to_radians().sin_cos();
-        curve(edge, v(if rod { -s * s } else { -c * c }, 0.0, 0.0))
+        let bend = match (rod, at.ruled) {
+            (true, _) => -s * s,
+            (false, false) => -c * c,
+            (false, true) => -s * s / 2.0,
+        };
+        curve(edge, v(bend, 0.0, 0.0))
     };
     // Counterclockwise from the first end to the second, or, turned over,
     // from the second to the first.
@@ -1582,7 +1592,10 @@ fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
         let (a, b) = if at.mirrored { (b, a) } else { (a, b) };
         corner_along(p, wall, m, (a.0, b.0), [a.1, b.1])
     };
-    let (rod, bore) = rod_and_bore(p, 1.0);
+    let (rod, mut bore) = rod_and_bore(p, 1.0);
+    if at.ruled {
+        bore = cylinder(p, v(0.0, 1.0, 0.0), 2.0);
+    }
     let x = v::<T>(1.0, 0.0, 0.0);
     let up = (
         x * T::from_f64(if at.below { -2.0 } else { 2.0 }),
@@ -1601,19 +1614,18 @@ fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
         };
         face((plane(p, n), true), n, a, b)
     };
-    let shared = bent(k[0], 45.0, true);
+    let shared = if at.ruled {
+        (ray(0.0), line(k[0]))
+    } else {
+        (ray(45.0), bent(k[0], 45.0, true))
+    };
     let (mouth, end) = (bent(k[1], at.mouth, false), bent(k[2], at.end, true));
     let mut out = vec![
-        face(
-            (bore, false),
-            -x,
-            (ray(at.mouth), mouth),
-            (ray(45.0), shared),
-        ),
+        face((bore, false), -x, (ray(at.mouth), mouth), shared),
         wall(at.mouth, mouth, !at.below),
         wall(at.end, end, at.below),
     ];
-    let mut from = (ray(45.0), shared);
+    let mut from = shared;
     if let Some(deg) = at.seam {
         let seam = (ray(deg), bent(k[3], deg, true));
         out.push(face((rod.clone(), true), x, from, seam));
@@ -1626,31 +1638,32 @@ fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
 /// **A sheet that runs on is read by its own bound and its partner's
 /// bends, at any angle** ([`slot`]). The slot rests: with the rod's fan
 /// under half a turn past the lens, nearly a whole turn, or bounded by a
-/// seam inside the slot, or by an edge that bends out over the mouth's; the
-/// lens its first part or its last. It is not read where the bore's wall
-/// comes back through the rod's inside the lens, though each end alone is
-/// fine; nor is a crescent whose cusp line is no line edge, so that nothing
-/// says the walls are tangent along it. Both are pairs
-/// [`second_order::lenses`] finds and refuses. Red where the
-/// fan is cut in a wedge that does not hold the ray, or the rest of the
-/// sheet is bounded by the wrong edge.
+/// seam inside the slot; the lens pinched on two carriers' crossing, or on a
+/// ruling of both that stands over the mouth's edge; its first part or its
+/// last. It is not read where the bore's wall comes back through the rod's
+/// inside the lens, though each end alone is fine; nor is a crescent whose
+/// cusp line is no line edge, so that nothing says the walls are tangent
+/// along it. Both are pairs [`second_order::lenses`] finds and refuses. Red
+/// where the fan is cut in a wedge that does not hold the ray, or the rest
+/// of the sheet is bounded by the wrong edge.
 fn a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends<T: Decide>() {
     let refused = Some(TouchUnread::Curved(CurvedUnread::Unreadable));
     let p = Point3::<T>::origin();
     for mirrored in [false, true] {
-        for (mouth, end, seam) in [
-            (100.0, 170.0, None),
-            (70.0, 170.0, None),
-            (100.0, 250.0, None),
-            (70.0, 380.0, None),
-            (100.0, 380.0, None),
-            (100.0, 250.0, Some(200.0)),
+        for (mouth, end, seam, ruled) in [
+            (100.0, 170.0, None, false),
+            (100.0, 170.0, None, true),
+            (100.0, 250.0, None, false),
+            (70.0, 380.0, None, false),
+            (100.0, 380.0, None, false),
+            (100.0, 250.0, Some(200.0), false),
         ] {
             let at = Slot {
                 mouth,
                 end,
                 seam,
                 below: false,
+                ruled,
                 mirrored,
             };
             let got = read(p, slot(p, at));
@@ -1661,6 +1674,7 @@ fn a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends<T: Decide>() 
             end: 250.0,
             seam: None,
             below: true,
+            ruled: false,
             mirrored,
         };
         let through = slot(p, at);
