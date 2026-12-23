@@ -1,6 +1,6 @@
 //! **The claims about a point's stand-off over a consumed extent**
 //! (`crates/geom-core/README.md`, "The consumed
-//! extent"): [`AllZero`], [`AllNonzero`], [`AllOnSideOrZero`] and
+//! extent"): [`AllZero`], [`AllOnSide`], [`AllOnSideOrZero`] and
 //! [`SomeNonzero`], each a type that holds what proves it.
 //!
 //! A point's *stand-off* is its signed distance from the surface carrier
@@ -14,7 +14,7 @@
 //! - **the All door** ([`all_points_as`]): the cover's own range of the
 //!   stand-off, decided far row and floor together
 //!   ([`decide_across_ends`]): [`AllZero`] where the far row is Zero,
-//!   [`AllNonzero`] where the floor stands past the band, the in-band
+//!   [`AllOnSide`] where the floor stands past the band, the in-band
 //!   refusal otherwise. It is handed a reach, a carrier, its rows' names
 //!   and the band, and no length, lever, cover, tilt or margin;
 //! - **the All door over two carriers** ([`all_points_between`]): the
@@ -25,9 +25,9 @@
 //! - **the Some door** ([`some_point_as`]): one point known on the reach
 //!   ([`KnownPoint`]) read as its stand-off, a [`SomeNonzero`] where that
 //!   is past the band;
-//! - [`AllNonzero::at`]: a [`SomeNonzero`] at a point the claim's own
+//! - [`AllOnSide::at`]: a [`SomeNonzero`] at a point the claim's own
 //!   reach lists;
-//! - [`AllZero::over`] / [`AllNonzero::over`]: the claim over another
+//! - [`AllZero::over`] / [`AllOnSide::over`]: the claim over another
 //!   reach whose own range of the stand-off lies in the claim's;
 //! - **an edge against another edge out of the same point**
 //!   ([`edge::edge_side`]), its stand-off read from the other edge itself.
@@ -69,10 +69,10 @@
 //!
 //! ```compile_fail,E0451
 //! use std::sync::Arc;
-//! use geom_brep::claim::AllNonzero;
+//! use geom_brep::claim::AllOnSide;
 //! use geom_brep::Reach;
-//! fn moved(c: AllNonzero<f64>, part: Arc<Reach<f64>>) -> AllNonzero<f64> {
-//!     AllNonzero { reach: part, ..c }
+//! fn moved(c: AllOnSide<f64>, part: Arc<Reach<f64>>) -> AllOnSide<f64> {
+//!     AllOnSide { reach: part, ..c }
 //! }
 //! ```
 //!
@@ -316,7 +316,7 @@ pub struct AllZero<T: Real> {
 /// was read against, the range, its side, the floor (a bound from below
 /// on every point's distance), and the margin the floor was decided at.
 #[derive(Clone, Debug)]
-pub struct AllNonzero<T: Real> {
+pub struct AllOnSide<T: Real> {
     reach: Arc<Reach<T>>,
     against: Surface<T>,
     band: Band,
@@ -385,7 +385,7 @@ pub enum All<T: Real> {
     /// Every point's stand-off is Zero.
     Zero(AllZero<T>),
     /// Every point's stand-off is past the band on one side.
-    Nonzero(AllNonzero<T>),
+    Nonzero(AllOnSide<T>),
 }
 
 /// **Why the All door made no claim**.
@@ -416,7 +416,7 @@ pub enum SomeRefused {
     /// No distance from this carrier is read at the point.
     NoDistance,
     /// The point's signed stand-off is Zero: a point that refutes
-    /// [`AllNonzero`].
+    /// [`AllOnSide`].
     Zero(MarginDiag),
     /// A bound from below on the point's distance decided Zero: it shows
     /// nothing either way.
@@ -429,7 +429,7 @@ pub enum SomeRefused {
 /// over `reach`'s cover ([`Cover::stand_off_range`]), its far row and its
 /// floor decided together off the range's two ends under `names`
 /// (`[far, floor]`, [`decide_across_ends`]) at `band`. The claim holds the
-/// range it decided, and an `AllNonzero` the floor and the floor's margin
+/// range it decided, and an `AllOnSide` the floor and the floor's margin
 /// that door returned.
 ///
 /// # Errors
@@ -523,7 +523,7 @@ fn decided_over<T: Decide>(
             }));
         }
     };
-    Ok(All::Nonzero(AllNonzero {
+    Ok(All::Nonzero(AllOnSide {
         reach,
         against,
         band,
@@ -598,7 +598,7 @@ impl<T: Decide> AllZero<T> {
     }
 }
 
-impl<T: Real> AllNonzero<T> {
+impl<T: Real> AllOnSide<T> {
     /// The reach the claim was proved over.
     #[must_use]
     pub fn reach(&self) -> &Arc<Reach<T>> {
@@ -651,7 +651,7 @@ impl<T: Real> AllNonzero<T> {
     }
 }
 
-impl<T: Decide> AllNonzero<T> {
+impl<T: Decide> AllOnSide<T> {
     /// **The claim over `part`**, as [`AllZero::over`].
     #[must_use]
     pub fn over(&self, part: &Arc<Reach<T>>) -> Option<Self> {
