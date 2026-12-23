@@ -1,6 +1,6 @@
 import json,re,collections,sys
 import final2 as f, map as m, table as T
-RUN={'p_a':'51164641930','p_b':'51164647401','p_c':'(probe-c)','p_d':'51164656613','p_g2':'51186290472','p_g3':'51201664287','p_c2':'51201660450','p_b2':'51201656878','p_d2':'51204042215','p_fk':'51201667754','p_e':'51164661009','local':'local'}
+RUN={'p_a':'51164641930','p_b':'51164647401','p_c':'51164651555','p_d':'51164656613','p_g2':'51186290472','p_g3':'51201664287','p_c2':'51201660450','p_b2':'51201656878','p_d2':'51204042215','p_fk':'51201667754','p_e':'51164661009','local':'local'}
 def cause(t,find):
     leaf=t.split(' ')[1]
     for k,*c in m.MM:
@@ -116,6 +116,8 @@ for r in rows:
 for r in rows:
     if 'a_filleted_box_refuses_over_its_box' in r[3]: r[1]='BOX-DOC'; r[5]='CI 51262430154, merged gate eb80d42a811'; r[8]='a plain box with its four upright edges filleted, over its parameter box: valid. The test expects the volume to refuse later'
     if 'a_cut_through_the_circles_vertex_names' in r[3] and r[5]=='p_ed': r[5]='CI 51262430154, merged gate eb80d42a811'
+for r in rows:
+    if 'section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and' in r[3] or 'the_torus_square_lever_off_its_centre' in r[3]: r[5]='51164651555'; r[8]='refused at 896 s and 703 s: the lever pose, union 2v3 x 5v1 on edge 4v1, intersection 3v1 x 4v1 on edge 3v1; on the merged gate no verdict in 600 s'
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
