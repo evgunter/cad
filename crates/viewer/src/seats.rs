@@ -1088,14 +1088,13 @@ pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> pncad::document::Sentence {
     picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
 }
 
-/// **The composition of the seated tools' and the placement editor's
-/// held-picks line**: [`NONE_PICKED`] while nothing is held, else one
+/// **The composition of the seated tools' held-picks line**: [`NONE_PICKED`] while nothing is held, else one
 /// `role: pick` item per seat, [`NONE_PICKED`] for an open one, joined on `"; "`.
-/// [`seat_line`] reaches it for the seated tools and
-/// [`crate::placement::PlacementEditor::line`] for the placement editor, whose
-/// picks are faces and whose state is not [`Seats`] (module docs) but
-/// whose line has this shape. Each caller spells its own items; the
-/// shape, the empty sentence and the mark are this function's.
+/// [`seat_line`] reaches it for the tools whose state is [`Seats`], and
+/// the boolean panel for its member list. Each caller spells its own
+/// items; the shape, the empty sentence and the mark are this function's.
+/// A mate row's seats are said a side at a time instead, each a word and
+/// a swatch ([`crate::placement::PlacementEditor::seats`]).
 ///
 /// **The mark is a literal, and this function is its only spelling.**
 /// It is deliberately not [`crate::frame::LIST_SEPARATOR`], which it

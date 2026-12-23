@@ -211,6 +211,38 @@ mod driven {
         one_press(&mut driver, commit, plate, 4.0);
     }
 
+    /// **An empty result says why at the press**: a row of separate pins
+    /// intersected whole leaves nothing, and the panel, on what the press
+    /// made, says so with nothing more clicked.
+    #[test]
+    fn an_empty_result_says_why_on_screen_after_the_press() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, _, pin) = plate_and_pin("named-press-empty", tol);
+        let row = common::session_insert(&mut session, row_of(pin, 4));
+        let mut session = labelled(&session, &[(row, "Pattern 1")]);
+        let mut driver = tool_holding(
+            "named-press-empty",
+            &mut session,
+            "intersect",
+            &["Extrude 1", "Pattern 1"],
+        );
+        let said = |driver: &Driver| {
+            driver
+                .dump()
+                .replace('⏎', " ")
+                .contains("empty: its operands share no material")
+        };
+        assert!(!said(&driver), "premise: nothing is made yet");
+        driver
+            .click(
+                "Move Pattern 1 into the space of Extrude 1 and intersect",
+                0,
+            )
+            .expect("pressed");
+        driver.settle().expect("settles");
+        assert!(said(&driver), "{}", driver.dump());
+    }
+
     /// `body` Placed in its own space, called `label`.
     fn copied(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
         copied_as(session, body, "bracket")
@@ -358,7 +390,7 @@ mod driven {
             assert!(driver.shows(run), "{run}: {editor}");
         }
         // The editor closed, the tool is back as it was left.
-        driver.click("Cancel", 0).expect("the editor closes");
+        driver.click("Close", 0).expect("the editor closes");
         driver.settle().expect("settles");
         let back = driver.dump().replace('⏎', " ");
         assert!(back.contains(why), "the picks are held still: {back}");
@@ -422,7 +454,7 @@ mod driven {
             .expect("the editor");
         driver.settle().expect("settles");
         assert!(!typed(&driver), "the editor stands in its place");
-        driver.click("Cancel", 0).expect("closed");
+        driver.click("Close", 0).expect("closed");
         driver.settle().expect("settles");
         assert!(typed(&driver), "{}", driver.dump());
     }

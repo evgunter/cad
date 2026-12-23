@@ -163,10 +163,13 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
         "into: the bolt's space"
     );
     tool.set_target(PlaceTarget::space(VarId::WORLD));
-    assert!(tool.differs_from_base(), "a target change is a change");
+    assert!(
+        tool.closing_loses().is_some(),
+        "a target change is a change"
+    );
     tool.set_target(PlaceTarget::space(own));
     assert!(
-        !tool.differs_from_base(),
+        tool.closing_loses().is_none(),
         "setting the target back restores the draft"
     );
     assert_eq!(offered(&session, &mut tool), None, "and it writes nothing");
@@ -865,7 +868,7 @@ fn into_the_loaded_space_keeps_the_typed_value() {
     );
     let editor = tools.placement_mut().expect("open");
     assert!(
-        !editor.differs_from_base(),
+        editor.closing_loses().is_none(),
         "nothing waits to be made again"
     );
     assert_eq!(offered(&session, editor), None, "and nothing is replayed");
@@ -906,10 +909,9 @@ fn a_refused_into_counts_and_puts_back_what_it_set_aside() {
     let rows = tool.rows().to_vec();
     tool.retarget_into(plate_space);
     assert!(
-        tool.differs_from_base(),
-        "what is set aside counts as the draft's"
+        tool.closing_loses().is_some(),
+        "what is set aside counts as the draft's: an undo would take it first"
     );
-    assert!(tool.holds_changes(), "and an undo would take it first");
     let first = offered(&session, &mut tool);
     let op = first
         .or_else(|| offered(&session, &mut tool))
@@ -1001,7 +1003,7 @@ fn an_undo_between_into_and_the_held_mate_reloads_the_editor() {
     );
     let editor = tools.placement().expect("open");
     assert!(editor.rows().is_empty(), "the bundle as it now is");
-    assert!(!editor.differs_from_base());
+    assert!(editor.closing_loses().is_none());
 }
 
 /// **"Into" clicked while a change lands is a step of its own** (PR
