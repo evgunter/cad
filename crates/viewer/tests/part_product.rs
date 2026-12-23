@@ -140,7 +140,7 @@ mod driven {
         click(&mut pin, "Extrude 1", 0);
         click(
             &mut pin,
-            "Place Extrude into the world and add to the product",
+            "Place Extrude 1 into the world and add to the product",
             0,
         );
         pin.save(&asm.join("pin.pncad"))
@@ -197,7 +197,7 @@ mod driven {
         click(&mut pin, "Extrude 1", 0);
         click(
             &mut pin,
-            "Place Extrude into the world and add to the product",
+            "Place Extrude 1 into the world and add to the product",
             0,
         );
         let dump = pin.dump();
@@ -331,7 +331,7 @@ mod driven {
         click(&mut pin, "Extrude 1", 0);
         click(
             &mut pin,
-            "Place Extrude into the world and add to the product",
+            "Place Extrude 1 into the world and add to the product",
             0,
         );
         pin.save(&dir.join("pin.pncad")).expect("the pin saves");

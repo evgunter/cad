@@ -240,8 +240,9 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
         // A copy the press makes is said as the body it places.
         let placed = after
             .operation_of(*body)
-            .and_then(|copy| after.copied_read(copy))
-            .map(|read| viewer::group::named(&after, &[after.through_sources(read).read]));
+            .and_then(|copy| after.copy_index().get(copy))
+            .map(|copy| copy.copied)
+            .map(|of| viewer::tree::spelled_body(&after, of.node, of.port.unwrap_or(0).into()));
         if !label.contains(&said)
             && !placed.is_some_and(|placed| label.contains(&placed))
             && label != "Add to the product"

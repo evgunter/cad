@@ -14458,7 +14458,11 @@ mod properties_pane_tests {
                 .collect()
         };
         driven.select(Selection::Node(elbow));
-        assert_eq!(labels(&driven.quiet()), [label.clone()], "Properties");
+        assert_eq!(
+            labels(&driven.quiet()),
+            std::slice::from_ref(&label),
+            "Properties"
+        );
         driven.select(Selection::None);
         driven.app.checks_shown = true;
         driven.quiet();
