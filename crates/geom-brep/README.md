@@ -84,16 +84,18 @@ image there, and that along its whole length the two walls either cross
 or touch. A row that does neither refuses, and so does one that reaches
 a cone's apex.
 
-A spline wall's row that is within ε of the partner is the edge there,
-whichever side of the partner it is on. The wall has to leave it with a
-slope of one sign all through the edge's tube, except at an end where
-the two surfaces touch, which is read as a node (C5). Any curve in the
-tube in which the stored surfaces exactly meet is then joined to the row
-through wall that is itself within ε of the partner. That strip is a
-coincidence ([tolerance.epsilon]), so the curve is no second branch. The
-strip has to end inside the tube, and its width there is not compared
-with ε. A search that finds another branch beside a row, and cannot tell
-the two apart, escalates.
+A spline wall's row that is within ε of the partner, on whichever side of
+it, can be the edge. The edge's curve has to run along the row within ε.
+All through its tube the wall has to leave the row with a slope of one
+sign, except at an end where the two surfaces touch, which is read as a
+node (C5). Any curve in the tube in which the stored surfaces exactly
+meet is then joined to the row through wall that is itself within ε of
+the partner. That strip is a coincidence ([tolerance.epsilon]), so the
+curve is no second branch. The strip has to end inside the tube, and its
+width there is not compared with ε. A search may still find such a
+curve. Where it can tell the curve from the row it returns the curve,
+and both are within ε of the two surfaces. Where it cannot, it
+escalates.
 
 *Named by a witness.* The curve is the branch through a given point, so
 the proof has to show that there is one branch there, and that this is
