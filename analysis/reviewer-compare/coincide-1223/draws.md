@@ -10,5 +10,5 @@
 ## PR 9877's review
 
 - Delivered 07:02:50Z (dispatched 04:45:42Z: 8,228 s, a memory exhaustion and restart in it), served by `claude-fable-5-2` (`last_served_model`); context 273,044 tokens. Session session_013mPGJ669GC4cE7h5SDUoDn; its report is that session's last message. NOT-MERGEABLE-AS-IS: 4 MAJOR, 6 MINOR, 7 NOTE; ratings 3 / 2 / 3.
-- A hint was sent to it mid-review (06:09Z): another lane's report of the compile, clippy and Python reds on the frozen head. M1 and M2 are therefore not independent finds.
+- An orchestrator's note naming the compile, clippy and Python reds (06:09Z) reached it only after its report went out, by its own account; the findings are independent. An addendum (07:03:20Z) attributes the reds and raises m4 to MAJOR: 5 MAJOR, 5 MINOR, 7 NOTE.
 - Adjudication (unblinded): M1, M2, M3, M4 TAKEN; m1, m3, m4, m6 TAKEN; m2 TAKEN in part (the assert button, the overlap's list); m5 ARGUED DOWN (the whole says the other acts; the coaxial edit is PR 9917's); n3, n4 TAKEN (body); other notes informational. Style: TAKEN but for `depth`/`beside`, the joints and `PinnedDoc::forged`, left to the lane's judgement.
