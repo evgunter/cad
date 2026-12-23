@@ -236,7 +236,8 @@ fn a_stray_the_product_reads_is_moved_back_into_the_world() {
         "{:?}",
         session.product_fault()
     );
-    let recourse = viewer::test_support::product_commits(&mut session);
+    let recourse =
+        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
     let [viewer::recourse::Commit { label, op }] = &recourse[..] else {
         panic!("one action, on the stray copy: {recourse:?}")
     };

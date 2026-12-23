@@ -14,7 +14,6 @@ use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 use viewer::generation::{Settled, Waits};
 use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
-use viewer::test_support::tried;
 
 const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
 
@@ -106,19 +105,20 @@ fn act_on(
     node: RecipeNodeId,
     body: Option<u32>,
 ) -> Settled<Option<ProductAct>> {
-    tried(session, |session| session.product_act(node, body))
+    session.tried_out(|session| session.product_act(node, body))
 }
 
 /// Why `copy` has no space of its own to go to, tried.
 fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Settled<Option<&'static str>> {
-    tried(session, |session| session.own_space_held(copy))
+    session.tried_out(|session| session.own_space_held(copy))
 }
 
 /// Every offer the fault makes, pressed on its own: landed, the fault
 /// gone, one undo back to the document, one redo forward again. The
 /// labels, and the findings after each press.
 fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
-    viewer::test_support::product_commits(session)
+    session
+        .tried_out(|session| viewer::test_support::product_commits(session.current()))
         .into_iter()
         .map(|viewer::recourse::Commit { label, op }| {
             let before = session.committed_doc().clone();
@@ -1710,7 +1710,7 @@ fn a_fault_no_press_answers_says_the_steps() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(session.product_fault().is_some(), "the premise");
-    let offers = tried(&mut session, |session| {
+    let offers = session.tried_out(|session| {
         let ran = session
             .current()
             .and_then(viewer::session::Current::gather_refusal)

@@ -13,7 +13,7 @@ use viewer::evalseam::{InlineTrier, ThreadTrier, TrialDone, TrialRequest, TrialS
 use viewer::generation::Waits;
 use viewer::recourse::{Failure, Question, offers};
 use viewer::session::{DocSession, SessionOp};
-use viewer::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, rectangle, tried};
+use viewer::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, rectangle};
 
 /// What a [`Watched`] seam was asked, a job to an entry, and whether its
 /// answers are held back.
@@ -127,7 +127,7 @@ fn a_first_answer_is_waited_for_and_every_bodys_is_kept() {
     assert_eq!(drawn.label, viewer::recourse::ADD_TO_THE_PRODUCT);
     assert!(session.trying() && asked(&log).is_empty());
     for body in [near, far] {
-        let act = tried(&mut session, |session| session.product_act(body, None));
+        let act = session.tried_out(|session| session.product_act(body, None));
         assert_eq!(act.waits, None);
         assert_eq!(act.answer.expect("a body").held, None);
     }
@@ -147,7 +147,7 @@ fn a_first_answer_is_waited_for_and_every_bodys_is_kept() {
 #[test]
 fn a_gesture_asks_nothing() {
     let (mut session, [near, _], log) = blocks();
-    let before = tried(&mut session, |session| session.product_act(near, None));
+    let before = session.tried_out(|session| session.product_act(near, None));
     asked(&log);
     drag(&mut session, near, 0.02);
     for _ in 0..3 {
@@ -164,7 +164,7 @@ fn a_gesture_asks_nothing() {
     });
     assert!(done.refusal.is_none(), "{:?}", done.refusal);
     session.pump();
-    let after = tried(&mut session, |session| session.product_act(near, None));
+    let after = session.tried_out(|session| session.product_act(near, None));
     assert_eq!((after.waits, after.answer), (None, before.answer));
 }
 
@@ -212,7 +212,7 @@ fn an_answer_to_an_earlier_document_is_dropped() {
     assert_eq!(session.product_act(near, None).waits, Some(Waits::Trial));
     hold(&log, false);
     session.pump();
-    let now = tried(&mut session, |session| session.product_act(near, None));
+    let now = session.tried_out(|session| session.product_act(near, None));
     let held = now.answer.expect("a body").held;
     assert!(held.is_some(), "it is in the product already");
 }
@@ -233,6 +233,6 @@ fn a_worker_answers_as_the_inline_seam_does() {
                 session.own_space_held(body),
             )
         };
-        assert_eq!(tried(&mut inline, ask), tried(&mut threaded, ask));
+        assert_eq!(inline.tried_out(ask), threaded.tried_out(ask));
     }
 }

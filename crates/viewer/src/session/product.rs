@@ -113,7 +113,13 @@ impl Door {
                         return Ok(Self::Group(Box::new(group)));
                     }
                     Err(several @ NoOnePress::Several(_)) => return Err(no_press(doc, several)),
-                    Ok(_) | Err(_) => {}
+                    // In the product already, as it stands.
+                    Ok(_)
+                    | Err(
+                        NoOnePress::Apart(_)
+                        | NoOnePress::OfOneMemberTwice(_)
+                        | NoOnePress::OfAnEarlierBody { .. },
+                    ) => {}
                 }
             }
             return already(node);
@@ -899,6 +905,21 @@ impl DocSession {
             questions,
         });
         self.keep_answers();
+    }
+
+    /// **What `ask` reads once every act it asks after has been tried**:
+    /// asked and pumped until nothing is left to try, as a pane asks each
+    /// frame.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn tried_out<T>(&mut self, ask: impl Fn(&Self) -> T) -> T {
+        loop {
+            let read = ask(self);
+            if !self.trying() {
+                return read;
+            }
+            self.pump();
+            std::thread::yield_now();
+        }
     }
 
     fn keep_answers(&mut self) {

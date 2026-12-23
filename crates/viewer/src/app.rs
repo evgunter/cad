@@ -11730,7 +11730,10 @@ mod properties_pane_tests {
                 && !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
             "the stray copy is in the product, not offered again: {painted:?}"
         );
-        let recourse = crate::test_support::product_commits(&mut driven.app.session);
+        let recourse = driven
+            .app
+            .session
+            .tried_out(|session| crate::test_support::product_commits(session.current()));
         let [crate::recourse::Commit { label, .. }] = &recourse[..] else {
             panic!("the fault offers one action: {recourse:?}")
         };
@@ -11797,7 +11800,10 @@ mod properties_pane_tests {
             driven.app.session.product_fault()
         );
         let held = crate::session::held_placement(driven.app.session.committed_doc(), copy);
-        let offers = crate::test_support::product_commits(&mut driven.app.session);
+        let offers = driven
+            .app
+            .session
+            .tried_out(|session| crate::test_support::product_commits(session.current()));
         let [crate::recourse::Commit { label, .. }] = &offers[..] else {
             panic!("the fault offers one act: {offers:?}")
         };
@@ -21878,7 +21884,10 @@ mod properties_pane_tests {
             let (mut driven, _, _, _) = mated(true);
             driven.window = egui::vec2(700.0, 800.0);
             driven.quiet();
-            let offers = crate::test_support::product_commits(&mut driven.app.session);
+            let offers = driven
+                .app
+                .session
+                .tried_out(|session| crate::test_support::product_commits(session.current()));
             let [offer] = &offers[..] else {
                 panic!("one offer: {offers:?}")
             };
@@ -21919,7 +21928,10 @@ mod properties_pane_tests {
             );
             let before = driven.app.session.committed_doc().clone();
             let label = if in_product {
-                let offers = crate::test_support::product_commits(&mut driven.app.session);
+                let offers = driven
+                    .app
+                    .session
+                    .tried_out(|session| crate::test_support::product_commits(session.current()));
                 let [offer] = &offers[..] else {
                     panic!("one offer: {offers:?}")
                 };
@@ -24007,7 +24019,8 @@ mod lead_tests {
         }
         let mut session = crate::session::DocSession::inline(doc, tol);
         session.pump();
-        let leads: Vec<Lead> = crate::test_support::finding_offers(&mut session)
+        let leads: Vec<Lead> = session
+            .tried_out(|session| crate::test_support::finding_offers(session.current()))
             .expect("landed and checked")
             .into_iter()
             .flatten()

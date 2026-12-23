@@ -23,7 +23,7 @@ use viewer::combine::AssertionTool;
 use viewer::recourse::{Failure, Lead, Offer, REEVALUATE, offers};
 use viewer::session::{AssertedClaim, AssertedSeat, DocSession, SessionOp};
 use viewer::test_support::{
-    CLEARANCE_SIDE as SIDE, finding_offers, inserted, len, placed, rectangle, tried,
+    CLEARANCE_SIDE as SIDE, finding_offers, inserted, len, placed, rectangle,
 };
 
 /// **Two blocks along `x`, the second's left wall at `x = at`**, each
@@ -51,7 +51,9 @@ pub(crate) fn blocks(tol: Tol, at: f64) -> DocSession {
 /// The landed report's findings, with what each offers, while the run
 /// is the committed document's.
 fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
-    let offers = finding_offers(session).expect("the landed run is the committed one");
+    let offers = session
+        .tried_out(|session| finding_offers(session.current()))
+        .expect("the landed run is the committed one");
     let report = session.checks().expect("the registry ran");
     assert!(report.pending.is_empty(), "the inline door settled");
     report.findings.iter().cloned().zip(offers).collect()
@@ -59,7 +61,7 @@ fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
 
 /// The Checks window's rows, each offer tried.
 fn check_rows(session: &mut DocSession) -> Vec<viewer::frame::CheckRow> {
-    tried(session, |session| {
+    session.tried_out(|session| {
         let (landed, _) = session.landed_pair().expect("landed");
         let report = session.checks().expect("the registry ran");
         viewer::frame::check_rows(report, landed, session.current())
@@ -257,9 +259,15 @@ fn a_stale_run_offers_no_document_editing_op() {
     let outcome = session.perform(commit);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(session.current().is_none(), "the edit's run is outstanding");
-    assert_eq!(finding_offers(&mut session), None, "no finding offers");
+    assert_eq!(
+        session.tried_out(|session| finding_offers(session.current())),
+        None,
+        "no finding offers"
+    );
     assert!(
-        viewer::test_support::product_commits(&mut session).is_empty(),
+        session
+            .tried_out(|session| viewer::test_support::product_commits(session.current()))
+            .is_empty(),
         "no product fault offers"
     );
     assert!(
@@ -281,7 +289,9 @@ fn a_stale_run_offers_no_document_editing_op() {
     session.pump();
     assert!(session.current().is_some(), "landed, the run is current");
     assert!(
-        finding_offers(&mut session).is_some(),
+        session
+            .tried_out(|session| finding_offers(session.current()))
+            .is_some(),
         "and offers are read off it"
     );
 }
@@ -445,7 +455,11 @@ fn a_previews_run_offers_no_document_editing_op() {
         session.current().is_none(),
         "a preview's run is not current"
     );
-    assert_eq!(finding_offers(&mut session), None, "and nothing offers");
+    assert_eq!(
+        session.tried_out(|session| finding_offers(session.current())),
+        None,
+        "and nothing offers"
+    );
 }
 
 /// **The interference row says its Gap once**: drawn with its Lead, the
@@ -593,7 +607,8 @@ fn a_failed_node_offers_no_product_door() {
         session.run_standing().lacks(extrude),
         "and the extrude still has no value"
     );
-    let commits = viewer::test_support::product_commits(&mut session);
+    let commits =
+        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
     assert!(
         !commits.is_empty(),
         "the premise: the stranded product's recourse offers the other bodies"
@@ -648,7 +663,7 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         assert!(session.run_standing().lacks(profile), "the premise");
-        let offers = tried(&mut session, |session| {
+        let offers = session.tried_out(|session| {
             let current = session.current().expect("landed");
             let ran = current.node(profile).expect("the profile's own failure");
             offers(Failure::Run(ran)).drawn

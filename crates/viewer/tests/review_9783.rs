@@ -9,7 +9,6 @@ use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
-use viewer::test_support::tried;
 
 const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
 
@@ -75,14 +74,14 @@ fn rest_in(
 
 /// The product door's control on `node`, once tried.
 fn act_on(session: &mut DocSession, node: RecipeNodeId) -> ProductAct {
-    let act = tried(session, |session| session.product_act(node, None));
+    let act = session.tried_out(|session| session.product_act(node, None));
     assert_eq!(act.waits, None);
     act.answer.expect("a body")
 }
 
 /// Why `copy` has no space of its own to go to, once tried.
 fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Option<&'static str> {
-    let held = tried(session, |session| session.own_space_held(copy));
+    let held = session.tried_out(|session| session.own_space_held(copy));
     assert_eq!(held.waits, None);
     held.answer
 }
