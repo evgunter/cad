@@ -582,3 +582,10 @@ a clearance past the escalation passes, where today it takes two; the
 walk's cuts keep their enclosures' width. The author fixes these with the
 steep ellipse. Rows, not another review, decide whether they hold, unless
 the reading changes shape.
+
+**Check 4's meter is PR 10099: letter H, tier dual (2026-12-23).** It
+was planned as a single review. The census and the fixes since make it a
+change to what every constructor, split, shell and boolean calls an edge,
+with real shapes refused, so a mistake is broad and hard to back out:
+that is the dual tier. Decided before any draw. FULL reviews, a
+concurrent pair on the frozen head `954846265e4`.
