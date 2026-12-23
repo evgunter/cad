@@ -535,6 +535,10 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
+    zz_log(|| match &outcome {
+        Ok(d) => format!("{name} {:?} {:?}", d.sign, d.margin),
+        Err(e) => format!("{name} ESC {:?}", e.margin),
+    });
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole
@@ -867,6 +871,35 @@ fn record_verdict(verdict: Verdict) {
 
 thread_local! {
     static ZZ: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+thread_local! {
+    static ZZ_LOG: std::cell::RefCell<Option<(Vec<String>, usize)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Harness: starts a log of every classification on this thread, a
+/// backtrace printed at the `bt`th.
+pub fn zz_log_start(bt: usize) {
+    ZZ_LOG.with(|z| *z.borrow_mut() = Some((Vec::new(), bt)));
+}
+
+/// Harness: the log, taken.
+pub fn zz_log_take() -> Vec<String> {
+    ZZ_LOG
+        .with(|z| z.borrow_mut().take())
+        .map_or(Vec::new(), |l| l.0)
+}
+
+fn zz_log(line: impl FnOnce() -> String) {
+    ZZ_LOG.with(|z| {
+        if let Some((lines, bt)) = z.borrow_mut().as_mut() {
+            if lines.len() == *bt {
+                eprintln!("BT {}", std::backtrace::Backtrace::force_capture());
+            }
+            lines.push(line());
+        }
+    });
 }
 
 /// Harness: names what the next escalations are about.

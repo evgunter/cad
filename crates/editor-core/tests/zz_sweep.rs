@@ -481,3 +481,87 @@ fn zz_width() {
         );
     }
 }
+
+/// A corpus document (`ZZ_DOC`) at `f64` and at `Interval` with no box:
+/// the first node whose records part, and each lane's whole
+/// classification log, written to `ZZ_OUT.f64` and `ZZ_OUT.int`. A
+/// backtrace is printed at `ZZ_BT_F`'s and `ZZ_BT_I`'s entry.
+#[test]
+fn zz_point() {
+    let tol = Tol::witness();
+    let want = std::env::var("ZZ_DOC").expect("ZZ_DOC");
+    let out = std::env::var("ZZ_OUT").expect("ZZ_OUT");
+    let bt = |k: &str| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(usize::MAX)
+    };
+    let doc = crate::corpus::documents()
+        .into_iter()
+        .chain([crate::corpus::cup::document()])
+        .find(|d| d.name == want)
+        .expect("a corpus document")
+        .doc;
+    let one = EvalOptions::default();
+    geom_core::k_stats::zz_log_start(bt("ZZ_BT_F"));
+    let f: Evaluation<f64> = evaluate(&doc, None, &CancelToken::new(), &one, tol);
+    let lf = geom_core::k_stats::zz_log_take();
+    geom_core::k_stats::zz_log_start(bt("ZZ_BT_I"));
+    let i: Evaluation<geom_core::Interval> = evaluate(&doc, None, &CancelToken::new(), &one, tol);
+    let li = geom_core::k_stats::zz_log_take();
+    std::fs::write(format!("{out}.f64"), lf.join("\n")).unwrap();
+    std::fs::write(format!("{out}.int"), li.join("\n")).unwrap();
+    println!("LOG {} {}", lf.len(), li.len());
+    for id in &i.order {
+        let (Some(a), Some(b)) = (
+            f.result(*id).and_then(|r| r.verdicts()),
+            i.result(*id).and_then(|r| r.verdicts()),
+        ) else {
+            println!(
+                "NODE {:?} no record",
+                doc.node(*id)
+                    .map(|n| format!("{n:?}").chars().take(24).collect::<String>())
+            );
+            continue;
+        };
+        let c = a.iter().zip(b.iter()).take_while(|(p, q)| p == q).count();
+        let esc = i
+            .result(*id)
+            .and_then(|r| r.escalations())
+            .map_or(0, |e| e.len());
+        println!(
+            "NODE {:?} f64 {} int {} same {c} esc {esc}",
+            doc.node(*id)
+                .map(|n| format!("{n:?}").chars().take(24).collect::<String>()),
+            a.len(),
+            b.len()
+        );
+        if c < a.len().max(b.len()) {
+            let (ha, hb) = (
+                hist(a.iter().map(|v| v.predicate)),
+                hist(b.iter().map(|v| v.predicate)),
+            );
+            for k in ha
+                .keys()
+                .chain(hb.keys())
+                .collect::<std::collections::BTreeSet<_>>()
+            {
+                let (m, n) = (
+                    ha.get(k).copied().unwrap_or(0),
+                    hb.get(k).copied().unwrap_or(0),
+                );
+                if m != n {
+                    println!("  HIST {k} {m} {n}");
+                }
+            }
+            for k in c.saturating_sub(15)..c + 25 {
+                println!(
+                    "  {k} {:?} | {:?}",
+                    a.iter().nth(k).map(|v| (v.predicate, v.sign)),
+                    b.iter().nth(k).map(|v| (v.predicate, v.sign))
+                );
+            }
+        }
+    }
+}
