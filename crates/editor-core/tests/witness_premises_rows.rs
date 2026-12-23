@@ -405,8 +405,14 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
             RefusalReason::FlipCrossing { flipped } => {
                 flips += 1;
                 for t in flipped.turns() {
-                    let kind = derived.doc.node(t.node()).map(|n| format!("{n:?}").chars().take(12).collect::<String>());
-                    eprintln!("ZZTURN leaf {flips} {kind:?} {}", format!("{t:?}").chars().take(260).collect::<String>());
+                    let kind = derived
+                        .doc
+                        .node(t.node())
+                        .map(|n| format!("{n:?}").chars().take(12).collect::<String>());
+                    eprintln!(
+                        "ZZTURN leaf {flips} {kind:?} {}",
+                        format!("{t:?}").chars().take(260).collect::<String>()
+                    );
                 }
                 // Where a check turns before a choice at one node
                 // (`dihedral_sign` before `bool_point_in_solid_denom`), the

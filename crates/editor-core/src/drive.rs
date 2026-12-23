@@ -1592,7 +1592,13 @@ pub fn drive(
         let read = match &out {
             Ok(v) => {
                 let r = v.receipt();
-                format!("c{} r{} s{}", r.certified, r.refused, r.splits)
+                format!(
+                    "c{} r{} s{} m{:?}",
+                    r.certified,
+                    r.refused,
+                    r.splits,
+                    v.accounting().certified
+                )
             }
             Err(e) => format!(
                 "ERR {}",
