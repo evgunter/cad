@@ -3,7 +3,7 @@
 //! failure clears it.
 //!
 //! Every act here is staged on a scratch copy of the committed document
-//! before it is recorded ([`DocSession::staged`]), so the control that
+//! before it is recorded ([`Bench::staged`]), so the control that
 //! offers one asks the act itself whether it lands
 //! ([`DocSession::lands`]) and what it leaves ([`DocSession::clears`]).
 //!

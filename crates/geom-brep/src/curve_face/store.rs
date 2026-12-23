@@ -270,11 +270,14 @@ pub trait StoresCrossing: Decide + sealed::Sealed {
     }
 }
 
-/// A boundary member of a face, for [`stored_beside`].
+/// What a span meets, for [`stored_beside`]: a boundary member of a face,
+/// or, for a boundary edge's own parameter, the span that meets it.
 #[derive(Clone, Copy)]
 pub enum Member<'a, T: geom_core::Real> {
-    /// An edge's span.
-    Edge(&'a Span<'a, T>),
+    /// An edge's span, and the parameter on it where the meeting stands:
+    /// the one the reading that found the meeting holds. Nothing here
+    /// checks it.
+    Edge(&'a Span<'a, T>, T),
     /// A vertex's point.
     Vertex(Point3<T>),
 }
@@ -286,26 +289,25 @@ pub enum Member<'a, T: geom_core::Real> {
 /// of its own (`curve_pair::polish`). So the tangent is read here, from the
 /// equation the place solves: the span's point over the member's nearest
 /// one is square to the member and to their common normal, or, at a vertex,
-/// to the span. The member's own parameter does not enter, since that
-/// normal is square to the member too. Where the two meet exactly the
+/// to the span. How the member's own parameter moves does not enter, since
+/// that normal is square to the member too; where it stands does, and it
+/// comes in with the member, since a search for it can end on another of
+/// the member's branches. Where the two meet exactly the
 /// tangent is the model's; where they pass within the band of each other it
 /// is the closest pair's to first order in that gap.
 ///
 /// # Errors
 ///
 /// [`StoresCrossing::lifted`]'s, where the two are parallel at a dual.
-pub fn stored_beside<T: StoresCrossing + geom::StoresFoot>(
+pub fn stored_beside<T: StoresCrossing>(
     t: T,
     span: &Span<'_, T>,
     member: Member<'_, T>,
-    band: Band,
 ) -> Result<T, StoreRefusal> {
-    let (a, da) = span.carrier().ders1(t);
+    let da = span.carrier().deriv(t);
     let (b, square) = match member {
         Member::Vertex(v) => (v, da),
-        Member::Edge(edge) => {
-            let (e0, e1) = edge.params();
-            let u = edge.foot(a, geom::mid_param(e0, e1), band).seed();
+        Member::Edge(edge, u) => {
             let (b, db) = edge.carrier().ders1(u);
             (b, db.cross(da.cross(db)))
         }

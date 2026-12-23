@@ -329,7 +329,7 @@ impl McReport {
     /// # Panics
     ///
     /// When `doc` is not the document the run was drawn from.
-    pub fn render<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Lines {
+    pub fn render<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Lines {
         crate::spoken::assert_taken_of("this Monte-Carlo report", self.document, doc);
         let by = crate::Speaker::of(doc);
         let tag = format!(

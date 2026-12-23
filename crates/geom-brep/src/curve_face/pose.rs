@@ -1214,26 +1214,17 @@ fn spiric_plane<T: ScalarLanes>(
             // Data a span spelled past the mint can carry, so a refusal,
             // not a fault: the regime's margin read as its rejection.
             let in_band = PoseRefusal::in_band(PoseRung::SpiricRegime);
-            let (name, read) = match regime {
-                geom::SpiricRegime::ThroughAxis => (
-                    "curve_face_pose_spiric_off_axis",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_off_axis",
-                        Margin::of(offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
-                ),
+            let (name, margin) = match regime {
+                geom::SpiricRegime::ThroughAxis => {
+                    (geom::SpiricSite::CurveFaceOffAxis, Margin::of(offset.abs()))
+                }
                 _ => (
-                    "curve_face_pose_spiric_two_ovals",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_two_ovals",
-                        Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
+                    geom::SpiricSite::CurveFaceTwoOvals,
+                    Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
                 ),
             };
+            let read = geom_core::k_stats::decide_reported(name, margin, band)
+                .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
                 diag: geom_core::k_stats::gate_rejection(
@@ -1241,7 +1232,8 @@ fn spiric_plane<T: ScalarLanes>(
                     read,
                     band,
                     geom_core::SizedPass::Positive,
-                ),
+                )
+                .erased(),
             });
         }
     }

@@ -17,8 +17,8 @@ use crate::fixture;
 
 use editor_core::{
     CancelToken, DocEdit, DocRef, DocumentId, EvalOptions, EvalOutcome, Evaluation, Frame,
-    MateFault, Node, NodeResult, ProductError, ProfileDoc, RecipeNodeId, evaluate, product,
-    product_named, product_recorded,
+    MateFault, Node, ProductError, ProfileDoc, RecipeNodeId, evaluate, product, product_named,
+    product_recorded,
 };
 use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, on_frame, solve, square};
@@ -158,10 +158,9 @@ fn an_all_nodes_refusal_carries_its_document_too() {
     .doc;
     let ev = plain(&retol, None);
     assert!(
-        ev.nodes.values().all(|r| matches!(
-            r,
-            NodeResult::Failed(e)
-                if matches!(e.kind, editor_core::NodeErrorKind::ToleranceConflict { .. })
+        ev.stands().all(|(id, _)| matches!(
+            crate::fixture::own_failure(&ev, id),
+            Some(e) if matches!(e.kind, editor_core::NodeErrorKind::ToleranceConflict { .. })
         )),
         "the eps conflict refuses every node"
     );
@@ -319,9 +318,7 @@ fn a_twin_recipe_collides_on_every_key_and_is_still_refused() {
     let ev_b_cold = plain(&b, None);
     assert_eq!(ev_a.order, ev_b_cold.order, "the same ids");
     for &id in &ev_a.order {
-        let (Some(NodeResult::Ok(x)), Some(NodeResult::Ok(y))) =
-            (ev_a.result(id), ev_b_cold.result(id))
-        else {
+        let (Ok(x), Ok(y)) = (ev_a.usable(id), ev_b_cold.usable(id)) else {
             panic!("both documents evaluate {id:?} green");
         };
         assert_eq!(x.content_key, y.content_key, "{id:?}: content key");
@@ -474,7 +471,13 @@ fn twist() -> editor_core::ComputingTwist {
 fn results(ev: &Evaluation<f64>) -> Vec<String> {
     ev.order
         .iter()
-        .map(|id| format!("{:?}", ev.result(*id)))
+        .map(|id| {
+            format!(
+                "{:?} {:?}",
+                ev.stand(*id),
+                crate::fixture::own_failure(ev, *id)
+            )
+        })
         .collect()
 }
 

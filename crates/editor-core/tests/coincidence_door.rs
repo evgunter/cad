@@ -11,10 +11,10 @@ use crate::emit_shared_rim_several::{construction, own_name};
 use crate::fixture::{fname, insert, len, len2, on_frame, out, table};
 
 use editor_core::{
-    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, EntityKey, EntityKind, Entry,
-    EvalOptions, Evaluation, FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence,
-    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof,
-    RecipeNodeId, RoleSeg, Rung, Severity, SplitHalf, StableName, ValuePayload, VarId, coincide,
+    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, EntityKind, EvalOptions, Evaluation,
+    FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence, Node, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof, RecipeNodeId, RoleSeg, Rung,
+    Severity, SplitHalf, StableName, ValuePayload, VarId, coincide, names::EntityKey, names::Entry,
 };
 use geom_core::{MarginDiag, Point3, Tol};
 use topo::{DecisionSite, Relation};
@@ -43,8 +43,8 @@ fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFin
 fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
     ev.value(node)
         .unwrap_or_else(|| {
-            let root = match ev.nodes.get(&node) {
-                Some(editor_core::NodeResult::Poisoned { through }) => *through,
+            let root = match ev.usable(node) {
+                Err(editor_core::NodeStanding::Poisoned { through, .. }) => through,
                 _ => node,
             };
             panic!("{node:?} evaluated: {root:?} {:?}", failure(ev, root))
@@ -85,7 +85,7 @@ fn recourses(proofs: &[Proof]) -> Vec<Option<coincide::Recourse>> {
         .iter()
         .map(|p| match p {
             Proof::Structural(_) => None,
-            Proof::Unproven { recourse, .. } => Some(*recourse),
+            Proof::Unproven { recourse, .. } => Some(recourse.clone()),
         })
         .collect()
 }
@@ -525,7 +525,7 @@ fn a_filleted_box_proves_its_turn_at_every_corner() {
         "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );
-    assert_eq!(recourses(&proved), [None; 8]);
+    assert_eq!(recourses(&proved), vec![None; 8]);
     assert!(unproven(&doc, &ev).is_empty());
 }
 
@@ -1362,7 +1362,7 @@ fn profile_of(doc: ProfileDoc, steps: LoopProgram<Formula>) -> (ProfileDoc, Reci
 /// profile** (§11 row 21, at the document). A line meets an arc at a
 /// turn `φ = √ε`: `sin φ · arm`, far past the band, which the lattice
 /// reads as a corner, and so does validation's joint pass, which reads
-/// the same turn (`path_junction_turn`). The profile builds with no
+/// the same turn (`profile::Gate::PathJunctionTurn`). The profile builds with no
 /// tangent joint, so it carries no `ProfileJunction` row and the check
 /// reports nothing; a circle, whose joints its form constructs, holds
 /// none either. A junction a document's profile could decide tangent
@@ -1773,7 +1773,7 @@ fn measure_the_filleted_disc_at_sym() {
 #[test]
 fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbols_to_the_door() {
     use editor_core::analysis::{ParamBox, var_env_over, var_env_symbolic};
-    use editor_core::{FreeVar, ParamValue};
+    use editor_core::{FreeVar, expr::ParamValue};
     use geom_core::{Band, Decide, Sym, SymBudget};
     let doc = ProfileDoc::empty_derived("coincide-two-metres", Tol::witness());
     let (doc, base) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
@@ -1928,7 +1928,7 @@ fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
     for (case, doc, want, edit) in cases {
         let (rows, findings) = edits(&doc);
         assert_eq!(
-            rows.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+            rows.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(),
             [want],
             "{case}: the tops alone name the edit: {rows:?}"
         );
@@ -2004,8 +2004,8 @@ fn census_the_door_per_row_over_the_corpus() {
         .chain(crate::corpus::stage6_beside_the_registry())
     {
         let ev = run(&cd.doc);
-        for (node, result) in &ev.nodes {
-            if let editor_core::NodeResult::Failed(e) = result {
+        for (node, _) in ev.stands() {
+            if let Some(e) = crate::fixture::own_failure(&ev, node) {
                 let kind = match &e.kind {
                     editor_core::NodeErrorKind::Boolean { error: b, .. } => {
                         format!(
@@ -2046,7 +2046,8 @@ fn census_the_door_per_row_over_the_corpus() {
 }
 
 /// **A proof in the census's words**: the rung that proved it, or
-/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone.
+/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone and
+/// a mate by its pose's.
 pub(crate) fn proof_words(proof: &Proof) -> String {
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
@@ -2054,6 +2055,10 @@ pub(crate) fn proof_words(proof: &Proof) -> String {
             residual,
             recourse: coincide::Recourse::OneVariable { .. },
         } => format!("unproven/{:?}/OneVariable", residual.replay),
+        Proof::Unproven {
+            residual,
+            recourse: coincide::Recourse::Mate(edit),
+        } => format!("unproven/{:?}/Mate({:?})", residual.replay, edit.kind),
         Proof::Unproven { residual, recourse } => {
             format!("unproven/{:?}/{recourse:?}", residual.replay)
         }
@@ -2137,7 +2142,7 @@ fn census_the_door_over_the_corpus() {
                             read.extend(coincide::reads_of(&cd.doc, node, row));
                         }
                     }
-                    let _ = editor_core::evaluate_reads::<geom_core::Sym<f64>>(
+                    let _ = editor_core::eval::evaluate_reads::<geom_core::Sym<f64>>(
                         &cd.doc,
                         &read,
                         None,
@@ -2212,7 +2217,7 @@ fn an_unproven_row_says_why_the_replay_left_it() {
 /// **What the door proves on the tour's composed dies**: nothing, as
 /// theorems. Each pip's wall is one band (a full revolve), so its rim is
 /// one closed edge and its fillet one chain with no joint: no blend
-/// joint publishes a `fillet3_chain_g1` margin for the door to cancel
+/// joint publishes a `sweep::blend::BlendDecision::ChainG1` margin for the door to cancel
 /// (where a rim of two seam-split arcs had two joints, which proved). The
 /// dies' booleans decide vertex identities, each a point minted on an
 /// edge (a pip's meridian seam edge against a face of the die),
@@ -2272,7 +2277,7 @@ fn the_door_proves_no_composed_die_joint_since_each_pip_rim_is_one_chain() {
 /// parameter box too, it refuses every node, typed.
 #[test]
 fn a_symbolic_run_over_a_box_refuses_every_node() {
-    use editor_core::{NodeErrorKind, NodeResult, ParamBox, ParamBoxError};
+    use editor_core::{NodeErrorKind, ParamBox, ParamBoxError};
     let doc = ProfileDoc::empty_derived("coincide-symbols-box", Tol::witness());
     let (doc, _) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let opts = editor_core::EvalOptions {
@@ -2293,14 +2298,14 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
     for id in &ev.order {
         assert!(
             matches!(
-                ev.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(
+                crate::fixture::own_failure(&ev, *id),
+                Some(e) if matches!(
                     e.kind,
                     NodeErrorKind::ParamBox { source: ParamBoxError::SymbolsOverABox }
                 )
             ),
             "{:?}",
-            ev.result(*id)
+            ev.stand(*id)
         );
     }
 }
@@ -2318,8 +2323,8 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
 #[test]
 fn two_documents_variables_are_two_symbols() {
     use editor_core::ContentPin;
-    use editor_core::ParamValue;
     use editor_core::analysis::{var_env_symbolic, var_env_symbolic_pinned};
+    use editor_core::expr::ParamValue;
     use geom_core::{Band, Decide, Sym, SymBudget};
     let built = |seed: &str| {
         let doc = ProfileDoc::empty_derived(seed, Tol::witness());
@@ -2875,11 +2880,9 @@ fn door_lines(cd: &crate::corpus::CorpusDoc) -> (Vec<NamedCoincidence>, Vec<Stri
 fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
     let ev = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
     let union = cd.result.expect("the scene's head is its union");
-    match ev.nodes.get(&union) {
-        Some(editor_core::NodeResult::Ok(v)) => matches_f64(cd, v),
-        Some(editor_core::NodeResult::Failed(e))
-            if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS =>
-        {
+    match (ev.usable(union), crate::fixture::own_failure(&ev, union)) {
+        (Ok(v), _) => matches_f64(cd, v),
+        (_, Some(e)) if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS => {
             assert!(
                 matches!(&e.kind, editor_core::NodeErrorKind::Boolean { error: b, .. } if format!("{b:?}").contains("Escalated")),
                 "{}'s union certifies at Interval, or escalates off the default ε: {:?}",
@@ -2887,7 +2890,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
                 e.kind
             );
         }
-        other => panic!("{}'s union certifies at Interval: {other:?}", cd.name),
+        (other, _) => panic!("{}'s union certifies at Interval: {other:?}", cd.name),
     }
 }
 
@@ -2902,7 +2905,7 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     let tol = Tol::witness();
     let union = cd.result.expect("the scene's head is its union");
     let ev = run(&cd.doc);
-    let Some(editor_core::NodeResult::Ok(fv)) = ev.nodes.get(&union) else {
+    let Ok(fv) = ev.usable(union) else {
         panic!("{}: the union builds at f64", cd.name);
     };
     fn counts<T: geom_core::Real>(b: &topo::Body<T>) -> (usize, usize, usize) {
@@ -3022,7 +3025,7 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
     // The pairs the census cannot clear, each face as its revolve and
     // the step its wall sweeps.
     let wall = |f| {
-        let mut name = product.names.name_of(&editor_core::EntityRef {
+        let mut name = product.names.name_of(&editor_core::names::EntityRef {
             body: 0,
             key: EntityKey::Face(f),
         })?;
@@ -3398,8 +3401,8 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
         let name = cd.name;
         let union = cd.result.expect("a scene's head is its union");
         let ev = run(&cd.doc);
-        let got = match ev.nodes.get(&union) {
-            Some(editor_core::NodeResult::Ok(v)) => {
+        let got = match ev.usable(union) {
+            Ok(v) => {
                 let b = v.payload.output_body(0).expect("one body").body();
                 let measured = topo::test_support::finished(name, b.clone(), Tol::witness());
                 topo::test_support::pinned_volume(name, &measured, Tol::witness()).volume
@@ -3421,8 +3424,8 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
             "{name}: the door's coaxial rows: {lines:?}"
         );
         let ev = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
-        match ev.nodes.get(&union) {
-            Some(editor_core::NodeResult::Ok(v)) => matches_f64(&cd, v),
+        match ev.usable(union) {
+            Ok(v) => matches_f64(&cd, v),
             other => panic!("{name}: the union certifies at Interval: {other:?}"),
         }
     }
@@ -3448,11 +3451,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
     let lens = 4.0 * PI / 3.0 * (r.powi(3) - (r * r - a * a).powf(1.5));
     let want = (0.75 + 0.875 + 0.5625) * PI - lens;
     let ev = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
-    let Some(editor_core::NodeResult::Ok(iv)) = ev.nodes.get(&union) else {
-        panic!(
-            "the ball's union builds at Interval: {:?}",
-            ev.nodes.get(&union)
-        );
+    let Ok(iv) = ev.usable(union) else {
+        panic!("the ball's union builds at Interval: {:?}", ev.stand(union));
     };
     let i = topo::test_support::finished(
         cd.name,
@@ -3584,9 +3584,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius. The base and the top are two heights typed alike, so their
-/// plane row names the edit that reads one for both, read off their
-/// gap over the ball the two annuli lie in.
+/// radius. The second ring is placed by values alone, so the base and the
+/// top, two heights typed alike, name its mate onto the first's top
+/// before one variable for both heights.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3600,7 +3600,7 @@ fn two_revolves_reading_one_axis_glue_unproven() {
         lines,
         [
             carrier,
-            "SameOpposite PlaneLadder unproven/Numeric/OneVariable",
+            "SameOpposite PlaneLadder unproven/Numeric/Mate(Plane)",
             carrier,
             on,
             on,
@@ -3964,7 +3964,7 @@ fn a_collar_placed_by_values_is_two_axes_and_the_finding_names_the_mate() {
         );
     }
     let edit = format!(
-        "Edit, for the axis: mate {}'s axis onto {}, which {} reads",
+        "Recourse: mate {}'s axis onto {}, which {} reads",
         tag(copies[1]),
         tag(housing_axis),
         tag(copies[0])
@@ -4083,7 +4083,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
         // The housing's own bore is read where it was built, in no
         // copy: its edit names no reader.
         let onto = format!(
-            "Edit, for the axis: mate {}'s axis onto {}",
+            "Recourse: mate {}'s axis onto {}",
             tag(unmated),
             tag(housing_axis)
         );
@@ -4414,7 +4414,7 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
                     if !about {
                         continue;
                     }
-                    let Entry::Unique(editor_core::EntityRef { body, key }) = entry else {
+                    let Entry::Unique(editor_core::names::EntityRef { body, key }) = entry else {
                         continue;
                     };
                     let framed = ev

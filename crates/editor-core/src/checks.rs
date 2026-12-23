@@ -370,7 +370,7 @@ pub enum CheckEvidence {
         /// ([`at_rest::quieting`]): some measure says what it decided,
         /// and that measure over its two cells reads zero. A row with
         /// none never refuses ([`Self::never_refuses`]), and its
-        /// recourse names the construction alone.
+        /// recourse offers no assertion.
         quieting: Option<quieting::Quieting>,
     },
     /// An overlap of two arrivals' material at rest, quiet or loud
@@ -800,6 +800,7 @@ impl<'a> SaidFinding<'a> {
             CheckEvidence::UnprovenCoincidence {
                 row,
                 residual,
+                recourse,
                 restated,
                 ..
             } => {
@@ -826,7 +827,10 @@ impl<'a> SaidFinding<'a> {
                     crate::Said(&**residual, by)
                 )?;
                 if let Some(axes) = &residual.axes {
-                    axes_words(f, axes, by)?;
+                    axes_words(f, (axes, recourse), by)?;
+                }
+                for untried in &residual.untried {
+                    say!(f, "; ", untried.words(by))?;
                 }
                 match restated.len() {
                     0 => Ok(()),
@@ -958,14 +962,22 @@ impl<'a> SaidFinding<'a> {
             }
             CheckEvidence::Unused { .. } => crate::Sentence::from("Recourse: use it, or delete it"),
             CheckEvidence::UnprovenCoincidence {
-                recourse, quieting, ..
+                row,
+                recourse,
+                quieting,
+                ..
             } => {
                 let claim = match quieting {
                     None => crate::coincide::Claim::None,
                     Some(_) if self.beside => crate::coincide::Claim::Beside,
                     Some(quieting) => crate::coincide::Claim::Said(quieting),
                 };
-                recourse.words_at(claim, by, self.depth)
+                recourse.words_at(
+                    (row, finding.subject.through_a_part()),
+                    claim,
+                    by,
+                    self.depth,
+                )
             }
             // A part's finding is acted on in the part.
             CheckEvidence::CarriedInterference { finding } => self.act_in_the_part(
@@ -1030,16 +1042,15 @@ fn not_at_rest(error: &topo::ValidationError) -> String {
 
 /// **An unproven row's axes, in words** ([`crate::coincide::Axes`]):
 /// each cell's axis as the pose its mates reach, the component not
-/// established, and the edit for that component alone. Two axes' edit
-/// mates the copy no axis mate reaches onto the pose the other cell's
-/// mates reach, whichever cell the row names first; a radius never
+/// established, and the construction that would establish it alone,
+/// where the row's `recourse` names no mate that does; a radius never
 /// read is said so.
 fn axes_words(
     f: &mut crate::Sentence,
-    axes: &crate::coincide::Axes,
+    (axes, recourse): (&crate::coincide::Axes, &crate::coincide::Recourse),
     by: crate::spoken::Speaker<'_>,
 ) -> fmt::Result {
-    use crate::coincide::Component;
+    use crate::coincide::{Component, Recourse};
     let one = |f: &mut crate::Sentence| match axes.reached {
         [Some(a), Some(b)] if a == b => {
             say!(f, "; the axes are one, both reading ", by.read(a))
@@ -1059,25 +1070,9 @@ fn axes_words(
                 ", the second's ",
                 axis(1)
             )?;
-            let edit = [(0, 1), (1, 0)].into_iter().find_map(|(i, j)| {
-                let pose = axes.reached[i]?;
-                let copy = axes.copies[j].filter(|_| axes.reached[j].is_none())?;
-                Some((pose, copy, axes.copies[i]))
-            });
-            match edit {
-                Some((pose, copy, reader)) => {
-                    say!(
-                        f,
-                        ". Edit, for the axis: mate ",
-                        by.read(copy),
-                        sentence!("'s axis onto ", by.read(pose))
-                    )?;
-                    match reader {
-                        Some(reader) => say!(f, ", which ", by.read(reader), " reads"),
-                        None => Ok(()),
-                    }
-                }
-                None => f.write_str(". Edit, for the axis: read both cells' axes from one Axis"),
+            match recourse {
+                Recourse::Mate(_) => Ok(()),
+                _ => f.write_str(". Edit, for the axis: read both cells' axes from one Axis"),
             }
         }
         Component::Radius => {
@@ -1371,7 +1366,7 @@ impl ChecksReport {
     ///
     /// When `doc` is not the document the checks were run over.
     #[must_use]
-    pub fn speaker<'a, P: crate::ProfilePayload>(
+    pub fn speaker<'a, P: crate::program::ProfilePayload>(
         &self,
         doc: &'a Doc<P>,
     ) -> crate::spoken::Speaker<'a> {
@@ -1386,7 +1381,7 @@ impl ChecksReport {
     ///
     /// When `doc` is not the document the checks were run over.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(self, self.speaker(doc)).sentence()
     }
 }
@@ -1497,7 +1492,10 @@ impl ChecksError {
     /// it**: each node, a placement's or the gather's, as `doc` holds it now
     /// ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1542,7 +1540,7 @@ impl CheckRefusal {
     ///
     /// When `doc` is not the document the refused report was run over.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(self, self.speaker(doc)).sentence()
     }
 
@@ -1553,7 +1551,7 @@ impl CheckRefusal {
     ///
     /// When `doc` is not the document the refused report was run over.
     #[must_use]
-    pub fn speaker<'a, P: crate::ProfilePayload>(
+    pub fn speaker<'a, P: crate::program::ProfilePayload>(
         &self,
         doc: &'a Doc<P>,
     ) -> crate::spoken::Speaker<'a> {
@@ -1674,7 +1672,7 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1730,7 +1728,7 @@ pub fn run_checks<
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks_on<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1763,7 +1761,7 @@ pub fn run_checks_on<
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks_at_rest_on<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1873,7 +1871,7 @@ impl DoorJob {
     /// # Panics
     ///
     /// When `doc` is not the document the report was taken of.
-    pub fn run<P: crate::ProfilePayload>(
+    pub fn run<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         stop: &crate::Stop,
@@ -1952,7 +1950,10 @@ pub(crate) struct DoorRow {
 /// ([`FindingSubject::through_a_part`]) is spelled in the part's document, where no
 /// assertion of this one reads its cells: nothing quiets it, and no
 /// assertion is offered.
-pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
+pub(crate) fn door_rows<
+    P: crate::program::ProfilePayload,
+    T: crate::mate::SolveScalar + AtRestPolicy,
+>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -1992,8 +1993,9 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
     ev.order
         .iter()
         .filter_map(|&node| {
-            ev.result(node)
-                .and_then(crate::eval::NodeResult::coincidences)
+            ev.stand(node)
+                .ok()
+                .map(crate::eval::Stand::coincidences)
                 .map(|coincidences| {
                     (
                         node,
@@ -2040,6 +2042,7 @@ fn left_in_a_part(
                 .collect(),
             replay: crate::coincide::Unreplayed::ThroughAPart,
             axes: None,
+            untried: Vec::new(),
         },
         recourse: crate::coincide::Recourse::Assert,
     }
@@ -2056,7 +2059,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
     for carry in ev
         .order
         .iter()
-        .filter_map(|&node| ev.result(node).and_then(crate::eval::NodeResult::carry))
+        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
     {
         at_rest::once_per_part_row(&mut rows, carry.findings.coincidences.iter().cloned());
     }
@@ -2065,7 +2068,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
 
 /// The `unproven-coincidence` resident's findings: each row the door
 /// leaves unproven, reported against its row set's subject.
-fn door_findings<P: crate::ProfilePayload>(
+fn door_findings<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     rows: &[DoorRows],
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
@@ -2154,7 +2157,7 @@ fn door_findings<P: crate::ProfilePayload>(
                 evidence: CheckEvidence::UnprovenCoincidence {
                     row: Box::new((*row).clone()),
                     residual: Box::new(residual.clone()),
-                    recourse: *recourse,
+                    recourse: recourse.clone(),
                     restated: Vec::new(),
                     quieting: asked.quieting.clone(),
                 },
@@ -2169,7 +2172,7 @@ fn door_findings<P: crate::ProfilePayload>(
             else {
                 unreachable!("a fold row's parent is a judged row reported as its own finding")
             };
-            restated.push(((*row).clone(), residual.clone(), *recourse));
+            restated.push(((*row).clone(), residual.clone(), recourse.clone()));
         }
     }
     Ok(findings)
@@ -2179,7 +2182,7 @@ fn door_findings<P: crate::ProfilePayload>(
 /// variables, each operation with the outputs the person named, which
 /// its finding speaks for. A part's are the part's, and none is
 /// carried here.
-fn unused<P: crate::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
+fn unused<P: crate::program::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
     let tips = doc.unused();
     let operations = tips.operations.into_iter().map(|node| {
         let named = doc
@@ -2211,7 +2214,7 @@ fn unused<P: crate::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
 ///
 /// It runs no census and no predicate of its own: the census ran once,
 /// in the gather, and this reads it.
-fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
+fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -2327,10 +2330,10 @@ pub fn subject_body<P, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
     let (node, port) = doc.defined_by(read)?;
-    let result = ev.result(node)?;
-    let value = match result.members() {
-        Some(family) => family.at(member)?,
-        None => result.value().filter(|_| member.is_empty())?,
+    let value = match ev.stand(node).ok()? {
+        crate::eval::Stand::Family(family) => family.members.at(member)?,
+        crate::eval::Stand::Value(value) if member.is_empty() => value,
+        crate::eval::Stand::Value(_) => return None,
     };
     product::sources_of(value)?
         .into_iter()

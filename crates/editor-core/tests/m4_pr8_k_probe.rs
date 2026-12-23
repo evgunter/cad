@@ -57,7 +57,7 @@ use geom_core::k_stats::{self, MarginSample, Probe, SampleOutcome};
 use topo::{validate, validate_closed};
 
 use corpus::{body_of, documents, eval, failures};
-use editor_core::{BooleanValue, NodeResult, ValuePayload};
+use editor_core::{BooleanValue, NodeStanding, Stand, ValuePayload};
 use geom_core::Tol;
 
 fn outcome_str(o: SampleOutcome) -> &'static str {
@@ -209,14 +209,16 @@ impl ValueChannelBits for Probe {
 /// A result's arm, as a scalar-free token: the coarsest channel the
 /// differential compares, and the one that catches an arm which went
 /// red at one scalar and green at the other.
-fn arm<T: topo::AtRestPolicy + geom_core::Decide>(r: Option<&NodeResult<T>>) -> &'static str {
+fn arm<T: topo::AtRestPolicy + geom_core::Decide>(
+    r: &Result<Stand<'_, T>, NodeStanding>,
+) -> &'static str {
     match r {
-        None => "absent",
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => "absent",
         // A family evaluated once per member is `ok`, as its `Family`
         // value was.
-        Some(NodeResult::Ok(_) | NodeResult::Members(_)) => "ok",
-        Some(NodeResult::Failed(_)) => "failed",
-        Some(NodeResult::Poisoned { .. }) => "poisoned",
+        Ok(_) | Err(NodeStanding::Members { .. }) => "ok",
+        Err(NodeStanding::Failed { .. }) => "failed",
+        Err(NodeStanding::Poisoned { .. }) => "poisoned",
     }
 }
 
@@ -416,28 +418,28 @@ fn probe_agrees_with_f64_row() {
 
         let lane_pass = lane_pass_nodes(&d.doc, &ev_f.order);
         for &id in &ev_f.order {
-            let rf = ev_f.result(id);
-            let rp = ev_p.result(id);
+            let rf = ev_f.stand(id);
+            let rp = ev_p.stand(id);
             assert_eq!(
-                arm(rf),
-                arm(rp),
+                arm(&rf),
+                arm(&rp),
                 "{}: node {id:?}: the two arithmetics took different result arms",
                 d.name
             );
             match (rf, rp) {
-                (Some(NodeResult::Failed(ef)), Some(NodeResult::Failed(ep))) => assert_eq!(
-                    format!("{ef:?}"),
-                    format!("{ep:?}"),
+                (Err(NodeStanding::Failed { .. }), Err(NodeStanding::Failed { .. })) => assert_eq!(
+                    format!("{:?}", crate::fixture::own_failure(&ev_f, id)),
+                    format!("{:?}", crate::fixture::own_failure(&ev_p, id)),
                     "{}: node {id:?}: refusal differs",
                     d.name
                 ),
                 (
-                    Some(NodeResult::Poisoned { through: tf }),
-                    Some(NodeResult::Poisoned { through: tp }),
+                    Err(NodeStanding::Poisoned { through: tf, .. }),
+                    Err(NodeStanding::Poisoned { through: tp, .. }),
                 ) => assert_eq!(tf, tp, "{}: node {id:?}: poisoned through", d.name),
                 // A family that is no one value: its keys and its members'
                 // logs, as its `Family` value's were compared.
-                (Some(NodeResult::Members(ff)), Some(NodeResult::Members(fp))) => {
+                (Ok(Stand::Family(ff)), Ok(Stand::Family(fp))) => {
                     if lane_pass.contains(&id) {
                         lane_splits.push((d.name, id.0.ordinal()));
                     }
@@ -458,7 +460,7 @@ fn probe_agrees_with_f64_row() {
                         d.name
                     );
                 }
-                (Some(NodeResult::Ok(vf)), Some(NodeResult::Ok(vp))) => {
+                (Ok(Stand::Value(vf)), Ok(Stand::Value(vp))) => {
                     if lane_pass.contains(&id) {
                         lane_splits.push((d.name, id.0.ordinal()));
                     }
@@ -550,7 +552,7 @@ fn probe_agrees_with_f64_row() {
         // without this arm the eps-sensitive half of the run is outside
         // everything compared here.
         if let Some(result) = d.result
-            && matches!(ev_f.result(result), Some(NodeResult::Ok(_)))
+            && ev_f.usable(result).is_ok()
         {
             let tol = Tol::witness();
             let mf = topo::mass_properties(

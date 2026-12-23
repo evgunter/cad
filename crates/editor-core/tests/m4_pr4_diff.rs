@@ -15,8 +15,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, DocEdit, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RunStatus,
-    SlotId, diff_verdicts, evaluate,
+    CancelToken, DocEdit, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SlotId,
+    evaluate, resolve::RunStatus, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
@@ -345,7 +345,7 @@ fn parallel_schedule_preserves_verdict_logs() {
         None,
         &CancelToken::new(),
         &EvalOptions {
-            epoch: editor_core::Epoch::mint(),
+            epoch: editor_core::eval::Epoch::mint(),
             parallel: true,
             boolean_sweep: topo::SweepStrategy::Idealized,
             ..EvalOptions::default()

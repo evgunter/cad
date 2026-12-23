@@ -201,7 +201,7 @@ fn var_kind_tags_are_stable() {
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`.
+/// clearance seat's `cleared`, a value claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -218,6 +218,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
 /// What a pose definition's read admits, as Python spells it: the
@@ -1140,8 +1141,8 @@ fn every_door_keeps_its_word_for_each_standing() {
 ///
 /// Every other pin in this file builds its subject by naming a variant
 /// and filling its fields. That is unavailable here: `Resolved` is
-/// decided absent from the façade (`crates/pncad/tests/all.rs`'s
-/// `NOT_CARRIED`, and its field is an arena key), and the two failure
+/// decided absent from the façade (interior to `editor_core::resolve`,
+/// and its field is an arena key), and the two failure
 /// arms that can be spelled cannot be FILLED — `Vanished` needs a
 /// `Diagnosis`, `Ambiguous` a `TieWitness`, `NodeGone` a
 /// `RecipeEditRef`, all three of them interior. So a `Resolution`
@@ -2777,7 +2778,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["node", "expected", "found"],
+        &["node", "slot", "expected", "found"],
     );
 
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
@@ -3466,7 +3467,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
                 crescent: sweep::blend::Crescent::First,
             },
-            decision,
+            decision: *decision,
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
@@ -3836,6 +3837,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             ],
             replay: pncad::document::coincide::Unreplayed::NotReplayed,
             axes: None,
+            untried: Vec::new(),
         }),
         recourse: pncad::document::coincide::Recourse::OneConstruction,
         restated: Vec::new(),
@@ -3860,8 +3862,8 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         E::UnprovenCoincidence {
             row: row.clone(),
             residual: residual.clone(),
-            recourse: *recourse,
-            restated: vec![(fold, (**residual).clone(), *recourse)],
+            recourse: recourse.clone(),
+            restated: vec![(fold, (**residual).clone(), recourse.clone())],
             quieting: quieting.clone(),
         }
     };
@@ -5989,10 +5991,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 3,
+        literals: 4,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own three words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {

@@ -86,7 +86,7 @@ impl<'de> serde::Deserialize<'de> for DocumentId {
 /// resistance is required here.
 ///
 /// Deliberately a SEPARATE vocabulary from the in-process memo's FNV
-/// [`crate::ContentKey`]: the memo key hashes evaluated inputs
+/// [`crate::eval::ContentKey`]: the memo key hashes evaluated inputs
 /// (resolved bits, ambient ε) with a non-collision-resistant hasher
 /// and never leaves the process; the pin hashes authored canonical
 /// bytes and crosses files. Do not unify them.

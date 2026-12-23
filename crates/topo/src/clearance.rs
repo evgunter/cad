@@ -228,7 +228,7 @@ mod part_distance;
 pub(crate) mod ask_stand_in {
     use std::cell::Cell;
 
-    use super::{CellBudget, EngineRefusal, FaceKey};
+    use super::{EngineRefusal, FaceKey, NearPart, SharedCell, StrangerPart, Which};
 
     thread_local! {
         static ON: Cell<bool> = const { Cell::new(false) };
@@ -260,12 +260,19 @@ pub(crate) mod ask_stand_in {
     ) -> Option<EngineRefusal> {
         ASKED.with(|n| n.set(n.get() + 1));
         if ON.with(Cell::get) {
-            Some(EngineRefusal::Budget {
-                stop: CellBudget::RunCuts {
-                    max_run_cuts: crate::injective::near_run::RUN_CUTS,
-                },
+            let separation = (0.0, f64::INFINITY);
+            Some(EngineRefusal::BracketBudget {
+                predicate: super::SELF_INTERSECTION_GAP,
                 a,
                 b,
+                max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
+                separation,
+                near: Some(Box::new(NearPart {
+                    shared: SharedCell::Face(a),
+                    of: Which::First,
+                    stranger: StrangerPart::Face(a),
+                    length: separation,
+                })),
             })
         } else {
             asked
@@ -295,12 +302,12 @@ type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 
 /// **What the part reading asks of a face's region**: where its region
 /// places a cell, where its point door places a station, or how far a
-/// box stands from the face's part of a cell ([`part_gap`]) at a band.
+/// piece stands from the face's part of a cell ([`part_gap`]) at a band.
 #[derive(Clone)]
 enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
-    Part(Cell, Point3<Interval>, Band),
+    Part(Cell, Extent, Band),
     /// A set of the carrier read about a piece, and the station of the
     /// face's chart that places it ([`crate::cell_region::Near`]).
     Near(Box<crate::cell_region::Near>, (f64, f64)),
@@ -327,19 +334,49 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
         RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(side_b, index, w, cell)),
         RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(side_b, index, w, uv)),
         RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
-        RegionAsk::Part(cell, enc, band) => {
-            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
+        RegionAsk::Part(cell, piece, band) => {
+            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, piece, band))
         }
     }
 }
 
-/// **How far a box stands from a plane face's part of a cell**
+/// **What holds every point of a piece of a part**, as [`part_gap`] reads
+/// the piece (`part_distance`'s `Stretch::extent`).
+#[derive(Clone, Copy, Debug)]
+enum Extent {
+    /// A straight piece, by its two ends' enclosures: their convex hull. In
+    /// a turned pose it is far thinner than the piece's box, which is as
+    /// thick as the piece is long.
+    Straight([Point3<Interval>; 2]),
+    /// Any other piece, by its enclosure; a point by its own.
+    Boxed(Point3<Interval>),
+}
+
+impl Extent {
+    /// What its support is read off.
+    fn hull(self) -> Hull {
+        match self {
+            Self::Straight(ends) => Hull::Segment(Box::new(ends)),
+            Self::Boxed(enc) => Hull::Box(enc),
+        }
+    }
+
+    /// A point about its middle, which only chooses a direction.
+    fn middle(self) -> Point3<f64> {
+        match self {
+            Self::Straight([a, b]) => a.map(mid_of).mid(b.map(mid_of)),
+            Self::Boxed(enc) => enc.map(mid_of),
+        }
+    }
+}
+
+/// **How far a piece stands from a plane face's part of a cell**
 /// ([`part_gap`]).
 #[derive(Clone, Copy, Debug)]
 enum PartGap {
     /// The face has no point in the cell.
     Vacant,
-    /// A distance from every point of the box to every point of the face
+    /// A distance from every point of the piece to every point of the face
     /// in the cell, from below.
     Low(f64),
     /// No part is read: off a plane, a window read through a motion, or
@@ -364,16 +401,10 @@ impl Regions<'_> {
         }
     }
 
-    /// How far the box `enc` stands from the face `of`'s part of `cell`
+    /// How far `piece` stands from the face `of`'s part of `cell`
     /// ([`part_gap`]), searched until it passes `band`.
-    fn part(
-        &mut self,
-        of: &FaceRead<'_>,
-        cell: Cell,
-        enc: Point3<Interval>,
-        band: Band,
-    ) -> PartGap {
-        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+    fn part(&mut self, of: &FaceRead<'_>, cell: Cell, piece: Extent, band: Band) -> PartGap {
+        match (self.read)(of, RegionAsk::Part(cell, piece, band)) {
             RegionAnswer::Part(g) => g,
             _ => PartGap::Unread,
         }
@@ -1239,14 +1270,23 @@ pub enum EngineRefusal {
         /// that share nothing. Boxed, as [`Self::Sliver`]'s is.
         near: Option<Box<NearPart>>,
     },
-    /// **Two faces that share nothing, their least distance undecided at
-    /// the bracket's own budget** (`[tolerance.measure]`: a deciding
-    /// predicate still undecided at the budget is a refusal, and it
-    /// carries the enclosure): the bracket ([`least_distance`]) still
-    /// straddles the band's edge, its lower end above the band's zero,
-    /// when its levels reach [`DEFAULT_MAX_BRACKET_PAIRS`]. A sibling of
-    /// [`Self::Budget`] rather than one of its [`CellBudget`]s, which
-    /// name the walk's own bounds and carry no enclosure.
+    /// **A least distance undecided at its bracket's own budget**
+    /// (`[tolerance.measure]`: a deciding predicate still undecided at the
+    /// budget is a refusal, and it carries the enclosure): refinement
+    /// still paid when it ran out. [`Self::BandGap`]'s two readings raise
+    /// it, told apart by `near` as there:
+    /// - **two faces that share nothing** (`near` is `None`): the bracket
+    ///   ([`least_distance`]) still straddles the band's edge, its lower
+    ///   end above the band's zero, when its levels reach
+    ///   [`DEFAULT_MAX_BRACKET_PAIRS`].
+    /// - **two faces that share an edge or a vertex** (`near` names the
+    ///   part): the part's bracket is neither past the band nor within it
+    ///   after `near_run::RUN_CUTS` cuts of a pair. Its lower end may be
+    ///   zero, as where the part lies on the other face.
+    ///
+    /// A sibling of [`Self::Budget`] rather than one of its
+    /// [`CellBudget`]s, which name the walk's own bounds and carry no
+    /// enclosure.
     BracketBudget {
         /// The funnel site the bracket was read at.
         predicate: &'static str,
@@ -1254,11 +1294,16 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
-        /// The bracket's budget, in cell pairs.
+        /// The bracket's budget, in cell pairs: those read, or, where
+        /// `near` names a part, those cut.
         max_bracket_pairs: usize,
-        /// The bracket of the two faces' least distance when the budget
-        /// ran out, `(lo, hi)` in metres.
+        /// The bracket when the budget ran out, `(lo, hi)` in metres: of
+        /// the two faces' least distance where `near` is `None`, else of
+        /// the named part's least distance to the other face, its upper
+        /// end infinite where no point of that face was placed.
         separation: (f64, f64),
+        /// The part read, as [`Self::BandGap`]'s.
+        near: Option<Box<NearPart>>,
     },
     /// A budget was exhausted, typed and named, on a cell pair of two
     /// faces: the pair whose split it refused, or the first pair of a
@@ -1462,11 +1507,17 @@ impl EngineRefusal {
                 b,
                 max_bracket_pairs,
                 separation,
-            } => format!(
-                "{predicate} max_bracket_pairs={max_bracket_pairs} first={a:?} second={b:?} \
-                 [{}, {}]",
-                separation.0, separation.1
-            ),
+                near,
+            } => {
+                let near = near.as_ref().map_or_else(String::new, |n| {
+                    format!(" {} {} {:?}", n.shared.payload(), n.of.name(), n.stranger)
+                });
+                format!(
+                    "{predicate} max_bracket_pairs={max_bracket_pairs} first={a:?} second={b:?} \
+                     [{}, {}]{near}",
+                    separation.0, separation.1
+                )
+            }
             Self::Budget { stop, a, b } => format!("{stop:?} first={a:?} second={b:?}"),
             Self::Unsupported {
                 carrier,
@@ -1635,7 +1686,31 @@ impl EngineRefusal {
                 a,
                 b,
                 max_bracket_pairs,
+                near: Some(n),
+                ..
+            } => {
+                write!(f, "beside {} of face {a:?} of ", n.shared.payload())?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    ", the least distance of the part {:?} of the {} face to the other face lies \
+                     in [{:e}, {:e}] m, which {predicate}'s ambiguity band does not decide, after \
+                     {max_bracket_pairs} cuts, its budget",
+                    n.stranger,
+                    n.of.name(),
+                    n.length.0,
+                    n.length.1
+                )
+            }
+            Self::BracketBudget {
+                predicate,
+                a,
+                b,
+                max_bracket_pairs,
                 separation: (lo, hi),
+                near: None,
             } => {
                 write!(f, "the least distance between face {a:?} of ")?;
                 first(f)?;
@@ -1679,16 +1754,6 @@ impl EngineRefusal {
                         f.write_str(
                             " could not be bisected: its midpoint lands on an endpoint, so the \
                              f64 grid itself is the bound",
-                        )
-                    }
-                    CellBudget::RunCuts { max_run_cuts } => {
-                        f.write_str("beside a cell shared by ")?;
-                        pair(f)?;
-                        write!(
-                            f,
-                            ", the distance from a part of one face's boundary that does not \
-                             meet it to the other face was cut {max_run_cuts} times, its \
-                             budget, and is still neither past the band nor within it"
                         )
                     }
                     CellBudget::RunFloor => {
@@ -2036,15 +2101,9 @@ pub enum CellBudget {
     Resolution,
     /// The injectivity question's part reading beside a shared cell, a
     /// bracket of the distance from a part of one face's boundary that
-    /// does not meet the cell to the other face, was cut this many times
-    /// against that face's cells, its budget, and the bracket is still
-    /// neither past the band nor within it.
-    RunCuts {
-        /// The bound.
-        max_run_cuts: u32,
-    },
-    /// The same part reading stopped at the cutter's floor, before its
-    /// budget: neither the piece of the part nor the cell of the face it
+    /// does not meet the cell to the other face, stopped at the cutter's
+    /// floor before its own budget ([`EngineRefusal::BracketBudget`]):
+    /// neither the piece of the part nor the cell of the face it
     /// was read against halves (its midpoint lands on an end), so the
     /// `f64` grid itself is the bound, and the bracket is still neither
     /// past the band nor within it.
@@ -3680,6 +3739,7 @@ where
                                     &mut self.locals,
                                     &task,
                                     (x, y),
+                                    band,
                                     &mut Candidate::station_door(&mut self.region, &task, (x, y)),
                                 ) =>
                             {
@@ -3857,7 +3917,8 @@ where
                             floor,
                             &mut door,
                         ))
-                    || (self.injective && one_sphere(&mut self.locals, &task, (x, y), &mut door))
+                    || (self.injective
+                        && one_sphere(&mut self.locals, &task, (x, y), band, &mut door))
                     || parted_about_loci(
                         &mut self.locals,
                         &task,
@@ -3995,6 +4056,7 @@ where
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
                         separation,
+                        near: None,
                     }),
                     Least::Open => {
                         split.below = true;
@@ -4414,6 +4476,7 @@ fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
+    band: Band,
     door: Door<'_>,
 ) -> bool {
     let pair = task.pair;
@@ -4431,9 +4494,9 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    if !matches!(x.surface, Surface::Sphere { .. }) {
+    let Surface::Sphere { radius, .. } = x.surface else {
         return false;
-    }
+    };
     let (Some(fa), Some(fb)) = (
         locals.frontier(false, task.i, x),
         locals.frontier(true, task.j, y),
@@ -4453,6 +4516,7 @@ fn one_sphere<T: Real>(
     injective::one_sphere_meets_on_shared(
         (&fa, &fb),
         ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
+        (radius.get(), band),
         &mut off,
     )
 }
@@ -6455,9 +6519,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
-        // The outer loop's half-edges in the walk's order; `None` once a
-        // ring has edges.
-        let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        // Each loop's half-edges in the walk's order, the outer loop's and
+        // then each ring's that has edges.
+        let mut outer: Vec<HalfEdgeKey> = Vec::new();
+        let mut rings: Vec<Vec<HalfEdgeKey>> = Vec::new();
         // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
             let meet = if surface.spline_chart().is_some() {
@@ -6475,6 +6540,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
+            let mut walk = Vec::new();
             for member in &members {
                 let p = point(&body.member_point(member));
                 out.vertices.insert(member.vertex(), p);
@@ -6484,14 +6550,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let ek = edge.key();
                     halves.entry(ek).or_default().push(he);
                     cycle = true;
-                    if role.is_outer() {
-                        if let Some(o) = outer.as_mut() {
-                            o.push(he);
-                        }
-                    } else {
-                        outer = None;
-                    }
+                    walk.push(he);
                 }
+            }
+            if role.is_outer() {
+                outer = walk;
+            } else if cycle {
+                rings.push(walk);
             }
             let rows = if cycle {
                 crate::pcurves::Lift::read(body, lk).ok()
@@ -6582,6 +6647,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect();
             out.edges.push(Rim {
                 pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
+                plane_image: injective::PlaneImage::default(),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
                     .then(|| curve.carrier().stated_lower_ends())
@@ -6591,8 +6657,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 uses,
             });
         }
-        out.outer = outer.filter(|o| !o.is_empty()).and_then(|o| {
-            o.iter()
+        let rows = |walk: &Vec<HalfEdgeKey>| -> Option<Vec<(usize, bool)>> {
+            walk.iter()
                 .map(|&he| {
                     let ek = *edge_of.get(&he)?;
                     let i = out.edges.iter().position(|r| r.key == ek)?;
@@ -6600,7 +6666,14 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     Some((i, e.he_plus == he))
                 })
                 .collect()
-        });
+        };
+        out.walk = (|| {
+            Some(injective::Walk {
+                outer: rows(&outer)?,
+                rings: rings.iter().map(rows).collect::<Option<_>>()?,
+            })
+        })()
+        .filter(|w| !(w.outer.is_empty() && w.rings.is_empty()));
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out))
     })
@@ -7368,7 +7441,7 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
 ) -> bool {
     (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
         || parted_on_faces(locals, task, (x, y), c, band, search, door)
-        || one_sphere(locals, task, (x, y), door)
+        || one_sphere(locals, task, (x, y), band, door)
         || parted_about_loci(locals, task, (x, y), c, band, true, door)
 }
 
@@ -7435,8 +7508,9 @@ enum Hulls {
 /// read as the face's part of it ([`injective::plane_part_corners`]),
 /// and each sphere face's cell whose band off the poles holds none of
 /// the face as the cover over its sliver at the pole it reaches
-/// ([`LocalMemo::poles`]: the face's part of the cell is then at most
-/// that pole), every other side whole ([`Hull::of`]). A cell that has no
+/// ([`LocalMemo::poles`]: the face's part of the cell is then within that
+/// sliver, the pole and the strip beside it as far out as the boundary's
+/// own boxes at the pole, no wider than the chart's slack), every other side whole ([`Hull::of`]). A cell that has no
 /// band and reaches no pole is vacant; one reaching both poles names a
 /// sliver at each and is read whole, as one hull over two slivers would
 /// be the cell's own again. A part is read in its body's
@@ -7623,7 +7697,7 @@ fn parted_about_loci<T: Real>(
 enum Held<'h> {
     /// A net's points, a part's corners (each point of a part lies in the
     /// hull of some piece's quadrilateral's corners, so in the hull of
-    /// all of them) or a box's one enclosed point.
+    /// all of them), a segment's two ends or a box's one enclosed point.
     Points(Vec<Point3<Interval>>),
     /// An analytic carrier's cover over the cell.
     Cover(&'h Cover<Interval>),
@@ -7636,6 +7710,7 @@ impl Held<'_> {
             Hull::Part(ref pieces) => {
                 Held::Points(pieces.iter().flatten().flatten().copied().collect())
             }
+            Hull::Segment(ref ends) => Held::Points(ends.to_vec()),
             Hull::Box(enc) => Held::Points(vec![enc]),
             Hull::Chart(ref cover) => Held::Cover(cover),
         }
@@ -7697,7 +7772,8 @@ fn apart_about_loci(
 /// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
 /// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
 /// refuses, the cell's box; or a plane face's part of it, piece by
-/// piece ([`parted_on_faces`]).
+/// piece ([`parted_on_faces`]). What a part's piece is read against a cell
+/// by is one too ([`Extent::hull`]).
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -7707,6 +7783,8 @@ enum Hull {
     Part(Rc<injective::PlanePart>),
     /// The carrier's cover over the cell, read in its frame.
     Chart(Box<Cover<Interval>>),
+    /// The convex hull of two points' enclosures: a straight piece's ends.
+    Segment(Box<[Point3<Interval>; 2]>),
     Box(Point3<Interval>),
 }
 
@@ -7777,22 +7855,25 @@ impl Hull {
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
             }
+            Self::Segment(ref ends) => {
+                geom_core::SpanLocate::enclosure_hull(at(ends[0]), at(ends[1]))
+            }
             Self::Box(enc) => at(enc),
         }
     }
 }
 
-/// **How far the box `enc` stands from a plane face's part of `cell`,
-/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// **How far `piece` stands from a plane face's part of `cell`, from
+/// below** (the part reading's ask, [`RegionAsk::Part`]): the
 /// face's part of the cell as the walk reads it
 /// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
 /// of the face in the cell lying in the convex hull of each of its
 /// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
-/// any direction. The gap between the box's support and the part's along
-/// a direction is then a distance from every point of the box to every
-/// point of the face in the cell, from below ([`support_gap`]), read
-/// along the plane's normal and the line between the two boxes' centres
-/// and searched from the better ([`searched_separation`]) until it is
+/// any direction. The piece lies in its [`Extent`]. The gap between the
+/// extent's support and the part's along a direction is then a distance
+/// from every point of the piece to every point of the face in the cell,
+/// from below ([`support_gap`]), read along the plane's normal and the
+/// line between the two middles and searched from the better ([`searched_separation`]) until it is
 /// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
 /// holding no point of the face; [`PartGap::Unread`] off a plane, where
 /// that reader reads no part, or where the window is read through a
@@ -7803,7 +7884,7 @@ fn part_gap<T: Real>(
     (side_b, index): (bool, usize),
     w: &Window<'_, T>,
     cell: Cell,
-    enc: Point3<Interval>,
+    piece: Extent,
     band: Band,
 ) -> PartGap {
     if w.placed.is_some() {
@@ -7815,16 +7896,12 @@ fn part_gap<T: Real>(
     let Some(hull) = Hull::part(part) else {
         return PartGap::Vacant;
     };
-    let piece = Hull::Box(enc);
     let (u, v) = centre(cell.u, cell.v);
     let n = w.surface.point_normal(u, v);
     let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
-    let centres = Vec3::new(
-        mid_of(cell.enc.x) - mid_of(enc.x),
-        mid_of(cell.enc.y) - mid_of(enc.y),
-        mid_of(cell.enc.z) - mid_of(enc.z),
-    );
-    let Some(from) = [normal, centres]
+    let middles = cell.enc.map(mid_of) - piece.middle();
+    let piece = piece.hull();
+    let Some(from) = [normal, middles]
         .into_iter()
         .filter_map(|n| support_gap(&piece, &hull, n).map(|gap| (n, gap)))
         .reduce(further)
@@ -10162,7 +10239,8 @@ mod wiring_rows {
                 .expect("a face meets the first");
             let (verdict, asked) = refusing(|| ask(&faces));
             assert_eq!(asked, 1, "{order}: one pair is asked");
-            let super::Embedding::Refused(super::EngineRefusal::Budget { a, b, .. }) = verdict
+            let super::Embedding::Refused(super::EngineRefusal::BracketBudget { a, b, .. }) =
+                verdict
             else {
                 panic!("{order}: the held refusal: {verdict:?}");
             };
@@ -15654,6 +15732,71 @@ mod radial_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use geom_core::{Bounds as _, Point3, Tol, Vec3};
+
+    use super::{boundary_for_rows, injective};
+    use crate::test_support_fixtures::{plant_ring_face, prism_z};
+
+    /// **The lift keeps every loop's walk as the body runs it**: the top
+    /// of a square prism with a triangle and a five-sided rim planted in
+    /// it. Its walk is the square's four edges, and a ring each of three
+    /// and five. In each loop every row ends where the next starts, each
+    /// runs its edge the way the face's use of it does, and the rings wind
+    /// against the outer loop about the face's normal.
+    ///
+    /// Red if the lift drops a ring, or lists a loop's rows backward, with
+    /// their senses turned or not.
+    #[test]
+    fn a_ringed_faces_walks_are_its_loops_as_the_body_runs_them() {
+        let tol = Tol::witness();
+        let square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+        let mut prism = prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let outer = prism.body.get_face(prism.top_face).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first: at } = prism.body.get_loop(outer).unwrap().boundary
+        else {
+            panic!("the top's rim is a cycle");
+        };
+        let top = |(x, y): (f64, f64)| Point3::new(x, y, 1.0);
+        for rim in [
+            &[(0.5, 0.5), (1.5, 0.5), (0.5, 1.5)][..],
+            &[(2.0, 2.0), (3.5, 2.0), (3.5, 3.0), (3.0, 3.5), (2.0, 3.0)],
+        ] {
+            let rim: Vec<_> = rim.iter().copied().map(top).collect();
+            plant_ring_face(&mut prism.body, at, &rim, tol);
+        }
+        let top = boundary_for_rows(&prism.body, prism.top_face).unwrap();
+        let injective::Walk { outer, rings } = top.walk.as_ref().unwrap();
+        let mut sizes: Vec<_> = rings.iter().map(Vec::len).collect();
+        sizes.sort_unstable();
+        assert_eq!((outer.len(), sizes), (4, vec![3, 5]), "every loop");
+        let wound = |rows: &[(usize, bool)]| {
+            let ends = |(i, plus): (usize, bool)| {
+                let r = &top.edges[i];
+                assert_eq!(r.uses.len(), 1, "edge {i}: used once");
+                assert_eq!(r.uses[0].plus, plus, "edge {i}: run as the face uses it");
+                if plus { r.ends } else { [r.ends[1], r.ends[0]] }
+            };
+            let at = |v| top.vertices[&v].map(|c| 0.5 * (c.lo() + c.hi()));
+            let base = at(ends(rows[0])[0]);
+            let next = rows.iter().cycle().skip(1);
+            let mut sum = Vec3::new(0.0, 0.0, 0.0);
+            for (&step, &next) in rows.iter().zip(next) {
+                let [from, to] = ends(step);
+                assert_eq!(to, ends(next)[0], "a row ends where the next starts");
+                sum = sum + (at(from) - base).cross(at(to) - base);
+            }
+            sum.z
+        };
+        assert!(wound(outer) > 0.0, "the rim, about the top's normal");
+        for ring in rings {
+            assert!(wound(ring) < 0.0, "a ring, against it");
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod floor_rows {
     use geom_core::{Band, Tol};
 
@@ -15840,7 +15983,7 @@ mod pole_part_rows {
     };
     use crate::FaceContainment;
     use crate::cell_region::station_region;
-    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, sphere_pole_slivers};
+    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, floats, sphere_pole_slivers};
 
     type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
@@ -16050,6 +16193,57 @@ mod pole_part_rows {
             ),
             "the lune's cell, read as its pole, parts from the other face's cell"
         );
+    }
+
+    /// The window with every joint of its boundary at a pole moved to `n`
+    /// floats past the pole's latitude, short of it where `n` is negative:
+    /// a rounding a row's value there may land on.
+    pub(super) fn poles_rounded<'a>(w: &Window<'a, f64>, n: i32) -> Window<'a, f64> {
+        let end = floats(FRAC_PI_2, n);
+        let mut w = w.clone();
+        let uses = w.boundary.edges.iter_mut().flat_map(|e| &mut e.uses);
+        let mut moved = 0;
+        for joint in uses.flat_map(|us| us.image.iter_mut().flatten()) {
+            let v = joint.y.hi();
+            if FRAC_PI_2 - v.abs() < 1e-12 {
+                let v = end.copysign(v);
+                joint.y = Interval::from_bounds(v, v);
+                moved += 1;
+            }
+        }
+        assert_eq!(moved, 4, "the lune's two meridians each end at both poles");
+        w
+    }
+
+    /// **A cell no taller than the pole joints' rounding is the pole.** The
+    /// lune's joints one to eight floats short of each pole's latitude,
+    /// and its cell `u ∈ [1, 1.1]`, inside the lune, from the window's end
+    /// to the joints' own latitude: it holds the face at the pole alone,
+    /// and is its sliver there. (The rows' own boxes run past the pole,
+    /// and their fold alone reaches the joints up to four floats short.)
+    /// A tall cell beside the lune names its sliver out to that latitude,
+    /// so the strip between the joints and the pole is read with it.
+    ///
+    /// *Breaks if* a joint short of a pole is read as in the band, or the
+    /// strip past it is left out of the sliver.
+    #[test]
+    fn a_cell_at_the_latitude_a_pole_joint_rounds_to_is_the_pole() {
+        let (body, face, _) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        for n in 1..=8 {
+            let short = poles_rounded(&x, -n);
+            let joint = floats(FRAC_PI_2, -n);
+            for v in [(south_end(), -joint), (joint, north_end())] {
+                let read = slivers(&short, &short.boundary, (1.0, 1.1), v);
+                assert_eq!(read, Some(vec![((1.0, 1.1), v)]), "{n} floats short, {v:?}");
+                let tall = if v.0 < 0.0 { (v.0, -1.4) } else { (1.4, v.1) };
+                let read = slivers(&short, &short.boundary, (2.5, 2.6), tall);
+                assert!(
+                    matches!(read.as_deref(), Some(&[(_, (lo, hi))]) if lo <= v.0 && v.1 <= hi),
+                    "{n} floats short, the strip {v:?} in the sliver: {read:?}"
+                );
+            }
+        }
     }
 
     /// **The injectivity walk on one task**, `(a of w[i], b of w[j])`, at
@@ -16494,7 +16688,7 @@ mod one_chart_rows {
     use geom_core::{Bounds, Point3, Tol, Vec3};
 
     use super::pole_part_rows::{
-        door, lune, lune_tilted, off, south_end, task, two_sided, walk_one,
+        band, door, lune, lune_tilted, off, poles_rounded, south_end, task, two_sided, walk_one,
     };
     use super::{
         Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
@@ -16513,7 +16707,13 @@ mod one_chart_rows {
         (a, b): (Cell, Cell),
         place: &mut dyn FnMut(bool, (f64, f64)) -> Option<FaceContainment>,
     ) -> bool {
-        one_sphere(&mut LocalMemo::default(), &task(0, 1, a, b), (x, y), place)
+        one_sphere(
+            &mut LocalMemo::default(),
+            &task(0, 1, a, b),
+            (x, y),
+            band(),
+            place,
+        )
     }
 
     /// The lune sheet's two faces' windows, and the two windows' indices.
@@ -16651,6 +16851,42 @@ mod one_chart_rows {
         assert!(!asked(Some(&slide), None), "the lune placed");
         assert!(!asked(None, Some(&slide)), "the rest placed");
         assert!(!asked(Some(&slide), Some(&slide)), "both placed");
+    }
+
+    /// **The pair at a pole the two faces share is read whichever way its
+    /// joints round.** The two faces' cells `[1.8, 2.0]` and `[1.85, 2.0]`
+    /// at each pole, the two faces' joints there each two floats short of
+    /// the pole's latitude to one past it. A second copy of the lune in
+    /// the rest's place, its joints rounded alike, overlaps the lune at
+    /// the pole, and is not read.
+    ///
+    /// *Breaks if* a joint short of a pole is read as in the band, where
+    /// its box over the face's whole `u` crosses the cells, or if a column
+    /// at the pole is not shown off one face.
+    #[test]
+    fn a_pair_at_a_shared_pole_is_read_whichever_way_its_joints_round() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| door(&body, if b { other } else { face }, p);
+        let mut as_lune = |_: bool, p| door(&body, face, p);
+        for (na, nb) in (-2..=1).flat_map(|na| (-2..=1).map(move |nb| (na, nb))) {
+            let (x, y) = (poles_rounded(&x, na), poles_rounded(&y, nb));
+            let mut twin = poles_rounded(&x, nb);
+            twin.face = other;
+            for (va, vb) in [
+                ((south_end(), -1.4), (south_end(), -1.45)),
+                ((1.4, -south_end()), (1.45, -south_end())),
+            ] {
+                let cells = |y| (Cell::on(&x, (1.8, 2.0), va), Cell::on(y, (1.85, 2.0), vb));
+                let what = format!("the joints {na} and {nb} floats past the pole, {va:?}");
+                assert!(read(&x, &y, cells(&y), &mut place), "{what}");
+                assert!(
+                    !read(&x, &twin, cells(&twin), &mut as_lune),
+                    "{what}, two copies of the lune"
+                );
+            }
+        }
     }
 
     /// **The walk certifies the meridian pair unsplit, on the touching
@@ -16904,7 +17140,7 @@ mod one_chart_rows {
             let own = window_of(&body, face, Which::First, None).unwrap().boundary;
             let mut turned = own.clone();
             turned.sense = !turned.sense;
-            let walk = turned.outer.as_mut().expect("the lune's walk");
+            let walk = &mut turned.walk.as_mut().expect("the lune's walk").outer;
             walk.reverse();
             for (_, plus) in walk {
                 *plus = !*plus;
@@ -17051,6 +17287,7 @@ mod one_chart_rows {
             injective::one_sphere_meets_on_shared(
                 (&frontier(&x), &frontier(&y)),
                 ((u, v), (u, v)),
+                (Interval::from_bounds(1.0, 1.0), band()),
                 |b, _| !b,
             ),
             "the control: the chart argument alone holds"

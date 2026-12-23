@@ -52,3 +52,95 @@ each step by what it is, with its step name in parentheses ("declare
 the joint tangent (the `tangent` step)", "a `line` for a straight
 continuation") rather than by one door's call, would serve the
 builder, Python and the viewer alike.
+
+## Met again in an exploratory drive (2026-12-23)
+
+`JUNCTION_TURN_LEVER` is met on an ordinary profile (`drive.rs`, main at `0561d22df`): a slot's end, a
+side that leaves an arc along its tangent. Points (0, 0), (30, 0), a tangent
+arc to (30, 15), then `line to` (0, 15) and close. The refusal is shown three
+times and says
+
+> … if smooth, declare it: .tangent() (.tangent().tangent_arc_to(p) for an
+> arc), or, to continue straight, .continue_to(p) or line(len); …
+
+The menu's words for these are `continue smoothly`, `continue straight to`
+and a length. None of them is in the sentence. The first one named,
+`continue smoothly` before the same `line to`, is refused in turn ("the
+LineTo verb is not a legal continuation of tip state DirectedIncoming"),
+which `a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it` will
+let build. `continue straight to` works. This was the longest stop in the
+drawing of the profile.
+
+```
+window 1280 800
+settle
+click "Add"
+click "New profile"
+settle
+click "m"
+click "mm"
+click "Add path loop"
+settle
+click "pick a verb"
+click "start at"
+settle
+click "☰"
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "line to"
+settle
+click "10 mm"
+type "30"
+key Enter
+click "☰" 1
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "continue smoothly"
+settle
+click "☰" 2
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "tangent arc to"
+settle
+click "☰" 3
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "line to" 1
+settle
+click "30 mm" 2
+type "10"
+key Enter
+click "0 mm" 3
+type "-10"
+key Enter
+click "☰" 4
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "line to" 2
+settle
+click "point" 3
+settle
+click "Start (close)"
+settle
+click "10 mm"
+type "0"
+key Enter
+click "-10 mm"
+type "15"
+key Enter
+settle
+click "Extrude"
+settle
+type "8"
+key Enter
+```

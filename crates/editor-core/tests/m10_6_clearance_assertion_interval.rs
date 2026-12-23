@@ -56,8 +56,8 @@ use editor_core::clearance::{ClearanceRefusal, ClearanceReport, ClearanceVerdict
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution, DocEdit, EvalOptions,
-    Formula, FreeVar, LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId,
-    SitedRef, UnitSym, ValuePayload, VarName,
+    Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef,
+    UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 
@@ -297,12 +297,12 @@ fn eval_over_prior<T: editor_core::test_support::AnyEvaluate>(
 }
 
 /// The clearance report an evaluation holds for `assertion`.
-fn report_of<T: editor_core::EvalScalar>(
+fn report_of<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     assertion: RecipeNodeId,
 ) -> ClearanceReport {
-    let Some(NodeResult::Ok(value)) = ev.result(assertion) else {
-        panic!("the assertion evaluated: {:?}", ev.result(assertion));
+    let Ok(value) = ev.usable(assertion) else {
+        panic!("the assertion evaluated: {:?}", ev.stand(assertion));
     };
     let ValuePayload::Assertion(AssertionVerdict::Clearance(report)) = &value.payload else {
         panic!("a clearance assertion's value is the sweep's report");
@@ -1415,7 +1415,7 @@ fn redefined<T: editor_core::test_support::AnyEvaluate>(
 }
 
 /// The distance of the pair a violated verdict cites.
-fn violated_at<T: editor_core::EvalScalar>(
+fn violated_at<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     assertion: RecipeNodeId,
 ) -> f64 {

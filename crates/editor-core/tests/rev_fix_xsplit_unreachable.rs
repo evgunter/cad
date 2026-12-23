@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 
 use editor_core::{
     CapEnd, DocumentId, EvalOptions, Formula, MateRef, Node, ProfileDoc, RecipeNodeId, StableName,
-    derivation_nodes, split,
+    resolve::derivation_nodes, split,
 };
 use fixture::resolver::in_part;
 use fixture::{in_copy, in_member, insert};

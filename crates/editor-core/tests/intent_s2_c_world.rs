@@ -13,7 +13,7 @@ use crate::fixture::value_channel::body_digest;
 use crate::fixture::{insert, insert_pinned, len, on_frame, place, slid, square};
 use editor_core::{
     AssertionRelation, CapEnd, ChecksConfig, DocEdit, DocumentId, EntityKind, InlineError,
-    Maintenance, MeasurePrimitive, Node, NodeResult, ProductError, ProfileDoc, RecipeNodeId,
+    Maintenance, MeasurePrimitive, Node, NodeStanding, ProductError, ProfileDoc, RecipeNodeId,
     RoleSeg, SitedRef, SplitError, StableName, product, product_named, run_checks,
 };
 use geom_core::Tol;
@@ -242,7 +242,7 @@ fn a_measured_and_asserted_block_placed_is_the_product() {
     let (doc, _) = place(doc, b);
     let run = ev(&doc);
     let body = product(&doc, &run, Tol::witness()).expect("the placed block is the product");
-    let Some(NodeResult::Ok(value)) = run.result(b) else {
+    let Ok(value) = run.usable(b) else {
         panic!("the block evaluates")
     };
     let editor_core::ValuePayload::Body(own) = &value.payload else {
@@ -287,11 +287,11 @@ fn a_failing_measure_and_its_assertion_gate_no_placement() {
     let (doc, _) = place(doc, b);
     let run = ev(&doc);
     assert!(
-        matches!(run.result(measure), Some(NodeResult::Failed(_))),
+        matches!(run.usable(measure), Err(NodeStanding::Failed { .. })),
         "the premise: the measure refuses"
     );
     assert!(
-        !matches!(run.result(assertion), Some(NodeResult::Ok(_))),
+        run.usable(assertion).is_err(),
         "and the assertion over it has no verdict"
     );
     product(&doc, &run, Tol::witness()).expect("the placed block is the product");
@@ -391,7 +391,10 @@ fn two_identity_placements_of_one_body_are_two_copies() {
     for placement in [p, q] {
         let copy = crate::fixture::product_name(&doc, &run, (placement, cap(a, CapEnd::End)));
         assert!(
-            matches!(names.lookup(&copy), Some(editor_core::Entry::Unique(_))),
+            matches!(
+                names.lookup(&copy),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "the block's end cap is named once in copy {placement:?}"
         );
     }
@@ -784,8 +787,8 @@ fn inline_carries_a_reader_of_an_instance_whose_part_places_at_a_pose() {
         "the boolean reads the copy of the spliced placement's copy in the host's world"
     );
     let body = |run: &editor_core::Evaluation<f64>| {
-        let Some(NodeResult::Ok(value)) = run.result(fused) else {
-            panic!("the boolean evaluates: {:?}", run.result(fused))
+        let Ok(value) = run.usable(fused) else {
+            panic!("the boolean evaluates: {:?}", run.stand(fused))
         };
         let editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) =
             &value.payload

@@ -42,8 +42,9 @@ use crate::fixture;
 use corpus::{documents, eval, failures};
 use editor_core::eval::KeyHasher;
 use editor_core::{
-    AssertionVerdict, BooleanValue, CancelToken, ContentKey, Dimension, EvalOptions, Evaluation,
-    LoopProgram, Node, NodeResult, ProfileProgram, SplitSide, ValuePayload, product_recorded,
+    AssertionVerdict, BooleanValue, CancelToken, Dimension, EvalOptions, Evaluation, LoopProgram,
+    Node, NodeStanding, ProfileProgram, SplitSide, Stand, ValuePayload, eval::ContentKey,
+    product_recorded,
 };
 use geom::{Curve3, Surface};
 use geom_core::{Bounds, Decide, Dual64, Tol};
@@ -268,13 +269,16 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
     for &id in &ev.order {
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
-        match ev.result(id) {
-            None => d.u64(0),
-            Some(NodeResult::Failed(_)) => d.u64(1),
-            Some(NodeResult::Poisoned { .. }) => d.u64(2),
+        match ev.stand(id) {
+            Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+                d.u64(0);
+            }
+            Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
+            Err(NodeStanding::Failed { .. }) => d.u64(1),
+            Err(NodeStanding::Poisoned { .. }) => d.u64(2),
             // A family of bodies digests as its `Instances` value did:
             // the bodies its read gathers, each at its place.
-            Some(NodeResult::Members(family)) if family.of_bodies() => {
+            Ok(Stand::Family(family)) if family.of_bodies() => {
                 d.u64(3);
                 d.u64(18);
                 let bodies = family
@@ -294,11 +298,11 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
             // A family of anything else digests as its `Family` value
             // did, its members its own nodes' values, digested where
             // each is read.
-            Some(NodeResult::Members(_)) => {
+            Ok(Stand::Family(_)) => {
                 d.u64(3);
                 d.u64(19);
             }
-            Some(NodeResult::Ok(v)) => {
+            Ok(Stand::Value(v)) => {
                 d.u64(3);
                 match &v.payload {
                     ValuePayload::Profile(p) => {

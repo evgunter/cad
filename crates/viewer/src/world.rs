@@ -14,7 +14,7 @@
 //! is drawn as its pieces: each operand it reads is drawn as itself,
 //! where it stands. Which readers have a value is the landed run's
 //! ([`RunStanding`]): a body some reader with no value reads is drawn,
-//! and is a **stand-in** for that reader
+//! and is a **stand-in** for every such reader
 //! ([`Picture::stands_in_for`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.
@@ -605,14 +605,20 @@ impl Picture {
         !self.product.iter().any(|piece| piece.draws(node, body))
     }
 
-    /// **The reader with no value body `body` of `node` stands in for**,
-    /// the first in document order where several read it; `None` for
-    /// a body no such reader reads.
-    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
-        self.stand_ins
-            .iter()
-            .find(|stand_in| stand_in.node == node && stand_in.covers.covers(body))
-            .map(|stand_in| stand_in.reader)
+    /// **The readers with no value body `body` of `node` stands in for**,
+    /// in document order, each once; empty for a body no such reader
+    /// reads.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+        let mut readers = Vec::new();
+        for stand_in in &self.stand_ins {
+            if stand_in.node == node
+                && stand_in.covers.covers(body)
+                && !readers.contains(&stand_in.reader)
+            {
+                readers.push(stand_in.reader);
+            }
+        }
+        readers
     }
 
     /// **Which bodies of `node` the drawings cover**, by body index, or
