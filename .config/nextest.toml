@@ -219,7 +219,7 @@ failure-output = "immediate-final"
 #    0.29 s  viewer::all tree_badges::two_faults_in_succession_on_one_placement_never_serve_a_stale_one
 #    0.27 s  viewer::all assembly_display::a_replacement_takes_the_landings_untaken_report
 # Read at the gate when PR 9818 edited their files (the gate's build, alone;
-# the first three timed on its base too, and as slow there):
+# the first timed on its base too, and as slow there):
 #    0.28 s  viewer::all cascade_delete::the_delete_affordance_names_the_count_and_the_kinds
 #    0.28 s  viewer::all cascade_delete::a_mid_chain_delete_takes_exactly_the_downstream_cone
 #    0.27 s  viewer::all cascade_delete::deleting_a_leaf_commits_exactly_one_edit
