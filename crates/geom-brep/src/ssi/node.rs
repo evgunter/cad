@@ -735,6 +735,97 @@ pub(crate) fn step_at(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod side_rows {
+    use geom::{NurbsSurface, Surface};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{alone_in, node_end};
+    use crate::ssi::enclose::NurbsBoxes;
+    use crate::ssi::exhaust::UvRect;
+    use crate::ssi::residual::ImplicitForm;
+
+    /// Whether the node at the corner `(0, 0)` of `wall`, against `z = 0`,
+    /// is proved alone over `[0, u] × [0, v]`.
+    fn alone(wall: &NurbsSurface<f64>, u: f64, v: f64) -> bool {
+        let level = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let form = ImplicitForm::of(&level).expect("a plane");
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let jets = NurbsBoxes::new(wall);
+        let unit = UvRect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        };
+        let node = node_end(&jets, &form, ((0.0, 0.0), (1.0, 1.0), unit), band)
+            .expect("a node at the corner");
+        alone_in(
+            &jets,
+            &form,
+            &node,
+            UvRect {
+                u: (0.0, u),
+                v: (0.0, v),
+            },
+        )
+    }
+
+    /// The wall `(x, y, y·h(x))` over the unit square, `h` given by its
+    /// Bézier coefficients over `x`'s knots.
+    fn wall(knots: Vec<f64>, degree: usize, h: &[(f64, f64)]) -> NurbsSurface<f64> {
+        let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control: Vec<_> = h
+            .iter()
+            .flat_map(|&(x, z)| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, z)])
+            .collect();
+        let weights = vec![1.0; control.len()];
+        NurbsSurface::new(
+            KnotVector::clamped(knots, degree).unwrap(),
+            line,
+            control,
+            weights,
+        )
+        .unwrap()
+    }
+
+    /// **A corner's node is alone only where no other critical point is
+    /// on the wall in the box.** `φ = y·x(1 − 2x)` has a node at the
+    /// corner `(0, 0)` and another on the same side at `(½, 0)`; its
+    /// Hessian turns from the corner's by `4x + 4y` of it. A box short of
+    /// the half turn is the corner's; one that holds the second node, or
+    /// turns past the half without reaching it, is not. Red where the box
+    /// is claimed on the end's reading alone.
+    #[test]
+    fn a_box_on_a_side_holding_a_second_node_is_not_claimed() {
+        let wall = wall(
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2,
+            &[(0.0, 0.0), (0.5, 0.5), (1.0, -1.0)],
+        );
+        assert!(alone(&wall, 0.05, 0.05));
+        assert!(!alone(&wall, 0.1, 0.05), "past the half turn");
+        assert!(!alone(&wall, 0.6, 0.01), "the second node inside");
+    }
+
+    /// **A crease inside the box ends the claim.** `φ = y·h(x)`, `h`
+    /// rising at 1 to `x = 0.02` and at 1.1 past it: the Hessian turns by
+    /// a tenth alone, and `∇φ` jumps on the crease, so a box over it says
+    /// nothing of a zero there. Red without the smoothness test.
+    #[test]
+    fn a_box_over_a_crease_beside_the_node_is_not_claimed() {
+        let wall = wall(
+            vec![0.0, 0.0, 0.02, 1.0, 1.0],
+            1,
+            &[(0.0, 0.0), (0.02, 0.02), (1.0, 0.02 + 1.1 * 0.98)],
+        );
+        assert!(alone(&wall, 0.01, 0.05));
+        assert!(!alone(&wall, 0.05, 0.05));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod translation_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
