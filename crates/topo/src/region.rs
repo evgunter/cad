@@ -42,6 +42,7 @@ use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// Where along each edge an aimed path's target lies, as shares of its
@@ -87,7 +88,7 @@ pub(crate) enum RegionRefusal {
     },
 }
 
-impl ray_walk::RayRefusal for RegionRefusal {
+impl ray_walk::AttemptRefusal for RegionRefusal {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         ray_walk::ending_of(self.refusal())
     }
@@ -1222,9 +1223,10 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     ray_walk::walk(
         D::READ,
         singles.into_iter().chain(aimed),
-        |path| read_path(door, p, path, band),
+        |path| read_path(door, p, path, band).map(Strict::of_inside),
         || RegionRefusal::RayExhausted,
     )
+    .map(|side| side == Strict::In)
 }
 
 /// One path from `p`: whether `p` is in the face.

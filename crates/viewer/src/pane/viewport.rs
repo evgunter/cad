@@ -20,6 +20,7 @@ use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
 use crate::pickindex::{Aim, PickIndex, PictureKey};
+use crate::placement::Offered;
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -655,12 +656,14 @@ struct CalloutClicked {
     close: bool,
 }
 
-/// A callout's contents, wrapped to `width` in `frame`.
+/// A callout's contents, wrapped to `width` in `frame`; `loses` answers
+/// a lead's hover ([`crate::widgets::offer_control`]).
 fn callout_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
     width: f32,
     words: &CalloutWords<'_>,
+    loses: crate::widgets::Loses<'_>,
 ) -> CalloutClicked {
     frame
         .show(ui, |ui| {
@@ -706,9 +709,12 @@ fn callout_contents(
             let mut taken = None;
             for offer in words.offers {
                 ui.horizontal_wrapped(|ui| {
-                    taken = taken
-                        .take()
-                        .or(crate::widgets::offer_control(ui, offer, words.theme));
+                    taken = taken.take().or(crate::widgets::offer_control(
+                        ui,
+                        offer,
+                        words.theme,
+                        loses,
+                    ));
                     if let Some(bound) = offer.bound(words.notation) {
                         ui.label(crate::app::voiced(
                             egui::RichText::new(bound).strong(),
@@ -1383,6 +1389,7 @@ mod composed {
     use crate::display::DisplayView;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
+    use crate::placement::Offered;
     use crate::session::DocSession;
     use crate::tools::Tools;
 
@@ -1501,7 +1508,7 @@ mod composed {
         };
         let editor = tools.placement();
         let pairs = editor
-            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
         let held = marks::Held {
             faces: [
@@ -1541,15 +1548,40 @@ mod composed {
                 );
             }
         }
+        if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
+            let legs = |pair: &marks::Paired, gives| {
+                marks::given(index, display, landed.1, session.tol(), &pair.what, gives)
+            };
+            for pair in &pairs {
+                if let Some(gives) = pair.gives {
+                    edges.given[pair.role as usize].extend(legs(pair, gives));
+                }
+            }
+            // One held already is drawn as held.
+            if let Some(Offered::Seats(pair)) = session
+                .hover()
+                .and_then(|over| editor.offered(Some(landed), over))
+                && !pairs.contains(&pair)
+            {
+                edges.offered[pair.role as usize] = match pair.gives {
+                    Some(gives) => legs(&pair, gives),
+                    None => marks::drawn_legs(index, display, &pair.what),
+                };
+            }
+        }
         Composed { highlight, edges }
     }
 }
 
-/// **The corners the focused mate's empty point seats ask for**
-/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
-/// pick reaches further for them, and the marks draw them.
+/// **The vertices the focused mate's empty point seats ask for**, gathered
+/// once a frame: the pick reaches further for them, and the marks draw
+/// them. Each corner on a side with such a seat
+/// ([`PlacementEditor::point_candidates`]), and, where the side has its
+/// rim and no corner is on that, the rim's joints
+/// ([`PlacementEditor::rims_without_a_point`], [`PickIndex::rim_joints`]).
 ///
 /// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+/// [`PlacementEditor::rims_without_a_point`]: crate::placement::PlacementEditor::rims_without_a_point
 pub(crate) fn asked_corners(
     on_screen: Option<&PickIndex>,
     display: &DisplayView,
@@ -1558,7 +1590,13 @@ pub(crate) fn asked_corners(
 ) -> Vec<crate::session::VertexSelection> {
     match (on_screen, tools.placement()) {
         (Some(index), Some(editor)) => {
-            editor.point_candidates(session.doc(), index.drawn_corners(display))
+            let mut asked = editor.point_candidates(session.doc(), index.drawn_corners(display));
+            if let Some(eval) = session.evaluation() {
+                for rim in editor.rims_without_a_point() {
+                    asked.extend(index.rim_joints(eval, &rim));
+                }
+            }
+            asked
         }
         _ => Vec::new(),
     }
@@ -2219,10 +2257,20 @@ impl ViewerBehavior<'_> {
         {
             let site =
                 landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
-            response.clone().on_hover_text(match site {
+            response.clone().on_hover_text_at_pointer(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
             });
+        }
+        // A click that would seat what the row's kind reads nothing off
+        // draws nothing, so the hover says what to pick instead.
+        if let Some(Offered::Unread(said)) = self
+            .tools
+            .placement()
+            .zip(self.session.hover())
+            .and_then(|(editor, over)| editor.offered(self.session.landed_pair(), over))
+        {
+            response.clone().on_hover_text_at_pointer(said);
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
@@ -2661,7 +2709,7 @@ impl ViewerBehavior<'_> {
             };
             wanted.push(CalloutWanted {
                 size: laid_out_size(&ctx, id, |ui| {
-                    callout_contents(ui, frame, width, &words);
+                    callout_contents(ui, frame, width, &words, &|_| None);
                 }),
                 stands: anchor.map_or(Stands::Docked, Stands::Over),
                 sited: self.site.anchors.contains_key(node),
@@ -2691,7 +2739,9 @@ impl ViewerBehavior<'_> {
                 continue;
             };
             let clicked = draw_placed(&ctx, id, place, rect, |ui| {
-                callout_contents(ui, frame, width, &words)
+                callout_contents(ui, frame, width, &words, &|lead| {
+                    self.leaving_loses(lead.way())
+                })
             });
             if let Some(on) = want.stands.anchor() {
                 painter.line_segment([on, place.clamp(on)], egui::Stroke::new(1.5, ink));
