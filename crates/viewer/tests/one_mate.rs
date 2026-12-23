@@ -1518,7 +1518,7 @@ fn rv_a_turned_frames_row_shows_its_offset_and_its_turn() {
         .offset()
         .and_then(pncad::document::Formula::literal_value);
     assert_eq!(offset, Some(0.003));
-    let said = editor.line(
+    let said = editor.seats(
         0,
         pncad::document::Speaker::of(scene.session.committed_doc()),
     );
