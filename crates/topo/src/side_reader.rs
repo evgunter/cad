@@ -433,8 +433,8 @@ fn aim_at<T: geom_brep::ScalarLanes>(
 /// first half-edge aims elsewhere) at the golden section of its span
 /// ([`geom_core::GOLDEN_SECTION`]), stepped into the face along
 /// `normal × τ` ([`crate::stands::inward`]) by half a lower bound on `m`'s
-/// distance from every other edge of every loop
-/// ([`crate::solid_contain::edge_clearance`]), and
+/// distance from every other edge of every loop, read in the face's
+/// plane ([`crate::solid_contain::edge_clearance`], across the normal), and
 /// by at most half its own arc's radius. The step's path meets no edge,
 /// so the aim lies in the face, off its middles and its boundary; a face
 /// narrower than the rounding there steps nowhere, and its aim only
@@ -465,7 +465,7 @@ fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option
         if e.edge == first.edge || e.across == face {
             continue;
         }
-        let room = crate::solid_contain::edge_clearance(body, e, m)? * half;
+        let room = crate::solid_contain::edge_clearance(body, e, m, Some(normal))? * half;
         step = Some(step.map_or(room, |s: T| s.min(room)));
     }
     let into = crate::stands::inward(normal, tau);

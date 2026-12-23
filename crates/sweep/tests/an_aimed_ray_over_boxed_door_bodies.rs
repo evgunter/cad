@@ -29,7 +29,7 @@ use geom_core::{
 };
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use sweep::test_support::{prism, revolved_about_y_at};
+use sweep::test_support::{finished, prism, prism_on, revolved_about_y_at, sketch_from_axes};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::Body;
 
@@ -419,9 +419,9 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 /// volume). Every member is a solid whose side at infinity is `Out`
 /// (three are read at `f64`).
 ///
-/// **Red where** (in `geom-core`) the read door's first-order form's
-/// remainder is not bounded by its range: at `± 0.25` the walls' rays
-/// stop at the top cap's turn.
+/// **Red where** (in `geom-core`, `sym::read`'s `make`) the read door's
+/// first-order form's remainder is not bounded by its range: at `± 0.25`
+/// the walls' rays stop at the top cap's turn.
 ///
 /// At `± 0.3` a wall's ray stops at the top cap's turn about the
 /// crossing, whose margin is invalid
@@ -460,17 +460,14 @@ fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
 }
 
 /// **A ray whose own crossing is as wide as the box reads no pair.**
-/// With the read door shut, on a slab ten across and of depth `1 ± 0.45`
-/// or `1 ± 0.5`, the top cap's ray reaches its count with its own
-/// crossing enclosed half a depth either side of its aim, across its exit
-/// through the bottom cap: how far apart the two lie along the ray is an
-/// enclosure from below zero to past the slab, which is no reading that
-/// the caps lie in band of each other. The ray is set aside; the bottom
-/// cap's reads `Out`. The slab is broad so that the turn about the
-/// crossing, whose arms carry the cap's height with the door shut, still
-/// decides. On the unit slab at `1 ± 0.5` no ray reads, and
-/// the reader's rays are unread, so the volume is asked: they do not
-/// refuse.
+/// With the read door shut, at depth `1 ± 0.45` the top cap's ray
+/// reaches its count with its own crossing enclosed half a depth either
+/// side of its aim, across its exit through the bottom cap: how far apart
+/// the two lie along the ray is an enclosure from below zero to past the
+/// slab, which is no reading that the caps lie in band of each other.
+/// The ray is set aside; the bottom cap's reads `Out`. At `1 ± 0.5` no
+/// ray reads, and the reader's rays are unread, so the volume is asked:
+/// they do not refuse on a pair.
 ///
 /// With the door open (the shipped session) the top cap's advance to its
 /// own plane is read on its expression, where the box's height cancels,
@@ -479,25 +476,14 @@ fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
 ///
 /// **Red where `side_reader::aimed_ray` takes a pair on any undecided
 /// gap** (the `in_band` test on the gap `RayHit::pair_as` hands back
-/// removed): with the door shut the broad slab's top cap's ray reads
-/// `Pair` at both widths. Red with the door shut in the shipped session
+/// removed): with the door shut the top cap's ray reads `Pair` at
+/// `± 0.45`, and at `± 0.5` the reader refuses `InBand` on caps half a
+/// depth apart. Red with the door shut in the shipped session
 /// (`read_door` off in `SymRules::shipped`): the reader's rays read
 /// unread at `± 0.5`.
 #[test]
 fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
     let slab = &shapes()[0];
-    let broad = &Shape {
-        name: "broad slab",
-        middle: 1.0,
-        build: |h, tol| {
-            boxed_prism(
-                straight(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]),
-                h,
-                tol,
-            )
-        },
-        moving: |p, u| [10.0 * u, 0.0, p],
-    };
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     for depth in [0.5, 1.0, 1.5] {
@@ -517,17 +503,14 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
     }
     let mut shut = SymRules::shipped();
     shut.read_door = false;
-    let open = SymRules::shipped();
-    // (door, rules, body, half, the top cap's ray, the reader's rays)
-    for (door, rules, shape, half, top, read) in [
-        ("open", open, slab, 0.45, "out", "Ok(Side(Out))"),
-        ("open", open, slab, 0.5, "out", "Ok(Side(Out))"),
-        ("shut", shut, broad, 0.45, "aside:crossing", "Ok(Side(Out))"),
-        ("shut", shut, broad, 0.5, "aside:crossing", "Ok(Side(Out))"),
-        ("shut", shut, slab, 0.5, "aside:crossing", "Ok(Unread {"),
+    // (door, rules, half, the top cap's ray, the reader's rays)
+    for (door, rules, half, top, read) in [
+        ("open", SymRules::shipped(), 0.45, "out", "Ok(Side(Out))"),
+        ("open", SymRules::shipped(), 0.5, "out", "Ok(Side(Out))"),
+        ("shut", shut, 0.45, "aside:crossing", "Ok(Side(Out))"),
+        ("shut", shut, 0.5, "aside:crossing", "Ok(Unread {"),
     ] {
-        let name = shape.name;
-        let (each, rays) = over_rules(rules, shape, 1.0 - half, 1.0 + half, |body, band| {
+        let (each, rays) = over_rules(rules, slab, 1.0 - half, 1.0 + half, |body, band| {
             (
                 topo::test_support::each_aim(body, band),
                 topo::test_support::aimed_rays(body, band),
@@ -537,18 +520,18 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
         for r in &each {
             assert!(
                 kind(r) != "pair" && kind(r) != "IN",
-                "{name}, door {door}, depth 1 ± {half}: a pair, or a wrong side: {r}"
+                "door {door}, depth 1 ± {half}: a pair, or a wrong side: {r}"
             );
         }
         assert_eq!(
             kind(&each[0]),
             top,
-            "{name}, door {door}, depth 1 ± {half}: the top cap's ray reads {}",
+            "door {door}, depth 1 ± {half}: the top cap's ray reads {}",
             each[0]
         );
         assert!(
             rays.len() == 1 && rays[0].starts_with(read),
-            "{name}, door {door}, depth 1 ± {half}: the reader's rays read {rays:?}"
+            "door {door}, depth 1 ± {half}: the reader's rays read {rays:?}"
         );
     }
 }
@@ -563,8 +546,8 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
 /// reading taken on that frame is as wide as the two are apart.
 ///
 /// **Red where the loops' turn is read on the normal's frame** (the
-/// components of the arms along `normal.orthonormal_basis()` in
-/// `solid_contain::loop_turn`): every ray is set aside on the turn of a
+/// components of `u` and `w` along `normal.orthonormal_basis()` in
+/// `solid_contain::planar_cross_dot`): every ray is set aside on the turn of a
 /// seam wall, and the reader falls to the volume.
 #[test]
 fn a_prism_with_walls_on_the_frame_seam_reads_by_its_rays_at_interval() {
@@ -1015,4 +998,106 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             );
         }
     }
+}
+
+/// **A boxed slab holding one opaque corner reads its caps by their own
+/// rays**: the unit slab of depth `1 ± 0.3`, one corner's `x` a value of
+/// no expression (as a crossing found by iteration is). The read door
+/// declines on a margin that holds it, the body's ball among them, so
+/// the margins' own intervals are the read, and both caps read `Out`.
+///
+/// **Red, each under one reading** in `topo`:
+/// - the loops' turn read on all three components (`u.dot(w)` for the
+///   second reading of `solid_contain::planar_cross_dot`): no ray reads,
+///   and the slab's side at infinity is undecided;
+/// - the aim's step reading `solid_contain::edge_clearance` with no
+///   normal (`None` for `Some(normal)` in `loop_aim`): one cap's ray is
+///   set aside.
+#[test]
+fn a_boxed_slab_with_an_opaque_corner_reads_its_caps_by_their_own_rays() {
+    let opaque: &Shape = &Shape {
+        name: "opaque-corner slab",
+        middle: 1.0,
+        build: |h, tol| {
+            let mut verts = straight(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+            verts[1].0.x = Boxed::opaque(Interval::from_f64(1.0));
+            boxed_prism(verts, h, tol)
+        },
+        moving: |p, u| [u, 0.0, p],
+    };
+    let (each, rays) = over(opaque, 0.7, 1.3, |body, band| {
+        (
+            topo::test_support::each_aim(body, band),
+            topo::test_support::aimed_rays(body, band),
+        )
+    })
+    .expect("the door builds a slab");
+    let read: Vec<_> = each.iter().map(|r| kind(r)).collect();
+    assert_eq!(
+        (&read[..2], read.contains(&"IN")),
+        (&["out"; 2][..], false),
+        "depth 1 ± 0.3: the caps' own rays, and no wrong side: {}",
+        tally(&each)
+    );
+    assert_eq!(rays, ["Ok(Side(Out))"], "depth 1 ± 0.3: the reader's rays");
+}
+
+/// **A boxed slab less a tilted round rod builds, and its side is read by
+/// a ray**: the unit slab of depth `1 ± 0.45` with a rod of radius `0.12`
+/// leaning half a radian taken out of its underside. The rod's rim on the
+/// slab is found by a march, so margins levered by the body or posed
+/// about its crossings hold an opaque value, where the read door declines
+/// and their own intervals are the read. A side no ray reads is the
+/// volume's to decide, and over this box the volume's enclosure holds
+/// zero.
+///
+/// **Red where the loops' turn is read on all three components**
+/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
+/// no ray reads, and the subtract refuses `VolumeSignUnresolved`.
+#[test]
+fn a_boxed_slab_less_a_tilted_rod_reads_its_side_by_a_ray() {
+    let tilted: &Shape = &Shape {
+        name: "slab less a tilted rod",
+        middle: 1.0,
+        build: |h, tol| {
+            let slab = finished("the slab", (shapes()[0].build)(h, tol)?, tol);
+            let (sin, cos) = (0.5_f64.sin(), 0.5_f64.cos());
+            let rod = prism_on(
+                sketch_from_axes(
+                    Point3::new(c(0.4), c(0.5), c(-0.15)),
+                    Vec3::new(c(cos), c(0.0), c(-sin)),
+                    Vec3::new(c(0.0), c(1.0), c(0.0)),
+                    tol,
+                ),
+                vec![
+                    (Point2::new(c(-0.12), c(0.0)), c(1.0)),
+                    (Point2::new(c(0.12), c(0.0)), c(1.0)),
+                ],
+                c(0.4),
+                tol,
+            );
+            let cut = topo::subtract(&slab, &finished("the rod", rod, tol), tol)
+                .map_err(|e| format!("{e:?}"))?;
+            Ok(cut
+                .body()
+                .expect("a hole leaves a slab")
+                .body
+                .clone()
+                .into_body())
+        },
+        moving: |p, u| [u, 0.0, p],
+    };
+    let (validated, each) = over(tilted, 0.55, 1.45, |body, band| {
+        (
+            topo::validate_geometric(body, Tol::witness()).map_err(|e| format!("{e:?}")),
+            topo::test_support::each_aim(body, band),
+        )
+    })
+    .unwrap_or_else(|why| panic!("depth 1 ± 0.45: the subtract refuses: {why}"));
+    assert_eq!(validated, Ok(()), "depth 1 ± 0.45: the body at rest");
+    assert!(
+        each.iter().any(|r| kind(r) == "out") && each.iter().all(|r| kind(r) != "IN"),
+        "depth 1 ± 0.45: a ray reads the members' side and none the other: {}",
+        tally(&each)
+    );
 }

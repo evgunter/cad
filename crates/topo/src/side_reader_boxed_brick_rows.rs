@@ -515,13 +515,17 @@ fn member(top: f64) -> Body<f64> {
     brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, top), Tol::witness())
 }
 
-/// Whether a decision reads `x` as `value` at every member of the box: the
-/// sign of their difference, in the band's zero. As the reason it does
-/// not.
-fn held(x: Boxed, value: Boxed, band: Band) -> Result<(), String> {
-    match (x - value).sign_within(band) {
-        Ok(read) if read.sign == geom_core::Sign::Zero => Ok(()),
-        read => Err(format!("{read:?} off its members' {value:?}")),
+/// Whether the enclosure of `x` holds `value` and is no wider than
+/// `width`, as the reason it does not.
+fn held(x: Boxed, value: f64, width: f64) -> Result<(), String> {
+    let (lo, hi) = (geom_core::Bounds::lo(x), geom_core::Bounds::hi(x));
+    if lo <= value && value <= hi && hi - lo <= width {
+        Ok(())
+    } else {
+        Err(format!(
+            "[{lo}, {hi}] (width {:e}) against the member's {value} and a width of {width:e}",
+            hi - lo
+        ))
     }
 }
 
@@ -533,12 +537,13 @@ const HALVES: [f64; 3] = [0.05, 0.25, 0.45];
 /// the box, and about a point beside it `0`, each as narrow as at a
 /// member** (`solid_contain::loop_turn`). The cap's four vertices and
 /// the point each carry the cap's boxed height, and the turn holds none
-/// of it: every member's is `±2π` or `0` to rounding. Held to the
-/// members' value at each of [`HALVES`] as a decision reads it ([`held`]).
+/// of it: every member's is `±2π` or `0` to rounding. Held within
+/// `1e-9` of the members' value at each of [`HALVES`].
 ///
-/// **Red on the value's own interval**, where the turn's dots sum the
-/// height's width squared: at a quarter of the height the turn about the
-/// inside point encloses `[−0.6, 13]`.
+/// **Red where the turn is read on all three components**
+/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
+/// `u·w` then sums the height's width squared, and at a quarter of the
+/// height the turn about the inside point encloses `[−0.6, 13]`.
 #[test]
 fn a_moving_caps_turn_is_as_narrow_as_a_members() {
     use crate::solid_contain::planar_turn;
@@ -555,17 +560,16 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
             );
         }
         for half in HALVES {
-            let read = over_lined(half, |body, band| {
+            let turn = over_lined(half, |body, _| {
                 let (face, normal) = top_cap(body, geom_core::Bounds::lo);
                 let height = crate::face_normal::face_plane(body, face)
                     .expect("a cap is planar")
                     .origin
                     .z;
                 let p = Point3::new(Boxed::from_f64(x), Boxed::from_f64(0.41), height);
-                let turn = planar_turn(body, face, normal, p).expect("a brick's cap is four lines");
-                held(turn, Boxed::from_f64(turns * tau), band)
+                planar_turn(body, face, normal, p).expect("a brick's cap is four lines")
             });
-            if let Err(why) = read {
+            if let Err(why) = held(turn, turns * tau, 1e-9) {
                 panic!("{what}, top 1 ± {half}: the cap's turn is {why}");
             }
         }
@@ -574,14 +578,15 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
 
 /// **A moving cap's aim is stepped in by its members' step**
 /// (`side_reader::loop_aim`): across the cap it stands where every
-/// member's does, and along the normal at the cap's height, each as a
-/// decision reads it ([`held`]). The step is half the least clearance of the cap's other edges,
+/// member's does, to `1e-12`, and along the normal it is as wide as the
+/// box. The step is half the least clearance of the cap's other edges,
 /// `0.19` at every height, read between points that each carry the
 /// cap's height.
 ///
-/// **Red on the value's own interval**, where a clearance carries the
-/// height's width along the normal: at a twentieth of the height the
-/// aim's `x` is `[0.191, 0.216]`.
+/// **Red where the step reads `solid_contain::edge_clearance` with no
+/// normal** (`None` for `Some(normal)` in `loop_aim`): a clearance then
+/// carries the height's width along the normal, and at a twentieth of
+/// the height the aim's `x` is `[0.191, 0.216]`.
 #[test]
 fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     let at = |top: f64| {
@@ -595,21 +600,16 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
         "the members' aims stand at one place across the cap: {low:?}, {high:?}"
     );
     for half in HALVES {
-        let reads = over_lined(half, |body, band| {
+        let aim = over_lined(half, |body, _| {
             let (face, normal) = top_cap(body, geom_core::Bounds::lo);
-            let height = crate::face_normal::face_plane(body, face)
-                .expect("a cap is planar")
-                .origin
-                .z;
-            let aim = loop_aim(body, face, normal).expect("a brick's cap aims");
-            [
-                ("x", held(aim.x, Boxed::from_f64(low.x), band)),
-                ("y", held(aim.y, Boxed::from_f64(low.y), band)),
-                ("z", held(aim.z, height, band)),
-            ]
+            loop_aim(body, face, normal).expect("a brick's cap aims")
         });
-        for (axis, read) in reads {
-            if let Err(why) = read {
+        for (axis, got, want, width) in [
+            ("x", aim.x, low.x, 1e-12),
+            ("y", aim.y, low.y, 1e-12),
+            ("z", aim.z, 1.0, 2.0 * half + 1e-12),
+        ] {
+            if let Err(why) = held(got, want, width) {
                 panic!("top 1 ± {half}: the aim's {axis} is {why}");
             }
         }
@@ -621,10 +621,10 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
 /// ([`lined_brick`]): all six aims read `Out` at `1 ± 0.25`, the walls'
 /// included, whose aims hang a fixed step under their moving top edges.
 ///
-/// **Red where the read door's first-order
-/// form's remainder is not bounded by its range** (the remainder a
-/// clamp grows outlives the clamp's sharp range): the walls' rays stop at
-/// the top cap's turn.
+/// **Red where the read door's first-order form's remainder is not
+/// bounded by its range** (`sym::read`'s `make` in `geom-core`; the
+/// remainder a clamp grows outlives the clamp's sharp range): the walls'
+/// rays stop at the top cap's turn.
 #[test]
 fn a_lined_boxed_brick_reads_by_every_faces_own_ray() {
     let own = over_lined(0.25, each_aim_report);

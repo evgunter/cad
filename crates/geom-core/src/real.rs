@@ -841,8 +841,26 @@ pub trait Real:
     /// value `second` builds enclose the same real by independent
     /// spellings, and neither bounds the other where each widens in its
     /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
-    /// Decides nothing. Kept for the values no read door encloses: a bare
-    /// `Interval`, and at `Sym` a value nothing in the leaf moves.
+    /// Decides nothing.
+    ///
+    /// **Kept for a value the read door does not narrow**, whose own
+    /// interval is then what a decision reads, spelling and all. Those are:
+    ///
+    /// - a bare `Interval`, which has no expression;
+    /// - at `Sym`, a value the door is shut for: nothing its expression
+    ///   reaches has width in the leaf (a zero-width replay, and fixed
+    ///   geometry inside a wide leaf);
+    /// - at `Sym`, a moving value the door declines: its expression
+    ///   reaches an opaque node (a value found by iteration, a proposal a
+    ///   check admitted) or a free variable, or an operation with no
+    ///   enclosure over the box, or, its value being invalid, one not
+    ///   shown inside its domain. The door's second method, the normal
+    ///   form's enclosure, reads past one that cancels in the form, and
+    ///   declines on one left in it, on an invalid value, and on a form
+    ///   past the session's budget.
+    ///
+    /// The last is not rare on a boxed body: one opaque term in a lever
+    /// or a crossing puts every margin built on it there.
     ///
     /// - A plain enclosure (`Interval`): their intersection, the tighter
     ///   enclosure, sound because whatever lies outside either is not the

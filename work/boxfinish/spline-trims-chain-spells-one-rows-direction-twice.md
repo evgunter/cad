@@ -5,6 +5,7 @@ title: spline_trim's chain reads one row's direction twice: LiftedRow::plus for 
 status: closed
 opened: 2026-11-23
 closed: 2026-12-23
+pr: 9973
 priority: P3
 cost: E
 ---
