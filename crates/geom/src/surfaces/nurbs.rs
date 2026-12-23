@@ -1002,7 +1002,7 @@ impl<T: Real> NurbsSurface<T> {
     /// points. Applied twice it gives a surface equal to the source
     /// under `==`, and bit-identical to it but for a `-0.0` knot of
     /// `knots_u`, which comes back `+0.0` (`0 − (0 − k)`). This is the
-    /// policy of `geom_brep::reversed_column`, on a surface.
+    /// policy of [`crate::NurbsCurve3::reversed`], on a surface.
     ///
     /// The chart's domain moves. A reflection that kept it,
     /// `u ↦ lo + hi − u`, would need every `lo + hi − k` exact, which

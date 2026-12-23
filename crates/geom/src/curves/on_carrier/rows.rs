@@ -1885,7 +1885,7 @@ fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
 #[test]
 fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     let (forward, _) = periodic_loop();
-    let back = forward.reversed().unwrap();
+    let back = forward.reversed();
     let mut taken = Vec::new();
     for (what, c, at, from) in [
         ("forward", &forward, 0.4, 0.45),
