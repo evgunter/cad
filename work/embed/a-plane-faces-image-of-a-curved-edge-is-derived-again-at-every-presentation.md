@@ -2,7 +2,9 @@
 id: a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation
 kind: issue
 title: A plane face's chart image of a curved edge is derived again at every presentation, so its readings are held by nothing
-status: open
+status: closed
+closed: 2026-12-23
+branch: embedgate/held-plane-images
 opened: 2026-12-23
 priority: P2
 cost: M
@@ -35,3 +37,16 @@ question, so it can be derived once a rim: a cell on `Rim`, filled on
 first read. A posed face's rims are a sphere's (`poses_of`), so a plane's
 rim meets one surface. About thirty of the rows' `Rim` literals name every
 field and would each gain one. The cube row's bound comes down with it.
+
+## Resolution (EMBEDGATE, 2026-12-23)
+
+A plane face's rim derives its image of the edge when a cell first reads
+it and keeps it (`injective::PlaneImage`, on `Rim`). The cube row takes
+13,400 restrictions where it took 32,600.
+
+Measured on 19 slow `sweep` tests of the at-rest gate
+(`embedgate/gate-with-held-readings-trace`, a prototype that keeps the
+same image for the same time), three at a time, once each: 407 s to 333 s.
+On 15 of them, compared pair by pair, every one of 3,391 face pairs took
+the same cells to the same ends and depths. They count 2% fewer decisions:
+deriving the image takes some, and they were counted again each time.
