@@ -2490,6 +2490,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - **The sitting ends here:** every dispatchable P0 and P1 row of the track is closed. The two P1 rows still parked (`a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-…`, `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`) wait on EMBED's `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`, dispatched there.
 - **Friction:** a boolean `section_cert` fuzz hit (`CAD_FUZZ_SEED=0x07e8cca6f473240a`, effort 1) seen by the 9614 review is not this program's and has no row here. Subagent wall-clock as the harness reports it undercounts lanes that wait on hosted CI after an interruption.
 
+## 2026-12-22 — seam note from EMBED: the thin slab row (PR 9513) moved, no kernel code
+
+- `crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs` was red since PR 8408, whose part ask refuses `1v1`/`3v1` before the walk reaches the caps. At `h = 1` the long wall's far edge stands exactly `K·ε` from the cap, as the caps do from each other, so the refusal is right and the row's list was too narrow. Traced in `work/embed/main-red-a-thin-slabs-end-faces-refuse-at-f64-in-generic-poses-since-pr-8408.md`.
+- **What moved:** at `h = 1` alone the row now admits `1v1`/`3v1` beside `1v1`/`2v1`; the lean is `0.9·ε` where it was `ε`, so every slab reaches the question at both scalars where most turned and all `Interval` ones stopped at the extrude door; the row is two, one per scalar. Every slab past the edge is embedded in every pose at both scalars, and no whole body's refusal names an end face, so what PR 9513 pins holds and is now read at `Interval` too.
+- Asked alone, two pairs that do name an end face refuse: a cap and the end wall whose far edge overhangs it (`1v1`/`6v1`, `2v1`/`4v1`), `1.00404·K·ε` apart, in every generic orientation, moved or extruded so. That is a loose bound of the part ask, filed as EMBED's `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned` and pinned as loose; red there with `Embedded` is good news.
 ## 2026-12-22 21:30Z — one more unit: the lens sliver's 1e-12 row (P1)
 
 - Ev (2026-12-22, in the Duet chat): fix the new P1; P2s are not dispatched. The sitting ends once this P1 is done.
