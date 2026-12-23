@@ -1939,3 +1939,13 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Why it got through:** 9245 merged on local runs, and neither the lane's list nor mine had `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`, which `docs/prompts/implementer-discipline.md` names as part of the gate's lint. A merge on local evidence takes the gate's list from there, not from memory. The lanes on 9771 and 9799 are told to run it.
 - **9771:** its last rows are in and read (`a44ecd7e45c`). It merges once the lane reports that pass.
 - **9957:** the hosted slow set's one red is main's, `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`, which the lane has filed on EMBED.
+
+## 2026-12-23 08:17Z — PR 9771 merged: an end read ON is `cross`'s meeting; 9957's review in
+
+- **9771** merged 08:16Z as `9c644a70557`, on local evidence listed in the PR body: `geom-brep` and `topo` at the default ε (9,001), `geom-brep` at 1e-6 and 1e-12, clippy, the gates, and on the head merged with main the doc gate and a check of all targets. Closed with it: the P1 row, `three-readers-hold-three-rules-for-a-window-at-an-end`, and SECTARMS' vertex-within-ε row.
+  - **Not covered:** the hosted run on the final head was cancelled by the merge. The K-telemetry sweep was still running in the lane at the merge, and its result comes as a comment on the PR. The tour at 1e-12 and `every_op_of_a_spline_operand_refuses_typed_or_builds_right` did not finish locally, so they are the nightly's.
+  - **Open after it:** `two-composite-end-arms-decide-on-by-a-length-along-the-crossing` (P2), where the P1 row's fixture still refuses at `Interval`.
+- **9957:** the review of `c7e0391442d` is APPROVE-WITH-FIXES, no MAJOR. The net's scale charges a light, far control point that the rounding does not scale with, and a foot that was `Steep` turns `Shallow` on it. So the design changes: the cover's scale is held, read once per curve, and no answer can move. If either timed row is more than 5% slower than `c7e0391442d`, the lane stops and reports. There is no second review; I read the delta.
+  - **The cone bite's 12 s:** PR 9541 is about 5.5 s of it (box readings up 48%). The other 6 s has no merge named; `ssi/enclose.rs` is the lead.
+  - **The dual's speed bound:** PR 9203 did cause it (3 to 4 µs a foot before, 2 to 88 ms after, growing with the net). It keeps its own row.
+- **9799** is on its fix list and has been told that 9771 is in.
