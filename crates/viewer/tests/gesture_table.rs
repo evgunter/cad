@@ -103,8 +103,9 @@ use pncad::prelude::{EntityKind, MM, StableName};
 use viewer::display::DisplayFault;
 use viewer::props::SlotValue;
 use viewer::session::{
-    CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, PartSelectSpec,
-    PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp, ValueGestureName,
+    CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, NamingEntry,
+    PartSelectSpec, PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp,
+    ValueGestureName,
 };
 
 /// The number of answers `expected` hands out, which is also the
@@ -114,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 86;
+const OP_COUNT: usize = 87;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -204,6 +205,15 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::DeclareVar {
             name: param.clone(),
             value: FreeVar::continuous(Dimension::Length, 0.005),
+        },
+        SessionOp::DeclareInto {
+            name: param.clone(),
+            value: FreeVar::continuous(Dimension::Length, 0.005),
+            entry: NamingEntry::Slot {
+                node,
+                slot: SlotId::Distance,
+                text: "2 * thickness".to_owned(),
+            },
         },
         SessionOp::BeginGesture {
             node,
@@ -550,6 +560,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetSlotExpression { .. } => (6, false),
         SessionOp::SetVariable { .. } => (7, false),
         SessionOp::DeclareVar { .. } => (8, false),
+        // A declaration and an entry, each fenced alone.
+        SessionOp::DeclareInto { .. } => (86, false),
         // The two doors that OPEN a value gesture. Permitted by this
         // table and refused anyway, by `g1::Slot::begin` — rule 1,
         // held once for both gestures and off the very state this
@@ -1192,6 +1204,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }

@@ -302,12 +302,12 @@ type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 
 /// **What the part reading asks of a face's region**: where its region
 /// places a cell, where its point door places a station, or how far a
-/// box stands from the face's part of a cell ([`part_gap`]) at a band.
+/// piece stands from the face's part of a cell ([`part_gap`]) at a band.
 #[derive(Clone)]
 enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
-    Part(Cell, Point3<Interval>, Band),
+    Part(Cell, Extent, Band),
     /// A set of the carrier read about a piece, and the station of the
     /// face's chart that places it ([`crate::cell_region::Near`]).
     Near(Box<crate::cell_region::Near>, (f64, f64)),
@@ -343,19 +343,49 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
         RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
         RegionAsk::Free(near) => RegionAnswer::Free(memo.free(side_b, index, w, &near)),
         RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(side_b, index, w, uv)),
-        RegionAsk::Part(cell, enc, band) => {
-            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
+        RegionAsk::Part(cell, piece, band) => {
+            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, piece, band))
         }
     }
 }
 
-/// **How far a box stands from a plane face's part of a cell**
+/// **What holds every point of a piece of a part**, as [`part_gap`] reads
+/// the piece (`part_distance`'s `Stretch::extent`).
+#[derive(Clone, Copy, Debug)]
+enum Extent {
+    /// A straight piece, by its two ends' enclosures: their convex hull. In
+    /// a turned pose it is far thinner than the piece's box, which is as
+    /// thick as the piece is long.
+    Straight([Point3<Interval>; 2]),
+    /// Any other piece, by its enclosure; a point by its own.
+    Boxed(Point3<Interval>),
+}
+
+impl Extent {
+    /// What its support is read off.
+    fn hull(self) -> Hull {
+        match self {
+            Self::Straight(ends) => Hull::Segment(Box::new(ends)),
+            Self::Boxed(enc) => Hull::Box(enc),
+        }
+    }
+
+    /// A point about its middle, which only chooses a direction.
+    fn middle(self) -> Point3<f64> {
+        match self {
+            Self::Straight([a, b]) => a.map(mid_of).mid(b.map(mid_of)),
+            Self::Boxed(enc) => enc.map(mid_of),
+        }
+    }
+}
+
+/// **How far a piece stands from a plane face's part of a cell**
 /// ([`part_gap`]).
 #[derive(Clone, Copy, Debug)]
 enum PartGap {
     /// The face has no point in the cell.
     Vacant,
-    /// A distance from every point of the box to every point of the face
+    /// A distance from every point of the piece to every point of the face
     /// in the cell, from below.
     Low(f64),
     /// No part is read: off a plane, a window read through a motion, or
@@ -380,16 +410,10 @@ impl Regions<'_> {
         }
     }
 
-    /// How far the box `enc` stands from the face `of`'s part of `cell`
+    /// How far `piece` stands from the face `of`'s part of `cell`
     /// ([`part_gap`]), searched until it passes `band`.
-    fn part(
-        &mut self,
-        of: &FaceRead<'_>,
-        cell: Cell,
-        enc: Point3<Interval>,
-        band: Band,
-    ) -> PartGap {
-        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+    fn part(&mut self, of: &FaceRead<'_>, cell: Cell, piece: Extent, band: Band) -> PartGap {
+        match (self.read)(of, RegionAsk::Part(cell, piece, band)) {
             RegionAnswer::Part(g) => g,
             _ => PartGap::Unread,
         }
@@ -7760,7 +7784,7 @@ fn parted_about_loci<T: Real>(
 enum Held<'h> {
     /// A net's points, a part's corners (each point of a part lies in the
     /// hull of some piece's quadrilateral's corners, so in the hull of
-    /// all of them) or a box's one enclosed point.
+    /// all of them), a segment's two ends or a box's one enclosed point.
     Points(Vec<Point3<Interval>>),
     /// An analytic carrier's cover over the cell.
     Cover(&'h Cover<Interval>),
@@ -7773,6 +7797,7 @@ impl Held<'_> {
             Hull::Part(ref pieces) => {
                 Held::Points(pieces.iter().flatten().flatten().copied().collect())
             }
+            Hull::Segment(ref ends) => Held::Points(ends.to_vec()),
             Hull::Box(enc) => Held::Points(vec![enc]),
             Hull::Chart(ref cover) => Held::Cover(cover),
         }
@@ -7834,7 +7859,8 @@ fn apart_about_loci(
 /// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
 /// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
 /// refuses, the cell's box; or a plane face's part of it, piece by
-/// piece ([`parted_on_faces`]).
+/// piece ([`parted_on_faces`]). What a part's piece is read against a cell
+/// by is one too ([`Extent::hull`]).
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -7844,6 +7870,8 @@ enum Hull {
     Part(Rc<injective::PlanePart>),
     /// The carrier's cover over the cell, read in its frame.
     Chart(Box<Cover<Interval>>),
+    /// The convex hull of two points' enclosures: a straight piece's ends.
+    Segment(Box<[Point3<Interval>; 2]>),
     Box(Point3<Interval>),
 }
 
@@ -7914,22 +7942,25 @@ impl Hull {
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
             }
+            Self::Segment(ref ends) => {
+                geom_core::SpanLocate::enclosure_hull(at(ends[0]), at(ends[1]))
+            }
             Self::Box(enc) => at(enc),
         }
     }
 }
 
-/// **How far the box `enc` stands from a plane face's part of `cell`,
-/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// **How far `piece` stands from a plane face's part of `cell`, from
+/// below** (the part reading's ask, [`RegionAsk::Part`]): the
 /// face's part of the cell as the walk reads it
 /// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
 /// of the face in the cell lying in the convex hull of each of its
 /// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
-/// any direction. The gap between the box's support and the part's along
-/// a direction is then a distance from every point of the box to every
-/// point of the face in the cell, from below ([`support_gap`]), read
-/// along the plane's normal and the line between the two boxes' centres
-/// and searched from the better ([`searched_separation`]) until it is
+/// any direction. The piece lies in its [`Extent`]. The gap between the
+/// extent's support and the part's along a direction is then a distance
+/// from every point of the piece to every point of the face in the cell,
+/// from below ([`support_gap`]), read along the plane's normal and the
+/// line between the two middles and searched from the better ([`searched_separation`]) until it is
 /// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
 /// holding no point of the face; [`PartGap::Unread`] off a plane, where
 /// that reader reads no part, or where the window is read through a
@@ -7940,7 +7971,7 @@ fn part_gap<T: Real>(
     (side_b, index): (bool, usize),
     w: &Window<'_, T>,
     cell: Cell,
-    enc: Point3<Interval>,
+    piece: Extent,
     band: Band,
 ) -> PartGap {
     if w.placed.is_some() {
@@ -7952,16 +7983,12 @@ fn part_gap<T: Real>(
     let Some(hull) = Hull::part(part) else {
         return PartGap::Vacant;
     };
-    let piece = Hull::Box(enc);
     let (u, v) = centre(cell.u, cell.v);
     let n = w.surface.point_normal(u, v);
     let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
-    let centres = Vec3::new(
-        mid_of(cell.enc.x) - mid_of(enc.x),
-        mid_of(cell.enc.y) - mid_of(enc.y),
-        mid_of(cell.enc.z) - mid_of(enc.z),
-    );
-    let Some(from) = [normal, centres]
+    let middles = cell.enc.map(mid_of) - piece.middle();
+    let piece = piece.hull();
+    let Some(from) = [normal, middles]
         .into_iter()
         .filter_map(|n| support_gap(&piece, &hull, n).map(|gap| (n, gap)))
         .reduce(further)

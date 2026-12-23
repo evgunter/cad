@@ -8740,7 +8740,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some("ellipse_frame"),
+            predicate: Some(geom::EllipseFrame::Basis.key()),
             terminal_sliver: false,
         };
         let table = |source| {
