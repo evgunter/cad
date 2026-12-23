@@ -221,6 +221,29 @@ pub(crate) struct SpanMemo {
 /// bits, and whether it is certified.
 type EndKey = (u64, u64, bool);
 
+/// **How many times this thread has cut a curve into its speed pieces**,
+/// a pass over the whole net each: a reader that must not bound one
+/// curve's speed twice is pinned by the count and not by a clock.
+#[cfg(test)]
+pub(super) mod speed_cuts {
+    use std::cell::Cell;
+
+    thread_local! {
+        static TAKEN: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) fn one() {
+        TAKEN.with(|n| n.set(n.get() + 1));
+    }
+
+    /// The cuts `f` takes on this thread, and its answer.
+    pub(in crate::curves) fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
+        let before = TAKEN.with(Cell::get);
+        let out = f();
+        (TAKEN.with(Cell::get) - before, out)
+    }
+}
+
 /// A curve and a plan chain to apply to its net
 /// (`apply_plans`, at either half of [`spline::ProjectiveSplit`]).
 struct PlanChain<'a, C, T> {
@@ -379,6 +402,9 @@ macro_rules! nurbs_curve {
                 /// [`NurbsCurve3::held_scale`], filled on first read, on
                 /// the same terms as `speed`.
                 scale: OnceLock<f64>,
+                /// [`NurbsCurve3::held_projection`], filled on first
+                /// read, on the same terms as `speed`.
+                projection: OnceLock<Arc<$Curve<T::Value>>>,
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
@@ -390,7 +416,7 @@ macro_rules! nurbs_curve {
         /// been read yet is not part of what the curve is.
         impl<T: Real> core::fmt::Debug for $Curve<T> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, $spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, projection: _, $spans: _,)? } = self;
                 f.debug_struct(stringify!($Curve))
                     .field("knots", knots)
                     .field("control", control)
@@ -551,7 +577,7 @@ macro_rules! nurbs_curve {
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
                 let weights = Weights::points(weights)?;
-                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), $spans: None,)? })
+                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), projection: OnceLock::new(), $spans: None,)? })
             }
 
             /// **The same curve on its parameter times `k`**: every
@@ -688,7 +714,7 @@ macro_rules! nurbs_curve {
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
             pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, $spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(scale: _, projection: _, $spans: _,)? } = self;
                 let Self {
                     knots: other_knots,
                     control: other_control,
@@ -697,7 +723,7 @@ macro_rules! nurbs_curve {
                     speed_sup: _,
                     accel: _,
                     accel_spans: _,
-                    $(scale: _, $spans: _,)?
+                    $(scale: _, projection: _, $spans: _,)?
                 } = other;
                 all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
                     && control.len() == other_control.len()
@@ -754,7 +780,7 @@ macro_rules! nurbs_curve {
                     knots.structure().control_count(),
                     weights.len()
                 );
-                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), $spans: None,)? }
+                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), projection: OnceLock::new(), $spans: None,)? }
             }
 
             /// **A test's fixture built at `U`**, every number through `f`, by
@@ -1515,10 +1541,7 @@ macro_rules! nurbs_curve {
             /// [`Self::accel_upper_bound_over`]'s table: memoised on the
             /// same terms as [`Self::speed_lower_bound`].
             fn accel_spans(&self) -> Arc<AccelSpans<T>> {
-                if geom_core::sym::session_installed() {
-                    return Arc::new(self.accel_spans_uncached());
-                }
-                Arc::clone(self.accel_spans.get_or_init(|| Arc::new(self.accel_spans_uncached())))
+                session_memo(&self.accel_spans, || Arc::new(self.accel_spans_uncached()))
             }
 
             /// Each nonempty span's second-order bound (the max of the
@@ -1710,6 +1733,8 @@ macro_rules! nurbs_curve {
                 &self,
                 rational: bool,
             ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
+                #[cfg(test)]
+                speed_cuts::one();
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
                 spline::speed_pieces_by_span(
                     &self.knots,
@@ -2182,6 +2207,20 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
         c[k] = acc / w[0];
     }
     c
+}
+
+impl<T: Real> NurbsCurve3<T> {
+    /// **The curve without its tangent, held with it**: its projection
+    /// ([`geom_core::scalar_map::MapScalar::projected`]), made once per
+    /// curve value outside a symbolic session, so what the projection
+    /// remembers of itself lasts as long as the curve. It is a copy at
+    /// every scalar: [`crate::Curve3::value_view`] reads it only where the
+    /// scalar carries a tangent, and borrows the curve elsewhere.
+    pub(crate) fn held_projection(&self) -> Arc<NurbsCurve3<T::Value>> {
+        session_memo(&self.projection, || {
+            Arc::new(geom_core::scalar_map::MapScalar::projected(self))
+        })
+    }
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {

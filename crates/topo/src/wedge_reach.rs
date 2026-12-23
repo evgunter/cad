@@ -605,7 +605,9 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
             let ends = (carrier.eval(t0), carrier.eval(t1));
             // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-            let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok()?;
+            let own =
+                crate::cover::edge_cover_over(carrier, geom::cover::ParamWindow::new(t0, t1), ends)
+                    .ok()?;
             let [a, b] = self.faces;
             let mut above = far(&own);
             for face in if a == b { vec![a] } else { vec![a, b] } {
