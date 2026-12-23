@@ -68,6 +68,8 @@ mod curves {
 mod exact_q;
 
 // ---- curves ----
+#[path = "curves/a_closed_splines_length.rs"]
+mod curves_a_closed_splines_length;
 #[path = "curves/accel_upper_bound.rs"]
 mod curves_accel_upper_bound;
 #[path = "curves/anchored_resolution.rs"]
