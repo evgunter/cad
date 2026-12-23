@@ -44,6 +44,7 @@ import pncad
 from pncad import (
     Advisory,
     ArcSweep,
+    AssertionRelation,
     Center,
     CheckId,
     CheckKind,
@@ -60,6 +61,7 @@ from pncad import (
     FreeVar,
     Frame,
     MateValue,
+    MeasurePrimitive,
     Node,
     Open,
     Severity,
@@ -135,7 +137,7 @@ class TestTheConnectednessResident(unittest.TestCase):
         (finding,) = report.findings
         self.assertEqual(finding.check, CheckId.Connectedness)
         self.assertEqual(finding.node, union, "where the pieces were made, not the copy")
-        self.assertEqual(finding.output_ix, 0)
+        self.assertEqual((finding.body, finding.member), (doc.output(union), ()))
         self.assertEqual(finding.evidence.variant, "connectedness")
         self.assertEqual(finding.evidence.actual, 2)
         self.assertEqual(finding.evidence.expected, 1)
@@ -179,10 +181,44 @@ class TestTheConnectednessResident(unittest.TestCase):
         claim = finding.evidence.quieting
         self.assertEqual((claim.measure, claim.bound), ("solids", 2))
         (counted,) = claim.references
-        self.assertEqual((counted.read, counted.name), (doc.output(union), None))
+        self.assertEqual(
+            (counted.read, counted.member, counted.name), (doc.output(union), (), None)
+        )
+        self.assertIsNone(finding.evidence.recount)
+        self.assertIsNone(finding.evidence.failing_count)
         assertion = doc.assert_quieting(claim)
         (told,) = run_checks(doc, evaluate(doc)).findings
         self.assertEqual((told.node, told.quiet), (union, assertion))
+
+    def test_a_failing_count_is_changed_and_not_said_again(self):
+        """One body has one count: beside a failing `solids(union) = 1`
+        the finding carries that assertion's new number, and no second
+        assertion."""
+        doc, union, _ = disjoint_union()
+        assemble_world_copies(doc)
+        counted = doc.insert(Node.measure(MeasurePrimitive.solids(union)))
+        said = doc.insert(
+            Node.assertion(doc.output(counted), AssertionRelation.Equal, Formula.count(1))
+        )
+        (finding,) = run_checks(doc, evaluate(doc)).findings
+        self.assertIsNone(finding.evidence.quieting)
+        self.assertEqual(finding.evidence.failing_count, said)
+        change = finding.evidence.recount
+        self.assertEqual((change.assertion, change.was, change.now), (said, 1, 2))
+        self.assertTrue(str(change).endswith(") = 1 to 2"), str(change))
+        self.assertIn(f"change {change}", str(finding))
+        self.assertEqual(change, run_checks(doc, evaluate(doc)).findings[0].evidence.recount)
+
+        elsewhere = Doc("checks-elsewhere")
+        with self.assertRaises(EditError) as caught:
+            elsewhere.recount(change)
+        self.assertEqual(caught.exception.variant, "evaluation_of_another_document")
+
+        nodes = len(doc)
+        self.assertEqual(doc.recount(change), said)
+        self.assertEqual(len(doc), nodes, "nothing is written beside it")
+        (told,) = run_checks(doc, evaluate(doc)).findings
+        self.assertEqual((told.node, told.quiet), (union, said))
 
 
 class TestTheAtRestResident(unittest.TestCase):
@@ -194,7 +230,8 @@ class TestTheAtRestResident(unittest.TestCase):
         self.assertEqual(finding.check, CheckId.AtRest)
         self.assertEqual(finding.evidence.variant, "interference")
         self.assertEqual(finding.census, doc.product, "the `⊔` whose census decided it")
-        self.assertIsNone(finding.output_ix)
+        self.assertIsNone(finding.body)
+        self.assertIsNone(finding.member)
         self.assertIsNone(finding.node)
         self.assertIsNone(finding.quiet)
         interference = finding.evidence.interference
@@ -429,25 +466,25 @@ class TestSubjectBody(unittest.TestCase):
         assemble_world_copies(doc)
         ev = evaluate(doc)
         (finding,) = run_checks(doc, ev).findings
-        body = subject_body(ev, finding.node, finding.output_ix)
+        body = subject_body(ev, finding.body, finding.member)
         self.assertIsNotNone(body)
         # The two unit cubes the count found, as one body.
         self.assertAlmostEqual(pinned(body).volume, 2.0, places=9)
 
     def test_an_attribution_with_no_subject_answers_none(self):
-        """`None` is an answer, not a failure: no body at that index, or
-        a node with no value."""
+        """`None` is an answer, not a failure: no member there, or an
+        operation with no value."""
         doc, union, _ = disjoint_union()
         ev = evaluate(doc)
-        self.assertIsNone(subject_body(ev, union, 7))
-        self.assertIsNotNone(subject_body(ev, union, 0))
+        self.assertIsNone(subject_body(ev, doc.output(union), [7]))
+        self.assertIsNotNone(subject_body(ev, doc.output(union)))
 
         sliver = Doc("checks-sliver-subject")
         a = slab(sliver, 0.0, 1.0)
         # 2 nm apart: in band, so the union refuses and has no value.
         b = slab(sliver, 1.0 + 2e-9, 2.0, on=a)
         failed = sliver.insert(Node.union([a, b]))
-        self.assertIsNone(subject_body(evaluate(sliver), failed, 0))
+        self.assertIsNone(subject_body(evaluate(sliver), sliver.output(failed)))
 
 
 class TestSubjectBodyCarriesItsDeclarations(unittest.TestCase):
@@ -491,9 +528,9 @@ class TestSubjectBodyCarriesItsDeclarations(unittest.TestCase):
         return doc, instance, evaluate(doc, resolver=store)
 
     def test_the_subject_is_the_body_its_producer_minted(self):
-        _doc, instance, ev = self.instance_of_the_stand()
+        doc, instance, ev = self.instance_of_the_stand()
         through_the_value = ev.value(instance).body()
-        through_the_attribution = subject_body(ev, instance, 0)
+        through_the_attribution = subject_body(ev, doc.output(instance))
         # It is ONE body: same geometry by every door that cannot see
         # declarations.
         self.assertEqual(
@@ -620,7 +657,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         self.assertEqual(finding.check, CheckId.UnprovenCoincidence)
         self.assertEqual(finding.check.kind, CheckKind.Certified)
         self.assertEqual(finding.node, glued)
-        self.assertIsNone(finding.output_ix)
+        self.assertIsNone(finding.body)
         evidence = finding.evidence
         self.assertEqual(evidence.variant, "unproven_coincidence")
         self.assertEqual(

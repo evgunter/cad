@@ -3684,7 +3684,7 @@ fn check_registry_tags_are_stable() {
         check_evidence_tag(&CheckEvidence::Connectedness {
             actual: 2,
             expected: 1,
-            quieting: None,
+            answer: pncad::document::PiecesAnswer::None,
         }),
         "connectedness"
     );
@@ -3763,7 +3763,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &E::Connectedness {
             actual: 2,
             expected: 1,
-            quieting: None,
+            answer: pncad::document::PiecesAnswer::None,
         },
         &["actual", "expected"],
     );

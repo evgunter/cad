@@ -322,7 +322,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
     }
 }
 
-/// A check finding's offers: the assertion it carries
+/// A check finding's offers: the assertion it carries, new or changed
 /// ([`CheckFinding::carried_assertion`], the one source of whether it
 /// offers one), and an unused body's product door.
 fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
@@ -336,6 +336,12 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             format!("Assert {}", crate::tree::said(&quieting.said(by))),
             SessionOp::AssertQuieting {
                 quieting: quieting.clone(),
+            },
+        ),
+        CarriedAssertion::Recount(recount) => Offer::commit(
+            format!("Change {}", crate::tree::said(&recount.said(by))),
+            SessionOp::Recount {
+                recount: recount.clone(),
             },
         ),
         CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {

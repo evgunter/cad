@@ -8,16 +8,27 @@
 //!
 //! **What the document states** ([`Stated`]) is read off the recipe,
 //! operation by operation. A construction and an instance state what they
-//! built. A `⊔` states its arrivals together, and an `∩` every meeting of
-//! its members' pieces. Every other operation states what the body it
-//! works on states: a `∪` the most any one operand does, since it is the
-//! operation that makes one body of them. A holding `solids(x) = n` states
-//! `n` for `x`.
+//! built. A `∪` states one piece, since it is the operation that makes one
+//! body of its operands. A `⊔`, which sets bodies side by side, states its
+//! arrivals together, and an `∩` every meeting of its members' pieces.
+//! Every other operation states what the body it works on states: a cut
+//! what it started with. A holding `solids(x) = n` states `n` for `x`, and
+//! nothing for any body but `x`: a boss joined to one of two posts said to
+//! be two is a union in two pieces of its own.
+//!
+//! **Pieces are counted, not followed.** A cut that takes one piece away
+//! whole and breaks another in two leaves the count where it was: it is
+//! no finding, or, over a body that an earlier cut left in pieces, it is
+//! that cut's.
 //!
 //! **Where a finding sits**: a counted body with more pieces than it
 //! states is followed back through its operands to the earliest operation
 //! of which that is so, which is the one that broke it. Bodies that share
 //! that operation share its one finding.
+//!
+//! **One body has one count.** A finding offers the assertion that its
+//! count is meant ([`PiecesAnswer`]): a new one, or, where a failing count
+//! of that very body is already written, a new number in it.
 //!
 //! It runs no predicate of its own but the shell door's
 //! ([`topo::classify_shells`]), which says of each counted body whether
@@ -32,13 +43,14 @@ use topo::{ShellClassifyError, ShellRole, classify_shells};
 use crate::VarId;
 use crate::doc::Doc;
 use crate::eval::{Evaluation, Framed, NodeResult, NodeValue, Piece, SplitSide, ValuePayload};
-use crate::measure::{AssertionVerdict, Claim, MeasurePrimitive};
+use crate::measure::{AssertionVerdict, MeasurePrimitive};
 use crate::node::{Node, RecipeNodeId};
 use crate::operand::BodyRead;
 use crate::repetition::Binders;
 
-use super::quieting::Quieting;
-use super::{CheckEvidence, CheckFinding, CheckId, ChecksError, FindingSubject};
+use super::at_rest::{Related, counted, related};
+use super::quieting::{CountedBody, Quieting, Recount};
+use super::{CheckEvidence, CheckFinding, CheckId, ChecksError, FindingSubject, PiecesAnswer};
 
 /// **One body of the evaluation**: an operation's output at one value of
 /// the indices it reaches.
@@ -53,44 +65,47 @@ struct At {
 struct Counted {
     /// Its solids.
     actual: u32,
-    /// What the recipe alone states.
+    /// What the recipe states with no assertion heard.
     built: u32,
-    /// What the recipe and the holding assertions state.
-    stated: u32,
-    /// The assertion counting this very body.
+    /// What the recipe states of it, from what each operand states with
+    /// its assertions heard.
+    made: u32,
+    /// The holding assertion that counts this very body.
     asserted: Option<RecipeNodeId>,
     /// The bodies it is made from, whose pieces are its pieces.
     from: Vec<At>,
 }
 
-/// Which statement a body is held to.
-#[derive(Clone, Copy, PartialEq)]
-enum Stated {
-    /// The recipe's alone ([`Counted::built`]).
-    Built,
-    /// The recipe's and the assertions' ([`Counted::stated`]).
-    Asserted,
-}
-
 impl Counted {
-    fn stated(&self, by: Stated) -> u32 {
-        match by {
-            Stated::Built => self.built,
-            Stated::Asserted => self.stated,
+    /// What the document states of it: its own holding assertion's count,
+    /// which is what it comes out in, else the recipe's.
+    fn stated(&self) -> u32 {
+        match self.asserted {
+            Some(_) => self.made.max(self.actual),
+            None => self.made,
         }
     }
 
-    fn exceeds(&self, by: Stated) -> bool {
-        self.actual > self.stated(by)
+    /// Whether it is in more pieces than the document states.
+    fn exceeds(&self) -> bool {
+        self.actual > self.stated()
     }
+}
+
+/// An assertion that counts one body, whatever its verdict.
+struct Said {
+    id: RecipeNodeId,
+    /// Whether it holds, saying the body's count exactly.
+    holds: bool,
 }
 
 /// How an operation's statement follows from its operands'.
 #[derive(Clone, Copy)]
 enum Follows {
-    /// The most any one operand states.
-    Most,
-    /// Every operand's together.
+    /// One piece, whatever they state.
+    One,
+    /// Every operand's together: a `⊔`'s arrivals, or the one body a cut
+    /// or a copy works on.
     Sum,
     /// Every meeting of the operands' pieces.
     Product,
@@ -99,7 +114,7 @@ enum Follows {
 impl Follows {
     fn of(self, operands: impl Iterator<Item = u32>) -> u32 {
         match self {
-            Self::Most => operands.max().unwrap_or(0),
+            Self::One => 1,
             Self::Sum => operands.fold(0, u32::saturating_add),
             Self::Product => operands.fold(1, u32::saturating_mul),
         }
@@ -163,7 +178,9 @@ type Member = Vec<(VarId, u32)>;
 
 /// `result`'s values, each at its member's indices: one, at none, for an
 /// operation no index reaches.
-fn members<T: topo::AtRestPolicy + Decide>(result: &NodeResult<T>) -> Vec<(Member, &NodeValue<T>)> {
+pub(super) fn members<T: topo::AtRestPolicy + Decide>(
+    result: &NodeResult<T>,
+) -> Vec<(Member, &NodeValue<T>)> {
     match (result.members(), result.value()) {
         (Some(family), _) => family
             .members
@@ -180,6 +197,8 @@ struct Walk<'a, P, T: topo::AtRestPolicy + Decide> {
     doc: &'a Doc<P>,
     ev: &'a Evaluation<T>,
     binders: Binders,
+    /// Each body's assertions that count it, in document order.
+    said: BTreeMap<At, Vec<Said>>,
     counted: BTreeMap<At, Counted>,
 }
 
@@ -191,9 +210,10 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             doc,
             ev,
             binders: doc.binders(),
+            said: BTreeMap::new(),
             counted: BTreeMap::new(),
         };
-        let asserted = walk.asserted();
+        walk.said = walk.assertions();
         for &node in &ev.order {
             let Some(result) = ev.result(node) else {
                 continue;
@@ -211,7 +231,9 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                         port,
                         member: member.clone(),
                     };
-                    let asserted = asserted.get(&at).copied();
+                    let asserted = (walk.said.get(&at).into_iter().flatten())
+                        .find(|said| said.holds)
+                        .map(|said| said.id);
                     let counted = walk.count(node, &reader, actual, asserted);
                     walk.counted.insert(at, counted);
                 }
@@ -220,43 +242,31 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         walk
     }
 
-    /// **The bodies a holding `solids(x) = n` counts**, each by the first
-    /// assertion in the document that does.
-    fn asserted(&self) -> BTreeMap<At, RecipeNodeId> {
-        let mut out = BTreeMap::new();
-        for id in self.doc.ids() {
-            let Some(Node::Assertion(Claim::Value {
-                value, relation, ..
-            })) = self.doc.node(id)
+    /// **The assertions that count a body**, by the body: each `solids(x)`
+    /// related to a number that fails, whatever the relation, and each
+    /// holding `solids(x) = n`. A holding one of another relation says no
+    /// one count.
+    fn assertions(&self) -> BTreeMap<At, Vec<Said>> {
+        let mut out: BTreeMap<At, Vec<Said>> = BTreeMap::new();
+        for held in related(self.doc) {
+            let (MeasurePrimitive::Solids { of }, Some(result)) =
+                (held.primitive, self.ev.result(held.id))
             else {
-                continue;
-            };
-            let Some((measure, 0)) = self.doc.defined_by(*value) else {
-                continue;
-            };
-            let Some(Node::Measure {
-                primitive: MeasurePrimitive::Solids { of },
-            }) = self.doc.node(measure)
-            else {
-                continue;
-            };
-            if *relation != Quieting::RELATION {
-                continue;
-            }
-            let Some(result) = self.ev.result(id) else {
                 continue;
             };
             for (at, value) in members(result) {
-                if !matches!(
-                    value.payload,
-                    ValuePayload::Assertion(AssertionVerdict::Holds { .. })
-                ) {
+                let ValuePayload::Assertion(verdict) = &value.payload else {
+                    continue;
+                };
+                let holds = matches!(verdict, AssertionVerdict::Holds { .. });
+                if holds && held.relation != Quieting::RELATION {
                     continue;
                 }
-                for read in self.read(&BodyRead::plain(*of), &Reader::at(at)) {
-                    if let Read::Body(at) = read {
-                        out.entry(at).or_insert(id);
-                    }
+                let reads = self.read(&BodyRead::plain(*of), &Reader::at(at));
+                if let [Read::Body(at)] = reads.as_slice() {
+                    out.entry(at.clone())
+                        .or_default()
+                        .push(Said { id: held.id, holds });
                 }
             }
         }
@@ -283,15 +293,15 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                 .collect::<Vec<_>>()
         };
         let made = match self.doc.node(node) {
-            Some(Node::Place { source, .. }) => Some((self.read(source, reader), Follows::Most)),
-            Some(Node::Mirror { body, .. }) => Some((self.read(body, reader), Follows::Most)),
-            Some(Node::Split { target, .. }) => Some((self.read(target, reader), Follows::Most)),
-            Some(Node::Subtract { from, .. }) => Some((self.read(from, reader), Follows::Most)),
+            Some(Node::Place { source, .. }) => Some((self.read(source, reader), Follows::Sum)),
+            Some(Node::Mirror { body, .. }) => Some((self.read(body, reader), Follows::Sum)),
+            Some(Node::Split { target, .. }) => Some((self.read(target, reader), Follows::Sum)),
+            Some(Node::Subtract { from, .. }) => Some((self.read(from, reader), Follows::Sum)),
             Some(Node::Fillet { selection, .. } | Node::Chamfer { selection, .. }) => {
-                selected(*selection).map(|read| (read, Follows::Most))
+                selected(*selection).map(|read| (read, Follows::Sum))
             }
-            Some(Node::Shell { open, .. }) => selected(*open).map(|read| (read, Follows::Most)),
-            Some(Node::Union { members }) => Some((each(members), Follows::Most)),
+            Some(Node::Shell { open, .. }) => selected(*open).map(|read| (read, Follows::Sum)),
+            Some(Node::Union { members }) => Some((each(members), Follows::One)),
             Some(Node::Intersect { members }) => Some((each(members), Follows::Product)),
             Some(Node::Assemble { members }) => Some((each(members), Follows::Sum)),
             Some(
@@ -316,26 +326,21 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             return Counted {
                 actual,
                 built: actual,
-                stated: actual,
+                made: actual,
                 asserted,
                 from: Vec::new(),
             };
         };
-        let stated = |by: Stated| {
+        let states = |of: fn(&Counted) -> u32| {
             follows.of(operands.iter().map(|read| match read {
-                Read::Body(at) => self.counted.get(at).map_or(0, |held| held.stated(by)),
+                Read::Body(at) => self.counted.get(at).map_or(0, of),
                 Read::Part(piece) => piece_solids(piece),
             }))
         };
-        let (built, stated) = (stated(Stated::Built), stated(Stated::Asserted));
         Counted {
             actual,
-            built,
-            stated: if asserted.is_some() {
-                stated.max(actual)
-            } else {
-                stated
-            },
+            built: states(|held| held.built),
+            made: states(Counted::stated),
             asserted,
             from: operands
                 .into_iter()
@@ -416,7 +421,9 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
     /// **The bodies a pick reads**: the piece `path` reaches in the copy
     /// `copy`, followed through the copy's placements to the `⊔` that put
     /// it there. A piece a cut or a meet made of a `⊔`'s is that
-    /// operation's body.
+    /// operation's body. The product's gather walks the same path to the
+    /// piece as the copy holds it, moved and named, which no longer says
+    /// what operation built it; so this follows the reads instead.
     fn picked(&self, copy: VarId, path: &[VarId], reader: &Reader<T>) -> Vec<Read<'a, T>> {
         let mut reads = self.read(&BodyRead::plain(copy), reader);
         let mut out = Vec::new();
@@ -532,76 +539,155 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             .collect())
     }
 
-    /// **The earliest bodies `subject`'s extra pieces come from**, held to
-    /// the statement `by`: `subject` followed back through every operand
-    /// that itself exceeds what it states, to those none of whose operands
-    /// does. Each with the assertion nearest it that counts a body made
-    /// from it, itself included.
-    fn broken(&self, subject: &At, by: Stated) -> Vec<(At, Option<RecipeNodeId>)> {
+    /// **The earliest bodies the extra pieces of `at` come from**, `at`
+    /// being in more than it is held to: followed back through every
+    /// operand that itself exceeds what the document states of it, to
+    /// those none of whose operands does.
+    fn origins(&self, at: &At) -> Vec<At> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
-        let mut open = vec![(subject, None)];
-        while let Some((at, said)) = open.pop() {
-            let Some(held) = self.counted.get(at).filter(|held| held.exceeds(by)) else {
+        let mut open = vec![at];
+        while let Some(at) = open.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let earlier: Vec<&At> = (self.counted[at].from.iter())
+                .filter(|at| self.counted.get(at).is_some_and(Counted::exceeds))
+                .collect();
+            if earlier.is_empty() {
+                out.push(at.clone());
+            }
+            // The first operand is followed first.
+            open.extend(earlier.into_iter().rev());
+        }
+        out
+    }
+
+    /// **The findings under `subject` an assertion answers**: each body
+    /// whose own assertion keeps it from being one, itself or a body it is
+    /// made from in more pieces than the recipe alone states, with where
+    /// its extra pieces come from and that assertion.
+    fn answered(&self, subject: &At) -> Vec<(At, RecipeNodeId)> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut open = vec![subject];
+        while let Some(at) = open.pop() {
+            let Some(held) = self.counted.get(at).filter(|held| held.actual > held.built) else {
                 continue;
             };
             if !seen.insert(at) {
                 continue;
             }
-            let said = held.asserted.or(said);
-            let exceeds = |at: &&At| self.counted.get(at).is_some_and(|held| held.exceeds(by));
-            let earlier: Vec<&At> = held.from.iter().filter(exceeds).collect();
-            if earlier.is_empty() {
-                out.push((at.clone(), said));
+            if let Some(said) = held.asserted.filter(|_| held.actual > held.made) {
+                out.extend(self.origins(at).into_iter().map(|at| (at, said)));
             }
-            // The first operand is followed first.
-            open.extend(earlier.into_iter().rev().map(|at| (at, said)));
+            open.extend(held.from.iter().rev());
         }
         out
     }
 
-    /// **The assertion that would say `at`'s count was meant**
-    /// ([`Quieting::pieces`]), where one can: over a family it is one
-    /// claim every member is held to, so its members must agree.
-    fn quieting(&self, at: &At) -> Option<Quieting> {
-        let actual = self.counted.get(at)?.actual;
-        let family = self
-            .counted
-            .iter()
-            .filter(|(held, _)| (held.node, held.port) == (at.node, at.port));
-        for (_, held) in family {
-            if held.actual != actual {
-                return None;
-            }
-        }
-        Some(Quieting::pieces(self.doc.output(at.node, at.port)?, actual))
+    /// The assertions that count the body at `at` and fail.
+    fn failing(&self, at: &At) -> impl Iterator<Item = &Said> {
+        (self.said.get(at).into_iter().flatten()).filter(|said| !said.holds)
     }
 
-    /// The subject a finding about `at` names: its operation, and which of
-    /// its bodies, a split's half or a family's member.
-    fn subject(&self, at: &At) -> FindingSubject {
+    /// **How the document says the count of the body at `at` is meant**
+    /// (module docs, "One body has one count").
+    fn answer(&self, at: &At) -> PiecesAnswer {
+        let Some(held) = self.counted.get(at) else {
+            return PiecesAnswer::None;
+        };
+        let actual = held.actual;
+        let mut failing = self.failing(at);
+        if let Some(first) = failing.next() {
+            let recount = match failing.next() {
+                None => self.recount(first.id, actual),
+                Some(_) => None,
+            };
+            return recount.map_or(PiecesAnswer::Failing(first.id), PiecesAnswer::Change);
+        }
+        let Some(read) = self.doc.output(at.node, at.port) else {
+            return PiecesAnswer::None;
+        };
+        // Over a family it is one claim every member is held to, so its
+        // members must agree, and none have a count that fails.
+        let whole = (self.counted.iter())
+            .filter(|(held, _)| (held.node, held.port) == (at.node, at.port))
+            .all(|(member, held)| held.actual == actual && self.failing(member).next().is_none());
+        let member = if whole {
+            Vec::new()
+        } else if self.indexable(at, read) {
+            at.member.clone()
+        } else {
+            return PiecesAnswer::None;
+        };
+        PiecesAnswer::Assert(Quieting::pieces(CountedBody { read, member }, actual))
+    }
+
+    /// Whether the document can read the one member `at` names of the
+    /// family `read` holds, `xs[1]`: a binder yields it, and it reaches
+    /// that binder's indices exactly.
+    fn indexable(&self, at: &At, read: VarId) -> bool {
         let family = self.ev.result(at.node).and_then(NodeResult::members);
-        let output_ix = match family.and_then(|family| family.position(&at.member)) {
-            Some(place) => count(place),
-            None => u32::from(at.port),
+        match (family, self.binders.yielding(read)) {
+            (Some(family), Some(binder)) => *family.over == *self.binders.indices(binder),
+            _ => false,
+        }
+    }
+
+    /// **The failing `assertion` with `now` for its number**: `None` where
+    /// it is no equality with a plain number, or where another body it
+    /// counts does not come out in `now`, so it would fail still.
+    fn recount(&self, assertion: RecipeNodeId, now: u32) -> Option<Recount> {
+        let Related {
+            relation,
+            bound,
+            primitive: MeasurePrimitive::Solids { of },
+            ..
+        } = related(self.doc).find(|held| held.id == assertion)?
+        else {
+            return None;
+        };
+        let was = Recount::written(self.doc, bound)?;
+        let holds = relation == Quieting::RELATION
+            && (self.said.iter())
+                .filter(|(_, said)| said.iter().any(|said| said.id == assertion))
+                .all(|(at, _)| self.counted.get(at).is_some_and(|held| held.actual == now));
+        holds.then_some(Recount {
+            assertion,
+            bound,
+            of: counted(self.doc, *of)?,
+            was,
+            now,
+        })
+    }
+
+    /// The subject a finding about `at` names: the body, by the variable
+    /// that holds it, and which member of a family.
+    fn subject(&self, at: &At) -> FindingSubject {
+        let Some(read) = self.doc.output(at.node, at.port) else {
+            unreachable!("a read reached {at:?}, so the document holds its output")
         };
         FindingSubject::Output {
-            node: at.node,
-            output_ix,
+            read,
+            member: at.member.clone(),
         }
     }
 
-    /// The finding that `at` holds more pieces than the statement `by`
-    /// holds it to.
-    fn finding(&self, at: &At, by: Stated, quiet: Option<RecipeNodeId>) -> CheckFinding {
+    /// The finding that `at` comes out in more pieces than the recipe
+    /// states of it.
+    fn finding(&self, at: &At, quiet: Option<RecipeNodeId>) -> CheckFinding {
         let held = &self.counted[at];
         CheckFinding {
             check: CheckId::Connectedness,
             subject: self.subject(at),
             evidence: CheckEvidence::Connectedness {
                 actual: held.actual,
-                expected: held.stated(by),
-                quieting: self.quieting(at),
+                expected: held.made,
+                answer: match quiet {
+                    Some(_) => PiecesAnswer::None,
+                    None => self.answer(at),
+                },
             },
             quiet,
         }
@@ -623,8 +709,8 @@ fn piece_solids<T: topo::AtRestPolicy + Decide>(piece: &Piece<T>) -> u32 {
 
 /// **The connectedness resident's pass**: in the order the counted bodies
 /// are read, each that cannot be counted, then each operation that leaves
-/// one in more pieces than the document states, loud, and then each an
-/// assertion says was meant, quiet, naming it.
+/// one in more pieces than the document states, loud, and then every one
+/// an assertion says is meant, quiet, naming it.
 ///
 /// # Errors
 ///
@@ -655,20 +741,16 @@ pub(super) fn connectedness<
         }
     }
     let mut told = BTreeSet::new();
-    for at in &readable {
-        for (broken, _) in walk.broken(at, Stated::Asserted) {
-            if told.insert(broken.clone()) {
-                findings.push(walk.finding(&broken, Stated::Asserted, None));
+    for at in readable.iter().filter(|at| walk.counted[at].exceeds()) {
+        for at in walk.origins(at) {
+            if told.insert(at.clone()) {
+                findings.push(walk.finding(&at, None));
             }
         }
     }
-    for at in &readable {
-        for (broken, said) in walk.broken(at, Stated::Built) {
-            // An unasserted one is loud above, or its pieces are within
-            // what an assertion over another operand states.
-            if said.is_some() && told.insert(broken.clone()) {
-                findings.push(walk.finding(&broken, Stated::Built, said));
-            }
+    for (at, said) in readable.iter().flat_map(|at| walk.answered(at)) {
+        if told.insert(at.clone()) {
+            findings.push(walk.finding(&at, Some(said)));
         }
     }
     Ok(findings)

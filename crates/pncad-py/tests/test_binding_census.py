@@ -697,10 +697,21 @@ BOUND_AS = {
     # coincidence's claim is `Quieting`, authored as one action by
     # `Doc.assert_quieting`.
     "OpposedPair": "InterferenceFinding.quieting",
-    # Which of the two a loud finding carries: `CheckEvidence.quieting`
-    # or `InterferenceFinding.quieting`, each `None` where it carries
+    # Which one a loud finding carries: `CheckEvidence.quieting`,
+    # `CheckEvidence.recount` or `InterferenceFinding.quieting`, each `None` where it carries
     # none.
-    "CarriedAssertion": ("CheckEvidence.quieting", "InterferenceFinding.quieting"),
+    "CarriedAssertion": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "InterferenceFinding.quieting",
+    ),
+    # How the document would say a count of pieces is meant: one
+    # attribute per arm, each `None` where it is another.
+    "PiecesAnswer": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "CheckEvidence.failing_count",
+    ),
     # The measure builder records one action and answers what it
     # recorded: Python's `Doc.measure` is the builder and takes the
     # outcome up in place, answering its `Measured`.
@@ -733,7 +744,7 @@ BOUND_AS = {
     "CarrierRelation": "Coincidence.relation",
     "Unreplayed": "Coincidence.residual",
     # A finding's subject crosses as its three attributes, each `None`
-    # for the arm it is not: `placement` and `output_ix`, or `node`.
+    # for the arm it is not: `body` and `member`, or `node`.
     "FindingSubject": "CheckFinding.node",
     # The door's module: its one question, asked of a node, is
     # `Evaluation.coincidences`.
@@ -4001,8 +4012,8 @@ MEMBERS_BOUND_AS = {
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
     # --- a one-of subject spelled as its arms' attributes ---------
     # A finding is about one body of a node's value or one node; Python
-    # reads the subject as two attributes, `output_ix` `None` for a node.
-    "CheckFinding::subject": ("CheckFinding.output_ix", "CheckFinding.node"),
+    # reads a body as `body` and `member`, both `None` for a node.
+    "CheckFinding::subject": ("CheckFinding.body", "CheckFinding.member", "CheckFinding.node"),
     # --- a continuous arm spelled per dimension -------------------
     # A continuous free variable or value carries its dimension; Python
     # builds one per dimension, so the arm is the three constructors.

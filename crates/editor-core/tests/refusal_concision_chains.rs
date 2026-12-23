@@ -6808,8 +6808,8 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                node: RecipeNodeId::new(0, tagged(4)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+                member: Vec::new(),
             },
             evidence,
             quiet: None,
@@ -6916,8 +6916,8 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let finding = |check, evidence| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Output {
-            node: RecipeNodeId::new(0, tagged(4)),
-            output_ix: 0,
+            read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+            member: Vec::new(),
         },
         evidence,
         quiet: None,
@@ -6930,7 +6930,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 E::Connectedness {
                     actual: 2,
                     expected: 1,
-                    quieting: None,
+                    answer: editor_core::PiecesAnswer::None,
                 },
             ),
         ),

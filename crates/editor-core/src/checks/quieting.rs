@@ -1,13 +1,15 @@
 //! **What a finding's assertion recourse determines, as data**
 //! (DESIGN `[one-way.places]`, "A refusal's recourse"): the assertion
 //! that would quiet an unproven coincidence or a body in more pieces than
-//! the document states ([`Quieting`]), and the two faces a `Gap` that would quiet an interference is written over
-//! ([`OpposedPair`]). Each is minted by the quieting rule that later
-//! reads the authored assertion: a coincidence's by `at_rest::quieting`,
-//! which keeps only what `at_rest::quiet_row` takes, a count's by the
-//! connectedness check's walk (`checks::pieces`), the second by
-//! `at_rest::could_quiet`, which asks `at_rest::gap_assertions` and
-//! `at_rest::quiet_verdicts`. The finding's recourse is worded from it.
+//! the document states ([`Quieting`]), the new number of one that already
+//! counts that body and fails ([`Recount`]), and the two faces a `Gap`
+//! that would quiet an interference is written over ([`OpposedPair`]).
+//! Each is minted by the quieting rule that later reads the authored
+//! assertion: a coincidence's by `at_rest::quieting`, which keeps only
+//! what `at_rest::quiet_row` takes, a count's by the connectedness
+//! check's walk (`checks::pieces`), the pair by `at_rest::could_quiet`,
+//! which asks `at_rest::gap_assertions` and `at_rest::quiet_verdicts`.
+//! The finding's recourse is worded from it.
 
 use crate::Formula;
 use crate::doc::Doc;
@@ -62,9 +64,19 @@ pub(crate) enum Reference {
     /// A variable read as it is: the plane, or the frame read as its xy
     /// plane, a split cuts with.
     Read(VarId),
-    /// The body a variable holds, whole: a member of it where a binder
-    /// yields it.
-    Body(VarId),
+    /// The body a variable holds, or a member of the family it holds.
+    Body(CountedBody),
+}
+
+/// **What a count is of**: the body a variable holds, or a member of the
+/// family it holds.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct CountedBody {
+    /// The variable read.
+    pub(crate) read: VarId,
+    /// The one member counted, by its index values. Empty for the body
+    /// `read` holds whole: every member alike, where that is a family.
+    pub(crate) member: Vec<u32>,
 }
 
 impl QuietingRef {
@@ -79,9 +91,17 @@ impl QuietingRef {
         Self(Reference::Read(var))
     }
 
-    /// The body `var` holds.
-    pub(crate) fn body(var: VarId) -> Self {
-        Self(Reference::Body(var))
+    /// The body counted.
+    pub(crate) fn body(of: CountedBody) -> Self {
+        Self(Reference::Body(of))
+    }
+
+    /// The body counted, `None` for a reference that counts none.
+    pub(crate) fn counted(&self) -> Option<&CountedBody> {
+        match &self.0 {
+            Reference::Body(of) => Some(of),
+            Reference::Entity { .. } | Reference::Read(_) => None,
+        }
     }
 
     /// **The variable the reference reads**: the body read its cell is
@@ -89,7 +109,9 @@ impl QuietingRef {
     #[must_use]
     pub fn read(&self) -> VarId {
         match &self.0 {
-            Reference::Entity { read, .. } | Reference::Read(read) | Reference::Body(read) => *read,
+            Reference::Entity { read, .. }
+            | Reference::Read(read)
+            | Reference::Body(CountedBody { read, .. }) => *read,
         }
     }
 
@@ -113,12 +135,21 @@ impl QuietingRef {
         }
     }
 
+    /// The one member of [`Self::read`]'s family a count is of, by its
+    /// index values; empty for a body read whole and for any other
+    /// reference.
+    #[must_use]
+    pub fn member(&self) -> &[u32] {
+        self.counted().map_or(&[], |of| &of.member)
+    }
+
     /// The reference as an author writes it at a measure's seat in
     /// `doc`: a selection of the one name in the body read, a pose
-    /// defined off that selection, the body, or the variable. A body a binder
-    /// yields is read at the binder's own key, `xs[k]`: the measure stands
-    /// in the binder and reads its member (D10 `[repetition]`); any other
-    /// body is read plainly.
+    /// defined off that selection, the body, or the variable. One member
+    /// of a family is read at its index values, `xs[1]`. A body a binder
+    /// yields, read whole, is read at the binder's own key, `xs[k]`: the
+    /// measure stands in the binder and reads its member (D10
+    /// `[repetition]`); any other body is read plainly.
     #[must_use]
     pub fn operand<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Operand {
         use crate::pose::PoseDef;
@@ -136,8 +167,17 @@ impl QuietingRef {
         };
         match &self.0 {
             Reference::Read(var) => Operand::Var(*var),
-            Reference::Body(read) => {
-                let of = body(*read);
+            Reference::Body(CountedBody { read, member }) => {
+                let of = if member.is_empty() {
+                    body(*read)
+                } else {
+                    BodyRead {
+                        read: Operand::Var(*read),
+                        at: (member.iter())
+                            .map(|&index| Formula::count(i64::from(index)))
+                            .collect(),
+                    }
+                };
                 if of.is_indexed() {
                     Operand::source(of)
                 } else {
@@ -203,8 +243,8 @@ impl Quieting {
         }
     }
 
-    /// The assertion that the body `of` holds is `pieces` solids.
-    pub(crate) fn pieces(of: VarId, pieces: u32) -> Self {
+    /// The assertion that the body `of` is `pieces` solids.
+    pub(crate) fn pieces(of: CountedBody, pieces: u32) -> Self {
         Self {
             measured: MeasurePrimitive::Solids {
                 of: QuietingRef::body(of),
@@ -336,7 +376,7 @@ impl Quieting {
                 || by.read(*var),
                 |name| crate::Sentence::from(name.as_str()),
             ),
-            Reference::Body(var) => by.read(*var),
+            Reference::Body(CountedBody { read, member }) => by.body(*read, member),
             Reference::Entity { name, pose, .. } => {
                 let pose = match pose {
                     None => "",
@@ -360,6 +400,88 @@ impl Quieting {
             "(",
             crate::Sentence::joined(references, ", "),
             format_args!(") = {}", self.bound)
+        )
+    }
+}
+
+/// **The new number of an assertion that counts a body and fails**: one
+/// body has one count, so where the document already says
+/// `solids(x) = 2` of a body that comes out in three pieces, saying that
+/// three are meant is writing 3 there, never a second assertion beside
+/// it.
+///
+/// The connectedness check's walk mints it only where the one failing
+/// count over the body is an equality with a plain number, and every body
+/// that assertion counts comes out in the new one, so writing it makes the
+/// assertion hold and quiets the finding.
+///
+/// Its parts are read, never written, as a [`Quieting`]'s are.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Recount {
+    pub(crate) assertion: crate::RecipeNodeId,
+    /// The unnamed variable its bound lowered to, which nothing else
+    /// reads (VARIABLES VR2).
+    pub(crate) bound: VarId,
+    pub(crate) of: CountedBody,
+    pub(crate) was: i64,
+    pub(crate) now: u32,
+}
+
+impl Recount {
+    /// The assertion whose number it changes.
+    #[must_use]
+    pub fn assertion(&self) -> crate::RecipeNodeId {
+        self.assertion
+    }
+
+    /// The number the assertion says, which fails.
+    #[must_use]
+    pub fn was(&self) -> i64 {
+        self.was
+    }
+
+    /// The number of pieces found, which it is to say.
+    #[must_use]
+    pub fn now(&self) -> u32 {
+        self.now
+    }
+
+    /// The number a count written in the document holds at `bound`: the
+    /// integer of an unnamed variable. `None` for a bound that is an
+    /// expression, or that a name says.
+    pub(crate) fn written<P>(doc: &Doc<P>, bound: VarId) -> Option<i64> {
+        doc.var_name(bound)
+            .is_none()
+            .then(|| crate::edit::written_count(doc, bound))
+            .flatten()
+    }
+
+    /// The assertion, where it says the new number as `doc` stands: the
+    /// change is written.
+    #[must_use]
+    pub fn held_in<P>(&self, doc: &Doc<P>) -> Option<crate::RecipeNodeId> {
+        (Self::written(doc, self.bound) == Some(i64::from(self.now))).then_some(self.assertion)
+    }
+
+    /// **The one edit that writes the number**: the bound's variable,
+    /// defined as [`Self::now`].
+    #[must_use]
+    pub fn edit<P: crate::ProfilePayload>(&self) -> DocEdit<P> {
+        DocEdit::DefineVar {
+            var: self.bound.into(),
+            def: crate::VarDecl::defined(Formula::count(i64::from(self.now))),
+            fresh: Vec::new(),
+        }
+    }
+
+    /// The change in words, the body as `by` speaks it:
+    /// `solids(Subtract 1) = 2 to 3`.
+    #[must_use]
+    pub fn said(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
+        crate::sentence!(
+            "solids(",
+            by.body(self.of.read, &self.of.member),
+            format_args!(") = {} to {}", self.was, self.now)
         )
     }
 }
@@ -412,7 +534,7 @@ impl OpposedPair {
     pub fn said(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let face = |r: &QuietingRef| match &r.0 {
             Reference::Entity { name, .. } => crate::sentence!(by.name(name)),
-            Reference::Read(var) | Reference::Body(var) => by.read(*var),
+            Reference::Read(read) | Reference::Body(CountedBody { read, .. }) => by.read(*read),
         };
         let [outer, inner] = &self.references;
         crate::sentence!(face(outer), " and ", face(inner))

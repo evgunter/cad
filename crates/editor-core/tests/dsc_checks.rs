@@ -22,8 +22,8 @@ use crate::fixture;
 
 use editor_core::{
     Advisory, CancelToken, CheckEvidence, CheckFinding, CheckId, CheckKind, ChecksConfig,
-    ChecksError, ChecksReport, EvalOptions, Evaluation, FindingSubject, Node, ProfileDoc, Quieting,
-    RecipeNodeId, Severity, enforce_checks, run_checks, subject_body,
+    ChecksError, ChecksReport, EvalOptions, Evaluation, FindingSubject, Node, PiecesAnswer,
+    ProfileDoc, Quieting, RecipeNodeId, Severity, enforce_checks, run_checks, subject_body,
 };
 use fixture::{insert, len, on_frame, square};
 use geom_core::Tol;
@@ -110,35 +110,55 @@ fn checks(doc: &editor_core::ProfileDoc, cfg: &ChecksConfig) -> ChecksReport {
 
 /// The one finding of `report`, a count of pieces: where it sits, what it
 /// counted against what is stated, and the assertion it carries.
-fn pieces(
-    report: &ChecksReport,
+fn pieces<'r>(
+    doc: &ProfileDoc,
+    report: &'r ChecksReport,
 ) -> (
-    &CheckFinding,
-    (RecipeNodeId, u32),
+    &'r CheckFinding,
+    (RecipeNodeId, Vec<u32>),
     (u32, u32),
-    Option<&Quieting>,
+    Option<&'r Quieting>,
 ) {
     let [finding] = report.findings.as_slice() else {
         panic!("one finding: {report}")
     };
     let (
-        FindingSubject::Output { node, output_ix },
+        FindingSubject::Output { read, member },
         CheckEvidence::Connectedness {
             actual,
             expected,
-            quieting,
+            answer,
         },
-    ) = (finding.subject, &finding.evidence)
+    ) = (&finding.subject, &finding.evidence)
     else {
         panic!("a count of pieces: {finding:?}")
     };
     assert_eq!(finding.check, CheckId::Connectedness);
     (
         finding,
-        (node, output_ix),
+        (operation(doc, *read), member.clone()),
         (*actual, *expected),
-        quieting.as_ref(),
+        match answer {
+            PiecesAnswer::Assert(claim) => Some(claim),
+            _ => None,
+        },
     )
+}
+
+/// The operation `read` is an output of.
+fn operation(doc: &ProfileDoc, read: editor_core::VarId) -> RecipeNodeId {
+    doc.defined_by(read).expect("an operation's output").0
+}
+
+/// The one body `node` builds.
+fn body_of(
+    doc: &ProfileDoc,
+    ev: &editor_core::Evaluation<f64>,
+    node: RecipeNodeId,
+) -> editor_core::Framed<f64> {
+    let read = doc.output(node, 0).expect("an operation's output");
+    let (body, _) = subject_body(doc, ev, read, &[]).expect("a body");
+    body
 }
 
 #[test]
@@ -146,8 +166,8 @@ fn disjoint_union_is_one_finding() {
     let (doc, union) = disjoint_union();
     let report = checks(&doc, &ChecksConfig::default());
     assert_eq!(report.skipped, Vec::new());
-    let (finding, at, counts, quieting) = pieces(&report);
-    assert_eq!((at, counts), ((union, 0), (2, 1)));
+    let (finding, at, counts, quieting) = pieces(&doc, &report);
+    assert_eq!((at, counts), ((union, vec![]), (2, 1)));
     assert!(finding.quiet.is_none(), "{finding:?}");
     let claim = quieting.expect("the count can be asserted");
     assert_eq!(
@@ -159,7 +179,7 @@ fn disjoint_union_is_one_finding() {
         .spoken(&doc)
         .to_string();
     for words in [
-        "comes out in 2 separate pieces, where what it is made from states 1",
+        "comes out in 2 separate pieces, and nothing in the document says it should",
         "comes out in one piece, or, if the pieces are meant, assert solids(",
         ") = 2",
     ] {
@@ -201,7 +221,7 @@ fn the_assertion_a_count_carries_quiets_it() {
         for finding in &told.findings {
             assert_eq!(finding.quiet, Some(assertion), "{what}: {finding:?}");
             assert!(
-                matches!(finding.subject, FindingSubject::Output { node, .. } if node == at),
+                matches!(finding.subject, FindingSubject::Output { read, .. } if operation(&after, read) == at),
                 "{what}: {finding:?}"
             );
             assert!(finding.carried_assertion().is_none(), "{what}");
@@ -211,8 +231,8 @@ fn the_assertion_a_count_carries_quiets_it() {
 
 /// **An assertion that fails, or that says another count, quiets
 /// nothing**, and one that holds states its count to what is made from
-/// the body: a further stray piece is found at the operation that adds
-/// it, against the asserted two.
+/// the body: a union that adds a further stray piece is one of its own,
+/// against the one piece a union states.
 #[test]
 fn an_assertion_speaks_for_its_own_count() {
     let (doc, union) = disjoint_union();
@@ -236,8 +256,8 @@ fn an_assertion_speaks_for_its_own_count() {
     };
     let wrong = counted(doc.clone(), union, 3);
     let report = checks(&wrong, &ChecksConfig::default());
-    let (finding, at, counts, _) = pieces(&report);
-    assert_eq!((at, counts, finding.quiet), ((union, 0), (2, 1), None));
+    let (finding, at, counts, _) = pieces(&doc, &report);
+    assert_eq!((at, counts, finding.quiet), ((union, vec![]), (2, 1), None));
 
     let doc = counted(doc, union, 2);
     let (doc, stray) = slab_on(doc, union, 9.0, 0.5, 0.0, 1.0);
@@ -253,19 +273,24 @@ fn an_assertion_speaks_for_its_own_count() {
         .findings
         .iter()
         .filter(|f| f.check == CheckId::Connectedness)
-        .map(|f| match (f.subject, &f.evidence) {
+        .map(|f| match (&f.subject, &f.evidence) {
             (
-                FindingSubject::Output { node, .. },
+                FindingSubject::Output { read, .. },
                 CheckEvidence::Connectedness {
                     actual, expected, ..
                 },
-            ) => (node, *actual, *expected, f.quiet.is_some()),
+            ) => (
+                operation(&doc, *read),
+                *actual,
+                *expected,
+                f.quiet.is_some(),
+            ),
             _ => panic!("{f:?}"),
         })
         .collect();
     assert_eq!(
         found,
-        [(more, 3, 2, false), (union, 2, 1, true)],
+        [(more, 3, 1, false), (union, 2, 1, true)],
         "{report}"
     );
 }
@@ -293,10 +318,7 @@ fn a_tool_in_pieces_is_no_finding() {
     );
     let (doc, _) = fixture::place(doc, holed);
     let ev = run(&doc);
-    let solids = |node| {
-        let (body, _) = subject_body(&ev, node, 0).expect("a body");
-        body.body().solids().count()
-    };
+    let solids = |node| body_of(&doc, &ev, node).body().solids().count();
     assert_eq!((solids(pins), solids(holed)), (2, 1), "the premise");
     let report = checks(&doc, &ChecksConfig::default());
     assert_eq!(report.findings, vec![], "{report}");
@@ -333,16 +355,39 @@ fn cut_row(saws: &[f64]) -> (ProfileDoc, RecipeNodeId) {
     (doc, cut)
 }
 
-/// **One member of a family in pieces is found at its place**, carries no
-/// assertion, since the one claim over the family would fail at the
-/// others, and so refuses nothing at `Error`.
+/// **One member of a family no binder yields carries no assertion**: no
+/// read names it, and the one claim over the family would fail at the
+/// others, so the finding refuses nothing at `Error` and says no
+/// assertion.
 #[test]
-fn a_member_that_counts_alone_carries_no_assertion() {
-    let (doc, cut) = cut_row(&[3.0]);
+fn a_member_no_read_names_carries_no_assertion() {
+    let doc = ProfileDoc::empty_derived("dsc-checks-unyielded", Tol::witness());
+    let (doc, a) = slab(doc, 0.0, 1.0, 1.0);
+    let (doc, _, row) = fixture::row(doc, a, ("k", 3), editor_core::TargetAxis::X, 3.0);
+    let (doc, saw) = saw_on(doc, a, 3.0);
+    let from = fixture::member_here(&doc, row.into());
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from,
+            tool: saw.into(),
+        },
+    );
+    // What the binder yields is a further operation of each cut.
+    let (doc, far) = slab_on(doc, a, 90.0, 0.5, 0.0, 1.0);
+    let (doc, trimmed) = insert(
+        doc,
+        Node::Subtract {
+            from: cut.into(),
+            tool: far.into(),
+        },
+    );
+    let doc = fixture::yielded(doc, trimmed);
+    let (doc, _) = fixture::place_each(doc, trimmed);
     let report = checks(&doc, &ChecksConfig::default());
-    let (finding, at, counts, quieting) = pieces(&report);
-    assert_eq!((at, counts), ((cut, 1), (2, 1)));
-    assert!(quieting.is_none(), "{finding:?}");
+    let (finding, at, counts, claim) = pieces(&doc, &report);
+    assert_eq!((at, counts), ((cut, vec![1]), (2, 1)));
+    assert!(claim.is_none(), "{finding:?}");
     assert!(finding.evidence.never_refuses());
     let said = finding.to_string();
     assert!(!said.contains("assert"), "{said}");
@@ -356,8 +401,8 @@ fn copies_of_a_body_in_pieces_are_one_finding() {
     let (doc, _, row) = fixture::row(doc, cut, ("k", 3), editor_core::TargetAxis::X, 4.0);
     let (doc, _) = fixture::place_each(doc, row);
     let report = checks(&doc, &ChecksConfig::default());
-    let (_, at, counts, _) = pieces(&report);
-    assert_eq!((at, counts), ((cut, 0), (2, 1)));
+    let (_, at, counts, _) = pieces(&doc, &report);
+    assert_eq!((at, counts), ((cut, vec![]), (2, 1)));
 }
 
 /// A slab standing across `y`, half a unit thick, at `x`, in `root`'s
@@ -403,22 +448,8 @@ fn a_part_cut_in_two_is_found_at_the_cut() {
     let (doc, cut) = cut_in_two();
     let (doc, _) = fixture::place(doc, cut);
     let report = checks(&doc, &ChecksConfig::default());
-    let found: Vec<_> = report
-        .findings
-        .iter()
-        .map(|f| (f.check, f.subject))
-        .collect();
-    assert_eq!(
-        found,
-        [(
-            CheckId::Connectedness,
-            FindingSubject::Output {
-                node: cut,
-                output_ix: 0
-            }
-        )],
-        "{report}"
-    );
+    let (_, at, _, _) = pieces(&doc, &report);
+    assert_eq!(at, (cut, vec![]), "{report}");
 }
 
 #[test]
@@ -538,7 +569,7 @@ fn two_bodies_in_pieces_meet_in_every_pair() {
         let claim = report
             .findings
             .iter()
-            .find(|f| matches!(f.subject, FindingSubject::Output { node, .. } if node == union))
+            .find(|f| matches!(f.subject, FindingSubject::Output { read, .. } if operation(&placed, read) == union))
             .and_then(CheckFinding::carried_assertion)
             .unwrap_or_else(|| panic!("the fused operand is a finding: {report}"));
         let editor_core::CarriedAssertion::Claim(claim) = claim else {
@@ -548,7 +579,7 @@ fn two_bodies_in_pieces_meet_in_every_pair() {
             crate::a_check_carries_the_assertion_that_quiets_it::authored("meet", &doc, claim);
     }
     let ev = run(&doc);
-    let (body, _) = subject_body(&ev, met, 0).expect("a body");
+    let body = body_of(&doc, &ev, met);
     assert_eq!(body.body().solids().count(), 4, "the premise");
     let report = checks(&doc, &cfg);
     assert!(
@@ -676,14 +707,10 @@ fn a_findings_attribution_resolves_to_its_subject() {
     )
     .expect("checks run");
     let finding = &report.findings[0];
-    let FindingSubject::Output {
-        node: at,
-        output_ix,
-    } = finding.subject
-    else {
+    let FindingSubject::Output { read, member } = &finding.subject else {
         panic!("a connectedness finding is about an operation's body")
     };
-    let (body, contacts) = subject_body(&ev, at, output_ix)
+    let (body, contacts) = subject_body(&doc, &ev, *read, member)
         .expect("the attribution resolves against the evaluation it came from");
     // The flagged body IS the disjoint union: the two shells the
     // finding counted (their grouping into solids is the kernel's
@@ -703,7 +730,7 @@ fn a_findings_attribution_resolves_to_its_subject() {
     assert_eq!(*contacts, topo::ContactRecords::default());
     // An attribution with no subject resolves to None, not to a wrong
     // body.
-    assert!(subject_body(&ev, at, 7).is_none());
+    assert!(subject_body(&doc, &ev, *read, &[7]).is_none());
 }
 
 // ---------------------------------------------------------------------

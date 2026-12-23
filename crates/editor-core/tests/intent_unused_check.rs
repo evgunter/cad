@@ -271,7 +271,7 @@ fn an_indexed_family_is_one_subject() {
         .findings
         .iter()
         .filter(|f| f.check == CheckId::Unused)
-        .map(|f| f.subject)
+        .map(|f| f.subject.clone())
         .collect();
     assert_eq!(
         subjects,

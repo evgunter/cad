@@ -1337,6 +1337,21 @@ impl<'a> Speaker<'a> {
         })
     }
 
+    /// **The body the variable `read` holds, said** as [`Self::read`] says
+    /// it, or one member of the family it holds, by its index values:
+    /// `Split 1's above`, `member 0 of Subtract 2`. The one name a finding
+    /// about a body and the assertion that answers it give that body.
+    #[must_use]
+    pub fn body(self, read: crate::var::VarId, member: &[u32]) -> Sentence {
+        if member.is_empty() {
+            return self.read(read);
+        }
+        crate::sentence!(
+            format_args!("member {} of ", crate::names::words::member_said(member)),
+            self.read(read)
+        )
+    }
+
     /// **The variable `var` as this speaker's document holds it**: under
     /// its name where it has one, by its id where it has none or the
     /// speaker has no document.

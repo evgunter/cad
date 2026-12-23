@@ -16,8 +16,8 @@
 
 use crate::common;
 use pncad::document::{
-    AssertionRelation, CheckEvidence, CheckFinding, Doc, Node, PairMeasure, ProfileProgram,
-    RecipeNodeId, Speaker,
+    AssertionRelation, CarriedAssertion, CheckEvidence, CheckFinding, Doc, Node, PairMeasure,
+    ProfileProgram, RecipeNodeId, Speaker,
 };
 use pncad::geom_core::Tol;
 use viewer::combine::AssertionTool;
@@ -185,27 +185,7 @@ fn a_body_in_pieces_is_a_caution_whose_commit_says_the_pieces_are_meant() {
         assert_eq!(rows.len(), 1, "one finding: {rows:?}");
         rows.remove(0)
     }
-    let tol = Tol::witness();
-    let mut session = DocSession::inline(Doc::empty_derived("in-pieces", tol), tol);
-    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
-    let fused = common::session_insert(
-        &mut session,
-        SessionOp::AddFusedPattern {
-            input: block.into(),
-            count: 2,
-            rule: viewer::session::PatternRuleSpec::Linear {
-                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
-                spacing: len(0.05),
-            },
-        },
-    );
-    session.pump();
-    let shipped = session.perform(SessionOp::AddToProduct {
-        node: fused,
-        body: None,
-    });
-    assert!(shipped.refusal.is_none(), "{:?}", shipped.refusal);
-    session.pump();
+    let (mut session, fused) = in_pieces();
     let found = row(&session);
     assert_eq!(
         (found.severity, &found.select),
@@ -238,6 +218,123 @@ fn a_body_in_pieces_is_a_caution_whose_commit_says_the_pieces_are_meant() {
     let quieted = row(&session);
     assert_eq!(quieted.severity, viewer::frame::CheckSeverity::Note);
     assert!(quieted.offers.is_empty(), "{:?}", quieted.offers);
+}
+
+/// Two blocks apart, fused into one union the product reads.
+fn in_pieces() -> (DocSession, RecipeNodeId) {
+    let tol = Tol::witness();
+    let mut session = DocSession::inline(Doc::empty_derived("in-pieces", tol), tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    let fused = common::session_insert(
+        &mut session,
+        SessionOp::AddFusedPattern {
+            input: block.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: len(0.05),
+            },
+        },
+    );
+    session.pump();
+    let shipped = session.perform(SessionOp::AddToProduct {
+        node: fused,
+        body: None,
+    });
+    assert!(shipped.refusal.is_none(), "{:?}", shipped.refusal);
+    session.pump();
+    (session, fused)
+}
+
+/// [`in_pieces`] with its two asserted, then a third block in the row:
+/// the count fails, and its finding carries the change.
+pub(crate) fn miscounted() -> (DocSession, RecipeNodeId, pncad::document::Recount) {
+    fn carried(session: &DocSession) -> CarriedAssertion<'_> {
+        let report = session.checks().expect("checked");
+        (report.findings.iter())
+            .find_map(CheckFinding::carried_assertion)
+            .expect("the union carries one")
+    }
+    let (mut session, _) = in_pieces();
+    let CarriedAssertion::Claim(claim) = carried(&session) else {
+        panic!("a first count is a new assertion")
+    };
+    let quieting = claim.clone();
+    let assertion = performed(&mut session, SessionOp::AssertQuieting { quieting });
+    let doc = session.committed_doc();
+    let index = (doc.var_ids())
+        .find(|&var| doc.var(var).is_some_and(|v| v.def().index().is_some()))
+        .expect("the pattern's index");
+    let more = session.perform(SessionOp::SetVariable {
+        var: index,
+        value: viewer::props::SlotValue::Count(3),
+    });
+    assert!(more.refusal.is_none(), "{:?}", more.refusal);
+    session.pump();
+    let CarriedAssertion::Recount(recount) = carried(&session) else {
+        panic!("a count that fails is changed")
+    };
+    let recount = recount.clone();
+    (session, assertion, recount)
+}
+
+/// **A count already asserted of the body is changed, not said again**:
+/// the row's one Commit is "Change solids(…) = 2 to 3", one undo, the
+/// assertion the same node with its label kept; the finding is quiet and
+/// the assertion holds. Taken twice it is refused.
+///
+/// Red if the button writes a second assertion beside the one that fails,
+/// or relabels it.
+#[test]
+fn a_failing_count_is_offered_its_new_number() {
+    let (mut session, assertion, recount) = miscounted();
+    assert_eq!(recount.assertion(), assertion);
+    let (landed, _) = session.landed_pair().expect("landed");
+    let rows = viewer::frame::check_rows(
+        session.checks().expect("checked"),
+        landed,
+        session.current(),
+    );
+    let changes: Vec<_> = (rows.iter().flat_map(|row| &row.offers))
+        .filter_map(|offer| match offer {
+            Offer::Commit(commit) => Some(commit.clone()),
+            Offer::Lead(_) | Offer::Unoffered(_) => None,
+        })
+        .collect();
+    let [change] = &changes[..] else {
+        panic!("one Commit: {rows:?}")
+    };
+    assert!(
+        change.label.starts_with("Change solids(") && change.label.ends_with(") = 2 to 3"),
+        "{}",
+        change.label
+    );
+    assert_eq!(change.op, SessionOp::Recount { recount });
+
+    let before = session.committed_doc().clone();
+    let steps = session.history().len();
+    let made = session.perform(change.op.clone());
+    assert!(made.refusal.is_none(), "{:?}", made.refusal);
+    session.pump();
+    assert_eq!(session.history().len(), steps + 1, "one action");
+    let doc = session.committed_doc();
+    assert_eq!(doc.ids(), before.ids(), "nothing is written beside it");
+    assert_eq!(doc.label(assertion), before.label(assertion));
+    let report = session.checks().expect("checked");
+    assert_eq!(report.findings.len(), 1, "{report}");
+    assert_eq!(report.findings[0].quiet, Some(assertion), "{report}");
+    let again = session.perform(change.op.clone());
+    assert!(
+        matches!(
+            again.refusal,
+            Some(viewer::session::Refusal::ClaimHeld { .. })
+        ),
+        "{:?}",
+        again.refusal
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    assert_eq!(session.committed_doc().ids(), before.ids());
 }
 
 /// **The Checks window says the coincidence once**: where its Commit is

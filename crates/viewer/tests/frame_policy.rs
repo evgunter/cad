@@ -857,13 +857,13 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     findings: vec![CheckFinding {
                         check: CheckId::Connectedness,
                         subject: editor_core::FindingSubject::Output {
-                            node: RecipeNodeId::new(0, tagged(3)),
-                            output_ix: 0,
+                            read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                            member: Vec::new(),
                         },
                         evidence: CheckEvidence::Connectedness {
                             actual: 2,
                             expected: 1,
-                            quieting: None,
+                            answer: editor_core::PiecesAnswer::None,
                         },
                         quiet: None,
                     }],
@@ -1467,7 +1467,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
-                quieting: None,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet,
         )
@@ -1832,13 +1832,13 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         findings: vec![CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                node: RecipeNodeId::new(0, tagged(3)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                member: Vec::new(),
             },
             evidence: CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
-                quieting: None,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet: None,
         }],

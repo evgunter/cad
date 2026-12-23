@@ -821,6 +821,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
@@ -2910,7 +2911,12 @@ fn coincidence_cells(
 pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Option<RecipeNodeId> {
     Some(match finding.subject {
         FindingSubject::Var(_) => return None,
-        FindingSubject::Output { node, .. } => crate::world::original_of(landed, node),
+        FindingSubject::Output { read, .. } => {
+            let node = landed
+                .operation_of(read)
+                .unwrap_or_else(|| unreachable!("a body in pieces is an operation's output"));
+            crate::world::original_of(landed, node)
+        }
         FindingSubject::Node(node) => node,
         // An overlap's row is the earlier copy's, as a contact's is; the
         // findings beside it are the `⊔`'s whose census decided them, or

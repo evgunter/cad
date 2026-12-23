@@ -4701,11 +4701,18 @@ class Doc:
     def assert_quieting(self, quieting: Quieting) -> NodeId:
         """Author the assertion a check carries (`CheckEvidence.quieting`)
         as one action: a split's unnamed tool named first, the measure,
-        then the assertion, `= 0` over its output; all land or none does.
+        then the assertion holding its output to the claim's bound; all
+        land or none does.
         Answers the assertion's id, the node the quieted finding names.
         A `quieting` the checks of another document found raises
         `EditError` with variant `evaluation_of_another_document`; a
         refusal of the insert door raises its own `EditError`."""
+    def recount(self, recount: Recount) -> NodeId:
+        """Write the number a failing count's finding carries
+        (`CheckEvidence.recount`) in its assertion, one edit. Answers the
+        assertion's id, the node the quieted finding names: the same node,
+        its label kept. A `recount` the checks of another document found
+        raises `EditError` with variant `evaluation_of_another_document`."""
     def place(
         self,
         source: _BodyArg,
@@ -7521,13 +7528,19 @@ class QuietingRef:
     """One reference of a `Quieting`'s measure, as the measure reads it:
     the entity `name` names in the body `read` reads, read as that cell
     or as the pose `pose` read off it; or, with no `name`, the variable
-    `read` itself (the plane a split cuts with, or a body counted). Equal
-    where all three are."""
+    `read` itself (the plane a split cuts with, or a body counted, whose
+    `member` is the one counted of a family). Equal where all four are."""
 
     @property
     def read(self) -> Var:
         """The variable read: the body the entity is selected in, or the
         variable the measure reads as it is."""
+
+    @property
+    def member(self) -> tuple[int, ...]:
+        """Which one member of the family `read` holds a `solids` counts,
+        by its index values; empty for the body `read` holds whole, and
+        for any other reference."""
 
     @property
     def name(self) -> Optional[str]:
@@ -7566,6 +7579,27 @@ class Quieting:
     def references(self) -> tuple[QuietingRef, ...]:
         """The measure's references, in its order: a `gap`'s outer then
         inner, a `distance`'s two, or a `solids`' one body."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class Recount:
+    """The new number of an assertion that counts a body and fails:
+    `solids(body) = was`, to say `now`. `Doc.recount` writes it, and the
+    assertion holds and quiets the finding. `str()` is the change in
+    words. Equal where the change and the document are."""
+
+    @property
+    def assertion(self) -> NodeId:
+        """The assertion whose number it changes."""
+
+    @property
+    def was(self) -> int:
+        """The number the assertion says, which fails."""
+
+    @property
+    def now(self) -> int:
+        """The number of pieces found, which it is to say."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -8031,7 +8065,8 @@ class CheckEvidence:
     payload rides as attributes, `None` where the arm does not carry
     one — read `err.actual` without branching first.
 
-    `connectedness` (`actual`, `expected`, `quieting`) — an operation
+    `connectedness` (`actual`, `expected`, and how the document would say
+    the count is meant: `quieting`, `recount`, `failing_count`) — an operation
     built more separate pieces than its inputs state, compared exactly,
     with no epsilon anywhere in it. `escalated` /
     `unsupported` (`reason`, `inner_variant`) — a shell's orientation
@@ -8093,10 +8128,27 @@ class CheckEvidence:
     @property
     def quieting(self) -> Optional[Quieting]:
         """The assertion that would quiet the finding, on
-        `unproven_coincidence` and `connectedness`, and `None` where no
-        assertion says it (a family whose members count differently):
-        then the finding names the edit alone and `enforce_checks`
-        refuses it at no severity."""
+        `unproven_coincidence` and `connectedness`, for
+        `Doc.assert_quieting` to author. `None` on a `connectedness` whose
+        body a failing assertion counts already (`recount`,
+        `failing_count`), and where no assertion could say it: then the
+        finding names the edit alone and `enforce_checks` refuses it at no
+        severity."""
+
+    @property
+    def recount(self) -> Optional[Recount]:
+        """The new number of the assertion that counts this body and
+        fails, on `connectedness` alone, for `Doc.recount` to write: one
+        body has one count. `None` where no assertion of it fails, or where
+        no one number rights the one that does (`failing_count`)."""
+
+    @property
+    def failing_count(self) -> Optional[NodeId]:
+        """The assertion that counts this body and fails, on
+        `connectedness` alone: the one `recount` changes, or the one to
+        change by hand where its number is computed or named, it is no
+        equality, it counts other members that come out otherwise, or
+        another fails beside it. `None` where none fails."""
 
     @property
     def interference(self) -> Optional[InterferenceFinding]: ...
@@ -8156,8 +8208,8 @@ class Coincidence:
     def residual(self) -> Optional[str]: ...
 
 class CheckFinding:
-    """One finding of one check on one subject: a body of an operation's
-    value, attributed as `(node, output_ix)` — the earliest operation
+    """One finding of one check on one subject: a body an operation
+    builds, attributed as `(body, member)` — the earliest operation
     that leaves a body in more pieces than the document states — a node
     of the document (`node` alone) — the node that decided an unproven
     coincidence — two copies the at-rest census found touching with no
@@ -8178,10 +8230,14 @@ class CheckFinding:
     @property
     def check(self) -> CheckId: ...
     @property
-    def output_ix(self) -> int | None:
-        """Which body of `node`'s value a `Connectedness` finding is about:
-        0 for a single body, a split's half by its port, a family's member
-        by its place. `None` for any other subject."""
+    def body(self) -> Var | None:
+        """The variable that holds the body a `Connectedness` finding is
+        about: `node`'s output, one of a split's two. `None` for any other
+        subject."""
+    @property
+    def member(self) -> tuple[int, ...] | None:
+        """Which member of the family `body` holds, by its index values;
+        empty where it holds one body. `None` for any other subject."""
     @property
     def node(self) -> NodeId | None:
         """The node the finding is about: the operation whose body is in
@@ -8275,13 +8331,15 @@ def enforce_checks(
     in report order."""
 
 def subject_body(
-    evaluation: Evaluation, node: NodeId, output_ix: int
+    evaluation: Evaluation, body: Var, member: Sequence[int] = ()
 ) -> Optional[Body]:
-    """The body a finding's attribution names, in this evaluation.
+    """The body a finding's attribution names: what `body` holds in this
+    evaluation, or the member `member` of the family it holds, by its
+    index values.
 
-    `None` where the node has no value, denotes no body, or has no body at
-    that index, and for a family of splits, whose halves are no one list
-    of bodies.
+    `None` where `body` is no operation's output, its operation has no
+    value, or it holds no body there: `member` is empty for one body, and
+    names one member of a family.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

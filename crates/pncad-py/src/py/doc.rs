@@ -1732,6 +1732,31 @@ impl Doc {
         Ok(NodeId(assertion))
     }
 
+    /// **Write the number a failing count's finding carries**
+    /// (`CheckEvidence.recount`) in its assertion, one edit. Answers the
+    /// assertion's id, the node the quieted finding names: the same node,
+    /// its label kept.
+    ///
+    /// A `recount` the checks of another document found raises `EditError`
+    /// with variant `evaluation_of_another_document`, and one whose number
+    /// this document no longer holds raises the edit's own.
+    fn recount(&mut self, py: Python<'_>, recount: &super::checks::Recount) -> PyResult<NodeId> {
+        let (recount, found) = recount.minted();
+        if found.id() != self.inner.id() {
+            let foreign = d::EditError::EvaluationOfAnotherDocument {
+                expected: self.inner.id(),
+                found: found.id(),
+            };
+            return Err(edit_err(py, &foreign));
+        }
+        let done = self
+            .inner
+            .apply(&recount.edit(), Tol::witness())
+            .map_err(|err| edit_err(py, &err))?;
+        self.take_up(done.doc, done.maintenance);
+        Ok(NodeId(recount.assertion()))
+    }
+
     /// **A profile drawn on a face** (DM1): `outline` drawn on the chart
     /// of `face` of `body`, the frame a plane placement onto the face
     /// gives, as one profile node in `body`'s space. Nothing is placed.

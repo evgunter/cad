@@ -129,6 +129,7 @@ from pncad import (
     FaceSite,
     Quieting,
     QuietingRef,
+    Recount,
     CarriedCoincidence,
     CarriedInterference,
     canonical_bytes,
@@ -739,13 +740,21 @@ if claim is not None:
         claim_refs[0].pose,
     )
     claim_same: bool = claim == claim and hash(claim) == hash(claim)
+    claim_member: tuple[int, ...] = claim_refs[0].member
     claim_authored: NodeId = doc.assert_quieting(claim)
+change: Recount | None = findings[0].evidence.recount
+if change is not None:
+    change_said: tuple[NodeId, int, int] = (change.assertion, change.was, change.now)
+    change_written: NodeId = doc.recount(change)
+to_change: NodeId | None = findings[0].evidence.failing_count
+in_pieces: tuple[Var | None, tuple[int, ...] | None] = (findings[0].body, findings[0].member)
 carried_overlap: CarriedInterference | None = at_rest[0].evidence.carried_interference
 carried_glue: CarriedCoincidence | None = at_rest[0].evidence.carried_coincidence
 could_not_look: AtRestEvidence | None = at_rest[0].evidence.at_rest
 why: str | None = could_not_look.inner_variant if could_not_look is not None else None
 enforce_checks(report, strict)
-flagged: Body | None = subject_body(seamed, instance, 0)
+flagged_read: Var | None = doc.output(instance)
+flagged: Body | None = subject_body(seamed, flagged_read) if flagged_read is not None else None
 
 # Picking, the fourth door onto a name. A ray's origin is a POSITION
 # and carries `Length`s; its direction is dimensionless and is a bare

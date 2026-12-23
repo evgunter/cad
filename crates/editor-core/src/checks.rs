@@ -316,14 +316,12 @@ pub enum CheckEvidence {
         actual: u32,
         /// The pieces its inputs state, always fewer.
         expected: u32,
-        /// The assertion that would say the count is meant,
-        /// `solids(x) = actual`. `None` for a member of a family whose
-        /// members count differently, which one claim cannot say.
-        quieting: Option<quieting::Quieting>,
+        /// How the document would say the count is meant.
+        answer: PiecesAnswer,
     },
     /// A shell's orientation could not be read (an in-band or zero
-    /// signed volume, or a volume bracket straddling zero): the component
-    /// count for this subject is UNKNOWABLE, which is a finding, never a
+    /// signed volume, or a volume bracket straddling zero): this
+    /// subject's pieces cannot be counted, which is a finding, never a
     /// silent skip (F6).
     Escalated {
         /// The typed refusal from the shell door.
@@ -339,7 +337,7 @@ pub enum CheckEvidence {
     /// The subject is not a finished body: tier 3 refuses it where the
     /// shell door takes it (at the box scalars, a sweep's leaf, the
     /// switch at `topo::AtRestPolicy::leaf`), so its shells are not
-    /// classified and the component count is not read. A finding, never
+    /// classified and its pieces are not counted. A finding, never
     /// a silent skip (F6), and the walk goes on to the other outputs.
     NotAtRest {
         /// The finish's findings on the subject, verbatim.
@@ -410,6 +408,27 @@ pub enum CheckEvidence {
     },
 }
 
+/// **How the document would say that a body's count of pieces is
+/// meant**: one body has one count, so a failing one already written is
+/// changed, never written beside.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PiecesAnswer {
+    /// By an assertion it does not hold yet, `solids(x) = actual`.
+    Assert(quieting::Quieting),
+    /// By another number in the failing assertion that counts this very
+    /// body.
+    Change(quieting::Recount),
+    /// By an edit of that failing assertion no one press makes: its number
+    /// is computed or named, it is no equality, it counts other members
+    /// that come out otherwise, or another fails beside it.
+    Failing(RecipeNodeId),
+    /// By none, as the document stands: a member of a family no binder
+    /// yields, whose members count differently, so that no read names it
+    /// and one claim over them all would fail. A finding an assertion
+    /// already answers is this too.
+    None,
+}
+
 impl CheckEvidence {
     /// Whether this is a finding the check could not judge (DS6): loud,
     /// never quietable, and never refused by [`enforce_checks`].
@@ -420,8 +439,8 @@ impl CheckEvidence {
 
     /// **Whether this finding is outside what the document can yet say**
     /// (CHECKS DS6): a pair the census could not look at
-    /// ([`Self::could_not_look`]), a count of pieces no one assertion could
-    /// say, an overlap no assertion could quiet
+    /// ([`Self::could_not_look`]), a count of pieces no assertion could
+    /// say ([`PiecesAnswer::None`]), an overlap no assertion could quiet
     /// ([`at_rest::InterferenceFinding::quieting`]): one the kernel
     /// could not intersect, or one whose bounding faces offer no pair an
     /// assertion the quieting rule accepts could be written over; or a
@@ -432,9 +451,8 @@ impl CheckEvidence {
     #[must_use]
     pub fn never_refuses(&self) -> bool {
         match self {
-            Self::UnprovenCoincidence { quieting, .. } | Self::Connectedness { quieting, .. } => {
-                quieting.is_none()
-            }
+            Self::UnprovenCoincidence { quieting, .. } => quieting.is_none(),
+            Self::Connectedness { answer, .. } => *answer == PiecesAnswer::None,
             Self::Interference { finding } => finding.quieting.is_none(),
             Self::CarriedInterference { finding } => finding.finding.quieting.is_none(),
             Self::CarriedCoincidence { finding } => finding.finding.evidence.never_refuses(),
@@ -464,16 +482,16 @@ pub struct CheckFinding {
 /// body of an operation's value; the unproven-coincidence check's is the
 /// node that decided the row, placement or not, which denotes no one body;
 /// the unused check's is an operation or a named variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FindingSubject {
-    /// A body of an operation's value, named as `(node, output_ix)`,
-    /// which [`subject_body`] resolves.
+    /// A body an operation builds, which [`subject_body`] resolves.
     Output {
-        /// The operation whose value carries the subject body.
-        node: RecipeNodeId,
-        /// Which body of that value: 0 for a single body, a split's half
-        /// by its port, a family's member by its place.
-        output_ix: u32,
+        /// The variable that holds it: the operation's output, one of a
+        /// split's two.
+        read: crate::VarId,
+        /// Which member of the family `read` holds, by its index values;
+        /// empty where it holds one body.
+        member: Vec<u32>,
     },
     /// A node of the document, placement or not.
     Node(RecipeNodeId),
@@ -627,11 +645,11 @@ fn interference_recourse(
 }
 
 /// **What to do about an operation that comes out in more than `expected`
-/// pieces**: the edit, and the assertion that says the count is meant,
-/// only where the finding carries it.
+/// pieces**: the edit, and how the document would say the count is meant,
+/// where it can.
 fn pieces_recourse(
     expected: u32,
-    claim: Option<&quieting::Quieting>,
+    answer: &PiecesAnswer,
     by: crate::spoken::Speaker<'_>,
 ) -> crate::Sentence {
     let whole = match expected {
@@ -642,14 +660,17 @@ fn pieces_recourse(
         "Recourse: change it, or a body it is made from, so that it comes out in ",
         whole
     );
-    match claim {
-        Some(claim) => sentence!(
-            edit,
-            ", or, if the pieces are meant, assert ",
-            claim.said(by)
+    let meant = match answer {
+        PiecesAnswer::Assert(claim) => sentence!("assert ", claim.said(by)),
+        PiecesAnswer::Change(recount) => sentence!("change ", recount.said(by)),
+        PiecesAnswer::Failing(assertion) => sentence!(
+            "change ",
+            by.node_as(*assertion, "assertion"),
+            ", which counts them and fails"
         ),
-        None => edit,
-    }
+        PiecesAnswer::None => return edit,
+    };
+    sentence!(edit, ", or, if the pieces are meant, ", meant)
 }
 
 impl SaidFinding<'_> {
@@ -658,13 +679,7 @@ impl SaidFinding<'_> {
         let Self(finding, by) = *self;
         match finding.subject {
             FindingSubject::Node(node) => say!(f, by.node_as(node, "node")),
-            FindingSubject::Output { node, output_ix } => {
-                say!(f, by.node_as(node, "operation"))?;
-                match output_ix {
-                    0 => Ok(()),
-                    ix => write!(f, " output {ix}"),
-                }
-            }
+            FindingSubject::Output { read, ref member } => say!(f, by.body(read, member)),
             FindingSubject::Census { read } | FindingSubject::Var(read) => {
                 say!(f, by.read(read))
             }
@@ -678,15 +693,17 @@ impl SaidFinding<'_> {
     fn evidence_story(&self, f: &mut crate::Sentence) -> fmt::Result {
         let Self(finding, by) = *self;
         match &finding.evidence {
-            CheckEvidence::Connectedness {
-                actual, expected, ..
-            } => write!(
-                f,
-                "comes out in {actual} separate pieces, where what it is made from states {expected}"
-            ),
+            CheckEvidence::Connectedness { actual, .. } => {
+                write!(f, "comes out in {actual} separate pieces")?;
+                match finding.quiet {
+                    // The assertion that says it should is named next.
+                    Some(_) => Ok(()),
+                    None => f.write_str(", and nothing in the document says it should"),
+                }
+            }
             CheckEvidence::Escalated { source } => {
-                write!(f, "the component count is unknowable: {}", source.payload())?;
-                // reads-at: at_rest — the component-count check reads its escalation at rest
+                write!(f, "its pieces cannot be counted: {}", source.payload())?;
+                // reads-at: at_rest — the connectedness check reads its escalation at rest
                 match source.recourse(geom_brep::recourse::Reading::AtRest) {
                     Some(recourse) => write!(f, ". {recourse}"),
                     None => Ok(()),
@@ -694,26 +711,26 @@ impl SaidFinding<'_> {
             }
             CheckEvidence::Unsupported { source } => write!(
                 f,
-                "the component count cannot be computed for this body: {}",
-                // The shell door's reading, at a build, as the component
-                // count's check reads it.
+                "its pieces cannot be counted: {}",
+                // The shell door's reading, at a build, as the
+                // connectedness check reads it.
                 // reads-at: build — the shell door's refusal, read at the build the check ran
                 source.render(geom_brep::recourse::Reading::Build)
             ),
             CheckEvidence::NotAtRest { errors } => match errors.as_slice() {
                 [] => write!(
                     f,
-                    "the component count is not read: the body does not pass validation"
+                    "its pieces are not counted: the body does not pass validation"
                 ),
                 [first] => write!(
                     f,
-                    "the component count is not read: the body does not pass validation: {}",
+                    "its pieces are not counted: the body does not pass validation: {}",
                     // reads-at: at_rest — the at-rest gate's finding, read at its own door
                     first.render(geom_brep::recourse::Reading::AtRest)
                 ),
                 [first, rest @ ..] => write!(
                     f,
-                    "the component count is not read: the body does not pass validation: {} \
+                    "its pieces are not counted: the body does not pass validation: {} \
                      (and {} more)",
                     // reads-at: at_rest — the at-rest gate's finding, read at its own door
                     first.render(geom_brep::recourse::Reading::AtRest),
@@ -814,8 +831,8 @@ impl SaidFinding<'_> {
                 told("")
             }
             CheckEvidence::Connectedness {
-                expected, quieting, ..
-            } => pieces_recourse(*expected, quieting.as_ref(), by),
+                expected, answer, ..
+            } => pieces_recourse(*expected, answer, by),
             CheckEvidence::Interference { finding } => {
                 interference_recourse(finding.quieting.as_ref(), by)
             }
@@ -960,6 +977,8 @@ pub enum CarriedAssertion<'a> {
     /// An unproven coincidence's or a count of pieces' claim, authored
     /// whole.
     Claim(&'a quieting::Quieting),
+    /// The number a failing count of pieces is to say, written in it.
+    Recount(&'a quieting::Recount),
     /// An interference's opposed pair, a `Gap` over which, its bound
     /// the author's, quiets it.
     Pair(&'a quieting::OpposedPair),
@@ -983,10 +1002,14 @@ impl CheckFinding {
             return None;
         }
         match &self.evidence {
-            CheckEvidence::UnprovenCoincidence { quieting, .. }
-            | CheckEvidence::Connectedness { quieting, .. } => {
+            CheckEvidence::UnprovenCoincidence { quieting, .. } => {
                 quieting.as_ref().map(CarriedAssertion::Claim)
             }
+            CheckEvidence::Connectedness { answer, .. } => match answer {
+                PiecesAnswer::Assert(claim) => Some(CarriedAssertion::Claim(claim)),
+                PiecesAnswer::Change(recount) => Some(CarriedAssertion::Recount(recount)),
+                PiecesAnswer::Failing(_) | PiecesAnswer::None => None,
+            },
             CheckEvidence::Interference { finding } => {
                 finding.quieting.as_ref().map(CarriedAssertion::Pair)
             }
@@ -1003,8 +1026,8 @@ impl CheckFinding {
     /// **The finding's sentence beside a control that authors the
     /// assertion it carries**, said by `by`: its recourse names every
     /// act but that assertion, which the control is
-    /// ([`CheckEvidence::UnprovenCoincidence`]'s and
-    /// [`CheckEvidence::Connectedness`]'s `quieting`,
+    /// ([`CheckEvidence::UnprovenCoincidence`]'s `quieting`,
+    /// [`CheckEvidence::Connectedness`]'s `answer`,
     /// [`at_rest::InterferenceFinding::quieting`]). A finding that
     /// carries none is said whole.
     #[must_use]
@@ -1043,11 +1066,13 @@ impl crate::finding::Finding for BesideItsAssertion<'_> {
                 Some(CarriedAssertion::Claim(_)),
                 CheckEvidence::UnprovenCoincidence { recourse, .. },
             ) => recourse.words_beside_its_claim(by),
-            (Some(CarriedAssertion::Claim(_)), CheckEvidence::Connectedness { expected, .. }) => {
-                pieces_recourse(*expected, None, by)
+            (Some(_), CheckEvidence::Connectedness { expected, .. }) => {
+                pieces_recourse(*expected, &PiecesAnswer::None, by)
             }
             (Some(CarriedAssertion::Pair(_)), _) => interference_recourse(None, by),
-            (Some(CarriedAssertion::Claim(_)) | None, _) => self.0.recourse(),
+            (Some(CarriedAssertion::Claim(_) | CarriedAssertion::Recount(_)) | None, _) => {
+                self.0.recourse()
+            }
         }
     }
 }
@@ -1942,7 +1967,7 @@ fn door_findings<P: crate::ProfilePayload>(
             at[i] = Some(findings.len());
             findings.push(CheckFinding {
                 check: CheckId::UnprovenCoincidence,
-                subject: *subject,
+                subject: subject.clone(),
                 evidence: CheckEvidence::UnprovenCoincidence {
                     row: Box::new((*row).clone()),
                     residual: Box::new(residual.clone()),
@@ -2089,11 +2114,11 @@ fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
     }
 }
 
-/// The door from a finding's attribution back to its subject: the body
-/// at `(node, output_ix)` in this evaluation ([`FindingSubject::Output`]),
-/// AND the declared contact records that body carries. `None` when the node
-/// has no value, denotes no body, or has no body at that index, and for a
-/// family of splits, whose halves are no one list of bodies.
+/// **The body a finding is about** ([`FindingSubject::Output`]): what the
+/// operation's output `read` holds in this evaluation of `doc`, the
+/// member `member` of it where that is a family, AND the declared contact
+/// records that body carries. `None` where the operation has no value,
+/// or holds no body there.
 ///
 /// The two halves travel TOGETHER because a body without its
 /// declarations is a different subject from the one the check flagged.
@@ -2112,15 +2137,21 @@ fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
 /// A caller wanting only the body says so with a `.map(|(body, _)| …)`
 /// at its own site, where dropping the records is a visible decision
 /// rather than this door's silent narrowing.
-pub fn subject_body<T: topo::AtRestPolicy + Decide>(
+pub fn subject_body<P, T: topo::AtRestPolicy + Decide>(
+    doc: &Doc<P>,
     ev: &Evaluation<T>,
-    node: RecipeNodeId,
-    output_ix: u32,
+    read: crate::VarId,
+    member: &[u32],
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
-    let sources = product::node_sources(ev, node).ok()??;
-    sources
+    let (node, port) = doc.defined_by(read)?;
+    let result = ev.result(node)?;
+    let value = match result.members() {
+        Some(family) => family.at(member)?,
+        None => result.value().filter(|_| member.is_empty())?,
+    };
+    product::sources_of(value)?
         .into_iter()
-        .find(|(ix, _, _, _)| *ix == output_ix)
+        .find(|(ix, _, _, _)| *ix == u32::from(port))
         .map(|(_, body, contacts, _)| (body, contacts))
 }
 
@@ -2174,8 +2205,11 @@ mod tests {
             evidence: CheckEvidence::Connectedness {
                 actual: count + 1,
                 expected: count,
-                quieting: Some(super::quieting::Quieting::pieces(
-                    crate::VarId::WORLD,
+                answer: super::PiecesAnswer::Assert(super::quieting::Quieting::pieces(
+                    super::quieting::CountedBody {
+                        read: crate::VarId::WORLD,
+                        member: Vec::new(),
+                    },
                     count + 1,
                 )),
             },

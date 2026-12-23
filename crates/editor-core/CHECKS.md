@@ -70,23 +70,34 @@ by this doc; what this doc fixes is the shape they graduate *into*.
 **First resident SHIPPED (round 4): the connectedness check.**
 `editor_core::checks::run_checks` / `enforce_checks` (exported via
 `pncad::document`, mixed_pins' reports-never-gates posture), resident
-`CheckId::Connectedness`, kind Certified, its knob `Advisory`, default Warn; components =
-count of `Outer` shells per subject via `topo::classify_shells`. Its
+`CheckId::Connectedness`, kind Certified, its knob `Advisory`, default Warn; it counts a body's separate pieces, its
+solids, once `topo::classify_shells` has decided every shell's role. Its
 subjects are what the document says is separate: each `⊔`'s arrivals
 and the product (Ev's framing of #328, LONGTERM-IDEAS I1(0b): assembly
 structure marks expected disconnection). A subject's expected count is
 derived from the document, never supplied per run: a construction
-states what it built, so only an operation (a `∪`, a cut, an `∩`) can
+states what it built, a `∪` states one piece, a `⊔` (bodies set side by
+side without being joined) the sum of its arrivals', an `∩` every
+meeting of its members' pieces, and a cut, a blend or a copy what the
+body it works on states. So only an operation (a `∪`, a cut, an `∩`) can
 yield more pieces than its inputs state, and the finding is located at
-the earliest operation whose result does. A deliberate count is said
-in the document, `assert(solids(x) = n)`; there is no per-run
-expected-components input, and no generic waiver machinery (the waiver
+the earliest operation whose result does. Pieces are counted, not
+followed: a piece that a cut removes hides one it breaks off, and such a
+cut's break is blamed on an earlier cut that left the piece removed
+(`work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`).
+A deliberate count is said
+in the document, `assert(solids(x) = n)`, over a body or over one member
+of a family (`solids(xs[1]) = n`), and speaks for that body alone. One
+body has one count: where one that fails is already written, the
+finding offers its new number, or points at it where no one number
+rights it, and never a second beside it. There is no per-run
+expected-pieces input, and no generic waiver machinery (the waiver
 vocabulary above stays paper until a resident needs it). The viewer
 reads the finding as a caution: it holds at today's values, and it
 reports and never refuses. Two corrections earned on contact:
 
 - **I1(0b)'s "exact/combinatorial" narrowed to the COUNT.** The void
-  exclusion (a cavity is not a component) is a decided orientation
+  exclusion (a cavity is not a piece) is a decided orientation
   read — the kernel's one reader of a shell's role (D10, Booleans: a
   solid's only shell is outer by arity; any other is read off a ray
   aimed at one of its faces, and off its signed volume only where no

@@ -1,14 +1,6 @@
 //! **Review probes of the connectedness check** (PR 9816): its rule, the
 //! operation it names, its sentence and its button.
 //!
-//! Red at f157bba0e7, each a finding of the review:
-//! `a_crossbar_that_misses_a_post`,
-//! `a_second_cut_that_severs_the_kept_part_is_found_at_that_cut`,
-//! `a_part_broken_beside_one_removed_is_found`,
-//! `the_button_beside_a_failing_count`, `every_answered_count_stays_a_note`,
-//! `each_finding_about_a_split_says_which_body`,
-//! `a_split_halfs_sentence_names_the_half` and
-//! `one_member_of_a_family_can_be_answered`.
 //! `random_booleans_against_voxels` is a sweep, run by hand.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::fixture::{self, insert, len, on_frame};
@@ -89,18 +81,18 @@ impl W {
         p
     }
     fn assert_solids(&mut self, n: N, k: i64) -> N {
+        self.assert_related(n.into(), AssertionRelation::Equal, Formula::count(k))
+    }
+    fn assert_related(&mut self, of: Operand, relation: AssertionRelation, bound: Formula) -> N {
         let m = self.ins(Node::Measure {
-            primitive: MeasurePrimitive::Solids { of: n.into() },
+            primitive: MeasurePrimitive::Solids { of },
         });
         let v = self.doc.output(m, 0).unwrap();
         self.ins(Node::Assertion(Claim::Value {
             value: Formula::var(v, Dimension::Count),
-            bound: Formula::count(k),
-            relation: AssertionRelation::Equal,
+            bound,
+            relation,
         }))
-    }
-    fn found(&self) -> Vec<CheckFinding> {
-        found(&self.doc)
     }
 }
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
@@ -130,18 +122,34 @@ fn found_with(doc: &ProfileDoc, o: &EvalOptions) -> Vec<CheckFinding> {
 fn found(doc: &ProfileDoc) -> Vec<CheckFinding> {
     found_with(doc, &EvalOptions::default())
 }
-fn row(f: &CheckFinding) -> (N, u32, u32, u32, bool) {
-    match (f.subject, &f.evidence) {
+/// A body as a finding names it: its operation, its port, and its member.
+type Whose = (N, u8, Vec<u32>);
+
+/// The one body `n` builds.
+fn whole(n: N) -> Whose {
+    (n, 0, Vec::new())
+}
+/// Whose pieces, how many, how many are stated, and whether it is loud.
+fn row(doc: &ProfileDoc, f: &CheckFinding) -> (Whose, u32, u32, bool) {
+    match (&f.subject, &f.evidence) {
         (
-            FindingSubject::Output { node, output_ix },
+            FindingSubject::Output { read, member },
             CheckEvidence::Connectedness {
                 actual, expected, ..
             },
-        ) => (node, output_ix, *actual, *expected, f.quiet.is_none()),
+        ) => {
+            let (node, port) = doc.defined_by(*read).expect("an operation's output");
+            (
+                (node, port, member.clone()),
+                *actual,
+                *expected,
+                f.quiet.is_none(),
+            )
+        }
         _ => panic!("{f:?}"),
     }
 }
-fn say(doc: &ProfileDoc, what: &str) -> Vec<(N, u32, u32, u32, bool)> {
+fn say(doc: &ProfileDoc, what: &str) -> Vec<(Whose, u32, u32, bool)> {
     let f = found(doc);
     println!("== {what}: {} finding(s)", f.len());
     for f in &f {
@@ -151,20 +159,34 @@ fn say(doc: &ProfileDoc, what: &str) -> Vec<(N, u32, u32, u32, bool)> {
             Said(f, Speaker::of(doc)).sentence()
         );
     }
-    f.iter().map(row).collect()
+    f.iter().map(|f| row(doc, f)).collect()
 }
 /// Press the first loud finding's button.
 fn press(doc: &ProfileDoc) -> Option<ProfileDoc> {
     let f = found(doc);
-    let c = f.iter().find_map(|f| f.carried_assertion())?;
-    let CarriedAssertion::Claim(c) = c else {
-        panic!()
-    };
-    Some(
-        c.edits(doc, Tol::witness())
-            .unwrap_or_else(|e| panic!("REFUSED {e}"))
-            .doc,
-    )
+    Some(match f.iter().find_map(|f| f.carried_assertion())? {
+        CarriedAssertion::Claim(claim) => {
+            claim
+                .edits(doc, Tol::witness())
+                .unwrap_or_else(|e| panic!("REFUSED {e}"))
+                .doc
+        }
+        CarriedAssertion::Recount(recount) => fixture::step(doc.clone(), recount.edit()).0,
+        CarriedAssertion::Pair(pair) => panic!("{pair:?}"),
+    })
+}
+/// Every assertion of `doc`, and whether it holds.
+fn verdicts(doc: &ProfileDoc) -> Vec<bool> {
+    let ev = eval(doc);
+    (doc.ids().into_iter())
+        .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(_))))
+        .map(|id| {
+            matches!(
+                ev.value(id).unwrap().payload,
+                ValuePayload::Assertion(AssertionVerdict::Holds { .. })
+            )
+        })
+        .collect()
 }
 fn presses(doc: &ProfileDoc, what: &str) -> u32 {
     let mut d = doc.clone();
@@ -188,9 +210,13 @@ fn saw(x: f64) -> Bx {
     [[x, x + 0.5], [-1.0, 5.0], [-1.0, 2.0]]
 }
 
-/// Cut 1 lops an offcut off, cut 2 removes the offcut and severs the rest.
+/// **Pieces are counted, not followed** (CHECKS DS6): cut 1 lops an offcut
+/// off, cut 2 removes the offcut and severs the rest. Two pieces go in and
+/// two come out, so the finding is at cut 1, whose own offcut is gone,
+/// where the part in the product broke at cut 2. The limit's row is
+/// `work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`.
 #[test]
-fn a_second_cut_that_severs_the_kept_part_is_found_at_that_cut() {
+fn a_cut_that_removes_one_piece_and_severs_another_is_blamed_on_the_earlier_cut() {
     let mut w = W::new("r-two-cuts");
     let p = w.bx(PLATE);
     let s1 = w.bx(saw(8.0));
@@ -200,14 +226,11 @@ fn a_second_cut_that_severs_the_kept_part_is_found_at_that_cut() {
     let t = w.uni(&[off, mid]);
     let c2 = w.cut(c1, t);
     w.place(c2);
-    let got = say(&w.doc, "offcut removed and rest severed");
-    println!("   c1={c1:?} c2={c2:?}");
-    presses(&w.doc, "offcut");
     assert_eq!(
-        got.iter().map(|r| r.0).collect::<Vec<_>>(),
-        [c2],
-        "the part in the product broke at the second cut"
+        say(&w.doc, "offcut removed and rest severed"),
+        [(whole(c1), 2, 1, true)]
     );
+    assert_eq!(presses(&w.doc, "offcut"), 1);
 }
 
 #[test]
@@ -222,8 +245,11 @@ fn add_then_remove_is_clean() {
     assert_eq!(say(&w.doc, "add then remove"), []);
 }
 
-/// Two posts in one union (2 pieces), then a crossbar meant to join them that
-/// reaches only one.
+/// **A `∪` states one piece**: two posts are united, then a crossbar meant
+/// to join them reaches only one. Said of the posts, two pieces are what
+/// the document means, and the union that was to join them is found.
+///
+/// *Breaks if* a `∪` states the most any one operand does, which is two.
 #[test]
 fn a_crossbar_that_misses_a_post() {
     let mut w = W::new("r-crossbar");
@@ -233,17 +259,14 @@ fn a_crossbar_that_misses_a_post() {
     let bar = w.bx([[0.5, 5.0], [0.25, 0.75], [2.0, 3.0]]);
     let all = w.uni(&[posts, bar]);
     w.place(all);
-    let got = say(&w.doc, "crossbar misses a post");
-    println!("   posts={posts:?} all={all:?}");
-    let mut said = W {
-        doc: w.doc.clone(),
-        root: w.root,
-    };
-    said.assert_solids(posts, 2);
-    let after = say(&said.doc, "crossbar misses, posts asserted 2");
-    assert!(
-        after.iter().any(|r| r.4),
-        "nothing says the bar missed: before {got:?}"
+    assert_eq!(
+        say(&w.doc, "crossbar misses a post"),
+        [(whole(posts), 2, 1, true)]
+    );
+    w.assert_solids(posts, 2);
+    assert_eq!(
+        say(&w.doc, "crossbar misses, posts asserted 2"),
+        [(whole(all), 2, 1, true), (whole(posts), 2, 1, false)]
     );
 }
 
@@ -260,10 +283,10 @@ fn a_crossbar_that_joins_both_posts_is_clean() {
     assert_eq!(say(&w.doc, "crossbar joins"), []);
 }
 
-/// A wrong count already asserted: what the button does.
-#[test]
-fn the_button_beside_a_failing_count() {
-    let mut w = W::new("r-stale");
+/// A plate cut twice, the first count said right and the second as `bound`
+/// has it: the document, the second cut, and the assertion over it.
+fn a_failing_count(id: &str, bound: impl FnOnce(&mut W) -> Formula) -> (W, N, N) {
+    let mut w = W::new(id);
     let p = w.bx(PLATE);
     let s1 = w.bx(saw(3.0));
     let c1 = w.cut(p, s1);
@@ -271,25 +294,129 @@ fn the_button_beside_a_failing_count() {
     let c2 = w.cut(c1, s2);
     w.place(c2);
     w.assert_solids(c1, 2);
-    w.assert_solids(c2, 2);
-    say(&w.doc, "asserted 2, comes out 3");
-    let d = press(&w.doc).unwrap();
-    say(&d, "after the button");
-    let ev = eval(&d);
-    let mut verdicts = vec![];
-    for id in d.ids() {
-        if let Some(Node::Assertion(_)) = d.node(id) {
-            verdicts.push(matches!(
-                ev.value(id).unwrap().payload,
-                ValuePayload::Assertion(AssertionVerdict::Holds { .. })
-            ));
-        }
-    }
-    println!("   assertions hold: {verdicts:?}");
-    assert!(
-        verdicts.iter().all(|&h| h),
-        "pressing leaves a violated solids(x) = 2 beside solids(x) = 3"
+    let bound = bound(&mut w);
+    let said = w.assert_related(c2.into(), AssertionRelation::Equal, bound);
+    (w, c2, said)
+}
+
+/// **One body has one count**: where `solids(c2) = 2` is written and fails,
+/// the button writes 3 in it, one edit, and both reports clear.
+///
+/// *Breaks if* the button writes a second assertion beside the first.
+#[test]
+fn the_button_beside_a_failing_count() {
+    let (w, c2, said) = a_failing_count("r-stale", |_| Formula::count(2));
+    let f = found(&w.doc);
+    assert_eq!(row(&w.doc, &f[0]), (whole(c2), 3, 2, true));
+    let Some(CarriedAssertion::Recount(recount)) = f[0].carried_assertion() else {
+        panic!("{:?}", f[0])
+    };
+    assert_eq!(
+        (recount.assertion(), recount.was(), recount.now()),
+        (said, 2, 3)
     );
+    let by = Speaker::of(&w.doc);
+    let change = recount.said(by).to_string();
+    assert!(change.ends_with(") = 2 to 3"), "{change}");
+    let whole_said = Said(&f[0], by).sentence().to_string();
+    assert!(
+        whole_said.contains(&format!("if the pieces are meant, change {change}")),
+        "{whole_said}"
+    );
+    let beside = f[0].said_beside_its_assertion(by).to_string();
+    assert!(!beside.contains("change solids"), "{beside}");
+
+    assert_eq!(verdicts(&w.doc), [true, false]);
+    let d = press(&w.doc).unwrap();
+    assert_eq!(d.ids(), w.doc.ids(), "nothing is written beside it");
+    assert_eq!(verdicts(&d), [true, true]);
+    assert!(found(&d).iter().all(|f| !f.is_loud()));
+}
+
+/// **A failing count no one press can right has no button**, and the
+/// finding points at it: a number a variable names, a computed one, an
+/// inequality, and one of two that both fail.
+///
+/// *Breaks if* any is offered a rewrite, or an assertion beside it.
+#[test]
+fn a_failing_count_that_is_no_plain_number_is_pointed_at() {
+    let named = a_failing_count("r-named", |w| {
+        let n = VarName::new("n").unwrap();
+        let def = VarDecl::defined(Formula::count(2));
+        w.doc = fixture::step(
+            w.doc.clone(),
+            DocEdit::DeclareVar {
+                name: n.clone(),
+                def,
+            },
+        )
+        .0;
+        Formula::var(w.doc.var_named("n").unwrap(), Dimension::Count)
+    });
+    let computed = a_failing_count("r-computed", |_| {
+        Formula::add(Formula::count(1), Formula::count(1)).unwrap()
+    });
+    let several = {
+        let (mut w, c2, said) = a_failing_count("r-several", |_| Formula::count(2));
+        w.assert_solids(c2, 4);
+        (w, c2, said)
+    };
+    let at_most = {
+        let mut w = W::new("r-at-most");
+        let p = w.bx(PLATE);
+        let s = w.bx(saw(3.0));
+        let c = w.cut(p, s);
+        w.place(c);
+        let said = w.assert_related(c.into(), AssertionRelation::AtMost, Formula::count(1));
+        (w, c, said)
+    };
+    for (what, (w, at, said)) in [
+        ("named", named),
+        ("computed", computed),
+        ("several", several),
+        ("at most", at_most),
+    ] {
+        let f = found(&w.doc);
+        assert_eq!(row(&w.doc, &f[0]).0, whole(at), "{what}");
+        assert!(
+            f[0].is_loud() && f[0].carried_assertion().is_none(),
+            "{what}: {:?}",
+            f[0]
+        );
+        assert!(
+            !f[0].evidence.never_refuses(),
+            "{what}: the document can say it"
+        );
+        let by = Speaker::of(&w.doc);
+        let words = Said(&f[0], by).sentence().to_string();
+        let pointed = format!(
+            "change {}, which counts them and fails",
+            editor_core::sentence!(by.node_as(said, "assertion"))
+        );
+        assert!(
+            words.contains(&pointed),
+            "{what}: {pointed:?} is not in: {words}"
+        );
+    }
+}
+
+/// **A failing count of a whole family is not rewritten for one member**:
+/// at the new number it would fail at the others.
+#[test]
+fn a_failing_count_that_holds_at_other_members_is_pointed_at() {
+    let (mut w, c) = one_of_three_in_two();
+    let every = fixture::member_here(&w.doc, c.into());
+    let said = w.assert_related(
+        Operand::source(every),
+        AssertionRelation::Equal,
+        Formula::count(1),
+    );
+    let f = found(&w.doc);
+    assert_eq!(row(&w.doc, &f[0]), ((c, 0, vec![1]), 2, 1, true));
+    let CheckEvidence::Connectedness { answer, .. } = &f[0].evidence else {
+        panic!("{:?}", f[0])
+    };
+    assert_eq!(*answer, PiecesAnswer::Failing(said));
 }
 
 /// Undoable: applying to the doc where the assertion already exists.
@@ -325,7 +452,7 @@ fn mirrors_copies_and_twice() {
         "one cut body shipped plain, mirrored, and as a row of rows",
     );
     assert_eq!(got.len(), 1);
-    assert_eq!(got[0].0, c);
+    assert_eq!(got[0].0, whole(c));
     println!("  presses {}", presses(&d, "copies"));
 }
 
@@ -358,8 +485,8 @@ fn picks_of_a_placed_set() {
     let a = w.bx(PLATE);
     let s = w.bx(saw(4.0));
     let c = w.cut(a, s);
-    let whole = w.bx([[0.0, 1.0], [20.0, 21.0], [0.0, 1.0]]);
-    let set = w.set(&[whole, c]);
+    let other = w.bx([[0.0, 1.0], [20.0, 21.0], [0.0, 1.0]]);
+    let set = w.set(&[other, c]);
     let sp = fixture::space(&w.doc, a);
     let copy = w.ins(Node::place(
         BodyRead::plain(Operand::Node(set)),
@@ -369,7 +496,7 @@ fn picks_of_a_placed_set() {
     let base = w.doc.clone();
     let v = |n: N| base.output(n, 0).unwrap();
     for (what, of, want) in [
-        ("the whole piece", v(whole), 0),
+        ("the whole piece", v(other), 0),
         ("the broken piece", v(c), 1),
     ] {
         let pick = Operand::pick(Operand::Node(copy), vec![of]);
@@ -387,7 +514,7 @@ fn picks_of_a_placed_set() {
         let got = say(&x.doc, &format!("a pick of {what}, trimmed and shipped"));
         // The ⊔'s own arrival (the cut) is a subject too, whatever is shipped.
         println!("   picked={what} want at least {want}: {got:?}");
-        assert!(got.iter().all(|r| r.0 == c), "{what}: {got:?}");
+        assert!(got.iter().all(|r| r.0 == whole(c)), "{what}: {got:?}");
         assert_eq!(got.len(), 1);
     }
 }
@@ -402,7 +529,7 @@ fn a_set_in_its_own_space() {
     let b = w.bx([[0.0, 1.0], [20.0, 21.0], [0.0, 1.0]]);
     let set = w.set(&[c, b]);
     let got = say(&w.doc, "a loose set, one arrival cut in two");
-    assert_eq!(got.iter().map(|r| r.0).collect::<Vec<_>>(), [c]);
+    assert_eq!(got, [(whole(c), 2, 1, true)]);
     let mut t = W {
         doc: w.doc.clone(),
         root: w.root,
@@ -447,36 +574,55 @@ fn split_n(family: bool) -> ProfileDoc {
     }
     w.doc
 }
+/// **A finding says which body it is about, as its button does**: the
+/// half of a split, and the member of a family, member 0 among them.
+///
+/// *Breaks if* the sentence names the operation alone, or a family of
+/// splits drops the half or the member.
 #[test]
 fn each_finding_about_a_split_says_which_body() {
-    for family in [false, true] {
+    for (family, bodies) in [
+        (false, vec!["'s above", "'s below"]),
+        (
+            true,
+            vec!["member 0 of ", "member 1 of ", "'s above", "'s below"],
+        ),
+    ] {
         let doc = split_n(family);
-        let got = say(
-            &doc,
-            &format!("both halves of an N in two, family {family}"),
-        );
-        let distinct: BTreeSet<_> = got.iter().map(|r| (r.0, r.1)).collect();
-        assert_eq!(
-            distinct.len(),
-            got.len(),
-            "two findings about two bodies have one subject"
-        );
+        let f = found(&doc);
+        let by = Speaker::of(&doc);
+        let said: Vec<String> = (f.iter())
+            .map(|f| f.said_beside_its_assertion(by).to_string())
+            .collect();
+        let whose: BTreeSet<_> = f.iter().map(|f| row(&doc, f).0).collect();
+        assert_eq!(whose.len(), if family { 4 } else { 2 }, "{said:?}");
+        assert_eq!(BTreeSet::from_iter(&said).len(), said.len(), "{said:?}");
+        for body in bodies {
+            assert_eq!(
+                said.iter().filter(|said| said.contains(body)).count(),
+                f.len() / 2,
+                "{body:?}: {said:?}"
+            );
+        }
+        for f in &f {
+            let Some(CarriedAssertion::Claim(claim)) = f.carried_assertion() else {
+                panic!("{f:?}")
+            };
+            let FindingSubject::Output { read, .. } = &f.subject else {
+                panic!("{f:?}")
+            };
+            // Each member comes out alike, so one claim is over them all.
+            assert_eq!(
+                claim.said(by).to_string(),
+                format!("solids({}) = 2", by.body(*read, &[]))
+            );
+        }
     }
 }
 
-/// The sentence of a split half's finding says which half.
-#[test]
-fn a_split_halfs_sentence_names_the_half() {
-    let doc = split_n(false);
-    for f in &found(&doc) {
-        let said = f.said_beside_its_assertion(Speaker::of(&doc)).to_string();
-        assert!(said.contains("above") || said.contains("below"), "{said}");
-    }
-}
-
-/// One member of a family broken: can the author answer it at all?
-#[test]
-fn one_member_of_a_family_can_be_answered() {
+/// Three boxes in a row, the middle one cut in two: the document, and the
+/// cut, a family a binder yields.
+fn one_of_three_in_two() -> (W, N) {
     let mut w = W::new("r-fam1");
     let a = w.bx([[0.0, 2.0], [0.0, 2.0], [0.0, 1.0]]);
     let s = w.bx([[4.0, 4.5], [-1.0, 3.0], [-1.0, 2.0]]);
@@ -489,28 +635,41 @@ fn one_member_of_a_family_can_be_answered() {
     });
     let d = fixture::yielded(w.doc.clone(), c);
     w.doc = fixture::place_each(d, c).0;
-    say(&w.doc, "one member of three cut in two");
-    let outside = found(&w.doc)[0].evidence.never_refuses();
-    let m = w.ins(Node::Measure {
-        primitive: MeasurePrimitive::Solids {
-            of: Operand::source(BodyRead::indexed(c, vec![Formula::count(1)])),
-        },
-    });
-    let v = w.doc.output(m, 0).unwrap();
-    w.ins(Node::Assertion(Claim::Value {
-        value: Formula::var(v, Dimension::Count),
-        bound: Formula::count(2),
-        relation: AssertionRelation::Equal,
-    }));
-    let got = say(&w.doc, "solids(xs[1]) = 2 asserted by hand");
-    assert!(
-        got.iter().all(|r| !r.4),
-        "a claim on the one member answers it"
-    );
-    assert!(
-        !outside,
-        "`never_refuses` says no assertion can answer what solids(xs[1]) = 2 just did"
-    );
+    (w, c)
+}
+
+/// **One member of a family is answered alone**: the button says
+/// `solids(xs[1]) = 2`, the body the sentence names, and the finding is
+/// quiet under it, as it is under the same claim written by hand.
+///
+/// *Breaks if* the claim is over the whole family, which fails at the
+/// other two, or is withheld.
+#[test]
+fn one_member_of_a_family_can_be_answered() {
+    let (mut w, c) = one_of_three_in_two();
+    let f = found(&w.doc);
+    let [f] = f.as_slice() else { panic!("{f:?}") };
+    assert_eq!(row(&w.doc, f), ((c, 0, vec![1]), 2, 1, true));
+    assert!(!f.evidence.never_refuses());
+    let by = Speaker::of(&w.doc);
+    let xs = w.doc.output(c, 0).unwrap();
+    let body = by.body(xs, &[1]).to_string();
+    assert!(body.starts_with("member 1 of "), "{body}");
+    let Some(CarriedAssertion::Claim(claim)) = f.carried_assertion() else {
+        panic!("{f:?}")
+    };
+    assert_eq!(claim.said(by).to_string(), format!("solids({body}) = 2"));
+    let beside = f.said_beside_its_assertion(by).to_string();
+    assert!(beside.contains(&body), "{beside}");
+
+    let d = press(&w.doc).unwrap();
+    assert!(claim.held_in(&d).is_some() && claim.held_in(&w.doc).is_none());
+    assert_eq!(say(&d, "pressed"), [((c, 0, vec![1]), 2, 1, false)]);
+    assert_eq!(verdicts(&d), [true]);
+
+    let one = Operand::source(BodyRead::indexed(c, vec![Formula::count(1)]));
+    w.assert_related(one, AssertionRelation::Equal, Formula::count(2));
+    assert_eq!(say(&w.doc, "by hand"), [((c, 0, vec![1]), 2, 1, false)]);
 }
 
 /// Two instances of a broken part fused apart; and one fused to a block.
@@ -539,15 +698,9 @@ fn fused_instances() {
         "== a 2-piece part's instance and its copy fused apart: {}",
         f.len()
     );
-    for f in &f {
-        println!("   {:?}", row(f));
-    }
     assert_eq!(
-        f.iter()
-            .map(row)
-            .map(|r| (r.0, r.2, r.3))
-            .collect::<Vec<_>>(),
-        [(u, 4, 2)]
+        f.iter().map(|f| row(&doc, f)).collect::<Vec<_>>(),
+        [(whole(u), 4, 1, true)]
     );
 }
 
@@ -564,17 +717,22 @@ fn every_answered_count_stays_a_note() {
     let d = press(&w.doc).unwrap();
     let got = say(&d, "the first count answered");
     assert!(
-        got.iter().any(|r| (r.0, r.4) == (c2, true)),
+        got.contains(&(whole(c2), 3, 2, true)),
         "the second cut's own pieces come next"
     );
     let d = press(&d).unwrap();
-    let noted: Vec<_> = say(&d, "both answered").iter().map(|r| r.0).collect();
-    assert_eq!(BTreeSet::from_iter(noted), BTreeSet::from([c1, c2]));
+    assert_eq!(
+        say(&d, "both answered"),
+        [(whole(c2), 3, 2, false), (whole(c1), 2, 1, false)]
+    );
 }
 
-/// A cut over two parts that takes one away whole and breaks the other.
+/// **Pieces are counted, not followed** (CHECKS DS6): a cut over two parts
+/// that takes one away whole and breaks the other leaves two, as many as
+/// the parts, and is no finding. The limit's row is
+/// `work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`.
 #[test]
-fn a_part_broken_beside_one_removed_is_found() {
+fn a_part_broken_beside_one_removed_is_no_finding() {
     let mut w = W::new("r-set");
     let a = w.bx([[0.0, 4.0], [0.0, 1.0], [0.0, 1.0]]);
     let b = w.bx([[0.0, 1.0], [3.0, 4.0], [0.0, 1.0]]);
@@ -584,10 +742,14 @@ fn a_part_broken_beside_one_removed_is_found() {
     let t = w.uni(&[t1, t2]);
     let c = w.cut(s, t);
     w.place(c);
-    assert!(!say(&w.doc, "one of two parts removed, the other broken").is_empty());
+    let read = w.doc.output(c, 0).unwrap();
+    let (body, _) = subject_body(&w.doc, &eval(&w.doc), read, &[]).unwrap();
+    assert_eq!(body.body().solids().count(), 2, "the premise");
+    assert_eq!(
+        say(&w.doc, "one of two parts removed, the other broken"),
+        []
+    );
 }
-
-// ---- pins: green at the head, each red under a mutant dsc_checks.rs passes ----
 
 /// A `⊔` states its arrivals together: trimming a set of two is no finding.
 #[test]
@@ -622,7 +784,7 @@ fn a_meet_states_the_product_and_a_new_piece_is_found_at_it() {
     let bar = w.bx([[-1.0, 7.0], [-1.0, 0.25], [-1.0, 2.0]]);
     let m = w.meet(&[u, bar]);
     w.place(m);
-    assert_eq!(say(&w.doc, "a U met with a bar"), [(m, 0, 2, 1, true)]);
+    assert_eq!(say(&w.doc, "a U met with a bar"), [(whole(m), 2, 1, true)]);
 }
 
 /// A broken body shipped only as its mirror image, or as a split's half, is
@@ -643,13 +805,7 @@ fn a_break_is_followed_through_a_mirror_and_a_split() {
         plane,
     });
     m.place(image);
-    assert_eq!(
-        say(&m.doc, "mirrored")
-            .iter()
-            .map(|r| r.0)
-            .collect::<Vec<_>>(),
-        [c]
-    );
+    assert_eq!(say(&m.doc, "mirrored"), [(whole(c), 2, 1, true)]);
     let tool = fixture::plane_on_frame(&w.doc, p, [0.0, 2.0, 0.0], [0.0, 1.0, 0.0]);
     let h = w.ins(Node::Split {
         target: c.into(),
@@ -660,10 +816,7 @@ fn a_break_is_followed_through_a_mirror_and_a_split() {
         fixture::stood(BodyRead::plain(Operand::output(h, 0))),
     );
     let d = test_support::assemble_world_copies(d, Tol::witness());
-    assert_eq!(
-        say(&d, "split").iter().map(|r| r.0).collect::<Vec<_>>(),
-        [c]
-    );
+    assert_eq!(say(&d, "split"), [(whole(c), 2, 1, true)]);
 }
 
 /// A pick of one whole piece of a placed set of two states one piece, so
@@ -690,7 +843,7 @@ fn a_cut_in_two_of_a_picked_piece_is_found_at_the_cut() {
     w.place(c);
     assert_eq!(
         say(&w.doc, "a picked plate cut in two"),
-        [(c, 0, 2, 1, true)]
+        [(whole(c), 2, 1, true)]
     );
 }
 
@@ -706,8 +859,88 @@ fn separate_feet() {
     );
     let (d, u) = fixture::union_of_families(d, &[r]);
     let (d, _) = fixture::place(d, u);
-    assert_eq!(say(&d, "4 feet, fused"), [(u, 0, 4, 1, true)]);
+    assert_eq!(say(&d, "4 feet, fused"), [(whole(u), 4, 1, true)]);
     assert_eq!(presses(&d, "feet"), 1);
+}
+
+/// **A blend and a shell state what the body they work on states**: a plate
+/// cut in two, then filleted, chamfered or hollowed, is found at the cut.
+///
+/// *Breaks if* any is read as building its body anew, which states
+/// whatever it comes out in, and finds nothing.
+#[test]
+fn a_break_is_followed_through_a_fillet_a_chamfer_and_a_shell() {
+    let mut w = W::new("r-blends");
+    let p = w.bx(PLATE);
+    let s = w.bx(saw(4.0));
+    let c = w.cut(p, s);
+    let ev = eval(&w.doc);
+    // The two ends of the plate the cut left alone, each on its own piece.
+    let ends = |doc: &ProfileDoc| -> Vec<StableName> {
+        let read = doc.output(c, 0).unwrap();
+        let (body, _) = subject_body(doc, &ev, read, &[]).unwrap();
+        let table = fixture::table(&ev, c);
+        (body.body().edges())
+            .filter(|(e, _)| {
+                (fixture::ends(body.body(), *e).into_iter())
+                    .map(|v| fixture::point_modulo_position(body.body(), v).unwrap())
+                    .all(|p| p.y == 0.0 && (p.x == 0.0 || p.x == 10.0))
+            })
+            .map(|(e, _)| {
+                table
+                    .name_of(&EntityRef {
+                        body: 0,
+                        key: EntityKey::Edge(e),
+                    })
+                    .unwrap()
+                    .clone()
+            })
+            .collect()
+    };
+    let edges = Operand::select(c, ends(&w.doc));
+    let top = all_faces(&ev, c)
+        .into_iter()
+        .filter(|name| {
+            let table = fixture::table(&ev, c);
+            let read = w.doc.output(c, 0).unwrap();
+            let (body, _) = subject_body(&w.doc, &ev, read, &[]).unwrap();
+            let face = fixture::face_of(&table, "a face", name);
+            fixture::face_vertices(body.body(), face)
+                .into_iter()
+                .all(|v| fixture::point_modulo_position(body.body(), v).unwrap().z == 1.0)
+        })
+        .collect();
+    for (what, node) in [
+        (
+            "fillet",
+            Node::Fillet {
+                radius: len(0.1),
+                selection: edges.clone(),
+            },
+        ),
+        (
+            "chamfer",
+            Node::Chamfer {
+                distance: len(0.1),
+                selection: edges.clone(),
+            },
+        ),
+        (
+            "shell",
+            Node::Shell {
+                thickness: len(0.1),
+                open: Operand::select(c, top),
+            },
+        ),
+    ] {
+        let mut x = W {
+            doc: w.doc.clone(),
+            root: w.root,
+        };
+        let made = x.ins(node);
+        x.place(made);
+        assert_eq!(say(&x.doc, what), [(whole(c), 2, 1, true)], "{what}");
+    }
 }
 
 // ---- random documents against a voxel count ----
@@ -857,10 +1090,12 @@ fn random_booleans_against_voxels() {
             continue;
         }
         docs += 1;
-        let f: Vec<_> = f.into_iter().map(row).collect();
+        let f: Vec<_> = f.into_iter().map(|f| row(&w.doc, f)).collect();
         let n = all[&cur].0.comps().1;
         // skip touching-at-an-edge disagreements
-        let kernel = subject_body(&ev, cur, 0).map_or(0, |(b, _)| b.body().solids().count());
+        let read = w.doc.output(cur, 0).unwrap();
+        let kernel =
+            subject_body(&w.doc, &ev, read, &[]).map_or(0, |(b, _)| b.body().solids().count());
         if kernel != n {
             wrong_count += 1;
             continue;
@@ -870,10 +1105,7 @@ fn random_booleans_against_voxels() {
             let (v, from, k) = &all[&at];
             match *k {
                 "box" => false,
-                "union" => {
-                    let c: usize = from.iter().map(|i| all[i].0.comps().1).max().unwrap_or(0);
-                    v.comps().1 > c
-                }
+                "union" => v.comps().1 > 1,
                 _ => from.iter().any(|i| all[i].0.broken_by(v)),
             }
         };
@@ -885,12 +1117,12 @@ fn random_booleans_against_voxels() {
             }
             // The LAST break: after it no operation adds a piece; blame should name an operation some shipped piece parted at.
             for x in &f {
-                if !broke(x.0) {
+                if !broke(x.0.0) {
                     misblamed += 1;
                     samples.push(format!("misblamed {round}"))
                 }
                 // did the pieces blamed survive? the blamed op's components, restricted to the final body
-                let blamed = &all[&x.0].0;
+                let blamed = &all[&x.0.0].0;
                 let fin = &all[&cur].0;
                 let (l, _) = blamed.comps();
                 let kept: BTreeSet<_> = (0..l.len())
