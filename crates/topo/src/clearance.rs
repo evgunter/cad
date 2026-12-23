@@ -734,7 +734,7 @@ pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
 /// the separation between two domain cells, read off their supports
 /// along one direction, minus the requested clearance (`0` for the
 /// strict question), in metres against the linear band, read by the one
-/// sign table ([`Ask::read_at`]). Only its [`Reading::Clear`] is read
+/// sign table ([`Ask::reading_at`]). Only its [`Reading::Clear`] is read
 /// here, and it discharges the pair of that bound: the comparand bounds
 /// the separation from below only, so a gap short of the bound is no
 /// coincidence and no violation.
@@ -814,7 +814,7 @@ pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
 pub enum ClearanceBound {
     /// `separation ≥ lo`, non-strict: a separation equal to the bound
     /// at the run's tolerance HOLDS, as does any above it, however near
-    /// ([`Ask::read_at`]).
+    /// ([`Ask::reading_at`]).
     AtLeast(Interval),
     /// `separation ≤ hi`, non-strict: it holds when one verified pair
     /// of face points lies within `hi`, and is violated when every cell
@@ -930,9 +930,9 @@ impl Ask {
 
     /// **The one sign table**: a separation `d` read against this
     /// question at its bound's funnel site with the run's band
-    /// ([`Self::read_at`]).
+    /// ([`Self::reading_at`]).
     fn reading(self, d: Interval, band: Band) -> Reading {
-        self.read_at(self.as_bound().predicate(), d, band)
+        self.reading_at(self.as_bound().predicate(), d, band)
     }
 
     /// [`Self::reading`]'s table at the funnel site `site`: the bound's
@@ -957,7 +957,7 @@ impl Ask {
     /// Both the sweep's reading of a cell pair's enclosure
     /// ([`Bound::read`]) and a verifier's reading of the pair it found
     /// ([`Self::confirms`]) are this table.
-    fn read_at(self, site: &'static str, d: Interval, band: Band) -> Reading {
+    fn reading_at(self, site: &'static str, d: Interval, band: Band) -> Reading {
         let read = match self {
             Self::Below {
                 bound,
@@ -989,7 +989,7 @@ impl Ask {
     /// the pair's. No other reading of a gap says anything: it bounds the
     /// separation from nowhere above.
     fn cleared_from_below(self, site: &'static str, gap: Interval, band: Band) -> bool {
-        matches!(self.read_at(site, gap, band), Reading::Clear)
+        matches!(self.reading_at(site, gap, band), Reading::Clear)
     }
 
     /// **Whether a measured separation `d` answers this question**:
@@ -1679,7 +1679,7 @@ impl EngineRefusal {
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
-                // A bound is undecided past it alone ([`Ask::read_at`]).
+                // A bound is undecided past it alone ([`Ask::reading_at`]).
                 let at = if *predicate == CLEARANCE_MARGIN {
                     "is past its bound by a length wholly"
                 } else {
@@ -14162,7 +14162,7 @@ mod claim_rows {
         let support = support_separation((sa, a, &ha), (sb, b, &hb)).unwrap().1;
         assert!(
             matches!(
-                ask.read_at(CLEARANCE_SUPPORT_GAP, support, band()),
+                ask.reading_at(CLEARANCE_SUPPORT_GAP, support, band()),
                 Reading::Answers
             ),
             "the support gap is short of the claim: {support:?}"

@@ -1346,7 +1346,7 @@ Flagged, NOT fixed here (dispositions):
   against the linear band, and **the site is not flagged**: the parts'
   shortfall is the presentation's, a stated concession at its own sites,
   and not a misreading of the dimension here. Only the reading that clears the pair of its
-  bound is used, by the one sign table (`Ask::read_at`): `L` no more
+  bound is used, by the one sign table (`Ask::reading_at`): `L` no more
   than ε short of a lower bound, or K·ε past an upper one or the strict
   question's zero. `L` bounds the separation from
   nowhere above, so any other reading is no coincidence and no

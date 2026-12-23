@@ -309,6 +309,10 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
+    // The clearance's one sign table and its reading of a lower bound on
+    // the separation.
+    NameCarrier::Call("reading_at"),
+    NameCarrier::Call("cleared_from_below"),
     // The link's readings of a cone of directions at both bounds of an
     // arm, which hand their callers' names and straddle rows on to
     // `geom_brep::settle_at_bounds` (`link::metric`).
@@ -861,7 +865,12 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("clearance.rs: read: self.predicate", CLOSED_TYPE),
-    ("clearance.rs: read_at: site", FORWARDS),
+    (
+        "clearance.rs: reading: self.as_bound().predicate()",
+        CLOSED_TYPE,
+    ),
+    ("clearance.rs: reading_at: site", FORWARDS),
+    ("clearance.rs: cleared_from_below: site", FORWARDS),
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
