@@ -64,3 +64,11 @@ Where to look: `demos/tour/src/klein.rs` (walls 3 and 4),
 `crates/geom-brep/src/ssi/boundary.rs`,
 `crates/geom-brep/src/pair_section/spline_implicit.rs`. PR 9891's branch
 `inside/ruled-face-spline-bounds` carries wall 4 as far as this refusal.
+
+## Added 06:00Z, 2026-12-23: measurements, sent to all three designers alike
+
+Wall 3 is traced: it stops on the same pair and the same graze
+(`BoundaryGraze`, side U High, v = 0.006873, z = 3.052) at eps 1e-6 and
+1e-9. Behind the graze there is a second refusal: run on its own, the
+interior sweep declines at the shared corner (u = 1, v = 0, z = 3), at the
+first floor cell it reaches.
