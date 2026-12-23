@@ -234,6 +234,15 @@ impl BooleanTool {
             .collect()
     }
 
+    /// The held picks' names, in [`Self::picks`]' order.
+    pub(crate) fn picked(&self) -> Vec<String> {
+        self.held
+            .each()
+            .into_iter()
+            .map(|(_, (node, _))| crate::tree::spelled(node))
+            .collect()
+    }
+
     /// Whether anything is held.
     pub fn is_empty(&self) -> bool {
         self.held.each().is_empty()

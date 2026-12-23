@@ -459,6 +459,66 @@ mod driven {
         assert!(typed(&driver), "{}", driver.dump());
     }
 
+    /// **The tool waits behind every placement editor, and nothing
+    /// else**: one opened from another closes onto it with its picks, and
+    /// another tool or document lets them go, said by name.
+    #[test]
+    fn a_waiting_boolean_tool_comes_back_or_is_said() {
+        use viewer::placement::PlacementEditor;
+        use viewer::tools::{ToolKind, Tools};
+        let tol = pncad::tolerance::witness();
+        let (session, plate, held) = mated_copies("named-press-waits", tol);
+        let doc = session.committed_doc();
+        let other = doc.placements()[0];
+        assert_ne!(other, held, "premise: another placement");
+        let waiting = || {
+            let mut tools = Tools::new();
+            tools.open(ToolKind::Boolean);
+            for pick in [plate, held] {
+                tools.boolean_mut().expect("open").pick(doc, pick);
+            }
+            let _ = tools.edit_in_the_way(|tools| {
+                tools.open_placement_or_news(PlacementEditor::edit(doc, held))
+            });
+            tools
+        };
+        for next in [held, other] {
+            let mut tools = waiting();
+            let _ = tools.open_placement_or_news(PlacementEditor::edit(doc, next));
+            assert_eq!(tools.open_kind(), Some(ToolKind::Place));
+            tools.close();
+            assert_eq!(tools.boolean().expect("back").picks(), [plate, held]);
+            assert!(tools.take_dropped().is_empty(), "nothing is lost");
+        }
+        let said = |mut tools: Tools| -> Vec<String> {
+            tools.close();
+            assert!(tools.boolean().is_none(), "it is gone");
+            tools
+                .take_dropped()
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        let mut tools = waiting();
+        tools.open(ToolKind::Shell);
+        assert_eq!(
+            said(tools),
+            [
+                "Extrude 1, Place 2: the picks held in the boolean tool were discarded — another \
+              tool was opened"
+            ]
+        );
+        let mut tools = waiting();
+        tools.document_replaced();
+        assert_eq!(
+            said(tools),
+            [
+                "Extrude 1, Place 2: the picks held in the boolean tool were discarded — the \
+              document changed under them"
+            ]
+        );
+    }
+
     /// **A pick whose body goes while the placement is edited is left
     /// out, and that is said**; the operation and the other picks come
     /// back.

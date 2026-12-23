@@ -413,8 +413,12 @@ impl core::fmt::Display for FileName {
 pub enum StillReads {
     /// A node whose reads would be in two spaces.
     Node(SpokenNode),
-    /// The product, which reads bodies in the world.
-    Product,
+    /// The product, which reads bodies in the world: the body itself, or
+    /// `built`, a body made from it.
+    Product {
+        /// The body the product holds, where it is not the one moved.
+        built: Option<SpokenNode>,
+    },
 }
 
 /// Why an operation did not happen. Every arm is a value the chrome
@@ -893,7 +897,9 @@ impl Refusal {
                 into: Box::new(doc.spoken_space(into.id())),
                 reader: match reader {
                     StillReads::Node(node) => StillReads::Node(again(node)),
-                    StillReads::Product => StillReads::Product,
+                    StillReads::Product { built } => StillReads::Product {
+                        built: built.map(again),
+                    },
                 },
             },
             Self::DrawnElsewhere {
@@ -1640,12 +1646,23 @@ impl Refusal {
             ),
             Self::SpaceStillRead {
                 copy,
-                reader: StillReads::Product,
+                reader: StillReads::Product { built: None },
                 ..
             } => say!(
                 out,
                 node(copy),
                 " is in the product, which holds only bodies in the world"
+            ),
+            Self::SpaceStillRead {
+                copy,
+                reader: StillReads::Product { built: Some(built) },
+                ..
+            } => say!(
+                out,
+                node(built),
+                " is in the product and is made from ",
+                node(copy),
+                ", and the product holds only bodies in the world"
             ),
             Self::SpaceStillRead {
                 copy,

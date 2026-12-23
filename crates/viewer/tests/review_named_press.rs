@@ -886,9 +886,18 @@ fn row_in_the_product(tag: &str) -> (DocSession, [RecipeNodeId; 3]) {
 /// `body` copied twice in its own space, the second copy resting on the
 /// first, which its own mate then holds there.
 fn held_copy(session: &mut DocSession, body: RecipeNodeId) -> [RecipeNodeId; 2] {
+    held_copy_as(session, body, "held")
+}
+
+/// [`held_copy`], the body's source named `name`.
+fn held_copy_as(
+    session: &mut DocSession,
+    body: RecipeNodeId,
+    name: &'static str,
+) -> [RecipeNodeId; 2] {
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
     let place = |session: &mut DocSession| {
-        let op = common::place_named(session.committed_doc(), body, "plate");
+        let op = common::place_named(session.committed_doc(), body, name);
         let out = session.perform(op);
         session.pump();
         out.made.expect("a copy")
@@ -1401,6 +1410,23 @@ fn what_an_offer_costs() {
                 tool: vec![loose.into()],
             },
         );
+        // Every operand held where it is: each one's space is staged,
+        // and none lands.
+        for names in [&["a1", "a2"][..], &["b1", "b2", "b3", "b4"]] {
+            let held = names.len();
+            let copies: Vec<_> = names
+                .iter()
+                .map(|name| {
+                    let b = common::xy_box_in(&mut session, [0.01, 0.01, 0.01]);
+                    held_copy_as(&mut session, b, name)[1].into()
+                })
+                .collect();
+            let spec = BooleanSpec::Union(copies);
+            assert!(session.combine_offer(&spec).op.is_err());
+            session.pump();
+            let fresh = common::inline_without_door(session.committed_doc().clone(), tol);
+            time(&format!("{:?}, {held} held", doc.name), &fresh, &spec);
+        }
     }
     for wide in [50, 200, 400] {
         let mut session = common::inline_without_door(Doc::empty_derived("wide", tol), tol);

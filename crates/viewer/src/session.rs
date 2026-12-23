@@ -5624,7 +5624,7 @@ impl DocSession {
                 })?;
                 let read = Takeover::of(doc, &operand.read);
                 let reader = if read.product {
-                    StillReads::Product
+                    in_the_product(doc, node)
                 } else {
                     let &(reader, _) = read.operands.first()?;
                     StillReads::Node(doc.spoken(reader))
@@ -6695,7 +6695,7 @@ impl DocSession {
         // Of several moved, the one the reader reads.
         let reading = match &reader {
             StillReads::Node(node) => Some(node.id()),
-            StillReads::Product => doc.product().and_then(|var| doc.operation_of(var)),
+            StillReads::Product { .. } => doc.product().and_then(|var| doc.operation_of(var)),
         };
         let (placement, into) = moved
             .iter()
@@ -6706,6 +6706,10 @@ impl DocSession {
                 })
             })
             .unwrap_or(moved[0]);
+        let reader = match reader {
+            StillReads::Product { .. } => in_the_product(doc, placement),
+            StillReads::Node(_) => reader,
+        };
         Err(Refusal::SpaceStillRead {
             copy: doc.spoken(placement),
             placement: Some(placement),
@@ -7814,6 +7818,25 @@ fn combined(doc: &Doc<ProfileProgram>, operand: &pncad::document::BodyRead<Formu
     }
 }
 
+/// **The product as it reads `node`**: holding it, or the first body it
+/// holds that is made from it.
+fn in_the_product(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> StillReads {
+    let held: Vec<RecipeNodeId> = crate::world::product_reads(doc)
+        .into_iter()
+        .filter_map(|var| doc.defined_by(var))
+        .map(|(held, _)| held)
+        .collect();
+    let built = if held.contains(&node) {
+        None
+    } else {
+        let made = doc.readers(node, false);
+        held.into_iter().find(|held| made.contains(held))
+    };
+    StillReads::Product {
+        built: built.map(|built| doc.spoken(built)),
+    }
+}
+
 /// **What a run left reading the space a placement moved out of**, by
 /// the maintenance it reports: `None` for maintenance that is no such
 /// read.
@@ -7822,7 +7845,9 @@ fn left_reading(maintenance: &pncad::document::Maintenance) -> Option<StillReads
         pncad::document::Maintenance::StrandedSpace { node, .. } => {
             Some(StillReads::Node(node.clone()))
         }
-        pncad::document::Maintenance::ProductOutsideWorld { .. } => Some(StillReads::Product),
+        pncad::document::Maintenance::ProductOutsideWorld { .. } => {
+            Some(StillReads::Product { built: None })
+        }
         _ => None,
     }
 }

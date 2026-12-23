@@ -1146,7 +1146,7 @@ fn the_combine_moves_no_copy_the_product_reads_through() {
         }],
     });
     assert!(
-        matches!(&refused.refusal, Some(Refusal::SpaceStillRead { placement, reader: viewer::session::StillReads::Product, .. })
+        matches!(&refused.refusal, Some(Refusal::SpaceStillRead { placement, reader: viewer::session::StillReads::Product { built: None }, .. })
             if *placement == Some(c3)),
         "{:?}",
         refused.refusal

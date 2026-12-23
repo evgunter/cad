@@ -750,12 +750,14 @@ refines the measured surface where its enclosure is widest, until a
 predicate over the enclosure resolves, until refinement stops paying (a
 floor no round removes), or until the work budget the caller states with
 its predicate, in one unit for every lane, as a multiple of reading the
-measured surface once. The kernel's own questions (the validity gate, a
-boolean's decisions, a document's assertions) state a fixed constant per
-question. What a measurement spends
+measured surface once. Reading the surface once is what any answer
+costs, so no budget refuses it: a budget bounds the refinement past it.
+The kernel's own questions (the validity gate, a boolean's decisions, a
+document's assertions) state a fixed constant per question, for what they
+spend refining past the reading. What a measurement spends
 depends on what it asks and on the geometry, never on how its surface is
-cut into faces. It returns the narrowest enclosure reached and why it
-stopped.
+cut into faces or how finely a trim curve was fitted. It returns the
+narrowest enclosure reached and why it stopped.
 
 A consumer that decides something passes its predicate: a sign, a
 relation against a bound as an assertion states it, or a containment. At

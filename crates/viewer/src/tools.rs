@@ -671,6 +671,32 @@ impl OpenTool {
             Self::ProfileOnFace(_) => ToolKind::ProfileOnFace,
         }
     }
+
+    /// **What it holds that closing it loses**, as the line says it, let
+    /// go of for `why`: `None` where it holds nothing, and for a tool
+    /// whose picks go with the panel that showed them.
+    fn letting_go(&self, why: DropWhy) -> Option<Dropped> {
+        match self {
+            Self::Place(tool) => tool
+                .closing_loses()
+                .map(|said| placement_dropped(said, why)),
+            Self::Boolean(tool) => (!tool.is_empty()).then(|| Dropped {
+                said: tool.picked().join(", "),
+                why,
+                editor: Editor::Boolean,
+            }),
+            Self::Split(_)
+            | Self::Pattern(_)
+            | Self::Blend(_)
+            | Self::Part(_)
+            | Self::Mirror(_)
+            | Self::Assertion(_)
+            | Self::Loft(_)
+            | Self::Shell(_)
+            | Self::Repick(_)
+            | Self::ProfileOnFace(_) => None,
+        }
+    }
 }
 
 /// **The one guard every seated tool's pick shares.** A seated tool
@@ -762,7 +788,10 @@ impl Tools {
     /// boolean tool waiting behind the placement editor
     /// ([`Self::edit_in_the_way`]) as it was.
     pub fn open(&mut self, kind: ToolKind) {
-        let waiting = self.aside.take().filter(|_| kind == ToolKind::Boolean);
+        let waiting = match kind {
+            ToolKind::Boolean => self.aside.take(),
+            _ => None,
+        };
         self.put(
             waiting.map_or_else(
                 || OpenTool::fresh(kind),
@@ -777,16 +806,18 @@ impl Tools {
     /// draft is let go of, for `why`, in one place, and recorded where
     /// closing loses something ([`PlacementEditor::closing_loses`]). The other tools hold picks
     /// that nothing was made of yet, and those go with the panel that
-    /// showed them. Nothing waits behind `next`: [`Self::edit_in_the_way`]
-    /// alone sets that, after.
+    /// showed them. A boolean tool waiting behind the placement editor
+    /// ([`Self::edit_in_the_way`]) has no panel to go with: it waits on
+    /// while `next` is a placement editor too, and is said where it is not.
     fn put(&mut self, next: Option<OpenTool>, why: DropWhy) {
-        self.aside = None;
+        if !matches!(next, Some(OpenTool::Place(_)))
+            && let Some(waiting) = self.aside.take()
+        {
+            self.dropped
+                .extend(OpenTool::Boolean(waiting).letting_go(why));
+        }
         match core::mem::replace(&mut self.open, next) {
-            Some(OpenTool::Place(tool)) => {
-                if let Some(said) = tool.closing_loses() {
-                    self.dropped.push(placement_dropped(said, why));
-                }
-            }
+            Some(tool @ OpenTool::Place(_)) => self.dropped.extend(tool.letting_go(why)),
             Some(OpenTool::ProfileOnFace(tool)) => self.on_face_rest = tool.at_rest(),
             None
             | Some(
