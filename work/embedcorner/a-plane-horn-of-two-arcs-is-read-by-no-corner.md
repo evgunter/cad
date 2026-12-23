@@ -57,14 +57,17 @@ is presented.
 no arc is shared, and the exit is not `curve_onward`'s: it is `beside_curve`'s
 unread corner (`unread_corners` not empty).
 
-**Not settled.** The log reads the angle from the two tangents, so it cannot
-tell a horn (the face between the arcs, 0) from its complement (the face all
-round them, 360). That decides which reading is wanted.
+**Which side the face is on.** Each is a horn, the face between the two arcs,
+and none is its complement: tier 3 keeps the tie at every one of these corners
+and records it `Cusp` (`TiedVertex::horn()`, `WedgeEnd`), on the cap itself.
+Printed where the certificate takes the tie from tier 3's facts, over the four
+tests; the last two were cut at 600 s.
 
 **After it.** The same bodies hold other refusing pairs. The first and third
 also refuse cylinder against cylinder along the ellipse they share at the
 node, which is EMBEDGATE's cylinder-node group. The first two also refuse
 plane against plane at a vertex with both faces presented.
 
-Corners: `probes/landing-census/raw/capcorners.tsv` on
+Corners: `probes/landing-census/raw/capcorners.tsv` and, with the horn,
+`corners-horn.tsv` on
 `embedgate/landing-census`, logged on the gate with main and PR 9827 merged.
