@@ -110,7 +110,9 @@ fn a_crossings_side_is_its_azimuths_and_the_distances() {
         let old = on.section();
         let new = on.section_on(&leg.chart, ROW, band);
         let Ok(new @ Section::AxisSide { .. }) = new else {
-            *tally.entry("class refused or not a meridian".into()).or_default() += 1;
+            *tally
+                .entry("class refused or not a meridian".into())
+                .or_default() += 1;
             unlike.push(format!("{what}: class {new:?}"));
             continue;
         };
@@ -128,7 +130,11 @@ fn a_crossings_side_is_its_azimuths_and_the_distances() {
             *tally
                 .entry(format!("old {} new {}", name(&was), name(&is)))
                 .or_default() += 1;
-            let want = if truth { Sign::Positive } else { Sign::Negative };
+            let want = if truth {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            };
             if is.as_ref().ok() != Some(&want) || was.as_ref().ok() != Some(&want) {
                 unlike.push(format!(
                     "{what}: truth {want:?} old {} new {}, {:e} off the axis",
@@ -143,8 +149,13 @@ fn a_crossings_side_is_its_azimuths_and_the_distances() {
     for line in unlike.iter().take(40) {
         println!("{line}");
     }
-    assert!(unlike.iter().all(|l| !l.contains("new Positive") && !l.contains("new Negative")
-        || l.contains("old undecided")), "a side read against the truth");
+    assert!(
+        unlike.iter().all(
+            |l| !l.contains("new Positive") && !l.contains("new Negative")
+                || l.contains("old undecided")
+        ),
+        "a side read against the truth"
+    );
 }
 
 /// **The lean tells a meridian from a Villarceau circle on every ring**, a
@@ -165,9 +176,11 @@ fn the_lean_tells_a_meridian_from_a_villarceau_circle() {
         let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)));
         let b = n.cross(a);
         let sin = minor / major;
+        // Run either way: its axis leans with the ring's or against it.
+        let way = if rng.below(2) == 0 { 1.0 } else { -1.0 };
         let cos = ((major - minor) * (major + minor)).sqrt() / major;
         let circle = Curve3::Circle(geom::Circle::new(
-            Frame::new(frame.origin() + a * minor, n * cos - b * sin, a),
+            Frame::new(frame.origin() + a * minor, (n * cos - b * sin) * way, a),
             Size::fixture(major),
         ));
         let what = format!("{} #{i}: R {major:e} r {minor:e}", fuzz::replay());
@@ -175,7 +188,10 @@ fn the_lean_tells_a_meridian_from_a_villarceau_circle() {
             let off = crate::curve_face::carrier_distance::distance(&surface, circle.eval(t))
                 .unwrap()
                 .0;
-            assert!(off.abs() < 1e-9 * major.max(1.0), "{what}: a Villarceau circle, {off:e}");
+            assert!(
+                off.abs() < 1e-9 * major.max(1.0),
+                "{what}: a Villarceau circle, {off:e}"
+            );
         }
         let section = OnSurface::edge(key, &circle, (-PI, PI)).section_on(&chart, ROW, band);
         assert!(

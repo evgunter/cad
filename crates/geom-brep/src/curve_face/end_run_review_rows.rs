@@ -147,7 +147,10 @@ fn agree<T: Decide>(
                 println!("moved {ends:?}: {old:?} -> {new:?}");
                 assert!(new == RunReading::Off, "{what} {ends:?}: {old:?} {new:?}");
             }
-            assert!(got.len() <= old_got, "{what} {ends:?}: {got:?} was {old_got}");
+            assert!(
+                got.len() <= old_got,
+                "{what} {ends:?}: {got:?} was {old_got}"
+            );
         } else {
             assert_eq!(old, new, "{what} {ends:?}");
             if off {
@@ -163,7 +166,11 @@ fn agree<T: Decide>(
         }
         let here = (new, record.recorded().verdicts.clone(), got.len());
         if let Some((_, verdicts, count)) = &last {
-            assert_eq!((verdicts, count), (&here.1, &here.2), "{what}: the order shows");
+            assert_eq!(
+                (verdicts, count),
+                (&here.1, &here.2),
+                "{what}: the order shows"
+            );
         }
         last = Some(here);
     }
@@ -217,8 +224,8 @@ fn a_run_reads_as_the_ascending_order_read_it() {
         // plane so the far end lands about the band, or anywhere.
         let run = rng.log_uniform(1e-8, 3.0);
         let t = n.cross(unit(&mut rng)).normalize();
-        let rise = rng.log_uniform(0.05 * zero, 50.0 * wide)
-            * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let rise =
+            rng.log_uniform(0.05 * zero, 50.0 * wide) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
         let slope = if rng.below(5) == 0 {
             rng.range(-0.9, 0.9)
         } else {
@@ -252,8 +259,7 @@ fn a_run_reads_as_the_ascending_order_read_it() {
             }
             _ => {
                 use geom_core::spline::KnotVector;
-                let knots =
-                    KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+                let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
                 let control = vec![
                     start,
                     start + dir * (run * 0.5) + side * (run * rng.range(-0.2, 0.2)),
@@ -265,8 +271,16 @@ fn a_run_reads_as_the_ascending_order_read_it() {
         };
         // The run told either way round.
         let what = format!("{} #{i} kind {kind}", fuzz::replay());
-        let (at, verdicts, open) =
-            agree(&what, &surface, &curve, (t0, t1), false, band, &mut tally, "f64");
+        let (at, verdicts, open) = agree(
+            &what,
+            &surface,
+            &curve,
+            (t0, t1),
+            false,
+            band,
+            &mut tally,
+            "f64",
+        );
         // The same at `Interval`, each parameter over a width of its own.
         let point = |x: f64| Interval::from_bounds(x, x);
         let (s, c) = (
@@ -279,9 +293,7 @@ fn a_run_reads_as_the_ascending_order_read_it() {
                 _ => rng.log_uniform(1e-10, 1e-5) * (t1 - t0).max(1e-3),
             };
             match curve {
-                Curve3::Nurbs(_) => {
-                    Interval::from_bounds((t - w).max(0.0), (t + w).min(1.0))
-                }
+                Curve3::Nurbs(_) => Interval::from_bounds((t - w).max(0.0), (t + w).min(1.0)),
                 _ => Interval::from_bounds(t - w, t + w),
             }
         };
