@@ -3539,8 +3539,8 @@ mod tests {
         tool.pick(&doc, cap(extrude));
         assert_eq!(
             painted(&tool),
-            "on:\nplane\nto:\nplane",
-            "the body picked as itself is `to`"
+            "on:\nplane\nto:\nplane\non\nExtrude",
+            "the body picked as itself is `to`, whose line says it"
         );
     }
 
