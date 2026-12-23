@@ -792,7 +792,7 @@ pub(super) fn read_to_face<'a>(
             let t = (place(span.0).0, place(span.1).1);
             (
                 RunFrom::Span(carrier, *span),
-                piece_of(*carrier, t, w.surface),
+                piece_of(carrier, t, w.surface),
             )
         }
         PartAt::Point(p) => (
@@ -3097,14 +3097,33 @@ pub(super) mod rows {
         }
     }
 
+    /// What [`on_body`] does, at the body's own scalar.
+    macro_rules! through_the_door {
+        ($body:expr, $face:expr, $motion:expr, $band:expr, $f:expr) => {{
+            use super::super::{
+                FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
+            };
+            let Ok(w) = window_of($body, $face, Which::Second, $motion) else {
+                panic!("the face's window reads");
+            };
+            let mut memo = RegionMemo::at($band);
+            let mut locals = LocalMemo::default();
+            let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
+            };
+            let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
+            ($f)(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
+        }};
+    }
+
     /// **A face of a body read through the engine's own region door**
     /// (`RegionMemo`, as the asks read it): the face's window, posed by
     /// `motion` where one is given, its boundary by key, and the door, all
     /// handed to `f`.
-    fn on_body<T: geom_brep::ScalarLanes + super::super::CertifiedBounds, R>(
-        body: &crate::Body<T>,
+    fn on_body<R>(
+        body: &crate::Body<f64>,
         face: crate::FaceKey,
-        motion: Option<&geom_core::RigidMotion<T>>,
+        motion: Option<&geom_core::RigidMotion<f64>>,
         band: geom_core::Band,
         f: impl FnOnce(
             &super::super::FaceRead<'_>,
@@ -3112,19 +3131,7 @@ pub(super) mod rows {
             &mut super::super::Regions<'_>,
         ) -> R,
     ) -> R {
-        use super::super::{
-            FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
-        };
-        let Ok(w) = window_of(body, face, Which::Second, motion) else {
-            panic!("the face's window reads");
-        };
-        let mut memo = RegionMemo::at(band);
-        let mut locals = LocalMemo::default();
-        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
-            answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
-        };
-        let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
-        f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
+        through_the_door!(body, face, motion, band, f)
     }
 
     /// **A piece whose distance to the carrier does not certify has none**
@@ -3406,39 +3413,28 @@ pub(super) mod rows {
         .unwrap()
     }
 
-    /// **A piece beside the described cube's top face**, the cube a body at
-    /// `T`, as built or [`turned`]: the plane part's gap from `piece` over the
-    /// cell about `foot`'s, four bands across, and, where `whole`, the
-    /// reading of the whole part.
-    fn beside_the_top<
-        T: geom_brep::ScalarLanes
-            + super::super::CertifiedBounds
-            + geom_core::Decide
-            + crate::props::AtRestPolicy,
-    >(
-        turn: bool,
-        (carrier, span): (&Curve3<Interval>, (Interval, Interval)),
-        foot: Point3<f64>,
-        whole: bool,
-    ) -> (super::PartGap, Option<super::Read>) {
-        use geom_core::Real as _;
-        let tol = Tol::witness();
-        let band = geom_core::Band::linear(tol).unwrap();
-        let mut cube = crate::test_support_fixtures::geometric_cube::<T>(tol).body;
-        crate::test_support_fixtures::describe_as_intersections(&mut cube, tol);
-        let body = if turn {
-            crate::transform_rigid(&cube, &turned::<T>()).unwrap()
-        } else {
-            cube
-        };
-        on_body(
-            &body,
-            cube_top(tol).1,
-            None,
-            band,
-            |face, keyed, regions| {
-                let (u, v) =
-                    super::foot_station(face.surface, foot.map(Interval::from_f64), band).unwrap();
+    /// The plane part's gap, and the whole part's reading where it is asked.
+    type Beside = (super::PartGap, Option<super::Read>);
+
+    /// [`beside_the_top`] on a body at `$t`.
+    macro_rules! beside_the_top_at {
+        ($t:ty, $turn:expr, $piece:expr, $foot:expr, $whole:expr) => {{
+            let tol = Tol::witness();
+            let band = geom_core::Band::linear(tol).unwrap();
+            let (carrier, span): (&Curve3<Interval>, (Interval, Interval)) = $piece;
+            let mut cube = crate::test_support_fixtures::geometric_cube::<$t>(tol).body;
+            crate::test_support_fixtures::describe_as_intersections(&mut cube, tol);
+            let body = if $turn {
+                crate::transform_rigid(&cube, &turned::<$t>()).unwrap()
+            } else {
+                cube
+            };
+            let read = |face: &super::super::FaceRead<'_>,
+                        keyed: &crate::injective::near_run::Keyed<Interval>,
+                        regions: &mut super::super::Regions<'_>|
+             -> Beside {
+                let foot = $foot.map(<Interval as geom_core::Real>::from_f64);
+                let (u, v) = super::foot_station(face.surface, foot, band).unwrap();
                 let near = |x: f64| (x - 2.0 * band.escalate(), x + 2.0 * band.escalate());
                 let cell = (face.cell_on)(near(u), near(v));
                 let t = (super::place(span.0).0, super::place(span.1).1);
@@ -3446,10 +3442,30 @@ pub(super) mod rows {
                 let part = crate::injective::near_run::PartAt::Edge(carrier, span);
                 (
                     regions.part(face, cell, piece.stretch.extent(), band),
-                    whole.then(|| super::distance_to_face(&part, face, keyed, regions, band)),
+                    $whole.then(|| super::distance_to_face(&part, face, keyed, regions, band)),
                 )
-            },
-        )
+            };
+            through_the_door!(&body, cube_top(tol).1, None, band, read)
+        }};
+    }
+
+    /// **A piece beside the described cube's top face**, the cube as built or
+    /// [`turned`], a body at `f64` and one at `Interval`, by name: the plane
+    /// part's gap from `piece` over the cell about `foot`'s, four bands across,
+    /// and, where `whole`, the reading of the whole part.
+    fn beside_the_top(
+        turn: bool,
+        piece: (&Curve3<Interval>, (Interval, Interval)),
+        foot: Point3<f64>,
+        whole: bool,
+    ) -> [(&'static str, Beside); 2] {
+        [
+            ("f64", beside_the_top_at!(f64, turn, piece, foot, whole)),
+            (
+                "Interval",
+                beside_the_top_at!(Interval, turn, piece, foot, whole),
+            ),
+        ]
     }
 
     /// Whether `gap` is a distance `d` from below, to rounding, and within a
@@ -3483,13 +3499,7 @@ pub(super) mod rows {
                     };
                     let (line, span) = exact_segment(end(0.5), end(0.5 + b));
                     let (piece, foot) = ((&line, span), at(0.5 + 0.5 * b, trim, 1.0));
-                    for (scalar, (gap, read)) in [
-                        ("f64", beside_the_top::<f64>(true, piece, foot, true)),
-                        (
-                            "Interval",
-                            beside_the_top::<Interval>(true, piece, foot, true),
-                        ),
-                    ] {
+                    for (scalar, (gap, read)) in beside_the_top(true, piece, foot, true) {
                         let what = format!("{scalar}: {d} from y = {trim}, {up} up");
                         assert!(is_its_distance(gap, d), "{what}: the part's gap {gap:?}");
                         assert!(
@@ -3526,13 +3536,7 @@ pub(super) mod rows {
                 for (nearer, a, z) in [("first", 0.0, b), ("second", b, 0.0)] {
                     let (line, span) = exact_segment(end(a), end(z));
                     let (piece, foot) = ((&line, span), at(0.5, 0.0, 1.0));
-                    for (scalar, (gap, _)) in [
-                        ("f64", beside_the_top::<f64>(true, piece, foot, false)),
-                        (
-                            "Interval",
-                            beside_the_top::<Interval>(true, piece, foot, false),
-                        ),
-                    ] {
+                    for (scalar, (gap, _)) in beside_the_top(true, piece, foot, false) {
                         assert!(
                             is_its_distance(gap, d),
                             "{scalar}: {d} off, {up} up, its {nearer} end nearer: {gap:?}"
@@ -3586,13 +3590,7 @@ pub(super) mod rows {
                             along(Vec3::new(0.0, 0.0, -up)),
                         ));
                     let (piece, foot) = ((&arc, span), posed(Point3::new(0.5, 0.0, 1.0)));
-                    for (scalar, (gap, _)) in [
-                        ("f64", beside_the_top::<f64>(turn, piece, foot, false)),
-                        (
-                            "Interval",
-                            beside_the_top::<Interval>(turn, piece, foot, false),
-                        ),
-                    ] {
+                    for (scalar, (gap, _)) in beside_the_top(turn, piece, foot, false) {
                         let holds = if turn {
                             matches!(gap, PartGap::Low(g) if g <= d * (1.0 + 1e-4))
                         } else {

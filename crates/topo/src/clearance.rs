@@ -356,7 +356,7 @@ impl Extent {
     /// What its support is read off.
     fn hull(self) -> Hull {
         match self {
-            Self::Straight(ends) => Hull::Segment(ends),
+            Self::Straight(ends) => Hull::Segment(Box::new(ends)),
             Self::Boxed(enc) => Hull::Box(enc),
         }
     }
@@ -7704,7 +7704,7 @@ impl Held<'_> {
             Hull::Part(ref pieces) => {
                 Held::Points(pieces.iter().flatten().flatten().copied().collect())
             }
-            Hull::Segment(ends) => Held::Points(ends.to_vec()),
+            Hull::Segment(ref ends) => Held::Points(ends.to_vec()),
             Hull::Box(enc) => Held::Points(vec![enc]),
             Hull::Chart(ref cover) => Held::Cover(cover),
         }
@@ -7778,7 +7778,7 @@ enum Hull {
     /// The carrier's cover over the cell, read in its frame.
     Chart(Box<Cover<Interval>>),
     /// The convex hull of two points' enclosures: a straight piece's ends.
-    Segment([Point3<Interval>; 2]),
+    Segment(Box<[Point3<Interval>; 2]>),
     Box(Point3<Interval>),
 }
 
@@ -7849,7 +7849,9 @@ impl Hull {
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
             }
-            Self::Segment([a, b]) => geom_core::SpanLocate::enclosure_hull(at(a), at(b)),
+            Self::Segment(ref ends) => {
+                geom_core::SpanLocate::enclosure_hull(at(ends[0]), at(ends[1]))
+            }
             Self::Box(enc) => at(enc),
         }
     }
