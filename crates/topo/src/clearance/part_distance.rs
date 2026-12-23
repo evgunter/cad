@@ -1472,10 +1472,6 @@ pub(crate) struct Within {
         reason = "read by the rest ask, wired beside the part ask in a follow-up"
     )
 )]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the edge and the end read from, the face read against with its boundary, and the level"
-)]
 pub(super) fn within_band_from(
     carrier: &geom::Curve3<Interval>,
     span: (f64, f64),

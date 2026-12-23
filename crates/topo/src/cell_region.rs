@@ -48,7 +48,14 @@
 //! the piece's own distance to it from below, less the reach, and one
 //! station says on which side the set lies.
 //!
-//! Both doors read a body at any certifying scalar `T`. The station is
+//! **A third: a path of the face's chart** ([`path_on_face`]), the image of
+//! the segment between two chart places ([`FacePath`]). It takes the two
+//! steps too, and is connected on any carrier, so it asks nothing of the
+//! carrier's shape. It says only that the path is in the face: a reader of
+//! a distance from above needs one path, and one from below every carrier
+//! point near the piece, which is the second reading's.
+//!
+//! The doors read a body at any certifying scalar `T`. The station is
 //! evaluated at `T`, its chart point a place handed over as an `f64`, and
 //! the point-in-face doors place it at `T`. The ball is interval
 //! arithmetic: the carrier, the station and every boundary feature are
