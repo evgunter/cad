@@ -626,6 +626,32 @@ mod tests {
         assert!(!stands(93.0), "the foot is over 3 points of it");
     }
 
+    /// **A face too high to decide a caption is not read by its
+    /// triangles**: the caption's own body reaches down to 230, and a body
+    /// of the world over it ends at 160 by its box, so nothing of it can be
+    /// within the caption's height of the first. A dense face has thousands
+    /// of triangles, asked for in every frame.
+    ///
+    /// Reds while another space's faces are read before it is known how low
+    /// its own body is.
+    #[test]
+    fn a_face_too_high_to_matter_is_not_read() {
+        let own = body(300.0, 150.0, 100.0, 80.0);
+        let mut taken = boxes(&[own]);
+        let high = body(300.0, 100.0, 100.0, 60.0);
+        taken.faces.push(drawn(VarId::WORLD, high));
+        let read = core::cell::Cell::new(0);
+        let placed = super::place(view(), &[(SIZE, SPACE, own)], &taken, &|face, each| {
+            if face.space != Some(SPACE) {
+                read.set(read.get() + 1);
+            }
+            let Rect { min, max } = face.held;
+            each(&[min, pos2(max.x, min.y), max, pos2(min.x, max.y)]);
+        });
+        assert!(placed[0].is_some(), "the premise: it is drawn");
+        assert_eq!(read.get(), 0, "faces of the world's body read");
+    }
+
     /// **The lowest of a triangle over a width is on its sides, cut
     /// there**: not a corner aside of the width, nor the corners alone.
     #[test]
