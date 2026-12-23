@@ -227,4 +227,19 @@ sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball
 sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	LOFT-WALL	none	still refused	3v1/19v1	Edge 27v3	Departure at Edge	same stop		77.1
 sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	UNTRACED	none	still refused	3v1/9v1	Edge 12v5	Departure at Edge	same stop		89.9
 sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	UNTRACED	none	still refused	1v1/5v1	Edge 11v1	BandGap	same stop		19.9
+sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_stub	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						250.7
+sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_tilted_ball_against_the_turned_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						192.8
+sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime	V-ARC-CORNER	none	passes						0.6
+sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet	V-ARC-CORNER	none	still refused	1v3/20v3	Vertex 37v1	Departure at Vertex	same stop	waits for 10100	11.3
+sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	V-ARC-CORNER	none	still refused			Uncertified	same stop		21.7
+sweep::all join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie	V-CORNER3	embedgate/plane-vertex-many-edges, diagnosis first	passes						0.9
+sweep::all band_mixed_corner_odd_plus_one::a_short_odd_or_pair_edge_refuses_at_its_meter	V-CORNER3	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/14v1	Edge 24v1	Departure at Edge	same stop		0.5
+sweep::all join_pierce_runs_sweep::a_cube_less_a_pinched_operand_whose_splits_cross_the_seams_faces_builds	V-CORNER4	embedgate/plane-vertex-many-edges, diagnosis first	passes						1.4
+sweep::all join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	V-NEAR	none	still refused			not printed	same stop		41.4
+sweep::all a_long_bound_beside_a_short_arm::a_boss_beside_a_holes_long_edge_at_every_angle	V-NEAR	none	still refused			Uncertified	same stop		1.0
+sweep::all an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle_builds_or_refuses_typed	V-NEAR	none	still refused			text: undecided (Departure)	same stop		4.2
+sweep::all band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	V-NEAR	none	still refused			text: undecided (Departure)	same stop		1.7
+topo::all a_corner_reads_only_its_own_sectors::the_corners_offer_executes	V-NEAR	none	still refused	1v1/7v7	Vertex 21v1	Departure at Vertex	same stop	waits for 10100	2.7
+sweep::all a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds	VT 8	embedgate/edge-in-a-corner (PR 9885), then embedgate/pinned-two-face-pair	still refused	5v3/11v7	Vertex 8v1	Departure at Vertex	same stop	vertex alone, kinds not read	32.9
+sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face	VT 12	none	still refused	1v3/3v1	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	1.8
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	none	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
