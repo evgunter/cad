@@ -86,6 +86,8 @@ mod a_carried_record_no_reading_covers;
 mod a_circle_of_one_radius_elsewhere_is_no_rim;
 #[path = "a_claim_on_a_volume_states_its_tolerance.rs"]
 mod a_claim_on_a_volume_states_its_tolerance;
+#[path = "review_volume_tolerance.rs"]
+mod review_volume_tolerance;
 #[path = "a_closed_cut_leaves_each_ball_one_face.rs"]
 mod a_closed_cut_leaves_each_ball_one_face;
 #[path = "a_closed_rider_lying_in_a_face.rs"]
