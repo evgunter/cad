@@ -85,12 +85,13 @@ for r in R: # the merge lane's fast sets at the default eps, 2026-12-23
     if r[2]=='kernel job' and 'default' in r[4].split('/') and r[3].split(' ')[0].split('::')[0] in('topo','sweep'): S.setdefault(r[3],'FAIL')
 S['sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row']='FAIL'
 SHAPE={
-'JUNCTION-A':('a_curved_mate_with','a_tilted_rod_through','the_reorder_leg','the_fenced_poses','a_turn_a_microradian','every_reachable_crossing','a_rod_through_a_drum','every_op_on_a_cone_wall','the_unit_ball_and','a_rim_crossing_builds','in_two_loops','a_rod_off_the_axis','a_radial_hole','the_door_names_the_flipped_face','a_flipped_curved_face_of_the_transversal_union','a_transversal_pose_builds','a_loops_cut_beside','the_unions_ask_refuses','the_filed_turn_builds'),
+'JUNCTION-A':('a_curved_mate_with','a_tilted_rod_through','the_reorder_leg','the_fenced_poses','a_turn_a_microradian','every_reachable_crossing','a_rod_through_a_drum','every_op_on_a_cone_wall','the_unit_ball_and','a_rim_crossing_builds','in_two_loops','a_rod_off_the_axis','a_radial_hole','the_door_names_the_flipped_face','a_flipped_curved_face_of_the_transversal_union','a_transversal_pose_builds','a_loops_cut_beside','the_unions_ask_refuses','the_filed_turn_builds','a_lofted_cylinder_less_a_ball'),
 'V-THROUGH':('a_crescents_bodies_read_right','ellipse_rims_tangent_inside'),
 'VT 1':('a_plane_tangent_to_a_two_arc_holes',),'VT 1+2+3':('a_boolean_tangent_to_a_two_arc',),'VT 1+14':('a_tilted_dipping_round',),'VT 8':('a_difference_leaving_a_cusp_beside',),
 'VT 7+8':('review_4781_kiss',),'VT 7+8+9+10':('rims_crossing_on_tangent','no_body_at_the_crossing_rims'),'VT 4+7':('ellipse_rims_tangent_outside',),'VT 5+6':('two_slanted_rims_tangent','the_bodies_at_the_slanted'),
 'VT 11':('the_tangent_site_keeps',),'VT 12':('a_half_rods_rim',),'VT 13':('the_contact_recourse_is',),'CLEARED':('every_corner_patch_encodes',),'SINGLE':('a_box_along_an_inflection',),
 'SECTION-END':('a_section_end_reads_the_same','a_section_end_at_the_band_edge'),
+'SPHERE-REFLEX':('a_ball_across_a_lofted_wall_is_joined',),'LOFT-WALL':('a_slab_round_the_prism',),
 '_none':(),
 'JUNCTION-B':('a_rod_inside_the_tubes','a_plane_nearly_through','a_rod_across_the_tube','a_plane_at_45','a_general_pose_builds','the_spline_edge_placement','two_donuts_in','a_drum_against','a_ball_against_a_donut_carries','a_torus_operand_passes'),
 'JUNCTION-C':('a_split_through_a_hole_walls','a_plane_tangent_to_a_holes','a_boolean_tangent_to_a_holes','a_far_stated_planes'),
@@ -109,7 +110,9 @@ m.ROW['UNTRACED']=('',None)
 m.ROW['SECTION-END']=('',None)
 SAY['SECTION-END']='a cylinder face\'s corner where a shared ruling meets an unshared ellipse at 90 degrees, unread at depth (after the V-THROUGH refusal the same bodies meet first)'
 LANE.update({'SECTION-END':'none; the JUNCTION A lane is asked whether its decided-angle corner covers it','JUNCTION-C':'JUNCTION A lane, after its PR','VT 1':'embedgate/pinned-two-face-pair','VT 1+2+3':'1: embedgate/pinned-two-face-pair; 2, 3: none','VT 1+14':'1: embedgate/pinned-two-face-pair; 14: none','VT 8':'embedgate/edge-in-a-corner (PR 9885), then embedgate/pinned-two-face-pair','VT 7+8':'8: PR 9885, then embedgate/pinned-two-face-pair; 7: none','VT 7+8+9+10':'8: PR 9885, then embedgate/pinned-two-face-pair; rest none','VT 4+7':'none','VT 5+6':'none','VT 11':'none','VT 12':'none','VT 13':'none'})
-SAY.update({'UNTRACED':'not known yet: found on the merged gate, not traced','CLEARED':'nothing: passes on the merged gate','STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 9, torus 2, cone 1)',
+m.ROW['SPHERE-REFLEX']=('',None); SAY['SPHERE-REFLEX']='a ball\'s corner of about 281 degrees between a spline edge and its own circle'
+m.ROW['LOFT-WALL']=('',None); SAY['LOFT-WALL']='a plane\'s corner of about 80 degrees between two spline edges, one shared with a lofted wall, unread at depth'
+SAY.update({'UNTRACED':'not known yet: found on the merged gate, not traced','CLEARED':'nothing: passes on the merged gate','STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 12, torus 2, cone 1)',
 'JUNCTION-B':'a torus face\'s corner between its own circle, shared, and an unshared section spline, at a decided angle',
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',

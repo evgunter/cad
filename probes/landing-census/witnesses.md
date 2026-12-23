@@ -32,3 +32,14 @@ the gate `c7b5eb7c34`, default eps, untraced. The reading is still in review.
   a_far_stated_planes_section (Departure at a vertex);
   a_kill_across_a_closed_meridian (pair budget).
 - **Not run, 2:** ellipse_rims_tangent_outside, planes_through_a_seam_cap.
+
+## Its ten remaining reds, traced (`3ef909f25c`, provisional)
+
+| test | what refuses now |
+|---|---|
+| a_boss_over_a_hole_by_pose, a_boss_over_a_hole_tangent | the V-THROUGH refusal itself, 92 times; then two circles recorded tangent, 4 (by_pose was cut at 900 s and also logs a cylinder pair's budget) |
+| a_split_through_a_seam_vertex, the_side_readers_reach, a_far_stated_planes_section | junction shape C, the cylinder's half |
+| a_grazed_rim_lands_whole | junction shape C, cap and wall |
+| a_section_end_reads_the_same, a_section_end_at_the_band_edge | a shared ruling against an unshared ellipse at 90 degrees, on a cylinder |
+| a_rim_in_a_face_beside_a_resting_ridge | a horn on a cylinder: a shared circle and an unshared ellipse leaving one way |
+| a_kill_across_a_closed_meridian | a spindle face with four meridian edges at one vertex, against a plane, on the pair budget |
