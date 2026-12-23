@@ -763,6 +763,37 @@ mod tests {
         assert_eq!(moved_above(&was, &now, 115.0), 40.0);
     }
 
+    /// **What a block holds is counted by the block**: a button after it
+    /// keeps the keyboard when the block's arrives or leaves, and does not
+    /// take the keyboard the block's button had. Red where a block's
+    /// widgets are counted among its parent's.
+    #[test]
+    fn a_blocks_button_leaving_hands_the_keyboard_to_no_other() {
+        let ctx = egui::Context::default();
+        // Whether `block's`, then `after`, holds it.
+        let frame = |shown: bool, reach: Option<usize>| {
+            let held = std::cell::Cell::new([false; 2]);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let inner = block(ui, "offer", |ui| shown.then(|| ui.button("offer")));
+                let after = ui.button("Delete");
+                let both = [inner, Some(after)];
+                if let Some(button) = reach.and_then(|at| both[at].as_ref()) {
+                    button.request_focus();
+                }
+                held.set(both.map(|button| button.is_some_and(|button| button.has_focus())));
+            });
+            output.textures_delta.clear();
+            held.get()
+        };
+        frame(true, Some(1));
+        assert_eq!(frame(true, None), [false, true], "the premise");
+        assert_eq!(frame(false, None), [false, true], "it stays with `Delete`");
+        frame(true, None);
+        frame(true, Some(0));
+        assert_eq!(frame(true, None), [true, false], "the premise");
+        assert_eq!(frame(false, None), [false, false], "it goes with the offer");
+    }
+
     /// The tops a row takes under the real hold, over a real egui context with
     /// `PASSES`. Block `a` (above) grows 40 on a frame's first pass;
     /// block `b`, which ends 9 px above the pointer's row, grows 20 on

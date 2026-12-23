@@ -3782,6 +3782,36 @@ mod tests {
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
 
+    /// **A change of what the pane edits leaves the keyboard on nothing
+    /// of the last thing's**, though the next has a button at the same
+    /// place, and leaves it alone while the pane edits the same. The
+    /// first is red where the pane's widgets are counted from the same
+    /// place each time, the second where they are counted afresh a frame.
+    #[test]
+    fn the_keyboard_stays_with_a_button_of_the_same_selection_only() {
+        use crate::session::Selection;
+        use crate::tools::Edited;
+        let ctx = egui::Context::default();
+        let frame = |node: RecipeNodeId, reach: bool| {
+            let held = Cell::new(false);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let edited = Edited::Selection(Selection::Node(node));
+                super::counted_afresh(ui, &edited, Some(node));
+                let delete = ui.button("Delete");
+                if reach {
+                    delete.request_focus();
+                }
+                held.set(delete.has_focus());
+            });
+            output.textures_delta.clear();
+            held.get()
+        };
+        frame(NODE, true);
+        assert!(frame(NODE, false), "the same node keeps it");
+        let next = RecipeNodeId::new(0, test_utils::refusal::tagged(5));
+        assert!(!frame(next, false), "the next one's Delete has it");
+    }
+
     /// **A slot's number door reads a lone `0` as the constant, a
     /// count's too** (intended: G4's lone `0` is the constant at any
     /// dimension, and a count's zero is the integer constant): a zero,
