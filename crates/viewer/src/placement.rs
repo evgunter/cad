@@ -152,7 +152,7 @@ use crate::pickindex::{PickKinds, PickedKind};
 use crate::session::select::resolves;
 use crate::session::{EdgeSelection, FaceSelection, Refusal, SessionOp, VertexSelection};
 use crate::session::{PlaceTarget, PlacementBase};
-use crate::tree::{DrawnBody, HeldPick, PickedEntity};
+use crate::tree::{DrawnBody, HeldPick, Named, PickedEntity};
 use crate::vocab::partial_mirror;
 
 /// **The kinds a mate's picks are read as**, with their labels: a plane
@@ -1202,6 +1202,15 @@ impl MateSideDraft {
         MateSeat::of(kind).iter().any(|&seat| self.is_empty(seat))
     }
 
+    /// Whether no seat of the side holds anything.
+    fn holds_nothing(&self) -> bool {
+        match self {
+            Self::Empty => true,
+            Self::Seated(seats) => seats.iter().all(Option::is_none),
+            Self::Written { .. } | Self::Datum(..) => false,
+        }
+    }
+
     /// The side as the bundle wrote it, and it unslid, where it is.
     fn written(&self) -> Option<(&RoleRead<Operand>, Option<&Unslid>)> {
         match self {
@@ -1454,6 +1463,14 @@ impl MateRow {
             && ((!datum && self.on.has_empty_seat(self.kind)) || self.to.has_empty_seat(self.kind))
     }
 
+    /// **Whether the row is new and holds nothing**: no seat picked and
+    /// no offset typed, or struck out before it was finished.
+    fn untouched(&self) -> bool {
+        self.loaded.is_none()
+            && (self.struck
+                || (self.offset.is_none() && self.on.holds_nothing() && self.to.holds_nothing()))
+    }
+
     /// **The space the row's `to` reads**: its side as written, or the
     /// body its first held pick reads; `None` while no seat is held.
     #[must_use]
@@ -1541,7 +1558,7 @@ struct PlaceDraft {
     /// while the document holds it, kept once it does not, so a notice
     /// about a placement deleted under the editor says the label it had
     /// (a holder speaks what it held, never a tag).
-    said: SpokenNode,
+    said: Named,
     rows: Vec<MateRow>,
     /// The rows as the bundle loaded them: what the draft differs from.
     loaded_rows: Vec<MateRow>,
@@ -1815,7 +1832,7 @@ pub enum PlacementError {
         /// Which side.
         side: MateSide,
         /// The node, by the label the tool kept.
-        node: crate::tree::Named,
+        node: Named,
     },
     /// A pick on a drawn family is read in no one member of it: a side
     /// reads one body (REFERENCES DM3), and the landed evaluation finds
@@ -1824,12 +1841,12 @@ pub enum PlacementError {
         /// Which side.
         side: MateSide,
         /// The family.
-        node: crate::tree::Named,
+        node: Named,
     },
     /// A node the editor was asked to open on is no placement.
     NotAPlacement {
         /// The node.
-        node: crate::tree::Named,
+        node: Named,
     },
     /// The constraint a `remove` asked to strike is no mate of
     /// its placement's bundle.
@@ -2746,6 +2763,23 @@ impl PlacementEditor {
         Ok(Self::loaded(doc, placement))
     }
 
+    /// **[`Self::edit`] with picks going to its first mate row**, whose
+    /// `kind` a row added next takes too.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::edit`]'s.
+    pub fn edit_first_mate(
+        doc: &Doc<ProfileProgram>,
+        placement: RecipeNodeId,
+        kind: VarKind,
+    ) -> Result<Self, PlacementError> {
+        let mut tool = Self::edit(doc, placement)?;
+        tool.kind = kind;
+        tool.focus(0);
+        Ok(tool)
+    }
+
     /// The editor on `placement`, a node [`Self::edit`] has checked is
     /// one.
     fn loaded(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Self {
@@ -2768,7 +2802,7 @@ impl PlacementEditor {
                 target: PlaceTarget::Space(space),
                 loaded_target: PlaceTarget::Space(space),
                 door: PlaceDoor { placement, base },
-                said: doc.spoken(placement),
+                said: Named::of(doc, placement),
                 loaded_rows: rows.clone(),
                 rows,
                 typed: Vec::new(),
@@ -3586,28 +3620,42 @@ impl PlacementEditor {
         Ok(self)
     }
 
-    /// **Whether the draft differs from what it was loaded from**: its
-    /// rows, a number typed, a value struck, its target, or what a target
-    /// change of its own set aside — what letting go of it would lose
-    /// ([`crate::offer::Offer::holds_changes`]).
+    /// **The placement whose changes closing the editor loses**, as it
+    /// was last spoken; `None` where closing loses nothing. The one
+    /// answer to whether the draft holds anything: what **Discard**
+    /// drops and what an undo takes back first (`Tools::undo_pending`,
+    /// which asks for a change landing beside it).
+    ///
+    /// A change landing lands with the editor closed, a mate started
+    /// (a seat picked) is lost though the draft around it landed, and a
+    /// row nothing was picked for holds nothing.
     #[must_use]
-    pub fn differs_from_base(&self) -> bool {
-        self.draft.as_ref().is_some_and(|draft| {
-            draft.differs_in_rows()
+    pub fn closing_loses(&self) -> Option<&Named> {
+        let draft = self.draft.as_ref()?;
+        let holds = |row: &&MateRow| !row.untouched();
+        let started = || {
+            draft
+                .rows
+                .iter()
+                .filter(holds)
+                .any(|row| row.incomplete(draft.datum))
+        };
+        let changed = || {
+            !draft.rows.iter().filter(holds).eq(&draft.loaded_rows)
+                || !draft.typed.is_empty()
+                || !draft.struck_values.is_empty()
                 || draft.target != draft.loaded_target
-                || draft.held_back.is_some()
-        })
-    }
-
-    /// **Whether letting the draft go loses anything** the document does
-    /// not hold: a change still landing, changes waiting on it, or a
-    /// draft that differs from its bundle — what an undo takes back first
-    /// (`Tools::undo_pending`), as the profile editor's does.
-    #[must_use]
-    pub fn holds_changes(&self) -> bool {
-        self.draft
-            .as_ref()
-            .is_some_and(|draft| draft.offer.holds_changes(self.differs_from_base()))
+        };
+        let loses = draft.held_back.is_some()
+            || match &draft.offer {
+                Offer::Quiet => started(),
+                Offer::Landing { deferred, .. } | Offer::Landed { deferred, .. } => {
+                    started() || !deferred.is_empty()
+                }
+                Offer::Deferred(deferred) => !deferred.is_empty() || changed(),
+                Offer::Unsettled(_) | Offer::Pending(_) => changed(),
+            };
+        loses.then_some(&draft.said)
     }
 
     /// **Offer the draft to the document**, once a change was made since
@@ -3718,7 +3766,7 @@ impl PlacementEditor {
         self.draft
             .as_ref()
             .and_then(|draft| draft.offer.refused())
-            .filter(|_| self.differs_from_base())
+            .filter(|_| self.closing_loses().is_some())
             .map(|held| &*held.0)
     }
 
@@ -3744,10 +3792,10 @@ impl PlacementEditor {
             .as_ref()
             .and_then(|draft| draft.offer.refused())
             .filter(|held| !matches!(*held.0, Refusal::Draft(_)));
-        if let Some(held) = refused.filter(|_| self.differs_from_base()) {
+        if let Some(held) = refused.filter(|_| self.closing_loses().is_some()) {
             return HeldDraft::Refused(Arc::clone(&held.0));
         }
-        if !(busy && self.differs_from_base()) {
+        if !(busy && self.closing_loses().is_some()) {
             return HeldDraft::Quiet;
         }
         let Some(op) =
@@ -4216,7 +4264,7 @@ impl PlacementEditor {
         if let Some(draft) = self.draft.as_mut()
             && committed.node(draft.door.placement).is_some()
         {
-            draft.said = committed.spoken(draft.door.placement);
+            draft.said = Named::of(committed, draft.door.placement);
         }
         // A change landing is judged when it has landed (`Self::landed`).
         if let Some(PlaceDoor { placement, base }) =
@@ -4227,7 +4275,7 @@ impl PlacementEditor {
             let held = crate::session::held_placement(doc, placement);
             match held {
                 None => {
-                    let said = self.draft.take().map(|draft| draft.said);
+                    let said = self.draft.take().map(|draft| draft.said.node().clone());
                     events.push(PlacementEvent::PlacementGone {
                         placement: said.unwrap_or_else(|| doc.spoken(placement)),
                     });

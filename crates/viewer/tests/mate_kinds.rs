@@ -997,7 +997,7 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
         point_row.side(MateSide::To),
         "mate 1's to is the point mate's"
     );
-    assert!(!tool.differs_from_base() && tool.pending().is_none());
+    assert!(tool.closing_loses().is_none() && tool.pending().is_none());
     assert_eq!(line, point_line, "mate 1 reads as the point mate read");
 }
 

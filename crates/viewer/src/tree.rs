@@ -854,6 +854,12 @@ impl Named {
         Self(Box::new((node, name)))
     }
 
+    /// The node, as its document spoke it.
+    #[must_use]
+    pub fn node(&self) -> &SpokenNode {
+        &self.0.0
+    }
+
     /// The node named.
     #[must_use]
     pub fn id(&self) -> RecipeNodeId {

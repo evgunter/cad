@@ -28,6 +28,32 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# The viewer driven through a commit and what it then selects or focuses, and
+# the every-op roster read for which creations select (this box, opt 1, alone):
+#   0.55 s  viewer::all drive::one_reader::a_blends_size_is_typed_over
+#   0.47 s  viewer::all drive::one_reader::a_clicked_steps_number_is_typed_over
+#   0.26 s  viewer::all drive::one_reader::a_datum_button_says_the_world_with_an_assertion_selected
+#   0.41 s  viewer::all drive::one_reader::a_redo_keeps_an_unfinished_outline
+#   0.29 s  viewer::all drive::one_reader::a_redo_leaves_what_was_selected_since_the_undo
+#   0.67 s  viewer::all drive::one_reader::a_variables_value_is_typed_over
+#   0.42 s  viewer::all drive::one_reader::an_extrudes_distance_is_typed_over
+#   0.51 s  viewer::all drive::one_reader::undo_and_redo_carry_the_selection_with_the_press
+#   0.31 s  viewer::all one_reader_review::driven::a_datum_can_be_made_right_after_an_assertion
+#   0.34 s  viewer::all one_reader_review::driven::a_field_focused_again_after_an_escape_opens_on_its_value
+#   0.23 s  viewer::all one_reader_review::driven::a_focused_number_escapes_clicks_and_tabs
+#   1.10 s  viewer::all one_reader_review::driven::a_number_typed_on_the_focused_fields_first_frame_is_kept
+#   0.33 s  viewer::all one_reader_review::driven::a_part_added_keeps_an_unfinished_outline
+#   0.40 s  viewer::all one_reader_review::driven::a_steps_focused_number_escapes_and_tabs
+#   0.31 s  viewer::all one_reader_review::driven::an_undone_boolean_leaves_no_selection_on_a_gone_node
+#   3.15 s  viewer::all one_reader_review::driven::every_pair_of_tools_leaves_one_open
+#   0.22 s  viewer::all one_reader_review::driven::tab_commits_the_focused_number
+#   0.27 s  viewer::all one_reader_review::driven::a_mate_let_go_of_by_a_new_plane_stays_said
+#   0.30 s  viewer::all one_reader_review::driven::a_redone_place_does_not_select_the_placement
+#   0.42 s  viewer::all one_reader_review::driven::each_redo_selects_what_its_press_made_over_a_pick_between
+#   0.22 s  viewer::all drive::one_reader::commit_assertion_selects_the_requirement
+#   0.31 s  viewer::all drive::one_reader::commit_boolean_selects_the_union
+#   0.30 s  viewer::all drive::one_reader::commit_pattern_then_commit_projection_select_what_each_made
+#   0.32 s  viewer::all node_labels::every_create_gesture_selects_the_node_it_makes
 # The revolved notch in five poses at the door, three pairs and the whole, and with its rim inside the band (this box, opt 1, ε 1e-9, each alone):
 #    1.3 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
 #    2.1 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
@@ -1880,6 +1906,8 @@ not (
   (binary_id(viewer::all) & test(=instance_authoring::every_unresolved_part_badge_meets_the_refusal_standard)) |
   (binary_id(viewer::all) & (test(=drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open) | test(=drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules))) |
   (binary_id(viewer::all) & test(=drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door)) |
+  (binary_id(viewer::all) & (test(=one_reader_review::driven::a_mate_let_go_of_by_a_new_plane_stays_said) | test(=one_reader_review::driven::a_redone_place_does_not_select_the_placement) | test(=one_reader_review::driven::each_redo_selects_what_its_press_made_over_a_pick_between) | test(=drive::one_reader::a_blends_size_is_typed_over) | test(=drive::one_reader::a_clicked_steps_number_is_typed_over) | test(=drive::one_reader::a_datum_button_says_the_world_with_an_assertion_selected) | test(=drive::one_reader::a_redo_keeps_an_unfinished_outline) | test(=drive::one_reader::a_redo_leaves_what_was_selected_since_the_undo) | test(=drive::one_reader::a_variables_value_is_typed_over) | test(=drive::one_reader::an_extrudes_distance_is_typed_over) | test(=drive::one_reader::undo_and_redo_carry_the_selection_with_the_press) | test(=one_reader_review::driven::a_datum_can_be_made_right_after_an_assertion) | test(=one_reader_review::driven::a_field_focused_again_after_an_escape_opens_on_its_value) | test(=one_reader_review::driven::a_focused_number_escapes_clicks_and_tabs) | test(=one_reader_review::driven::a_number_typed_on_the_focused_fields_first_frame_is_kept) | test(=one_reader_review::driven::a_part_added_keeps_an_unfinished_outline) | test(=one_reader_review::driven::a_steps_focused_number_escapes_and_tabs) | test(=one_reader_review::driven::an_undone_boolean_leaves_no_selection_on_a_gone_node) | test(=one_reader_review::driven::every_pair_of_tools_leaves_one_open) | test(=one_reader_review::driven::tab_commits_the_focused_number) | test(=drive::one_reader::commit_assertion_selects_the_requirement) | test(=drive::one_reader::commit_boolean_selects_the_union) | test(=drive::one_reader::commit_pattern_then_commit_projection_select_what_each_made))) |
+  (binary_id(viewer::all) & test(=node_labels::every_create_gesture_selects_the_node_it_makes)) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::a_still_frame_with_failures_shown_takes_one_pass) | test(=app::properties_pane_tests::a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport) | test(=app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest) | test(=app::properties_pane_tests::a_callout_near_each_edge_of_the_viewport_is_still) | test(=app::properties_pane_tests::the_overflow_line_does_not_depend_on_the_window_before))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
