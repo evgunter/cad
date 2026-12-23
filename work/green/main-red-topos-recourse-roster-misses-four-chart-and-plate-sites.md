@@ -2,8 +2,9 @@
 id: main-red-topos-recourse-roster-misses-four-chart-and-plate-sites
 kind: issue
 title: Main red: topo's recourse roster misses four indirect sites (three charts of the fitted joint, one plate)
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P2
 cost: E
 ---
@@ -27,6 +28,10 @@ holds.
 Found by EMBEDGATE placing PR 9903, whose diff touches the roster, so its
 gate runs the row and is red on the sites main already misses.
 
-The roster lists the same argument at `pcurves/decision.rs`'s other joint
-doors (`decide_plain_joint: chart`, `decide_joint: chart`) as `NOT_A_NAME`.
-Check each of the four is one too before listing it so.
+## Closed
+
+2026-12-23. None of the four is a decided name, so each is listed with
+what it is. The three `chart`s are the joint's `DescribedChart`, handed on
+to `decide_joint`: `NOT_A_NAME`, as `decide_plain_joint: chart` is. `plate`
+is a body handed to that row's own closure `bounded`, which shares the
+declared `ConicRows::bounded` carrier's token: `SAME_NAMED_READINGS`.
