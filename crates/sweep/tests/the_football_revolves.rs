@@ -550,8 +550,9 @@ fn a_football_cavity_revolves() {
 /// is closed by a rim and reaches one apex by its tip: of the rim's two
 /// caps only one holds that apex, so it encodes the side the bit states.
 /// The needle's rim parts the horn into two caps that both end at its one
-/// cusp, so the held tip tells them apart no more than the rim does, and
-/// the bit is its reading too.
+/// cusp, and the held tip tells them apart no more than the rim does; the
+/// copy of the cusp the stored lift reaches at the tip does, so it
+/// encodes the side the bit states too.
 #[test]
 fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
     let tol = Tol::witness();
@@ -570,7 +571,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
         ("the apple", football(0.4, 1.0), false),
         ("a lemon bullet", bullet(-0.5), true),
         ("an apple bullet", bullet(0.4), true),
-        ("the needle", needle, false),
+        ("the needle", needle, true),
     ] {
         let body = revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol)
             .unwrap()

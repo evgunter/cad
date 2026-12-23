@@ -6816,10 +6816,81 @@ pub(crate) fn image_with_tips<T: Decide>(
             what: "half-edge mate does not resolve",
         })?;
     let tips = tip_points(body, &image.tips)?;
-    Ok((
-        (run_edges(body, &image.half_edges)?, image.half_edges),
-        tips,
-    ))
+    let mut edges = run_edges(body, &image.half_edges)?;
+    // The tip of the one spur the image dropped after each of its edges,
+    // as the lift reaches it.
+    let exits = lifted_exits(body, cycle);
+    let n = cycle.len();
+    for (edge, he) in edges.iter_mut().zip(&image.half_edges) {
+        let Some(at) = cycle.iter().position(|h| h == he) else {
+            return Err(LoopEdgesError::Corrupt {
+                what: "a chart image's half-edge is not in its loop's cycle",
+            });
+        };
+        let mut spur_tips = (1..n)
+            .map(|k| (at + k) % n)
+            .take_while(|&k| !image.half_edges.contains(&cycle[k]))
+            .filter(|&k| body.half_edges.get(cycle[k]).map(|h| h.next) == body.mate(cycle[k]))
+            .map(|k| exits[k]);
+        if let (Some(lifted), Some(tip), None) =
+            (edge.lifted.as_mut(), spur_tips.next(), spur_tips.next())
+        {
+            lifted.tip = tip;
+        }
+    }
+    Ok(((edges, image.half_edges), tips))
+}
+
+/// **Where each of `halves`' images leaves, in its face's stored lift**
+/// ([`crate::pcurves::lifted_images`]): the second chart coordinate `v`
+/// at its traversal end, on a spindle sheet's face, the one kind whose
+/// readers take it ([`geom_brep::props::LiftedEnd`]). `None` on any other
+/// face, and for a half whose loop has no lift to read. `halves` may run
+/// over several loops; each is read in its own loop's lift.
+fn lifted_exits<T: Decide>(body: &Body<T>, halves: &[HalfEdgeKey]) -> Vec<Option<T>> {
+    let on_sheet = |he: HalfEdgeKey| {
+        body.face_of_half_edge(he)
+            .is_some_and(|f| matches!(body.face_surface(f), Ok(Surface::Spindle { .. })))
+    };
+    let mut exits = vec![None; halves.len()];
+    let mut loops: Vec<crate::entity::LoopKey> = Vec::new();
+    for &he in halves {
+        if let Some(h) = body.half_edges.get(he)
+            && on_sheet(he)
+            && !loops.contains(&h.parent_loop)
+        {
+            loops.push(h.parent_loop);
+        }
+    }
+    for r#loop in loops {
+        let (at, members): (Vec<usize>, Vec<HalfEdgeKey>) = halves
+            .iter()
+            .enumerate()
+            .filter(|&(_, &he)| body.half_edges.get(he).map(|h| h.parent_loop) == Some(r#loop))
+            .map(|(i, &he)| (i, he))
+            .unzip();
+        for (i, (he, image)) in at.into_iter().zip(
+            members
+                .iter()
+                .zip(crate::pcurves::lifted_images(body, &members)),
+        ) {
+            let (Some(row), Some(image), Some(edge)) = (
+                body.pcurve(*he),
+                image,
+                body.half_edges
+                    .get(*he)
+                    .and_then(|h| body.edges.get(h.edge)),
+            ) else {
+                continue;
+            };
+            let Some(claim) = edge.claim(*he) else {
+                continue;
+            };
+            let (t0, t1) = row.params();
+            exits[i] = Some(image.eval(if claim.plus { t1 } else { t0 }).y);
+        }
+    }
+    exits
 }
 
 /// The stored points of the tips of every loop of `face`
@@ -6899,7 +6970,8 @@ pub(crate) fn run_edges<T: Decide>(
         }
     };
     let mut edges = Vec::with_capacity(cycle.len());
-    for &he_key in cycle {
+    let exits = lifted_exits(body, cycle);
+    for (&he_key, exit) in cycle.iter().zip(exits) {
         let Some(he) = body.half_edges.get(he_key) else {
             return Err(corrupt("half-edge key does not resolve"));
         };
@@ -6936,6 +7008,7 @@ pub(crate) fn run_edges<T: Decide>(
             start: tag_of(he.start),
             end: tag_of(end),
             vertices: None,
+            lifted: exit.map(|exit| geom_brep::props::LiftedEnd { exit, tip: None }),
         });
     }
     let points = tags
