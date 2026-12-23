@@ -912,6 +912,8 @@ mod a_cut_of_an_instances_copy_runs_its_checks;
 mod a_cut_through_a_conventional_vertex_reads_its_edge;
 #[path = "a_datum_is_a_placed_frame.rs"]
 mod a_datum_is_a_placed_frame;
+#[path = "a_face_leans_against_a_pull.rs"]
+mod a_face_leans_against_a_pull;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]

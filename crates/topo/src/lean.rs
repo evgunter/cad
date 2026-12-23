@@ -1,0 +1,431 @@
+//! **Which way a face leans against a pull direction** ([`face_lean`]):
+//! the measure behind the selector that picks a mould's walls
+//! (`docs/SELECT-DESIGN.md` §1, "Which way a face leans").
+//!
+//! **What is measured is a displacement.** Where a face's outward normal
+//! `n` has the sine `s = n·p` against the pull `p`, a step `dl` along the
+//! face's steepest line moves it `s·dl` sideways, so a face leans one way
+//! by the sideways displacement it runs up while `s` keeps that sign. On
+//! a plane that is the levered sine, `s` times the face's extent along
+//! that line. On a curved face `s` falls to zero at the silhouette, and
+//! what the face runs up past it is of second order.
+//!
+//! **It is the face that is read, never its carrier past the face.** Each
+//! way is bounded from both sides ([`LeanRun`]): from below at points
+//! that are the face's own, from above over a region that holds it
+//! ([`face_cover`]). The caller decides, and what the two bounds do not
+//! agree on is undecided.
+//!
+//! The steepest line's extent is read off `t = p − s·n`, whose length is
+//! `√(1 − s²)`, unnormalized: a face square to the pull has no steepest
+//! line, and every direction in it serves.
+
+use geom::cover::Cover;
+use geom::{Surface, SurfaceKind};
+use geom_core::{Band, Point3, Real, UnitVec3, Vec3, is_finite_length};
+
+use crate::body::Body;
+use crate::cover::{
+    FaceUncovered, RowAllowance, bounded_chart_window, face_cover, face_crests, face_support_along,
+};
+use crate::entity::FaceKey;
+use crate::live::{BoundaryMember, FaceView};
+
+/// How many equal steps of its parameter each boundary edge is read at
+/// for points of the face. More of them only bring the bound from below
+/// nearer the truth.
+const STEPS: u32 = 8;
+
+/// **How far a face runs sideways leaning one way**, in metres, bounded
+/// from both sides. Zero is a face that nowhere leans that way.
+#[derive(Clone, Copy, Debug)]
+pub struct LeanRun<T> {
+    /// No more than it runs.
+    pub below: T,
+    /// No less than it runs.
+    pub above: T,
+}
+
+/// **How a face leans against a pull**, each way. A face can run both
+/// ways, as a rod lying across the pull does.
+#[derive(Clone, Copy, Debug)]
+pub struct FaceLean<T> {
+    /// Where its outward normal leans with the pull, so the face shows to
+    /// whoever looks back along it.
+    pub with: LeanRun<T>,
+    /// Where its outward normal leans against the pull.
+    pub against: LeanRun<T>,
+}
+
+/// Why a face's lean was not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LeanUnread {
+    /// The face does not resolve, or has no surface.
+    NoSurface,
+    /// Nothing here bounds the normal of a face on this kind of surface.
+    Kind(SurfaceKind),
+    /// The region the face occupies is not bounded.
+    Uncovered(FaceUncovered),
+}
+
+impl core::fmt::Display for LeanUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoSurface => f.write_str("the face does not resolve to a surface"),
+            Self::Kind(kind) => write!(
+                f,
+                "which way a face on a {} surface leans is not bounded",
+                kind.name()
+            ),
+            Self::Uncovered(why) => write!(f, "{why}"),
+        }
+    }
+}
+
+impl std::error::Error for LeanUnread {}
+
+/// **How `face` leans against `pull`**, by its outward (material) normal.
+///
+/// # Errors
+///
+/// [`LeanUnread`]: a spindle or a spline face, whose normal nothing here
+/// bounds, and a face with no cover.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub fn face_lean<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    pull: UnitVec3<T>,
+    band: Band,
+) -> Result<FaceLean<T>, LeanUnread> {
+    let view = body.face(face).ok_or(LeanUnread::NoSurface)?;
+    let surface = view.surface().map_err(|_| LeanUnread::NoSurface)?;
+    if matches!(
+        surface,
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_)
+    ) {
+        return Err(LeanUnread::Kind(surface.kind()));
+    }
+    let cover = face_cover(body, face, band).map_err(LeanUnread::Uncovered)?;
+    // The readings below take the chart's normal, so the pull is turned
+    // where the material is on the chart normal's side.
+    let with = if view.sense().same_sense() {
+        pull.get()
+    } else {
+        -pull.get()
+    };
+    let points = points_of(body, view, with, band);
+    let one_way = |e: Vec3<T>| LeanRun {
+        below: run_below(surface, &points, e, band),
+        above: run_above(body, face, surface, &cover, e, band),
+    };
+    Ok(FaceLean {
+        with: one_way(with),
+        against: one_way(-with),
+    })
+}
+
+/// Points of the face: along each boundary edge, its lone vertices, and
+/// the points inside it where its normal is `±e`.
+fn points_of<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    view: FaceView<'_, T>,
+    e: Vec3<T>,
+    band: Band,
+) -> Vec<Point3<T>> {
+    let mut points = face_crests(body, view.key(), &[e, -e], band);
+    for member in view.boundary() {
+        match member {
+            BoundaryMember::Isolated { point, .. } => points.push(point),
+            BoundaryMember::Edge { edge, .. } => {
+                let Some(curve) = edge.certified() else {
+                    continue;
+                };
+                let (t0, t1) = curve.params();
+                points.extend((0..=STEPS).map(|k| {
+                    let part = T::integer(k) / T::integer(STEPS);
+                    curve.carrier().eval(t0 + (t1 - t0) * part)
+                }));
+            }
+        }
+    }
+    points
+}
+
+/// `v`'s part off the unit `axis`, as a double cross product: `v` less
+/// its part along the axis would cancel where the two are near parallel.
+fn off_axis<T: Real>(axis: Vec3<T>, v: Vec3<T>) -> Vec3<T> {
+    axis.cross(v.cross(axis))
+}
+
+/// **What bends the lean at one point of a face**: its sine against `e`,
+/// and the length `arm/fall` over which it falls to zero per unit of
+/// sine, `arm` from below. `fall` zero is a sine that keeps.
+struct Bend<T> {
+    sine: T,
+    arm: T,
+    fall: T,
+}
+
+/// The chart normal at `x` on `surface`, and its [`Bend`] against `e`.
+/// `None` where `x` has no normal, or on a kind [`face_lean`] refuses.
+fn at<T: Real>(
+    surface: &Surface<T>,
+    x: Point3<T>,
+    e: Vec3<T>,
+    band: Band,
+) -> Option<(Vec3<T>, Bend<T>)> {
+    let bend = |n: Vec3<T>, arm: T, fall: T| {
+        (
+            n,
+            Bend {
+                sine: n.dot(e),
+                arm,
+                fall,
+            },
+        )
+    };
+    Some(match surface {
+        Surface::Plane { frame } => bend(frame.axis(), T::one(), T::zero()),
+        Surface::Cylinder { frame, radius } => {
+            let r = radius.get();
+            let n = off_axis(frame.axis(), x - frame.origin()) * (T::one() / r);
+            bend(n, r, off_axis(frame.axis(), e).norm_squared())
+        }
+        Surface::Sphere { frame, radius } => {
+            let r = radius.get();
+            bend((x - frame.origin()) * (T::one() / r), r, T::one())
+        }
+        Surface::Cone { frame, half_angle } => {
+            let (sin, cos) = half_angle.sin_cos();
+            let from_apex = x - frame.origin();
+            let out = off_axis(frame.axis(), from_apex);
+            let rho = out.norm();
+            // The nappe is the sign of the height, and the height over
+            // the radius is that sign over the tangent.
+            let slope = from_apex.dot(frame.axis()) * (sin / cos) / rho;
+            let n = out * (cos / rho) - frame.axis() * (sin * slope);
+            if !(is_finite_length(n.x) && is_finite_length(n.y) && is_finite_length(n.z)) {
+                return None;
+            }
+            // The normal within the band of the apex is the rounding's.
+            let near = rho - band.escalate_width().at();
+            let steep = (T::one() - n.dot(e).powi(2)).max(T::zero()).sqrt();
+            let (n, mut bend) = bend(
+                n,
+                rho / cos * steep,
+                off_axis(frame.axis(), e).norm_squared(),
+            );
+            bend.sine = near.select_le_zero(T::zero(), bend.sine);
+            (n, bend)
+        }
+        Surface::Torus { frame, ring } => {
+            let (major, minor) = (ring.major_radius(), ring.minor_radius());
+            let out = off_axis(frame.axis(), x - frame.origin());
+            let spine = frame.origin() + out * (major / out.norm());
+            // The tightest a ring torus bends: its tube, or the inside of
+            // its hole.
+            bend(
+                (x - spine) * (T::one() / minor),
+                minor.min(major - minor),
+                T::one(),
+            )
+        }
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+    })
+}
+
+/// **How far the face runs leaning along `e`, from below**: at each of
+/// its points, the sine times how far the face reaches along its steepest
+/// line there, or the lesser displacement at which the sine has bent to
+/// zero.
+fn run_below<T: Real>(surface: &Surface<T>, points: &[Point3<T>], e: Vec3<T>, band: Band) -> T {
+    // A plane reads the same at every point.
+    let sites = match surface {
+        Surface::Plane { .. } => &points[..points.len().min(1)],
+        _ => points,
+    };
+    sites
+        .iter()
+        .filter_map(|&x| {
+            let (n, Bend { sine, arm, fall }) = at(surface, x, e, band)?;
+            let steepest = e - n * sine;
+            let (mut back, mut on, mut across) = (T::zero(), T::zero(), T::zero());
+            for &y in points {
+                let along = (y - x).dot(steepest);
+                back = back.min(along);
+                on = on.max(along);
+                across = across.max((y - x).norm());
+            }
+            let rise = on - back;
+            // Toward the pull's square every direction is as steep, and
+            // the steepest line's own length is lost to its scale.
+            let square = T::from_f64(0.75) - sine.powi(2);
+            let extent = square.select_le_zero(rise.max(across), rise);
+            let straight = sine * extent;
+            let two = T::from_f64(2.0);
+            let bent = sine.powi(2) * arm / (two * fall);
+            let run = (two * fall * extent - sine * arm).select_le_zero(straight, bent);
+            Some(sine.select_le_zero(T::zero(), run))
+        })
+        .fold(T::zero(), T::max)
+}
+
+/// **How far the face runs leaning along `e`, from above**: the greatest
+/// sine a region holding the face reads, times the longest its steepest
+/// line can be, or the lesser displacement at which the sine must have
+/// bent to zero.
+///
+/// The steepest line climbs `√(1 − s²)` a metre, so over a face `rise`
+/// high along the pull it is no longer than `rise/√(1 − s²)`. The term in
+/// the diameter holds that quotient, and a face square to the pull, whose
+/// rise is nothing.
+fn run_above<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &Surface<T>,
+    cover: &Cover<T>,
+    e: Vec3<T>,
+    band: Band,
+) -> T {
+    let Greatest { sine, bent, past } = greatest(body, face, surface, cover, e, band);
+    let sine = sine.max(T::zero()).min(T::one());
+    let (lo, hi) = cover.range_along(e);
+    let (_, radius) = cover.ball();
+    let straight = sine * ((hi - lo) + sine * radius * T::from_f64(4.0));
+    let run = match bent {
+        // Read up to 45° past the silhouette, where the bound is within
+        // twice the truth.
+        Some(Bent { displaced, of }) if is_finite_length(displaced) => {
+            (sine.powi(2) * T::from_f64(2.0) - of).select_le_zero(straight.min(displaced), straight)
+        }
+        _ => straight,
+    };
+    run + past
+}
+
+/// The greatest sine over a face, from above ([`greatest`]).
+struct Greatest<T> {
+    sine: T,
+    bent: Option<Bent<T>>,
+    /// The displacement of what the region leaves out of the face.
+    past: T,
+}
+
+/// **The displacement at which the sine has bent to zero**, from above,
+/// which holds where the sine's square is at most half of `of`.
+struct Bent<T> {
+    displaced: T,
+    of: T,
+}
+
+/// **The greatest sine of the chart normal against `e` over `face`**,
+/// from above.
+///
+/// A cylinder's and a sphere's normal is linear in the point, and a
+/// cone's is once scaled by the distance from its axis, so each is the
+/// face's own support along one direction. A torus's normals over its
+/// chart window are the points of the unit sphere's patch over the same
+/// window.
+fn greatest<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &Surface<T>,
+    cover: &Cover<T>,
+    e: Vec3<T>,
+    band: Band,
+) -> Greatest<T> {
+    let half = T::from_f64(0.5);
+    let support = |o: Point3<T>, w: Vec3<T>| {
+        face_support_along(body, face, w, band).map(|reach| reach - (o - Point3::origin()).dot(w))
+    };
+    let of = |sine: T| Greatest {
+        sine,
+        bent: None,
+        past: T::zero(),
+    };
+    match surface {
+        Surface::Plane { frame } => of(frame.axis().dot(e)),
+        Surface::Cylinder { frame, radius } => {
+            let (r, w) = (radius.get(), off_axis(frame.axis(), e));
+            let whole = w.norm();
+            let sine = support(frame.origin(), w).map_or(whole, |reach| whole.min(reach / r));
+            let square = w.norm_squared();
+            Greatest {
+                bent: Some(Bent {
+                    displaced: half * r * sine.powi(2) / (square - sine.powi(2)),
+                    of: square,
+                }),
+                ..of(sine)
+            }
+        }
+        Surface::Sphere { frame, radius } => {
+            let r = radius.get();
+            let sine = support(frame.origin(), e).map_or(T::one(), |reach| reach / r);
+            Greatest {
+                bent: Some(Bent {
+                    displaced: half * r * sine.powi(2) / (T::one() - sine.powi(2)),
+                    of: T::one(),
+                }),
+                ..of(sine)
+            }
+        }
+        Surface::Cone { frame, half_angle } => {
+            let (sin, cos) = half_angle.sin_cos();
+            let (axis, w) = (frame.axis(), off_axis(frame.axis(), e));
+            let (across, along) = (cos * w.norm(), sin * e.dot(axis));
+            let base = (frame.origin() - Point3::origin()).dot(axis);
+            let (lo, hi) = cover.range_along(axis);
+            let (lo, hi) = (lo - base, hi - base);
+            // Each nappe's rulings, where the face reaches it past the
+            // apex by more than the tolerance.
+            let eps = band.zero_width().at::<T>();
+            let none = -T::one();
+            let whole = (hi - eps)
+                .select_le_zero(none, across - along)
+                .max((-lo - eps).select_le_zero(none, across + along));
+            let nearest = lo.max(-hi).max(T::zero()) * (sin / cos);
+            let scaled = support(frame.origin(), w * cos - axis * (along * (sin / cos)));
+            of(scaled.map_or(whole, |scaled| {
+                let sine = scaled.select_le_zero(T::zero(), scaled / nearest);
+                if is_finite_length(sine) {
+                    whole.min(sine)
+                } else {
+                    whole
+                }
+            }))
+        }
+        Surface::Torus { frame, ring } => {
+            let (major, minor) = (ring.major_radius(), ring.minor_radius());
+            let normals = bounded_chart_window(body, face, RowAllowance::none())
+                .and_then(crate::cover::ChartWindow::both)
+                .and_then(|(u, v)| Cover::patch(frame, (T::zero(), T::one()), u, v));
+            let Some(normals) = normals else {
+                return of(T::one());
+            };
+            let sine = normals.support(e) - (frame.origin() - Point3::origin()).dot(e);
+            let inner = major - minor;
+            // The steepest line runs round the axis by at most this
+            // square, and bends the other way at most as the hole does.
+            let left = T::one() - sine.powi(2);
+            let round = off_axis(frame.axis(), e).norm_squared() / left;
+            let bend = (T::one() - round) / minor - round / inner;
+            let displaced = half * sine.powi(2) / (bend * left.max(T::zero()).sqrt());
+            // The stored window can stand off the face's own by the
+            // tolerance, a strip that turns by that over the tightest
+            // radius.
+            let eps = band.zero_width().at::<T>();
+            Greatest {
+                sine,
+                bent: Some(Bent {
+                    displaced: bend.select_le_zero(T::one() / T::zero(), displaced),
+                    of: T::one(),
+                }),
+                past: eps.powi(2) / minor.min(inner),
+            }
+        }
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => of(T::one()),
+    }
+}

@@ -681,8 +681,8 @@ class SelectRefusal(PncadError):
     """`Evaluation.select_where` could not answer — the Rust door's
     own typed refusal, crossing under its own name.
 
-    `reason` is `in_band`, `tied_disagrees`, `unreadable`,
-    `frame_refused` (a candidate's body could not be read into the
+    `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
+    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -5559,6 +5559,19 @@ class Cmp:
     Greater: Final[Cmp]
     Less: Final[Cmp]
 
+class Lean:
+    """Which way `GeomPred.face_lean` asks a face to lean against its
+    pull, by the normal pointing out of the material. Every face it
+    reads is exactly one: `With` the pull and nowhere against it (a
+    drafted wall), `Against` it and nowhere with it (an undercut),
+    `Parallel` to it (an undrafted wall), or `Both` in different parts
+    (a rod lying across the pull)."""
+
+    With: Final[Lean]
+    Against: Final[Lean]
+    Parallel: Final[Lean]
+    Both: Final[Lean]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -5616,9 +5629,9 @@ class GeomPred:
 
     The atoms split EXACT/DECIDED and the split is typed, not
     flattened: the three kind atoms read the carrier's enum tag —
-    total, cannot refuse — while `plane_distance` is a real length
-    comparison through the margin funnel, whose in-band candidates
-    refuse as `SelectRefusal` rather than being silently included or
+    total, cannot refuse — while `plane_distance` and `face_lean` are
+    real length comparisons through the margin funnel, whose in-band
+    candidates refuse as `SelectRefusal` rather than being silently included or
     dropped."""
 
     @staticmethod
@@ -5656,6 +5669,21 @@ class GeomPred:
         `SelectRefusal` (`not_a_length`) at `select_where`. Nor is
         there a document to read a name against, so a formula that
         writes one refuses here: `EvalError`, `unlowered_name`."""
+
+    @staticmethod
+    def face_lean(pull: str, lean: Lean) -> GeomPred:
+        """DECIDED: the face leans this way against a pull direction, the
+        way the planar face `pull` faces: its outward normal, so the
+        rule moves with the body. `pull` is named as `plane_distance`'s
+        `face` is, and refuses as it does. The opposite pull is asked
+        for by the opposite `Lean`.
+
+        A face leans one way where it runs sideways by more than ε as it
+        leans that way: for a planar wall, the sine of its lean times
+        its extent up the slope. The whole face answers, never its
+        surface past its edges. A spline or a spindle face refuses
+        `SelectRefusal` (`lean_unread`): put `surface_kind` ahead of
+        this atom to leave such faces out."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name

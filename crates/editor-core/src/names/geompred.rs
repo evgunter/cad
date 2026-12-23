@@ -40,6 +40,8 @@
 //!   and a typed refusal on an in-band candidate. It participates in
 //!   the K census exactly like a kernel site (GS-Q1 ruled (a): the
 //!   naming convention does the separating, not a second funnel).
+//!   [`GeomPred::FaceLean`] is the other: it decides a length the kernel
+//!   measures ([`topo::query::face_lean`]).
 //!
 //! # Position is relative to the body's own geometry, never world-frame (GS-Q6)
 //!
@@ -48,7 +50,9 @@
 //! forbids. [`GeomPred::PlaneDistance`] instead measures from a planar
 //! face of the body selected from (D10: a pose is read off geometry),
 //! so the rule commutes with rigid motions: the body and its face move
-//! together and the selection is unchanged.
+//! together and the selection is unchanged. A pull direction is read the
+//! same way ([`GeomPred::FaceLean`]): the way a planar face of the body
+//! faces, never a vector stated in the world.
 //!
 //! # Reserved, unbuilt: convexity (GS-Q2)
 //!
@@ -76,7 +80,7 @@ use crate::names::table::EntityKey;
 // home so this crate's public surface is unchanged (see the module
 // docs' layering note).
 pub use crate::pose::SelectionRead;
-pub use topo::query::{CurveKind, CurveKindSet, SurfaceKindSet};
+pub use topo::query::{CurveKind, CurveKindSet, LeanUnread, SurfaceKindSet};
 
 /// The comparison a [`GeomPred::PlaneDistance`] makes against its
 /// stated value: the SIGN trilean, never a bare float equality.
@@ -104,6 +108,41 @@ impl Cmp {
             Self::Approx => "~=",
             Self::Greater => ">",
             Self::Less => "<",
+        }
+    }
+}
+
+/// **Which way a face leans against a pull direction**, by its outward
+/// normal, the one pointing out of the material: every face a
+/// [`GeomPred::FaceLean`] reads is exactly one of these.
+///
+/// A mould's half drawn off along the pull releases a face that leans
+/// [`With`](Self::With) it. A wall leans with the pull where it narrows
+/// the part that way, a cap where it faces that way, and a pocket's wall
+/// where it widens the pocket that way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Lean {
+    /// It leans with the pull, and nowhere against it.
+    With,
+    /// It leans against the pull, and nowhere with it: an undercut.
+    Against,
+    /// It leans neither way: every line of it up the pull is parallel to
+    /// the pull, as an undrafted wall is.
+    Parallel,
+    /// It leans with the pull in one part and against it in another, as
+    /// a rod lying across the pull does.
+    Both,
+}
+
+impl Lean {
+    /// Whether a face so leaning leans `(with, against)` the pull
+    /// anywhere.
+    fn ways(self) -> [bool; 2] {
+        match self {
+            Self::With => [true, false],
+            Self::Against => [false, true],
+            Self::Parallel => [false, false],
+            Self::Both => [true, true],
         }
     }
 }
@@ -164,6 +203,26 @@ pub enum GeomPred {
         /// any other dimension refuses, and so does a name, which only
         /// a document's edit door resolves.
         value: crate::Formula,
+    },
+    /// DECIDED: the face leans this way against a pull direction.
+    ///
+    /// The pull is the way one of the body's own planar faces faces, its
+    /// outward normal, so the rule moves with the body as
+    /// [`Self::PlaneDistance`]'s does. The pull opposite to it is asked
+    /// for by the opposite [`Lean`].
+    ///
+    /// A face leans one way where it runs sideways by more than ε as it
+    /// leans that way ([`topo::query::face_lean`]): for a planar wall,
+    /// the sine of its lean times its extent up the slope. The whole
+    /// face answers, and never its surface past its edges. A spline or a
+    /// spindle face refuses ([`SelectRefusal::LeanUnread`]). Non-face
+    /// names never match.
+    FaceLean {
+        /// The planar face whose outward normal is the pull, as the
+        /// selected body names it.
+        pull: StableName,
+        /// Which way a candidate must lean.
+        lean: Lean,
     },
     // RESERVED, unbuilt (GS-Q2): `Convex` / `Reflex`. See the module
     // docs — the slot is named there so the door is visibly open.
@@ -231,21 +290,30 @@ pub enum SelectRefusal {
         /// Why.
         error: InterrogateError,
     },
-    /// A candidate's body could not be read into the frame of the
-    /// plane its distance is measured from: the relative map between
-    /// the two bodies' frames overflowed.
+    /// Which way a candidate face leans could not be bounded: a kind of
+    /// surface whose normal nothing bounds, or a face whose region
+    /// nothing does.
+    LeanUnread {
+        /// The candidate that could not be read.
+        name: Box<StableName>,
+        /// Why.
+        error: LeanUnread,
+    },
+    /// A candidate's body and the face the query reads could not be put
+    /// in one frame: the relative map between the two bodies' frames
+    /// overflowed.
     Frame {
         /// The candidate that could not be read.
         name: Box<StableName>,
         /// The map's own refusal.
         error: geom_core::RigidMotionError,
     },
-    /// The face a distance is measured from is not planar.
+    /// The face a query measures from is not planar.
     NotAPlane {
         /// The face, as the query named it.
         face: Box<StableName>,
     },
-    /// The face a distance is measured from names no face of the body
+    /// The face a query measures from names no face of the body
     /// selected from, or its plane could not be read back.
     FaceUnresolved {
         /// The face, as the query named it.
@@ -345,6 +413,18 @@ impl crate::spoken::Say for SelectRefusal {
                     crate::spoken::Said(error, by)
                 )
             }
+            Self::LeanUnread { name, error } => {
+                f.write_str("select: ")?;
+                named(f, name)?;
+                write!(
+                    f,
+                    " could not be read to decide the query: {error}. {}",
+                    crate::sentence::Recourse(
+                        "narrow the selection to faces it can read, by surface kind ahead of \
+                         the lean"
+                    )
+                )
+            }
             Self::Frame { name, error } => {
                 f.write_str("select: ")?;
                 named(f, name)?;
@@ -359,7 +439,7 @@ impl crate::spoken::Say for SelectRefusal {
                 write!(
                     f,
                     ", which is not planar. {}",
-                    crate::sentence::Recourse("point a distance query at a planar face")
+                    crate::sentence::Recourse("point the query at a planar face")
                 )
             }
             Self::FaceUnresolved { face } => {
@@ -445,8 +525,8 @@ impl From<BandError> for SelectRefusal {
 // Split out from `select_where` so the materializer reads as the
 // doctrine it implements (evaluate → resolve → store) and the
 // EXACT/DECIDED asymmetry lives in one place: every arm below except
-// `Distance` is a total tag read that cannot fail, and `Distance` is
-// the only one that touches the funnel.
+// `Distance` and `Lean` is a total tag read that cannot fail, and those
+// two are the only ones that touch the funnel.
 // ---------------------------------------------------------------
 
 /// An atom with its recipe references already resolved against the
@@ -473,6 +553,105 @@ pub(crate) enum Prepared<T: topo::AtRestPolicy + Decide> {
         /// The stated length, evaluated.
         value: T,
     },
+    /// [`GeomPred::FaceLean`], resolved.
+    Lean {
+        /// The pull, in its body's own coordinates.
+        pull: geom_core::UnitVec3<T>,
+        /// The body the pull is read off.
+        on: crate::eval::Framed<T>,
+        /// Which way a candidate must lean.
+        lean: Lean,
+    },
+}
+
+/// The planar face `face` of the body selected from: its body, a point of
+/// its plane and its outward normal, in that body's own coordinates.
+fn planar_face<T: topo::AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    (var, table): (crate::VarId, &super::NameTable),
+    face: &StableName,
+    tol: geom_core::Tol,
+) -> Result<
+    (
+        crate::eval::Framed<T>,
+        geom_core::Point3<T>,
+        geom_core::UnitVec3<T>,
+    ),
+    SelectRefusal,
+> {
+    let unresolved = || SelectRefusal::FaceUnresolved {
+        face: Box::new(face.clone()),
+    };
+    let Some(super::table::Entry::Unique(at)) = table.lookup(face) else {
+        return Err(unresolved());
+    };
+    let EntityKey::Face(f) = at.key else {
+        return Err(unresolved());
+    };
+    let body = match ev.read_body(var, at.body) {
+        Ok(Ok(body)) => body,
+        _ => return Err(unresolved()),
+    };
+    let kind = topo::readback::face_carrier_kind(body.body(), f).map_err(|_| unresolved())?;
+    if kind != geom::SurfaceKind::Plane {
+        return Err(SelectRefusal::NotAPlane {
+            face: Box::new(face.clone()),
+        });
+    }
+    // In its body's own coordinates: a candidate and this face are read
+    // into one frame, never composed into the space.
+    let at = topo::readback::face_pose(body.body(), f).map_err(|_| unresolved())?;
+    let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
+    let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, Band::linear(tol)?)
+        .map_err(|_| unresolved())?;
+    Ok((body.clone(), at.origin, normal))
+}
+
+/// **Whether `face` leans as `lean` says against `pull`**: each way it can
+/// lean is decided on its own, and the answer refuses only where a way
+/// left undecided would change it.
+fn leans<T: topo::AtRestPolicy + Decide>(
+    body: &topo::Body<T>,
+    face: topo::FaceKey,
+    (pull, lean): (geom_core::UnitVec3<T>, Lean),
+    band: Band,
+    name: &StableName,
+) -> Result<bool, SelectRefusal> {
+    let read =
+        query::face_lean(body, face, pull, band).map_err(|error| SelectRefusal::LeanUnread {
+            name: Box::new(name.clone()),
+            error,
+        })?;
+    let names = (
+        SelectionRead::FaceLean.key(),
+        SelectionRead::FaceLeanStraddle.key(),
+    );
+    let mut undecided = None;
+    for (run, wanted) in [read.with, read.against].into_iter().zip(lean.ways()) {
+        let decided = geom_brep::extent::decide_between(
+            names,
+            geom_core::Margin::of(run.below),
+            geom_core::Margin::of(run.above),
+            band,
+        );
+        match decided {
+            Ok(decided) if (decided.sign == Sign::Positive) != wanted => return Ok(false),
+            Ok(_) => {}
+            Err(source) => undecided = undecided.or(Some(source)),
+        }
+    }
+    match undecided {
+        None => Ok(true),
+        Some(source) => Err(SelectRefusal::InBand {
+            name: Box::new(name.clone()),
+            read: if source.predicate == Some(names.1) {
+                SelectionRead::FaceLeanStraddle
+            } else {
+                SelectionRead::FaceLean
+            },
+            source,
+        }),
+    }
 }
 
 /// Resolves every atom's recipe references once, before any candidate
@@ -500,38 +679,20 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
                 if value.dim() != Dimension::Length {
                     return Err(SelectRefusal::NotALength { dim: value.dim() });
                 }
-                let unresolved = || SelectRefusal::FaceUnresolved {
-                    face: Box::new(face.clone()),
-                };
-                let Some(super::table::Entry::Unique(at)) = table.lookup(face) else {
-                    return Err(unresolved());
-                };
-                let EntityKey::Face(f) = at.key else {
-                    return Err(unresolved());
-                };
-                let body = match ev.read_body(var, at.body) {
-                    Ok(Ok(body)) => body,
-                    _ => return Err(unresolved()),
-                };
-                let kind =
-                    topo::readback::face_carrier_kind(body.body(), f).map_err(|_| unresolved())?;
-                if kind != geom::SurfaceKind::Plane {
-                    return Err(SelectRefusal::NotAPlane {
-                        face: Box::new(face.clone()),
-                    });
-                }
-                // In its body's own coordinates: each candidate is read
-                // into this frame, never composed into the space.
-                let at = topo::readback::face_pose(body.body(), f).map_err(|_| unresolved())?;
-                let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
-                let band = Band::linear(tol)?;
-                let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, band)
-                    .map_err(|_| unresolved())?;
+                let (on, origin, normal) = planar_face(ev, (var, table), face, tol)?;
                 Ok(Prepared::Distance {
-                    plane: PoseValue::plane_through(at.origin, normal),
-                    on: body.clone(),
+                    plane: PoseValue::plane_through(origin, normal),
+                    on,
                     cmp: *cmp,
                     value: crate::expr::eval(value, params).map_err(SelectRefusal::BadValue)?,
+                })
+            }
+            GeomPred::FaceLean { pull, lean } => {
+                let (on, _, pull) = planar_face(ev, (var, table), pull, tol)?;
+                Ok(Prepared::Lean {
+                    pull,
+                    on,
+                    lean: *lean,
                 })
             }
         })
@@ -547,7 +708,8 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
 ///
 /// [`SelectRefusal::InBand`] when a decided margin is indeterminate,
 /// [`SelectRefusal::Unreadable`] when a decided atom cannot read the
-/// candidate's position. The EXACT atoms never error: a missing
+/// candidate's position, [`SelectRefusal::LeanUnread`] when it cannot
+/// bound a face's lean. The EXACT atoms never error: a missing
 /// carrier, a wrong entity kind or an unreadable adjacency is an
 /// honest NO, which is what makes a purely-exact filter total.
 pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
@@ -575,6 +737,23 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
             Prepared::Adjacent(a, b) => match key {
                 EntityKey::Edge(e) => query::edge_adjacent_matches(body, e, *a, *b),
                 EntityKey::Body | EntityKey::Face(_) | EntityKey::Vertex(_) => false,
+            },
+            Prepared::Lean { pull, on, lean } => match key {
+                EntityKey::Face(f) => {
+                    // The pull is read into the candidate's own frame.
+                    let pull = match framed.relative(on) {
+                        Ok(None) => *pull,
+                        Ok(Some(map)) => map.turn(*pull),
+                        Err(error) => {
+                            return Err(SelectRefusal::Frame {
+                                name: Box::new(name.clone()),
+                                error,
+                            });
+                        }
+                    };
+                    leans(body, f, (pull, *lean), band, name)?
+                }
+                EntityKey::Body | EntityKey::Edge(_) | EntityKey::Vertex(_) => false,
             },
             Prepared::Distance {
                 plane,
@@ -654,6 +833,7 @@ mod census {
             InBand,
             TiedDisagrees,
             Unreadable,
+            LeanUnread,
             Frame,
             NotAPlane,
             FaceUnresolved,
@@ -698,6 +878,10 @@ mod census {
             SelectRefusal::Unreadable {
                 name: name(),
                 error: InterrogateError::WholeBody,
+            },
+            SelectRefusal::LeanUnread {
+                name: name(),
+                error: LeanUnread::Kind(geom::SurfaceKind::Nurbs),
             },
             SelectRefusal::Frame {
                 name: name(),

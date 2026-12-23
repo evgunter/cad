@@ -76,6 +76,9 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 /// the EXACT predicates that read them.
 pub use geom::{CurveKind, SurfaceKind};
 
+/// How a face leans against a pull direction, measured and not decided.
+pub use crate::lean::{FaceLean, LeanRun, LeanUnread, face_lean};
+
 /// A SET of [`CurveKind`]s — the predicate's comparand, so "a line or
 /// an arc" is one predicate rather than a union of two selections.
 ///

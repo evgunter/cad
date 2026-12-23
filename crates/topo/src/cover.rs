@@ -570,10 +570,21 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<Point3<T>> {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    face_crests(body, face, &[x, -x, y, -y, z, -z], band)
+}
+
+/// **The crests of `face`'s carrier along each of `dirs` that are points
+/// of the face** ([`carrier_crests`], [`crest_on_face`]).
+pub(crate) fn face_crests<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    dirs: &[Vec3<T>],
+    band: Band,
+) -> Vec<Point3<T>> {
     let Ok(surface) = body.proven_face(face).surface() else {
         return Vec::new();
     };
-    carrier_crests(surface, &[x, -x, y, -y, z, -z])
+    carrier_crests(surface, dirs)
         .unwrap_or_default()
         .into_iter()
         .filter(|crest| crest_on_face(body, face, crest, band))

@@ -90,6 +90,11 @@ decisions! {
     /// A distance from a plane against a stated value: a length the user
     /// wrote.
     SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;
+    /// How far a face runs sideways leaning one way: a distance in the
+    /// result.
+    SelFaceLean => crate::pose::SelectionRead::FaceLean, SIZED;
+    /// The same distance, its two bounds deciding apart.
+    SelFaceLeanStraddle => crate::pose::SelectionRead::FaceLeanStraddle, SIZED;
 }
 
 impl Decision {

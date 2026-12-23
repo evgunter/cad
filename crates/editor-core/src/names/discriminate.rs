@@ -82,4 +82,12 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         crate::pose::SelectionRead::PlaneDistance.key(),
         "which side of a selection's stated distance from a plane a point lies on",
     ),
+    (
+        crate::pose::SelectionRead::FaceLean.key(),
+        "which way a face leans against a pull direction",
+    ),
+    (
+        crate::pose::SelectionRead::FaceLeanStraddle.key(),
+        "which way a face leans against a pull direction",
+    ),
 ];
