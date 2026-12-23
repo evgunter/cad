@@ -361,10 +361,30 @@ pub(crate) fn shape(line: &str) {
     put(&format!("SHAPE\t{id}\t{line}"));
 }
 
-/// Probe: the bend past which the axis is chosen by it.
-pub(crate) fn axis_rule() -> Option<f64> {
-    static BY: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    *BY.get_or_init(|| std::env::var("RW_AXIS").ok()?.parse().ok())
+/// Probe: how a touching cell's axis is chosen.
+#[derive(Clone, Copy)]
+pub(crate) enum AxisRule {
+    Bend(f64),
+    Relative,
+    Narrow { ratio: f64, rel: f64 },
+}
+
+/// Probe: `RW_AXIS`: `bend:<least>`, `rel` or `narrow:<ratio>:<rel>`.
+pub(crate) fn axis_rule() -> Option<AxisRule> {
+    static BY: std::sync::OnceLock<Option<AxisRule>> = std::sync::OnceLock::new();
+    *BY.get_or_init(|| {
+        let v = std::env::var("RW_AXIS").ok()?;
+        let p: Vec<&str> = v.split(':').collect();
+        match p.as_slice() {
+            ["bend", x] => Some(AxisRule::Bend(x.parse().ok()?)),
+            ["rel"] => Some(AxisRule::Relative),
+            ["narrow", a, b] => Some(AxisRule::Narrow {
+                ratio: a.parse().ok()?,
+                rel: b.parse().ok()?,
+            }),
+            _ => None,
+        }
+    })
 }
 
 thread_local! {

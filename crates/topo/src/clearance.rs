@@ -9314,10 +9314,34 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             if meets_singular_set(cell, root) {
                 cell.relative(root)
             } else {
-                if let Some(by) = crate::walk_trace::axis_rule() {
-                    if let Some(axis) = by_bend(cell, root, by) {
-                        return axis;
+                match crate::walk_trace::axis_rule() {
+                    Some(crate::walk_trace::AxisRule::Bend(least)) => {
+                        if let Some(axis) = by_bend(cell, root, least) {
+                            return axis;
+                        }
                     }
+                    Some(crate::walk_trace::AxisRule::Relative) => {
+                        let (ru, rv) = cell.relative(root);
+                        return if rv > ru { Axis::V } else { Axis::U };
+                    }
+                    // The narrow side first, while it is more than `rel` of
+                    // the window's and the cell `ratio` times longer.
+                    Some(crate::walk_trace::AxisRule::Narrow { ratio, rel }) => {
+                        let j = root.surface.point_jet(
+                            geom::mid_param(cell.u.0, cell.u.1),
+                            geom::mid_param(cell.v.0, cell.v.1),
+                        );
+                        let lu = j.du.norm().hi() * (cell.u.1 - cell.u.0);
+                        let lv = j.dv.norm().hi() * (cell.v.1 - cell.v.0);
+                        let (ru, rv) = cell.relative(root);
+                        if lu > ratio * lv && rv > rel {
+                            return Axis::V;
+                        }
+                        if lv > ratio * lu && ru > rel {
+                            return Axis::U;
+                        }
+                    }
+                    None => {}
                 }
                 let j = root.surface.point_jet(
                     geom::mid_param(cell.u.0, cell.u.1),
