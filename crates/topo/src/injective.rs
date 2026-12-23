@@ -9230,10 +9230,13 @@ fn beside_line<'a>(
 /// **It runs once round, whatever its row's form says.** Its ends are one
 /// vertex, so their longitudes are whole turns apart; more than half a turn
 /// apart, they are a turn or more, and the parallel's edge is all of it, with
-/// one tangent where it closes. [`Iso::full`] is not asked: it is read off a
-/// row whose moving channel is stated as an angle, and a rim a cut has made
-/// anew may store its longitude as a plain linear channel, its far end a
-/// rounding short of the turn.
+/// one tangent where it closes. The half turn only tells no turn from one or
+/// more, so it concedes nothing; and a ruling, whose two ends at one vertex
+/// are one height, is told by it too. [`Iso::full`] is not asked: it is read
+/// off a row whose moving channel is stated as an angle, and a rim a cut has
+/// made anew may store its longitude as a plain linear channel, its far end a
+/// rounding short of the turn. What that rounding leaves out lies at the
+/// vertex, which each wall's start is held to within ε ([`on_vertex`]).
 ///
 /// Scope, not premise: a cone's or a sphere's parallel is as closed, but no
 /// body is known to need one, and none is argued.
@@ -9251,13 +9254,10 @@ fn closed_line_at(
             return false;
         };
         closed(r)
-            && u.iso
-                .filter(|iso| iso.held == Axis::V)
-                .zip(u.image)
-                .is_some_and(|(iso, [p, q])| {
-                    let run = (iso.moving(q) - iso.moving(p)).abs();
-                    run.is_certified() && run.lo() > 0.5 * TURN
-                })
+            && u.iso.zip(u.image).is_some_and(|(iso, [p, q])| {
+                let run = (iso.moving(q) - iso.moving(p)).abs();
+                run.is_certified() && run.lo() > 0.5 * TURN
+            })
     };
     let &e = walls
         .iter()
@@ -9277,6 +9277,11 @@ fn closed_line_at(
 /// `S` alone, as though the others were not in reach, where each of them is
 /// decided to leave `V` onto `S`'s face side and to stay there wherever it is
 /// in the presented rectangle `R` or the cell ([`leaves_line`]).
+///
+/// **What it concedes** is what a corner of a line and a wall does, and no
+/// more: at order two, the depth by which a wall tangent to `S` could dip
+/// across it beside `V`, decided within ε ([`bends_onto_face`]); and that a
+/// wall starts within ε of `V` ([`on_vertex`]).
 ///
 /// **Why the face's part of the cell is in `R`.** As [`beside_line`] argues
 /// it, `R` is the cell less two parts. The one outside the copy of the
@@ -9364,6 +9369,9 @@ fn present_closed_line<'a>(
     // The walls are asked over `R` and the cell together, so the cell's part
     // across the line, which `R` leaves out, holds none of them either.
     let (x, y) = hull_of((r.x, r.y), cell);
+    // Defence, which no row reaches: a cell a turn wide is refused before it
+    // comes here. The walk below reads each wall's copies one by one, and
+    // tells them from the copy through `V` on a rectangle under a turn.
     if wraps(periodic_axes(surface), [x, y]) {
         return Err(unread());
     }
