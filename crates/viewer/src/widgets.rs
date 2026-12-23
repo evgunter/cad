@@ -3209,13 +3209,17 @@ pub(crate) fn losing(
 ) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
     let wide = id.with("wide");
+    // First on its line it is as far left as a new line would put it.
+    let wraps = ui.layout().is_horizontal()
+        && ui.layout().main_wrap()
+        && ui.cursor().left() > ui.max_rect().left();
     let left = ui.available_size_before_wrap().x;
     let fits = |ui: &egui::Ui| {
         let held = ui.data(|data| data.get_temp::<f32>(wide));
-        held.is_none_or(|wide| wide <= left)
+        !wraps || held.is_none_or(|wide| wide <= left)
     };
     let fitted = fits(ui);
-    if !fitted && ui.layout().is_horizontal() && ui.layout().main_wrap() {
+    if !fitted {
         ui.end_row();
     }
     ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {

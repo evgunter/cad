@@ -38,8 +38,7 @@ impl ViewerApp {
             many => self.notices.push(frame::Message::new(
                 frame::Subject::Document,
                 format!(
-                    "{} files were dropped and none was opened: one document is open at a \
-                     time, so drop the one to open",
+                    "{} files were dropped and none opened: drop one at a time",
                     many.len()
                 ),
                 frame::Retold::Again,

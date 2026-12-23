@@ -1458,6 +1458,12 @@ failure-output = "immediate-final"
 #    0.30 s  viewer app::properties_pane_tests::a_press_that_puts_a_body_into_the_world_says_so_wherever_it_is_drawn
 #    0.30 s  viewer app::properties_pane_tests::two_mates_held_for_one_space_say_what_stopped_them_once
 #    0.26 s  viewer app::properties_pane_tests::an_elbow_out_of_the_world_is_placed_there_and_mated_in_one_press
+# Every window and tool at three widths, and a file dropped on the window
+# (beside the rest of the viewer's rows, on four cores):
+#   11.61 s  viewer::all narrow_window::no_floating_window_cuts_its_words
+#    8.38 s  viewer::all narrow_window::no_tool_cuts_a_button
+#    1.09 s  viewer::all dropped_files::a_dropped_file_opens_and_asks_before_it_loses_work
+#    0.44 s  viewer::all dropped_files::a_drop_that_opens_nothing_says_why
 # Bodies mated together entering the product as one (PR 9783), and the rows
 # of the files it edits (alone, scaled, the gate's build run locally):
 #   12.72 s  viewer::all drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces

@@ -58,7 +58,7 @@ const READABLE: f32 = 0.75;
 /// narrower one lays them in as many as they take, the count last.
 /// Decided by the pane's width alone, so nothing said among the tools
 /// moves the canvas under them.
-const TOOLS_IN_A_LINE: f32 = 370.0;
+const TOOLS_IN_A_LINE: f32 = 390.0;
 
 /// How wide the find field is where the tools stand in one line, and in a
 /// narrower pane, in points.
