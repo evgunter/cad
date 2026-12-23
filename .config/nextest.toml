@@ -2286,7 +2286,7 @@ failure-output = "immediate-final"
 #    1.21 s topo rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
 #    0.53 s topo rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part
 #    0.67 s topo rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part
-#    0.28 s topo clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets
+#    2.1  s topo clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets
 # The edge stratum on any carrier (embed/rest-head-edge-any-carrier; as above):
 #   15.5 s  topo splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form
 #    3.63 s topo splitting::lens_rest_rows::a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave
