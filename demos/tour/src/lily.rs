@@ -2673,5 +2673,3 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 // (finding 11: sign/handedness errors produce a valid solid in the
 // wrong place) fails loud here.
 // ---------------------------------------------------------------
-
-// TMP-MEASURE (remove before commit)
