@@ -46,25 +46,27 @@ charge of its own outside the rule's form).
   (`solid_contain`'s plane incidence and its sphere carrier's rise,
   clearance and terms).
 
-Measured worst case per reading, in u·D, at effort 200 (the budget is 32):
+Measured worst case per reading, in u·D, at effort 200 and the least ε
+(the budget is 32). "In the box" is the printed `in_the_box` draw: radii
+up to a kilometre, every stored extent inside the box:
 
-| family | held, at the corners | within the reach |
-|---|---|---|
-| segment–circle | 4.73 | 11.82 (printed) |
-| ray reach: clearance, terms | 14.19 | 5117 (printed; all four readings) |
-| sphere–torus gap | 21.28 | 42.57 (printed) |
-| coaxial tube | 13.01 | 28.38 (printed) |
-| cone apex–torus | 20.10 | 40.20 (printed) |
-| cone–sphere | 16.55 | 35.47 (printed) |
-| circle–torus meridian: tilt, h0, offset | 21.28 | 43.16 (printed) |
+| family | held, at the corners | within the reach | in the box |
+|---|---|---|---|
+| segment–circle | 4.73 | 11.82 (printed) | 7.09 (printed) |
+| ray reach: clearance, terms | 14.19 | 5177 (printed; all four readings) | 8.28 (printed) |
+| sphere–torus gap | 20.10 | 42.57 (printed) | 17.74 (printed) |
+| coaxial tube | 13.01 | 28.38 (printed) | 11.82 (printed) |
+| cone apex–torus | 20.10 | 40.20 (printed) | 17.74 (printed) |
+| cone–sphere | 16.55 | 37.84 (printed) | 13.01 (printed) |
+| circle–torus meridian: tilt, h0, offset | 21.43 | 41.38 (printed) | 18.92 (printed) |
 
 Printed and not held, at the corners:
 
-- the ray reach's incidence and rise, 1522.76 u·D: both divide by the
+- the ray reach's incidence and rise, 1519.94 u·D: both divide by the
   carrier's radius, and the site keeps its charge;
-- the meridian's deviation, 12450.81 u·D (12145.75 within the reach): it
+- the meridian's deviation, 7775.55 u·D (5053.63 within the reach): it
   divides by R − r, outside the rule's form, and its site keeps its charge;
-- ruled cylinders, 5473.69 u·D (4152.64 within the reach): the site keeps
+- ruled cylinders, 3395.89 u·D (4802.96 within the reach): the site keeps
   its `bare-rounding: re-pose` charges.
 
 The held readings fit at 32 at the corners. Within the reach (lengths up
@@ -510,10 +512,12 @@ Section 2 above is rewritten for this pass. In addition:
   (radii up to a kilometre), each point uniform in the box shrunk by the
   draw's lengths, half the draws pushed to its faces and corners, and
   each family's worst draw logged. At effort 200 and the least ε the
-  worst is 18.92 u·D (`cone_apex_torus`), then 17.74 (`sphere_torus_gap`,
-  `circle_torus_meridian`), 14.19, 11.82, 8.28 and 7.09: every worst draw
-  is two near-opposite corners with small radii, under the corner rows'
-  21.43 (least ε) and 21.28 (default).
+  worst is 18.92 u·D (`circle_torus_meridian`), then 17.74
+  (`sphere_torus_gap`, `cone_apex_torus`), 13.01, 11.82, 8.28 and 7.09:
+  every worst draw is two near-opposite corners with small radii, under
+  the corner rows' worst (21.43). The draws' angle is drawn on the unit
+  disc and normalized, not through `cos`/`sin`, so no system `libm` call
+  enters the harness.
 - **The eleventh site**, `Window::along_b` (`window.rs:417`, hand charges
   16ε and 2ε|m|), has no family: filed as
   `work/oneround/window-along-b-skew-term-has-no-admission-family.md`.
@@ -722,4 +726,33 @@ jobs' sets, and each is red on main's tip `6629bfb3b` as well, run locally:
 
 ### Runs
 
-RUNS_LIST
+Local, on this pass's head before the closing merge of main (debug, `-P ci`):
+
+- `geom-core`, `geom-brep`, `topo` whole: 9988 of 9988 at the default ε
+  and at 1e-6; 9987 of 9988 at the least ε, the one red (`sectors`'
+  lever-arm row) fixed and re-run green.
+- Every row of every edited module (1093 rows across ten packages, slow
+  rows included): at the default ε one red, at 1e-6 two, all three red on
+  main's tip `6629bfb3b` as well, run there the same way:
+  `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`
+  (at 6629bfb3b the direct pose builds the oval at the default ε and at
+  1e-6) and, at 1e-6, `m5_pr7_ssi::a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`.
+  At the least ε every red was a count keyed to main's 1e-12 and is
+  re-measured above; the re-pinned rows were re-run green at all three ε.
+  Not finished at the least ε: `verbs_cylsph_opening`'s
+  `a_torus_operand_passes_the_pair_gate_and_builds` and
+  `a_transversal_pose_builds_in_both_poses` (stopped past 40 minutes
+  each), and `cylinder_sphere_frame::*` (left out: past 49 minutes, and
+  their guard is keyed at 1e-9 alone). The ringed wall's least row ran
+  alone: 10707 s, passed.
+- The family rows at effort 200, at the least ε and at the default ε.
+- The mutant batch (items 3–5): every mutant red at both ε.
+- `cargo clippy --workspace --all-targets --all-features -D warnings`:
+  clean. `cargo fmt --all`: clean. `scripts/run-gates.sh`: every gate OK.
+  `scripts/check-python-lint.py` with ruff 0.16.1: OK.
+  `scripts/work.py lint`: ok (one warning, not this PR's).
+  `scripts/check-slow-set-names.py --members` over the ten edited
+  packages: no dead entry among them.
+  `scripts/doc-gate.sh --workspace-pass`: red only in `viewer` (five
+  unresolved links: `pane/create.rs`, `pane/graph.rs`,
+  `pane/properties.rs`, `app.rs`), which this PR does not touch.

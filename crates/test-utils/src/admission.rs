@@ -116,15 +116,22 @@ pub fn unit(rng: &mut Rng) -> V {
 
 /// The rest of a draw about its two points.
 fn about(rng: &mut Rng, (p, q): (V, V), lengths: [f64; 3]) -> Draw {
-    // period: fixture — a test oracle or fixture compiled for test support
-    let phi = rng.range(0.0, core::f64::consts::TAU);
+    // A stored angle's cosine and sine: a point uniform in the unit disc,
+    // away from its centre, normalized at `f64` as a site stores it.
+    let cs = loop {
+        let (c, s) = (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+        let n = norm([c, s, 0.0]);
+        if n > 0.1 && n <= 1.0 {
+            break (c / n, s / n);
+        }
+    };
     Draw {
         p,
         q,
         a: unit(rng),
         b: unit(rng),
         lengths,
-        cs: (phi.cos(), phi.sin()),
+        cs,
     }
 }
 
