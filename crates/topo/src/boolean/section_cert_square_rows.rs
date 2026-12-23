@@ -479,7 +479,7 @@ fn a_pipe_along_the_cores_tangent_places_its_folds_within_the_band() {
             };
             let what = format!("R {big_r}, δ {delta:e}");
             let parts = match super::section_cert_rows::classify(&ring.surface(), &wall.surface()) {
-                Section::Tangent("section_torus_square_wall_fold_drift") => {
+                Section::Tangent(what) if what == geom_brep::TorusArmRead::SquareFoldDrift.key() => {
                     drifting += 1;
                     continue;
                 }
