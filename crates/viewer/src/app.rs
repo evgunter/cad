@@ -12383,6 +12383,135 @@ mod properties_pane_tests {
         assert!(drawn.iter().all(|&button| button), "{drawn:?}");
     }
 
+    /// **The offer pressed while a value is dragged lands, once the drag
+    /// ends, as it would have before it**: one frame mate, the copy's end
+    /// on the target's where the drag left it, or nothing pressed at all.
+    #[test]
+    fn rv2_the_offer_pressed_mid_drag_lands_true() {
+        for settle in [false, true] {
+            let (mut driven, copy) = rv_refused_tubes(false);
+            let at = Driven::only(&driven.quiet(), RV_BUTTON);
+            let doc = driven.app.session.committed_doc();
+            let node = driven
+                .app
+                .session
+                .tree_rows()
+                .iter()
+                .map(|row| row.id)
+                .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
+                .expect("an extrude");
+            let slot = SlotId::Distance;
+            driven
+                .app
+                .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+            driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.025,
+            }]);
+            if settle {
+                driven.settled(quiescent, Some(at));
+            }
+            driven.click_at(at);
+            let state = |driven: &Driven| {
+                let tool = driven.app.tools.placement().expect("open");
+                format!(
+                    "rows {:?} landing {} pending {:?} notices {}",
+                    tool.rows()
+                        .iter()
+                        .map(|row| (row.kind(), row.struck()))
+                        .collect::<Vec<_>>(),
+                    tool.landing().is_some(),
+                    tool.pending().map(|_| "held"),
+                    driven.app.notices.len(),
+                )
+            };
+            eprintln!("settle {settle}, pressed mid-drag: {}", state(&driven));
+            let _ = driven.quiet();
+            eprintln!("settled mid-drag: {}", state(&driven));
+            driven
+                .app
+                .perform_batch(vec![SessionOp::CommitGesture { node, slot }]);
+            let _ = driven.quiet();
+            eprintln!("after the drag: {}", state(&driven));
+            let (doc, ev) = driven.app.session.landed_pair().expect("landed");
+            let kinds: Vec<pncad::document::VarKind> =
+                crate::placement::PlacementEditor::edit(doc, copy)
+                    .expect("a placement")
+                    .rows()
+                    .iter()
+                    .map(crate::placement::MateRow::kind)
+                    .collect();
+            let up = pncad::document::SolvedPoses::of(doc, ev)
+                .relative_map(copy)
+                .expect("stands")
+                .translation
+                .z;
+            eprintln!("holds {kinds:?}, stands {up} up");
+            assert_eq!(kinds, [pncad::document::VarKind::Frame]);
+            assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
+        }
+    }
+
+    /// **While the drag's commit has not landed, a press where the button
+    /// was presses nothing else**, and the button comes back there.
+    #[test]
+    fn rv2_a_press_between_the_drags_commit_and_its_landing_is_harmless() {
+        let (mut driven, _) = rv_refused_tubes(false);
+        let at = Driven::only(&driven.quiet(), RV_BUTTON);
+        driven.hovered(at);
+        let doc = driven.app.session.committed_doc();
+        let node = driven
+            .app
+            .session
+            .tree_rows()
+            .iter()
+            .map(|row| row.id)
+            .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
+            .expect("an extrude");
+        let slot = SlotId::Distance;
+        driven
+            .app
+            .session
+            .perform(SessionOp::BeginGesture { node, slot });
+        driven.app.session.perform(SessionOp::PreviewGesture {
+            node,
+            slot,
+            value: 0.025,
+        });
+        driven
+            .app
+            .session
+            .perform(SessionOp::CommitGesture { node, slot });
+        let busy = driven.app.session.busy();
+        let tool = driven.app.tools.placement().expect("open").clone();
+        eprintln!(
+            "busy {busy}, offered {}",
+            driven.app.session.one_mate(&tool).is_some()
+        );
+        let states = driven.app.session.history().len();
+        driven.click_at(at);
+        let _ = driven.settled(quiescent, Some(at));
+        let tool = driven.app.tools.placement().expect("the editor stays open");
+        eprintln!(
+            "rows {:?}, history +{}",
+            tool.rows()
+                .iter()
+                .map(|r| (r.kind(), r.struck()))
+                .collect::<Vec<_>>(),
+            driven.app.session.history().len() - states
+        );
+        let live = tool.rows().iter().filter(|r| !r.struck()).count();
+        let there = driven
+            .hovered(at)
+            .iter()
+            .any(|(run, rect)| run == RV_BUTTON && rect.expand(4.0).contains(at));
+        assert!(
+            live == 1 || there,
+            "taken, or the button is back in its place"
+        );
+    }
+
     /// **What is under the pointer after the offer is pressed**: nothing
     /// a second click would press.
     #[test]

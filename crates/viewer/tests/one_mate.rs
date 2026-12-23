@@ -1497,3 +1497,412 @@ fn rv_a_mirrored_copy_is_offered_the_frame() {
         .transform_point(Point3::new(MATING_AT[RIGHT] - c, -c, height));
     assert!(near(foot, [-c, -c, MATING_HEIGHT[LEFT]]), "{foot:?}");
 }
+
+// ---- Reviewer rows (9796, second reading) ---------------------------
+
+/// A body for the rows below, authored round `(at, 0)` on the axis `z`.
+type Build<'a> = &'a dyn Fn(&Authored, f64) -> (Authored, RecipeNodeId);
+type Authored = pncad::document::Doc<pncad::document::ProfileProgram>;
+
+fn built(doc: &Authored, node: AuthoredNode) -> (Authored, RecipeNodeId) {
+    viewer::test_support::inserted(doc, node, Tol::witness())
+}
+
+/// Two bodies placed as [`two_mating_bodies`] places its own.
+fn scene_of(builds: [Build<'_>; 2]) -> Scene {
+    let tol = Tol::witness();
+    let mut doc = pncad::document::Doc::empty_derived("rv-two-bodies", tol);
+    let (mut bodies, mut copies) = ([RecipeNodeId::WORLD; 2], [RecipeNodeId::WORLD; 2]);
+    for i in 0..2 {
+        let (with, body) = builds[i](&doc, MATING_AT[i]);
+        let read = pncad::document::Operand::output(body, 0);
+        let (with, copy) = viewer::test_support::placed_read(&with, read, tol);
+        (doc, bodies[i], copies[i]) = (with, body, copy);
+    }
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    Scene {
+        session,
+        bodies,
+        copies,
+    }
+}
+
+fn extruded(doc: &Authored, section: AuthoredNode, by: f64) -> (Authored, RecipeNodeId) {
+    let (doc, profile) = built(doc, section);
+    built(
+        &doc,
+        pncad::document::Node::Extrude {
+            profile: profile.into(),
+            distance: len(by),
+        },
+    )
+}
+
+fn tube(doc: &Authored, at: f64) -> (Authored, RecipeNodeId) {
+    extruded(doc, viewer::test_support::tube_section([at, 0.0]), 0.02)
+}
+
+fn rod(doc: &Authored, at: f64) -> (Authored, RecipeNodeId) {
+    let pncad::document::Node::Profile(mut program) = viewer::test_support::tube_section([at, 0.0])
+    else {
+        panic!("a section")
+    };
+    program.loops.truncate(1);
+    extruded(doc, pncad::document::Node::Profile(program), 0.03)
+}
+
+/// A square plate with a round hole through it.
+fn plate(doc: &Authored, at: f64) -> (Authored, RecipeNodeId) {
+    let pncad::document::Node::Profile(round) = viewer::test_support::tube_section([at, 0.0])
+    else {
+        panic!("a section")
+    };
+    let pncad::document::Node::Profile(mut program) = block_section([at, 0.0], 0.03) else {
+        panic!("a section")
+    };
+    program.loops.push(round.loops[1].clone());
+    extruded(doc, pncad::document::Node::Profile(program), 0.005)
+}
+
+/// The tube, its outer end edges chamfered.
+fn chamfered(doc: &Authored, at: f64) -> (Authored, RecipeNodeId) {
+    let (doc, body) = tube(doc, at);
+    let ev = pncad::document::evaluate(
+        &doc,
+        None,
+        &pncad::document::CancelToken::new(),
+        &pncad::document::EvalOptions::default(),
+        Tol::witness(),
+    );
+    let ev: pncad::document::Evaluation<f64> = ev;
+    let [_, outer] = viewer::test_support::TUBE_RADII;
+    let rims = rounds(&ev, body)
+        .into_iter()
+        .filter(|(name, _)| name.kind == EntityKind::Edge)
+        .map(|(name, _)| name)
+        .filter(|name| {
+            pncad::select::boundary_corners(&ev, doc.output(body, 0).expect("an output"), &[], name)
+                .is_ok_and(|ends| {
+                    ends.iter()
+                        .flatten()
+                        .all(|(_, p)| ((p.x - at).hypot(p.y) - outer).abs() < 1e-9)
+                })
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(rims.len(), 4, "two outer rims, each two arcs");
+    built(
+        &doc,
+        pncad::document::Node::chamfer(body, len(0.0005), rims),
+    )
+}
+
+/// A hollow elbow, its first end facing down at the origin of its own.
+fn elbow(doc: &Authored, at: f64) -> (Authored, RecipeNodeId) {
+    let (doc, profile) = built(doc, viewer::test_support::tube_section([at, 0.0]));
+    built(
+        &doc,
+        pncad::document::Node::Revolve {
+            profile: profile.into(),
+            axis_through: [len(at + 0.03), len(0.0)],
+            axis_heading: viewer::test_support::ang(core::f64::consts::FRAC_PI_2),
+            angle: viewer::test_support::ang(core::f64::consts::FRAC_PI_2),
+        },
+    )
+}
+
+/// A tube cut: a rod with a longer, thinner one taken away.
+fn bored(doc: &Authored, at: f64) -> (Authored, RecipeNodeId) {
+    let (doc, whole) = rod(doc, at);
+    let pncad::document::Node::Profile(mut program) = viewer::test_support::tube_section([at, 0.0])
+    else {
+        panic!("a section")
+    };
+    program.loops.remove(0);
+    let (doc, core) = extruded(&doc, pncad::document::Node::Profile(program), 0.03);
+    let space = doc.node_space(whole).expect("the rod's space");
+    let (doc, core) = built(
+        &doc,
+        pncad::document::Node::place(
+            pncad::document::BodyRead::plain(core),
+            pncad::document::Operand::Var(space),
+            pncad::document::stand().bundle(),
+        ),
+    );
+    built(
+        &doc,
+        pncad::document::Node::Subtract {
+            from: whole.into(),
+            tool: core.into(),
+        },
+    )
+}
+
+/// The upright round edges and round walls of `node`, each beside what
+/// it is called here.
+fn rounds(ev: &pncad::document::Evaluation<f64>, node: RecipeNodeId) -> Vec<(StableName, String)> {
+    let upright = |z: f64| z.abs() > 1.0 - 1e-9;
+    let edges = pncad::select::all_edges(ev, node)
+        .into_iter()
+        .filter_map(|name| {
+            let round = pncad::select::edge_carrier_kind(ev, node, &name)
+                .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle);
+            let at = pncad::select::edge_frame(ev, node, &name).ok()?;
+            (round && upright(at.axis.z)).then(|| {
+                let said = format!("rim at {:.4}", at.origin.z);
+                (name, said)
+            })
+        });
+    let walls = pncad::select::all_faces(ev, node)
+        .into_iter()
+        .filter_map(|name| {
+            let round = pncad::select::face_carrier_kind(ev, node, &name)
+                .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Cylinder);
+            let at = pncad::select::face_frame(ev, node, &name).ok()?;
+            (round && upright(at.axis.z)).then(|| {
+                let said = "wall".to_owned();
+                (name, said)
+            })
+        });
+    edges.chain(walls).collect()
+}
+
+/// The flat faces of `node` square to `z`.
+fn flats(ev: &pncad::document::Evaluation<f64>, node: RecipeNodeId) -> Vec<StableName> {
+    pncad::select::all_faces(ev, node)
+        .into_iter()
+        .filter(|name| {
+            pncad::select::face_carrier_kind(ev, node, name)
+                .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Plane)
+                && pncad::select::face_frame(ev, node, name)
+                    .is_ok_and(|at| at.axis.z.abs() > 1.0 - 1e-9)
+        })
+        .collect()
+}
+
+/// Every way of picking a round edge or wall and a flat end of each body
+/// in one, on the other's as first met: the offers, and the ones that
+/// are none.
+fn offers(said: &str, builds: [Build<'_>; 2]) -> Vec<String> {
+    let mut scene = scene_of(builds);
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    let round = scene.bodies.map(|body| rounds(ev, body));
+    let flat = scene.bodies.map(|body| flats(ev, body));
+    let mut none = Vec::new();
+    let mut count = 0;
+    for (i, (on, on_said)) in round[RIGHT].iter().enumerate() {
+        for (j, (to, to_said)) in round[LEFT].iter().enumerate() {
+            // Each pick of one side beside the first of the other.
+            if i != 0 && j != 0 {
+                continue;
+            }
+            let pick = |body: usize, name: &StableName| -> MatePick {
+                let (name, node) = (name.clone(), scene.copies[body]);
+                if name.kind == EntityKind::Edge {
+                    EdgeSelection {
+                        name,
+                        node,
+                        body: 0,
+                    }
+                    .into()
+                } else {
+                    FaceSelection {
+                        name,
+                        node,
+                        body: 0,
+                    }
+                    .into()
+                }
+            };
+            let axes = [pick(RIGHT, on), pick(LEFT, to)];
+            let mut tool = scene.editor();
+            scene.mated(&mut tool, VarKind::Axis, false, axes);
+            assert!(scene.offered(&mut tool), "{said}: {:?}", tool.pending());
+            for (n, f) in flat[RIGHT].iter().enumerate() {
+                for (m, g) in flat[LEFT].iter().enumerate() {
+                    if n != 0 && m != 0 {
+                        continue;
+                    }
+                    let ends = [scene.face(RIGHT, f.clone()), scene.face(LEFT, g.clone())];
+                    let offered = [true, false].into_iter().any(|flip| {
+                        let mut tool = tool.clone();
+                        scene.mated(&mut tool, VarKind::Plane, flip, ends.clone());
+                        assert!(!scene.offered(&mut tool), "refused");
+                        scene.session.one_mate(&tool).is_some()
+                    });
+                    count += 1;
+                    if !offered {
+                        none.push(format!(
+                            "{said}: copy {on_said} face {n}, target {to_said} face {m}"
+                        ));
+                    }
+                }
+            }
+            let out = scene.session.perform(SessionOp::Undo);
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            scene.session.pump();
+        }
+    }
+    eprintln!("{said}: {} of {count} offered", count - none.len());
+    none
+}
+
+/// **Two tubes, whichever rims, walls and ends are picked.**
+#[test]
+#[ignore = "a sweep over every pick, minutes unoptimized"]
+fn rv2_two_tubes_are_offered_the_frame_however_picked() {
+    let none = offers("tubes", [&tube, &tube]);
+    assert!(none.is_empty(), "{none:#?}");
+}
+
+/// **An elbow and a tube.**
+#[test]
+#[ignore = "a sweep over every pick, minutes unoptimized"]
+fn rv2_an_elbow_on_a_tube_is_offered_the_frame() {
+    let none = offers("elbow", [&tube, &elbow]);
+    assert!(none.is_empty(), "{none:#?}");
+}
+
+/// **A tube bored out of a rod.**
+#[test]
+#[ignore = "a sweep over every pick, minutes unoptimized"]
+fn rv2_a_bored_tube_is_offered_the_frame() {
+    let none = offers("bored", [&tube, &bored]);
+    assert!(none.is_empty(), "{none:#?}");
+}
+
+/// **A rod in a plate's hole.**
+#[test]
+#[ignore = "a sweep over every pick, minutes unoptimized"]
+fn rv2_a_rod_in_a_plates_hole_is_offered_the_frame() {
+    let none = offers("rod in a plate", [&plate, &rod]);
+    assert!(none.is_empty(), "{none:#?}");
+}
+
+/// **A tube with its end's edge chamfered**, picked by any rim.
+#[test]
+#[ignore = "a sweep over every pick, minutes unoptimized"]
+fn rv2_a_chamfered_tube_is_offered_the_frame_however_picked() {
+    let none = offers("chamfered", [&tube, &chamfered]);
+    assert!(none.is_empty(), "{none:#?}");
+}
+
+/// **The turn the hover says is the turn the copy has**: what the panel's
+/// own spin row reads before the press.
+#[test]
+fn rv2_the_hover_says_the_turn_the_copy_has() {
+    let mut wrong = Vec::new();
+    for degrees in [30.0_f64, 45.0, 70.0, 120.0, 180.0, -30.0, -120.0] {
+        let mut scene = Scene::blocks(EVEN);
+        let mut tool = scene.editor();
+        let axes = scene.axes(EVEN);
+        let ends = scene.ends();
+        scene.mated(&mut tool, VarKind::Axis, false, axes);
+        assert!(scene.offered(&mut tool));
+        spun(&mut scene, &mut tool, degrees.to_radians());
+        let c0 = scene.stands().linear.c0;
+        let stands = c0.y.atan2(c0.x).to_degrees();
+        scene.mated(&mut tool, VarKind::Plane, true, ends);
+        assert!(!scene.offered(&mut tool));
+        let one = scene.session.one_mate(&tool).expect("offered");
+        let hover = one.hover();
+        let said = format!("the turn it has now, {degrees}°");
+        if !hover.contains(&said) {
+            wrong.push(format!("spin {degrees}° (turned {stands:.1}°): {hover}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A slide two agreeing plane mates leave is never said dropped, and
+/// one an axis takes is.**
+#[test]
+fn rv2_the_slides_a_refused_pair_lists_are_the_ones_left() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    let ends = scene.ends();
+    scene.mated(&mut tool, VarKind::Plane, true, ends.clone());
+    assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+    let count = |scene: &Scene, tool: &PlacementEditor| {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let held = tool
+            .proposal(doc, ev, scene.session.tol())
+            .expect("a bundle");
+        let slides = |rows: &[viewer::placement::ValueRow]| {
+            rows.iter()
+                .filter(|row| row.coord.dimension() == Dimension::Length)
+                .count()
+        };
+        (slides(&held.values), slides(&held.dropped))
+    };
+    assert_eq!(count(&scene, &tool), (2, 0), "a plane leaves two slides");
+    scene.mated(&mut tool, VarKind::Plane, true, ends);
+    assert!(!scene.offered(&mut tool));
+    assert_eq!(count(&scene, &tool), (2, 0), "the same plane twice");
+}
+
+/// **What the offer costs beside the die**: the demo tour's composed die
+/// with two tubes placed by it. The panel's own calls, on the UI thread.
+#[test]
+#[ignore = "a timing, to be read optimized; the die takes most of a minute"]
+fn rv2_what_the_offer_costs_beside_the_die() {
+    let tol = Tol::witness();
+    let text = include_str!("../../editor-core/tests/corpus/tour/die_composed_tour.pncad");
+    let text = editor_core::test_support::restamped_at(text, tol);
+    let mut doc = editor_core::load(&text, tol).expect("it loads");
+    let (mut bodies, mut copies) = ([RecipeNodeId::WORLD; 2], [RecipeNodeId::WORLD; 2]);
+    for i in 0..2 {
+        let (with, body) = tube(&doc, 0.2 + MATING_AT[i]);
+        let (with, copy) = viewer::test_support::placed(&with, body, tol);
+        (doc, bodies[i], copies[i]) = (with, body, copy);
+    }
+    let time = |said: &str, f: &mut dyn FnMut()| {
+        let at = std::time::Instant::now();
+        f();
+        let took = at.elapsed();
+        eprintln!("{said}: {took:?}");
+        took
+    };
+    let mut session = DocSession::inline(doc, tol);
+    time("the document evaluated", &mut || {
+        session.pump();
+    });
+    let mut scene = Scene {
+        session,
+        bodies,
+        copies,
+    };
+    let (axes, ends) = {
+        let (_, ev) = scene.session.landed_pair().expect("landed");
+        let rim = |body: usize| -> MatePick {
+            let name = rounds(ev, bodies[body]).remove(0).0;
+            EdgeSelection {
+                name,
+                node: copies[body],
+                body: 0,
+            }
+            .into()
+        };
+        ([rim(RIGHT), rim(LEFT)], scene.ends())
+    };
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, false, axes);
+    time("a mate that lands, judged and landed", &mut || {
+        assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+    });
+    scene.mated(&mut tool, VarKind::Plane, true, ends);
+    time("the refusal", &mut || {
+        assert!(!scene.offered(&mut tool));
+    });
+    let mut one = None;
+    let first = time("the offer", &mut || one = scene.session.one_mate(&tool));
+    time("asked again", &mut || {
+        scene.session.one_mate(&tool);
+    });
+    let one = one.expect("offered");
+    one.put(scene.session.committed_doc(), &mut tool);
+    time("the press, judged and landed", &mut || {
+        assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+    });
+    assert!(first.as_millis() < 50, "one frame waits {first:?}");
+}
