@@ -40,3 +40,12 @@ not moved. It is drawn hovered, and a quick second click would hit it.
 The arriving-and-leaving block here is the open tool's form, so the
 criterion above should cover a form that closes as well as a note that
 arrives.
+
+## Evidence: the toolbar's product entry (PR 9272)
+
+The toolbar says the document's product beside `checks:`
+(`frame::product_entry`). Its width follows what it says: undoing `Add to
+the product` turns `product: Extrude 1` into the longer "product: none"
+sentence, and what stands to its right moves under a resting pointer. It
+is drawn no wider than that sentence, so the move is bounded, but the
+toolbar has no hold. The criterion above should cover it too.

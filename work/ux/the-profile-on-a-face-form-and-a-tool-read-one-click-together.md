@@ -2,13 +2,14 @@
 id: the-profile-on-a-face-form-and-a-tool-read-one-click-together
 kind: issue
 title: the profile-on-a-face form is no tool, so it can be open beside one and one click feeds both; and opening a tool drops a held draft without a word
-status: review
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
 refs: [the-properties-pane-edits-a-tool-and-a-node-at-once]
 branch: ux/one-reader
 pr: 9815
+closed: 2026-12-23
 ---
 
 ## Finding

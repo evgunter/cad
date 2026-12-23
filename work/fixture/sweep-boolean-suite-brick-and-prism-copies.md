@@ -190,7 +190,7 @@ converting, and grep the construction (`Extrusion::Distance`) rather
 than the name, which is the lesson both censuses paid for.
 
 Siblings filed by the same lane: `work/tint/topo-tests-brick-copies.md`,
-`work/ciw/tests-common-body-fixtures-triplicated.md`,
+`work/vigil/tests-common-body-fixtures-triplicated.md`,
 `work/tint/sweep-per-step-differencing-helper-unhomed.md`,
 `work/tint/sweep-test-support-two-wrapper-conventions.md`.
 
