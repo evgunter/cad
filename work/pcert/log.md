@@ -1404,4 +1404,4 @@ E1c waits on the answer.
 - 2026-12-23 — **`a-chart-point-reads-off-its-chart-at-a-folded-spline-incidence-fuzz-seed` closed, PR 9966.** The walk was running out of visits, never answering off: near a fold a chart's cells are needles, and neither the box nor the slab about the cell's own plane is as thin as one. The floor reads a second slab, across the longer diagonal. 1 red seed of 2000 before, 0 after; the longest walk falls from the 4096 cap to 203 visits.
   - **Still open:** at `Interval`, below a sine of about 1e-3 the walk alone can end unsettled (on `the-spline-incidence-read-dives-where-its-floors-already-decide`). topo's copy of the walk reads the box only (on SPLICE's `the-spline-chart-cell-walk-is-written-twice`).
   - Review: single, full. Every finding taken but one: that no row pins the longer diagonal over the shorter, which is cost and not soundness.
-  - Verified locally, CI being in busy mode: geom-brep at three ε, by the lane.
+  - Verified locally, CI being in busy mode: geom-brep at three ε, by the lane; topo, sweep, mesh and geom-brep at the default ε with main merged in (`852bbf061a`, 12,545 passed), by the orchestrator.
