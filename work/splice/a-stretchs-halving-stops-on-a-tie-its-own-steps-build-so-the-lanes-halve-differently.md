@@ -2,10 +2,11 @@
 id: a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently
 kind: issue
 title: main red: a stretch's halving stops on a tie its own steps build, so f64 and the box lane halve differently and twelve corpus witnesses part at the nominal
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: E
+branch: scalar/a-stretchs-halving-asks-nothing-of-a-tie
 ---
 
 
