@@ -237,6 +237,50 @@ fn no_run_is_past_the_boundarys_nearest_crossing() {
     }
 }
 
+/// **An edge about to replace two reads the face as it will be**: a disc
+/// and a square with a side in two, each boundary stored in two pieces
+/// the edge joins, read the runs of the boundary stored whole, where the
+/// stored piece's own reading stops at the other piece.
+#[test]
+fn a_joined_edge_reads_the_runs_of_the_edge_it_becomes() {
+    let whole = circle::<f64>(1.0);
+    let (disc, (t0, t1)) = (whole.0.clone(), whole.1);
+    let cut = t0 + (t1 - t0) * 0.4;
+    let square = polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    let (side, (a, b)) = square[0].clone();
+    let halved = a + (b - a) * 0.4;
+    let mut parted = square.clone();
+    parted[0].1 = (a, halved);
+    parted.push((side, (halved, b)));
+    for (what, joined, stored, gone) in [
+        (
+            "disc",
+            vec![whole],
+            vec![(disc.clone(), (t0, cut)), (disc, (cut, t1))],
+            1,
+        ),
+        ("square", square, parted, 4),
+    ] {
+        let (carrier, span) = &joined[0];
+        let rim = Rim::bounded_by(
+            stored
+                .into_iter()
+                .enumerate()
+                .map(|(k, (carrier, span))| (key(k as u64), carrier, span))
+                .collect(),
+        );
+        for part in [0.1, 0.5, 0.7] {
+            let station = Station::on(carrier, span.0 + (span.1 - span.0) * part);
+            let read = rim
+                .run_across_joined(&[key(0), key(gone)], (carrier, *span), &station)
+                .unwrap()
+                .length();
+            assert_eq!(read, run(&joined, 0, part), "{what} at {part}");
+            assert!(read > 0.9, "{what} at {part}: {read:e}");
+        }
+    }
+}
+
 /// An edge that is not the face's own has no run across it.
 #[test]
 fn an_edge_the_face_does_not_use_reads_none() {
