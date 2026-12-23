@@ -4,7 +4,7 @@ kind: issue
 title: A two-line corner that moves across a family reads its cone frame's coordinates as separate enclosures, so its face is not presented in cells at the motion's scale
 status: open
 opened: 2026-12-20
-priority: P1
+priority: P2
 cost: H
 design: true
 ---
@@ -123,7 +123,17 @@ that drive a box. The at-rest gate does not ask it on main yet
 `Sym<Interval>` asks there would hold one, its spread over its shorter edge 4.8% at
 the median and 21% at the 90th percentile.
 
-**Next, before any design.** The V-notch is a made-up family, and of the 339 only
-the round hole's ten asks were run to a verdict. The rest (305 of them the tilted
-cut's) are being run on the same branch. If the documents' own leaves embed, or
-their halves do, this row is not a P1.
+**Do the documents we have need it? Almost never** (2026-12-23, section 6 there). The
+at-rest gate's asks over a moving two-line corner, run at full budget on the 14
+`editor-core` tests that pose any: 551 of 564 embed with the read door as shipped, at
+spreads up to 22% of the shorter edge. 13 refuse: 4 by this cause, one by another
+departure reading, 8 by the part ask
+(`the-part-ask-over-a-family-refuses-a-leaf-whose-halves-embed`). All embed within
+three halvings of the leaf, and none is a leaf the drive certifies.
+
+**P2, and no design yet** (2026-12-23). The documents' own leaves embed, or their pieces
+do, so what is left is made-up families. By its code the drive answers a gate refusal by
+halving the leaf; that was read, not run, so
+`work/embedgate/the-at-rest-gate-certifies-embedding.md` checks it when it asks the
+question of these leaves. If a document's leaf then refuses at the drive's depth limit,
+this is a P1 again.

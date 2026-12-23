@@ -839,6 +839,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::StopRange
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
@@ -851,6 +852,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::CancelFreeMove
         | SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
@@ -961,6 +963,17 @@ pub fn refusal_message(refusal: &Refusal, by: Speaker<'_>) -> Message {
     Message::new(
         Subject::Document,
         crate::shown_said(refusal, by),
+        Retold::Again,
+    )
+}
+
+/// **[`refusal_message`] for the file a person chose**, which it names:
+/// the question on screen may be about another file.
+pub fn chosen_file_refused(file: &str, refusal: &Refusal, by: Speaker<'_>) -> Message {
+    let opening = Sentence::from(format!("{file} did not open"));
+    Message::new(
+        Subject::Document,
+        Sentence::joined([opening, crate::shown_said(refusal, by)], ": "),
         Retold::Again,
     )
 }
@@ -1545,11 +1558,13 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         previewed: _,
         minted: _,
         made: _,
+        selects: _,
         refusal: _,
         withdrawn,
         maintenance,
         layout,
         history,
+        unnamed,
     } = outcome;
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
@@ -1560,6 +1575,11 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
             // is said once.
             Message::new(Subject::Document, notice.to_string(), Retold::Never)
         }))
+        .chain(
+            unnamed
+                .iter()
+                .map(|unnamed| Message::new(Subject::Document, unnamed.to_string(), Retold::Never)),
+        )
 }
 
 /// **What of a document's saved layout an open or a save did not
@@ -2390,6 +2410,7 @@ pub fn tool_notice(
     let subject = match notice {
         ToolNotice::Missed { .. } => Subject::Tool,
         ToolNotice::Place(_)
+        | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
         | ToolNotice::Mirror(_)
@@ -2406,7 +2427,12 @@ pub fn tool_notice(
             | PlacementEvent::NotPlaceable { .. }
             | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
-        ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        ToolNotice::Place(
+            PlacementEvent::NotADatum { .. } | PlacementEvent::MovesWithTheCopy { .. },
+        ) => Retold::Again,
+        // A pick answers: the same picks say it again.
+        ToolNotice::OnFace(crate::onface::OnFaceEvent::DatumOver(_)) => Retold::Again,
+        ToolNotice::OnFace(crate::onface::OnFaceEvent::DatumGone(_)) => Retold::Never,
         ToolNotice::Mirror(event) | ToolNotice::Split(event) => plane_retold(event),
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
