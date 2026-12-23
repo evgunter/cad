@@ -3089,6 +3089,10 @@ pub(super) fn ask(
 mod path_rows;
 
 #[cfg(test)]
+#[path = "review_probe_rows.rs"]
+mod review_probe_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod feet_rows;
 
