@@ -58,7 +58,7 @@ vocabulary! {
 }
 
 pub(crate) use crate::combine::boolean_op_label;
-pub(crate) use crate::tree::split_half_label;
+pub(crate) use crate::nodes::split_half_label;
 
 vocabulary! {
     /// The profile editor's add-loop choices: the templates a loop
@@ -129,7 +129,7 @@ pub(crate) const MIN_CIRCLE_SPLIT: usize = 2;
 pub(crate) const MAX_CIRCLE_SPLIT: usize = 1024;
 
 /// **How ONE FIELD is written**: the unit it shows and authors in, and
-/// the tick it is scrubbed at ([`props::drag_tick`]), in that unit.
+/// what an arrow key moves it by ([`props::arrow_tick`]), in that unit.
 ///
 /// The two are one value because they are one decision. A tick is a
 /// number of whatever the field says, so a tick chosen without the unit
@@ -146,9 +146,12 @@ pub struct FieldWriting {
     /// answer, so a computed slot and a written literal agree. `None`
     /// is the field that names no notation at all (a count).
     pub unit: Option<UnitDef>,
-    /// One drag tick, IN [`Self::unit`] — 0.5 for a millimetre field,
-    /// 0.0005 for the same field written in metres.
+    /// One arrow key's tick, IN [`Self::unit`] — 0.5 for a millimetre
+    /// field, 0.0005 for the same field written in metres.
     pub tick: f64,
+    /// What the field holds: a drag from zero is scaled to it
+    /// ([`props::Scrub`]).
+    pub dimension: Dimension,
 }
 
 impl FieldWriting {
@@ -160,8 +163,16 @@ impl FieldWriting {
         let unit = props::rendering_unit(dimension, stored, notation);
         Self {
             unit,
-            tick: props::shown_in(unit, props::drag_tick(Some(dimension))),
+            tick: props::shown_in(unit, props::arrow_tick(Some(dimension))),
+            dimension,
         }
+    }
+
+    /// A length's field in millimetres.
+    #[cfg(test)]
+    pub(crate) fn millimetres() -> Self {
+        let mm = props::Notation::CANONICAL.with(pncad::quantity::MM.def());
+        Self::of(Dimension::Length, None, mm)
     }
 
     /// One canonical value as this field SHOWS it.

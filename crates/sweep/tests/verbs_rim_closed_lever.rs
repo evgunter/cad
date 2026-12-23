@@ -26,9 +26,8 @@ use crate::common::approx::band;
 use geom::SurfaceKind;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, Convexity};
+use sweep::blend::{BlendError, BlendRequest, Convexity, run_battery};
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::{
     CircleAt, RevolvedBody, Within, assert_circle_census, keyed, revolved_about_y,
