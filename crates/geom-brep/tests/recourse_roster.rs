@@ -43,6 +43,9 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("WEIGHT"),
+    // Where two outlines' edges stand to each other (`outline_apart.rs`).
+    NameCarrier::Const("OUTLINE_SIDE"),
+    NameCarrier::Const("OUTLINE_ALONG"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
