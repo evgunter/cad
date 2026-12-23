@@ -48,6 +48,7 @@
 
 use super::hull::CoeffWindow;
 use super::knots::Span;
+use super::locate::LevelRatios;
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::readable::Readable;
@@ -502,31 +503,6 @@ fn span_restrict(
 ) -> Result<Vec<Interval>, BlossomError> {
     let [row] = span_restrict_rows(span, [row], ends)?;
     Ok(row)
-}
-
-/// **The ratios of a recurrence's levels at one end**, entry `j` of level
-/// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
-/// the row, so they are formed once for every row restricted there.
-pub(super) struct LevelRatios<T> {
-    degree: usize,
-    table: Vec<T>,
-}
-
-impl<T: Copy> LevelRatios<T> {
-    /// The table of `ratio(j, r)`.
-    pub(super) fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
-        let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
-        for r in 1..=degree {
-            table.extend((r..=degree).map(|j| ratio(j, r)));
-        }
-        Self { degree, table }
-    }
-
-    /// Entry `j`'s ratio at level `r`.
-    pub(super) fn at(&self, j: usize, r: usize) -> T {
-        // Level `s` has `p + 1 − s` entries.
-        self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
-    }
 }
 
 /// [`span_restrict`] of `N` rows of one span at one pair of ends, on one

@@ -405,16 +405,18 @@ fn a_net_is_read_in_the_parts_each_span_needs() {
         let (net, twin, _) = twin_net(&carrier, &surface);
         let hulls =
             twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
-        let got: Vec<usize> = net
-            .knots_f64_interim()
-            .breakpoints()
-            .collect::<Vec<_>>()
-            .windows(2)
-            .map(|w| {
-                let inside = |h: &&projected::SpanHull| w[0] <= h.range.0 && h.range.1 <= w[1];
-                hulls.iter().filter(inside).count()
-            })
-            .collect();
+        // The knots are uniform on [0, 1], so a part's middle names its span.
+        let mut got = vec![0; want.len()];
+        for hull in &hulls {
+            let middle = geom_core::mid_param(hull.range.0, hull.range.1);
+            #[allow(
+                clippy::cast_precision_loss,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss
+            )]
+            let span = (middle * want.len() as f64) as usize;
+            got[span] += 1;
+        }
         assert_eq!(got, want, "the parts of each span");
         counts.push((want[0], want[want.len() - 1]));
         controls.reverse();

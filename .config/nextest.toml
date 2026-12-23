@@ -2505,6 +2505,9 @@ failure-output = "immediate-final"
 #   0.31 s  geom-brep::all torus_gap_near_tangent::a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts
 # and its cell on the band's edge (the hosted kernel job on PR 10053):
 #  0.331 s  geom-brep pair_section::gap::tests::a_cell_on_the_bands_outer_edge_clears_or_refuses
+# Every point of a net's image against its swept box and its pieces' box, at
+# `Interval` (this box, opt 1, alone):
+#   0.29 s  geom-brep pcurve_cache::projected::sweep_rows::the_swept_box_certifies_every_point_at_interval
 # The box row of the turned-side reader (PR 9850): two boxed notched bodies
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
@@ -2849,6 +2852,7 @@ not (
   (binary_id(topo) & test(=splitting::section_loops::far_clear_rows::a_segment_clears_a_far_centred_conic_only_where_it_is_clear)) |
   (binary_id(geom-brep) & test(=pcurve_cache::iso_arc_weight_search::no_arc_rim_certifies_under_its_miss)) |
   (binary_id(geom-brep) & test(=pcurve_cache::analytic_net_rows::a_nets_read_on_an_analytic_chart_ends_by_its_supremum)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::projected::sweep_rows::the_swept_box_certifies_every_point_at_interval)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::by_turn_rows::check_4_reads_a_625_span_chord_in_one_part_a_span) | test(=pcurve_cache::by_turn_rows::a_dropped_first_reading_leaves_no_decision_at_sym) | test(=pcurve_cache::by_turn_rows::a_passing_first_reading_keeps_its_decisions_at_sym))) |
   (binary_id(geom-brep) & (test(=curve_pair::order_rows::the_needle_spun_about_its_shared_end_reads_one_answer_in_either_order) | test(=curve_pair::order_rows::a_near_miss_in_the_gap_beside_no_meeting_escalates) | test(=curve_pair::order_rows::a_heights_extreme_in_the_gap_beside_no_meeting_reads_apart) | test(=curve_pair::order_rows::the_needle_tilted_on_a_half_decade_grid_reads_its_oracle_in_either_order) | test(=curve_pair::meet_rows::ellipses_crossing_near_a_touch_read_one_meeting_where_their_arc_is_in_band))) |
   (binary_id(topo) & test(=live::tests::a_faces_loops_are_walked_in_one_place)) |

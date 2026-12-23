@@ -1227,7 +1227,7 @@ pub fn canonical_composite(
 /// break falls in. What a cut answers is not itself cut.
 #[derive(Clone, Debug)]
 pub struct ComposedCurve<'a> {
-    kv: &'a KnotVector,
+    data: CurveCertData<'a>,
     /// `(w·x, w·y, w·z, w)` at each control.
     channels: [Vec<Interval>; 4],
     surface: &'a CanonicalSurface,
@@ -1244,14 +1244,15 @@ impl<'a> ComposedCurve<'a> {
     /// unless there are three coordinate channels.
     pub fn new(
         kv: &'a KnotVector,
-        weights: &[f64],
-        coords: &[Vec<Interval>],
+        weights: &'a [f64],
+        coords: &'a [Vec<Interval>],
         surface: &'a CanonicalSurface,
     ) -> Result<Self, ComposeError> {
-        let channels = CurveCertData::new(kv, weights, coords)?.homogeneous()?;
+        let data = CurveCertData::new(kv, weights, coords)?;
+        let channels = data.homogeneous()?;
         let spans = ComposedSpans::on(kv, &channels, &pieces_of(kv, &[]), surface);
         Ok(Self {
-            kv,
+            data,
             channels,
             surface,
             spans,
@@ -1270,13 +1271,14 @@ impl<'a> ComposedCurve<'a> {
     /// a break falls in are restricted and composed.
     #[must_use]
     pub fn cut(&self, breaks: &[f64]) -> ComposedSpans {
-        let pieces = pieces_of(self.kv, breaks);
+        let kv = self.data.kv;
+        let pieces = pieces_of(kv, breaks);
         let knots = self.spans.w.breaks();
         let whole = |p: &Piece| {
             knots.get(p.span) == Some(&p.ends.0) && knots.get(p.span + 1) == Some(&p.ends.1)
         };
         let cut: Vec<Piece> = pieces.iter().copied().filter(|p| !whole(p)).collect();
-        let fresh = ComposedSpans::on(self.kv, &self.channels, &cut, self.surface);
+        let fresh = ComposedSpans::on(kv, &self.channels, &cut, self.surface);
         let breaks = breaks_of(&pieces);
         let splice = |held: &BernsteinSpans, fresh: &BernsteinSpans| {
             let mut fresh = fresh.spans.iter();
