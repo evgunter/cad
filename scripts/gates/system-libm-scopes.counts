@@ -34,7 +34,7 @@ crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs 1
 crates/geom-brep/src/pcurve_cache/projected.rs 5
 crates/geom-brep/src/pcurve_cache/speed.rs 2
 crates/geom-brep/src/pcurve_cache/test_support_channel_moves.rs 1
-crates/geom-brep/src/props/curved.rs 10
+crates/geom-brep/src/props/curved.rs 11
 crates/geom-brep/src/reach.rs 1
 crates/geom-brep/src/ssi/certify.rs 4
 crates/geom-brep/src/tangent.rs 1
