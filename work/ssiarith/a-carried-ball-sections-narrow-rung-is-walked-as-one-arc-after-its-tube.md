@@ -4,7 +4,7 @@ kind: issue
 title: A carried section's narrow rung is proved one arc by a second walk after the tube's: a ninth of ball ∪ rod once the two open regressions are out
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 refs: [7776, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did]
 ---
@@ -40,3 +40,9 @@ and the pad, the witness's reach and a loop's winding are read off the
 narrow chain. This row is the second proof's cost only. The cost of one
 box's reading is `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`'s,
 and a cheaper reading makes this one cheaper too.
+
+## 2026-12-23: re-banded P1
+
+A blocker of `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md` (P1), which is parked on it: 11 % of the main thread's instructions
+of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
+section). (SECT orchestrator)
