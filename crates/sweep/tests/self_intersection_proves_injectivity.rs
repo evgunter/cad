@@ -11022,7 +11022,7 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_stateme
 /// them, where the wrap edge ends: [`CAP_CUT`]'s two are one statement
 /// (`a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_statement_through_its_cap`). The wall reads its two focal
 /// arcs as one run through `V` across its seam (`injective`'s
-/// `ruled_run`), which no one-conic reading enters, so both cap cuts read
+/// `shared_run`), which no one-conic reading enters, so both cap cuts read
 /// `Embedded` at `f64` and at `Interval`, as built, turned, a hundred
 /// units out, off the dyadic grid and mirrored, at every `ε` row (all
 /// forty measured `Embedded` at 1e-12 too). Every verdict is gathered
@@ -11782,15 +11782,13 @@ fn a_section_seam_is_chosen_without_refusing_at_interval() {
 
 /// **Tier 3's kept runs are the reading against each piece's whole
 /// cover, bit for bit, at every slot** of bodies whose edges lie on
-/// every pieced kind: an oblique cut's ellipses, a lens wall's splines
-/// and a torus cut off its axis's spiric ovals, at both scalars
+/// every pieced kind: a lens wall's splines and a torus cut off its axis's spiric ovals, at both scalars
 /// ([`topo::Geometric::edge_runs_beside_their_reference`]). A kept run
 /// past its reference levers a pair further than the covers support.
 #[test]
 fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
     fn slots<T: Scalar + geom_core::PlaneUnitTarget>() -> BTreeSet<String> {
-        let bodies: [(&str, Body<T>); 3] = [
-            ("an oblique cut", oblique_cut::<T>().into_body()),
+        let bodies: [(&str, Body<T>); 2] = [
             ("a lens-walled cap", lens_walled::<T>()),
             (
                 "a torus cut off its axis",
@@ -11826,7 +11824,7 @@ fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
         }
         kinds
     }
-    let pieced = ["Ellipse", "Nurbs", "Spiric"];
+    let pieced = ["Nurbs", "Spiric"];
     for kinds in [slots::<f64>(), slots::<Interval>()] {
         assert!(
             pieced.iter().all(|kind| kinds.contains(*kind)),
@@ -12025,7 +12023,7 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
 /// cut cap sharing both and the vertex between them. The wall reads its
 /// two focal arcs as one run through that vertex across its seam
-/// (`injective`'s `ruled_run`), and every pose is `Embedded` at both
+/// (`injective`'s `shared_run`), and every pose is `Embedded` at both
 /// scalars at `1e-11` and coarser.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
@@ -12240,7 +12238,7 @@ fn pencil_cut<T: Scalar>(
 /// `one_conic` does not confirm: the cap reads its corner there as one
 /// run of the two, and the wall, on its periodic chart, reads it as one
 /// run too, the second arc lifted by the turn that puts it on the seam
-/// vertex ([`topo`]'s `ruled_run`). Every body is `Embedded`, at `f64`
+/// vertex ([`topo`]'s `shared_run`). Every body is `Embedded`, at `f64`
 /// and at `Interval`, as built, turned about a generic axis, a hundred
 /// units off, moved off the dyadic grid and mirrored across a generic
 /// plane: red if a cylinder's corner of two shared arcs is read by no

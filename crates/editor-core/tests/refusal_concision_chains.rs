@@ -783,7 +783,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, SectionShapeMismatch, Section, Profile, DomainNotUnit,
+            TooFewSections, SectionShapeMismatch, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -1150,10 +1150,10 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
-        NodeErrorKind::Skin(e) => {
+        NodeErrorKind::Skin { error: e, .. } => {
             use sweep::{ProfileRefusal as S, SkinError as E};
-            let mut levels = vec![level("SkinError", e)];
-            match e {
+            let mut levels = vec![level("SkinError", &**e)];
+            match &**e {
                 E::Section { source, .. } | E::Profile(source) => {
                     levels.push(level("ProfileRefusal", source));
                     match source {
@@ -1163,6 +1163,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::TooFewSections { .. }
                 | E::SectionShapeMismatch { .. }
+                | E::PlacementCount { .. }
+                | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
                 | E::NoParameterStep { .. }
                 | E::BadDegree { .. }
@@ -3278,29 +3280,29 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         (
             "NotRigid/scale",
             E::NotRigid {
-                check: "transform_rigid_col0_unit",
+                check: geom_core::RigidCheck::Col0Unit,
             },
         ),
         (
             "NotRigid/shear",
             E::NotRigid {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
             },
         ),
         (
             "NotRigid/mirror",
             E::NotRigid {
-                check: "transform_rigid_det_plus_one",
+                check: geom_core::RigidCheck::DetPlusOne,
             },
         ),
         (
             "Undecided",
             E::Undecided {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
                 source: Indeterminate {
                     margin: MarginDiag::value(5.0e-9),
                     band,
-                    predicate: Some("transform_rigid_col01_orth"),
+                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
                     terminal_sliver: false,
                 },
             },
@@ -3755,17 +3757,95 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
     rows
 }
 
+/// A loft's skin refusal over three profiles.
+fn skinned(error: sweep::SkinError) -> NodeErrorKind {
+    NodeErrorKind::Skin {
+        error: Box::new(error),
+        sections: (1..=3).map(|n| RecipeNodeId::new(0, tagged(n))).collect(),
+    }
+}
+
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
-    use sweep::SkinError as E;
+    use sweep::LoopForm as F;
+    use sweep::{SectionMismatch::Vertices, SkinError as E};
+    let outline = |vertices, form, number| sweep::LoopOutline {
+        // The two loops of a pair, by their numbers.
+        section: if number == Some(1) { 0 } else { 2 },
+        vertices,
+        form,
+        number,
+    };
+    let mismatched = |mismatch| E::SectionShapeMismatch {
+        section: 2,
+        mismatch,
+    };
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         (
             "SectionShapeMismatch",
-            E::SectionShapeMismatch {
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(9, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(kernel)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Unsaid, Some(1)),
+                this: outline(9, F::Unsaid, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(2, F::Circle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle first)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(2, F::Circle, Some(1)),
+                this: outline(4, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(split)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(7, F::SplitCircle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(rectangle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(8, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(loops)",
+            mismatched(sweep::SectionMismatch::Loops { first: 2, this: 1 }),
+        ),
+        (
+            "PlacementCount",
+            E::PlacementCount {
+                sections: 3,
+                placements: 1,
+            },
+        ),
+        (
+            "NotCompatible",
+            E::NotCompatible {
                 section: 2,
                 expected: 4,
                 found: 5,
-                what: "segments",
             },
         ),
         (
@@ -3890,7 +3970,7 @@ fn skin() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(n, e)| (n.to_owned(), e))
         .chain(section_arms())
-        .map(|(n, e)| row(&format!("Skin/{n}"), NodeErrorKind::Skin(e)))
+        .map(|(n, e)| row(&format!("Skin/{n}"), skinned(e)))
         .collect()
 }
 

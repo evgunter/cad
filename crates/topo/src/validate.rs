@@ -1396,11 +1396,13 @@ pub enum ValidationError {
     /// edge is certifiable as neither a corner nor a smooth join,
     /// whatever its description. Along a tangency, the stations' material
     /// pairings or ends can also differ ([`geom_brep::MixedStations`]),
-    /// a material verdict the stations never established.
+    /// a material verdict the stations never established, and the
+    /// stations can disagree with the contact reader's one reading of
+    /// the whole edge.
     MixedDihedral {
         /// The mixed edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
     /// Tier 3, **the transience fence** (U2's Q2 as corrected by Ev
@@ -3141,10 +3143,7 @@ pub enum WedgeCheck {
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations; or the contact reader decides another
-    /// class over the edge than its stations read
-    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), the two
-    /// readings disagreeing. Check 4 reads it
+    /// a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -4469,9 +4468,11 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                 DEFECT.into(),
                 source.refusal(),
             ),
-            // Raised on an extent decided zero at the band and on a
-            // quadrature area whose enclosure reaches zero: a face too
-            // thin to certify, not a contradiction in the body.
+            // Raised on an extent decided zero at the band (a quadrature
+            // area whose upper bound is in the band; one that straddles it
+            // escalates instead) and by the convergence meter's guard on
+            // an area enclosure reaching zero: a face too thin to
+            // certify, not a contradiction in the body.
             P::DegenerateFace => {
                 let end = geom_brep::recourse::End::Sized(
                     geom_brep::props::FACE_EXTENT,
@@ -5445,14 +5446,11 @@ impl ValidationError {
             Self::SliverDihedral { check, cause, .. } => {
                 write!(f, "{}. {}", check.lead(), at_rest(check.end(cause)))
             }
-            Self::MixedDihedral { stations, .. } if stations.is_first_order() => {
-                write!(f, "along an edge, {stations}. Recourse: {}", WEDGE.lever)
-            }
-            // A pairing or an end that differs along a tangency: a
-            // material verdict no edit is known to reach.
-            Self::MixedDihedral { stations, .. } => {
-                write!(f, "along an edge, {stations}. {DEFECT}")
-            }
+            Self::MixedDihedral { stations, .. } => write!(
+                f,
+                "along an edge, {stations}. {}",
+                stations.ending(format_args!("Recourse: {}", WEDGE.lever), DEFECT)
+            ),
             Self::TransverseNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces cross is stored as a conventional curve, though \
@@ -6375,13 +6373,7 @@ impl ValidationError {
                 | Merge::KeptBoundaryMixed { .. }
                 | Merge::KeptBoundaryUndecided { .. } => Err(Aborts),
             },
-            Self::MixedDihedral { stations, .. } => {
-                if stations.is_first_order() {
-                    Ok(Refusal::InBand)
-                } else {
-                    Err(Aborts)
-                }
-            }
+            Self::MixedDihedral { stations, .. } => stations.refusal(Refusal::InBand),
             // Within the band of a half-sphere threshold.
             Self::SeamRegionCoverUnresolved { .. } => Ok(Refusal::InBand),
             Self::CensusUndecidable { reason, .. } => match reason {
@@ -9065,7 +9057,7 @@ pub(crate) fn tier3_local_checks_marked<
         // Re-certification runs through the scalar's edge door
         // (`EdgeCurve::reattach`): every check at a certifying scalar, at
         // every door alike, and nothing at a dual, the wedge
-        // levered at the edge's two faces' reach. The edge's locus
+        // the faces' parting over the narrower one's run. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
         // the op metered it (`Body::stated_pair_image`, an
@@ -9079,14 +9071,12 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        let reach = wedges.reach(
-            [sides.plus.face, sides.minus.face],
-            curve.carrier(),
-            (t0, t1),
-        );
-        reaches.insert(edge_key, reach);
         let faces = [sides.plus.face, sides.minus.face];
-        let runs = wedges.runs_from_edge(faces, curve.carrier(), (t0, t1));
+        let reach = wedges
+            .reach(faces, curve.carrier(), (t0, t1))
+            .across(edge_key);
+        let runs = reach.runs();
+        reaches.insert(edge_key, reach);
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
@@ -9205,9 +9195,10 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        // The wedge is levered at the farther face's extent, never the
-        // edge's own (`crate::wedge_reach`), read once by check 2 under
-        // the same three guards as this loop's.
+        // The wedge is the faces' parting over the narrower one's run
+        // from the edge, never the edge's own length
+        // (`crate::wedge_reach`), read once by check 2 under the same
+        // three guards as this loop's.
         let reach = reaches
             .get(edge_key)
             .map(|r| r.bounds())

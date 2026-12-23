@@ -619,7 +619,7 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
             .mid_point(),
     };
     let (n_own, n_mate) = (own_at.normal_along(along), mate_at.normal_along(along));
-    match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
+    match geom_brep::classify_dihedral_across(s_own, s_mate, p, along, extent, band) {
         Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
         Ok(geom_brep::Dihedral::Corner(_)) => {}
         Err(escalation) => return Err(sliver(escalation.diag())),

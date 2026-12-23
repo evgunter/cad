@@ -2335,3 +2335,59 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **The round hole's 20 asks all embed** on main since PR 9706, each under 0.3 s. Its row is closed.
 - **The moving V-notch still refuses 17 of 18**, and not mainly for the reason its row gave. At every member the pair is certified on one face's own plane. Over the family that reading loses its correlation, and the cone frame then fails as well.
 - **No design yet.** The V-notch is made up. The at-rest gate would pose 339 asks of this kind in editor-core's tests and only the round hole's were run, so the lane runs the rest first.
+
+## 2026-12-23 00:55Z — main's thin-slab red is mended; the moving corner is not a P1 (orchestrator)
+
+- **PR 9814** (the thin slab's test row) merged at 00:15Z. Its four tests pass on merged main. The refusals were right at the band's edge, and the test was wrong.
+  - The two pairs just past the band refuse because the cells read a turned straight edge as its axis-aligned box. An ordinary prism is refused for it too: `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned` (P2).
+  - It is the first row of the reviewer comparison. The row gives the merge as about 00:20Z; it was 00:15Z, 3 h 31 min from dispatch.
+- **The at-rest gate's 564 asks over a moving two-line corner were run whole: 551 embed.** The other 13 embed within three halvings of the leaf, and none is a leaf the drive certifies. The moving corner's row goes to P2 with no design. Eight of the 13 are the part ask's: `the-part-ask-over-a-family-refuses-a-leaf-whose-halves-embed` (P2).
+- **The rest ask, wired, refuses valid curved bodies for four causes**:
+  1. an ellipse trim at the vertex, which is the edge stratum's unit;
+  2. a circle edge against a torus with circle trims;
+  3. curved rests that spend `RUN_CUTS`, which a new lane is tracing;
+  4. a circle against a cone.
+
+  The wiring's lane traces 2 and 4. It lands after all four.
+- **PR 9827** (the section run): the first reviewer approves with fixes and has no MAJOR. The second is still running, and nothing is acted on before it reports. Both whole solids of the ball and the donut read `Embedded` on its head.
+- **Out**: the edge stratum; PR 9827's second review; the crossing search; the rest ask's wiring; the curved rests' trace.
+
+## 2026-12-23 01:55Z — the rest ask's causes are traced; three units in review (orchestrator)
+
+- **The wired rest ask's four causes, traced.** Each gets its unit, and the wiring goes to review once all have landed under it:
+  1. *An ellipse or spline trim at the vertex*: the edge stratum. Built as **PR 9856**, dual, letter M; the first review is running.
+  2. *A circle leaving a torus over its interior* (circle trims): `near_region_lifted` stands down on a chart with a singular point. On `embed/near-region-singular-charts`, dual, letter M, because a foot placed inside when it is outside reads a rest against surface the face does not have.
+  3. *Curved rests that spend `RUN_CUTS`* are three gaps, each its own unit, dual, letter M: the rounding of a near run's chord (`embed/near-run-chord`); a moved body's trim, which carries no certified error (`embed/moved-trim-bound`, row `placement-reads-no-trim-error-…`); and cones and tori placed at the band, which is cause 2's unit.
+  4. *A circle against a cone*: expected to clear with cause 2's unit, and to be shown by it.
+- **The rests cost 1,233 s of a 1,401 s first look.** Reading a run of a rest's feet at once may be ten times cheaper. That is a unit of its own after the wiring.
+- **PR 9827** (the section run): both reviews approve with fixes and neither has a MAJOR; the one code finding is a spindle's chart. The fix pass is running. Its slow set turned nothing red: 25 rows fail, and each fails the same way on the base.
+- **PR 9857** (the crossing proof's search ends over a family), single, full, letter M; its review is running. Families that ran the process out of memory now refuse at the pair budget. A second growth, in the distance ask, is filed on that branch (P2).
+- **PR 9859** moved the endpoint census's pin for PR 9775's new read in `props/bracket.rs`. PRs 9827 and 9857 each move `injective.rs`'s by two more, so the second to merge counts again.
+- **Filed**: `green/four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row`.
+- **Out**: two reviews (9856, 9857); 9827's fix pass; causes 2 and 3's units; the wiring, holding.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). The thirteen `brief-*.md` on `embed/w3-briefs` that called hosted CI the verification of record are changed to say so.
+  - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
+  - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+  - `memories/refusal-text-is-not-cause.md` is deleted (Ev, in chat, 2026-12-23). Many briefs on `embed/w3-briefs` list it as reading; leave it out of new ones.
+
+## 2026-12-23 04:30Z — the section run and the head beside any trim edge are merged; a fourth unit goes before the wiring (orchestrator)
+
+- **PR 9827 merged** (`56ce68e7be`): two shared edges at a straight angle are read as one run, on any chart where each edge reaches under a turn. Its two reviews disagreed on whether one row held the advance check. Both were right, of different mutants: either check alone refuses that fixture. A new row pins the advance by itself.
+- **PR 9856 merged** (`684b2a9b1c`): a rest's head is read beside a trim edge on any carrier, by one bound in place of the line's and the circle's closed forms. Review: no major finding, six minor, all fixed. Left open: a spline that all but stalls beside the point (P3, filed there).
+- **PR 9888 merged** (`c949071a9e`): the endpoint census's pin for PR 9839's eight reads in `offset_meters.rs`. The census is a slow test, so the `ci` profile does not run it. A unit that reads interval ends runs it by name: `cargo nextest run -p geom-core -E 'test(certified_endpoint_census::)'`.
+- **In a fix pass**: PR 9857 (no major, three minor) and PR 9867 (no major, four minor; a run cut to its floor lost its low end).
+- **PR 9890**, a moved body's trim placed at its own error, is in review.
+- **A run of a rest's feet comes before the rest ask's wiring**, not after it (`embed/rest-feet-run`, P1). An ellipse along a cylinder (`a_lens_cell_wide_past_its_ball`, `15v5` and `22v1`) spends its 65,536 cuts, since the pieces are cut to the trim's distance, about 1e-8. Read as one run, every pose clears in 71 pieces or fewer. Tipped cones need it and the singular charts' unit both.
+- **PR 9890 and `embed/near-region-singular-charts` conflict where git does not say**: `lift_boundary` takes the band as a third argument, and `surface_stratum_rows.rs` calls it with two. The second to land fixes it; the resolution is on `embed/rest-feet-run`.
+- **Busy mode**: our PRs stay in draft until their fixes are pushed, and a lane's listed local run is the gate.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  Your row that stops the census searching within one solid keeps its
+  scope; the search between solids goes when REACHHOLD's build lands.

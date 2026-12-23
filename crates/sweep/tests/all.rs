@@ -96,6 +96,8 @@ mod a_conical_ended_football_revolves;
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_crease_parts_past_the_band_over_its_narrower_face.rs"]
+mod a_crease_parts_past_the_band_over_its_narrower_face;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
 mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
 #[path = "a_curve_off_its_face_at_a_build_is_the_kernels.rs"]
@@ -150,6 +152,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_says_what_its_sections_differ_in.rs"]
+mod a_loft_says_what_its_sections_differ_in;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -158,6 +162,8 @@ mod a_lofted_lens_blade_certifies_its_sign;
 mod a_lofts_arc_junction_is_one_row_of_both_walls;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]
 mod a_lofts_chart_ends_read_as_placed;
+#[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
+mod a_lofts_finish_is_logged_alike_at_every_scalar;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on.rs"]

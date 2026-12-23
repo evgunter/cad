@@ -2,8 +2,11 @@
 id: the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent
 kind: issue
 title: section_cert's square-wall fuzzer finds a strip crossing at a tube circle's top read Tangent(section_torus_square_wall_fold_half) at the default eps, on seed 0x022535f5aad7ede2
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-23
+pr: 9872
+branch: sectarms/graze-row-reference
 priority: P2
 cost: M
 ---
@@ -219,3 +222,15 @@ crossing at a tube circle's top, `R 17.0401282414605`,
 - 2026-12-09, PR 7776's hosted gate (default ε, the slow set, the PR's merge with main of that day): `CAD_FUZZ_SEED=0x5b3c39c8d8f9e00d CAD_FUZZ_EFFORT=1` gives two mismatches of this kind, "a strip crossing at a tube circle's top … R-tan at Degeneracy { tangent: 0.013995218909811591, top: 5.303711109183595e-9 }: Tangent(\"section_torus_square_wall_fold_half\")" and one at `tangent: 0.15590707641842494, top: 1.4400409753534404e-9`. The PR does not reach the square arm (a plane × torus reading in `topo`); the gate's change filter selected the row for this diff.
 
 **Another seed, red on main (2026-12-06, EMBED's `embed/widths-as-signs` lane).** `CAD_FUZZ_SEED=0x0358bb715f0bb263 CAD_FUZZ_EFFORT=1` at the default eps gives 2 mismatches on `origin/main` at `baf615aee` (test profile at opt 1; the lane's change to `topo::injective`, which this arm does not read, switched off), both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")`: `R 40.176, r 4.3202, (e, z0, rc) (-43.507, -14.663, 10.866)`, tilt 0, `Degeneracy { tangent: 0.1496, top: 1.56e-9 }`; and `R 5.1696, r 4.5625, (e, z0, rc) (-11.212, 9.4714, 7.7850)`, tilt 2.1e-12, `Degeneracy { tangent: 1.113, top: 1.21e-9 }`.
+
+## Closed (2026-12-23)
+
+**The search was right, and so was the arm. Topo's reading of the arm's refusal was wrong.** The arm asks which side of the tube circle's top a crossing stands on (`section_torus_square_wall_fold_half`, `section_torus_square_wall_edge_over`). Where that margin is decided `Zero`, `geom_brep` refuses `SectionError::Unordered`, and topo reads R-order. Where it is undecided, in the band's gap, `geom_brep` refuses `SectionError::Escalated`, since the refusal stands by its margin (`work/onecopy/the-section-tables-refusal-states-no-standing.md`, 2026-11-10). `section_cert`'s `of_pair_section` read every escalation as R-tan, so it called a transversal crossing a tangency. That is why each recorded pose stands one to ten zeros from the top.
+
+`SectionError::crossing_side_undecided` now names such an escalation, and `of_pair_section` reads it R-order, for these two readings and for a cone crossing's two (`ruling_crossing_turn`, `ruling_crossing_side`), which are split the same way. The search is unchanged. `a_crossing_at_a_tubes_top_refuses_r_order` pins the pose on both sides of the top, in the zero and in the gap.
+
+This row now holds the family. Two copies closed into it, `main-red-the-square-wall-arm-search-mismatches-the-traced-section-at-a-seed` (GREEN) and `a-square-wall-strip-at-a-tube-circles-top-reads-tangent-at-the-fold-half` (SECTTORUS), and each keeps the seeds it recorded. The seeds from `square-wall-crossing-at-a-tubes-top-refuses-r-order`, which stays open for answering these poses, moved here: `0x0000000000003039`, `0x1d6e16a1245acf31`, `0x2a3bc317ec000517`, `0x2d854e95cb708d44`, `0x339a0ffc371059d8`, `0x55e1793adeb1c7e3`, `0x80d159b76d7315df`, `0x838f6bb8bc006541`, `0xa1ab1c0d0f7d7a02`, `0xa853a4936c699bbf`, `0xcd6fb650afffa55c`, `0xe0950175e9cd5888`, `0xf833f1903ca13458`, and `0x1`, `0x2` and `0x3039`. The latest is `0x7f632acbe7fe4b8c`.
+
+`the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12` is not this family and stays open: its refusal is the critical-gap sweep's, which runs before the arm.
+
+Replayed on the fix at `CAD_FUZZ_EFFORT=1`, the family's 97 recorded seeds pass at ε 1e-9 and at 1e-6. At 1e-12, 87 pass and ten fail, each on that other row's case and none on this one. At the latest seed the fold stands 1.448e-9 m inside the parallel (50 digits), so its side is in the gap at the default ε.

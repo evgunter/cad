@@ -1574,6 +1574,15 @@ impl<T: Real> Conic<T> for Circle<T> {
     }
 }
 
+/// How far short of its pole [`Ellipse::distance_below`] holds its
+/// multiplier, of the least semi-axis squared: `2⁻²⁰`.
+const FOOT_GAP: f64 = 1.0 / 1_048_576.0;
+
+/// The Newton steps [`Ellipse::distance_below`] takes: four leave a point
+/// just inside the tip of an ellipse thirty times longer than wide an
+/// eighth of its distance, and eight read it.
+const FOOT_STEPS: u32 = 8;
+
 /// **An ellipse's stored placement as its walk reads it**
 /// ([`Ellipse::stored`]).
 pub(super) struct Stored<T: Real> {
@@ -1628,6 +1637,78 @@ impl<T: Real> Ellipse<T> {
             self.at.u_ref() * self.semi_u.get(),
             self.at.v_ref() * self.semi_v.get(),
         )
+    }
+
+    /// **How far `p` stands from the ellipse, from below**: the greater of
+    /// its gauge ([`Self::gauge_at`]) and a bound that is the distance
+    /// itself at the right multiplier.
+    ///
+    /// With `(u, v)` the unit coordinates of `p`'s foot
+    /// ([`Conic::unit_in_plane`]), `F` its level ([`Conic::level_at`]) and
+    /// `h` its height, every `λ > −min(a, b)²` has
+    ///
+    /// `|p − q|² ≥ h² + λ·F − λ²·(u²/(a² + λ) + v²/(b² + λ))`
+    ///
+    /// for every point `q` of the ellipse: the right side is `h²` plus the
+    /// least over the whole plane of `|foot − q|² + λ·F(q)`, a convex
+    /// quadratic in `q` for such a `λ`, and `F` is zero on the ellipse. So
+    /// no choice of `λ` can read past the distance, and none is decided:
+    /// the greatest of the bounds at a few is taken.
+    ///
+    /// The best `λ` makes the bound the distance. It is the root of
+    /// `(u·a²/(a² + λ))² + (v·b²/(b² + λ))² = 1`, or `−min(a, b)²` where
+    /// that has none (a point of the long axis past the tip's centre of
+    /// curvature, whose nearest points are a pair off the axis). The
+    /// `λ` read are:
+    /// - `−min(a, b)²`, held a [`FOOT_GAP`]th short of the pole, which
+    ///   costs the bound that share of its square;
+    /// - the greatest `λ` at which one term alone is 1, never past the
+    ///   root;
+    /// - [`FOOT_STEPS`] Newton steps from zero, on the reciprocal of the
+    ///   root of the sum, which is concave in `λ`.
+    ///
+    /// Short of convergence the bound is low and still a bound. It is
+    /// short only by the tip of an ellipse many times longer than wide.
+    ///
+    /// At `f64` it is computed as if exact. Its two terms are together at
+    /// the scale of the squared offset of `p` from the centre, so `p` far
+    /// off a thin ellipse's flat side reads ulps of that square over the
+    /// distance; beside the ellipse both terms are small with the level.
+    /// At a box scalar every step is enclosed, and the low end is under
+    /// the distance of every point and every ellipse in the boxes.
+    #[must_use]
+    pub fn distance_below(&self, p: Point3<T>) -> T {
+        let one = T::one();
+        let (u, v) = self.unit_in_plane(p);
+        let (level, _) = self.level_at(p);
+        let (a, b) = self.semi_axes();
+        let (aa, bb) = (a.powi(2), b.powi(2));
+        let (uu, vv) = (u.powi(2), v.powi(2));
+        let bound = |l: T| l * level - l.powi(2) * (uu / (aa + l) + vv / (bb + l));
+        let pole = aa.min(bb) * (T::from_f64(FOOT_GAP) - one);
+        let least = pole.max(aa * (u.abs() - one)).max(bb * (v.abs() - one));
+        // Past this both terms' sum is under 1, so the root is not.
+        let most = aa.max(bb) * (u.abs() + v.abs());
+        let mut best = bound(pole).max(bound(least));
+        let mut l = T::zero();
+        for _ in 0..FOOT_STEPS {
+            let (ra, rb) = (l / aa, l / bb);
+            let (wa, wb) = (one / (one + ra), one / (one + rb));
+            let (ta, tb) = (uu * wa.powi(2), vv * wb.powi(2));
+            let sum = ta + tb;
+            // `sum − 1`, read from the level so it does not cancel beside
+            // the ellipse.
+            let two = T::from_f64(2.0);
+            let excess = level - ta * ra * (two + ra) - tb * rb * (two + rb);
+            let slope = ta * wa / aa + tb * wb / bb;
+            l = (l + sum * excess
+                / ((sum.sqrt() + one) * slope.max(T::from_f64(f64::MIN_POSITIVE))))
+            .max(least)
+            .min(most);
+            best = best.max(bound(l));
+        }
+        let foot = (self.height_of(p).powi(2) + best.max(T::zero())).sqrt();
+        foot.max(self.gauge_at(T::zero()).distance_below(p))
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along
@@ -3774,6 +3855,10 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod door_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod distance_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
