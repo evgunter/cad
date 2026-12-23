@@ -171,12 +171,18 @@ mod msolve5_unplaced_read_badge;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_reader_review.rs"]
+mod one_reader_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
 mod panel_edits;
+#[path = "part_product.rs"]
+mod part_product;
 #[path = "part_product_carried.rs"]
 mod part_product_carried;
+#[path = "part_product_review.rs"]
+mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "pattern_member_pick.rs"]
