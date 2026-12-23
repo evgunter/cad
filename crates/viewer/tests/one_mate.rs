@@ -2037,3 +2037,74 @@ fn a_contradiction_with_no_button_says_what_to_remove() {
          Remove one of them. As flush, mate 2 asks it to face the way mate 1 does"
     );
 }
+
+// ---- Reviewer rows (10093) ------------------------------------------
+
+/// **The sense a contradiction names is one that agrees**: with the row
+/// it names read as it says, the two no longer ask opposite ways. Swept
+/// over a direction mate along each axis of a frame mate, either first.
+#[test]
+fn rv_the_sense_named_is_one_that_agrees() {
+    let mut wrong = Vec::new();
+    let mut told = 0;
+    for frame_first in [false, true] {
+        for along in ["the frame's x", "the frame's z"] {
+            for flip in [false, true] {
+                let mut scene = Scene::blocks(EVEN);
+                let [on, to] = scene.axes(EVEN);
+                let top = MATING_HEIGHT[LEFT];
+                let frame = vec![
+                    on,
+                    scene.vertex(RIGHT, [0.02, -0.02, 0.0]),
+                    to,
+                    scene.vertex(LEFT, [0.02, -0.02, top]),
+                ];
+                let direction = if along == "the frame's z" {
+                    scene.ends().to_vec()
+                } else {
+                    vec![
+                        rv_wall_along_x(&scene, RIGHT),
+                        rv_wall_along_x(&scene, LEFT),
+                    ]
+                };
+                let mut tool = scene.editor();
+                let mates = [(VarKind::Frame, frame), (VarKind::Direction, direction)];
+                let order = if frame_first { [0, 1] } else { [1, 0] };
+                for (nth, at) in order.into_iter().enumerate() {
+                    let (kind, picks) = mates[at].clone();
+                    mated_by(&scene, &mut tool, kind, picks);
+                    let sense = kind == VarKind::Direction && flip;
+                    tool.set_sense(nth, sense);
+                    assert_eq!(scene.offered(&mut tool), nth == 0, "{:?}", tool.pending());
+                }
+                let Some(opposite) = scene.session.way_out(&tool).opposite else {
+                    continue;
+                };
+                told += 1;
+                let mut turned = tool.clone();
+                turned.set_sense(opposite.turned.row, opposite.turned.flip);
+                assert!(!scene.offered(&mut turned));
+                if let Some(still) = scene.session.way_out(&turned).opposite {
+                    wrong.push(format!(
+                        "{along}, frame first {frame_first}: said {:?}; so turned: {:?}",
+                        opposite.to_string(),
+                        still.to_string()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(told > 0, "some pair contradicts");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The wall of `body` facing its own `+x`.
+fn rv_wall_along_x(scene: &Scene, body: usize) -> MatePick {
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    let node = scene.bodies[body];
+    let name = pncad::select::all_faces(ev, node)
+        .into_iter()
+        .find(|name| pncad::select::face_frame(ev, node, name).is_ok_and(|pose| pose.axis.x > 0.5))
+        .expect("a wall facing +x");
+    scene.face(body, name)
+}
