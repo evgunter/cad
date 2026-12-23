@@ -52,8 +52,7 @@ FLUSHTAIL — the join's tail: the side reader's bounds and ledgers, the glue do
 **The join's tail.** FLUSH's P3 and P4 rows, cut from it along its
 priority seam on 2026-10-20.
 
-- **The side reader's own bounds and ledgers:** the lane-free volume
-  sign's rounding bound (`the-lane-free-rounding-bound-…`), the volume
+- **The side reader's own bounds and ledgers:** the volume
   backstop's +V posture (`the-volume-backstops-plus-v-posture-…`), and
   `revalue_corpus`'s pairing of the reader's decisions
   (`revalue-pairs-the-ray-casters-decisions-…`).

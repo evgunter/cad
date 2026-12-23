@@ -2,8 +2,10 @@
 id: two-node-reading-arms-no-row-reaches
 kind: issue
 title: Two node-reading arms no row reaches: a sweep germ at a node, and a site on two arcs off their shared node
-status: open
+status: review
 opened: 2026-11-03
+branch: sectarms/spline-node-at-rest-osculating
+pr: 9826
 priority: P3
 cost: E
 ---
@@ -79,3 +81,20 @@ that reads a third equal wall's node (`node::bisector_datum`, a sector on
 another wall of the piercing body), or a germ of a ring in the piercing
 body's own face at a node (`vtxfac::faces_holding_pierce`). Neither is
 built here and neither is shown unreachable.
+
+## Both arms are reached (2026-12-22)
+
+- **The germ at a node.** The plane × cone lane's
+  `plane_cone_carried_rows::each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node`
+  asks `join::germ_branch` at the cone's apex, a node of the carried
+  section, and pins `NodeUnbuilt { GermOnNode }`. The arm reads no
+  surface kind. Red under m10 (the arm answering `SectionPick::Only`). No
+  boolean reaches the arm yet: the saddle's four chords now certify at
+  rest, and its ops stop where the join pairs the chord ends at the node
+  (`a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired`).
+- **Two arcs off their shared node.**
+  `pair_section::wiring::a_site_on_two_arcs_of_one_node_off_it_escalates`
+  builds a section of two straight arcs that leave one node an angle of
+  the band's zero apart, a crossing no classified pair lists, and pins
+  the escalation on `section_site_at_node` in either order. Red under m9
+  (the last arc read kept).
