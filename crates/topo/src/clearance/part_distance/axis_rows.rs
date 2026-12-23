@@ -2,11 +2,13 @@
 //! ([`super::off_round_along`]), where a point has a circle of nearest
 //! points on the surface and its distance no gradient: each read whole, by
 //! the floor the asks read first ([`super::piece_of`]), beside its least
-//! distance in closed form.
+//! distance in closed form; and the half-plane readings against the
+//! surface's own points, and beside the older floors.
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
+use super::rows::{floors, to_its_points};
 use super::{Stretch, off_round_along, past_the_band, piece_of};
 
 fn tol() -> Tol {
@@ -44,19 +46,10 @@ fn floor(surface: &Surface<f64>, pose: &RigidMotion<f64>, from: [f64; 3], to: [f
 /// The surface, stated about `z` at the origin, on the frame `pose` moves
 /// that one to.
 fn on_frame(surface: &Surface<f64>, pose: &RigidMotion<f64>) -> Surface<f64> {
-    let frame = geom::Frame::new(
-        pose.transform_point(Point3::origin()),
-        pose.transform_vec(Vec3::unit_z()),
-        pose.transform_vec(Vec3::unit_x()),
-    );
-    match *surface {
-        Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
-        Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
-        Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
-        Surface::Spindle { sheet, .. } => Surface::Spindle { frame, sheet },
-        _ => unreachable!("a surface of revolution"),
-    }
+    let mut moved = surface.clone();
+    let frame = moved.frame_mut().unwrap();
+    *frame = frame.moved(pose);
+    moved
 }
 
 fn about_z() -> geom::Frame<f64> {
@@ -127,12 +120,16 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
 }
 
 /// **A segment along the axis of a round surface that meets it, or that
-/// does not, reads its distance to it whole**: from a pole, in and out,
-/// 9, 11 and 1000 ε along what separates them, a sphere, an apple and a
-/// lemon (`R = ±0.4`, `r = 1`, whose poles stand at `√(r² − R²)`); and
-/// beside the axis of a cylinder and of a ring torus, on it (the radius;
-/// the hole's) and out where 9 and 11 ε part them. Red where a sheet's
-/// `R` is read unsigned off its axis, or a surface is left unread.
+/// does not, reads the distance to its circle or its wall whole**: from a
+/// pole, in and out, 9, 11 and 1000 ε along what separates them, a sphere,
+/// an apple and a lemon (`R = ±0.4`, `r = 1`, whose poles stand at
+/// `√(r² − R²)`); and beside the axis of a cylinder and of a ring torus, on
+/// it (the radius; the hole's) and out where 9 and 11 ε part them. A
+/// sheet's circle is a bound from below: inside the apple's pole and
+/// outside the lemon's tip the sheet's nearest point is the pole itself,
+/// which is farther. Red where a sheet is left unread or its `R` is read
+/// unsigned. A sphere, a cylinder and a ring torus are read here by the
+/// level they stand at ([`super::off_level`]).
 #[test]
 fn a_segment_beside_a_round_surfaces_axis_reads_its_distance_whole() {
     let eps = band().zero();
@@ -262,47 +259,111 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The least distance from `p` to `surface` over its own points, on the
-/// meridian at `p`'s azimuth `u`, where the nearest one lies: `v` over the
-/// chart's range, the best of a coarse pass closed in on. Never less than
-/// the least distance.
-fn to_its_points(surface: &Surface<f64>, u: f64, p: Point3<f64>) -> f64 {
-    use core::f64::consts::{FRAC_PI_2, PI};
-    let (mut lo, mut hi) = match surface {
-        Surface::Sphere { .. } => (-FRAC_PI_2, FRAC_PI_2),
-        Surface::Torus { .. } => (-PI, PI),
-        Surface::Spindle { sheet, .. } => {
-            let (major, minor) = sheet.radii();
-            let end = (-major / minor).acos();
-            (-end, end)
-        }
-        // One nappe, as a face has.
-        Surface::Cone { .. } => (0.0, 8.0),
-        Surface::Cylinder { .. } => (-8.0, 8.0),
-        _ => unreachable!("a surface of revolution"),
+/// **Each half-plane reading clears, off each surface it is read on, a
+/// stretch that no other floor does**: along the stretch
+/// ([`off_round_along`]), a segment on the axis of a cone, an apple and a
+/// lemon, and an arc in a plane along the axis of a cylinder and a ring
+/// torus; jointly along an arc ([`geom::cover::arc_off_round`]), one about
+/// the axis of the cone and the lemon and one in a tilted plane off the
+/// others. In both poses the named reading is past the band and every other
+/// floor reads no distance. Red where the reading leaves the surface
+/// unread.
+#[test]
+fn each_half_plane_reading_clears_what_no_other_floor_does() {
+    use Vec3 as V;
+    let sheet = |major| Surface::Spindle {
+        frame: about_z(),
+        sheet: geom::SpindleSheet::fixture(major, 1.0, tol()),
     };
-    let (first, last) = (lo, hi);
-    let mut best = f64::INFINITY;
-    for _ in 0..4 {
-        let step = (hi - lo) / 32.0;
-        let mut at = lo;
-        for i in 0..=32 {
-            let v = (lo + step * f64::from(i)).clamp(first, last);
-            let d = (surface.eval(u, v) - p).norm();
-            if d < best {
-                (best, at) = (d, v);
+    let cone = Surface::Cone {
+        frame: about_z(),
+        half_angle: geom::HalfAngle::fixture(0.4),
+    };
+    let cylinder = Surface::Cylinder {
+        frame: about_z(),
+        radius: geom::Radius::fixture(0.7, tol()),
+    };
+    let ring = Surface::Torus {
+        frame: about_z(),
+        ring: geom::RingTorus::fixture(1.0, 0.3, tol()),
+    };
+    let tilted = V::new(1.0, 0.0, 1.0);
+    let mut wrong = Vec::new();
+    for (pose, motion) in &poses() {
+        let at = |p: [f64; 3]| motion.transform_point(Point3::new(p[0], p[1], p[2]));
+        let on_axis = |from: f64, to: f64| {
+            let up = UnitVec3::squared(motion.transform_vec(V::unit_z()));
+            (Curve3::line(at([0.0, 0.0, from]), up), (0.0, to - from))
+        };
+        let arc = |c: [f64; 3], n: V<f64>, u: V<f64>, r: f64, t: (f64, f64)| {
+            let [n, u] = [n, u].map(|v| motion.transform_vec(v));
+            (Curve3::circle(at(c), n, geom_core::Size::fixture(r), u), t)
+        };
+        let coaxial = |h: f64, r: f64| arc([0.0, 0.0, h], V::unit_z(), V::unit_x(), r, (0.0, 3.0));
+        let beside = |c: [f64; 3], n: V<f64>, r: f64, t: (f64, f64)| {
+            arc(c, n, n.cross(V::new(0.0, 1.0, 2.0)), r, t)
+        };
+        let rows = [
+            ("along", "cone", &cone, on_axis(0.5, 1.0)),
+            ("along", "apple", &sheet(0.4), on_axis(-0.3, 0.3)),
+            ("along", "lemon", &sheet(-0.4), on_axis(-0.3, 0.3)),
+            (
+                "along",
+                "cylinder",
+                &cylinder,
+                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.1, 1.0)),
+            ),
+            (
+                "along",
+                "ring torus",
+                &ring,
+                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.4)),
+            ),
+            ("arc", "cone", &cone, coaxial(0.5, 2.0)),
+            (
+                "arc",
+                "apple",
+                &sheet(0.4),
+                beside([-0.3, 0.0, -0.2], tilted, 0.6, (-2.3, -0.9)),
+            ),
+            ("arc", "lemon", &sheet(-0.4), coaxial(0.0, 0.3)),
+            (
+                "arc",
+                "cylinder",
+                &cylinder,
+                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.1, 1.6)),
+            ),
+            (
+                "arc",
+                "ring torus",
+                &ring,
+                beside([1.5, 0.0, 0.4], tilted, 0.7, (0.1, 1.6)),
+            ),
+        ];
+        for (reading, what, surface, (curve, t)) in rows {
+            let curve = curve.fixture_at(geom_core::lift::Certified);
+            let surface = on_frame(surface, motion).fixture_at(geom_core::lift::Certified);
+            let floors = floors(&curve, t, &surface);
+            let right = floors.iter().all(|&(name, floor)| {
+                if name == reading {
+                    past_the_band(floor, band())
+                } else {
+                    floor <= 0.0
+                }
+            });
+            if !right {
+                wrong.push(format!("{what}, {pose}, by {reading}: {floors:?}"));
             }
         }
-        (lo, hi) = ((at - step).max(first), (at + step).min(last));
     }
-    best
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// **The half-plane reading is never past the true distance, at each
 /// formula's boundary**: against the surface's own points and not the
 /// formula, a sheet beside `R = 0` on either side, at the horn and a
-/// thousandth short of it, and a lemon about to close, with a sphere, a
-/// ring torus, a cylinder and a cone's one nappe. The stretches cross the
+/// thousandth short of it, and a lemon about to close, with a ring torus,
+/// a cylinder and a cone. The stretches cross the
 /// axis (an enclosure of `ρ` that straddles it), run along it through each
 /// pole and past an apex, start nearer the other sheet of the pair than
 /// their own, and are spread about the surface; each is read whole and in
@@ -324,13 +385,6 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
         ("horn", sheet(1.0)),
         ("apple beside the horn", sheet(0.999)),
         ("lemon about to close", sheet(-0.999)),
-        (
-            "sphere",
-            Surface::Sphere {
-                frame: about_z(),
-                radius: geom::Radius::fixture(1.0, tol()),
-            },
-        ),
         (
             "ring torus",
             Surface::Torus {
@@ -408,14 +462,15 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
             ];
             for (curve, end) in curves {
                 let at = curve.fixture_at(geom_core::lift::Certified);
-                let quarter = end / 4.0;
-                let pieces = (0..4).map(|i| (quarter * f64::from(i), quarter * f64::from(i + 1)));
-                for (t0, t1) in pieces.chain([(0.0, end)]) {
-                    let truth = (0..=8)
-                        .map(|i| {
-                            let p = curve.eval(t0 + (t1 - t0) * f64::from(i) / 8.0);
-                            to_its_points(surface, p.y.atan2(p.x), p)
-                        })
+                // Its distance at each sixteenth, and the least over a range.
+                let step = end / 16.0;
+                let off: [f64; 17] =
+                    core::array::from_fn(|i| to_its_points(surface, curve.eval(step * i as f64)));
+                for (i, j) in [(0_u8, 4_u8), (4, 8), (8, 12), (12, 16), (0, 16)] {
+                    let (t0, t1) = (step * f64::from(i), step * f64::from(j));
+                    let truth = off[usize::from(i)..=usize::from(j)]
+                        .iter()
+                        .copied()
                         .fold(f64::INFINITY, f64::min);
                     let along = off_round_along(&lifted, &Stretch::of(&at, (t0, t1)).unwrap());
                     let arc = geom::cover::arc_off_round(&lifted, &at, (t0, t1));

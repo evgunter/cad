@@ -36,18 +36,16 @@
 //! distance to the face's points in the cell from below, and a part with
 //! no piece drops the cell. Nothing curved is read as a part. Each piece
 //! is also read off the face's whole carrier where it has a closed form
-//! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
-//! a cone), a distance to the whole carrier and so to any part of it from
-//! below; off a plane a straight piece is read exactly in any pose, where
-//! its box is as thick as it is long, and so is one along the axis of a
-//! surface of revolution ([`off_round_along`]). The high end is a distance between a
-//! point of the part and a point certainly on the face: a point of the
-//! face's boundary ([`NearRun`]'s high end, over every boundary edge and
-//! vertex of the face, each over its own span), or the centre station
-//! of a cell decided [`CellRegion::Inside`], every point of which is a
-//! point of the face. A station of a cell not decided inside is never
-//! taken as on the face. Nothing asks where on the face the least is
-//! attained.
+//! ([`piece_of`]), a distance to the whole carrier and so to any part of
+//! it from below; off a plane a straight piece is read exactly in any
+//! pose, where its box is as thick as it is long. The high end is a
+//! distance between a point of the part and a point certainly on the
+//! face: a point of the face's boundary ([`NearRun`]'s high end, over
+//! every boundary edge and vertex of the face, each over its own span), or
+//! the centre station of a cell decided [`CellRegion::Inside`], every
+//! point of which is a point of the face. A station of a cell not decided
+//! inside is never taken as on the face. Nothing asks where on the face
+//! the least is attained.
 //!
 //! Each reading is refined best-first (the pair holding the least low,
 //! its wider side halved) until its low end passes the band or its high
@@ -141,17 +139,19 @@ fn off_flat(
     }
 }
 
+/// The least magnitude among a carrier's signed `forms`, from below.
+fn nearest_form(forms: impl IntoIterator<Item = Interval>) -> f64 {
+    let magnitudes = forms.into_iter().map(least_magnitude);
+    magnitudes.reduce(f64::min).unwrap_or(0.0)
+}
+
 /// **The box `b`'s distance to the whole carrier, from below**: the
 /// least magnitude of its signed forms ([`signed_forms`]), and its range
 /// off a carrier at a level ([`off_level`]), the greater. Zero for any
 /// other carrier.
 fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
-    let forms = signed_forms(surface, b).map_or(0.0, |forms| {
-        forms
-            .iter()
-            .map(|(g, _)| least_magnitude(*g))
-            .fold(f64::INFINITY, f64::min)
-    });
+    let forms = signed_forms(surface, b)
+        .map_or(0.0, |forms| nearest_form(forms.into_iter().map(|(g, _)| g)));
     let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
     forms.max(level)
 }
@@ -764,34 +764,29 @@ fn plane_feet(
 /// however long it is, where its box, as thick as it is long once posed,
 /// reads none. Zero where it does not certify.
 fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
-    let least = forms_along(surface, s).map_or(0.0, |forms| {
-        forms
-            .iter()
-            .map(|g| least_magnitude(*g))
-            .fold(f64::INFINITY, f64::min)
-    });
-    if least.is_finite() { least } else { 0.0 }
+    forms_along(surface, s).map_or(0.0, nearest_form)
 }
 
 /// **A stretch's distance to a whole surface of revolution from below,
-/// read in its meridian half-plane** ([`geom::cover::off_meridian`]): its
+/// read in its meridian half-plane** ([`geom::cover::Meridian`]): its
 /// height `h = w·n` along the axis and its offset `ρ = |w × n|` from it,
 /// `w` from the frame's origin and `n` the axis, each by the mean value
-/// ([`Stretch::mean`]) of a quantity affine in the point. The distance's
-/// own gradient, which [`off_carrier_along`] reads, has no value on the
-/// axis, where a circle of feet is as near; `h` and `w × n` have theirs
-/// everywhere, so a stretch along the axis reads its distance however
-/// long it is. `ρ` and `h` are enclosed apart: a slanted stretch near the
-/// surface is [`off_carrier_along`]'s. Zero for any other carrier, and
+/// ([`Stretch::mean`]) of a quantity affine in the point. On the axis the
+/// distance has no gradient for [`off_carrier_along`] to read, and `h`
+/// and `w × n` have theirs. Zero for a carrier with no such meridian, and
 /// where a spline's derivative does not evaluate.
 fn off_round_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
-    let (Some(frame), Some(rate)) = (geom::cover::round_frame(surface), s.rate()) else {
+    let (Some(frame), Some(meridian), Some(rate)) = (
+        surface.frame(),
+        geom::cover::Meridian::of(surface),
+        s.rate(),
+    ) else {
         return 0.0;
     };
     let (w, n) = (s.mid - frame.origin(), frame.axis_unit().get());
     let h = s.mean(w.dot(n), rate.dot(n));
     let rho = s.mean(w.cross(n), rate.cross(n)).norm();
-    geom::cover::off_meridian(surface, rho, h)
+    meridian.off(rho, h)
 }
 
 /// `h` kept where it is the least distance found yet.
@@ -801,21 +796,44 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
     }
 }
 
+/// **The distance of `carrier`'s stretch over `t` to the whole of
+/// `surface`, from below, by the stretch's cover**: its range about a
+/// level's sites ([`off_level`]), and its support along a plane's normal
+/// from its middle `on`'s distance ([`off_flat`]). Zero where it has no
+/// cover.
+fn off_cover_along(
+    surface: &geom::Surface<Interval>,
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    on: &Point3<Interval>,
+) -> f64 {
+    carrier
+        .cover_over(geom::cover::ParamWindow::new(
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t0),
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t1),
+        ))
+        .map_or(0.0, |piece| {
+            off_level(surface, &piece).max(off_flat(surface, &piece, on))
+        })
+}
+
 /// **The piece of `carrier` over `t`, enclosed, with its floor**: its
 /// distance to the WHOLE carrier of `surface` from below, the greatest
-/// of six readings, each a distance from below wherever it applies and
+/// of these readings, each a distance from below wherever it applies and
 /// zero elsewhere, so their max is one too:
 /// - [`carrier_floor`], the box's: the least magnitude of the carrier's
 ///   signed forms (plane, sphere, cylinder, ring torus; a cone's two
 ///   lines), and its range off a carrier at a level;
-/// - [`off_level`] and [`off_flat`], the piece's cover's: its range about
-///   a level's sites, and its support along a plane's normal from its
-///   middle's distance, which read an arc or a segment as it runs rather
-///   than as its box;
+/// - [`off_cover_along`], the piece's cover's, about a level's sites or
+///   along a plane's normal, which reads an arc or a segment as it runs
+///   rather than as its box; off a sphere, and for a segment beside the axis of
+///   a cylinder or a ring torus, the level's is the whole distance;
 /// - [`geom::cover::arc_off_round`], an arc read jointly in
 ///   `(ρ, h)` off a surface of revolution;
 /// - [`off_round_along`], the piece's `ρ` and `h` each along it, which
-///   reads a piece on such a surface's axis or beside it;
+///   reads a piece on the axis of a cone or a spindle, or beside it;
 /// - [`off_carrier_along`], the mean value along the piece, which reads a
 ///   piece running along the carrier however long it is.
 fn piece_of(
@@ -834,18 +852,8 @@ fn piece_of(
         }
     });
     let (enc, on) = (stretch.enc, stretch.mid);
-    let along = carrier
-        .cover_over(geom::cover::ParamWindow::new(
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            Interval::from_f64(t0),
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            Interval::from_f64(t1),
-        ))
-        .map_or(0.0, |piece| {
-            off_level(surface, &piece).max(off_flat(surface, &piece, &on))
-        });
     let floor = carrier_floor(surface, &enc)
-        .max(along)
+        .max(off_cover_along(surface, carrier, (t0, t1), &on))
         .max(geom::cover::arc_off_round(surface, carrier, (t0, t1)))
         .max(off_round_along(surface, &stretch))
         .max(off_carrier_along(surface, &stretch));
@@ -2522,7 +2530,10 @@ pub(super) mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{Stretch, carrier_floor, lo_signed, off_carrier_along, off_round_along, piece_of};
+    use super::{
+        Stretch, carrier_floor, lo_signed, off_carrier_along, off_cover_along, off_round_along,
+        piece_of,
+    };
     use crate::test_support_fixtures::exact_segment;
 
     /// The carriers a floor reads, posed about a generic axis and off the
@@ -2581,50 +2592,70 @@ pub(super) mod rows {
         ]
     }
 
-    /// The distance from `p` to the whole carrier, in closed form at
-    /// `f64` (a cone: the double cone; a spindle's sheet: the whole circle
-    /// its meridian is an arc of, no farther than the sheet).
-    fn distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
-        let around = |frame: &geom::Frame<f64>| {
-            let a = frame.axis_unit().get();
-            let w = p - frame.origin();
-            let h = w.dot(a);
-            ((w - a * h).norm(), h)
-        };
+    /// The least distance from `p` to a surface of revolution over its own
+    /// points, read off its chart and no closed form: along the meridian
+    /// at `p`'s azimuth, where the nearest point lies (a cone's other
+    /// nappe is on the meridian across from it), the best of a coarse pass
+    /// closed in on. Never less than the least distance.
+    pub(super) fn to_its_points(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let (x, y, _) = surface.frame().unwrap().local(p);
+        let u = y.atan2(x);
+        let of = |u: f64, span| least_over(span, |v| (surface.eval(u, v) - p).norm()).1;
         match surface {
-            Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis_unit().get()).abs(),
-            Surface::Sphere { frame, radius } => ((p - frame.origin()).norm() - radius.get()).abs(),
-            Surface::Cylinder { frame, radius } => (around(frame).0 - radius.get()).abs(),
-            Surface::Cone { frame, half_angle } => {
-                let (rho, h) = around(frame);
-                let (s, c) = half_angle.get().sin_cos();
-                (rho * c - h * s).abs().min((rho * c + h * s).abs())
+            Surface::Sphere { .. } => of(u, (-FRAC_PI_2, FRAC_PI_2)),
+            Surface::Torus { .. } => of(u, (-PI, PI)),
+            Surface::Spindle { sheet, .. } => {
+                let (major, minor) = sheet.radii();
+                let end = (-major / minor).acos();
+                of(u, (-end, end))
             }
-            Surface::Torus { frame, ring } => {
-                let (rho, h) = around(frame);
-                (((rho - ring.major_radius()).powi(2) + h * h).sqrt() - ring.minor_radius()).abs()
-            }
-            Surface::Spindle { frame, sheet } => {
-                let ((rho, h), (major, minor)) = (around(frame), sheet.radii());
-                (((rho - major).powi(2) + h * h).sqrt() - minor).abs()
-            }
-            _ => unreachable!(),
+            Surface::Cone { .. } => of(u, (0.0, 8.0)).min(of(u + PI, (-8.0, 0.0))),
+            Surface::Cylinder { .. } => of(u, (-8.0, 8.0)),
+            _ => unreachable!("a surface of revolution"),
         }
+    }
+
+    /// Where `f` is least over `span` and its value there: the best of a
+    /// coarse pass closed in on, so a value `f` takes.
+    fn least_over((first, last): (f64, f64), f: impl Fn(f64) -> f64) -> (f64, f64) {
+        let mut best = (first, f64::INFINITY);
+        let (mut lo, mut hi) = (first, last);
+        for _ in 0..3 {
+            let step = (hi - lo) / 32.0;
+            for i in 0..=32 {
+                let at = (lo + step * f64::from(i)).clamp(first, last);
+                let d = f(at);
+                if d < best.1 {
+                    best = (at, d);
+                }
+            }
+            (lo, hi) = ((best.0 - step).max(first), (best.0 + step).min(last));
+        }
+        best
+    }
+
+    /// Every floor [`piece_of`] takes the greatest of, by name.
+    pub(super) fn floors(
+        carrier: &Curve3<Interval>,
+        t: (f64, f64),
+        surface: &Surface<Interval>,
+    ) -> [(&'static str, f64); 5] {
+        let stretch = Stretch::of(carrier, t).unwrap();
+        [
+            ("box", carrier_floor(surface, &stretch.enc)),
+            ("cover", off_cover_along(surface, carrier, t, &stretch.mid)),
+            ("mean value", off_carrier_along(surface, &stretch)),
+            ("arc", geom::cover::arc_off_round(surface, carrier, t)),
+            ("along", off_round_along(surface, &stretch)),
+        ]
     }
 
     /// The pieces read: chords through each carrier's singular set (the
     /// axis, the centre, the apex and its plane, the torus's spine) and
     /// a spread of segments and arcs about it.
     fn pieces(surface: &Surface<f64>) -> Vec<(Curve3<f64>, (f64, f64))> {
-        let frame = match surface {
-            Surface::Plane { frame }
-            | Surface::Sphere { frame, .. }
-            | Surface::Cylinder { frame, .. }
-            | Surface::Cone { frame, .. }
-            | Surface::Torus { frame, .. }
-            | Surface::Spindle { frame, .. } => *frame,
-            _ => unreachable!(),
-        };
+        let frame = surface.frame().unwrap();
         let (o, a, u) = (frame.origin(), frame.axis_unit().get(), frame.u_ref());
         let v = a.cross(u);
         let mut out = Vec::new();
@@ -2813,38 +2844,28 @@ pub(super) mod rows {
     /// singular sets included**: over chords through a cylinder's or
     /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
     /// torus's spine, and a spread of posed segments and arcs, each
-    /// floor (the box's, the mean value's, the half-plane's, a circle's exact height off a
-    /// plane) is no more than the piece's sampled least distance to the
-    /// carrier, less what the samples' spacing may hide. Read at
-    /// `Interval`, where the floors are taken. Red if a floor encloses
-    /// a gradient that does not hold on its box (the axis, the centre,
-    /// where the cone's two lines are equally near), or reads a
-    /// circle's coefficients wrongly.
+    /// floor ([`floors`], and [`piece_of`]'s) is no more than the least
+    /// distance found from the piece's points to the carrier's own
+    /// ([`to_its_points`]; a plane's by its normal). Read at `Interval`,
+    /// where the floors are taken. Red if a floor encloses a gradient that
+    /// does not hold on its box (the axis, the centre, where the cone's
+    /// two lines are equally near), or reads a circle's coefficients
+    /// wrongly.
     #[test]
     fn every_carrier_floor_is_a_distance_from_below_across_its_singular_sets() {
         let mut wrong = Vec::new();
         for (name, surface) in carriers() {
             let lifted = surface.fixture_at(geom_core::lift::Certified);
-            for (k, (curve, (t0, t1))) in pieces(&surface).into_iter().enumerate() {
-                const N: usize = 4000;
-                let step = (t1 - t0) / N as f64;
-                let least = (0..=N)
-                    .map(|i| distance(&surface, curve.eval(t0 + step * i as f64)))
-                    .fold(f64::INFINITY, f64::min);
-                let speed = (0..=8)
-                    .map(|i| curve.deriv(t0 + (t1 - t0) * i as f64 / 8.0).norm())
-                    .fold(0.0_f64, f64::max);
-                let slack = 2.0 * speed * step + 1e-12;
+            let off = |p: Point3<f64>| match &surface {
+                Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis_unit().get()).abs(),
+                _ => to_its_points(&surface, p),
+            };
+            for (k, (curve, span)) in pieces(&surface).into_iter().enumerate() {
+                let (_, least) = least_over(span, |t| off(curve.eval(t)));
                 let icurve = curve.fixture_at(geom_core::lift::Certified);
-                let along = Stretch::of(&icurve, (t0, t1)).unwrap();
-                let floors = [
-                    ("box", carrier_floor(&lifted, &along.enc)),
-                    ("mean value", off_carrier_along(&lifted, &along)),
-                    ("half-plane", off_round_along(&lifted, &along)),
-                    ("piece", piece_of(&icurve, (t0, t1), &lifted).floor),
-                ];
-                for (which, floor) in floors {
-                    if floor.is_nan() || floor > least + slack {
+                let piece = ("piece", piece_of(&icurve, span, &lifted).floor);
+                for (which, floor) in floors(&icurve, span, &lifted).into_iter().chain([piece]) {
+                    if floor.is_nan() || floor > least + 1e-12 {
                         wrong.push(format!(
                             "{name} piece {k}: {which} floor {floor:e} past the least {least:e}"
                         ));
