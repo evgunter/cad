@@ -344,8 +344,28 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// does at `f64`, and every coordinate of every point is a finite
 /// enclosure that holds the `f64` walk's coordinate at the same place,
 /// to one unit in the last place.
+///
+/// Pinned red at 1e-12, where `path_sweeps`'s node 72 fails at
+/// Interval and the two nodes after it are poisoned through it:
+/// `work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`.
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "the corpus fence at Interval",
+        &[
+            "a node of the corpus comes out differently at Interval than at f64",
+            "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed",
+            "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through",
+        ],
+        the_corpus_evaluation_at_interval_has_the_f64_outcomes_row,
+    );
+}
+
+/// The row [`the_corpus_evaluation_at_interval_has_the_f64_outcomes`]
+/// runs, under its pin.
+fn the_corpus_evaluation_at_interval_has_the_f64_outcomes_row() {
     use geom_core::{Bounds, Interval};
     use std::collections::BTreeMap;
     let mut want = Vec::new();
