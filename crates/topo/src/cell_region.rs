@@ -10,7 +10,7 @@
 //!    station whose radius bounds the patch's enclosure. Every
 //!    non-seam boundary edge, and every vertex of the face, is decided
 //!    clear of that ball in metres, each on its own carrier
-//!    (`containment::arc_distance_floor`: a line or a
+//!    (`containment::held_arc_floor`: a line or a
 //!    circle by its cover's nearest distance, any other carrier by that
 //!    and then piece by piece), past the trim's certified error there
 //!    ([`StopError`]): how far the trim, as the point door reads it, may
@@ -62,7 +62,7 @@ use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 use crate::Body;
 use crate::clearance::{piece_farthest_from_carrier, piece_off_plane};
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
-use crate::containment::arc_distance_floor;
+use crate::containment::held_arc_floor;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
@@ -406,7 +406,7 @@ impl Ball {
         params: (Interval, Interval),
         band: Band,
     ) -> bool {
-        arc_distance_floor(carrier, params, self.centre)
+        held_arc_floor(carrier, params, self.centre)
             .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
@@ -457,13 +457,14 @@ fn clear_of_singular(
 /// An edge's carrier and its parameter span, lifted ([`lift_arc`]).
 type LiftedArc = (geom::Curve3<Interval>, (Interval, Interval));
 
-/// The brackets of an edge's carrier and of its parameter span.
+/// The brackets of an edge's carrier, its spline spans' pieces kept as they
+/// are read ([`geom::Curve3::with_span_memo`]), and of its parameter span.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 fn lift_arc<T: Decide + CertifiedBounds>(curve: &geom_brep::EdgeCurve<T>) -> LiftedArc {
     let (t0, t1) = curve.params();
     (
-        geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
+        geom_core::scalar_map::Reads::read_brackets(curve.carrier()).with_span_memo(),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
 }
@@ -568,7 +569,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 /// one component of the carrier less that trim, which is the module's
 /// step 2. What the point door reads as the trim is, per edge kind:
 /// - **a conic or any other curved edge**: its carrier over its span
-///   ([`crate::containment::arc_distance_floor`] reads the same), so the
+///   ([`crate::containment::held_arc_floor`] reads the same), so the
 ///   error is the carrier's distance bound from the face's carrier;
 /// - **a line edge**: the chord between its two vertices
 ///   (`containment::LoopEdge::Chord`, `contain::on_segment`), which lies
@@ -755,7 +756,7 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
             band,
         ),
         BoundaryStop::Arc(arc, error) => {
-            arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
+            held_arc_floor(&arc.0, arc.1, station).is_some_and(|floor| {
                 floor.clears_as(ARC_ROWS, |row, d| {
                     stop_clear(row, d, ball.reach, *error, band)
                 })
@@ -956,10 +957,10 @@ mod margin_rows {
     use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     use super::{
-        Ball, BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, placement_band,
-        stop_clear,
+        Ball, BoundaryStop, CellRegion, StopError, cell_region, clear_of_boundary, lift_boundary,
+        placement_band, stop_clear,
     };
-    use crate::test_support_fixtures::exact_segment;
+    use crate::test_support_fixtures::{exact_segment, two_cubes_on_one_spline_edge};
     use crate::{Body, EdgeKey, FaceKey};
 
     fn tol() -> Tol {
@@ -978,6 +979,36 @@ mod margin_rows {
             crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
         }
         body
+    }
+
+    /// **A face's lifted boundary reads a spline edge once for all the
+    /// cells asked of it**: a cube's face beside its spline edge, asked of
+    /// a ball the edge's cover clears and of one on the edge that nothing
+    /// clears, which walks the edge's pieces. Asked again, of those and of
+    /// a third ball its cover clears, it restricts nothing. Red where the
+    /// cover is taken again for each ball
+    /// ([`geom::Curve3::nearest_over`]), and where the stops keep nothing
+    /// ([`geom::Curve3::with_span_memo`] in [`super::lift_arc`]).
+    #[test]
+    fn a_lifted_boundary_reads_its_spline_edge_once() {
+        use geom_core::spline::restrictions;
+        let (body, [edge, _]) = two_cubes_on_one_spline_edge(tol());
+        let face = body.face_of_linked(body.proven_edge(edge).record().he_plus);
+        let stops = lift_boundary(&body, face, band());
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let ball = |(x, y): (f64, f64), reach: f64| Ball {
+            centre: Point3::new(at(x), at(y), at(0.5)),
+            reach: at(reach),
+        };
+        let ask = |b: Ball| clear_of_boundary(&stops, b, band());
+        let (clear, met) = (ball((0.5, 0.5), 0.1), ball((1.0, 1.0), 1e-3));
+        let (first, told) = restrictions::taken_by(|| [ask(clear), ask(met)]);
+        assert_eq!(told, [true, false], "the balls' readings");
+        assert!(first > 0, "the first asks read the net");
+        let (second, told) =
+            restrictions::taken_by(|| [ask(clear), ask(met), ask(ball((0.4, 0.6), 0.1))]);
+        assert_eq!(told, [true, false, true], "the balls' readings again");
+        assert_eq!(second, 0, "asked again, it restricts nothing");
     }
 
     /// The plane face whose carrier holds `p` with its normal along `axis`.
@@ -2497,5 +2528,206 @@ mod margin_rows {
                 "a sheet on the {what}'s trim"
             );
         }
+    }
+}
+
+/// **Probe, not for merge**: cells beside a grazing spiric edge of a torus
+/// patch whose face is moved off its edges. Prints, asserts nothing:
+///
+/// `cargo test -p topo --lib zz_probe -- --nocapture --test-threads 1`
+///
+/// A line per offset, face and move: the undecided distances from the arc
+/// (in ε, `-` out along decreasing azimuth, `+` along increasing), and the
+/// wrong ones.
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic)]
+mod zz_probe {
+    use super::*;
+    use crate::construction::FaceSurface;
+    use crate::euler::{MefSite, MevSite};
+    use geom::{Curve3, Frame};
+    use geom_brep::EdgeCurveSpec;
+    use geom_core::{Tol, Vec3};
+
+    const PI: f64 = core::f64::consts::PI;
+
+    fn torus<T: Decide>(dr: f64) -> Surface<T> {
+        let l = T::from_f64;
+        Surface::Torus {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(l(3.0), l(1.0 + dr), Tol::witness()),
+        }
+    }
+
+    fn spiric<T: Decide>(offset: f64) -> Curve3<T> {
+        let l = T::from_f64;
+        Curve3::Spiric {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(l(3.0), l(1.0), Tol::witness()),
+            offset: l(offset),
+        }
+    }
+
+    fn rows<T: geom_brep::ScalarLanes + CertifiedBounds + crate::props::AtRestPolicy>(scalar: &str) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let l = T::from_f64;
+        let vec = |x: f64, y: f64, z: f64| Vec3::new(l(x), l(y), l(z));
+        let (o, z, x) = (Point3::<T>::origin(), Vec3::<T>::unit_z(), Vec3::<T>::unit_x());
+        let (v0, v1) = (PI - 0.3, PI + 0.3);
+        let end = PI / 2.0 + 0.3;
+        for offset in [1.0, 1.5, 1.9, 1.95, 1.98, 1.99, 1.995] {
+            let arc64 = spiric::<f64>(offset);
+            let arc = spiric::<T>(offset);
+            let phi = |v: f64| {
+                let p = arc64.eval(v);
+                p.y.atan2(p.x)
+            };
+            let parallel = |v: f64, a: f64, b: f64| {
+                let axis = if b > a { z } else { -z };
+                EdgeCurveSpec::arc_of_circle(
+                    Curve3::circle(
+                        Point3::new(l(0.0), l(0.0), l(v.sin())),
+                        axis,
+                        geom_core::Size::fixture(l(3.0 + v.cos())),
+                        vec(a.cos(), a.sin(), 0.0),
+                    ),
+                    l(0.0),
+                    l((b - a).abs()),
+                )
+                .unwrap()
+            };
+            let meridian = {
+                let (s, c) = end.sin_cos();
+                let (sv, cv) = v1.sin_cos();
+                // From v1 down to v0, about the tube's centre.
+                EdgeCurveSpec::arc_of_circle(
+                    Curve3::circle(
+                        Point3::new(l(3.0 * c), l(3.0 * s), l(0.0)),
+                        vec(-s, c, 0.0),
+                        geom_core::Size::fixture(l(1.0)),
+                        vec(c * cv, s * cv, sv),
+                    ),
+                    l(0.0),
+                    l(v1 - v0),
+                )
+                .unwrap()
+            };
+            let corner = |v: f64| {
+                let r = 3.0 + v.cos();
+                Point3::new(l(r * end.cos()), l(r * end.sin()), l(v.sin()))
+            };
+            let mut body = crate::test_support_fixtures::fresh_keyed_body::<T>();
+            let seed = body.mvfs(arc.eval(l(v0)), geom_brep::FaceSense::ALONG).unwrap();
+            let cut = body.add_surface(Surface::Plane {
+                frame: Frame::new(Point3::new(l(offset), l(0.0), l(0.0)), x, z),
+            });
+            let tk = body.add_surface(torus::<T>(0.0));
+            let first = EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(tk, cut),
+                    selector: geom_brep::CurveSelector::Witness(arc.eval(l(PI))),
+                },
+                carrier: arc.clone(),
+                param_start: l(v0),
+                param_end: l(v1),
+            };
+            let e1 = body
+                .mev(MevSite::Lone { r#loop: seed.r#loop }, arc.eval(l(v1)), first, tol)
+                .unwrap();
+            let fan = |he| MevSite::Fan { he1: he, he2: he };
+            let e2 = body
+                .mev(fan(e1.he_minus), corner(v1), parallel(v1, phi(v1), end), tol)
+                .unwrap();
+            let e3 = body.mev(fan(e2.he_minus), corner(v0), meridian, tol).unwrap();
+            let made = body
+                .mef(
+                    MefSite::Chords {
+                        he1: e3.he_minus,
+                        he2: e1.he_plus,
+                    },
+                    parallel(v0, end, phi(v0)),
+                    FaceSurface::Shared {
+                        key: tk,
+                        sense: geom_brep::FaceSense::ALONG,
+                    },
+                    tol,
+                )
+                .unwrap();
+            for (which, face, inward) in [("made", made.face, 1.0), ("seed", seed.face, -1.0)] {
+                for dr in [0.0, 0.9, -0.9] {
+                    let mut b = body.clone();
+                    b.set_face_surface_unvouched_for_tests(
+                        face,
+                        FaceSurface::New {
+                            surface: torus::<T>(dr * eps),
+                            sense: geom_brep::FaceSense::ALONG,
+                        },
+                    )
+                    .unwrap();
+                    let at_eps = lift_boundary(&b, face, band)
+                        .iter()
+                        .filter(|s| {
+                            matches!(
+                                s,
+                                BoundaryStop::Vertex(_, StopError::Certified(_))
+                                    | BoundaryStop::Arc(_, StopError::Certified(_))
+                            )
+                        })
+                        .count();
+                    let (mut undecided, mut wrong, mut right) = (Vec::new(), Vec::new(), 0);
+                    // Beside the arc's middle, and off it.
+                    for v in [PI + 0.01, PI - 0.15, PI + 0.22] {
+                        let p = arc64.eval(v);
+                        let u = p.y.atan2(p.x);
+                        let rho = 3.0 + v.cos();
+                        // Metres square to the arc's foot, per metre of parallel.
+                        let near = |q: Point3<f64>| {
+                            (0..=2000)
+                                .map(|i| (arc64.eval(v - 200.0 * eps + 0.2 * eps * f64::from(i)) - q).norm())
+                                .fold(f64::INFINITY, f64::min)
+                                / eps
+                        };
+                        for k in [1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 20.0, 60.0] {
+                            for side in [-1.0, 1.0] {
+                                let uu = u + side * k * eps / rho;
+                                let h = 1e-4 * eps;
+                                let got = cell_region(&b, face, (uu - h, uu + h), (v - h, v + h), band);
+                                let q = torus::<f64>(dr * eps).eval_at(uu, v);
+                                let what = format!("{:+.1}", side * near(q));
+                                let want = if side * inward > 0.0 {
+                                    CellRegion::Inside
+                                } else {
+                                    CellRegion::Outside
+                                };
+                                if got == CellRegion::Undecided {
+                                    undecided.push(what);
+                                } else if got == want {
+                                    right += 1;
+                                } else {
+                                    wrong.push(what);
+                                }
+                            }
+                        }
+                    }
+                    println!(
+                        "ROW {scalar} offset {offset} {which} moved {dr:+}: stops certified {at_eps} of 8, right {right}, undecided {} {undecided:?}, WRONG {} {wrong:?}",
+                        undecided.len(),
+                        wrong.len()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_torus_patch_beside_a_grazing_spiric_at_f64() {
+        rows::<f64>("f64");
+    }
+
+    #[test]
+    fn a_torus_patch_beside_a_grazing_spiric_at_interval() {
+        rows::<Interval>("Interval");
     }
 }
