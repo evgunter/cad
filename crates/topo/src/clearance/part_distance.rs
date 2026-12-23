@@ -2271,6 +2271,9 @@ pub(super) fn ask(
     // A shared cell no rule names (an edge index that does not resolve)
     // is named by the face, as the walk names it; the asks are asked all
     // the same.
+    if crate::rmut("asks_off") {
+        return None;
+    }
     let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
     let sides = [
@@ -2288,6 +2291,9 @@ pub(super) fn ask(
                 b: y.face,
             });
         };
+        if parts.is_empty() && crate::rmut("whole_off") {
+            continue;
+        }
         if parts.is_empty() {
             let at: Vec<Point3<Interval>> = mine
                 .vertices
@@ -2324,6 +2330,9 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
+            if crate::rmut("part_off") {
+                continue;
+            }
             match ask_times::timed(ask_times::Kind::Part, || {
                 distance_to_face(&at, face, theirs, region, band)
             }) {

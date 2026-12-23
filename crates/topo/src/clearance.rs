@@ -3096,7 +3096,7 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
-            let lower_refusal = held.or(lower_refusal);
+            let lower_refusal = if crate::rmut("held_dropped") { lower_refusal } else { held.or(lower_refusal) };
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.

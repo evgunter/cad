@@ -2512,6 +2512,9 @@ fn curving_on(
             psi.second(p.image(x, y), fw, fww)?
         }
     };
+    if crate::rmut("g1") {
+        return Some(second / fw.norm_squared());
+    }
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
 
@@ -2813,21 +2816,25 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     let Some(point) = sine_along(psi, p, s, (mid, mid)) else {
         return Depth::Split;
     };
-    if let Err(refused) = beside_contact(here, point, band, None) {
+    if let Err(refused) = beside_contact(here, point, band, None)
+        && !crate::rmut("m6")
+    {
         return Depth::Refuse(refused);
     }
+    let kappa = if crate::rmut("m3") { here } else { kappa };
     // Over the cell: its sign decided once, each piece's depth read.
     let Some(least) = least_curvature(kappa) else {
         return Depth::Split;
     };
+    let least = if crate::rmut("m4") { least_curvature(here).unwrap_or(least) } else { least };
     let mut pieces = vec![span];
     let mut read = 0;
     while let Some(t) = pieces.pop() {
         read += 1;
-        if read > CONTACT_PIECES {
+        if read > (if crate::rmut("p1") { 1 } else { CONTACT_PIECES }) {
             return Depth::Split;
         }
-        let within = sine_along(psi, p, s, t).is_some_and(|sine| {
+        let within = crate::rmut("m1") || sine_along(psi, p, s, t).is_some_and(|sine| {
             crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, sine, least, 1.0, band)
                 .is_some()
         });
@@ -2877,7 +2884,12 @@ fn sine_along(psi: &Psi, p: &Presented<'_>, s: Side, t: (f64, f64)) -> Option<In
     let (fx, fy, _) = p.jet_on(mx, my);
     let (fw, _) = pick(fx, fy);
     let g = psi.rate(p.image(mx, my), fw);
-    let (bx, by) = p.side_box(s, t);
+    if crate::rmut("m2") {
+        let (fx, fy, _) = p.jet_on(p.x, p.y);
+        let (fw, _) = pick(fx, fy);
+        return Some(psi.rate(p.image(p.x, p.y), fw) / (psi.gradient_norm() * fw.norm()));
+    }
+    let (bx, by) = p.side_box(s, if crate::rmut("q1") { (m, m) } else { t });
     let (fx, fy, fxy) = p.jet_on(bx, by);
     let (fw, ft) = pick(fx, fy);
     let q = p.image(bx, by);
@@ -2939,17 +2951,19 @@ fn corner_depth(
     let point = Presented {
         surface: p.surface,
         map: p.map,
-        x: hair((x, x), p.x),
-        y: hair((y, y), p.y),
+        x: if crate::rmut("a1") { (x, x) } else { hair((x, x), p.x) },
+        y: if crate::rmut("a1") { (y, y) } else { hair((y, y), p.y) },
         zero: p.zero.clone(),
         corner: p.corner,
         cache: Cache::default(),
         origin: p.origin,
     };
+    let (point, k2) = if crate::rmut("kc") { (Presented { zero: p.zero.clone(), cache: Cache::default(), ..point_of(p) }, false) } else { (point, crate::rmut("k2") || crate::rmut("m6")) };
     let Some(here) = cornered(psi, &point, (s, t), band) else {
         return Depth::Split;
     };
     match corner_within(psi, &point, rate, here, band) {
+        _ if k2 => {}
         None => return Depth::Split,
         Some(Err(refused)) => return Depth::Refuse(refused),
         Some(Ok(())) => {}
@@ -2960,6 +2974,10 @@ fn corner_depth(
     } else {
         Depth::Split
     }
+}
+
+fn point_of<'a>(p: &Presented<'a>) -> Presented<'a> {
+    Presented { surface: p.surface, map: p.map, x: p.x, y: p.y, zero: p.zero.clone(), corner: p.corner, cache: Cache::default(), origin: p.origin }
 }
 
 /// **`G` at the corner `(x, y)`**, bounded from above with no root by
@@ -3010,15 +3028,18 @@ fn beside_contact(
         return Err(refused(Failed::Unread, 0.0));
     }
     let Some(sign) = enclosure_sign_as(kappa, SELF_INTERSECTION_SECOND_ORDER) else {
-        return Err(refused(Failed::NotOneSign, 0.0));
+        return Err(refused(if crate::rmut("c2") { Failed::Deep } else { Failed::NotOneSign }, 0.0));
     };
     let least = if sign == Sign::Positive {
         kappa.lo()
     } else {
         -kappa.hi()
     };
-    if toward.is_some_and(|t| t != sign) {
-        return Err(refused(Failed::AgainstTheParting, least));
+    if toward.is_some_and(|t| (t != sign) != crate::rmut("s1")) {
+        return Err(refused(if crate::rmut("c2") { Failed::Deep } else { Failed::AgainstTheParting }, least));
+    }
+    if crate::rmut("m1") {
+        return Ok(());
     }
     match crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, rate, least, 1.0, band) {
         Some(_) => Ok(()),
@@ -3278,7 +3299,9 @@ fn tied_parted(
     // ([`beside_contact`]).
     let read = |bend: Interval| beside_contact(bend * toward, rate, band, Some(Sign::Positive));
     // The contact's point first: the bends at the vertex.
-    if let Err(refused) = read(y.bend_at - x.bend_at) {
+    if let Err(refused) = read(y.bend_at - x.bend_at)
+        && !crate::rmut("m6")
+    {
         return Depth::Refuse(refused);
     }
     let over = x
@@ -3309,6 +3332,9 @@ fn tied_parted(
 /// depth [`tied_parted`] reads.
 fn opening(x: &TiedSide, y: &TiedSide, toward: Interval) -> bool {
     if x.side == flip(y.side) {
+        return true;
+    }
+    if crate::rmut("o1") {
         return true;
     }
     if x.side != y.side {
@@ -4617,6 +4643,9 @@ impl<'a> Presented<'a> {
     fn jet_on(&self, x: (f64, f64), y: (f64, f64)) -> RectJet {
         if let Map::Chart = self.map {
             if matches!(self.surface, Surface::Nurbs(_)) {
+                if crate::rmut("j1") && (x.0 == x.1 || y.0 == y.1) {
+                    return rect_jet(self.surface, self.x, self.y);
+                }
                 return rect_jet(self.surface, hair(x, self.x), hair(y, self.y));
             }
             return rect_jet(self.surface, x, y);
@@ -18036,7 +18065,7 @@ fn lens_leaves(
             far: matches!(ends, [_])
                 .then(|| end.flip().pick(span))
                 .filter(|&f| t.lo() <= f && f <= t.hi())
-                .map(|f| carrier.eval(at(f)) - carrier.eval(at(end.pick(span)))),
+                .map(|f| carrier.eval(at(if crate::rmut("h_near") { end.pick(span) } else { f })) - carrier.eval(at(end.pick(span)))),
         });
     }
     lens_parts(carrier, (n, face), &read, band)
@@ -18078,9 +18107,23 @@ fn lens_parts(
                 == Some(Sign::Positive)
                 && lens_bends(carrier, n, end.t, end.leaving, face, band)
                 && end.far.is_none_or(|chord| {
+                    let h = chord.dot(n) / n.norm() * face;
+                    if crate::rmut("h_none") {
+                        return true;
+                    }
+                    if crate::rmut("h_zero") {
+                        return h.lo() > band.zero();
+                    }
+                    let h = if crate::rmut("h_above") {
+                        at(h.hi())
+                    } else if crate::rmut("h_unsigned") {
+                        h.abs()
+                    } else {
+                        h
+                    };
                     definite_as(
                         SELF_INTERSECTION_DEPARTURE,
-                        Margin::of(chord.dot(n) / n.norm() * face),
+                        Margin::of(h),
                         band,
                     ) == Some(Sign::Positive)
                 })
@@ -21380,7 +21423,12 @@ fn sign_on(
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
         let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-        departing(rate / (grad_norm * p.leaving(s).norm()))
+        let sine = rate / (grad_norm * p.leaving(s).norm());
+        if (crate::rmut("ns_carrier") && on.is_none()) || (crate::rmut("ns_plane") && on.is_some()) {
+            let m = sine.lo() + sine.hi();
+            return Some(Departs::At(if m < 0.0 { Sign::Negative } else { Sign::Positive }, sine.abs()));
+        }
+        departing(sine)
     };
     match &p.zero {
         Zero::None => interval_sign_as(
@@ -22781,7 +22829,7 @@ fn read_apart(qx: &Presented<'_>, qy: &Presented<'_>, (psi, on): (Psi, On), band
             sign_on(&psi, Some(&on), qx, Some(qy), band),
             sign_on(&psi, Some(&on), qy, Some(qx), band),
         ),
-        (Some(a), Some(b)) if a.side() == flip(b.side())
+        (Some(a), Some(b)) if a.side() == flip(b.side()) || crate::rmut("same_side")
     )
 }
 
@@ -25017,6 +25065,9 @@ fn cusp(
     py: &Presented<'_>,
     y_sense: geom_brep::FaceSense,
 ) -> Option<SharedCell> {
+    if crate::rmut("c1") {
+        return None;
+    }
     let [(i, _)] = near.edges.as_slice() else {
         return None;
     };

@@ -153,6 +153,16 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+#[doc(hidden)]
+#[allow(missing_docs, clippy::unwrap_used)]
+pub fn rmut(n: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default()) == n
+}
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[rustfmt::skip]
+pub mod review_poly;
 pub mod attach;
 pub mod body;
 pub mod boolean;
