@@ -331,6 +331,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
+        // Tier 3′'s tie of two edges along one curve.
+        "tied_arcs_sense" => "whether two edges along one curve run the same way",
         // The one reading of how an edge's faces meet along all of it.
         geom_brep::contact::CONTACT_CROSSING => {
             "whether an edge's faces cross one way along all of the edge"
