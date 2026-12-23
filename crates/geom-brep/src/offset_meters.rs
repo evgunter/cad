@@ -1874,39 +1874,34 @@ mod tests {
         );
     }
 
-    /// **A moving cell is no farther than its nearest member's**: the unit
-    /// square in `z = 0` moving by `±0.1` along each axis at once, read
-    /// from half a unit off each of its sides: a member stands 0.4 away.
-    /// Red where a side is placed at the other end of its bracket.
+    /// **A moving cell is no farther than its nearest member's**: the chart
+    /// `(u + v, −u − v, u)` over the unit square moving by `±0.1` along each
+    /// axis at once, read 0.5 off its low corner along `x`, which climbs in
+    /// both parameters, and along `y`, which falls in both. A member stands
+    /// 0.4 away. Red where the corner is read at the other end of its
+    /// bracket: nothing in the partials widens those two sides to cover it.
     #[test]
     fn a_moving_cell_is_no_farther_than_its_nearest_member() {
         let kv = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
-        let still = corners.map(|(x, y)| geom_core::Point3::new(x, y, 0.0));
-        let still = geom::surfaces::NurbsSurface::new(kv(), kv(), still.to_vec(), vec![1.0; 4])
+        let still = corners.map(|(u, v)| geom_core::Point3::new(u + v, -u - v, u));
+        let shell = geom::surfaces::NurbsSurface::new(kv(), kv(), still.to_vec(), vec![1.0; 4])
             .unwrap()
             .included();
         let moves = |x: f64| Interval::from_bounds(x - 0.1, x + 0.1);
         let moving = geom::surfaces::NurbsSurface::new(
-            still.knot_values_u().clone(),
-            still.knot_values_v().clone(),
-            corners
-                .map(|(x, y)| geom_core::Point3::new(moves(x), moves(y), moves(0.0)))
+            shell.knot_values_u().clone(),
+            shell.knot_values_v().clone(),
+            still
+                .map(|p| geom_core::Point3::new(moves(p.x), moves(p.y), moves(p.z)))
                 .to_vec(),
-            still.weights().to_vec(),
+            shell.weights().to_vec(),
         )
         .unwrap();
         let cells = ChartArmCells::spans(&moving).unwrap();
         assert_eq!(cells.cells.len(), 1, "one span, one cell");
         let cell = &cells.cells[0];
-        for p in [
-            [-0.5, 0.5, 0.0],
-            [1.5, 0.5, 0.0],
-            [0.5, -0.5, 0.0],
-            [0.5, 1.5, 0.0],
-            [0.5, 0.5, -0.5],
-            [0.5, 0.5, 0.5],
-        ] {
+        for p in [[-0.5, 0.0, 0.0], [0.0, 0.5, 0.0]] {
             let [x, y, z] = p;
             let read = cell_distance(&cells.net, cell, geom_core::Point3::new(x, y, z));
             assert!(
