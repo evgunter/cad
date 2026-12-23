@@ -2124,3 +2124,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - Reading for that, two ratified pages disagree about a tangent with no bound: filed as `a-crossings-door-refuses-an-unbounded-tangent-and-a-derivative-is-said-never-to-refuse` (P2).
 - **10104** is frozen again at `002fc531f`, the same change with main merged in. No review had begun. It began at 14:20Z.
 - **10084** waits for its own half of the parity rows, about 15:00Z.
+
+## 2026-12-23 14:44Z — 10043 merged; the volume question is with Ev as 10110; 10086 approved
+
+- **10043** (profile's half of the mean width) merged as `3b9a1d506ad`. On its merge with main: `profile` 853 of 853, clippy, and all 35 parity rows that were run. The unit's row stays open for the sites that wait on 10034.
+- **10110** `[ev]`: when a measured value meets its limit, two questions. The designers ended agreed after three rounds. The last one measured the case against comparing the range alone: two boxes with faces half a nanometre out of line certify two volumes, by the order of the union, 3.3e-10 m³ apart and each with no width. On crossing cylinders and skewed boxes, order and pose moved the volume by rounding only, so the case rests on faces that the kernel glues, and the PR says so.
+- **10010** and **10034** hold today's main. No answer yet on either.
+- **10086** (limb bounds are `f64`): approved on the re-read, with three corrections of text. The lane's own runs then found a clippy error and a misplaced `// bounds:` marker, so it runs again on the corrected head. One fuzz row in `curve_face`, which the PR does not touch, is red at one seed; the lane replays it on main.
+- **The second red from 9799**: approved to delete `near_surface`'s window. The four tilted-cut rows go green with it, 318 s to 4 s, and the decisions counted at `f64` move by −0.6 % to +5.8 %. Owed before its PR: a row for an edge that passes the surface twice near the trim, the tour's cost, the decisions that moved by name, and the gather's red as a row of its own.
