@@ -2,6 +2,8 @@
 //! wall's own chart: the sides a loop may cross. The stage's families are
 //! `geom_brep`'s (`pair_section::spline_implicit::faces`).
 
+#![allow(clippy::expect_used)]
+
 use super::super::section_cert::search_kit::band;
 use super::super::section_cert::section_cert_spline_rows::tube;
 use super::*;

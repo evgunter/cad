@@ -2,6 +2,8 @@
 //! both faces, per family of wall, and the same wall with none, each red
 //! without one clause of the rule (`faces`' module docs).
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::sync::Arc;
 
 use geom::{Frame, NurbsSurface, Radius, RingTorus, Surface};
