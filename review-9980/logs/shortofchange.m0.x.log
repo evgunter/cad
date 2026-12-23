@@ -1,0 +1,7 @@
+
+running 1 test
+test a_tilted_cut_is_read_through_the_door_interval::the_tilted_cuts_certified_set_ends_short_of_its_real_change ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3961 filtered out; finished in 620.74s
+
+EXIT 0 secs 620

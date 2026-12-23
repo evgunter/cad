@@ -1,0 +1,32 @@
+
+running 1 test
+test a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves ... 
+thread 'a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves' (14747) panicked at crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs:133:9:
+assertion `left == right` failed: door true, ±0.3 rad: every leaf certifies, in 6: receipt certified=8 refused=0 splits=7 holds=true
+witness_vector 0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[bfd3333333333333,bfcccccccccccccc] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[bfcccccccccccccc,bfc3333333333333] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[bfc3333333333333,bfb3333333333333] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[bfb3333333333333,0000000000000000] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[0000000000000000,3fb3333333333333] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[3fb3333333333333,3fc3333333333333] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[3fc3333333333333,3fcccccccccccccc] key=0e9a1611a9da62f2bdc825737bd90697
+certified 1:3da0c3a822ef260e=[3fcccccccccccccc,3fd3333333333333] key=0e9a1611a9da62f2bdc825737bd90697
+decisions symbolic=10537 numeric=14387 frozen=20
+mass certified 3ff0000000000000
+mass unanalyzed 0000000000000000
+containment false
+
+  left: (8, 0)
+ right: (6, 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3961 filtered out; finished in 17.22s
+
+EXIT 101 secs 18

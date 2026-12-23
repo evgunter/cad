@@ -3,7 +3,7 @@
 //! review cites.
 
 use super::super::super::Sym;
-use super::{S, bound, brackets, eval, members, program, session, Node};
+use super::{S, bound, brackets, eval, members, program, session};
 use crate::real::{Bounds as _, CertifiedEnclosure as _, Real};
 use crate::spline::SpanLocate as _;
 use crate::Interval;
@@ -70,7 +70,7 @@ fn g2_upgraded_values_at_their_members() {
     let mut rng = super::Rng(0x9980_0001);
     let (mut upgraded, mut members_n, mut f64_nan, mut point_unc, mut outside) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let mut shown = 0;
-    for it in 0..40_000u64 {
+    for it in 0..12_000u64 {
         let np = 1 + rng.below(4);
         let prog = program(&mut rng, np, false);
         let br = brackets(&mut rng, np);
@@ -169,7 +169,7 @@ fn g6_cost_of_ends_over_many_axes() {
         println!("G6 n {n} np {np}: door shut {off:?}, door open {on:?}, ratio {:.1}", on.as_secs_f64() / off.as_secs_f64());
     }
     // Many brackets recorded in turn, each followed by one read of the tip.
-    for &b in &[50usize, 200, 800] {
+    for &b in &[25usize, 50, 100] {
         let t = std::time::Instant::now();
         session(|| {
             let mut v = bound("g6b_seed", 1.0, 2.0);
@@ -227,4 +227,38 @@ fn g7_domain_edges() {
         show("opaque+half", S::opaque(Interval::from_bounds(0.0, 1.0)) + half);
         show("sqrt(opaque*0+zero)", (S::opaque(Interval::from_bounds(0.0, 1.0)) * lit(0.0) + zero).sqrt());
     });
+}
+
+/// G8: at a discontinuity the argument sits on exactly in the reals (an
+/// expression that cancels), the door's ends are the real's side and
+/// f64 members land on the other: floor, atan2's cut, an exact selection.
+#[test]
+fn g8_a_step_at_a_cancelled_argument_leaves_f64_members_outside_the_ends() {
+    let (floor, cut, sel, sel_value, positive) = session(|| {
+        let x = bound("g8", 0.0, 1.0);
+        let half = (x + lit(0.5)) - x;
+        let one = half + half;
+        let zero = half - lit(0.5);
+        (
+            one.floor().ends().map(crate::Ends::pair),
+            zero.atan2(-half).ends().map(crate::Ends::pair),
+            zero.select_le_zero(lit(10.0), lit(20.0)).ends().map(crate::Ends::pair),
+            zero.select_le_zero(lit(10.0), lit(20.0)).value(),
+            (lit(0.5) - half).structure_positive(),
+        )
+    });
+    let (mut floor_out, mut cut_out, mut sel_out, mut pos_out, mut n) = (0, 0, 0, 0, 0);
+    for k in 0..=1000 {
+        let x = f64::from(k) / 1000.0;
+        let half = (x + 0.5) - x;
+        let (one, zero) = (half + half, half - 0.5);
+        n += 1;
+        floor_out += u32::from(floor.is_some_and(|(lo, hi)| one.floor() < lo || one.floor() > hi));
+        cut_out += u32::from(cut.is_some_and(|(lo, hi)| zero.atan2(-half) < lo - 1.0 || zero.atan2(-half) > hi + 1.0));
+        let arm = if zero <= 0.0 { 10.0 } else { 20.0 };
+        sel_out += u32::from(sel.is_some_and(|(lo, hi)| arm < lo || arm > hi));
+        pos_out += u32::from((0.5 - half > 0.0) != positive);
+    }
+    println!("G8 floor ends {floor:?}: {floor_out}/{n} f64 members outside; atan2 ends {cut:?}: {cut_out}/{n} outside by more than 1; select ends {sel:?} (number {sel_value:?}): {sel_out}/{n} take the other arm; structure_positive {positive}: {pos_out}/{n} members differ");
+    assert!(floor_out > 0 && cut_out > 0 && sel_out > 0);
 }

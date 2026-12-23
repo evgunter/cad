@@ -1,0 +1,89 @@
+
+running 1 test
+test a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::rev9980_a_certified_leaf_holds_one_topology ... REV case "roof03" drive 915.725550629s
+receipt certified=12 refused=52 splits=63 holds=true
+witness_vector b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[bfb999999999999a,bfa999999999999a] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[bfa999999999999a,0000000000000000] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[0000000000000000,3fa999999999999a] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[3fa999999999999a,3fb3333333333334] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[bfbccccccccccccd,bfb999999999999a] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[3fb3333333333334,3fb6666666666667] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[bfbe666666666666,bfbccccccccccccd] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[3fb6666666666667,3fb8000000000000] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[bfbf333333333333,bfbe666666666666] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[3fb8000000000000,3fb8cccccccccccd] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[bfbf99999999999a,bfbf333333333333] key=b840dbf67fca41135e0a42fa34c1e266
+certified 1:e2382e0f27e19466=[3fb8cccccccccccd,3fb9333333333334] key=b840dbf67fca41135e0a42fa34c1e266
+refused 1:e2382e0f27e19466=[3fc3333333333334,3fc999999999999a] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc0000000000000,3fc3333333333334] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fbccccccccccccd,3fc0000000000000] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[bfc999999999999a,bfc8cccccccccccd] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[3fbb333333333334,3fbccccccccccccd] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[bfc8cccccccccccd,bfc8666666666666] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc8666666666666,bfc8000000000000] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc8000000000000,bfc799999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc799999999999a,bfc7333333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc7333333333334,bfc6ccccccccccce] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc6ccccccccccce,bfc6666666666667] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc6666666666667,bfc6000000000000] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc6000000000000,bfc599999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc599999999999a,bfc5333333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc5333333333334,bfc4ccccccccccce] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc4ccccccccccce,bfc4666666666668] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[3fba666666666667,3fbb333333333334] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[bfc4666666666668,bfc4333333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc4333333333334,bfc4000000000001] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc4000000000001,bfc3ccccccccccce] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc3ccccccccccce,bfc399999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc399999999999a,bfc3666666666667] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc3666666666667,bfc3333333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc3333333333334,bfc3000000000001] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc3000000000001,bfc2ccccccccccce] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc2ccccccccccce,bfc299999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc299999999999a,bfc2666666666667] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc2666666666667,bfc2333333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc0666666666666,bfc0333333333333] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc0333333333333,bfc0000000000000] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc0000000000000,bfbf99999999999a] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[3fb9333333333334,3fb999999999999a] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[3fb999999999999a,3fba000000000000] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[3fba000000000000,3fba666666666667] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[bfc2333333333334,bfc219999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc219999999999a,bfc2000000000000] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc2000000000000,bfc1e66666666666] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc1e66666666666,bfc1cccccccccccd] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc1cccccccccccd,bfc1b33333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc1b33333333334,bfc199999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc199999999999a,bfc1800000000000] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc1800000000000,bfc1666666666667] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc1666666666667,bfc14cccccccccce] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc14cccccccccce,bfc1333333333334] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc1333333333334,bfc119999999999a] flip_crossing 96:4e177081763cdcd6:point_in_loop_read:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc119999999999a,bfc1000000000000] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc1000000000000,bfc0e66666666666] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc0e66666666666,bfc0cccccccccccd] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc0cccccccccccd,bfc0b33333333334] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc0b33333333334,bfc099999999999a] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc099999999999a,bfc0800000000000] budget leaves=64 96:4e177081763cdcd6 undecided
+refused 1:e2382e0f27e19466=[bfc0800000000000,bfc0666666666666] budget leaves=64 96:4e177081763cdcd6 undecided
+decisions symbolic=548063 numeric=983057 frozen=121
+mass certified 3fe1c00000000000
+mass flip_crossing 3fc5400000000000
+mass parted 3fcf800000000001
+mass budget 3fa0fffffffffffe
+mass unanalyzed 0000000000000000
+containment false
+
+REV witness Ok(([10, 24, 16], 0.34))
+REV leaf [-0.1, -0.05] differing members: []
+REV leaf [-0.05, 0] differing members: []
+REV leaf [0, 0.05] differing members: []
+REV leaf [0.05, 0.07500000000000001] differing members: []
+REV leaf [-0.1125, -0.1] differing members: []
+REV leaf [0.07500000000000001, 0.08750000000000001] differing members: []
+REV leaf [-0.11875, -0.1125] differing members: []
+REV leaf [0.08750000000000001, 0.09375] differing members: []
+REV leaf [-0.121875, -0.11875] differing members: []
+REV leaf [0.09375, 0.096875] differing members: []
+REV leaf [-0.1234375, -0.121875] differing members: []

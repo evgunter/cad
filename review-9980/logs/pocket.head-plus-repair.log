@@ -1,0 +1,89 @@
+
+running 1 test
+test a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip ... 
+thread 'a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip' (9201) panicked at crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs:239:13:
+assertion `left == right` failed: door shut: certified, parted and budget leaves: receipt certified=18 refused=46 splits=63 holds=true
+witness_vector 028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bf7999999999999a,0000000000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[0000000000000000,3f7999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3f7999999999999a,3f8999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3f8999999999999a,3f93333333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3f93333333333334,3f9999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3f9999999999999a,3fa0000000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fa0000000000000,3fa3333333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fa3333333333334,3fa6666666666667] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fa6666666666667,3fa999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fa999999999999a,3faccccccccccccd] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3faccccccccccccd,3fb0000000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb0000000000000,3fb199999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb199999999999a,3fb3333333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb3333333333334,3fb4ccccccccccce] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb4ccccccccccce,3fb6666666666667] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb6666666666667,3fb8000000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb8000000000000,3fb999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[3fb999999999999a,3fbb333333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+refused 1:e2382e0f27e19466=[3fc6666666666667,3fc8000000000000] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc8000000000000,3fc999999999999a] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[bfc8000000000000,bfc7333333333334] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfc7333333333334,bfc6666666666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc6666666666667,bfc599999999999a] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc599999999999a,bfc4ccccccccccce] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc4ccccccccccce,bfc4000000000001] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc4000000000001,bfc3333333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc3333333333334,bfc2666666666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc2666666666667,bfc199999999999a] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc199999999999a,bfc0cccccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc0cccccccccccd,bfc0000000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc0000000000000,bfbe666666666666] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfbe666666666666,bfbccccccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfbccccccccccccd,bfbb333333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfbb333333333334,bfb999999999999a] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfb999999999999a,bfb8000000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfb8000000000000,bfb6666666666667] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfb6666666666667,bfb4ccccccccccce] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfb4ccccccccccce,bfb3333333333334] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfb3333333333334,bfb199999999999a] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfb199999999999a,bfb0000000000000] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfb0000000000000,bfaccccccccccccd] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfaccccccccccccd,bfa999999999999a] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfa999999999999a,bfa6666666666667] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfa6666666666667,bfa3333333333334] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfa3333333333334,bfa0000000000000] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfa0000000000000,bf9999999999999a] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bf9999999999999a,bf93333333333334] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bf93333333333334,bf8999999999999a] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bf8999999999999a,bf7999999999999a] budget leaves=64 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[3fbb333333333334,3fbccccccccccccd] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fbccccccccccccd,3fbe666666666666] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fbe666666666666,3fc0000000000000] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc0000000000000,3fc0cccccccccccd] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc0cccccccccccd,3fc199999999999a] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc199999999999a,3fc2666666666667] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc2666666666667,3fc3333333333334] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc3333333333334,3fc4000000000001] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc4000000000001,3fc4ccccccccccce] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc4ccccccccccce,3fc599999999999a] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[3fc599999999999a,3fc6666666666667] parted 57:a52cef443d2bb272 choices mark:bool_glue_pairs step=4
+refused 1:e2382e0f27e19466=[bfc999999999999a,bfc9333333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc9333333333334,bfc8cccccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc8cccccccccccd,bfc8666666666666] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc8666666666666,bfc8000000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+decisions symbolic=545311 numeric=923504 frozen=24
+mass certified 3fd1ffffffffffff
+mass parted 3fdf000000000000
+mass budget 3fcdfffffffffffe
+mass unanalyzed 0000000000000000
+containment false
+
+  left: (18, 31, 15)
+ right: (18, 33, 13)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3960 filtered out; finished in 1235.82s
+
