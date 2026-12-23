@@ -6,8 +6,9 @@
 use super::{
     Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
 };
+use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
-use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
+use crate::{Band, Interval, Margin, Sign, Tol};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
