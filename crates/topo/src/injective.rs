@@ -6657,8 +6657,14 @@ fn present_chart_in<'a>(
         let periodic_along = lines.periodic[along.index()];
         let near = geom::mid_param(span.0, span.1);
         // Only a side whose chart line is its edge's own line or circle.
-        let own = Along::of(piece.surface, b, &[ei]).whole;
-        let joint = own && (std::env::var_os("P24_POSS_JOINT").is_none()
+        let own = Along::of(piece.surface, b, &[ei]).whole
+            || std::env::var_os("P24_MUT_NOWHOLE").is_some();
+        // Only a side the cell already stands on: a cell whose span on
+        // the edge's held axis holds its line strictly inside splits.
+        // The cell as the sheet clips it (the rectangle before any clip).
+        let (hlo, hhi) = side.axis().of((x, y));
+        let straddles = hlo < line.lo() && line.hi() < hhi && std::env::var_os("P24_MUT_STRADDLE").is_none();
+        let joint = own && !straddles && (std::env::var_os("P24_POSS_JOINT").is_none()
             || ends.iter().any(|&(rl, cl, ch, rh)| {
                 if !(cl.is_finite() && ch.is_finite()) {
                     return false;
@@ -6680,7 +6686,7 @@ fn present_chart_in<'a>(
             }));
         if std::env::var_os("P24_POSSPRINT").is_some() {
             eprintln!(
-                "P24P pend face={:?} edge={:?} side={side:?} span=({}, {}) ends={ends:?} named={joint} wide_only={wide_only}",
+                "P24P pend face={:?} edge={:?} side={side:?} span=({}, {}) ends={ends:?} named={joint} wide_only={wide_only} own={own} straddles={straddles}",
                 piece.face, b.edges[ei].key, span.0, span.1
             );
         }
