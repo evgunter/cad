@@ -686,12 +686,16 @@ fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_ba
 /// **A revolved ball holds**: a half disc revolved a full turn about
 /// its diameter is one sphere face, its one meridian walked out and
 /// back, and it holds at both scalars. Cut into two lunes sharing their
-/// two meridians and both poles, each lune is read in its own half turn
-/// and the pair splits there, so the body holds only after it splits.
-/// Red if the lunes hold without a split: one was then read as holding
-/// nothing in its own window, on an extent off its sheet.
+/// two meridians and both poles, it holds again. Whole, the lunes meet
+/// only on what they share, which the one-chart reading reads off their
+/// whole windows (`topo`'s `clearance::one_sphere`), so nothing need
+/// split. With one shared meridian cut at the equator, that reading
+/// stops at the vertex in the meridian's middle, and each lune is read in
+/// its own half turn, where the pair splits: so that body holds only
+/// after it splits. Red if it holds without a split: a lune was then read
+/// as holding nothing in its own window, on an extent off its sheet.
 #[test]
-fn a_revolved_ball_holds_only_after_it_splits() {
+fn a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows() {
     fn ball<T: Scalar>() -> Body<T> {
         let p = |y: f64, b: f64| (Point2::new(0.0, y).map(T::from_f64), T::from_f64(b));
         revolved_about_y_at(vec![p(-1.0, 1.0), p(1.0, 0.0)], Revolution::Full, tol())
@@ -708,6 +712,21 @@ fn a_revolved_ball_holds_only_after_it_splits() {
     crate::seam_region_common::two_lunes(&mut lunes, tol());
     let report = injective(&lunes, None, BUDGET);
     assert_holds("the two lunes", &report, &lunes);
+    let meridian = lunes.edges().next().expect("a meridian").0;
+    let (t0, t1) = lunes
+        .get_curve_geom(lunes.get_edge(meridian).unwrap().curve)
+        .unwrap()
+        .certified()
+        .unwrap()
+        .params();
+    use topo::construction::Construct as _;
+    lunes
+        .split_edge(meridian, 0.5 * (t0 + t1), tol())
+        .expect("the meridian is cut at the equator");
+    // Tier 3 refuses the cut for its joinable vertex alone.
+    let cut = sheet(&lunes, "JoinableVertexAtRest");
+    let report = injective_on(&cut, None, BUDGET);
+    assert_holds("the two lunes, a meridian cut", &report, &lunes);
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
 }
 

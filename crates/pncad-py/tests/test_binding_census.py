@@ -1797,6 +1797,15 @@ FAMILIES: dict[str, str] = {
         "row asking a box edge for `Line` and a face name for the "
         "refusal."
     ),
+    # The finding is
+    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
+    "B-BOUNDARY-CORNERS": (
+        "the ends of the edges round a named face, or of a named edge — "
+        "`select::boundary_corners` and the `BoundaryEdge` it answers "
+        "with. Closing it needs a method beside `Evaluation.face_frame`, "
+        "a Python shape for the edge, a `pncad.pyi` entry and one Python "
+        "row asking a box's face for its four corners."
+    ),
     # THE FOURTH ARRIVED WITH THE VARIABLE TABLE (INTENT-VARS-1 PR 2):
     # a document's variables are keyed by a minted id with the name a
     # label beside it, and the Rust surface names that id, its kind and
@@ -3776,6 +3785,8 @@ NOT_BOUND = {
     # exactly the one whose face twin it can. Not blocked on anything
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
+    "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
+    "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
