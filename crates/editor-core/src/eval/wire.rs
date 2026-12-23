@@ -3442,9 +3442,24 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     let [(_, ca), (_, cb)] = carriers.as_slice() else {
         unreachable!("a primitive reads two references")
     };
-    let measured =
-        super::measure::primitive(measure, ca, cb, band(tol)?).and_then(super::measure::finite);
-    let value = measured.map_err(|refusal| match refusal {
+    let value = measured(measure, ca, cb, b)?;
+    Ok(OpOut::plain(
+        ValuePayload::Measure { value, dim },
+        names::empty(),
+    ))
+}
+
+/// **The number `measure` reads over two carriers**, finite, or the
+/// refusal its node fails with: the one mapping a measure's evaluation
+/// and a measure asked of two entities ([`measure_between`]) share.
+fn measured<T: geom_brep::ScalarLanes>(
+    measure: crate::measure::PairMeasure,
+    a: &super::measure::Carrier<'_, T>,
+    b: &super::measure::Carrier<'_, T>,
+    band: geom_core::Band,
+) -> Result<T, NodeErrorKind> {
+    let read = super::measure::primitive(measure, a, b, band).and_then(super::measure::finite);
+    read.map_err(|refusal| match refusal {
         super::measure::PrimitiveRefusal::Unsupported(u) => NodeErrorKind::MeasureUnsupported(u),
         super::measure::PrimitiveRefusal::Escalated(source) => {
             NodeErrorKind::MeasureEscalated { source }
@@ -3464,11 +3479,34 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             b,
             predicate,
         },
-    })?;
-    Ok(OpOut::plain(
-        ValuePayload::Measure { value, dim },
-        names::empty(),
-    ))
+    })
+}
+
+/// **What `measure` reads between two entities, each in its own body**,
+/// as [`wire_measure`] reads two selected cells: in one computing frame
+/// ([`super::Framed::computing_among`]), by the same closed form at the
+/// same band. The two bodies stand in one space.
+///
+/// # Errors
+///
+/// What a measure over the two fails with.
+pub(crate) fn measure_between<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    measure: crate::measure::PairMeasure,
+    cells: [(&super::Framed<T>, names::EntityRef); 2],
+    tol: Tol,
+) -> Result<T, NodeErrorKind> {
+    let at = band(tol)?;
+    let computing = super::Framed::computing_among(cells.iter().map(|(framed, _)| *framed))
+        .unwrap_or_else(|| unreachable!("two cells"));
+    let [(first, a), (second, b)] = cells;
+    let first = computing.seat(first).map_err(NodeErrorKind::Motion)?;
+    let second = computing.seat(second).map_err(NodeErrorKind::Motion)?;
+    measured(
+        measure,
+        &super::measure::carrier_of(first, a, at),
+        &super::measure::carrier_of(second, b, at),
+        at,
+    )
 }
 
 /// **How many solids the body `of` reads holds**

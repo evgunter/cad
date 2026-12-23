@@ -34,13 +34,8 @@ fn moved(body: &AtRestBody<f64>, by: Affine3<f64>) -> AtRestBody<f64> {
     finished(topo::transform_rigid(body, &geom_core::test_support::rigid(&by, tol())).unwrap())
 }
 
-fn volume(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, tol()).volume
 }
 
 /// The ladder, as `(label, ψ)`.
@@ -365,7 +360,7 @@ fn the_boolean_reads_a_grazing_vertex() {
         let below = {
             let plane = topo::test_support::split_plane(v, n, tol());
             let halves = split(&cyl, &plane, tol()).unwrap();
-            halves.below.body().map_or(0.0, |b| volume(b))
+            halves.below.body().map_or(0.0, volume)
         };
         let base = kept(0.0, &format!("ψ {name} on the plane"));
         assert!(

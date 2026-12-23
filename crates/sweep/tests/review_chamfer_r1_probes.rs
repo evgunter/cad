@@ -172,11 +172,7 @@ fn a_general_box_matches_an_independent_closed_form() {
         // can fail to is the detection value of this row.
         let want = a * b * c - 2.0 * d * d * (a + b + c) + 16.0 / 3.0 * d.powi(3);
         let props = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -247,11 +243,7 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
         assert_chamfer_shape(&out.body, (18, 36, 20));
         assert_every_face_outward(&out.body);
         let props = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -424,11 +416,7 @@ fn a_dimpled_spacer_carries_its_ring_through_the_chamfer() {
     assert_eq!(out.blend_faces.len(), 12, "a strip per box edge");
     assert_eq!(out.corner_faces.len(), 8, "a patch per corner");
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
+        &out.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -496,11 +484,7 @@ fn an_overrunning_sliver_corner_refuses_or_stays_valid() {
                 "tier 3"
             );
             let props = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&out.body),
-                    Tol::witness(),
-                ),
+                &out.body,
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )

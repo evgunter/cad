@@ -1595,7 +1595,11 @@ pub(super) fn line_wall_read<T: Decide>(
     let run = (t1 - t0).abs();
     let mid = geom::mid_param(t0, t1);
     let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
-    // `|d⊥|` as `|d × â|`, which reads `d` once.
+    // `|d⊥|` as `|d × â|`, kept for the lines this rung is asked about:
+    // near parallel it holds more digits at `f64` than `|d − â(d·â)|`,
+    // and at a value the read door does not narrow
+    // (`Real::meet_readings`) it reads a turned parallel line's drift as
+    // zero at a fine band where that one does not.
     let speed = d.get().cross(wall.dir.get()).norm();
     let half_drift = speed * run / T::from_f64(2.0);
     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {

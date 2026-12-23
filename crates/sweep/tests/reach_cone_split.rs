@@ -92,10 +92,10 @@ fn plane(phi: f64, qy: f64) -> SplitPlane<f64> {
     }
 }
 
-fn vol(b: &Body<f64>) -> f64 {
+fn vol(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        &topo::test_support::finished("the measured body", b.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume

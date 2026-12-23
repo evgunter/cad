@@ -43,4 +43,9 @@ curve_face/carrier_distance.rs". The const came in with `8759fd0227`
   (`crates/geom-brep/src/dihedral_side.rs`). `WALL_FRAME`, the instance
   of 2026-12-11, no longer reds there.
 
+- 2026-12-23 (EMBED): another instance, on `8cb2b5b7495`: "a forwarder
+  no carrier declares: `far_edge` hands its parameter `row` to a decide
+  site" (`crates/geom-brep/src/curve_pair.rs`, from PR 10117).
+  BOXFINISH has a note on its log.
+
 **Closed 2026-12-22** (branch `ciw/decided-geom-brep`, PR 9460's step 2). geom-brep's roster is deleted: a door takes a decision of a closed enum, so a new name site compiles only as a declared variant and there is no list for it to trail.
