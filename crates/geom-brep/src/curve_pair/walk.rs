@@ -1015,8 +1015,10 @@ pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result
     let (q, (t0, t1)) = (part.carrier().eval(at), part.params());
     let middle = part.carrier().eval(geom::mid_param(t0, t1));
     let row = "curve_pair_walk_part";
-    if super::past_the_band(row, Margin::norm3(middle - q), band)?.is_some() {
-        return Ok(true);
+    match super::ringed(row, Margin::norm3(middle - q), band) {
+        super::Ring::Out => return Ok(true),
+        super::Ring::Open(open) => return Err(MeetFault::Escalated(open.stands())),
+        super::Ring::In => {}
     }
     let Ok(runs) = near_runs(part, q, band) else {
         return Err(MeetFault::Unsettled(Unsettled::Exhausted));
@@ -1027,16 +1029,23 @@ pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result
     if run.at_end != [true, true] {
         return Ok(true);
     }
-    let most = |of: &[T], pick: fn(T, T) -> T| of.iter().copied().reduce(pick);
-    let (Some(floor), Some(ceiling)) = (most(&run.floors, T::min), most(&run.ceilings, T::max))
-    else {
+    let most = |of: &[T]| of.iter().copied().reduce(T::max);
+    let (Some(floor), Some(ceiling)) = (most(&run.floors), most(&run.ceilings)) else {
         unreachable!("a run holds the piece that began it")
     };
-    let Some(past) = super::past_the_band(row, Margin::of(ceiling), band)? else {
-        return Ok(false);
-    };
-    let floor = decide_reported("curve_pair_walk_foot_clear", Margin::of(floor), band)?;
-    Err(MeetFault::Escalated(straddle(row, floor, past, band)))
+    match super::ringed(row, Margin::of(ceiling), band) {
+        super::Ring::In => Ok(false),
+        super::Ring::Open(open) => Err(MeetFault::Escalated(open.stands())),
+        // A piece may lie past the edge. None is clear of the point, and a
+        // piece's floor is within twice the zero of its ceiling, so the
+        // greatest floor is in the gap: the piece may lie short of it too.
+        super::Ring::Out => {
+            decide(row, Margin::of(floor), band)?;
+            Err(MeetFault::Contradiction {
+                readings: "a piece past the band's edge read neither clear of its point nor open",
+            })
+        }
+    }
 }
 
 /// **Where a part comes back to the point it was cut at**: `part` runs from
