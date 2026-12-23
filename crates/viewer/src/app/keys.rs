@@ -273,6 +273,7 @@ impl Pressed {
     }
 
     /// Whether everything that arrived is done, and drawn.
+    #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
     pub(super) fn is_done(&self) -> bool {
         self.arrived.is_empty() && self.act.is_none()
     }
