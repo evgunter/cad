@@ -33,7 +33,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::interval::{iv, p2, v2};
-use geom_core::{Bounds, Interval, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::finished;
 use sweep::{Revolution, RevolveAxis, revolve};
