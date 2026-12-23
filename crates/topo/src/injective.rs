@@ -23775,9 +23775,7 @@ fn first_order(
     // them a circle about a plane face: that circle's own cylinder. Asked
     // here because two rims read on through one vertex are stuck together
     // below, and no smaller cell reads them otherwise.
-    if two
-        && let (Some(n), Some(extent), Ok(px), Ok(py)) = (node, extent, &px, &py)
-    {
+    if two && let (Some(n), Some(extent), Ok(px), Ok(py)) = (node, extent, &px, &py) {
         let (qxs, qys) = (px.pieces(), py.pieces());
         if every_piece_pair(&qxs, &qys, |qx, qy| {
             rim_cylinder_parts((x, qx), (y, qy), n, extent, band)
@@ -24255,13 +24253,22 @@ fn graphs_part(
 /// second, as that edge's points are the partner's too; a smaller cell
 /// past the other wall changes both. `Some` with the axis to halve where
 /// the reading names one.
+///
+/// A cell that holds no boundary needs no smaller one, whatever its reading
+/// says: beside a vertex it does not hold it is unpresented at every size,
+/// and what parts the pair there is a smaller cell of the partner. Asked of
+/// it, a disc beside the vertex its rim shares was halved to the pair budget
+/// against one cell of the partner ([`Refine::disc`]).
 fn needs_smaller(
     piece: &Piece<'_>,
     shared: &[usize],
     read: &Result<Presentation<'_>, Unpresented>,
 ) -> Option<Option<Axis>> {
     match read {
-        Err(Unpresented::Local(axis)) => Some(*axis),
+        Err(Unpresented::Local(axis)) => {
+            let bounded = !(piece.local.edges.is_empty() && piece.local.vertices.is_empty());
+            bounded.then_some(*axis)
+        }
         Ok(p) => {
             let pieces = p.pieces();
             (!pieces.is_empty()
@@ -37749,6 +37756,282 @@ mod presentation_rows {
             ..above
         };
         assert!(!read(&[far], up), "the other end");
+    }
+
+    /// A face of the plane `z = 0` whose rim runs through vertex 1, the
+    /// origin, along the circle of curvature `|bend|` about
+    /// `(1/bend, 0, 0)`: the disc (`disc`), or the plane outside it. One
+    /// closed edge `key` (`closed`), or two half arcs, `key` leaving the
+    /// origin first as the circle runs counterclockwise and `key + 1` the
+    /// other way.
+    #[derive(Clone, Copy, Debug)]
+    struct Round {
+        bend: f64,
+        disc: bool,
+        closed: bool,
+        key: u64,
+    }
+
+    impl Round {
+        fn face(self) -> (Surface<Interval>, Boundary) {
+            let Self {
+                bend,
+                disc,
+                closed,
+                key,
+            } = self;
+            let (r, way) = (1.0 / bend.abs(), bend.signum());
+            let centre = pt3(1.0 / bend, 0.0, 0.0);
+            let u = Vec3::new(iv0(-way), iv0(0.0), iv0(0.0));
+            let rim = |key: u64, axis: Vec3<Interval>, span: f64, ends: [u64; 2], plus: bool| Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some((
+                    Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(r)), u),
+                    (iv0(0.0), iv0(span)),
+                )),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            let turn = core::f64::consts::TAU;
+            let (edges, far) = if closed {
+                (vec![rim(key, ez(), turn, [1, 1], disc)], None)
+            } else {
+                let far = key + 200;
+                let half = turn / 2.0;
+                (
+                    vec![
+                        rim(key, ez(), half, [1, far], disc),
+                        rim(key + 1, -ez(), half, [1, far], !disc),
+                    ],
+                    Some((vertex(far), pt3(2.0 / bend, 0.0, 0.0))),
+                )
+            };
+            let boundary = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                vertices: [(vertex(1), origin())].into_iter().chain(far).collect(),
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]);
+            let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+            (floor, boundary)
+        }
+
+        /// The edge, and its end at the origin, that leaves it along `±y`.
+        fn leaving(self, up: bool) -> (EdgeKey, End) {
+            // Counterclockwise the circle leaves the origin along `−y`
+            // where it is centred on `+x`.
+            let first = up != (self.bend > 0.0);
+            match (self.closed, first) {
+                (_, true) => (edge(self.key), End::Start),
+                (true, false) => (edge(self.key), End::Finish),
+                (false, false) => (edge(self.key + 1), End::Start),
+            }
+        }
+
+        /// Tier 3's ties at the origin between this rim and `other`'s, one
+        /// along each ray, over a unit arm.
+        fn ties(self, other: Self) -> Vec<Tie> {
+            [true, false]
+                .into_iter()
+                .map(|up| {
+                    let ((e, a), (o, b)) = (self.leaving(up), other.leaving(up));
+                    let apart = other.bend - self.bend;
+                    let x = |x: f64| Vec3::new(iv0(x), iv0(0.0), iv0(0.0));
+                    let y = if up { 1.0 } else { -1.0 };
+                    Tie {
+                        edges: [e, o],
+                        ends: [a, b],
+                        ray: Vec3::new(iv0(0.0), iv0(y), iv0(0.0)),
+                        parting: x(apart),
+                        parting_dir: x(apart.signum()),
+                        arm: geom_core::test_support::fixture_lever(iv0(1.0)),
+                    }
+                })
+                .collect()
+        }
+    }
+
+    /// Whether the departure arm certifies the two faces' cells within
+    /// `half` of the origin, which they share alone, over `ties`: asked
+    /// either way.
+    fn rounds_part([f, g]: [&(Surface<Interval>, Boundary); 2], ties: &[Tie], half: f64) -> bool {
+        let [f, g] = [f, g].map(|(s, b)| (s.clone(), tied_at_1(b.clone(), ties)));
+        let local = |b: &Boundary| Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        };
+        let (lf, lg) = (local(&f.1), local(&g.1));
+        let about = (-half, half);
+        let (x, y) = (
+            cell_keyed(1, &f, &lf, about, about),
+            cell_keyed(2, &g, &lg, about, about),
+        );
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let none = FacePoses::default();
+        let certified = |x: &Piece<'_>, y: &Piece<'_>| {
+            matches!(
+                departure(x, y, &near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        };
+        let got = certified(&x, &y);
+        assert_eq!(
+            got,
+            certified(&y, &x),
+            "the order of the pair decides nothing"
+        );
+        got
+    }
+
+    /// **Two faces of one plane whose circular rims touch at one vertex are
+    /// parted by the cylinder one rim sweeps** ([`rim_cylinder_parts`]): a
+    /// disc in a hole it touches, and two discs touching from outside, each
+    /// mirrored, each rim one closed edge or two arcs. Not where the faces
+    /// overlap: a disc wider than its hole, one disc inside another, two
+    /// planes outside their circles, and the disc's outside against the hole's
+    /// inside. Not with no tie kept, nor ties that give the other side, nor
+    /// one circle twice. Red if the two sides are not asked to be opposite,
+    /// or the tie is not asked.
+    #[test]
+    fn coplanar_faces_touching_at_a_vertex_are_parted_by_a_rims_cylinder() {
+        let row = |a: (f64, bool), b: (f64, bool), closed: bool| {
+            let round = |(bend, disc), key| Round {
+                bend,
+                disc,
+                closed,
+                key,
+            };
+            (round(a, 10), round(b, 20))
+        };
+        let (disc, plane) = (true, false);
+        for closed in [true, false] {
+            for way in [1.0, -1.0] {
+                for (what, a, b, parted) in [
+                    ("a disc in a hole", (1.0, disc), (0.8, plane), true),
+                    ("two discs outside", (1.0, disc), (-1.4, disc), true),
+                    (
+                        "a disc wider than its hole",
+                        (0.8, disc),
+                        (1.0, plane),
+                        false,
+                    ),
+                    ("a disc in a disc", (1.0, disc), (0.8, disc), false),
+                    ("two planes", (1.0, plane), (-1.4, plane), false),
+                    ("both wrong", (1.0, plane), (0.8, disc), false),
+                ] {
+                    let (a, b) = row((a.0 * way, a.1), (b.0 * way, b.1), closed);
+                    let (f, g) = (a.face(), b.face());
+                    let part = |ties: &[Tie]| rounds_part([&f, &g], ties, 0.05);
+                    let what = format!("{what}, {way}, closed {closed}");
+                    let ties = a.ties(b);
+                    assert_eq!(part(&ties), parted, "{what}");
+                    assert!(!part(&[]), "{what}: no tie");
+                    assert!(!part(&ties[..1]), "{what}: one ray's tie alone");
+                    let turned: Vec<Tie> = ties
+                        .iter()
+                        .map(|t| Tie {
+                            parting: -t.parting,
+                            parting_dir: -t.parting_dir,
+                            ..*t
+                        })
+                        .collect();
+                    assert!(!part(&turned), "{what}: ties the other way");
+                }
+                let (a, b) = row((way, disc), (way, plane), closed);
+                assert!(
+                    !rounds_part([&a.face(), &b.face()], &a.ties(b), 0.05),
+                    "one circle twice"
+                );
+            }
+        }
+    }
+
+    /// **What the rims' cylinder does not read** ([`rim_cylinder`]): of the
+    /// disc in its hole, certified in a cell of a twentieth or of a half,
+    /// - a cell reaching past the disc's centre, where the wall has no
+    ///   gradient, and past the hole's too;
+    /// - radii a hair apart, their ties' sagitta at half the band's
+    ///   escalation, where at one and a half of it the pair is certified;
+    /// - the vertex off both rims by three times the band's escalation;
+    /// - the disc's plane tilted a hundredth about the tangent, its rim off
+    ///   the plane past the band;
+    /// - the disc bounded at the vertex by a third edge.
+    ///
+    /// Red if the rim's place on the cylinder is not read, or the face's
+    /// edges at the vertex are not all asked to be the circle.
+    #[test]
+    fn a_rims_cylinder_reads_a_face_bounded_by_its_circle_alone() {
+        let round = |bend, disc, key| Round {
+            bend,
+            disc,
+            closed: false,
+            key,
+        };
+        let (a, b) = (round(1.0, true, 10), round(0.8, false, 20));
+        let ties = a.ties(b);
+        let (f, g) = (a.face(), b.face());
+        assert!(rounds_part([&f, &g], &ties, 0.05), "the control");
+        assert!(rounds_part([&f, &g], &ties, 0.5), "a wider cell");
+        assert!(!rounds_part([&f, &g], &ties, 1.3), "past the axes");
+        for (sagitta, parted) in [(0.5, false), (1.5, true)] {
+            let hair = round(1.0 - 2.0 * sagitta * band().escalate(), false, 20);
+            assert_eq!(
+                rounds_part([&f, &hair.face()], &a.ties(hair), 0.05),
+                parted,
+                "{sagitta} of the escalation"
+            );
+        }
+        let off = |face: &(Surface<Interval>, Boundary)| {
+            let mut face = face.clone();
+            let at = pt3(-3.0 * band().escalate(), 0.0, 0.0);
+            face.1.vertices.insert(vertex(1), at);
+            face
+        };
+        assert!(
+            !rounds_part([&off(&f), &off(&g)], &ties, 0.05),
+            "the vertex off the rims"
+        );
+        let tilted = (
+            plane_through_origin([-1e-2, 0.0, 1.0], [1.0, 0.0, 1e-2]),
+            f.1.clone(),
+        );
+        let n = (vertex(1), origin());
+        let read = |face: &(Surface<Interval>, Boundary)| {
+            let local = both_rims_and_vertex_1();
+            let x = cell_keyed(1, face, &local, (-0.05, 0.05), (-0.05, 0.05));
+            let none = FacePoses::default();
+            let p = present(&x, &[], &[n.0], band(), &Poses::of(&none)).unwrap();
+            let pieces = p.pieces();
+            let &[q] = pieces.as_slice() else {
+                panic!("one piece: {p:?}");
+            };
+            rim_cylinder((&x, q), n.0, band()).map(|(_, side, _)| side)
+        };
+        assert_eq!(read(&f), Some(Sign::Negative), "the disc is inside");
+        assert_eq!(read(&g), Some(Sign::Positive), "the plane is outside");
+        assert_eq!(read(&tilted), None, "the rim off its plane");
+        let mut third = f.clone();
+        third.1.edges.push(line_rim(
+            30,
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            (0.0, 1.0),
+            [1, 40],
+            true,
+        ));
+        assert_eq!(read(&third), None, "a third edge at the vertex");
     }
 
     /// **A face with no edge along the other's surface is owed no tie and is
