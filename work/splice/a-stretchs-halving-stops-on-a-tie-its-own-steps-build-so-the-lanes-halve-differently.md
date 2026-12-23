@@ -16,8 +16,8 @@ Found by BOXES' axis-key unit (2026-12-23). It is main's own red: on main
 `die_pips`, `die_tool`, `heat_sink`, `kiss_carry`, `nested_islands_105`,
 both `nested_islands_106` and `plate_param`, each at
 `curve_face_stretch_order` or at the probe beside it
-(`curve_face_near_surface`). At main `a835d55c04` the first differences
-seen were others. The likely merge is PR 9799 (`b9913ee15e`), the last to
+(`curve_face_near_surface`). At main `a835d55c04`, with that unit's change
+in, all twelve recorded alike. The likely merge is PR 9799 (`b9913ee15e`), the last to
 touch the file; it was not bisected. `loft_prism` is red there too, of
 another cause
 (`work/boxfinish/main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary.md`).
