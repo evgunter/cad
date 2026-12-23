@@ -7,6 +7,7 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 | 9966 | pcert/folded-chart-incidence | M | SINGLE, FULL | 222 | Opus | 2026-12-23T07:26:16Z | `181c00025` |
 | 10002 | pcert/mirrored-images | M | SINGLE, FULL | 27 | Fable | 2026-12-23T09:12:34Z | `2514fd503d` |
 | 10026 | pcert/closed-seam-image | H | DUAL, FULL, concurrent | 22 | R1 Opus, R2 Fable | 2026-12-23T10:14:09Z | `d0b1c60587` |
+| 10073 | pcert/mirrored-shared-rows | M | SINGLE, FULL | 154 | Opus | 2026-12-23T12:24:26Z | `f459ad388` |
 
 ## PR 9966, for the row
 
@@ -31,3 +32,7 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 - Adjudicated union (unblinded) to the implementer's session at 10:54Z, before the blind coding returned. A span along a seam (R1 MAJOR, R2 MINOR): TAKEN. Missed readers (R2 MAJOR, R1 MINOR): TAKEN. Unpinned parts, the volume pad, the README citation, the wrap spellings: TAKEN. ARGUED DOWN: rows in the slow set, the `LazyCell` reading, the `InfSpeed` arm, the `Inventory` label, the re-exports' visibility.
 - Blind coding: byte 173, so A is R2 and B is R1. Reports in `PR-10026/`.
 - Blind coding returned (Opus subagent; its exact version to be read from the harness): 31 findings, 12 bilateral, 14 unilateral to A (R2), 5 to B (R1), none above MINOR. No tally candidate. Three contradictions of fact, in `coding.md`.
+
+## PR 10073, for the row
+
+- Implementation report 12:23:57Z, by the lane that carried PR 10002, dispatched 05:00:54Z.
