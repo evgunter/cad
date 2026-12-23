@@ -128,3 +128,11 @@ replay, so take the number from the nightly and not from here.
 
 A scheduled nightly after the merge prints a median under 20 on a day whose
 queue is short. The 15-minute bar is not met by this.
+
+## Read again: 2026-12-23 13:46Z
+
+By the alarm's own rule (the last 24 hours' finished PR runs of `ci.yml`, queue
+included): median 10.1 minutes, p90 43.6, 357 runs; over the last four hours
+6.2 and 25.7. A PR job waited 1 minute at the median over the last two. Merged
+by then: the probe and closure caps (9834, 9864), a day of busy mode, PRs 9985
+and 10037; not yet 9964. It closes when the scheduled nightly's alarm is green.
