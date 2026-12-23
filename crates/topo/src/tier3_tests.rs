@@ -4467,6 +4467,63 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
     }
 }
 
+/// **Every caller of the embedding question asks it as a check**: the
+/// finish, a `⊔`'s finish that derives its tier 3, and the shell of its
+/// cavity. Each answer but `Embedded` refuses the body, so another sign
+/// inside the walk can only refuse it.
+///
+/// Read off the symbolic recorder, since the verdict log holds none of
+/// the walk's decisions (ledger row F41): the row above passes with the
+/// question asked outside `scope::checking`, and this one is red.
+#[test]
+fn every_caller_of_the_embedding_question_asks_it_as_a_check() {
+    use crate::revalue_pin::S;
+    use geom_core::scope::Role;
+    use geom_core::sym::{revalue::record, with_session};
+    let tol = Tol::witness();
+    // Which role a decision is recorded in rests on no proof of it.
+    let budget = geom_core::SymBudget {
+        max_terms: 0,
+        max_degree: 0,
+    };
+    let asked_as_a_check = |what: &str, build: &dyn Fn()| {
+        let ((), decisions) = record(build);
+        let walk: Vec<_> = decisions
+            .iter()
+            .filter(|d| d.unlogged.is_some_and(|run| run.row == "F41"))
+            .collect();
+        assert!(!walk.is_empty(), "{what}: the question decided nothing");
+        let choices: std::collections::BTreeSet<_> = walk
+            .iter()
+            .filter(|d| d.role == Role::Choice)
+            .map(|d| d.predicate)
+            .collect();
+        assert!(
+            choices.is_empty(),
+            "{what}: the question recorded choices: {choices:?}"
+        );
+    };
+    with_session(budget, || {
+        // Curved, since the walk decides nothing on a brick.
+        let drum = crate::test_support_fixtures::seamless_drum::<S>(1.0, 2.0, tol);
+        asked_as_a_check("the finish", &|| {
+            let built = crate::Built::of(drum.clone());
+            assert!(crate::AtRestBody::validate(built, tol).is_ok());
+        });
+        asked_as_a_check("a ⊔'s finish", &|| {
+            let graft = crate::Assembled::of_solids(drum.clone());
+            assert!(!graft.carries_its_arrivals(), "the gate asks its solids");
+            assert!(<S as crate::AtRestPolicy>::finish_assembled(graft, tol).is_ok());
+        });
+        let operand = crate::AtRestBody::validate(crate::Built::of(drum.clone()), tol)
+            .expect("the drum finishes");
+        asked_as_a_check("the shell", &|| {
+            let shelled = crate::shell(&operand, geom_core::Real::from_f64(0.1), tol);
+            assert!(shelled.is_ok(), "the drum shells: {:?}", shelled.err());
+        });
+    });
+}
+
 /// **The gate confirms a body's records as checks**: a bolt on a plate,
 /// its seat recorded, finished with those records, and grafted as one
 /// arrival of a `⊔`. Each gate's census confirms the records

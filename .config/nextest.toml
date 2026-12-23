@@ -2440,6 +2440,7 @@ not (
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
+  (binary_id(topo) & test(=tier3_tests::every_caller_of_the_embedding_question_asks_it_as_a_check)) |
   (binary_id(topo) & test(=record_ties::a_recorded_vertex_tie_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_recorded_edge_tie_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_class_of_tied_edges_needs_a_record_for_every_pair)) |
