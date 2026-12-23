@@ -52,19 +52,17 @@ latency row two levers: closed forms in `section_bounds` (PR 7173) and a
 certificate read by its support, with its decisions replayed (Ev's ruling
 PR 7182, built in PR 7193).
 
-**Left at P1: the ball × cylinder latency** (release ball ∪ rod ≈2.0 s,
-target ~0.5 s). `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-is parked on the four rows its 2026-11-21 profile maps the time to, all
-P1 as its blockers:
-- `a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span`
-  (design: weigh it first; ≈29 %);
-- `a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean`
-  (≈23 %, measure first);
-- `check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean`
-  (≈10 %);
-- QUAD's `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean` (≈22 %).
-The profile says no subset of owned rows reaches the target alone; the
-first two together come closest.
+**Left at P1.** Two threads, independent of each other:
+- **the ball × cylinder latency** (target ~0.5 s per operation).
+  `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
+  is parked on three rows here: the chord's locus certificate (design:
+  weigh it first), the fitted row's first projected certificate, and
+  check 2's turn. Their shares were profiled on 2026-11-21, before PRs
+  7801, 7873 and 8921 moved the operation's cost, so the operation is
+  profiled again before any of the three is built;
+- **`apex-reaches-read-a-lever-as-a-window-along-the-axis`**: a lever's
+  length read as a window along an axis, where the consumed region's own
+  window is the honest reading.
 
 ## The slate
 

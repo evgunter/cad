@@ -1068,8 +1068,8 @@ pub enum SessionOp {
     },
     /// **Author the assertion a check's finding carries**
     /// ([`pncad::document::Quieting`]): the kernel's own edits for it
-    /// (`Quieting::record`), the measure and the assertion `= 0` over
-    /// it, as one action and one undo — a check's Commit offer
+    /// (`Quieting::record`), the measure and the assertion holding it to
+    /// the claim's bound, as one action and one undo — a check's Commit offer
     /// ([`crate::recourse::Offer::Commit`]).
     ///
     /// **It takes the kernel's value, not seats.** A finding names its
@@ -1080,6 +1080,14 @@ pub enum SessionOp {
     AssertQuieting {
         /// The assertion, as the finding carries it.
         quieting: pncad::document::Quieting,
+    },
+    /// **Write the number a check's finding offers in an assertion that
+    /// counts a body and fails** ([`pncad::document::Recount`]):
+    /// `solids(x) = 2` to say 3, one edit and one undo, the assertion
+    /// the same node with its label kept.
+    Recount {
+        /// The change, as the finding carries it.
+        recount: pncad::document::Recount,
     },
     /// **Assert how many solids a body is** — the assertion tool's
     /// commit for its one-seat measure: `solids(of)`, the measure node
@@ -1679,6 +1687,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -1768,6 +1777,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2027,6 +2037,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2183,6 +2194,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2246,9 +2258,6 @@ impl SessionOp {
             // A finding's button (`crate::recourse`): the person is
             // reading the finding, and asked for no node.
             Self::AssertQuieting { .. } => false,
-            // Selected as well, its rows would stand twice in the pane:
-            // in the editor, and under it as the selected node's.
-            Self::Place { .. } => false,
             op => op.creates_a_node(),
         }
     }
@@ -2299,6 +2308,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2486,9 +2496,9 @@ pub struct OpOutcome {
     pub made: Option<RecipeNodeId>,
     /// **The selection this operation asks for**: the node a create
     /// gesture made ([`SessionOp::selects_what_it_makes`]), or what an
-    /// undo or a redo goes back to. The holder performs it as a
-    /// [`SessionOp::Select`] of its own, where nothing it holds would be
-    /// lost by it.
+    /// undo or a redo goes back to. The holder performs it
+    /// ([`super::DocSession::select_as_asked`]) where nothing it holds
+    /// would be lost by it.
     pub selects: Option<Selection>,
     /// Why nothing (or nothing more) happened.
     pub refusal: Option<Refusal>,
