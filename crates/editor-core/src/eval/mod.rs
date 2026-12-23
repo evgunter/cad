@@ -3330,6 +3330,21 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
+            // What was read has gone, and an unnamed source of it has
+            // nothing of its own to be called by.
+            Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
+                f,
+                "its {slot} reads {} that was deleted. {}",
+                match slot.kind() {
+                    crate::SlotKind::Is(crate::VarKind::Body)
+                    | crate::SlotKind::Placeable
+                    | crate::SlotKind::Cleared => "a body",
+                    crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
+                    crate::SlotKind::Is(crate::VarKind::Path) => "a path",
+                    _ => "something",
+                },
+                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+            ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
                 format_args!("its {slot} reads "),

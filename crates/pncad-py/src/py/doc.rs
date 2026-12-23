@@ -4868,9 +4868,8 @@ impl DocEdit {
     /// required and offered pair), `assertion_dimension` for an
     /// assertion's `bound` of another dimension than its value, and
     /// `slot_unknown_var_name` / `slot_var_kind` for a read the slot
-    /// does not take; at an operand also `operand_unresolved`,
-    /// `source_body_gone`, `ambiguous_output`, `defines_nothing` and
-    /// `would_cycle`.
+    /// does not take; at an operand also `operand_unresolved`, `ambiguous_output`,
+    /// `defines_nothing` and `would_cycle`.
     #[staticmethod]
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {
         let slot = slot_from_text(slot)?;

@@ -2100,9 +2100,12 @@ pub fn source_rows(doc: &Doc<ProfileProgram>) -> Vec<SourceRow> {
             Some(SourceRow {
                 var,
                 label: doc.spoken_var(var),
-                body: match doc.operation_of(body) {
-                    Some(_) => variable_label(doc, body),
-                    None => crate::relations::DELETED.to_owned(),
+                // A read with a name is live and says itself what it reads:
+                // the words are for the body this source reads directly.
+                body: if doc.var_name(body).is_some() || doc.unresolved_read(body).is_none() {
+                    variable_label(doc, body)
+                } else {
+                    crate::relations::DELETED.to_owned()
                 },
                 copies: doc.placements_of_var(var).len(),
             })
