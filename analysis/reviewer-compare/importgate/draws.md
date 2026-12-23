@@ -1,2 +1,3 @@
 - 2026-12-23: one-record-sets, PR 10209, head 2f811ea11f, letter M, SINGLE, FULL. Byte 103 → Fable.
 - 2026-12-23: gate-names-the-file, PR 10231, head 65ca86b17f, letter M, SINGLE, FULL. Byte 6 → Opus.
+- 2026-12-23: spline-runs-back, PR 10227, head d54fdb2ff6, letter S, SINGLE, FULL (re-tiered from STYLE on the delivered scope, before the draw). Byte 223 → Fable.
