@@ -2,13 +2,14 @@
 id: a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies
 kind: issue
 title: kitchen_sink's union asks a face pair's shared chart area and leaves it undecided over a sixteenth of ε on two of its variables, once the gate runs at the node
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 pr: 10004
 branch: boxfinish/a-shared-chart-areas-sign-over-a-box
 refs: [delete-the-box-scalar-sweep-leaf-switch]
+closed: 2026-12-23
 ---
 
 
@@ -56,3 +57,10 @@ prism ends side by side, the parameter moving the shared edge): turned off
 the axes, every pair of 24 escalates at `1e-6`, `1e-5` and `1e-4`, and 3 of
 24 at `6.25e-11`; square to the axes, none does at any width. Of the
 corpus documents screened only `kitchen_sink` reaches a touching pair.
+
+## Closed
+
+PR 10004: the two outlines are read whole before any other reading
+(`geom_brep::outline_apart::interiors`), and no witness is asked of a pair
+they prove apart. Ordinals 1 and 161 each certify in one leaf at ε/16 with
+the deletion.

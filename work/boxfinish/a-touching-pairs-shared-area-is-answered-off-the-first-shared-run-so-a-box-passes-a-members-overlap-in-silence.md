@@ -2,13 +2,14 @@
 id: a-touching-pairs-shared-area-is-answered-off-the-first-shared-run-so-a-box-passes-a-members-overlap-in-silence
 kind: issue
 title: The chart-region walk stops at the first shared run, so over a box a pair that overlaps at some member can answer as touching with nothing recorded
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 pr: 10004
 branch: boxfinish/a-shared-chart-areas-sign-over-a-box
 refs: [a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies]
+closed: 2026-12-23
 ---
 
 `chart_region::proper_crossings` returns `TouchingBoundary` at the first
@@ -28,3 +29,9 @@ recorded. Which it does depends only on the order.
 
 **Not shown:** that a whole document certifies wrongly by it. The census's
 other sweeps read the same cells and may escalate there.
+
+## Closed
+
+PR 10004: the outlines are read whole, so the answer turns on no corner or
+order, and a pair of edges that no reading places leaves the pair undecided
+(`chart_region`: `lane_rows::a_pair_a_member_laps_past_its_first_shared_run_escalates`).
