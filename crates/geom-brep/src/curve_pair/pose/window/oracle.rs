@@ -252,7 +252,7 @@ fn check(
         };
         let off = if ring.is_some() { z } else { band.escalate() };
         let ok = match read {
-            Read::Off => ds.iter().all(|&d| d > off - tol),
+            Read::Off | Read::OffSpan => ds.iter().all(|&d| d > off - tol),
             Read::On => ds.iter().all(|&d| d <= z + tol),
             // The middle, to the walk's last piece, whose reach is in the
             // zero.
@@ -293,6 +293,16 @@ struct Made {
     ringed: bool,
     read: Read,
     near_end: bool,
+}
+
+/// Where the sweeps count a reading: off, on, receding, not off.
+fn column(read: Read) -> usize {
+    match read {
+        Read::Off | Read::OffSpan => 0,
+        Read::On => 1,
+        Read::Recedes => 2,
+        Read::NotOff => 3,
+    }
 }
 
 /// **No reading contradicts the dense distance** (module docs). Half the
@@ -342,9 +352,9 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
         (Band::new(1e-9, 1e-8).unwrap(), true),
         (Band::new(1e-12, 1e-11).unwrap(), false),
     ] {
-        // Off, on and receding, ringed and unringed, and the unringed offs read
-        // by a piece's near end.
-        let (mut ringed, mut unringed, mut near_end) = ([0usize; 3], [0usize; 3], 0usize);
+        // Each reading's count (`column`), ringed and unringed, and the
+        // unringed offs read by a piece's near end.
+        let (mut ringed, mut unringed, mut near_end) = ([0usize; 4], [0usize; 4], 0usize);
         let mut bad = Vec::new();
         for draw in 0..draws {
             let (a, b, axes, scale) = pair(&mut rng, band.zero(), false);
@@ -369,7 +379,7 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
                     Ok(made) => {
                         for m in made {
                             let counts = if m.ringed { &mut ringed } else { &mut unringed };
-                            counts[m.read as usize % 3] += 1;
+                            counts[column(m.read)] += 1;
                             near_end += usize::from(m.near_end);
                         }
                     }
@@ -378,7 +388,7 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
             }
         }
         println!(
-            "ε {}: off, on, recedes: ringed {ringed:?}, unringed {unringed:?}, \
+            "ε {}: off, on, recedes, not off: ringed {ringed:?}, unringed {unringed:?}, \
          {near_end} unringed offs read by the near end",
             band.zero()
         );
@@ -391,13 +401,13 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
             &bad[..bad.len().min(8)]
         );
         assert!(
-            !ringed_too || ringed.iter().all(|&c| c > 0),
+            !ringed_too || ringed[..3].iter().all(|&c| c > 0),
             "ε {}: every ringed reading drawn ({}): {ringed:?}",
             band.zero(),
             replay
         );
         assert!(
-            unringed[Read::Off as usize] > 0 && near_end > 0,
+            unringed[column(Read::Off)] > 0 && near_end > 0,
             "ε {}: unringed offs drawn, some read by the near end ({}): {unringed:?}, {near_end}",
             band.zero(),
             replay
@@ -426,9 +436,9 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
          work/cpair/a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12)"
     );
     for band in [Band::new(1e-9, 1e-8).unwrap()] {
-        // Off, on and receding, ringed and unringed, and the unringed offs
-        // read by a piece's near end.
-        let (mut ringed, mut unringed, mut near_end) = ([0usize; 3], [0usize; 3], 0usize);
+        // Each reading's count (`column`), ringed and unringed, and the
+        // unringed offs read by a piece's near end.
+        let (mut ringed, mut unringed, mut near_end) = ([0usize; 4], [0usize; 4], 0usize);
         let mut bad = Vec::new();
         for draw in 0..fuzz::scaled(60) {
             let (a, b, axes, scale) = pair(&mut rng, band.zero(), true);
@@ -453,7 +463,7 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
                     Ok(made) => {
                         for m in made {
                             let counts = if m.ringed { &mut ringed } else { &mut unringed };
-                            counts[m.read as usize % 3] += 1;
+                            counts[column(m.read)] += 1;
                             near_end += usize::from(m.near_end);
                         }
                     }
@@ -462,7 +472,7 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
             }
         }
         println!(
-            "ε {}: off, on, recedes: ringed {ringed:?}, unringed {unringed:?}, \
+            "ε {}: off, on, recedes, not off: ringed {ringed:?}, unringed {unringed:?}, \
              {near_end} unringed offs read by the near end",
             band.zero()
         );
@@ -475,7 +485,7 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
             &bad[..bad.len().min(8)]
         );
         assert!(
-            ringed[Read::On as usize] > 0,
+            ringed[column(Read::On)] > 0,
             "ε {}: touches read on ({}): {ringed:?}",
             band.zero(),
             fuzz::replay()

@@ -37,6 +37,12 @@
 //!
 //! **An arc a ring bounds** is read outward in a chain whose receding
 //! link is the carrier's distance growing ("No second meeting", below).
+//! A piece read off `b`'s span ends that chain: no point of it is within
+//! the zero of the span, but its far end may lie within the zero of the
+//! carrier, so a piece past it recedes only from a piece read off the
+//! carrier, or from its own end toward the ring read off the carrier, and
+//! any other piece past it must itself read off the span, halved until it
+//! does (`Window::chained`).
 //!
 //! **(ii).** `b` is planar, so `d² = H² + D²`, `D` the distance of `a(θ)`'s
 //! image `Q` in `b`'s plane to `b`. With `F` `b`'s level at `Q`
@@ -133,13 +139,15 @@ pub(super) struct Joint<T: geom_core::Real> {
 /// How a piece reads (module docs).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Read {
-    Off = 0,
-    On = 1,
-    Recedes = 2,
+    Off,
+    On,
+    Recedes,
+    /// Off `b`'s span, not its carrier (module docs).
+    OffSpan,
     /// Not off, on an arc no ring bounds: the piece's middle is within the
     /// band of `b`'s span, up to the walk's last reach, so no halving reads
     /// it off. It says nothing of the rest of the piece.
-    NotOff = 3,
+    NotOff,
 }
 
 /// How a point reads against `b`'s span (`Window::off_span`).
@@ -328,7 +336,7 @@ impl<T: Decide> Window<'_, T> {
         if on(close) || on(gap) || on(self.along_b(m, w, &foot)) {
             return Some(Read::On);
         }
-        None
+        (self.off_span(q, reach, z, band) == SpanRead::Off).then_some(Read::OffSpan)
     }
 
     /// **(i) off** (module docs): whether the piece `(l, r)`, a point where
@@ -421,6 +429,62 @@ impl<T: Decide> Window<'_, T> {
         self.b
             .azimuth(q)
             .principal_as(super::row::BRANCH, Band::least())
+    }
+
+    /// **Whether a ringed arc's pieces, in order up `θ`, hold no meeting
+    /// past the ring** (module docs), read outward from it (`away` up
+    /// `θ`, or down it). Up to the first piece read off `b`'s span, the
+    /// carrier's chain holds them. Past it, the chain restarts at each
+    /// piece read off the carrier, and at each receding piece whose end
+    /// toward the ring reads off it, `d` being least there: a piece recedes
+    /// only from one, and any other piece must itself read off the span.
+    fn chained(&self, reads: &[((T, T), Read)], away: bool, band: Band) -> bool {
+        let outward: Vec<_> = if away {
+            reads.iter().collect()
+        } else {
+            reads.iter().rev().collect()
+        };
+        let Some(first) = outward.iter().position(|r| r.1 == Read::OffSpan) else {
+            return true;
+        };
+        let z = band.zero_width().at::<T>();
+        let mut from_off = false;
+        for &&((l, r), read) in &outward[first..] {
+            from_off = match read {
+                Read::Off => true,
+                Read::Recedes if from_off || self.off(if away { (l, l) } else { (r, r) }, z) => {
+                    true
+                }
+                Read::OffSpan => false,
+                Read::On | Read::Recedes | Read::NotOff => {
+                    if !self.piece_off_span((l, r), z, band) {
+                        return false;
+                    }
+                    false
+                }
+            };
+        }
+        true
+    }
+
+    /// Whether the piece `(l, r)` reads off `b`'s span past `z`, the band's
+    /// zero, halved until each part does or one is narrower than the band.
+    fn piece_off_span(&self, (l, r): (T, T), z: T, band: Band) -> bool {
+        let two = T::from_f64(2.0);
+        let speed = self.a.speed_hi();
+        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+            let mid = (pl + pr) / two;
+            match self.off_span(self.a.point_at(mid), speed * (pr - pl) / two, z, band) {
+                SpanRead::Off => return Step::Settled,
+                SpanRead::Near => return Step::Stop(()),
+                SpanRead::Unread => {}
+            }
+            if !positive("curve_pair_window_width", speed * (pr - pl) - z) {
+                return Step::Stop(());
+            }
+            Step::Halve([(pl, mid), (mid, pr)])
+        });
+        matches!(walked, Ok(None))
     }
 
     /// **The pieces of `(l, r)`, each read**, halved until each reads or
@@ -557,10 +621,10 @@ impl<T: Decide> Window<'_, T> {
                 let Some(reads) = self.pieces(arc, away, &level, band) else {
                     return false;
                 };
-                // A ringed arc's pieces hold no meeting past the ring as they
-                // read at all ("No second meeting"); one no ring bounds is
-                // off throughout or answers nothing.
-                let holds = away.is_some() || reads.iter().all(|&(_, x)| x == Read::Off);
+                let holds = match away {
+                    None => reads.iter().all(|&(_, x)| x == Read::Off),
+                    Some(up) => self.chained(&reads, up, band),
+                };
                 if !holds {
                     return false;
                 }
@@ -605,7 +669,7 @@ mod rows {
     use geom::Curve3;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{Joint, Window};
+    use super::{Joint, Read, Window};
     use crate::half_angle::fixture::TrigPoly;
 
     fn band() -> Band {
@@ -734,6 +798,62 @@ mod rows {
         assert!(
             holds((&a, (0.0, FRAC_PI_2)), &b, (-6.3e-5, 6.3e-5), 0.0),
             "the receding window holds the joint alone"
+        );
+    }
+
+    /// **A receding piece past a piece read off the span restarts the chain
+    /// by its end toward the ring.** The fillet pair of the receding row
+    /// above: `θ ∈ [2.5·10⁻⁵, 5·10⁻⁵]` recedes outward from `J` and does
+    /// not read off whole, while its end toward `J` is off the circle past
+    /// the zero band. Past a piece read off the circle's span, that end
+    /// restarts the chain, and the chain holds. The halving decides this
+    /// piece too, so the row is green without the restart: it pins the
+    /// restart's premises on a real piece and the chain's verdict over it,
+    /// and the restart's saving is measured, not asserted.
+    #[test]
+    fn a_receding_piece_past_a_span_off_piece_restarts_the_chain_by_its_near_end() {
+        let x = -178.819_660_112_501_03;
+        let h = FRAC_1_SQRT_2;
+        let a = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(x, -5.0, 95.0),
+                Vec3::new(h, h, 0.0),
+                Vec3::new(-h, h, 0.0),
+            ),
+            geom_core::Size::fixture(7.071_067_811_865_475_5),
+            geom_core::Size::fixture(5.0),
+        ));
+        let b = Curve3::circle(
+            Point3::new(x, 0.0, 95.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Size::fixture(5.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        );
+        let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
+        let span_b =
+            crate::curve_pair::Span::new(&b, (-core::f64::consts::PI, core::f64::consts::PI));
+        let w = Window {
+            a: &ka,
+            span_a: (0.0, FRAC_PI_2),
+            b: &kb,
+            span_b: &span_b,
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
+        };
+        let level = super::super::level_on(&ka, &kb);
+        let piece = (2.5e-5, 5e-5);
+        assert_eq!(
+            w.read(piece, Some(true), &level, band()),
+            Some(Read::Recedes),
+            "the piece recedes outward and does not read off whole"
+        );
+        assert!(
+            w.off((piece.0, piece.0), band().zero()),
+            "the piece's end toward the ring is off the circle"
+        );
+        let reads = [((1e-5, 2.5e-5), Read::OffSpan), (piece, Read::Recedes)];
+        assert!(
+            w.chained(&reads, true, band()),
+            "the chain restarts at the piece by its end toward the ring"
         );
     }
 
