@@ -365,7 +365,7 @@ mod certified {
     }
 
     fn z_of(body: &topo::Body<Interval>, v: topo::VertexKey) -> f64 {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         topo::readback::vertex_point(body, v)
             .expect("a live vertex")
             .z

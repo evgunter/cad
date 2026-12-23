@@ -4,9 +4,8 @@
 //! certified-refined net ([`RefinedNet`]) and the quotient statement's
 //! per-block reads ([`MeasureCells`]).
 
-use geom_core::Bounds;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::spline::algebra;
 use geom_core::spline::net::TensorNet;
 use geom_core::spline::{
@@ -130,7 +129,7 @@ impl MeasureCells {
                 }
                 let q = cell_measure_quotients(
                     (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                    CellBlock::points_about(&points, &ws, points[0].map(|c| c.lo())),
+                    CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
                 )
                 .ok_or(PropsError::QuadratureUnsupported {
                     what: "a rational patch past the quotient statement's degree ceiling \
@@ -303,8 +302,9 @@ pub(super) fn cell_midpoint(lo: f64, hi: f64) -> (f64, Interval) {
 /// ratios; [`MeasureCells::REFUSED_CUT`] when they do not certify.
 fn ratio_hull(q: &QuotientPiece<Interval, 1>) -> Result<Interval, PropsError> {
     let [(lo, hi)] = q.coordinate_range();
-    if lo.is_certified() && hi.is_certified() && lo.lo().is_finite() && hi.hi().is_finite() {
-        Ok(Interval::from_bounds(lo.lo(), hi.hi()))
+    let (lo, hi) = (certified_lo(lo), certified_hi(hi));
+    if lo.is_finite() && hi.is_finite() {
+        Ok(Interval::from_bounds(lo, hi))
     } else {
         Err(MeasureCells::REFUSED_CUT)
     }
@@ -447,7 +447,7 @@ pub(super) fn remainder_cell_v(hu: Interval, hv: Interval) -> Interval {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     /// Adjacent-float pairs from bases of both mantissa parities, near
     /// knots the tests use, across binades: 2 000 pairs from each.

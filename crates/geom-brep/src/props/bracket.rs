@@ -6,8 +6,8 @@
 //! [`super::spiric`]) read them from neither of each other.
 
 use geom_core::Bounds;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 
 /// Shorthand: a point bracket.
 pub(super) fn pt(x: f64) -> Interval {
@@ -28,26 +28,18 @@ pub(super) fn tau_bracket() -> Interval {
 /// the enclosure may not certify.
 ///
 /// Interval arithmetic carries its refusal in the decoration, so a refused
-/// bracket's endpoints are ordinary numbers and a bare `.lo()`/`.hi()`
-/// hands a consumer a plausible bound with nothing behind it. `NaN` is
+/// bracket's endpoints are ordinary numbers with nothing behind them. `NaN` is
 /// what every consumer on these paths already reads as "no bound" —
 /// the `is_finite` tests, the margin classifiers, the gauges and the
 /// knot-collapse windows all refuse on it — so this is the one door
 /// that turns the decoration back into the value those readers expect.
 pub(super) fn lo_or_refuse(x: Interval) -> f64 {
-    if !x.is_certified() { f64::NAN } else { x.lo() }
+    certified_lo(x)
 }
 
 /// [`lo_or_refuse`]'s upper twin.
 pub(super) fn hi_or_refuse(x: Interval) -> f64 {
-    if !x.is_certified() { f64::NAN } else { x.hi() }
-}
-
-/// **Both ends of a certified bracket**, `(lo, hi)`, or `None`: the one
-/// read a window over a bracket is clamped from.
-pub(super) fn ends(x: Interval) -> Option<(f64, f64)> {
-    let (lo, hi) = (lo_or_refuse(x), hi_or_refuse(x));
-    (lo <= hi).then_some((lo, hi))
+    certified_hi(x)
 }
 
 /// **A bracket read as an exact `f64`**: `Some` only for a point bracket
@@ -55,17 +47,15 @@ pub(super) fn ends(x: Interval) -> Option<(f64, f64)> {
 /// sign) the lanes read off their inputs, and refuse without.
 #[must_use]
 pub fn exact_point(x: Interval) -> Option<f64> {
-    (x.is_certified() && x.lo() == x.hi()).then_some(x.lo())
+    x.ends()?.point()
 }
 
 /// Midpoint of a bracket (structure selection for integration limits;
 /// the bracket's width is repaid by the endpoint pad). A refused
 /// bracket has no midpoint, and says so.
 pub(super) fn mid(x: Interval) -> f64 {
-    if !x.is_certified() {
-        return f64::NAN;
-    }
-    geom::mid_param(x.lo(), x.hi())
+    x.ends()
+        .map_or(f64::NAN, |x| geom::mid_param(x.lo(), x.hi()))
 }
 
 /// Interval absolute value: `|x|` as an enclosure.
@@ -75,30 +65,11 @@ pub(super) trait AbsEnclosure {
 
 impl AbsEnclosure for Interval {
     fn abs_enclosure(self) -> Interval {
-        if !self.is_certified() {
-            return self;
+        match self.ends() {
+            None => self,
+            Some(e) if e.lo() >= 0.0 => self,
+            Some(e) if e.hi() <= 0.0 => -self,
+            Some(e) => Interval::from_bounds(0.0, e.mag()),
         }
-        if self.lo() >= 0.0 {
-            self
-        } else if self.hi() <= 0.0 {
-            -self
-        } else {
-            Interval::from_bounds(0.0, self.mag())
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// **A bracket that does not certify has no ends to read**, whatever
-    /// numbers it holds: `sqrt([-1, 4])` holds `[0, 2]`.
-    #[test]
-    fn an_uncertified_bracket_has_no_ends() {
-        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
-        assert!(!refused.is_certified() && refused.lo() == 0.0 && refused.hi() >= 2.0);
-        assert_eq!(ends(refused), None);
-        assert_eq!(ends(Interval::from_bounds(0.0, 2.0)), Some((0.0, 2.0)));
     }
 }
