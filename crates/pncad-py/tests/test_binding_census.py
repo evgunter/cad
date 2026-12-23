@@ -3099,6 +3099,7 @@ NOT_BOUND = {
     # itself behind a door.
     "Reached": INTERIOR,
     "MemberEnv": INTERIOR,
+    "KeptMember": INTERIOR,
     # A document's binders read once (D10 `[repetition]`), the memo a
     # pass that spells many list entries reads (`Binders::spell`): no
     # value a Python caller holds.
