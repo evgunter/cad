@@ -219,7 +219,7 @@
 //!   is presented as face, which costs a certificate, never a wrong one;
 //! - **the depth** ([`bends_onto_face`]): at a straight-angle corner,
 //!   where the other edge's rate off the separator (the read edge's curve
-//!   continued) holds zero at the vertex, the edge is read on its bend's
+//!   continued) is zero at the vertex but for a rounding, the edge is read on its bend's
 //!   side, and it may stand on the other side beside the vertex by up to
 //!   the depth, decided within the band on its own, beside the vertex's
 //!   gap and not summed with it, so a face point within the depth of the
@@ -395,8 +395,9 @@
 //! - **where a side is tangent to the other face's own surface** at a
 //!   vertex the pair shares alone ([`sign_at`]), DESIGN's depth: what the
 //!   first-order term read at the vertex could carry the side across
-//!   ([`bent`]). How far the two part is not read there: it is tier 3's
-//!   tie, which the reading is held to ([`held_to_ties`]);
+//!   ([`bent`]). How far the two part is not read there: at the vertex it
+//!   is tier 3's tie, which the reading is held to ([`held_to_ties`]), and
+//!   over the rest of the cell no reading asks it;
 //! - **beside a chart's collapsed side**, where a corner's sine is read one
 //!   chart order down, the reach within which the chart's mixed partial is
 //!   not small beside the next derivative ([`leaves_past_collapse`]).
@@ -2415,10 +2416,11 @@ fn parted_at_collapse(
 /// far it may stand past it. Both cells' points within the depths are
 /// also beside `x`: over the first, `f` below the other's depth bounds
 /// `t`. A cell whose heading is decided off the plane on its bend's side
-/// concedes nothing, since `f` is then positive off the side; one whose
-/// heading is decided off it on the other side is not read at this order
-/// (its first order, not zero, parts nothing), as [`bends_onto_face`]
-/// reads none.
+/// concedes nothing, since `f` is then positive off the side. One whose
+/// heading is decided off it on the other side concedes its depth as one
+/// holding zero does: at a point scalar a heading square to `n` is a
+/// rounding, which has a sign, and one that is no rounding stands deeper
+/// than ε.
 ///
 /// `n` is the [`bisector`] across the two cells' middle bends, square to
 /// the first cell's middle heading: a choice the signs then decide, and
@@ -2454,29 +2456,25 @@ fn parted_at_collapse_two(
 /// the plane is positive: its bend decided positive
 /// ([`SELF_INTERSECTION_COLLAPSE_BEND`]), and its heading off the plane at
 /// the side either decided positive, the order-one reading
-/// ([`SELF_INTERSECTION_COLLAPSE_SIDE`]), or holding zero there with its
-/// depth decided within ε; decided negative, it is not read.
+/// ([`SELF_INTERSECTION_COLLAPSE_SIDE`]), or its depth decided within ε,
+/// whichever way it points ([`crate::order_two::bends_past`]).
 fn conceded_at_collapse(rate: Interval, bend: Interval, band: Band) -> bool {
     if !(rate.is_certified() && bend.is_certified()) {
         return false;
     }
-    match enclosure_sign_as(rate, SELF_INTERSECTION_COLLAPSE_SIDE) {
-        Some(Sign::Positive) => {
-            enclosure_sign_as(bend, SELF_INTERSECTION_COLLAPSE_BEND) == Some(Sign::Positive)
-        }
-        // Decided off the plane the other way: no order-two reading.
-        Some(Sign::Negative) => false,
-        Some(Sign::Zero) | None => crate::order_two::bends_past(
-            (
-                SELF_INTERSECTION_COLLAPSE_BEND,
-                SELF_INTERSECTION_COLLAPSE_DEPTH,
-            ),
-            rate,
-            bend,
-            1.0,
-            band,
-        ),
+    if enclosure_sign_as(rate, SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive) {
+        return enclosure_sign_as(bend, SELF_INTERSECTION_COLLAPSE_BEND) == Some(Sign::Positive);
     }
+    crate::order_two::bends_past(
+        (
+            SELF_INTERSECTION_COLLAPSE_BEND,
+            SELF_INTERSECTION_COLLAPSE_DEPTH,
+        ),
+        rate,
+        bend,
+        1.0,
+        band,
+    )
 }
 
 /// **The chart leaves its collapsed side at no first order at the
@@ -3093,9 +3091,9 @@ enum Departs {
     /// ([`bends_to`]).
     ///
     /// **It is no proof until it is held to tier 3's facts.** A sign of the
-    /// bend says nothing of how far the side parts from the separator: that
-    /// is the tie tier 3 kept, and the caller asks for it ([`held_to_ties`])
-    /// beside [`parts`] of the sine.
+    /// bend says nothing of how far the side parts from the separator. At the
+    /// vertex that is the tie tier 3 kept, and the caller asks for it
+    /// ([`held_to_ties`]) beside [`parts`] of the sine.
     Tangent(Sign, Interval),
 }
 
@@ -13911,28 +13909,21 @@ pub(crate) const SELF_INTERSECTION_CORNER_STRAIGHT: &str = "self_intersection_co
 /// of `bend`, whose least over `s ≥ 0` is `η(0) − r²/(2b)`: the **depth**
 /// `r²/(2b)`, in units of η, carried into metres by `metres_per_unit`,
 /// which must be an upper bound on the chart's speed along η over the
-/// reach. Asked only where `rate` holds zero (the first order cannot sign
-/// the piece at the vertex, and no smaller piece holding the vertex
-/// changes that, [`SELF_INTERSECTION_CORNER_DEPARTS`]); true where `bend` is
-/// decided positive ([`SELF_INTERSECTION_CORNER_BEND`]) and the depth is
-/// decided within ε ([`SELF_INTERSECTION_CORNER_DEPTH`]). A bend not decided
-/// onto the face asks no depth.
-fn bends_onto_face(
-    rate: Interval,
-    bend: impl FnOnce() -> Interval,
-    metres_per_unit: f64,
-    band: Band,
-) -> bool {
-    if enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS).is_some() {
-        return false;
-    }
+/// reach. Asked where the first order does not sign the piece at the vertex
+/// onto the face's side ([`SELF_INTERSECTION_CORNER_DEPARTS`]); true where
+/// `bend` is decided positive ([`SELF_INTERSECTION_CORNER_BEND`]) and the
+/// depth is decided within ε ([`SELF_INTERSECTION_CORNER_DEPTH`]). The rate
+/// is read by its size, whichever way it points: at a point scalar a rate of
+/// zero is a rounding, which has a sign
+/// ([`crate::order_two::bends_past`]).
+fn bends_onto_face(rate: Interval, bend: Interval, metres_per_unit: f64, band: Band) -> bool {
     crate::order_two::bends_past(
         (
             SELF_INTERSECTION_CORNER_BEND,
             SELF_INTERSECTION_CORNER_DEPTH,
         ),
         rate,
-        bend(),
+        bend,
         metres_per_unit,
         band,
     )
@@ -15501,15 +15492,16 @@ fn leaving_edge(
         let zero = at(0.0);
         bends_onto_face(
             g.rate((da, db)),
-            || g.bend(da, (zero, zero)),
+            g.bend(da, (zero, zero)),
             speed[0].max(speed[1]),
             band,
         )
     };
     let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
         Some(Sign::Positive) => Leaves::Face,
-        Some(Sign::Negative) => Leaves::Reflex,
+        // Before a decided fall: a zero's rounding has a sign.
         _ if at_order_two() => Leaves::Face,
+        Some(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
     };
     Some(Leaving {
@@ -15753,7 +15745,7 @@ fn leaves_curve(
             // turns back inside it).
             (AtOrder::Two, Some(g)) if straight_angle(ha * away, onward) => {
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
-                let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
+                let bend = g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
                 bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
             }
             (AtOrder::Two, _) => None,
@@ -18055,7 +18047,7 @@ fn leaves_line(
         AtOrder::Two => (straight
             && bends_onto_face(
                 rate,
-                || h.second_rate(held, t) * at(sigma),
+                h.second_rate(held, t) * at(sigma),
                 speed[held.index()],
                 band,
             ))
@@ -21610,11 +21602,7 @@ fn sign_at(
         )
     };
     let (_, _, fxy) = p.jet();
-    let grad_norm = psi.gradient_norm();
-    let departs = |s: Side| {
-        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-        departing(rate / (grad_norm * p.leaving(s).norm()))
-    };
+    let departs = |s: Side| leaves_across(psi, p, s);
     match &p.zero {
         Zero::None => interval_sign_as(
             centred(psi, p, p.x, p.y)?,
@@ -21772,6 +21760,13 @@ fn sign_at(
             }
         }
     }
+}
+
+/// The side and the sine at which `p` leaves `psi` across its side `s`, over
+/// the whole rectangle ([`departing`]).
+fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Departs> {
+    let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+    departing(rate / (psi.gradient_norm() * p.leaving(s).norm()))
 }
 
 /// **The sine across a side beside a collapsed one, read one chart order
@@ -21975,7 +21970,17 @@ fn curve_bends_to(
         let (v0, _) = image.jets(at(place));
         let t = iv((t.0.min(place), t.1.max(place)));
         let (v, a) = image.jets(t);
-        psi.second(image.point(t), v, a).is_some_and(|second| {
+        // Under a plane its height is one harmonic, read in the plane's own
+        // terms and not off the acceleration's box, whose width turns with
+        // the body.
+        let second = match psi.linear() {
+            Some(n) => {
+                let (sin, cos) = t.sin_cos();
+                Some(-(n.dot(image.a) * cos + n.dot(image.b) * sin))
+            }
+            None => psi.second(image.point(t), v, a),
+        };
+        second.is_some_and(|second| {
             let rate = psi.rate(image.point(at(place)), v0) / norm;
             bent(rate, second / norm, side, band)
         })
@@ -22093,6 +22098,11 @@ fn tangent_edges(
 /// and not from the face beside it. Tier 3 decided the whole at the arm; the
 /// part along `∇ψ` is decided here at the same lever.
 ///
+/// **It is a fact of the vertex alone.** The tie's curvatures are the two
+/// edges' at `v`. An edge that parts from `psi` there and then runs beside it
+/// is held by its tie, and over the cell the proof reads the bend's sign and
+/// the depth, not how far it stands off. Nothing here refuses such a hug.
+///
 /// **An edge along a part of `psi` the face does not fill is asked too**,
 /// with a tie or without: DESIGN calls that the proof's tangency, where "tier
 /// 3 holds no fact" and the two readings are the only ones. It is refused
@@ -22139,6 +22149,40 @@ fn held_to_ties(
         None => HeldTangency::Held,
         Some(&(e, ..)) => HeldTangency::Unheld(e),
     }
+}
+
+/// **Whether a smaller cell may part two faces that share `node` alone by
+/// the tangency tier 3 holds there** ([`first_order`]): one face's surface
+/// against the other, whose every edge tangent to it at the vertex has ties
+/// that part it from the surface to one side ([`held_to_ties`]), and which no
+/// curve read leaves to the other.
+///
+/// Those ties put the edge's bend off the surface at the vertex on that side
+/// past the band, so over a cell small enough the bend is decided one sign
+/// ([`bent`]): a pair refused before that would lose the certificate.
+fn tangent_in_a_smaller_cell(
+    (x, px): (&Piece<'_>, &Result<Presentation<'_>, Unpresented>),
+    (y, py): (&Piece<'_>, &Result<Presentation<'_>, Unpresented>),
+    node: (VertexKey, Point3<Interval>),
+    (extent, band): (Lever<Interval>, Band),
+) -> bool {
+    [(x, y, py), (y, x, px)]
+        .into_iter()
+        .any(|(sep, of, other)| {
+            let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
+                return false;
+            };
+            let psi = Psi::Carrier(imp);
+            [Sign::Positive, Sign::Negative].into_iter().any(|side| {
+                held_to_ties(of, sep, &psi, node, side, (extent, band)) == HeldTangency::Held
+                    && other.pieces().iter().all(|p| match &p.zero {
+                        Zero::Curve(s, _) => {
+                            leaves_across(&psi, p, *s).is_none_or(|read| read.side() == side)
+                        }
+                        _ => true,
+                    })
+            })
+        })
 }
 
 /// **A tangency of the body at a vertex the pair shares alone that tier 3
@@ -23453,6 +23497,19 @@ fn first_order(
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
+            // A curve read on past a vertex the pair shares alone is signed
+            // by the other's carrier where it is tangent to it there, which
+            // is no stuck pair's: a smaller cell may read it.
+            if node
+                .zip(extent)
+                .is_some_and(|(n, e)| tangent_in_a_smaller_cell((x, &px), (y, &py), n, (e, band)))
+            {
+                return Outcome::Split {
+                    arm: CertificateArm::Departure,
+                    shared,
+                    refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
+                };
+            }
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
@@ -24947,7 +25004,10 @@ pub(crate) fn pencil_plane_read(
 /// it. So this is a cost guard that only refuses what exhaustion would,
 /// PROVIDED each part's locus is true: every cell of the face near it is
 /// unpresented against this partner, or presented and signed by no arm
-/// left ([`Stuck`]). A locus that is too large refuses a pair a split
+/// left ([`Stuck`]). The carrier arm is left where a curve is read on past a
+/// vertex the pair shares alone, tangent to the other's surface, so
+/// [`first_order`] asks that before it refuses
+/// ([`tangent_in_a_smaller_cell`]). A locus that is too large refuses a pair a split
 /// would decide; one too small costs the walk. A pair stuck together is
 /// still asked of the lens's pencil ([`first_order`]), whose own argument
 /// is what a certificate there rests on.
@@ -36929,7 +36989,8 @@ mod presentation_rows {
     /// to half the band's escalation at the cell's far end, whatever the tie
     /// holds and though the edge along `y` still leaves the floor at a half;
     /// nor where tier 3 keeps no tie or one whose parting lies along the
-    /// floor. Red if the sine across
+    /// floor. The tied edge is stored from the vertex and to it alike. Red if
+    /// the sine across
     /// is dropped, read for its sign alone, or the tie is not asked.
     #[test]
     fn a_tangent_pair_is_parted_across_its_edge_past_the_band() {
@@ -36952,7 +37013,7 @@ mod presentation_rows {
             }
         });
         let rise = 0.5;
-        for (what, far, ties, certified) in [
+        let cases = [
             ("rising across", rise, vec![up], true),
             (
                 "in the band across",
@@ -36962,7 +37023,11 @@ mod presentation_rows {
             ),
             ("no tie", rise, vec![], false),
             ("tied along the floor", rise, vec![along], false),
-        ] {
+        ];
+        let both = cases
+            .into_iter()
+            .flat_map(|c| [(c.clone(), false), (c, true)]);
+        for ((what, far, ties, certified), backward) in both {
             let corners = [
                 ((0.0, 0.0), 1),
                 ((1.0, 0.0), 2),
@@ -36999,6 +37064,29 @@ mod presentation_rows {
                 true,
             )
             .arc;
+            let mut ties = ties;
+            if backward {
+                let edge = &mut face.edges[0];
+                edge.ends.swap(0, 1);
+                let back = line_rim(
+                    1,
+                    [1.0, 0.0, 0.0],
+                    [-1.0, 0.0, 0.0],
+                    (0.0, 1.0),
+                    [2, 1],
+                    true,
+                );
+                edge.arc = back.arc;
+                for u in &mut edge.uses {
+                    u.plus = !u.plus;
+                    if let Some(image) = &mut u.image {
+                        image.swap(0, 1);
+                    }
+                }
+                for tie in &mut ties {
+                    tie.ends[0] = End::Finish;
+                }
+            }
             face.facts.as_mut().unwrap().singular.clear();
             let face = tied_at_1(face, &ties);
             let quarter = tied_at_1(
@@ -37018,7 +37106,7 @@ mod presentation_rows {
                 assert_eq!(
                     matches!(got, Outcome::Certified { .. }),
                     certified,
-                    "{what}: {got:?}"
+                    "{what}, stored to the vertex {backward}: {got:?}"
                 );
             }
         }
@@ -45737,23 +45825,26 @@ mod presentation_rows {
     }
 
     /// **The order-two parting reads each cell's heading along `t`**: the
-    /// quarter-turn wall with its heading tilted by `φ = √ε` along each
+    /// quarter-turn wall with its heading tilted by `φ = 2.6·√ε` along each
     /// point's bend, or against it, on each of the four sides. The plane is
     /// square to the first cell's middle heading, so that cell's heading
-    /// off it holds zero, and its depth, about `0.1 ε` here, is conceded.
+    /// off it holds zero, and its depth, about `0.7 ε` here, is conceded.
     /// The second cell's heading is decided off the plane: on its bend's
     /// side where the tilt is along the bends, and the pair is parted; on
-    /// the other side where it is against them, and the pair is not read.
+    /// the other side where it is against them, and the pair is read by that
+    /// cell's depth, past the band here. A tilt against them a hundredth as
+    /// large leaves the depth within the band, and the pair is parted.
     /// Red if a heading decided on the bend's side is not read so (the tilt
-    /// along then concedes the second cell a depth past the band), or if
+    /// along then concedes the second cell a depth past the band), if
     /// the heading is not taken along `t` on a high side (the tilt along
-    /// then reads against there). The depth past the band is pinned on
+    /// then reads against there), or if one decided against is refused for
+    /// its sign. The depth past the band is pinned on
     /// enclosures (`a_cells_heading_holding_zero_concedes_only_a_depth_within_the_band`).
     #[test]
     fn the_order_two_parting_reads_each_cells_heading_along_t() {
-        let tilt = Tol::witness().eps().sqrt();
+        let tilt = 2.6 * Tol::witness().eps().sqrt();
         for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
-            for (phi, parted) in [(tilt, true), (-tilt, false)] {
+            for (phi, parted) in [(tilt, true), (-tilt, false), (-0.01 * tilt, true)] {
                 let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &quarter_bends(), phi);
                 let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
                 let depth = 3;
@@ -45777,13 +45868,13 @@ mod presentation_rows {
     /// heading enclosure `±r` holding zero, at `r²/2` a tenth of ε and
     /// ten times the band's upper end. Within ε it is conceded; past the
     /// band it is not. A heading decided positive needs no depth however
-    /// large, one decided negative is not read, and a bend not decided
-    /// positive reads nothing, whatever the heading. A bend enclosed over
+    /// large; one decided negative is read by its depth, conceded at 0.8 of
+    /// ε and not at 1.25 of it; and a bend not decided positive reads nothing, whatever the heading. A bend enclosed over
     /// `[1, 10⁶]` is read at its least magnitude, `1`: on the second cell,
     /// oriented positive, that is `−hi(S_tt·n)`. An operand that is not
     /// certified reads nothing. Red if the depth is not decided, or not read
-    /// where the heading holds zero, if the bend's sign is not read, or if
-    /// the bend is read at its far end.
+    /// where the heading is not decided positive, if the bend's sign is not
+    /// read, or if the bend is read at its far end.
     #[test]
     fn a_cells_heading_holding_zero_concedes_only_a_depth_within_the_band() {
         let b = band();
@@ -45793,7 +45884,8 @@ mod presentation_rows {
         assert!(conceded_at_collapse(pm((0.2 * eps).sqrt()), bend, b));
         assert!(!conceded_at_collapse(pm((20.0 * upper).sqrt()), bend, b));
         assert!(conceded_at_collapse(at(1.0), bend, b));
-        assert!(!conceded_at_collapse(at(-1e-3), bend, b));
+        assert!(conceded_at_collapse(at(-(1.6 * eps).sqrt()), bend, b));
+        assert!(!conceded_at_collapse(at(-(2.5 * eps).sqrt()), bend, b));
         assert!(!conceded_at_collapse(
             pm(0.0),
             Interval::from_bounds(-1.0, 1.0),
@@ -47688,6 +47780,32 @@ mod presentation_rows {
         );
     }
 
+    /// **A rate at the vertex decided against the bend is read by its depth**
+    /// ([`bends_onto_face`]): the curve `v = A(1 − cos t) − d·sin t` leaves
+    /// the vertex falling, at `d`, and rises past the line again; its depth
+    /// `d²/(2A)` at 0.8 of the band's zero is conceded and at 1.25 is not,
+    /// from its start and from its finish. Red if a rate with a sign is
+    /// refused for it: at a point scalar a zero's rounding has one.
+    #[test]
+    fn a_rate_decided_against_the_bend_is_read_by_its_depth() {
+        let a = 0.1;
+        for (depth, read) in [(0.8, true), (1.25, false)] {
+            let d = (2.0 * a * depth * band().zero()).sqrt();
+            for (end, span, way) in [
+                (End::Start, (0.0, 4.0), 1.0),
+                (End::Finish, (-4.0, 0.0), -1.0),
+            ] {
+                let h = bending(way, a, iv0(-way * d), 0.0);
+                let got = off_the_line(h, span, end, -1.0, 0.5);
+                assert_eq!(
+                    got.is_ok(),
+                    read,
+                    "a depth of {depth} from {end:?}: {got:?}"
+                );
+            }
+        }
+    }
+
     /// **A cylinder of radius `radius`**, its axis `z` and seam `+x`.
     fn cylinder_of(radius: f64) -> Surface<Interval> {
         Surface::Cylinder {
@@ -47981,49 +48099,36 @@ mod presentation_rows {
     }
 
     /// **The rate at the vertex is read at the other edge's end, not at the
-    /// curve's own vertex parameter** ([`OverGraph`]'s gap term): the rim of
-    /// [`rim_off_the_curve`] on a unit cylinder, the curve's slope at the
-    /// vertex exactly zero (depth zero), its end at the vertex half the
-    /// band's zero along `u` off it, which [`on_vertex`] concedes. There the
-    /// curve's slope is `g″·gap`, not zero, so the rim's rate off the graph at
-    /// its own end excludes zero: it is no straight angle read at order two,
-    /// and the cell is one run. From the vertex itself it is read alone. Red
-    /// if the slope at the vertex is not carried to the edge's end (the rim
-    /// is then read alone off the vertex too).
+    /// curve's own vertex parameter** ([`OverGraph`]'s gap term): the graph of
+    /// slope `0.3` at the vertex and bend `0.1`, and an edge along the columns
+    /// whose end is `0.5` past the vertex or before it. Its rate off the
+    /// graph there is `−(0.3 ± 0.05)`. Read as a number: a gap [`on_vertex`]
+    /// concedes is within the band, so the term moves a depth by far less than
+    /// the band and no corner turns on it. Red if the term is dropped or its
+    /// sign flipped.
     #[test]
     fn the_rate_at_the_vertex_is_read_at_the_other_edges_end() {
-        let cell = (-0.05, 0.05);
-        assert_eq!(
-            rim_off_the_curve(1.0, iv0(0.0), 0.0, cell),
-            "alone",
-            "from the vertex"
-        );
-        assert_eq!(
-            rim_off_the_curve(1.0, iv0(0.0), 0.5, cell),
-            "run",
-            "half a zero off it"
-        );
-    }
-
-    /// **The gap term carries the slope to the rim's end with its sign**
-    /// ([`OverGraph`]): the curve of [`rim_off_the_curve`] with its slope at
-    /// its own vertex parameter `−A·tan(gap)`, which excludes zero, so the
-    /// slope is zero at the rim's end, half the band's zero along `u`. With
-    /// the slope carried there by `+g″·gap` the rim's rate there holds zero
-    /// and the corner is read alone. Red if the term is dropped or its sign
-    /// flipped (the rate then excludes zero and the cell is one run).
-    #[test]
-    fn the_gap_term_carries_the_slope_to_the_rims_end_with_its_sign() {
-        let gap = 0.5 * band().zero();
-        let b = iv0(-0.1 * gap.tan());
-        assert_eq!(rim_off_the_curve(1.0, b, 0.5, (-0.05, 0.05)), "alone");
+        let tau = (iv0(1.0), Interval::from_bounds(0.0, 0.5));
+        let jet = Jet {
+            at_vertex: (iv0(1.0), iv0(0.3)),
+            second: (iv0(0.0), iv0(0.1)),
+            columns: (-1.0, 1.0),
+        };
+        for (gap, want) in [(0.0, -0.3), (0.5, -0.35), (-0.5, -0.25)] {
+            let g = OverGraph::of(tau, jet, 1.0, (iv0(0.0), iv0(gap))).unwrap();
+            let rate = g.rate((iv0(1.0), iv0(0.0)));
+            assert!(
+                (rate.lo() - want).abs() < 1e-12 && (rate.hi() - want).abs() < 1e-12,
+                "a gap of {gap}: {rate:?}"
+            );
+        }
     }
 
     /// **The gap term is read only where the rim's end lies in the columns
     /// `g″` is enclosed over** ([`OverGraph::of`], the mean value theorem's
-    /// premise): the fixture of
-    /// [`the_gap_term_carries_the_slope_to_the_rims_end_with_its_sign`], in
-    /// a cell whose columns end at the vertex, the rim's end half the band's
+    /// premise): the curve of
+    /// [`rim_off_the_curve`] with its slope at its own vertex parameter
+    /// `−A·tan(gap)`, in a cell whose columns end at the vertex, the rim's end half the band's
     /// zero past them. It is not read at order two there; in the cell about
     /// the vertex it is. Red if the premise is not checked.
     #[test]

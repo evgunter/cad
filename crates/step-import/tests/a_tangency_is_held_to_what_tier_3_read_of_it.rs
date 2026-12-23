@@ -147,13 +147,12 @@ fn a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds() {
     }
 }
 
-/// **A rod lying along the floor is not certified.** Tilted up by `10` ε a
-/// metre, its far rim stands well clear of the band and the embedding question
-/// refuses it at the vertex: across the ellipses it is tangent along it rises
-/// by less than the band over the run it has there. Tilted by `1e-3` ε a metre, its far
-/// rim is within the band of the floor, and the distance of a boundary part
-/// refuses the body before the question is asked: that check stops this pose
-/// and no other, and the question's own is
+/// **A rod lying along the floor is not certified**, whichever reading stops
+/// it. Tilted up by `1e-3` ε a metre its far rim is within the band of the
+/// floor, and the distance of a boundary part refuses it. Tilted by `10` ε a
+/// metre its rim is clear of the band, and the embedding question refuses it at
+/// the vertex. It refused it there too when the sine across the ellipses was
+/// not asked, so this row is not that reading's: that is
 /// `a_tangent_pair_is_parted_across_its_edge_past_the_band` in
 /// `crates/topo/src/injective.rs`. Red if either body certifies.
 #[test]

@@ -345,17 +345,72 @@ fn blade_beside_an_arc(edge: &Edge) -> Solid<'static> {
     solid
 }
 
+/// **The blade over a floor cut away along an arc** of radius 10 that leaves
+/// the origin along the blade's edge in the floor's own plane: the slab under
+/// the floor ends on the arc's upright cylinder, and past it the slot is open
+/// to below. The blade's edge and the arc are tied at the origin.
+fn blade_over_an_edge(edge: &Edge) -> Solid<'static> {
+    let mut solid = blade(edge);
+    let radius = 10.0f64;
+    let across = radius - (radius * radius - 16.0).sqrt();
+    solid
+        .points
+        .retain(|(n, _)| !["b1", "c1", "e1"].contains(n));
+    solid.points.extend([
+        ("l", (0.0, 0.0, -1.0)),
+        ("m", (0.0, 2.0, -1.0)),
+        ("p", (4.0, across, 0.0)),
+        ("q", (4.0, across, -1.0)),
+    ]);
+    let arc = |z: f64| Curve::Ellipse {
+        centre: (0.0, radius, z),
+        axis: Z,
+        major: minus(Y),
+        radii: (radius, radius),
+    };
+    solid
+        .curves
+        .extend([("o", "p", arc(0.0)), ("l", "q", arc(-1.0))]);
+    let gone = |lp: &[&str]| ["b1", "c1", "e1"].iter().any(|n| lp.contains(n));
+    solid.faces.retain(|(lp, _)| !gone(lp));
+    solid.faces.extend([
+        (
+            vec!["a0", "a1", "m", "l", "q", "b0"],
+            Carrier::Plane(minus(Z)),
+        ),
+        (vec!["a1", "a2", "b2", "d1", "g1", "m"], Carrier::Plane(Y)),
+        (vec!["b0", "q", "p", "c0"], Carrier::Plane(X)),
+        (vec!["o", "l", "m", "g1"], Carrier::Plane(X)),
+        (vec!["o", "e0", "c0", "p"], Carrier::Plane(Z)),
+        (
+            vec!["o", "p", "q", "l"],
+            Carrier::Cylinder {
+                at: (0.0, radius, 0.0),
+                axis: Z,
+                zero: minus(Y),
+                radius,
+                outward: false,
+            },
+        ),
+    ]);
+    solid
+}
+
 /// **An edge whose tie parts it from the floor's edge and not from the
 /// floor is not certified**: the blade hugs the floor for 3 m, at `1e-4` ε
-/// and at 0.3 ε, beside an arc the floor is cut along. The tie is tier 3's
-/// and far past the band, but all of it lies in the floor's own plane, along
-/// which the floor runs under the blade. Tied to the floor by the same arc
-/// and a metre off it at 3 m, the blade is certified: what is left is tier 3′'s
-/// own reading of two tied edges beside their vertex
+/// and at 0.3 ε, over a floor cut away along an arc
+/// ([`blade_over_an_edge`]). The tie is tier 3's and far past the band, but
+/// all of it lies in the floor's own plane, along which the floor runs under
+/// the blade. Both bodies certify, in under a second, where a tie holds an
+/// edge by its sign off the floor alone.
+///
+/// The neighbour that is certified is the blade a metre off the floor at 3 m,
+/// tied to it by such an arc, over a trough and not an open side
+/// ([`blade_beside_an_arc`]): against an upright wall the blade is tied by two
+/// edges that bend in different planes, which no separator reads. What is
+/// left of it is tier 3′'s own reading of two tied edges beside their vertex
 /// (`work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance.md`),
-/// asked only once the embedding question has answered. Red if a tie holds an
-/// edge by its size and its sign off the floor, or if no tied blade is
-/// certified.
+/// asked only once the embedding question has answered.
 #[test]
 fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
     use topo::ValidationError::{EmbeddingUncertified, UnrecordedContact};
@@ -366,7 +421,7 @@ fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
         "clear of the floor: {clear:?}"
     );
     for bands in [1e-4, 0.3] {
-        let errors = at_rest(&blade_beside_an_arc(&hugging(3.0, bands * tol.eps())), tol);
+        let errors = at_rest(&blade_over_an_edge(&hugging(3.0, bands * tol.eps())), tol);
         assert!(
             matches!(errors.as_slice(), [EmbeddingUncertified { .. }]),
             "{bands} ε: {errors:?}"
