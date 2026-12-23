@@ -209,21 +209,26 @@ impl ViewerBehavior<'_> {
             // G3's click-to-select is for, and an edge reaches it the
             // same way a face does. The placement drawn is the one the
             // ray met ([`Selection::seat_node`]), where that is another.
-            // An entity stands by the landed run, which can still hold it
-            // when the document has let its feature go: then there is no
-            // feature here to edit or to say anything of.
+            // The document may not hold that feature: an entity stands by
+            // the landed run, which outlives a deletion, and a face of a
+            // placed part is its part's. There is then no feature here to
+            // edit or to say anything of, and the placement is still this
+            // document's to edit.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
                 if let Some(feature) = selection.node()
                     && standing.live()
-                    && self.session.committed_doc().node(feature).is_some()
                 {
-                    let surface = self.edit_surface(feature);
-                    let placed_apart = selection.seat_node() != Some(feature);
-                    self.edit_surface_ui(ui, feature, surface);
-                    if placed_apart {
+                    let held = self.session.committed_doc().node(feature).is_some();
+                    if held {
+                        let surface = self.edit_surface(feature);
+                        self.edit_surface_ui(ui, feature, surface);
+                    }
+                    if selection.seat_node() != Some(feature) {
                         self.placement_editing_ui(ui);
                     }
-                    self.relations_ui(ui, feature);
+                    if held {
+                        self.relations_ui(ui, feature);
+                    }
                 }
             }
             // A variable is edited on its own row in the Variables
