@@ -16816,7 +16816,7 @@ mod one_chart_rows {
             let own = window_of(&body, face, Which::First, None).unwrap().boundary;
             let mut turned = own.clone();
             turned.sense = !turned.sense;
-            let walk = turned.outer.as_mut().expect("the lune's walk");
+            let walk = &mut turned.outer.as_mut().expect("the lune's walk").outer;
             walk.reverse();
             for (_, plus) in walk {
                 *plus = !*plus;

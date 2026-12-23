@@ -5833,7 +5833,7 @@ const CHAIN_VISITS: usize = 1 << 13;
 pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
     let fixed = |rect| Link { rect, piece: None };
     let (mut links, mut forms) = (Vec::new(), Vec::new());
-    for &(edge, plus) in b.outer.as_ref()? {
+    for &(edge, plus) in b.walk_alone()? {
         let us = b.edges.get(edge)?.uses.iter().find(|us| us.plus == plus)?;
         let joints = joint_boxes(us)?;
         let [entry, exit] = if plus { joints } else { [joints[1], joints[0]] };
