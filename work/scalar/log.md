@@ -2099,3 +2099,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10084** accepted at `8c837c33961`; it waits only for its runs.
 - **10043**: the fix is in re-review since 13:17Z, beside its own runs, which are done. The third corner of a loop of three needed a reading of its own, which the adjudication's rule had missed.
 - That makes **four reds on main from PR 9799**: the payload sweep, `geom`'s seed census, the parity rows and this one. The parity rows and the tilted cut are both in `editor-core`'s slow set. The brief's list of outside checks named the first three kinds, and now needs the fourth: a decision newly asked over a box runs the drive's rows too.
+
+## 2026-12-23 13:37Z — a design question is with its designers; 10043's re-read is in
+
+- **10043** (profile's half): approved with fixes on the re-read. The hole is closed; two readings had no row, and the reviewer's rows are taken. The lane does the last pass, merges main and runs once more.
+- **A volume held against a user's bound** (`a-volume-relation-is-held-against-epsilon-as-a-mean-thickness`, filed on 10043's branch): designers dispatched. `[tolerance.measure]` lets such an answer rest on `(b − V)/A` lying in the band, and `[intrinsic.epsilon]` says that a mean thickness decides nothing against ε. The statement is `briefs/designer-a-volume-against-a-bound.md` on `scalar/briefs`.
+- With that, every P1 on this slate that can move is out with somebody. What is left: `from-computed-claims-a-zero-tangent-at-a-dual`, a parent that closes with its children, and `the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`, parked on its blocker.
