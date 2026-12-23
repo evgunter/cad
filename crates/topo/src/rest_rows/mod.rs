@@ -3,8 +3,9 @@
 
 mod at_f64;
 mod at_interval;
+mod corner_sliver;
 pub(crate) mod neck;
-mod oracle;
+pub(crate) mod oracle;
 
 /// The slotted base of `clearance::vertex_alone_rows`, its slot `2s`
 /// wide.

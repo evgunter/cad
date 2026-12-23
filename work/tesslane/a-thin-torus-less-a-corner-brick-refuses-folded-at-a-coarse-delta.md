@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by PR 8617's review (the fold read). A valid body refuses typed at a δ six times its tube radius and more; the cause is open. It is a refusal, not yet a misread (`memories/refusal-text-is-not-cause.md`).
+Found by PR 8617's review (the fold read). A valid body refuses typed at a δ six times its tube radius and more; the cause is open. It is a refusal, not yet a misread.
 
 ## The body
 

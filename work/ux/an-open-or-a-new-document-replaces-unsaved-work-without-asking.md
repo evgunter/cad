@@ -2,10 +2,12 @@
 id: an-open-or-a-new-document-replaces-unsaved-work-without-asking
 kind: issue
 title: New…, and Open… on the desktop, replace a document with unsaved changes without asking
-status: open
+status: review
 opened: 2026-12-22
 priority: P1
 cost: E
+branch: ux/ask-before-replacing
+pr: 9887
 ---
 
 

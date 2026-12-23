@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::m10_8_r2_probes_interval::{pad_first_leg_by_angle, splitting_scale};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{
     DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DriveConfig, ParamBoxVerdict, drive,
@@ -30,10 +31,7 @@ fn budget() -> SymBudget {
 /// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
 /// the pad freezes nothing the ladder takes at the drive's default, so
 /// the rows that need a retry read it where its forms still outgrow the
-/// budget: 64 terms. Up to `3e6·ε` the read door certifies the pad whole
-/// at its root box, retrying 5 decisions; at `1e7·ε` the three-leaf
-/// drive splits into two leaves and retries 15 (measured, the test
-/// profile, with the tangent touch reading the fillet seams' identity).
+/// budget: 64 terms. A drive splits it from [`splitting_scale`] on.
 const RETRY_TERMS: usize = 64;
 
 fn retry_budget() -> SymBudget {
@@ -49,7 +47,7 @@ fn retry_budget() -> SymBudget {
 /// ladder's kept-atom attempt decides some of them. (At the drive's
 /// default budget, in lowest terms, nothing of the pad retries.)
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
-    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+    pad_first_leg_by_angle(scale, tol).0
 }
 
 /// A document with neither family, part nor product gather: R2's
@@ -197,7 +195,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 #[test]
 fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
     let tol = Tol::witness();
-    let read = read_at(&retrying(1.0e1, tol), retry_budget(), tol);
+    let read = read_at(&retrying(1.0e1 * tol.eps(), tol), retry_budget(), tol);
     println!(
         "retrying: {} keys, {} repeats, retried {}, registrations {}",
         read.results.len(),
@@ -287,11 +285,14 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The pad past the box it certifies whole, so the drive splits (up to
-    // 3e6·ε the read door certifies it whole); its leaves are the
-    // costliest here, so three of them.
+    // The pad past the box it certifies whole, so the drive splits; its
+    // leaves are the costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e7, tol), (3, RETRY_TERMS)),
+        (
+            "retrying",
+            retrying(splitting_scale(tol), tol),
+            (3, RETRY_TERMS),
+        ),
         ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
