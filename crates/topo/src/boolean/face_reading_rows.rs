@@ -1933,36 +1933,100 @@ fn a_crossing_is_not_read_as_a_meeting_past_a_dip() {
     }
 }
 
+/// **Each crossing of a curve that passes the surface twice answers for
+/// itself.** A chord crosses the unit wall at `y = ±sin a`, a millimetre
+/// inside it between, and an upright edge of the trim stands beside each
+/// crossing, or beside one alone. `over` is how far past its edge the chord
+/// passes, in zero bands: within the zero the crossing is one meeting with
+/// its own edge and stands there, and past the band it reads its own
+/// point's side. The pass meets both edges for each crossing, so only the
+/// way between tells them apart. The reading ends at the first crossing the
+/// face holds, so the chord is read both ways.
+///
+/// Mutant: a meeting past the crossing's own stretch taken, red.
+#[test]
+fn each_of_two_crossings_is_read_against_the_edge_beside_it() {
+    let a = 0.05f64;
+    let mut wrong = Vec::new();
+    // By where the trim's lower edge stands, how the crossing beside it
+    // reads: as `over` says at `−a`, and inside the face past it.
+    for (lower, beside) in [(-a, true), (-0.3, false)] {
+        for (over, side) in [(0.0, "OnEdge"), (0.5, "OnEdge"), (15.0, "In")] {
+            let mut y = Body::new();
+            let frame = CylFrame::canonical(1.0);
+            let face = cyl_wall_sheet(&mut y, frame, (lower, a), (0.0, 1.0), tol());
+            set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
+            let surface = unit_wall();
+            for (way, want) in [(1.0, if beside { side } else { "In" }), (-1.0, side)] {
+                let carrier = Curve3::Line(geom::Line {
+                    origin: Point3::new(a.cos() + over * band().zero(), 0.0, 0.5),
+                    dir: geom::stated_direction(Vec3::unit_y() * way),
+                });
+                let span = Span::new(&carrier, (-0.2, 0.2));
+                let read = face_crossings(
+                    (&y, Operand::B),
+                    face,
+                    &surface,
+                    &span,
+                    geom_brep::curve_face::cross(&span, &surface, band()),
+                    &|place| place.stored(&span, &surface, band()),
+                    band(),
+                );
+                let got = match read {
+                    Ok(FaceCrossings::Met { meetings, .. }) => match meetings.first() {
+                        Some(FaceMeeting::Inside {
+                            p,
+                            placed: crate::boolean::reduce::Placed::At(at, _),
+                            ..
+                        }) => Some((p.y, format!("{at:?}"))),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let good = got.as_ref().is_some_and(|(at, got)| {
+                    (at + way * a.sin()).abs() < 1e-3 * a && got.starts_with(want)
+                });
+                if !good {
+                    wrong.push(format!(
+                        "lower edge {lower}, {over} over, way {way}: want {want}, got {got:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// **A crossing that stands clear of the trim over a box leaves nothing
-/// undecided.** A line crosses the unit wall square, at a place that moves
-/// by 2 cm over the box and stays 40 cm inside the face at every member. No
-/// member's side turns on how far the line runs before it has left the
-/// wall, so a leaf over the box has nothing to refuse. Red where the
-/// reading searches for that place on the record: some probe stands off
-/// the wall at one member and not at another.
+/// undecided.** A line crosses a brick's face at its middle, at a sine that
+/// runs from 0.55 to 0.65 over the box, so at every member the crossing is
+/// one point, a metre inside the trim. How far the line runs before it has
+/// left the face differs between members and moves no side, so a leaf over
+/// the box has nothing to refuse. Red where the reading searches for that
+/// place on the record: some probe stands off the face at one member and
+/// not at another.
 #[test]
 fn a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided() {
     use geom_core::{Interval, Real};
-    let mut y = Body::<Interval>::new();
-    let face = cyl_wall_sheet(
-        &mut y,
-        CylFrame::canonical(1.0),
-        (-0.5, 0.5),
-        (0.0, 1.0),
+    let sides = ((-1.0, 1.0), (0.0, 1.0), (-1.0, 1.0));
+    let face = low_y_face(&crate::test_support::brick(
+        sides.0,
+        sides.1,
+        sides.2,
         tol(),
-    );
-    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
+    ));
+    let y: Body<Interval> = crate::test_support::brick(sides.0, sides.1, sides.2, tol());
+    let about = |x: f64| match x {
+        0.0 => Interval::zero(),
+        x => Interval::from_bounds(x - 0.05, x + 0.05),
+    };
     let carrier = Curve3::Line(geom::Line {
-        origin: Point3::new(
-            Interval::from_bounds(0.49, 0.51),
-            Interval::zero(),
-            Interval::from_f64(0.5),
-        ),
-        dir: geom::stated_direction(Vec3::unit_x()).fixture_at(Interval::from_f64),
+        origin: Point3::origin(),
+        dir: geom::stated_direction(Vec3::new(0.8, 0.6, 0.0)).fixture_at(about),
     });
-    let run = (Interval::zero(), Interval::one());
+    let half = Interval::from_f64(0.5);
     let bracket = geom_core::k_stats::Bracket::open();
-    let side = one_side((&y, face), &carrier, run, |_| ());
+    let side = one_side((&y, face), &carrier, (-half, half), |_| ());
     let undecided = bracket.finish().escalations;
     assert_eq!(side, "in");
     assert!(
