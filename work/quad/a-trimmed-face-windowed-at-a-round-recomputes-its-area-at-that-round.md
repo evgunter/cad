@@ -49,7 +49,7 @@ remains the fix. The read still grows with the chord count (every chord
 keeps a column), so the windowed width still differs from the
 schedule's.
 
-## Closed (2026-12-22, PR PR2NUM)
+## Closed (2026-12-22, PR 9889)
 
 The area is per-face state (Ev's decision on PR 9765). `climb_area` reads it at levels `ℓ = 0, 1, …`, where level ℓ is the polygon at `IMAGE_INIT_PIECES · 2^ℓ` pieces an image. That piece count is a function of the level, not of the round, so the area no longer depends on which round a window enters at. It is refined against the one decision production reads it for, the convergence meter's lever (`hi ≤ 3·lo`, `lever_met`). A level is taken only where the part a level halves could bring the lever in reach and the budget admits it. Its reads and its polygon's build are charged through `Run::charge_entry`. The result is returned on `LaneRun::held` as a `HeldArea`. topo keeps it in `FaceState::Quad { held, .. }` (`FaceRun::held`), and a batch walk resumes the face with `FaceRead::Resume(window, held)`. A held settled area is reused with no read, and `next_cost` charges a resuming caller nothing for it.
 

@@ -18,7 +18,7 @@ pieces an image. A level splits only the `General` chords, and on them it
 halves only the `u` pad. The rule's `v` cells stay at `CHORD_AREA_CELLS`
 (64) at every level (`chord_polygon_area`), and the iso chords are never
 split on either axis. Where the width sits in those cells, no level
-narrows the area much. Since PR PR2NUM such a reading is held as is
+narrows the area much. Since PR 9889 such a reading is held as is
 where the part a level halves cannot bring the meter's lever in reach,
 and the caller is answered the whole-count enclosure, as it was before.
 The cost is width, not soundness.
