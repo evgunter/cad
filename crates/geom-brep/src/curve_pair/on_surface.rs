@@ -2053,10 +2053,10 @@ mod tests {
     /// **Where a circle's class is undecided, each meeting is kept with that
     /// evidence, at its place**: the leg above, its class read on a chart
     /// whose tube radius runs from 1.5 to the ring's own 5, where a meridian
-    /// and a Villarceau circle do not stand apart. The parallel's crossing on the edge comes back
-    /// unread, and its other crossing of the edge's plane, past the edge's
-    /// span, is none. Red where the undecided class refuses the whole
-    /// reading.
+    /// and a Villarceau circle do not stand apart. The parallel's crossing
+    /// on the edge comes back unread, and its other crossing of the edge's
+    /// plane, past the edge's span, is none. Red where the undecided class
+    /// refuses the whole reading.
     #[test]
     fn an_undecided_class_leaves_each_meeting_unread_at_its_place() {
         use geom_core::Interval;
