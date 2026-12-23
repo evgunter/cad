@@ -279,7 +279,7 @@ pub(super) fn ends(node: SymId, value: Interval) -> Option<Interval> {
         // old box and the expression is read over the new one: their
         // meet holds neither family, so the value's own ends stand
         // (`settled`'s rule).
-        if sess.reads.moved || !opens(sess, node) {
+        if sess.reads.moved && !super::r2("no_moved") || !opens(sess, node) {
             return None;
         }
         match first_view(sess, node, value) {
@@ -310,7 +310,11 @@ enum View {
 /// more than one number ([`Sym::meeting`](super::Sym)).
 fn first_view(sess: &mut Session, node: SymId, value: Interval) -> View {
     let held = value.is_certified();
-    let domain = if held { Domain::Held } else { Domain::Checked };
+    let domain = if held || super::r2("unchecked") {
+        Domain::Held
+    } else {
+        Domain::Checked
+    };
     let Some(e) = first_order(sess, node, domain) else {
         return View::Unread;
     };

@@ -4891,4 +4891,48 @@ mod same_frame_rows {
         });
         assert_eq!(same, [true, false]);
     }
+
+    /// Review probe. Two axes that move on their own over one bracket are
+    /// taken for one frame, and a bound stated in the other's sheet, read
+    /// in this one's as `off_patch_in_sheet` reads it, then clears a cell
+    /// that holds a point inside the other's patch at a member.
+    #[test]
+    fn probe_two_axes_moving_apart_are_read_as_one_sheet() {
+        use super::{Bound, SheetFn, certified_lo};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((same, stated), _) = with_session(budget, || {
+            let over = Interval::from_bounds(-0.05, 0.05);
+            let param = |n| Sym::param_over(ParamSymbol::new(n), over, -0.05, 0.05);
+            let (s, t) = (param(0x5a_e1), param(0x5a_e2));
+            let frame = |u| geom::Line {
+                origin: Point3::new(u, Sym::zero(), Sym::zero()),
+                dir: UnitVec3::exact_z(),
+            };
+            let f = |x: f64| Sym::<Interval>::from_f64(x);
+            // Outside radius 1 about the other's axis: off its patch.
+            let other = Bound::Sheet {
+                axis: frame(t),
+                f: SheetFn::Line { alpha: f(1.0), beta: f(0.0), gamma: f(-1.0) },
+                slack: f(0.0),
+            };
+            let cell = [f(1.01), f(1.02), f(0.0), f(0.01)];
+            (
+                same_frame(frame(s), frame(t)),
+                certified_lo(other.low_in_sheet(cell).unwrap()),
+            )
+        });
+        // The member s = -0.05, t = 0.05, at a point of the cell.
+        let (s, t) = (-0.05, 0.05);
+        let x = Point3::new(s + 1.015, 0.0, 0.005);
+        let member: Bound<f64> = Bound::Sheet {
+            axis: geom::Line { origin: Point3::new(t, 0.0, 0.0), dir: UnitVec3::exact_z() },
+            f: SheetFn::Line { alpha: 1.0, beta: 0.0, gamma: -1.0 },
+            slack: 0.0,
+        };
+        println!("same_frame {same}; stated >= {stated}; the member {}", member.at(x));
+        assert!(!same || stated <= member.at(x), "a bound a member breaks");
+    }
 }

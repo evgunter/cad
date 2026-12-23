@@ -5741,6 +5741,9 @@ impl<T: Real> Real for Sym<T> {
 
     /// The lane scalar's, off the number the build computed with.
     fn same_number(self, other: Self) -> bool {
+        if r2("same_by_ends") {
+            return self.told_reading() == other.told_reading();
+        }
         self.own_number().same_number(other.own_number())
     }
 
@@ -5790,7 +5793,7 @@ impl<T: Real> Real for Sym<T> {
     /// that reads `true` refuses the value for having no reading, and a
     /// value with ends has one.
     fn is_poison(self) -> bool {
-        self.own_number().is_poison() && self.door_ends().is_none()
+        self.own_number().is_poison() && (r2("poison_own") || self.door_ends().is_none())
     }
 
     /// Where the value's own number is not bounded, whether its ends are
@@ -5799,7 +5802,8 @@ impl<T: Real> Real for Sym<T> {
     /// uncertified number with finite ends reads bounded here as it does
     /// at the lane's scalar: this says nothing of a domain.
     fn is_bounded(self) -> bool {
-        self.own_number().is_bounded() || self.door_ends().is_some_and(Real::is_bounded)
+        self.own_number().is_bounded()
+            || !r2("bounded_own") && self.door_ends().is_some_and(Real::is_bounded)
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5895,7 +5899,26 @@ impl<T: Real> Sym<T> {
     /// build's own, and the door's enclosure of the real, a point where
     /// the expression cancels, need not be.
     fn door_ends(self) -> Option<crate::Interval> {
-        read::ends(self.node(), read::LaneBox::over_a_box(self.own_number())?)
+        if r2("own_ends") {
+            return None;
+        }
+        let e = read::ends(self.node(), read::LaneBox::over_a_box(self.own_number())?)?;
+        let (lo, hi) = Bounds::ends(e)?.pair();
+        // Planted: ends that leave out members, or are wider than they are.
+        let by = |k: f64| {
+            let d = (hi - lo) * k;
+            Some(crate::Interval::from_bounds(lo + d, hi - d))
+        };
+        if r2("narrow") {
+            return by(0.1);
+        }
+        if r2("narrow1") {
+            return by(0.01);
+        }
+        if r2("wide") {
+            return by(-0.1);
+        }
+        Some(e)
     }
 }
 
@@ -8731,4 +8754,10 @@ mod reading_rows {
             assert!(reading && plain, "registered on the reading: {on_reading}");
         }
     }
+}
+
+/// Review switch: whether the planted fault `m` is on (`R2_MUT`).
+pub(crate) fn r2(m: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("R2_MUT").unwrap_or_default()) == m
 }
