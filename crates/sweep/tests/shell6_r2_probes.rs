@@ -283,12 +283,7 @@ fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
             Ok(()),
             "[r2p7] {what}: the hollowed body must validate"
         );
-        let v_wall = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-        )
-        .volume;
+        let v_wall = topo::test_support::pinned_volume("props", &hollow, tol).volume;
         let want = frustum_wall_closed_form(r0, r1, H);
         println!(
             "[r2p7] {what}: wall {v_wall} want {want} delta {:e}, cavity {}",
