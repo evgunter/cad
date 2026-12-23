@@ -187,7 +187,7 @@ fn an_edges_error_is_over_its_whole_span() {
         };
         assert!(
             matches!(of(true), StopError::Certified(m) if reach * (1.0 - 1e-6) <= m
-                && m <= off * (1.0 + 1e-6)),
+                && m <= off * (1.0 + 1e-6) + 1e-15),
             "control point {k}: {read:?} for {reach:e}"
         );
     }

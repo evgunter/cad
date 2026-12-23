@@ -1741,7 +1741,8 @@ mod margin_rows {
     /// moved face, and at most `ε` to rounding, at `h` up to `0.9ε`; its
     /// ends', with each vertex up to `0.3ε` off, hold that beside it; and at
     /// `1.5ε` and `30ε`, past the reading's zero and past the band, both are
-    /// the band. An edge on a spline face reads the band.
+    /// the band. The edges of a dome that
+    /// holds them read rounding, by its rows ([`crate::spline_stops`]).
     ///
     /// Red where an edge with no locus certificate reads the band, where
     /// an edge read off the face is given an error, where the error is under
@@ -1919,8 +1920,10 @@ mod margin_rows {
         let (domed, top) = crate::test_support_fixtures::domed_cube();
         let (arcs, vertices) = errors(&domed, top);
         assert!(
-            arcs.iter().chain(&vertices).all(|e| *e == StopError::Band),
-            "a spline face's stops read the band: {arcs:?} {vertices:?}"
+            arcs.iter()
+                .chain(&vertices)
+                .all(|e| certified_in(*e, (0.0, 1e-13))),
+            "a dome's stops: {arcs:?} {vertices:?}"
         );
     }
 
