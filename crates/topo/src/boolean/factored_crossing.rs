@@ -256,7 +256,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
                 ),
                 band,
             )
-            .map_err(|e| (&on_face)(e.erased()))?
+            .map_err(|e| on_face(e.erased()))?
         };
         // An end on both planes is an operand vertex at a node: recorded
         // as the endpoint posture records an end, and tagged, where this
