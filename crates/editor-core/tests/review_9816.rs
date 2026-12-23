@@ -8,26 +8,26 @@ use editor_core::*;
 use geom_core::Tol;
 use std::collections::BTreeSet;
 
-type N = RecipeNodeId;
-type Bx = [[f64; 2]; 3];
+pub(crate) type N = RecipeNodeId;
+pub(crate) type Bx = [[f64; 2]; 3];
 
-struct W {
-    doc: ProfileDoc,
-    root: Option<N>,
+pub(crate) struct W {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) root: Option<N>,
 }
 impl W {
-    fn new(id: &str) -> Self {
+    pub(crate) fn new(id: &str) -> Self {
         W {
             doc: ProfileDoc::empty_derived(id, Tol::witness()),
             root: None,
         }
     }
-    fn ins(&mut self, n: AuthoredNode) -> N {
+    pub(crate) fn ins(&mut self, n: AuthoredNode) -> N {
         let (d, id) = insert(self.doc.clone(), n);
         self.doc = d;
         id
     }
-    fn bx(&mut self, b: Bx) -> N {
+    pub(crate) fn bx(&mut self, b: Bx) -> N {
         let [[x0, x1], [y0, y1], [z0, z1]] = b;
         let (d, p) = on_frame(
             self.doc.clone(),
@@ -54,36 +54,41 @@ impl W {
             }
         }
     }
-    fn cut(&mut self, a: N, b: N) -> N {
+    pub(crate) fn cut(&mut self, a: N, b: N) -> N {
         self.ins(Node::Subtract {
             from: a.into(),
             tool: b.into(),
         })
     }
-    fn uni(&mut self, m: &[N]) -> N {
+    pub(crate) fn uni(&mut self, m: &[N]) -> N {
         self.ins(Node::Union {
             members: Bodies::spelled(m.iter().map(|&n| n.into()).collect()),
         })
     }
-    fn meet(&mut self, m: &[N]) -> N {
+    pub(crate) fn meet(&mut self, m: &[N]) -> N {
         self.ins(Node::Intersect {
             members: Bodies::spelled(m.iter().map(|&n| n.into()).collect()),
         })
     }
-    fn set(&mut self, m: &[N]) -> N {
+    pub(crate) fn set(&mut self, m: &[N]) -> N {
         self.ins(Node::Assemble {
             members: Bodies::spelled(m.iter().map(|&n| n.into()).collect()),
         })
     }
-    fn place(&mut self, n: N) -> N {
+    pub(crate) fn place(&mut self, n: N) -> N {
         let (d, p) = fixture::place(self.doc.clone(), n);
         self.doc = d;
         p
     }
-    fn assert_solids(&mut self, n: N, k: i64) -> N {
+    pub(crate) fn assert_solids(&mut self, n: N, k: i64) -> N {
         self.assert_related(n.into(), AssertionRelation::Equal, Formula::count(k))
     }
-    fn assert_related(&mut self, of: Operand, relation: AssertionRelation, bound: Formula) -> N {
+    pub(crate) fn assert_related(
+        &mut self,
+        of: Operand,
+        relation: AssertionRelation,
+        bound: Formula,
+    ) -> N {
         let m = self.ins(Node::Measure {
             primitive: MeasurePrimitive::Solids { of },
         });
@@ -95,7 +100,7 @@ impl W {
         }))
     }
 }
-fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
+pub(crate) fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
         doc,
         None,
@@ -120,18 +125,18 @@ fn found_with(doc: &ProfileDoc, o: &EvalOptions) -> Vec<CheckFinding> {
         .filter(|f| f.check == CheckId::Connectedness)
         .collect()
 }
-fn found(doc: &ProfileDoc) -> Vec<CheckFinding> {
+pub(crate) fn found(doc: &ProfileDoc) -> Vec<CheckFinding> {
     found_with(doc, &EvalOptions::default())
 }
 /// A body as a finding names it: its operation, its port, and its member.
-type Whose = (N, u8, Vec<u32>);
+pub(crate) type Whose = (N, u8, Vec<u32>);
 
 /// The one body `n` builds.
-fn whole(n: N) -> Whose {
+pub(crate) fn whole(n: N) -> Whose {
     (n, 0, Vec::new())
 }
 /// Whose pieces, how many, how many are stated, and whether it is loud.
-fn row(doc: &ProfileDoc, f: &CheckFinding) -> (Whose, u32, u32, bool) {
+pub(crate) fn row(doc: &ProfileDoc, f: &CheckFinding) -> (Whose, u32, u32, bool) {
     match (&f.subject, &f.evidence) {
         (
             FindingSubject::Output { read, member },
@@ -150,7 +155,7 @@ fn row(doc: &ProfileDoc, f: &CheckFinding) -> (Whose, u32, u32, bool) {
         _ => panic!("{f:?}"),
     }
 }
-fn say(doc: &ProfileDoc, what: &str) -> Vec<(Whose, u32, u32, bool)> {
+pub(crate) fn say(doc: &ProfileDoc, what: &str) -> Vec<(Whose, u32, u32, bool)> {
     let f = found(doc);
     println!("== {what}: {} finding(s)", f.len());
     for f in &f {
@@ -163,7 +168,7 @@ fn say(doc: &ProfileDoc, what: &str) -> Vec<(Whose, u32, u32, bool)> {
     f.iter().map(|f| row(doc, f)).collect()
 }
 /// Press the first loud finding's button.
-fn press(doc: &ProfileDoc) -> Option<ProfileDoc> {
+pub(crate) fn press(doc: &ProfileDoc) -> Option<ProfileDoc> {
     let f = found(doc);
     Some(match f.iter().find_map(|f| f.carried_assertion())? {
         CarriedAssertion::Claim(claim) => {
@@ -179,7 +184,7 @@ fn press(doc: &ProfileDoc) -> Option<ProfileDoc> {
     })
 }
 /// Every assertion of `doc`, and whether it holds.
-fn verdicts(doc: &ProfileDoc) -> Vec<bool> {
+pub(crate) fn verdicts(doc: &ProfileDoc) -> Vec<bool> {
     let ev = eval(doc);
     (doc.ids().into_iter())
         .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(_))))
@@ -208,8 +213,8 @@ fn presses(doc: &ProfileDoc, what: &str) -> u32 {
     }
     n
 }
-const PLATE: Bx = [[0.0, 10.0], [0.0, 4.0], [0.0, 1.0]];
-fn saw(x: f64) -> Bx {
+pub(crate) const PLATE: Bx = [[0.0, 10.0], [0.0, 4.0], [0.0, 1.0]];
+pub(crate) fn saw(x: f64) -> Bx {
     [[x, x + 0.5], [-1.0, 5.0], [-1.0, 2.0]]
 }
 
@@ -1139,7 +1144,7 @@ const G: usize = 40;
 #[derive(Clone)]
 struct Vox(Vec<bool>);
 impl Vox {
-    fn bx(b: Bx) -> Self {
+    pub(crate) fn bx(b: Bx) -> Self {
         let mut v = vec![false; G * G * G];
         for i in 0..G * G * G {
             let at = [i / (G * G), i / G % G, i % G].map(|c| (c as f64 + 0.5) / 4.0);
