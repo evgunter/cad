@@ -990,7 +990,7 @@ fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 4] {
     [
         ("a slope", on_a_slope([0.8, 0.6]), [0, 0]),
         ("one level", two_copies_at_one_level(), [2, 7]),
-        ("a lift", lifted(), [0, 0]),
+        ("a lift", lifted(), [0, 3]),
         ("two slabs", two_slabs_under_a_third(), [2, 6]),
     ]
 }

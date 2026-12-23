@@ -722,6 +722,16 @@ impl MateEdit {
         }
     }
 
+    /// Whether the two faces it mates are said by one name.
+    fn said_alike(&self, by: crate::Speaker<'_>) -> bool {
+        match (&self.on, &self.to) {
+            (MatePose::Face { face: on, .. }, MatePose::Face { face: to, .. }) => {
+                crate::sentence!(by.name(on)) == crate::sentence!(by.name(to))
+            }
+            _ => false,
+        }
+    }
+
     /// The edit in words: the face mated, or the copy whose axis is, and
     /// what it is mated onto.
     fn words(&self, by: crate::Speaker<'_>, depth: Depth) -> crate::Sentence {
@@ -735,6 +745,11 @@ impl MateEdit {
             }
         };
         let to = match &self.to {
+            // The headline has just named both faces, so it says the body
+            // only where the two are said alike.
+            MatePose::Face { face, .. } if !axis && !depth.whole() && !self.said_alike(by) => {
+                crate::sentence!(by.name(face))
+            }
             MatePose::Face { body, face } => {
                 let of = if axis { "the axis of " } else { "" };
                 crate::sentence!(of, by.name(face), " of ", by.read(*body))
