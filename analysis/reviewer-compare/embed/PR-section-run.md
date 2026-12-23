@@ -35,3 +35,7 @@
 | `chart_regular` strict at the pole's latitude | not raised | NOTE N4 | no change wanted: as on main |
 | partner probe shows nothing | not raised | NOTE N5 | no action: a statement about the probe |
 | style: `runs_on` by convention; `shared_run`'s doc; by-kind "under a turn" | raised | raised | TAKEN, items 3, 15; the last filed |
+- Blind coding returned 01:30Z (a fresh subagent, Opus 5.6, shown the two stripped files alone): 11 bilateral, 8 of A's (R1's) and 11 of B's (R2's) unilateral, none above MINOR; **no tally candidate**. Verbatim in `PR-9827/coding.md`.
+  - Bilateral headline: both approve with fixes and find no MAJOR; both find the growth, `apart` and other-runs conditions unpinned.
+  - Unilateral and demonstrated, of a qualifying class, all MINOR: R1's later pieces' advance; R2's spindle apexes and the sphere row's false "red if".
+  - Contradiction of fact: whether the sphere's cusp row goes red with the advance not asked. R1 says yes, R2 no, both by execution. The fix pass settles it.
