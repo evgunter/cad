@@ -124,10 +124,11 @@ fn read<
 
 /// Each edge read at both body scalars: its head ends as at a leave, by the
 /// rows' bar and within the level, no sampled point of it past the level, in
-/// no more than `most` pieces. What was read is handed to `rest`.
+/// no more than `most` pieces where that is given. What was read is handed to
+/// `rest`.
 fn heads_end_at_a_leave(
     edges: &[(String, Edge)],
-    most: u64,
+    most: Option<u64>,
     rest: impl Fn(&str, &Edge, &Got) -> Option<String>,
 ) {
     let (level, least) = (head_level(band()), head_least(band()));
@@ -162,7 +163,7 @@ fn heads_end_at_a_leave(
             let holds = off >= 0.999_99 * least - ulps
                 && highest <= 1.000_01 * level + ulps
                 && got.head.stop == Some(HeadStop::Leave)
-                && got.pieces <= most;
+                && most.is_none_or(|most| got.pieces <= most);
             let said = rest(what, edge, got);
             if !holds || said.is_some() {
                 wrong.push(format!(
@@ -221,7 +222,7 @@ fn a_head_that_runs_off_the_face_ends_past_the_trim_at_any_speed() {
             }
         }
     }
-    heads_end_at_a_leave(&edges, RUN_OFF_PIECES, clears);
+    heads_end_at_a_leave(&edges, Some(RUN_OFF_PIECES), clears);
 }
 
 /// **The most pieces a run-off's head reads**: a stretch over the face, one
@@ -237,18 +238,15 @@ const RUN_OFF_PIECES: u64 = 8;
 /// gives up more of its slack than an eighth.
 #[test]
 fn a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed() {
-    let eps = band().zero();
+    // A path holds a piece about as long as the root of ε, and the leave
+    // lies ε over the rise away: so the pieces are as many at every ε.
+    let shallow = 0.3 * band().zero().sqrt();
     let mut edges = Vec::new();
     for (start, p) in [
         ("a side", Point3::new(0.5, 0.0, 1.0)),
         ("the middle", Point3::new(0.5, 0.5, 1.0)),
     ] {
-        for (sine, degrees) in [
-            (1e4 * eps, 90.0_f64),
-            (1e-4, 45.0),
-            (1e-2, 1.0),
-            (0.3, 135.0),
-        ] {
+        for (sine, degrees) in [(shallow, 90.0_f64), (1e-4, 45.0), (1e-2, 1.0), (0.3, 135.0)] {
             for m in [0.2, 0.8] {
                 for from_end in [false, true] {
                     let (sin, cos) = degrees.to_radians().sin_cos();
@@ -262,7 +260,7 @@ fn a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed() {
             }
         }
     }
-    heads_end_at_a_leave(&edges, RISE_PIECES, clears);
+    heads_end_at_a_leave(&edges, Some(RISE_PIECES), clears);
 }
 
 /// **The most pieces a rising edge's head reads**, at the shallowest rise:
@@ -273,7 +271,8 @@ const RISE_PIECES: u64 = 400;
 /// **An edge that leaves the face and comes back ends its head at the first
 /// leave, and its rest says whether it came back within the band**: over the
 /// top face, its height piecewise linear in `x`, its pieces run at speeds
-/// from a tenth to ten times one another's.
+/// from a tenth to ten times one another's. Each knee is a crease of the edge,
+/// which a head is halved down to, in more pieces the finer ε is.
 #[test]
 fn a_head_ends_at_its_first_leave_where_the_edge_comes_back() {
     let eps = band().zero();
@@ -365,7 +364,7 @@ fn a_head_ends_at_its_first_leave_where_the_edge_comes_back() {
             edges.push((format!("{what}, back within the band: {back},"), edge));
         }
     }
-    heads_end_at_a_leave(&edges, RETURN_PIECES, |what, _, got| {
+    heads_end_at_a_leave(&edges, None, |what, _, got| {
         let back = what.contains("band: true");
         let reads = match got.rest {
             Some(Read::Clear) => !back,
@@ -375,7 +374,3 @@ fn a_head_ends_at_its_first_leave_where_the_edge_comes_back() {
         (!reads).then(|| format!("its rest reads {:?}", got.rest))
     });
 }
-
-/// **The most pieces a head reads up to a crease of its own edge**, which is
-/// cut down to.
-const RETURN_PIECES: u64 = 100;

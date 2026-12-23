@@ -1873,8 +1873,8 @@ const TRIM_STEPS: u32 = 80;
 /// edge's foot is decided off the face at that end, and so all the way back.
 ///
 /// `None` where the edge does not stand in the window of a leave there (else
-/// by [`Feet::off_face`]: it may be over the face), or [`TRIM_STEPS`] steps do not
-/// come to it, as beside a trim it closes on slowly.
+/// by [`Feet::off_face`]: it may be over the face), or [`TRIM_STEPS`] steps
+/// do not come to it, as beside a trim it closes on slowly.
 fn run_off(
     feet: &mut Feet<'_>,
     way: Way,
