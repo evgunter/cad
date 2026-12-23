@@ -1,5 +1,5 @@
 ---
-id: booleans-on-a-closed-spline-wall-refuse-in-six-families
+id: every-driven-boolean-on-a-closed-spline-wall-refuses
 kind: issue
 title: Every driven boolean on a closed spline wall refuses typed: tilted planes at the join, balls and steep planes at the pads, a crossing cylinder at a chart loop
 status: open
