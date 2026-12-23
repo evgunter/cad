@@ -684,6 +684,20 @@ failure-output = "immediate-final"
 #   15.5 s   editor-core::all atrest_operation_rows_quiet::a_split_by_a_repeated_tool_carries_its_claim
 #   63.5 s   editor-core::all a_check_carries_the_assertion_that_quiets_it::the_law_holds_over_steps_stacks_and_unrelated_indices
 #    2.73 s  editor-core::all a_check_carries_the_assertion_that_quiets_it::a_partly_resting_family_carries_no_assertion
+# The edits a finding names, each made and the checks run again, and that
+# law over the corpus dealt over six tests (local, a debug build, four at
+# a time):
+#  120.9 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_the_corpus_is_offered_settles_its_finding_part_3
+#  118.5 s   editor-core::all a_finding_names_an_edit_it_checked::a_copy_placed_by_values_is_offered_the_axis_mate_that_makes_one_axis
+#  106.1 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_the_corpus_is_offered_settles_its_finding_part_1
+#   66.3 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_the_corpus_is_offered_settles_its_finding_part_2
+#   63.7 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_the_corpus_is_offered_settles_its_finding_part_0
+#   53.3 s   editor-core::all a_finding_names_an_edit_it_checked::a_collar_resting_on_a_face_is_sent_to_no_axis_mate
+#   49.9 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_the_corpus_is_offered_settles_its_finding_part_4
+#   20.9 s   editor-core::all a_finding_names_an_edit_it_checked::a_copy_placed_by_values_is_offered_the_mate_that_proves_the_row
+#   13.8 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_the_corpus_is_offered_settles_its_finding_part_5
+#    9.2 s   editor-core::all a_finding_names_an_edit_it_checked::a_variable_two_slots_read_is_not_the_one_to_leave
+#    6.7 s   editor-core::all a_finding_names_an_edit_it_checked::a_row_at_rest_between_mated_copies_names_one_variable
 # An interim list, not the 0.5 s rule above: the four fast-set tests whose
 # p90 on the per-PR gate was >= 0.9 s over 40 PR runs (76 jobs) on
 # 2026-11-22, the band that reds PRs off their path on the slowest runner

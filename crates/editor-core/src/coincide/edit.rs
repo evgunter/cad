@@ -146,7 +146,7 @@ pub(super) fn mate(
                     on: on.clone(),
                     to: to.clone(),
                     // Two axes are one axis in either sense.
-                    sense: (kind == VarKind::Plane).then(|| match row.relation {
+                    sense: (kind == VarKind::Plane).then_some(match row.relation {
                         topo::Relation::SameOpposite => MateSense::Opposed,
                         _ => MateSense::Same,
                     }),
@@ -263,7 +263,7 @@ fn reads_in_place(doc: &ProfileDoc, from: VarId, to: VarId, tol: geom_core::Tol)
 fn named_afresh(doc: &ProfileDoc, var: VarId, tol: geom_core::Tol) -> Option<ProfileDoc> {
     // One name more than there are variables to hold them.
     (0..=doc.var_ids().len()).find_map(|k| {
-        let name = crate::VarName::new(&format!("shared{k}")).ok()?;
+        let name = crate::VarName::new(format!("shared{k}")).ok()?;
         let rename = DocEdit::RenameVar {
             var: var.into(),
             name: Some(name),
