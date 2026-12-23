@@ -8,7 +8,8 @@
 //! ([`landings`]), by the co-surface arm: the edge against the leg's
 //! plane, or the leg against the edge's, as the arm's direction table
 //! fixes, and the root then on both planes' section curves. A spline
-//! edge is crossed with the leg's plane by the curve × face table's ring
+//! edge is crossed with the leg's plane, or on a torus with the surface
+//! square to it along a parallel leg, by the curve × face table's ring
 //! composite, the table's own arm at the door's scalar.
 //!
 //! # Co-surface carriers
@@ -523,6 +524,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag) | MeetRefusal::Grazes(diag)) => {
             return Err(in_band(diag));
         }
+        // The leg is all but a point: this path gives no reading.
+        Err(MeetRefusal::NoSquare) => return Err(RayFault::Graze),
         Err(MeetRefusal::Straddle(diag)) => return Err(reached(Unreached::Straddle(diag))),
         Err(MeetRefusal::Unsolved) => unreachable!(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
@@ -1356,10 +1359,8 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             // The heading and the face's side are read at the point and
             // the edge's parameter alone: the side's sign is the edge's
             // side of the leg's plane, which the crossing's door proved
-            // one-signed over its bracket. A leg's plane tangent to the
-            // surface there (a torus's crest parallel) holds no proved
-            // side, and the reading of the edge grazes it first
-            // ([`landings`]).
+            // one-signed over its bracket: a plane, or on a torus the
+            // surface square to it along the leg.
             crossings.push_reaching(
                 spread.place,
                 spread.image,
