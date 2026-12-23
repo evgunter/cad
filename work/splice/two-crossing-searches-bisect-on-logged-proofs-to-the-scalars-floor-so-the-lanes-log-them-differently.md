@@ -35,3 +35,12 @@ readers are written for an enclosure's bracket being a stretch
 records nothing, which
 `work/attempts/a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past.md`
 plans for the searches it lists.
+
+- 2026-12-23: **the rule that governs both** is ERROR-DESIGN E6's, a
+  search's probes are not questions of the body. In `Pivot::window` the
+  spread rests on the proof at its last `hi` alone, and the proof at the
+  window's own end is recorded before the bisection starts. In
+  `Walk::closed` each region kept rests on the signs that kept it, so it is
+  only the asking whether to go on that is no question of the body. Taking
+  either off the record moves what a leaf certifies on, so each owes its
+  own argument and its own rows.

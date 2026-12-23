@@ -1884,9 +1884,9 @@ fn an_edge_the_search_finds_over_an_undecided_stretch_is_not_passed_over() {
 
 /// **A crossing is not read as a boundary meeting its curve reaches only
 /// by leaving the band of the surface.** A line dips through the wall: it
-/// enters at `A`, some 0.1 mm inside the face, and leaves at `B` on the
-/// bottom rim, 0.3 mm along. Between them it stands 2.1 escalations inside
-/// the wall, decided off it, so `A` and the rim are not one meeting, and `A`
+/// enters at `A`, a fraction of a millimetre inside the face, and leaves at
+/// `B` on the bottom rim. Between them it stands 2.1 escalations inside the
+/// wall, decided off it, so `A` and the rim are not one meeting, and `A`
 /// reads `In` at its own point. The pass meets the rim at `B`, so only the
 /// way there tells the two apart.
 #[test]
