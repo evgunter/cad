@@ -31,3 +31,4 @@
 
 - Fix pass: session_018u3gVKauP7TEzBRoNyq3Gt (Opus), dispatched 2026-12-23T10:58:20Z, before the blind coding returned.
 - Blind coding (a fresh Opus agent, tokens not reported): 11 bilateral, 9 unilateral to A, 9 to B, none above MINOR. No tally candidate. Contradictions of fact: the mutants "twin taken with no distance" and "last arc dropped" are red in A's 46 rows and green in B's 16. Sent to the fix pass.
+- 2026-12-23T13:42Z: the two contradictions settled by the fix pass, by runs: different mutants under the same words. The twin's distance set to zero (A) is red; the level's filter dropped with the true distance kept (B) is green, and is what the fix pass did. A left out the fourth arc, B the last, which differ on the one six-sided face. Neither report was wrong. The fix pass now has a row that is red for each arc.
