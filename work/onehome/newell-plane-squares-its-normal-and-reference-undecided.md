@@ -11,7 +11,7 @@ refs: [curve3-circle-squares-its-callers-frame]
 
 ## What
 
-`geom_brep::newell_plane` (`crates/geom-brep/src/newell.rs:153`) normalizes its Newell cross-sum and its seam's part square to it with no decision, then states the plane through `Frame::new`. Collinear or coincident points sum to a zero normal. The frame is then NaN, and the certification's residual decisions escalate on a poisoned margin (`NewellError::Escalated`), where the input has a decided cause: no plane through the points. A seam along the normal does the same.
+`geom_brep::newell_plane` (`crates/geom-brep/src/newell.rs:282`, its `certified`) normalizes its Newell cross-sum and its seam's part square to it with no decision, then states the plane through `Frame::new`. Collinear or coincident points sum to a zero normal. The frame is then NaN, and the certification's residual decisions escalate on a poisoned margin (`NewellError::Escalated`), where the input has a decided cause: no plane through the points. A seam along the normal does the same.
 
 It is the one production `Frame::new` the frame-mint narrowing (`onehome/narrow-frame-mints`) found that no decision covers. It stands there under an `#[expect(clippy::disallowed_methods)]` naming this row. Its production callers are none today: `topo::held` and `topo::test_support_fixtures` are test code.
 

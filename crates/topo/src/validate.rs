@@ -12935,10 +12935,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// kind the question has no reading for is not asked, and refuses
     /// (`unread`, [`ValidationError::SelfContactUnread`]); one holding a
     /// tie is asked whole, its pairs carried from no operand, since what
-    /// an operand certified it certified beside the ties it held. That is
-    /// the one thing keeping a tie off the carry: a pair across a tie that
-    /// an operand held unchanged held its record too, which the carry of
-    /// records lands, so its solid here holds a tie and is asked whole.
+    /// an operand certified it certified beside the ties it held. A solid
+    /// holding none carries no pair of a face its operand read under a tie
+    /// ([`crate::rest_facts::RecordTies::faces_read`]): nothing here says
+    /// the operand's record landed, and `Built` takes a body without it.
     ///
     /// **It asks only what it does not carry** ([`crate::FinishedOperand`]): the
     /// face pairs of each solid that no operand holds unchanged, and

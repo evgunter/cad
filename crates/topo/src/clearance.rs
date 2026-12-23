@@ -917,9 +917,13 @@ impl<T: CertifiedBounds> Windows<'_, T> {
     /// certified.
     fn reading(mut self, kept: &crate::Tier3Facts<T>) -> Self {
         for w in &mut self.of {
+            // The cells behind the names the lifted boundary holds.
+            let edges = w.boundary.edges.iter().map(|r| r.key);
+            let edges = edges.flat_map(|e| Named::behind(&w.named.edges, e));
+            let vertices = w.boundary.vertices.keys();
+            let vertices = vertices.flat_map(|&v| Named::behind(&w.named.vertices, v));
             w.boundary.facts = Some(injective::Facts::of(
-                kept,
-                w.face,
+                &crate::rest_facts::FaceFacts::of(kept, w.face, edges, vertices),
                 &w.boundary.edges,
                 &w.boundary.vertices,
                 (&w.named.vertices, &w.named.edges, &w.named.slits),
@@ -6346,6 +6350,14 @@ pub(crate) struct Named {
     edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
     /// The face's slits by name ([`PointTies::slits`]): rims of no loop.
     slits: BTreeSet<EdgeKey>,
+}
+
+impl Named {
+    /// The face's own cells behind the name `k`: `k` itself where the name
+    /// is the cell's own.
+    fn behind<K: Ord + Copy>(names: &BTreeMap<K, BTreeSet<K>>, k: K) -> BTreeSet<K> {
+        names.get(&k).cloned().unwrap_or_else(|| [k].into())
+    }
 }
 
 /// **A solid's ties, each named as one cell** (`[topology.tiers]`, the
@@ -18273,14 +18285,13 @@ mod vertex_alone_rows {
     ///   apex. Red where the routed pair is read near nothing
     ///   ([`Shared::as_near`] dropping the vertex).
     ///
-    /// On the gate the body is certified at its finish at every ε but
-    /// `1e-12`, where its slot, ten bands half-width (twenty wide), opens at
-    /// `2e-10` a unit and the walk ends at the depth floor
-    /// (`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`): there
-    /// the row allows a refusal, holds it to the uncertified finding, never
-    /// told it crosses, and asks no pair. At every other leg
-    /// the finish certifies it, the pairs above are asked, and the row is
-    /// red if the finish refuses.
+    /// On the gate the body is certified at its finish at every ε, the
+    /// pairs above are asked, and the row is red if the finish refuses. At
+    /// `1e-12` its slot, ten bands half-width (twenty wide), opens at
+    /// `2e-10` a unit: there the needle's frame is read tight, its normal
+    /// about a vertex (`geom_brep::newell_plane`), where about the centroid
+    /// it was `1e-6` wide and the walk ended at the depth floor
+    /// (`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`).
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -18301,27 +18312,12 @@ mod vertex_alone_rows {
             tol(),
         ) {
             Ok(body) => body,
-            // At 1e-12 the gate's whole-body ask ends at the depth floor
-            // (work/embedgate/the-gates-whole-body-ask-cannot-certify-the-
-            // slotted-pyramid-at-the-default-eps.md): refused, by whichever
-            // bound ends the walk, never told it crosses.
-            Err(e) => {
-                assert!(
-                    e.as_slice()
-                        .iter()
-                        .all(|f| matches!(f, crate::ValidationError::EmbeddingUncertified { .. })),
-                    "the slotted pyramid is refused, never told it crosses: {e:?}"
-                );
-                // Above 1e-12 the whole-body ask certifies the pyramid, its
-                // needle's corner read off its edge's end
-                // (`injective::plane_corner_value`): a refusal there is a
-                // regression.
-                assert!(
-                    tol().eps() < 1e-11,
-                    "the slotted pyramid finishes at every ε above 1e-12: {e:?}"
-                );
-                return;
-            }
+            // The gate's whole-body ask certifies the pyramid at every ε:
+            // its needle's corner read off its edge's end
+            // (`injective::plane_corner_value`), and at 1e-12 its needle's
+            // normal read tight (`geom_brep::newell_plane` about a vertex,
+            // work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md).
+            Err(e) => panic!("the slotted pyramid finishes at every ε: {e:?}"),
         };
         let of = body.geometric();
         let w =

@@ -2,8 +2,9 @@
 id: no-pin-shows-a-carried-trimmed-face-hiding-a-crossing
 kind: issue
 title: The carry's 'a trimmed face's pair is asked' is pinned by a count alone: no door builds a crossing at a trimmed face, so no pin shows one passing when the trimmed face is carried
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-22
 priority: P2
 cost: M
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]
@@ -33,3 +34,15 @@ A pin builds a body whose crossing lies in a pair with a trimmed face,
 beside an operand holding the untrimmed face, and goes red under the
 mutant.
 
+## Closed
+
+`topo` `carry::tests::a_crossing_of_a_carried_face_with_a_new_one_refuses`:
+an arm hanging over a base has its tip moved through the base's top by
+hand, so its four sides keep their carriers and grow past the operand's.
+It refuses beside the operand, and finishes under the mutant that matches
+a face on its carrier and sense alone. It replaces the `sweep` test of the
+same name, which tier 3 refused (`MixedDihedral`) before the carry was
+asked, on the gate too (probe run 51172644864).
+
+`a_crossing_of_a_carried_curved_face_with_a_new_one_refuses` beside it is
+the curved case, a drum's wall carried with its rows and joints.

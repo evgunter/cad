@@ -2483,6 +2483,22 @@ pub struct SpanTurn<T> {
     turn: Within,
 }
 
+impl<T: Real> SpanTurn<T> {
+    /// Whether `other` is this turn, each scalar by [`Real::same_value`].
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self {
+            params: (t0, t1),
+            extent,
+            turn,
+        } = *self;
+        t0.same_value(other.params.0)
+            && t1.same_value(other.params.1)
+            && extent.get().same_value(other.extent.get())
+            && turn == other.turn
+    }
+}
+
 impl<T: Copy> SpanTurn<T> {
     /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {
@@ -4631,6 +4647,93 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     type At<U: Real> = EdgeCurveSpec<U>;
     fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeCurveSpec<W::To> {
         geom_core::scalar_map::MapScalar::walked(&self.restated_spec(), lift)
+    }
+}
+
+/// **How far an edge's certificate bounds it from one surface**
+/// ([`EdgeCurve::error_off`]).
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeError<T> {
+    /// The bound the carrier's distance from the surface was decided
+    /// within ([`LocusCertificate::decided_miss`]).
+    pub miss: f64,
+    /// The edge's own worst residual, its pinned ends' among them
+    /// ([`Certificate::max_residual`]).
+    pub residual: T,
+}
+
+impl<T: Real> EdgeError<T> {
+    /// Whether `other` is this error, by value.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self { miss, residual } = *self;
+        miss.to_bits() == other.miss.to_bits() && residual.same_value(other.residual)
+    }
+}
+
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
+    /// **The error this edge's certificate bounds off `surface`**, `None`
+    /// where its locus was not certified on that surface: the one reading
+    /// of a certificate beside a face, which the face's trim is placed by
+    /// (`topo`'s `cell_region`) and [`Self::reads_as`] compares.
+    #[must_use]
+    pub fn error_off(&self, surface: &Surface<T>) -> Option<EdgeError<T>> {
+        let Certificate {
+            samples: _, // how many the schedule ran, no bound
+            max_residual,
+            locus,
+        } = T::held(&self.certificate);
+        Some(EdgeError {
+            miss: locus.as_ref()?.miss_on(surface)?,
+            residual: *max_residual,
+        })
+    }
+
+    /// **Whether a reader of this edge beside a face on `on` reads what it
+    /// reads of `other` beside a face on `other_on`**, each scalar by
+    /// [`Real::same_value`]: the carrier as stored and as read, the
+    /// interval, the turn, and of the certificate the error it bounds off
+    /// that face's surface: whether its locus was certified on it, the
+    /// bound that was decided within and, there, `max_residual`. Every stored field is named here,
+    /// compared or left out by name, so a new one does not compile until
+    /// it is one or the other.
+    ///
+    /// Left out: the description and its authority, which say how the
+    /// locus was determined (a reader asks [`Self::description`] or
+    /// [`Self::authority`]), and what [`Self::error_off`] leaves out of the
+    /// certificate.
+    #[must_use]
+    pub fn reads_as(&self, on: &Surface<T>, other: &Self, other_on: &Surface<T>) -> bool {
+        let same = T::same_value;
+        let Self {
+            description: _,
+            authority: _,
+            stored,
+            reading,
+            param_start,
+            param_end,
+            turn,
+            certificate: _, // `error_off`, below
+        } = self;
+        let errors = match (self.error_off(on), other.error_off(other_on)) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same_as(&b),
+            _ => false,
+        };
+        stored.same_content_by(&other.stored, same)
+            && match (reading, &other.reading) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_content_by(b, same),
+                _ => false,
+            }
+            && same(*param_start, other.param_start)
+            && same(*param_end, other.param_end)
+            && match (turn, &other.turn) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_as(b),
+                _ => false,
+            }
+            && errors
     }
 }
 
@@ -12294,5 +12397,93 @@ mod edge_contact_tests {
             "{touch:?}"
         );
         assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+    }
+
+    /// **An edge whose stored turn, interval or carrier is another is not
+    /// read as this one** ([`EdgeCurve::reads_as`]): a whole circle
+    /// against itself with one stored field changed, each field and each
+    /// part of the turn alone. The turn is altered by hand, since check 2
+    /// derives it from the carrier and the interval. Then the two parts of
+    /// a certified error ([`EdgeError::same_as`]), each alone; that an
+    /// edge's is compared is `topo`'s
+    /// `carry::tests::a_face_whose_edges_certify_another_error_is_asked`.
+    #[test]
+    fn an_edge_with_a_stored_field_changed_does_not_read_as_itself() {
+        let p = Point3::new(-2.0, 0.5, 7.0);
+        let circle = |radius: f64| {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(p + Vec3::unit_x() * radius, Vec3::unit_z(), -Vec3::unit_x()),
+                geom_core::Size::new(radius).unwrap(),
+            ))
+        };
+        let arc = |t1: f64, end| {
+            EdgeCurve::certify(
+                EdgeCurveSpec::arc_of_circle(circle(1.0), 0.0, t1).unwrap(),
+                p,
+                end,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap()
+        };
+        let edge = arc(std::f64::consts::TAU, p);
+        let half = arc(std::f64::consts::PI, p + Vec3::unit_x() * 2.0);
+        let on = Surface::Plane {
+            frame: geom::Frame::new(p, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        assert!(edge.reads_as(&on, &edge, &on), "itself");
+        type Change = fn(&mut EdgeCurve<f64>);
+        let changes: [(&str, Change); 6] = [
+            ("no turn", |e| e.turn = None),
+            ("short of a turn", |e| {
+                e.turn.as_mut().unwrap().turn = Within::Short;
+            }),
+            ("the turn's start", |e| {
+                e.turn.as_mut().unwrap().params.0 = -1.0;
+            }),
+            ("the turn's end", |e| {
+                e.turn.as_mut().unwrap().params.1 = 6.0;
+            }),
+            ("the interval's start", |e| e.param_start = -1.0),
+            ("the interval's end", |e| e.param_end = 6.0),
+        ];
+        for (what, change) in changes {
+            let mut other = edge.clone();
+            change(&mut other);
+            assert!(
+                !edge.reads_as(&on, &other, &on) && !other.reads_as(&on, &edge, &on),
+                "{what}: read as the same edge"
+            );
+        }
+        let mut other = edge.clone();
+        other.turn.as_mut().unwrap().extent = half.turn.unwrap().extent;
+        assert!(!edge.reads_as(&on, &other, &on), "the turn's extent");
+        let mut other = edge.clone();
+        other.stored = circle(2.0);
+        assert!(!edge.reads_as(&on, &other, &on), "another stored carrier");
+        let mut other = edge.clone();
+        other.reading = Some(circle(1.0));
+        assert!(!edge.reads_as(&on, &other, &on), "a reading of its own");
+        let error = EdgeError {
+            miss: 1e-9,
+            residual: 1e-10,
+        };
+        assert!(error.same_as(&error), "an error is itself");
+        assert!(
+            !error.same_as(&EdgeError {
+                miss: 2e-9,
+                ..error
+            }),
+            "miss"
+        );
+        assert!(
+            !error.same_as(&EdgeError {
+                residual: 2e-10,
+                ..error
+            }),
+            "residual"
+        );
     }
 }

@@ -76,8 +76,6 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
-#[path = "a_carried_face_pair_hides_no_crossing.rs"]
-mod a_carried_face_pair_hides_no_crossing;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -588,6 +586,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_new_walls_crossing_refuse_beside_an_operand.rs"]
+mod two_new_walls_crossing_refuse_beside_an_operand;
 #[path = "two_rims_review_probes.rs"]
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
