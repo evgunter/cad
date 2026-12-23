@@ -2028,3 +2028,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **9799** (`4b81338840`): green on its own runs, and its row is closed on the branch. Main has since changed `topo`'s containment and ray readers, so `geom-brep` and `topo` run here on the merge of the two before it lands. The follow-up for the 60 solids whose refusal blames a sound operand is letter E, and I read it.
 - **Which way a loop runs:** two of three closing reports are in. All three designers have PR 5119's form one dimension down, and one question for Ev. Its PR opens when the third is in.
 - **The tour's frames** (PR 10030): read and accepted. It merges once its suite and wall 8's 1e-6 check pass on its merge of main.
+
+## 2026-12-23 10:40Z — 9799 merged; which way a loop turns is with Ev
+
+- **9799** merged 10:39Z as `b9913ee152d`, on local evidence: its own runs on `4b81338840`, and 6,870 of 6,870 tests of `geom-brep` and `topo` on its merge of main. Its lane goes on with the wording of the 60 refusals (letter E, I read it).
+- **`a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval`** (P1, E), filed by that unit, is dispatched: letter E, no review lane, read by the orchestrator.
+- **Which way a loop turns:** agreed after three rounds, and with Ev as `[ev]` PR 10034. One question: may an operation stop, naming two edges that are too close to tell apart. The order of the work is on `a-mean-width-or-thickness-is-not-a-distance-margin`, on that branch.
+- **Its first unit waits on no answer** and is dispatched: a run that folds back on itself is known by its edges, and not by a zero area or an error's text (`scalar/a-run-that-folds-back-is-known-by-its-edges`). Letter M, SINGLE, FULL: no verdict should move, but a wrong order there puts the material on the wrong side.
+- **Filed from the designers' reports:** `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch` (P3), `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width` (P2) and `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect` (P2).
