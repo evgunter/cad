@@ -476,6 +476,74 @@ fn a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge() {
     }
 }
 
+/// Each of the four ops of `a` and `b` (∪, ∩, ∖, ∖ back) asked the
+/// embedding question whole, at the gate's budgets.
+fn asked_embedded(
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) -> [(&'static str, topo::clearance::Embedding); 4] {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+    [
+        ("∪", union(a, b, tol())),
+        ("∩", intersect(a, b, tol())),
+        ("∖", subtract(a, b, tol())),
+        ("∖ back", subtract(b, a, tol())),
+    ]
+    .map(|(op, built)| {
+        let Ok(BooleanResult::Body(built)) = built else {
+            panic!("{op} builds");
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        (op, report.verdict)
+    })
+}
+
+/// **Every op of a cone and a box cornered at its apex off its axis is
+/// embedded** ([`a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge`]'s
+/// 45° pose). A box face there meets the cone at the apex alone beside a
+/// ruling its edge stands a few degrees short of, and the two are parted by
+/// the directions they leave the apex in (`topo::injective`'s `fans_apart`).
+/// Red, refused at the depth floor, if they are parted by the plane across
+/// their headings alone.
+#[test]
+fn the_ops_of_a_box_cornered_at_the_apex_off_the_axis_are_embedded() {
+    let block = topo::test_support::brick((0.0, 5.0), (-5.0, 0.0), (0.0, 5.0), tol());
+    let m = Affine3::rotation_about_axis(NORTH, Vec3::new(1.0, 0.3, -0.5).normalize(), 0.7)
+        * Affine3::translation(Vec3::new(0.0, 1.0, 0.0));
+    let b = moved(&block, m);
+    let c = finished("c", one_wrap_edge(cone(45.0), true).0, tol());
+    for (op, verdict) in asked_embedded(&c, &b) {
+        assert_eq!(verdict, topo::clearance::Embedding::Embedded, "{op}");
+    }
+}
+
+/// **Every op of two cones crossing along two rulings through one apex is
+/// embedded** ([`two_cones_through_one_apex_cross_along_their_common_rulings`]'s
+/// pose). Of a difference, the two cones' walls lie to one side of the plane
+/// through both rulings, and are parted beside each by a plane through that
+/// one (`topo::injective`'s `planes_through`). Red, refused at the depth
+/// floor, if only the plane through both is tried.
+#[test]
+fn the_ops_of_two_cones_crossing_along_two_rulings_are_embedded() {
+    let body = one_wrap_edge(cone(45.0), true).0;
+    let turned = moved(
+        &body,
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
+    );
+    let c = finished("c", body, tol());
+    for (op, verdict) in asked_embedded(&c, &turned) {
+        assert_eq!(verdict, topo::clearance::Embedding::Embedded, "{op}");
+    }
+}
+
 /// **An edge through the apex, not ending there, is read the same in
 /// either order**: the box `[0, 2] × [0.55, 1] × [−2, 2.3]`, its top
 /// holding the apex and its edge along `z` there passing through it.
