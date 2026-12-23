@@ -24284,11 +24284,22 @@ fn along_of_end<'a>(
         .filter(move |a| (a.edge, a.end, a.face) == (e, end, face))
 }
 
-/// **Which side of the plane `psi` the plane face `sep`'s outward normal
-/// points to**: `None` off a plane, where no edge along a face is read
-/// ([`held_to_ties`]).
+/// **Which side of `psi`, the carrier of the face `sep`, that face's outward
+/// normal points to.** A plane's `ψ` rises along its chart's normal, and a
+/// cylinder's, a sphere's and a torus's is a distance less a radius, which
+/// rises out of the solid the carrier bounds, as its chart's normal does: the
+/// sign [`geom_brep::implicit_residual`] has, by which tier 3 read the edge's
+/// clear point ([`crate::edge_in_corner`]). The face's sense turns either.
+/// `None` for a cone, whose `ψ` has its nappe's sign, and for a separator
+/// that is no carrier: no edge along such a face is read ([`held_to_ties`]).
 fn outside(sep: &Piece<'_>, psi: &Psi) -> Option<Sign> {
-    let Psi::Carrier(Implicit::Plane { .. }) = psi else {
+    let Psi::Carrier(
+        Implicit::Plane { .. }
+        | Implicit::Cylinder { .. }
+        | Implicit::Sphere { .. }
+        | Implicit::Torus { .. },
+    ) = psi
+    else {
         return None;
     };
     Some(if sep.boundary.sense.signed(1.0) > 0.0 {
@@ -24316,10 +24327,10 @@ fn outside(sep: &Piece<'_>, psi: &Psi) -> Option<Sign> {
 ///
 /// **The fact of an edge along a face is the sagitta already decided**: past
 /// the band at the shortest of the edge's extent and the corner's sides',
-/// read against the face's own carrier, which `psi` is. It is read here for
-/// a plane alone, where the side its outward normal names is `psi`'s sign.
-/// Like a tie it is the bend at `v`, and what the edge does further along is
-/// the proof's own bend and depth over the cell.
+/// read against the face's own carrier, which `psi` is ([`outside`] says
+/// which sign its outward side is). Like a tie it is the bend at `v`, and what
+/// the edge does further along is the proof's own bend and depth over the
+/// cell.
 ///
 /// **Which part of the tie's parting that is.** Both edges leave along the
 /// tie's one ray, and `sep`'s edges lie on `psi`, which every caller must
@@ -40699,14 +40710,15 @@ mod presentation_rows {
         }
     }
 
-    /// **A side proved tangent to a plane face is held to the side tier 3
+    /// **A side proved tangent to a face is held to the side tier 3
     /// kept of its edge off that face** ([`along_of_end`]), as to a tie: edge
     /// 3 along the floor `z = 0` in its corner, proved above it. Held where
     /// tier 3 puts it outside a floor facing up, and where it puts it inside
     /// one facing down. Not held where it puts it on the other side; where the fact is
     /// of the edge's other end, of another edge or off another face; where a
-    /// tie or a second fact disagrees; nor off a cylinder, where the side a
-    /// face's normal names is not read. Red if the side is ignored, the
+    /// tie or a second fact disagrees. A cylinder is read alike, by the side
+    /// its face's sense names, and a plane that is no face's carrier is not
+    /// read. Red if the side is ignored, the
     /// face's sense dropped, any of the three keys not compared, or one fact
     /// that agrees taken over one that does not.
     #[test]
@@ -40776,14 +40788,31 @@ mod presentation_rows {
             !read(&floor, true, &[inner], &[agrees], above),
             "a side against"
         );
-        // The cylinder's ruling through the origin is the `z` axis: a floor
-        // turned to hold it has the edge along `x` off it, so the row asks
-        // the reader alone.
+        // Edge 3 along `x` touches the cylinder's circle at the origin, off
+        // which edge 2 runs square.
         let round = cylinder_through_origin();
-        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [4, 5]);
-        let sep = about_vertex_1(&round, &sep_b, &local, 0.5);
-        let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
-        assert_eq!(outside(&sep, &psi), None, "a cylinder");
+        for (sense, outward) in [
+            (geom_brep::FaceSense::ALONG, true),
+            (geom_brep::FaceSense::AGAINST, false),
+        ] {
+            let mut sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [4, 5]);
+            sep_b.sense = sense;
+            let sep = about_vertex_1(&round, &sep_b, &local, 0.5);
+            let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+            for a in [out, inner] {
+                let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [2, 3]);
+                let b = along_at_1(b, &[a]);
+                let of = about_vertex_1(&floor, &b, &local, 0.5);
+                let at = (vertex(1), origin());
+                let held = held_to_ties(&of, &sep, &psi, at, above, (extent, band()));
+                assert_eq!(held, a.outward == outward, "outside the cylinder: {a:?}");
+            }
+            let through = Psi::Linear {
+                n: ez(),
+                q: origin(),
+            };
+            assert_eq!(outside(&sep, &through), None, "no face's carrier");
+        }
     }
 
     /// **A face with no edge along the other's surface is owed no tie and is
