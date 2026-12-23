@@ -2,8 +2,10 @@
 id: the-run-of-a-rests-feet-would-read-curved-and-straight-parts-alike-at-a-tenth-of-the-cost
 kind: issue
 title: A rest beside a curved carrier is placed in pieces shorter than its trim distance, so it costs seconds; the run of its feet, placed as one connected set, reads it in tens of pieces
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: embed/rest-feet-run
 priority: P1
 cost: M
 ---
@@ -82,4 +84,51 @@ No ask was decided two ways. On topo's rows the readings take 10.8 s in all
 against 23.7 s.
 
 **Rows** (`part_distance/feet_rows.rs`): each a clear beside a near miss,
-with its distance in closed form, at rest and moved.
+with its distance in closed form, at rest and moved. They cover parts that
+come down over the face, a slot and a tongue, laps of a closed carrier, a
+cone and a sphere's pole, a trim with no error of its own, and a circle on
+the face's own cylinder or ring torus far from the face.
+
+**A circle on the face's own carrier.** A rocker's rim on its plate's
+cylinder took 65 537 pieces before, for its distance to the carrier is
+nothing all along. It clears at once where the part's box is past the band
+from the face's window, and by its feet where the boxes overlap: 17 asks of
+the face's door for the cylinder's, 35 and 47 for the torus's.
+
+**Mutants.** Red: a run that hands its side on past a piece that stands
+clear; an unplaced run read as clear; stops dropped, or arcs alone; a set read at no
+reach; a stop with no error of its own read at none; a set of two pieces of
+the carrier taken for one (a line between a cone's two nappes then clears at
+0.79 of a band from the face). Two guards of the argument no row
+distinguishes: that the carrier is cut in one piece at the band as well as
+at the set's reach, and that a cone's box of feet is read only on its nearer
+line. On every fixture tried another guard refuses the same part.
+
+**What the rests take, with their ask wired in a scratch tree** (pieces cut,
+and stations placed, a rest or a part; nothing below is on main until the
+ask is wired):
+
+| bodies | rests and parts | cleared, median / most pieces | most stations |
+|---|---|---|---|
+| the tour's stops up to the teapot | 1 751 | 1 to 117 by carrier / 117 | 2 |
+| the lens cell, every pose | 136 | 60 (mean) / 103 | 1 |
+| the curved pair, every pose, `f64` | 98 | 59 (mean) / 103 | 1 |
+| the pierced ring, every pose | 191 | 8 (mean) / 135 | 2 |
+| the fat ring's narrow notch, every pose | 247 | 9 (mean) / 167 | 2 |
+
+The lens cell, the curved pair, the pierced ring, the narrow notch and the
+one-face torus cut are then embedded in every pose their rows ask. The
+rocker's tour stop takes 8.1 s against 81.4 s.
+
+**What it still hands on.**
+- A part whose feet clear every stop and whose station the face's door
+  leaves unplaced: the tie bars' `T ∖ P` (a line beside a torus, 55
+  pieces) and the tipped cones (`RunCuts` both). A point beside a torus in
+  the wide bar, the coaxial seam and the vertex on the box face is handed on
+  the same way, and those bodies stop earlier, at a head's floor.
+- A face on a spline carrier, which has no closed form: at once, uncut.
+- A spline edge over a plane face, where no piece clears at the cutter's
+  floor (127 pieces at most on the tour, 192 on the elbows).
+
+**Review tier: dual, letter H** (EMBED orchestrator, 2026-12-23, before any
+draw).

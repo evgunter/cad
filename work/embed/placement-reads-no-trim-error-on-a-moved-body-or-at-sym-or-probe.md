@@ -18,7 +18,7 @@ Found by the review of PR 9642 (`placement-decides-at-the-trims-certified-error-
 
 **The direction was safe.** Every such stop read `StopError::Band`, and the face's centre was placed at the band.
 
-## A third case: spindle sheets and collapsed splines
+## It refuses a valid moved body once the rest ask is wired (2026-12-23)
 
 On the coaxial seam's `A ∪ B`, turned or mirrored, every stop of the torus face reads the bare band. A piece of an edge leaving that face at a sine near a half stands `c` from the vertex and about `c/2` off the face, so it clears the vertex by `K·ε` only past `c = 2e-8`, while the vertex's own stratum ends at 1.1e-8. The head stops between, and the valid body is refused. The trace, and the second gap that holds the same two poses, are in `a-head-stops-at-its-vertex-on-a-carrier-whose-chart-has-a-singular-point`.
 

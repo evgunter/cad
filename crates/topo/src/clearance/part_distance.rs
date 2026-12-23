@@ -342,8 +342,8 @@ fn point_on(
 
 /// **How many pieces of a part [`by_feet`] reads**: each is one carrier
 /// floor and, near the carrier, one or two sets cleared of the face's
-/// stops, each stop's near run under `cell_region`'s own cap. Past ten times
-/// what any part read here has taken ([`by_feet`]).
+/// stops, each stop's near run under `cell_region`'s own cap. About five
+/// times what any part read here has taken ([`by_feet`]).
 const FEET_PIECES: u32 = 1024;
 
 /// How far a stretch climbs off the carrier, over its length, for its stops
@@ -410,7 +410,9 @@ const RUN_STATIONS: usize = 8;
 ///
 /// **What it costs.** A piece's length is set by its own feet's distance
 /// from the trim and not by the part's, so a part takes tens of pieces: 89
-/// at most on every body the topo and sweep rows ask. A part that runs
+/// at most on every body the topo and sweep rows ask, and the rest of an
+/// edge at most 167 on the bodies whose rests were tried. A spline rest
+/// over a plane took 192, and was handed on. A part that runs
 /// beside a curved trim a band or two off is the dear one: a piece clears it
 /// only where its bulge is under that distance, so its length goes as the
 /// distance's root, and a long one is handed on.
@@ -424,9 +426,11 @@ fn by_feet(
     if w.posed || !past_the_band(trim_low, band) {
         return None;
     }
+    // A carrier with no closed form is handed on before it is cut.
+    signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
     let mut read = 0u32;
     let mut stack = vec![whole_of(at)];
-    let mut run: Vec<Placed> = Vec::new();
+    let mut run: Vec<RunFeet> = Vec::new();
     loop {
         let next = stack.pop();
         if let Some(t) = next {
@@ -437,13 +441,10 @@ fn by_feet(
             }
             let s = stretch_of(at, t)?;
             if !stands_off(at, t, &s, w.surface, band) {
-                // question-mark: not-a-search — `None` hands the part to the cell reading, which
-                // reads it whole: a fallback, never a refusal ahead of a later reading that could
-                // answer
                 match one_side_at_the_band(&s, w.surface, band)
                     .then(|| feet_of(&s, w, trim_low, region, band))
                 {
-                    Some(Some(uv)) => run.push(Placed { t, uv }),
+                    Some(Some(uv)) => run.push(RunFeet { t, uv }),
                     _ => stack.extend(halves(t)?),
                 }
                 continue;
@@ -451,10 +452,11 @@ fn by_feet(
         }
         // The run ends here, at a piece past the band or the part's end.
         if !run.is_empty() {
-            // question-mark: not-a-search — as above
             if side_of_run(&run, w, region)? == CellRegion::Inside {
                 for piece in &run {
-                    // question-mark: not-a-search — as above
+                    // question-mark: not-a-search — `None` hands the part to the cell reading, which
+                    // reads it whole: a fallback, never a refusal ahead of a later reading that
+                    // could answer
                     if let Some(gap) = on_the_face(at, piece.t, w, &mut read, band)? {
                         return Some(Read::InBand(gap));
                     }
@@ -470,7 +472,7 @@ fn by_feet(
 
 /// A piece of a run ([`by_feet`]): its range, and the station of its set,
 /// where one was read.
-struct Placed {
+struct RunFeet {
     t: Option<(f64, f64)>,
     uv: Option<(f64, f64)>,
 }
@@ -528,7 +530,7 @@ fn near_piece(s: &Stretch<'_>) -> crate::cell_region::NearPiece {
         .map_or(NearPiece::Point(s.mid), |(carrier, (t0, t1))| {
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-            NearPiece::Span(Box::new((carrier.clone(), span)))
+            NearPiece::over(carrier.clone(), span)
         })
 }
 
@@ -627,9 +629,9 @@ fn feet_of(
 /// **Which side of the trim a run lies on**: the first of its stations the
 /// face's door places, the longest pieces' first. `None` where none is
 /// placed: an answer on the trim is no side.
-fn side_of_run(run: &[Placed], w: &FaceRead<'_>, region: &mut Regions<'_>) -> Option<CellRegion> {
-    let length = |p: &Placed| p.t.map_or(0.0, |(a, b)| b - a);
-    let mut order: Vec<&Placed> = run.iter().filter(|p| p.uv.is_some()).collect();
+fn side_of_run(run: &[RunFeet], w: &FaceRead<'_>, region: &mut Regions<'_>) -> Option<CellRegion> {
+    let length = |p: &RunFeet| p.t.map_or(0.0, |(a, b)| b - a);
+    let mut order: Vec<&RunFeet> = run.iter().filter(|p| p.uv.is_some()).collect();
     order.sort_by(|a, b| length(b).total_cmp(&length(a)));
     order
         .into_iter()
@@ -666,6 +668,8 @@ fn on_the_face(
             continue;
         }
         let mid = s.mid;
+        // question-mark: not-a-search — `None` hands the part to the cell reading, which reads it
+        // whole: a fallback, never a refusal ahead of a later reading that could answer
         let uv = foot_station(w.surface, mid, band)?;
         let gap = separation(&mid, &w.surface.point_jet(uv.0, uv.1).point);
         if !past_the_band(hi(gap), band) {
@@ -747,10 +751,7 @@ fn plane_feet(
         // from_f64: concrete — half the chord's length, the projection's middle
         let mid = line.eval(Interval::from_f64(0.5 * place_mid(length)));
         let span = (Interval::from_f64(0.0), length);
-        (
-            crate::cell_region::NearPiece::Span(Box::new((line, span))),
-            mid,
-        )
+        (crate::cell_region::NearPiece::over(line, span), mid)
     })
 }
 
@@ -1667,7 +1668,7 @@ fn within_by_surface(
         (_, _, Some((carrier, (t0, t1)))) => {
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-            Some((NearPiece::Span(Box::new((carrier.clone(), span))), s.mid))
+            Some((NearPiece::over(carrier.clone(), span), s.mid))
         }
         (_, _, None) => Some((NearPiece::Point(s.mid), s.mid)),
     };
@@ -1729,7 +1730,7 @@ pub(crate) fn piece_farthest_from_carrier(
     let far = match piece {
         NearPiece::Point(p) => farthest_from_carrier(surface, &Stretch::point(*p)),
         NearPiece::Span(arc) => {
-            let (carrier, (a, b)) = (&arc.0, arc.1);
+            let (carrier, (a, b)) = (arc.carrier(), arc.span());
             farthest_from_carrier(surface, &Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
     };
@@ -1750,7 +1751,7 @@ pub(crate) fn piece_off_plane(
     match piece {
         NearPiece::Point(p) => off(Stretch::point(*p)),
         NearPiece::Span(arc) => {
-            let (carrier, (a, b)) = (&arc.0, arc.1);
+            let (carrier, (a, b)) = (arc.carrier(), arc.span());
             off(Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
     }
@@ -3012,7 +3013,8 @@ pub(super) mod rows {
             let flat = |p: Point3<Interval>| (mid(p.x), mid(p.y));
             let (a, z) = match &near.piece {
                 crate::cell_region::NearPiece::Span(arc) => {
-                    (flat(arc.0.eval(arc.1.0)), flat(arc.0.eval(arc.1.1)))
+                    let (t0, t1) = arc.span();
+                    (flat(arc.carrier().eval(t0)), flat(arc.carrier().eval(t1)))
                 }
                 crate::cell_region::NearPiece::Point(p) => (flat(*p), flat(*p)),
             };
@@ -3165,12 +3167,12 @@ pub(super) mod rows {
             line.as_line().unwrap().dir,
         );
         assert_eq!(
-            far(NearPiece::Span(Box::new((line, (start, end))))),
+            far(NearPiece::over(line, (start, end))),
             Some(0.5),
             "a segment known"
         );
         assert_eq!(
-            far(NearPiece::Span(Box::new((lifted, (start, end))))),
+            far(NearPiece::over(lifted, (start, end))),
             None,
             "a segment known nowhere"
         );

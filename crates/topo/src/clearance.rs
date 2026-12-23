@@ -334,6 +334,10 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
         RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(side_b, index, w, cell)),
         RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(side_b, index, w, uv)),
         RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
+        RegionAsk::Free(near, reach) => {
+            RegionAnswer::Free(memo.free(side_b, index, w, &near, reach))
+        }
+        RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(side_b, index, w, uv)),
         RegionAsk::Part(cell, enc, band) => {
             RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
         }
