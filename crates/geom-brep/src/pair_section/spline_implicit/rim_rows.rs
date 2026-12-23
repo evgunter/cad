@@ -188,18 +188,13 @@ fn step(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> Interval {
 /// (`crate::ssi::certify`'s `chain_hulls`), and that box runs off the
 /// wall. Red against a node end asked to lie strictly inside the wall's
 /// knot rectangle, against the end span left whole, and against a node
-/// linked to a side by a crossing alone.
-///
-/// The cone is not read under a band finer than 1e-10: past its node's box
-/// the sine is so small that `f64`'s rounding of the form over it is more
-/// than ε, and it refuses, in up to a minute.
+/// linked to a side by a crossing alone, and at 1e-12 against a side read
+/// by the locus's distance from it, which beside the node is `f64`'s
+/// rounding over a vanishing sine.
 #[test]
 fn a_rim_tangent_to_its_wall_at_an_end_certifies() {
     let at_rest = RigidMotion::identity();
     for rim in rims() {
-        if rim.what == "the cone" && band().zero() < 1e-10 {
-            continue;
-        }
         for (end, lean) in [
             ("its start", [0.0, 0.5 * LEAN, LEAN]),
             ("its end", [LEAN, 0.5 * LEAN, 0.0]),
@@ -298,23 +293,104 @@ fn a_turned_pairs_end_reads_the_same_step() {
     }
 }
 
-/// The wall [`leaning`] by a tenth of [`LEAN`], tangent at the rim's
-/// start, the whole of it `off` metres out of the partner.
-fn shallow(rim: &Rim, off: f64) -> NurbsSurface<f64> {
-    let lean = [0.0, 0.05 * LEAN, 0.1 * LEAN].map(|l| l + off);
-    standing_off(rim, lean, [off; 3])
+/// The far lean of a wall as shallow as a bottle's neck: a slope of 0.02.
+const SHALLOW: f64 = 0.1 * LEAN;
+
+/// The lean of a wall tangent at the rim's start, `far` at its end.
+fn from_the_start(far: f64) -> [f64; 3] {
+    [0.0, 0.5 * far, far]
 }
 
-/// **A rim whose ladder refuses reads few of its rungs whole.** At 1e-12
-/// a shallow wall's rim refuses beside the node, the same window refusing
-/// at rung after rung; each later rung is asked that window first
-/// ([`crate::ssi::certify`]'s chart ladder). Red there against reading
-/// every rung whole. Coarser, the rim certifies within the count.
+/// **A rim tangent to a shallow wall certifies at every band**, at either
+/// end, and wherever the pair stands: a slope of 0.02 out of the cylinder,
+/// at rest and carried metres off the origin. The rim is the wall's own
+/// row, on the partner to rounding, and is the edge; nothing divides by the
+/// sine that vanishes at its end. Red at 1e-12 against a side read by the
+/// locus's distance from it.
+#[test]
+fn a_rim_tangent_to_a_shallow_wall_certifies() {
+    let shift = RigidMotion::translation(Vec3::new(1.3, -0.7, 1.1)).expect("a shift");
+    let c = cylinder();
+    for (end, lean) in [
+        ("its start", from_the_start(SHALLOW)),
+        ("its end", [SHALLOW, 0.5 * SHALLOW, 0.0]),
+    ] {
+        for (at, by) in [("at rest", RigidMotion::identity()), ("shifted", shift)] {
+            let got = read(&c, lean, &by);
+            assert!(got.is_ok(), "tangent at {end}, {at}: {got:?}");
+        }
+    }
+}
+
+/// **A rim within ε of its partner certifies on either side of it, up to
+/// the end it is tangent at** (C2): the wall stands off the partner by up
+/// to 0.9 ε, along the whole rim or toward its far end alone, and the
+/// partner is moved half of ε across it. Standing off one way the wall
+/// misses the partner; the other way the two meet in a curve that starts
+/// off the node and stands far more than ε from the rim beside it. The rim is within
+/// ε of both either way. 1.5 ε off refuses, at limb 2. Red against a side
+/// read by the locus's distance from it, and against one read by its sign.
+///
+/// At a band of 1e-6 the shallow wall is not asked: the curve leaves the
+/// tube beside the node, whose windows are narrower there than the curve
+/// stands off.
+#[test]
+fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
+    let (eps, at_rest) = (band().zero(), RigidMotion::identity());
+    let c = cylinder();
+    let off = |lean: [f64; 3], o: [f64; 3]| {
+        let far = [lean[0] + o[0], lean[1] + o[1], lean[2] + o[2]];
+        standing_off(&c, far, o)
+    };
+    for far in [LEAN, SHALLOW] {
+        if far == SHALLOW && eps > 1e-7 {
+            continue;
+        }
+        let lean = from_the_start(far);
+        for k in [0.5, -0.5, 0.9, -0.9] {
+            for o in [[k * eps; 3], [0.0, 0.0, k * eps]] {
+                let got = read_wall(&c, &off(lean, o), &at_rest);
+                assert!(got.is_ok(), "lean {far}, {k} ε off, {o:?}: {got:?}");
+            }
+        }
+        for k in [0.5, -0.5] {
+            let across = RigidMotion::translation(Vec3::new(k * eps, 0.0, 0.0)).expect("a shift");
+            let rim = Rim {
+                partner: moved(&c.partner, &across),
+                ..cylinder()
+            };
+            let got = read_wall(&rim, &leaning(&c, lean), &at_rest);
+            assert!(got.is_ok(), "lean {far}, the partner {k} ε across: {got:?}");
+        }
+        for k in [1.5, -1.5] {
+            let got = read_wall(&c, &off(lean, [k * eps; 3]), &at_rest);
+            assert!(
+                matches!(
+                    got,
+                    Err(CertifyError::Escalated {
+                        check: CertCheck::PlaneNurbsOnLocus,
+                        ..
+                    })
+                ),
+                "lean {far}, {k} ε off: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A rim whose ladder refuses reads few of its rungs whole.** At 1e-6 a
+/// shallow wall's rim half of ε inside its partner refuses beside the
+/// node, the same window refusing at rung after rung; each later rung is
+/// asked that window first ([`crate::ssi::certify`]'s chart ladder). Red
+/// there against reading every rung whole. Finer, the rim certifies within
+/// the count.
 #[test]
 fn a_shallow_rim_reads_few_rungs_whole() {
     let c = cylinder();
+    let o = -0.5 * band().zero();
+    let wall = standing_off(&c, from_the_start(SHALLOW).map(|l| l + o), [o; 3]);
     let read = || {
-        let _verdict = read_wall(&c, &shallow(&c, 0.0), &RigidMotion::identity());
+        let _verdict = read_wall(&c, &wall, &RigidMotion::identity());
     };
     let probes = crate::ssi::certify::chart_probes(read);
     assert!((1..=PROBES).contains(&probes), "{probes} rungs read whole");
@@ -322,82 +398,3 @@ fn a_shallow_rim_reads_few_rungs_whole() {
 
 /// The most rungs a shallow rim reads whole.
 const PROBES: usize = 10;
-
-#[test]
-fn zz_rule() {
-    let e = band().zero();
-    let only = std::env::var("ZZ").unwrap_or_default();
-    let axis =
-        geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band()).unwrap();
-    let mut jobs: Vec<(String, Rim, NurbsSurface<f64>, RigidMotion<f64>)> = vec![];
-    let id = RigidMotion::identity;
-    let sh = RigidMotion::translation(Vec3::new(1.3, -0.7, 1.1)).unwrap();
-    let turn = RigidMotion::rotation(axis, 0.7).unwrap();
-    for slope in [2e-2, 0.2] {
-        let l = slope * TALL;
-        for (end, lean) in [("start", [0.0, 0.5 * l, l]), ("end", [l, 0.5 * l, 0.0])] {
-            for rim in rims() {
-                let w = leaning(&rim, lean);
-                jobs.push((format!("rest {} {slope} {end}", rim.what), rim, w, id()));
-            }
-        }
-        let lean = [0.0, 0.5 * l, l];
-        for rim in rims() {
-            let w = leaning(&rim, lean);
-            jobs.push((format!("shifted {} {slope}", rim.what), rim, w, sh.clone()));
-        }
-        for rim in rims() {
-            let w = leaning(&rim, lean);
-            jobs.push((format!("turned {} {slope}", rim.what), rim, w, turn.clone()));
-        }
-        for off in [0.5, -0.5, 0.9, -0.9, 1.1, -1.1, 1.5, -1.5] {
-            for rim in rims() {
-                let d = off * e;
-                let w = standing_off(&rim, lean.map(|x| x + d), [d; 3]);
-                jobs.push((format!("off {off} {} {slope}", rim.what), rim, w, id()));
-            }
-        }
-        for (a, b) in [(0.5, -0.5), (0.0, 0.5), (0.0, -0.5)] {
-            let rim = cylinder();
-            let o = [a * e, 0.5 * (a + b) * e, b * e];
-            let ln = [0.0, l, 0.0];
-            let w = standing_off(&rim, [ln[0] + o[0], ln[1] + o[1], ln[2] + o[2]], o);
-            jobs.push((format!("both-ends {a} {b} {slope}"), rim, w, id()));
-        }
-        for (n, d) in [
-            ("-x0.5", Vec3::new(-0.5, 0.0, 0.0)),
-            ("+x0.5", Vec3::new(0.5, 0.0, 0.0)),
-            ("+y0.05", Vec3::new(0.0, 0.05, 0.0)),
-            ("-y0.05", Vec3::new(0.0, -0.05, 0.0)),
-            ("+y0.5", Vec3::new(0.0, 0.5, 0.0)),
-        ] {
-            let mut rim = cylinder();
-            let w = leaning(&rim, lean);
-            rim.partner = moved(&rim.partner, &RigidMotion::translation(d * e).unwrap());
-            jobs.push((format!("partner {n} {slope}"), rim, w, id()));
-        }
-    }
-    let jobs = std::sync::Mutex::new(
-        jobs.into_iter()
-            .filter(|j| j.0.contains(&only))
-            .collect::<Vec<_>>(),
-    );
-    std::thread::scope(|sc| {
-        for _ in 0..4 {
-            sc.spawn(|| {
-                loop {
-                    let Some((n, rim, w, by)) = jobs.lock().unwrap().pop() else {
-                        break;
-                    };
-                    let t = std::time::Instant::now();
-                    let g = format!("{:?}", read_wall(&rim, &w, &by));
-                    println!(
-                        "RULE {e:e} {n}: {:.1}s {}",
-                        t.elapsed().as_secs_f64(),
-                        &g[..g.len().min(330)]
-                    );
-                }
-            });
-        }
-    });
-}

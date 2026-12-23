@@ -1301,7 +1301,8 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
 /// `φ` along it certified on one side of the plane, and the wall's
 /// slope across it, `across`, certified to move it further that way
 /// inward, so the region `across` was read over holds no zero. The pass
-/// reads it over a rung's strip along the whole side. A side
+/// reads it over a rung's strip along the whole side, the side arm over
+/// the pieces of a window ([`closed_beside`]). A side
 /// whose distance is in band is decided by it; one decided Zero is never
 /// refused by it, and reads it only as the proof that no zero beside it
 /// reads apart from it ([`Pass::side_region`]).
@@ -1406,7 +1407,7 @@ pub(crate) fn side_stretch(
     eps: f64,
 ) -> bool {
     match read_stretch_by(reader, (side, r), eps) {
-        Reading::Within(sup) => closed_beside(across, (side, domain), r, sup),
+        Reading::Within(sup) => closed_beside(across, reader, (side, domain), r, sup),
         Reading::Unread => false,
     }
 }
@@ -1414,12 +1415,17 @@ pub(crate) fn side_stretch(
 /// Whether the wall's slope across `side` is one-signed all through `r`,
 /// and every zero of `φ` in `r` stands short of `r`'s far face, `|φ| ≤ sup`
 /// along the side's edge of `r`: a zero lies at most `sup` over the slope
-/// in from the side, or the far face is the domain's own opposite side and
-/// no zero lies past it. Read over `r` cut along the side into `2^j` pieces,
-/// `j` up to [`STRIP_PIECES_LOG2`]; neighbouring pieces share an edge, so
-/// one-signed on each they are of one sign.
+/// in from the side; or the far face is the domain's own opposite side and
+/// no zero lies past it; or no zero stands beside the side at all
+/// ([`clears`]). The last says only that a box is empty, which the bound
+/// `sup` over the slope cannot where the slope is shallow: the side's own
+/// distance is decided Zero already, and its sign decides nothing of it.
+/// Read over `r` cut along the side into `2^j` pieces, `j` up to
+/// [`STRIP_PIECES_LOG2`]; neighbouring pieces share an edge, so one-signed
+/// on each they are of one sign.
 fn closed_beside(
     across: Across<'_>,
+    reader: &super::section::SectionReader,
     (side, domain): (ChartSide, UvRect),
     r: UvRect,
     sup: f64,
@@ -1437,10 +1443,12 @@ fn closed_beside(
     (0..=STRIP_PIECES_LOG2).any(|j| {
         let count = 1u32 << j;
         (0..count).all(|k| {
-            let piece = cut_along(side, r, nth_piece(along(side, r), count, k));
-            let slope = across(piece.window(), across_u);
+            let t = nth_piece(along(side, r), count, k);
+            let slope = across(cut_along(side, r, t).window(), across_u);
             one_signed(slope)
-                && (opposite || div_up(sup, super::enclose::zero_free_lower_bound(slope)) < width)
+                && (opposite
+                    || div_up(sup, super::enclose::zero_free_lower_bound(slope)) < width
+                    || clears(side, sign(reader.stored_over(t)), slope))
         })
     })
 }

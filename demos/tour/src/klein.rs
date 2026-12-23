@@ -112,10 +112,9 @@
 //!    join, the bulb's cone sectioned by the loop's spline walls. The
 //!    `union` stops at the section of the neck's outer cylinder and a
 //!    spline wall that touches it on a side past the neck's end, which
-//!    is not listed, or at ε 1e-12 describing a quarter of the neck's
-//!    inner rim (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
-//!    cone face the containment door cannot read, or at ε 1e-12 at its
-//!    volume (`wall4_pinned`). So the bottle cannot be one body, and the
+//!    is not listed (`wall3_pinned`); the `subtract` stops sorting its
+//!    pieces, at a cone face the containment door cannot read
+//!    (`wall4_pinned`). At ε 1e-12 each stops at its volume. So the bottle cannot be one body, and the
 //!    self-intersection — the neck piercing the bulb, the one place a
 //!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
@@ -605,42 +604,33 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
 /// described, and stops at the guard that no section loop went unseen:
 /// the section of the neck's outer cylinder and a spline wall of the loop
 /// is not listed, since a side of the wall touches the cylinder past the
-/// neck's end. At 1e-12 one edge is not described: a quarter of the neck's
-/// inner rim, whose certificate cannot decide one arc beside the tangent
-/// end, where `f64`'s rounding over the sine there is wider than ε. Shared
-/// with `verbs_gate_r1_probes`, so the two cannot drift.
+/// neck's end. At 1e-12 its volume stops first, on a face under a trim
+/// image past the trimmed lane's span limit, and the guard behind it is not
+/// reached. Shared with `verbs_gate_r1_probes`, so the two cannot drift.
 pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
     use pncad::geom::SurfaceKind;
-    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
-    use pncad::topo::{EulerOpError, PairRefusalSite};
-    if tol.eps() > 1e-12 {
-        return matches!(
-            e,
-            BooleanError::CurvedPairUnsupported {
-                site: PairRefusalSite::InteriorLoopGuard,
-                kind: SurfaceKind::Cylinder,
-                other_kind: SurfaceKind::Nurbs,
-                ..
-            }
-        );
+    use pncad::topo::PairRefusalSite;
+    if tol.eps() <= 1e-12 {
+        return volume_past_the_span_limit(e);
     }
-    let BooleanError::EdgeUndescribed {
-        edge,
-        cause: Some(cause),
-        fitted: false,
-        ..
-    } = e
-    else {
-        return false;
-    };
-    format!("{edge:?}") == "EdgeKey(59v3)"
-        && matches!(
-            **cause,
-            EulerOpError::DescriptionUncertified {
-                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
-                ..
-            }
-        )
+    matches!(
+        e,
+        BooleanError::CurvedPairUnsupported {
+            site: PairRefusalSite::InteriorLoopGuard,
+            kind: SurfaceKind::Cylinder,
+            other_kind: SurfaceKind::Nurbs,
+            ..
+        }
+    )
+}
+
+/// A result refused for one face's volume alone, under a trim image past
+/// the trimmed lane's span limit.
+fn volume_past_the_span_limit(e: &BooleanError) -> bool {
+    let shown = format!("{e:?}");
+    matches!(e, BooleanError::ResultInvalid { .. })
+        && shown.matches("VolumeUncomputable").count() == 1
+        && shown.contains(crate::lily::SPAN_LIMIT)
 }
 
 /// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined and
@@ -650,10 +640,7 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
 /// image past the trimmed lane's span limit.
 pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
     if tol.eps() <= 1e-12 {
-        let shown = format!("{e:?}");
-        matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 1
-            && shown.contains(crate::lily::SPAN_LIMIT)
+        volume_past_the_span_limit(e)
     } else {
         matches!(
             e,

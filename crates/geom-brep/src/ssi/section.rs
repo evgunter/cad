@@ -503,6 +503,12 @@ impl SectionReader {
         let pieces = self.pieces.over(a, b);
         ratio_hull(pieces.iter().map(|(hc, wc)| (hc, wc)))
     }
+
+    /// The stored partner's `φ` over the stretch, where the one read is at
+    /// a pivot ([`ImplicitForm::lifted`]): the one an empty answer is of.
+    pub(crate) fn stored_over(&self, t: (f64, f64)) -> Interval {
+        self.over(t) + self.pieces.lift
+    }
 }
 
 /// **The sign of the stored partner's `φ = h/W + lift`** over pieces
