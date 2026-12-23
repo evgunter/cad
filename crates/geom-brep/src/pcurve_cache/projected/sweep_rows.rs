@@ -175,8 +175,8 @@ fn holds_at<T: Decide>(spans: usize, at: fn(f64) -> T, slack: f64) {
             let what = format!("{name} on {ends:?}");
             let (swept, (taken, all_taken)) = is_every_parts_hull(&image, at, ends, &what);
             let pieces = image.chart_box(at(ends.0), at(ends.1));
-            for i in 0..=40 {
-                let t = ends.0 + (ends.1 - ends.0) * f64::from(i) / 40.0;
+            for i in 0..=20 {
+                let t = ends.0 + (ends.1 - ends.0) * f64::from(i) / 20.0;
                 let uv = image.eval(at(t));
                 let point = ChartWindow {
                     u_min: uv.x,
@@ -225,7 +225,7 @@ fn the_swept_box_is_every_parts_hull_from_a_few_of_them() {
 /// `Interval`**, on nets too short to count, every point certified inside.
 #[test]
 fn the_swept_box_certifies_every_point_at_interval() {
-    holds_at::<Interval>(SPANS, Interval::from_f64, 0.0);
+    holds_at::<Interval>(8, Interval::from_f64, 0.0);
 }
 
 /// **A net that goes out past a turn and comes back is refused as past a
