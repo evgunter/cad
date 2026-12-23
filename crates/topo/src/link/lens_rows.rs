@@ -1626,8 +1626,8 @@ fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
 /// **A sheet that runs on is read by its own bound and its partner's
 /// bends, at any angle** ([`slot`]). The slot rests: with the rod's fan
 /// under half a turn past the lens, nearly a whole turn, or bounded by a
-/// seam inside the slot; the lens its first part or its last. It is not
-/// read where the bore's wall comes back through the rod's inside the
+/// seam inside the slot, or by an edge that bends out over the mouth's; the
+/// lens its first part or its last. It is not read where the bore's wall comes back through the rod's inside the
 /// lens, though each end alone is fine; nor is a crescent whose cusp line
 /// is no line edge, so that nothing says the walls are tangent along it.
 /// Both are pairs [`second_order::lenses`] finds and refuses. Red where the
@@ -1639,6 +1639,7 @@ fn a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends<T: Decide>() 
     for mirrored in [false, true] {
         for (mouth, end, seam) in [
             (100.0, 170.0, None),
+            (70.0, 170.0, None),
             (100.0, 250.0, None),
             (70.0, 380.0, None),
             (100.0, 380.0, None),
