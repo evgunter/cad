@@ -1259,3 +1259,168 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
         got.map(|_| ())
     );
 }
+
+/// **The needle's own disc moved into its sheet is never `Embedded`**: the
+/// needle tip's disc ([`a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip`]),
+/// which meets the sheet tangent along their rim, read moved down by `h`,
+/// its rim with it, and the rim's key and `End` class kept
+/// (`topo::test_support::embedded_with_a_face_moved`; no body holds such a
+/// pair). The two then cross at the radius `1 − √(2h)`, inside the disc.
+/// The disc is presented at its rim and the sheet is stuck at its cusp,
+/// off the rim, so the end arm splits the pair, and this is the crossing
+/// its split must not certify. At a hundred ε the walk spends its budget,
+/// and at `0.01` it is told it crosses. As built (`h = 0`) the body is
+/// embedded, the control. Red if the end branch certifies where it should
+/// split.
+#[test]
+fn the_needles_disc_moved_into_its_sheet_is_never_embedded() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let body = revolve(
+        &validated(vec![crate::revolve_common::needle_tip(PI / 2.0)]),
+        y_axis(),
+        Revolution::Full,
+        tol,
+    )
+    .unwrap()
+    .body
+    .into_body();
+    let of = topo::geometric(&body, tol).expect("tier 3 passes the needle");
+    let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let planes: Vec<_> = faces
+        .iter()
+        .copied()
+        .filter(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. })))
+        .collect();
+    let &[disc] = planes.as_slice() else {
+        panic!("the needle has one disc: {planes:?}");
+    };
+    for h in [0.0, 100.0 * tol.eps(), 1e-2] {
+        let verdict = topo::test_support::embedded_with_a_face_moved(
+            &of,
+            faces.clone(),
+            (disc, geom_core::Vec3::new(0.0, -h, 0.0)),
+            band,
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 4096,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+            },
+        )
+        .expect("the disc moves")
+        .verdict;
+        println!("the needle's disc moved by {h:e}: {verdict:?}");
+        assert_eq!(
+            matches!(verdict, topo::clearance::Embedding::Embedded),
+            h == 0.0,
+            "moved by {h:e}: {verdict:?}"
+        );
+    }
+}
+
+/// **A disc of another solid crossing the needle's sheet is never
+/// `Embedded`**: the needle tip with a disc `1.8` across and `0.05` thick
+/// grafted in as a solid of its own, at `0.9 ≤ y ≤ 0.95`, where the
+/// sheet's radius is `0.56` to `0.69`. The two solids share no edge, so
+/// this asks nothing of the needle's rim
+/// ([`the_needles_disc_moved_into_its_sheet_is_never_embedded`] does): it
+/// is the crossing of a plane and a horn's sheet between two solids. Red
+/// if it reads `Embedded`.
+#[test]
+fn a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let solid = |lp| {
+        revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol)
+            .unwrap()
+            .body
+            .into_body()
+    };
+    let mut body = solid(crate::revolve_common::needle_tip(PI / 2.0));
+    let disc = solid(bulge_loop(vec![
+        (Point2::new(0.0, 0.9), 0.0),
+        (Point2::new(0.9, 0.9), 0.0),
+        (Point2::new(0.9, 0.95), 0.0),
+        (Point2::new(0.0, 0.95), 0.0),
+    ]));
+    topo::graft_disjoint(&mut body, &disc).expect("the disc grafts");
+    let verdict = match topo::geometric(&body, tol) {
+        Ok(of) => {
+            topo::clearance::embedded(
+                &of,
+                body.faces().map(|(k, _)| k).collect(),
+                band,
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+                },
+            )
+            .verdict
+        }
+        Err(findings) => panic!("tier 3 refuses the body, so the gate is not asked: {findings:?}"),
+    };
+    println!("the disc across the needle's sheet: {verdict:?}");
+    assert!(
+        !matches!(verdict, topo::clearance::Embedding::Embedded),
+        "the disc across the needle's sheet is never embedded: {verdict:?}"
+    );
+}
+
+/// **A horn's lune revolved part way is refused at rest, never told it
+/// crosses**: the needle's lune from above, revolved through `θ = 2`
+/// ([`a_horns_cusp_turns_on_the_faces_side_from_above_and_below`]), its
+/// construction asked directly at a pair budget of 4096. Its two caps
+/// meet the sheet at the cusp, where the sheet is unread (`Structural` at
+/// the cusp) and the caps are presented, so every cell pair holding the
+/// cusp is split until the budget is spent: refused, at any budget, until
+/// the cusp is read
+/// (`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`;
+/// at the finish's budget of 65,536 pairs about 340 s). Its rim, the disc's
+/// tangency to the sheet, is read: the end arm splits it where the sheet
+/// is stuck only at its cusp, off the rim
+/// (`work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`).
+/// The body is valid, so a refusal is the most it may read. Red if it is
+/// told it crosses, if it is refused other than on the pair budget (the
+/// rim's refusal at the root was one), or if it is embedded (then this row
+/// and the cusp's rows are stale).
+#[test]
+fn a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses() {
+    let tol = Tol::witness();
+    let lp = bulge_loop(vec![
+        (Point2::new(0.0, 0.0), -(PI / 8.0).tan()),
+        (Point2::new(1.0, 1.0), 0.0),
+        (Point2::new(0.0, 1.0), 0.0),
+    ]);
+    let built = sweep::test_support::revolve_construction(
+        &validated(vec![lp]),
+        y_axis(),
+        Revolution::Partial(2.0),
+        tol,
+    )
+    .expect("the part-way lune's construction");
+    let body = topo::test_support::completed(built.body, tol).expect("the lune's rows complete");
+    let of = topo::geometric(&body, tol).expect("tier 3 passes the lune");
+    let verdict = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 4096,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+        },
+    )
+    .verdict;
+    assert!(
+        matches!(
+            verdict,
+            topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                stop: topo::clearance::CellBudget::Pairs { .. },
+                ..
+            })
+        ),
+        "the part-way lune spends its pair budget at the cusp, never told it crosses: {verdict:?}"
+    );
+    println!("the part-way lune: {verdict:?}");
+}
