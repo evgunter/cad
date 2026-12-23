@@ -26,9 +26,9 @@ the ball by the first lune's width, default ε:
 
 | width | one record asked (PR 9774, run 51233711442) | values compared (before it, run 51233715390) |
 |---|---|---|
-| 1.6 | Embedded, 220 splits | not recorded here |
-| 0.1 | Embedded, 1,962 splits | not recorded here |
-| 0.01 | Embedded, 26,832 splits | not recorded here |
+| 1.6 | Embedded, 220 splits | not measured (Embedded, 0 splits, at 3 and at 1) |
+| 0.1 | Embedded, 1,962 splits | Embedded, 0 splits |
+| 0.01 | Embedded, 26,832 splits | Embedded, 0 splits |
 | 1e-3 and below | `Budget(Pairs)` | Embedded, 0 splits |
 
 The refusal is typed and nothing is certified wrongly. The cost is a
