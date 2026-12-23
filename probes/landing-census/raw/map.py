@@ -191,3 +191,5 @@ MM[:0]=[['a_rim_through_one_node','TIE-unread-sides'],['a_seam_near_a_node_answe
 MM[:0]=[['a_full_turns_pinned','PINNED'],['a_pinned_sub_arc','PINNED'],['a_joint_pinned','PINNED'],['a_horns_cusp_revolved','SPINDLE-RIM'],['side_cut_ball','LUNES-SIDECUT'],['a_side_cut','LUNES-SIDECUT']]
 ROW['LUNES-SIDECUT']=('An imported side-cut ball, sphere against sphere (probably the lune cause; not shown)','embedwalk/two-lunes-of-one-balls-sphere-sharing-meridians-and-a-pole-spend-the-pair-budget')
 CLS['the_leaves_that_differ']=('a','red on main nightly 3cee88e99a, green on 206ab86912')
+CLS['the_public_surface_door']=('c','source scan: carry.rs and validate.rs call face_surface; no body. Still red at 85793e605a; the merge lane is fixing it')
+CLS['production_reads_an_edges']=('c','source scan naming the gate\'s carry.rs/validate.rs; no body. Passes at 85793e605a')

@@ -375,8 +375,8 @@ c		slow set	sweep::all review_4831_probes::p2_a_bore_inside_a_bigger_bore	defaul
 c		slow set	sweep::all review_4831_probes::p6_the_nested_aligned_touch_by_membership	default	51201660450	SecondOrder	Cylinder Cylinder Line	the nested kiss, the row's own pose
 c		slow set	sweep::all review_4831_probes::p8_a_long_thin_disc_nested_in_a_fat_one	default	51201656878	SecondOrder		the nested kiss, at two heights
 c		slow set	sweep::all self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds	default	(probe-c)	BoundaryMeetsItself	Plane Plane	the fixture is a crossing body, finished by its helper
-c		slow set	topo live::tests::production_reads_an_edges_curve_only_through_the_view	default	51164661009	text only		source scan naming the gate's carry.rs/validate.rs; no body
-c		slow set	topo live::tests::the_public_surface_door_is_read_only_outside_the_crate	default	51164661009	text only		source scan naming the gate's carry.rs/validate.rs; no body
+c		slow set	topo live::tests::production_reads_an_edges_curve_only_through_the_view	default	51164661009	text only		source scan naming the gate's carry.rs/validate.rs; no body. Passes at 85793e605a
+c		slow set	topo live::tests::the_public_surface_door_is_read_only_outside_the_crate	default	51164661009	text only		source scan: carry.rs and validate.rs call face_surface; no body. Still red at 85793e605a; the merge lane is fixing it
 c		slow set	topo revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	default	51164661009	BoundaryMeetsItself		the 0.03-band notch, which main's own ask proves crossing, is finished by the fixture
 c		slow set	topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	default	51164661009	BoundaryMeetsItself		the 0.03-band notch, which main's own ask proves crossing, is finished by the fixture
 c		slow set	topo::all recourse_roster::every_decided_name_has_its_door_and_every_site_is_read	default	51164661009	text only		a roster line owed for a const; no body
