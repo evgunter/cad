@@ -758,6 +758,9 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                             });
                         }
                     };
+                    // question-mark: not-a-search — the atoms are asked in
+                    // the order written, and one left undecided is the
+                    // candidate's own refusal, as a distance's is.
                     leans(body, f, (pull, *lean), band, name)?
                 }
                 EntityKey::Body | EntityKey::Edge(_) | EntityKey::Vertex(_) => false,
