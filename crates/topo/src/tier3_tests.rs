@@ -2125,8 +2125,9 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 /// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
 /// node and closes at both ends, at order one; the other ellipse's is split
 /// midway, so of its two arcs one closes at its start alone and one at its
-/// end. The rim and the seam close at neither. Red if an end is not kept, is
-/// kept of an edge that does not close there, or is taken for the other.
+/// end. The rim closes at neither, and the seam, no crease, has no ends
+/// read. Red if an end is not kept, is kept of an edge that does not close
+/// there, or is taken for the other.
 #[test]
 fn tier_3_keeps_the_ends_a_crease_closes_at() {
     use geom_brep::contact::{CloseOrder, CreaseCloses};
@@ -2151,7 +2152,8 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             start: end(edge.he_plus),
             end: end(edge.he_minus),
         };
-        assert_eq!(facts.closes(key), want, "{key:?}");
+        let crease = matches!(facts.class(key), Some(crate::EdgeClass::Crease(_)));
+        assert_eq!(facts.closes(key), crease.then_some(want), "{key:?}");
         closing.push((want.start.is_some(), want.end.is_some()));
     }
     closing.sort_unstable();
@@ -2166,6 +2168,52 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
         ],
         "the rim, the seam and the three arcs"
     );
+}
+
+/// **Row: the ends a crease closes at go with the body.** The piece of
+/// [`tier_3_keeps_the_ends_a_crease_closes_at`] as built, mirrored, turned,
+/// and gathered beside its moved mirror image: on every edge, what is kept
+/// is what tier 3 derives on that body, and creases that close at one end
+/// alone are among them, so a start taken for an end shows. Red if a graft,
+/// the gathering of two, a turn or a mirror drops the ends or swaps them.
+#[test]
+fn the_ends_a_crease_closes_at_go_with_the_body() {
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = lens.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = lens
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned piece");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&lens, None, tol).expect("the piece");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    assert!(both.carries_its_arrivals(), "the gathering carries");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, pieces) in [
+        ("as built", &lens, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let kept = body.geometric();
+        let mut one_ended = 0;
+        for (edge, _) in body.edges() {
+            let closes = kept.facts().closes(edge);
+            assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
+            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+        }
+        assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
+    }
 }
 
 /// **Row: a horn whose arcs curve alike within the band refuses typed,
@@ -2750,7 +2798,7 @@ fn wedge_reading_table() {
     let crease = |convexity| V::Crease {
         convexity,
         margin,
-        closes: geom_brep::contact::CreaseCloses::default(),
+        closes: None,
     };
     let settled = [
         (crease(Convexity::Convex), M::Transverse),

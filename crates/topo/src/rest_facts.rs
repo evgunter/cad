@@ -214,7 +214,7 @@ pub struct Tier3Facts<T: geom_core::Real> {
     end_pins: SecondaryMap<EdgeKey, T::Carries<[geom_brep::Recorded<T>; 2]>>,
     /// **Where each crease's faces close toward its edge's ends**, as
     /// check 4's reading of the whole edge decided it, for each crease
-    /// that closes at one.
+    /// whose ends that reading names.
     closes: SecondaryMap<EdgeKey, geom_brep::contact::CreaseCloses>,
 }
 
@@ -287,8 +287,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             return;
         };
         self.classes.insert(edge, class);
-        if let geom_brep::WedgeVerdict::Crease { closes, .. } = verdict
-            && closes != geom_brep::contact::CreaseCloses::default()
+        if let geom_brep::WedgeVerdict::Crease {
+            closes: Some(closes),
+            ..
+        } = verdict
         {
             self.closes.insert(edge, closes);
         }
@@ -381,7 +383,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// half-edges, which the key bridge does not name: each is the side
     /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
     /// the transplant mints it. Nothing else changes: a disjoint graft
-    /// moves no datum, so every length and class is the source's.
+    /// moves no datum, so every length and class is the source's, and an
+    /// edge's start and end are its curve's, which the graft carries on its
+    /// own parameter.
     ///
     /// # Panics
     ///
@@ -540,9 +544,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// half-edge arriving where it left, so a tie's sides are the mates
     /// of its sides, in the other order: the image's corner leaves along
     /// the edge it arrived along. Its edges swap with them, and the
-    /// directions from the first side to the second turn over. Every
-    /// other fact is a length, a class or a key of an edge, a face or a
-    /// vertex, the same on the image.
+    /// directions from the first side to the second turn over. A fact of
+    /// an edge's start and end (its end pins, where its faces close) is of
+    /// its curve's ends, and holds as it stands: the image's curve keeps its
+    /// parameter ([`crate::mirror`]), whichever half-edge walks it forward.
+    /// Every other fact is a length, a class or a key of an edge, a face or
+    /// a vertex, the same on the image.
     ///
     /// # Errors
     ///
@@ -643,12 +650,14 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.end_pins.get(edge)
     }
 
-    /// Where the faces of `edge`, a crease, close toward its ends (its
-    /// curve's start, then its end); neither where check 4 read no such
-    /// end, or keeps no crease there.
+    /// Where the faces of `edge`, a crease, close toward its ends: its
+    /// curve's start, then its end. `Some` with neither named where check 4
+    /// decided them apart up to both; `None` where it did not read the ends
+    /// of the crease ([`geom_brep::contact::CreaseCloses`]), or `edge` is no
+    /// crease ([`Self::class`]).
     #[must_use]
-    pub fn closes(&self, edge: EdgeKey) -> geom_brep::contact::CreaseCloses {
-        self.closes.get(edge).copied().unwrap_or_default()
+    pub fn closes(&self, edge: EdgeKey) -> Option<geom_brep::contact::CreaseCloses> {
+        self.closes.get(edge).copied()
     }
 
     /// `edge`'s class; `None` where check 4 read none.

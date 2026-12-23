@@ -86,8 +86,9 @@ pub enum WedgeVerdict {
         /// ([`crate::DIHEDRAL_SIGN`]).
         margin: geom_core::MarginDiag,
         /// Where its faces close toward the edge's ends, as the reading of
-        /// the whole edge decided it.
-        closes: CreaseCloses,
+        /// the whole edge decided it; `None` where that reading does not
+        /// name them ([`CreaseCloses`]).
+        closes: Option<CreaseCloses>,
     },
     /// Tangent at every station with the outward normals aligned: the
     /// wedge is π, the legal seam, whatever the bend.
@@ -1263,7 +1264,7 @@ fn station_fold<T: Decide>(
             WedgeVerdict::Crease {
                 convexity,
                 margin,
-                closes: CreaseCloses::default(),
+                closes: None,
             },
             WedgeVerdict::Mixed,
         );
@@ -3187,7 +3188,11 @@ mod tests {
                 let WedgeVerdict::Crease { closes, .. } = read else {
                     panic!("{what}, from {t0}: {read:?}");
                 };
-                assert_eq!(closes, CreaseCloses { start, end }, "{what}, from {t0}");
+                assert_eq!(
+                    closes,
+                    Some(CreaseCloses { start, end }),
+                    "{what}, from {t0}"
+                );
             }
         }
         let class = crate::dihedral::pair_contact_class(
@@ -3408,7 +3413,7 @@ mod cone_ruling_rows {
         );
         let wedge = edge_wedge_over(&walk, reach(), band());
         assert!(
-            matches!(wedge, WedgeVerdict::Crease { closes, .. } if closes == CreaseCloses::default()),
+            matches!(wedge, WedgeVerdict::Crease { closes, .. } if closes == Some(CreaseCloses::default())),
             "check 4: {wedge:?}"
         );
     }
