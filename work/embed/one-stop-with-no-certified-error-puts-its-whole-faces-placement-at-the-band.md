@@ -32,7 +32,7 @@ Found while tracing the witness of `a-head-stops-at-its-vertex-on-a-carrier-whos
 | plane | 8596 | 44 |
 | spline | 63 | 63 |
 
-- **The planes' 44** hold an edge decided off its own face, by 0.11 to 0.5 where the figure was printed.
+- **The planes' 44** hold an edge decided off its own face, by 0.002 to 0.5. They are bodies made wrong on purpose, four rows of `self_intersection_proves_injectivity` that must never hold (a base tipped through a wall, three flaps through one).
 - **The splines' 63**: the reader of an edge's distance reads an analytic face only.
 
 It stays the answer if a banded stop comes back on a curved face. **The design, probed and not built:**
