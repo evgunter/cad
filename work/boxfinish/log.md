@@ -5903,3 +5903,25 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - 2026-12-24 09:35Z: **A mutant that lives is a missing row before it is dead code.** PR 9931 took `OffSpan` out because nothing moved without it: 36,288 meetings, the harness, every fast and slow row. The delta review built the case that its doc describes and lost 978 of 1,200 crossings by an ellipse's tip. "Find a case or remove it" was my instruction, and the search for the case was by random draws, which find it 16 times in 48,000. The case has to be built from the reason that the code gives for itself. It comes back with the row.
 
 - 2026-12-23 19:30Z — **PR 10036 (the edge rule) read at 3f7ed70d56**: it does what Ev agreed to. Sent back before it freezes: (1) where two walls' breakpoints lie apart by a length that isn't decided, the stretches on either side of that cut read each wall up to its own breakpoint, so they compare the walls up to Kε apart along the edge, and their class counts; two copies of one twisted surface with refinement knots 5ε apart would refuse or read a crossing; (2) `walk_of` certifies a derived image and drops the refusal. **It holds PR 10099 (RESTFRONT), which has to merge first**, and whose sweep tests don't compile at e1e2a93004 (told on that PR). Probes at 3f7ed70d56: topo and editor-core with the slow sets, and geom-brep, sweep and topo at 1e-6 and 1e-12. The two reviews start at its frozen head without waiting for PR 10099.
+
+## 2026-12-23 19:30Z: five heads read, four reviews out
+
+- **PR 10117** (a part beside a shared run is asked whether it leaves its
+  cut): frozen at 23f3653412, retargeted to main, one full review out.
+- **PR 9931** (the foot's reading): frozen at fdd60ab519. `Read::OffSpan`
+  and its chain are back as they were at 54144e5636, with the reviewer's
+  row. The reviewer is running the tip family, the grids and the draws again.
+- **PR 10113** (an edge keeps its line): source final at 1f1915f9ff, and its
+  first reviewer reads it again. PR 10168 now holds the needle channel to
+  5 % of w²; this branch reads 7.0 % there on one pose. The error is a sum's
+  rounding, so its bar should be in units of that and not of w².
+- **PR 10183** (a section edge takes its planes' line, stacked on 10113):
+  opened, read, and frozen at a51acf6480. Lettered H, dual: which line an
+  edge takes reaches every split and boolean. Two reviews out.
+- **The gap's unit** (`an-end-past-an-arcs-gap-…`), read at 3f9418e651 and
+  sent back. Where the line stops 15 ε or more inside the arc, the arc's
+  start is joined and dropped first, and the stop over the gap is then
+  joined to an interior meeting: `meet(line, arc)` lists one meeting and
+  `meet(arc, line)` two. **The class: a loop that takes items off a list
+  must ask of the last one that it took, and not of the one it began from.**
+- All reviews run on Opus while Fable is out, so no draws and no rows.
