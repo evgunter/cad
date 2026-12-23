@@ -331,9 +331,14 @@ impl<T: Real> OpenConicSection<T> {
     /// construction and on the cone to the closed form's rounding.
     #[must_use]
     pub fn vertices(&self) -> Vec<Point3<T>> {
-        let mut out = vec![self.near().frame.origin()];
+        self.branches().iter().map(ConicBranch::vertex).collect()
+    }
+
+    /// The branches, in [`Self::vertices`]' order.
+    fn branches(&self) -> Vec<ConicBranch<T>> {
+        let mut out = vec![self.near()];
         if self.conic == OpenConic::Hyperbola {
-            out.push(self.far().frame.origin());
+            out.push(self.far());
         }
         out
     }
@@ -370,6 +375,20 @@ impl<T: Real> OpenConicSection<T> {
 }
 
 impl<T: Decide> OpenConicSection<T> {
+    /// **The section's arcs over `region`** ([`ConicBranch::arc_over`]),
+    /// one per branch the region holds a part of, each beside its
+    /// branch's vertex, or the refusal its mint took.
+    pub(crate) fn arcs_over(
+        &self,
+        region: crate::ExtentBall<T>,
+        band: Band,
+    ) -> Vec<(Point3<T>, Result<Curve3<T>, ConicArcError>)> {
+        self.branches()
+            .into_iter()
+            .filter_map(|b| Some((b.vertex(), b.arc_over(region, band)?)))
+            .collect()
+    }
+
     /// **The branch `seed` stands beside**: the parabola's one branch,
     /// or the hyperbola's on `seed`'s side of its conjugate axis, read
     /// as `seed`'s signed distance from that axis in the plane, in
@@ -455,9 +474,22 @@ impl<T: Real> ConicBranch<T> {
     /// `η = (p − V)·v̂ = b·sinh t`: `e^t = S + √(1 + S²)` at `S = η/b ≥ 0`
     /// and `1/(√(1 + S²) − S)` below, each a sum of like signs.
     fn half_exp(&self, p: Point3<T>) -> T {
-        let s = self.frame.in_plane(p).1 / self.conjugate();
+        self.half_exp_at(self.frame.in_plane(p).1)
+    }
+
+    /// [`Self::half_exp`] at the height `eta`.
+    fn half_exp_at(&self, eta: T) -> T {
+        let s = eta / self.conjugate();
         let c = (T::one() + s.powi(2)).sqrt();
         s.select_le_zero(T::one() / (c - s), s + c).sqrt()
+    }
+
+    /// The branch's point at the height `eta` from its vertex.
+    fn at_height(&self, eta: T) -> Point3<T> {
+        match self.conic {
+            OpenConic::Parabola => self.point(eta * self.cos2 / self.l),
+            OpenConic::Hyperbola => self.hyperbolic_point(self.half_exp_at(eta)),
+        }
     }
 
     /// The hyperbola's point at `E = e^{t/2}`:
@@ -502,6 +534,66 @@ impl<T: Real> ConicBranch<T> {
 }
 
 impl<T: Decide> ConicBranch<T> {
+    /// **The arc of the branch over `region`**: from the branch's point
+    /// at the least height of the window below to the one at its
+    /// greatest, every point of the branch in the region strictly inside
+    /// it. `None` where the region holds none of the branch.
+    ///
+    /// The region meets the plane in a disc about its centre's foot
+    /// `(x, y)` in the frame `(û, v̂)` at the vertex. A point of the branch
+    /// stands `|X|` deep on the side `sign(L)`, `|X|` growing with `|η|`,
+    /// so with `r` the disc's radius a point in it has `|η − y| ≤ r` and
+    /// `|X| ≤ q = sign(L)·x + r`, that is
+    /// `|η| ≤ √(|L|·q − K·q²)/cos α`, both terms nonnegative at `K ≤ 0`.
+    /// The window is where both hold.
+    ///
+    /// The region is padded by three of the band's escalation widths, and
+    /// a branch is dropped only where the padded depth or window is
+    /// decided under two of them, so a branch dropped stands clear of the
+    /// region at every scalar, and one kept at `f64` has a window past the
+    /// band.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::arc`]'s: at `f64` a window whose ends the closed form does
+    /// not read to the band, at an enclosure one too wide to decide.
+    pub fn arc_over(
+        &self,
+        region: crate::ExtentBall<T>,
+        band: Band,
+    ) -> Option<Result<Curve3<T>, ConicArcError>> {
+        let pad = band.escalate();
+        let clear = |x: T| {
+            matches!(
+                // NO-DECISION: which branches to list, a listed one clear of the region sound.
+                (x - T::from_f64(2.0 * pad)).sign_within(band),
+                Ok(Decided {
+                    sign: Sign::Negative,
+                    ..
+                })
+            )
+        };
+        let centre = region.center();
+        let (x, y) = self.frame.in_plane(centre);
+        let off = (centre - self.frame.origin()).dot(self.frame.axis());
+        let reach = region.radius() + T::from_f64(3.0 * pad);
+        let disc = reach.powi(2) - off.powi(2);
+        let r = disc.max(T::zero()).sqrt();
+        // copysign-mint: asked — which way the branch opens along û, signed by its own L as its
+        // points are ([`Self::point`])
+        let depth = x * self.l.unit_sign() + r;
+        if clear(depth) {
+            return None;
+        }
+        let depth = depth.max(T::zero());
+        let half = (self.l.abs() * depth - self.k * depth.powi(2)).sqrt() / self.cos2.sqrt();
+        let (lo, hi) = ((y - r).max(T::zero() - half), (y + r).min(half));
+        if clear(hi - lo) {
+            return None;
+        }
+        Some(self.arc(self.at_height(lo), self.at_height(hi), band))
+    }
+
     /// **The arc of the branch from `from` to `to`** (module docs): a
     /// degree-2 rational `Curve3::Nurbs` with weights `(1, w, 1)` per
     /// span, on the knot domain `[0, spans]`, running from the branch's

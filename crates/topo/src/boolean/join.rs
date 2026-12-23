@@ -3472,10 +3472,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SplinePair(_)
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
-            | P::PlaneCylinder(_) => true,
-            // A parabola or a hyperbola has no carrier on the value
-            // ([`open_conic_pose`]).
-            P::PlaneCone(pose) => !open_conic_pose(pose),
+            | P::PlaneCylinder(_)
+            | P::PlaneCone(_) => true,
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
@@ -3485,25 +3483,14 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// **Whether a plane × cone pose is cut in a parabola or a hyperbola**,
-/// which has no carrier on the value (`NoCarrier::Parabola`,
-/// `Hyperbola`), so its germs ride no carried component: the table holds
-/// the pair off the value ([`held_off_the_value`]).
-fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bool {
-    matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
-}
-
 /// **Whether the table holds the plane × cone pair `a`, `b` off the
-/// value**: its pose an open conic ([`open_conic_pose`]), or its reading
-/// over the operation's region refused. No germ of such a pair rides a
-/// carried component ([`rides_carried`], [`germ_branch`]). A germ inside
-/// both faces is read at the cone face's reach instead
-/// ([`pair_at_the_face`], [`face_pair_straight`]): straight where
-/// that reading is the line pair through the apex, its straight partner
-/// on one line of it ([`face_line_pair`]), and refused naming that
-/// reading otherwise. So the join can order a pair's germs on the line
-/// pair while the held section, read over the region, says hyperbola or
-/// holds a refusal.
+/// value**: its reading over the operation's region refused. No germ of
+/// such a pair rides a carried component ([`rides_carried`],
+/// [`germ_branch`]). A germ inside both faces is read at the cone face's
+/// reach instead ([`pair_at_the_face`], [`face_pair_straight`]):
+/// straight where that reading is the line pair through the apex, its
+/// straight partner on one line of it ([`face_line_pair`]), and refused
+/// naming that reading otherwise.
 ///
 /// `false` for a pair the table does not hold, and for any other pair.
 fn held_off_the_value<T: crate::props::AtRestPolicy>(
@@ -3512,20 +3499,14 @@ fn held_off_the_value<T: crate::props::AtRestPolicy>(
     b: (&Body<T>, FaceKey),
 ) -> bool {
     use geom::SurfaceKind::{Cone, Plane};
-    match sections.held(a, b) {
-        Some(Ok(section)) => matches!(
-            section.pose(),
-            geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose)
-        ),
-        Some(Err(_)) => matches!(
+    matches!(sections.held(a, b), Some(Err(_)))
+        && matches!(
             (
                 keyed_surface(a.0, a.1).1.kind(),
                 keyed_surface(b.0, b.1).1.kind()
             ),
             (Plane, Cone) | (Cone, Plane)
-        ),
-        None => false,
-    }
+        )
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.

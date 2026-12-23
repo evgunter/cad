@@ -1115,17 +1115,24 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of `carrier` over `params`, cut from `component`, a
-    /// fitted component of a section of the face's surface; `None` for a
-    /// component with no certificate.
+    /// component of a section of the face's surface: a fitted one on its
+    /// certificate, and a closed form whose carrier is a spline (a
+    /// plane × cone parabola's or hyperbola's arc,
+    /// [`geom_brep::ConicBranch::arc`]) on its closed form, which puts it
+    /// on both surfaces to rounding. `None` for a carrier with no spline
+    /// arc ([`Self::spline`]), and for a component that holds neither: a
+    /// spline with no certificate read off a march's runs or boxes.
     pub(crate) fn of_section(
         component: &geom_brep::CarriedComponent<T>,
         carrier: &geom::Curve3<T>,
         params: (T, T),
     ) -> Option<Self> {
-        component
-            .certificate
-            .as_ref()
-            .and_then(|_| Self::spline(carrier, params))
+        // A marched or fitted component holds its runs or its boxes, and
+        // a closed form neither ([`geom_brep::CarriedComponent`]).
+        let closed_form = component.runs.is_empty() && component.boxes.is_empty();
+        (component.certificate.is_some() || closed_form)
+            .then(|| Self::spline(carrier, params))
+            .flatten()
     }
 
     /// A fixture's arc, whose spline lies on the surface by construction.

@@ -303,6 +303,24 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
     }
 }
 
+/// [`curvature_hi_over`] on a carrier whose direction its maker states is
+/// continuous at every crease of its net: a smooth arc cut into rational
+/// spans, whose double knots the net reads as creases (an open conic's,
+/// `geom_brep::ConicBranch::arc`). A spline's bound over the run is then
+/// the greatest of its spans' own
+/// ([`crate::NurbsCurve3::accel_upper_bound_between_creases`]), a crease
+/// in the run costing nothing. On a carrier with a corner the bound says
+/// nothing of the turn there.
+pub fn curvature_hi_between_creases<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
+    match carrier {
+        crate::Curve3::Nurbs(n) => {
+            n.accel_upper_bound_between_creases(run)
+                / n.speed_lower_bound().get().max(T::zero()).powi(2)
+        }
+        _ => curvature_hi_over(carrier, run),
+    }
+}
+
 /// A carrier read by what bounds its rates: a conic by its semi-axes.
 enum Kind<'a, T: Real> {
     Line(Vec3<T>),
