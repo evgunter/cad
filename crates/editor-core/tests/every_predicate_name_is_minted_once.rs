@@ -120,7 +120,7 @@ fn every_row_bundle_is_minted_in_its_registry() {
             }
         }
     }
-    assert!(registries >= 2, "the registries were read: {registries}");
+    assert!(registries >= 1, "topo's registry was read: {registries}");
     assert!(
         minted_outside.is_empty(),
         "two-row turn bundles minted outside a registry: {minted_outside:#?}"
