@@ -40,6 +40,5 @@ pre-tracker residuals are still listed.
 
 ## Review posture
 
-OPEN. LIB's was protocol v7 (`docs/MODEL-AB-LOG.md`, Ev 2026-09-19):
-the dual on triaged-in units only, opus/opus outside it. The first
-orchestrator answers the triage question for this slate.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.

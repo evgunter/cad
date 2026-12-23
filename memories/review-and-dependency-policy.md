@@ -5,71 +5,41 @@ metadata:
   type: feedback
 ---
 
-**Reviews must include end-to-end exercise, when applicable.** Reading
-the diff is not enough: a reviewer writes and runs real programs
-against the functionality under review, to check not just in-scope
-correctness but that the thing solves the right problem and isn't
-missing something that matters in practice. Report what the exercise
-revealed about scope and ergonomics alongside the ranked findings. For
-pure-scaffolding diffs with no runtime surface, running the
-toolchain/CI commands is the e2e equivalent.
+**A review uses the thing.** Where the change has a runtime surface, a
+reviewer writes and runs real programs against it, to see that it solves
+the right problem and that nothing which matters in practice is missing.
+The report says what that showed about scope and ergonomics, beside the
+ranked findings. For scaffolding with nothing to run, running the
+toolchain or CI commands is the equivalent.
 
-**Reviewer local runs = unique signal only.** Review charters enumerate
-the runs only the reviewer can do — their own probes, merge-base
-differentials, planted corruptions, non-CI rows — and say explicitly
-"existing pinned suites ride the PR gate; verdict conditional on
-green." Re-running CI-covered suites in a review clone is duplication
-([[local-battery-scope]]).
+**A reviewer runs what only a reviewer would**: probes, comparisons with
+the merge base, planted faults, rows that CI does not run. The brief
+names those runs. The existing suites are the gate's, and running them
+again is the same check twice ([[local-battery-scope]]).
 
-**Never enshrine a causal story you have not checked** — a lane's, a
-reviewer's, or a warning's. Fix the facts and write no account of how
-they came to be that way. When you retract one, grep for the claim, not
-the sentence: a correction made where you first wrote it leaves every
-other copy standing.
+**So a verdict rests on the gate, and checking that the gate ran is part
+of the review.** "Conditional on green" is a claim about a run. Look the
+run up, hosted or in the PR body, and read its status *and* its commit
+before you quote it. A PR's description of a run is not the run.
 
-**A verdict conditioned on a gate is only as good as a check that the
-gate ran** (2026-08-29, PCURVE P-1b's dual, R2's own post-mortem). A
-reviewer wrote "APPROVE WITH FIXES, conditional on that gate being
-green", noted that the unit's suites "ride the PR gate, not me" per the
-reviewer-local-runs rule, and never verified a green existed. It also
-quoted the PR's own citation — "Green in run 33132582293" — into its
-report as supporting text for a verdict move. One `gh run view` showed
-that run **cancelled, on a different SHA**; the reviewed head had **zero**
-runs; and two of the unit's own committed rows were red on it.
+**A stated gap is a BLOCKER when what was not tested is the test's own
+subject.** A test meant to show X, merged on evidence that never
+exercised X, shows nothing, and such a gap often hides a real fault.
+Where what was not tested is only next to the subject, it is a
+follow-up.
 
-**Why:** the reviewer-local-runs rule (unique signal only) presumes the
-gate runs. That premise is not self-verifying, and a verdict resting on
-it is unsupported rather than wrong — quieter and worse. In the
-reviewer's own words, it is [[refusal-text-is-not-cause]] committed by
-the reviewer invoking it: taking a cited artifact's DESCRIPTION for the
-artifact's STATE.
+**State no cause that you have not checked**, whether a lane, a reviewer
+or a warning gave it. Fix the facts, and give no account of how they
+came about. When you take a claim back, search for the claim and not for
+the sentence, or its other copies stay.
 
-**How to apply:** if a review's verdict says "conditional on green",
-verifying that green exists is part of the review, not the
-orchestrator's follow-up. Resolve every run ID a PR cites — status AND
-head SHA — before quoting it as support. Excluding the unit's own rows
-by policy is fine; assuming something else ran them is not.
+**Reviewer tests are ordinary tests** (Ev, 2026-09-04 and 2026-09-27).
+The useful ones join the suite, reasonably fast, with any fuzzer set up
+as `docs/prompts/implementer-discipline.md` §8 says. After that nothing
+about them is special: they share helpers, except where a claim needs a
+derivation of its own, and are trimmed or retired like any other.
 
-**A stated coverage gap is a BLOCKER when the untested axis is the
-row's own subject.** Merging a row whose declared purpose is X, on
-evidence that never exercised X, buys nothing — the row is decorative
-until the axis it names is drawn, and an accepted gap of that shape is
-usually a liveness bug in disguise rather than a scoping decision.
-When an implementer names a gap, ask whether the untested axis is the
-row's subject or merely adjacent: adjacent is a follow-up, the subject is
-a blocker.
-
-**Reviewer tests are ordinary tests (Ev, 2026-09-04, 2026-09-27).**
-Reviewer suites are a good source of integration tests, but make sure
-they are reasonably efficient and that any fuzzers in them are
-configured appropriately. The useful ones go into the permanent suite
-as normal rows, and nothing about them is special afterwards: they
-share helpers where two files build the same thing, keep their own code
-only where a row's claim needs its own derivation, and are trimmed,
-gated or retired under the same rules as every other row
-(implementer-discipline §8).
-
-**Dependencies: install freely, with supply-chain sanity.** Installing
-tools/crates as needed is fine unless genuinely risky; put roughly a
-**2-week minimum age** on dependency versions. Combine with the
-crate-landscape vetting in DESIGN.md.
+**Dependencies: install freely, unless it is genuinely risky.** A
+version should be about **two weeks old** at least, so that a
+compromised release has time to be found. Check a new crate against
+DESIGN.md's *Crate landscape*.

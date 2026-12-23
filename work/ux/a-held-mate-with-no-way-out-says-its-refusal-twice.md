@@ -2,9 +2,11 @@
 id: a-held-mate-with-no-way-out-says-its-refusal-twice
 kind: issue
 title: a mate held between two spaces with no press to offer says nearly the same refusal three times
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
+cost: E
+branch: ux/said-at-the-button
 ---
 
 ## Finding

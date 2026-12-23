@@ -132,6 +132,7 @@ fn a_two_body_union_authors_evaluates_saves_and_reloads() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     assert!(matches!(
@@ -266,6 +267,7 @@ fn a_combine_of_two_copies_is_their_union_and_writes_no_placement() {
     };
     let outcome = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![a_placement.into(), b_placement.into()]),
+        relates: Vec::new(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let union = outcome.minted[0];
@@ -347,6 +349,7 @@ fn a_combine_takes_the_operand_into_the_first_ones_space_by_its_coordinates() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, union, va + vb - OVERLAP, tol);
@@ -373,6 +376,7 @@ fn a_combine_offers_the_re_point_of_the_operand_the_world_places() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     let doc = session.committed_doc();
@@ -487,6 +491,7 @@ fn subtraction_is_not_commutative_in_the_authored_order() {
                 from: a.into(),
                 tool: vec![b.into()],
             },
+            relates: Vec::new(),
         },
     );
     let b_minus_a = session_insert(
@@ -496,6 +501,7 @@ fn subtraction_is_not_commutative_in_the_authored_order() {
                 from: b.into(),
                 tool: vec![a.into()],
             },
+            relates: Vec::new(),
         },
     );
     let first = body_volume(&mut session, a_minus_b, tol);
@@ -513,6 +519,7 @@ fn subtraction_is_not_commutative_in_the_authored_order() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Intersect(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, meet, OVERLAP, tol);
@@ -543,7 +550,10 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
                 tool: vec![wrong.into()],
             },
         ] {
-            let refused = session.perform(SessionOp::AddBoolean { spec });
+            let refused = session.perform(SessionOp::AddBoolean {
+                spec,
+                relates: Vec::new(),
+            });
             assert!(
                 matches!(
                     &refused.refusal,
@@ -561,6 +571,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), a.into()]),
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, doubled, va, tol);
@@ -571,6 +582,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
                 from: a.into(),
                 tool: vec![a.into()],
             },
+            relates: Vec::new(),
         },
     );
     session.pump();
@@ -934,6 +946,7 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), half(SplitHalf::Above)]),
+            relates: Vec::new(),
         },
     );
     let plane = common::cut_across(&session, u, 0.004);
@@ -1315,6 +1328,7 @@ fn several_bodies_are_not_one_body_at_a_seat() {
         for op in [
             SessionOp::AddBoolean {
                 spec: BooleanSpec::Union(vec![wrong.into(), body.into()]),
+                relates: Vec::new(),
             },
             SessionOp::place_where_it_stands(session.committed_doc(), wrong.into())
                 .expect("a body in a space"),
@@ -1600,7 +1614,7 @@ fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_
     );
     let prompt = editor.prompt(&doc);
     assert!(
-        prompt.starts_with("editing the pattern ")
+        prompt.starts_with("editing the pattern of Extrude: ")
             && prompt.contains(": 3 members, its values read "),
         "the panel names it as the pattern: {prompt}"
     );
@@ -1701,6 +1715,7 @@ fn the_empty_values_step_clear_says_it_is_the_empty_value() {
                 from: a.into(),
                 tool: vec![a.into()],
             },
+            relates: Vec::new(),
         },
     );
     session.pump();
@@ -2502,6 +2517,7 @@ fn the_fused_door_mints_one_body_a_boolean_seat_takes() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![part.into(), fused.into()]),
+            relates: Vec::new(),
         },
     );
     let va = A[0] * A[1] * A[2];
@@ -2755,6 +2771,7 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
     for op in [
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![body.into(), other.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: body.into(),
@@ -2804,12 +2821,14 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
     for op in [
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![plane.into(), body.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Subtract {
                 from: body.into(),
                 tool: vec![plane.into()],
             },
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: plane.into(),
@@ -2975,8 +2994,7 @@ fn each_combining_tool_holds_its_picks_and_survives_a_vanished_one() {
             spec: BooleanSpec::Subtract {
                 from: first,
                 tool: second,
-            },
-        }) if first == BodyRead::from(a) && second == [BodyRead::from(b)]
+            }, .. }) if first == BodyRead::from(a) && second == [BodyRead::from(b)]
     ));
 
     // Deleting the REMOVED body's node drops that tool and leaves the
@@ -3274,18 +3292,14 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             // about the member under test.
             Seat::Member => SessionOp::AddBoolean {
                 spec: BooleanSpec::Union(vec![body.into(), (filled(Seat::Member)).into()]),
-            },
-            Seat::IntersectMember => SessionOp::AddBoolean {
-                spec: BooleanSpec::Intersect(vec![
-                    body.into(),
-                    (filled(Seat::IntersectMember)).into(),
-                ]),
+                relates: Vec::new(),
             },
             Seat::SubtractFrom | Seat::SubtractTool => SessionOp::AddBoolean {
                 spec: BooleanSpec::Subtract {
                     from: (filled(Seat::SubtractFrom)).into(),
                     tool: vec![(filled(Seat::SubtractTool)).into()],
                 },
+                relates: Vec::new(),
             },
             Seat::SplitTarget => SessionOp::AddSplit {
                 target: filled(Seat::SplitTarget).into(),
@@ -3655,6 +3669,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
                     (RecipeNodeId::new(0, tagged(1))).into(),
                     (RecipeNodeId::new(0, tagged(2))).into(),
                 ]),
+                relates: Vec::new(),
             },
         ),
         (
@@ -4874,6 +4889,7 @@ fn a_union_across_two_flush_contacts_lands_as_one_action() {
                 from: block.into(),
                 tool: vec![channel.into()],
             },
+            relates: Vec::new(),
         },
     );
     // The boss, stood on the block's top: its own box, moved up by the
@@ -4886,6 +4902,7 @@ fn a_union_across_two_flush_contacts_lands_as_one_action() {
     let steps = session.history().len();
     let outcome = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![channelled.into(), boss.into()]),
+        relates: Vec::new(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let [union] = outcome.minted[..] else {
@@ -4971,6 +4988,7 @@ fn the_boolean_tools_picks_carry_their_ports_across_the_operation() {
     );
     let outcome = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![port(SplitHalf::Above), port(SplitHalf::Below)]),
+        relates: Vec::new(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
 }
@@ -5097,12 +5115,8 @@ fn a_combine_that_would_strand_a_pick_refuses_typed() {
         crate::fixture::insert(doc, place(Operand::pick(Operand::Node(held), vec![a_copy])));
     let mut session = crate::common::inline_without_door(doc, tol);
     session.pump();
-    let union = session_insert(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Union(vec![seat.into(), b.into()]),
-        },
-    );
+    let combine = common::named(&session, BooleanSpec::Union(vec![seat.into(), b.into()]));
+    let union = session_insert(&mut session, combine);
     let doc = session.committed_doc();
     assert_eq!(
         doc.copied_read(held).map(|s| doc.through_sources(s).read),
@@ -5385,7 +5399,8 @@ fn a_member_picked_on_a_family_drawn_as_itself_reads_that_member() {
         ]),
         "member 1 of the family drawn as itself"
     );
-    let union = session_insert(&mut session, tool.op().expect("committable"));
+    let combine = common::named(&session, tool.spec().expect("both held"));
+    let union = session_insert(&mut session, combine);
     let doc = session.committed_doc();
     assert_eq!(
         doc.copied_read(copy).map(|s| doc.through_sources(s).read),
@@ -5555,10 +5570,10 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
 
 /// **Every seat reads a member exactly where its door takes one**: a
 /// viewport pick on member 1 of a family nothing copies reads `[1]` at
-/// a seat [`Seat::reads_member`] says reads one and that reads a click
-/// as the member ([`Seat::reads_a_click_whole`] false: an intersect's
-/// member, the body kept), the family whole at a union's member and a
-/// subtract's tool until the member row chooses `[1]`, and the family whole at every other; and the boolean
+/// a seat [`Seat::reads_member`] says reads one and that takes no family
+/// whole ([`Seat::takes_every`] false: the body kept), the family whole
+/// at a member and a subtract's tool until the member row chooses `[1]`,
+/// and the family whole at every other; and the boolean
 /// door commits a member read at each of its seats. The match is
 /// exhaustive, so a seat added to the vocabulary is a seat this row has
 /// to place.
@@ -5575,7 +5590,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         let mut seats = viewer::seats::Seats::one(seat);
         seats.pick_at(&doc, face.node, Some(face.body));
         let picked = seats.body_read(0).expect("seated");
-        let want = if seat.reads_member() && !seat.reads_a_click_whole() {
+        let want = if seat.reads_member() && !seat.takes_every() {
             member(pattern, 1)
         } else {
             pattern.into()
@@ -5592,7 +5607,6 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         assert_eq!(read, want, "the {} seat, a member chosen", seat.name());
         let spec = match seat {
             Seat::Member => Some(BooleanSpec::Union(vec![read, body.into()])),
-            Seat::IntersectMember => Some(BooleanSpec::Intersect(vec![read, body.into()])),
             Seat::SubtractFrom => Some(BooleanSpec::Subtract {
                 from: read,
                 tool: vec![body.into()],
@@ -5615,7 +5629,10 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         };
         if let Some(spec) = spec {
             let mut session = crate::common::inline_without_door(doc.clone(), tol);
-            let out = session.perform(SessionOp::AddBoolean { spec });
+            let out = session.perform(SessionOp::AddBoolean {
+                spec,
+                relates: Vec::new(),
+            });
             assert!(
                 out.refusal.is_none(),
                 "the {} door takes the member: {:?}",
@@ -5711,6 +5728,7 @@ fn a_transform_of_a_pattern_seats_where_evaluation_takes_it() {
     let mut session = crate::common::inline_without_door(doc, tol);
     let out = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![moved.into(), body.into()]),
+        relates: Vec::new(),
     });
     assert!(
         out.refusal.is_none(),
@@ -5749,6 +5767,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
                 from: member(pattern, 0),
                 tool: vec![inner.into()],
             },
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, cut, one, tol);

@@ -554,6 +554,133 @@ pub fn two_blocks_apart(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [R
     (doc, blocks, copies)
 }
 
+/// **A straight tube placed and mated in an elbow's own space**, the
+/// elbow unplaced and nothing in the world: a quarter-turn hollow tube
+/// labelled `HollowTube 1`, a straight one labelled `HollowTube 2`, and
+/// an unlabelled placement standing the second on the first's end,
+/// mated to the elbow's own geometry ([`against_in`]). Answers the
+/// document, the two bodies and the placement.
+pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
+    const BEND: f64 = 0.03;
+    const OUTER: f64 = 0.008;
+    const BORE: f64 = 0.006;
+    let labelled = |doc: &Doc<ProfileProgram>, node, label| {
+        let label = Some(pncad::document::Label::new(label).expect("a label"));
+        edited(doc, DocEdit::SetLabel { node, label }, tol).0
+    };
+    let (doc, elbow) = inserted(
+        &Doc::empty_derived("tube-on-an-elbow", tol),
+        Node::HollowTube {
+            major_radius: len(BEND),
+            window: pncad::document::TubeWindow::Arc {
+                t0: ang(0.0),
+                t1: ang(core::f64::consts::FRAC_PI_2),
+            },
+            minor_radius: len(OUTER),
+            wall: len(OUTER - BORE),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, elbow, "HollowTube 1");
+    let (doc, ring) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram {
+            loops: [OUTER, BORE]
+                .map(|r| LoopProgram::circle(0.0, 0.0, r).expect("a finite circle"))
+                .into(),
+            ids: Vec::new(),
+            on: None,
+        }),
+        tol,
+    );
+    let (doc, tube) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: ring.into(),
+            distance: len(0.05),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, tube, "HollowTube 2");
+    let on_the_end = pncad::document::Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        translation: [BEND, 0.0, 0.0],
+    };
+    let (doc, copy) = against_in(
+        &doc,
+        elbow.into(),
+        tube.into(),
+        &on_the_end,
+        &EvalOptions::default(),
+        tol,
+    );
+    (doc, [elbow, tube], copy)
+}
+
+/// The mating scene's bodies' centres, along x ([`two_mating_bodies`]).
+pub const MATING_AT: [f64; 2] = [0.0, 0.05];
+/// Their heights, the left's and the right's.
+pub const MATING_HEIGHT: [f64; 2] = [0.02, 0.03];
+/// A tube's bore and outer radii ([`tube_section`]).
+pub const TUBE_RADII: [f64; 2] = [0.008, 0.01];
+
+/// The loop of a circle of `radius` on `centre`.
+fn circle_loop(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
+    crate::sketch::path_program(
+        &[Step::Circle {
+            centre: Point2::from_array(centre),
+            radius,
+        }],
+        crate::props::Notation::CANONICAL,
+        &|_, _| None,
+    )
+    .expect("finite steps")
+}
+
+/// A tube's section on `centre`: two circles ([`TUBE_RADII`]).
+pub fn tube_section(centre: [f64; 2]) -> AuthoredNode {
+    let [bore, outer] = TUBE_RADII;
+    Node::Profile(ProfileProgram {
+        loops: vec![circle_loop(centre, outer), circle_loop(centre, bore)],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
+/// A square block's section on `centre`, `side` on a side.
+pub fn block_section(centre: [f64; 2], side: f64) -> AuthoredNode {
+    rectangle(centre.map(|at| at - side / 2.0), side, side)
+}
+
+/// **Two bodies to mate, each `section` of its centre** ([`MATING_AT`],
+/// along x) **extruded up** ([`MATING_HEIGHT`]) and placed into the
+/// world where it stands. Answers the document, each body's extrude and
+/// each copy, left then right.
+pub fn two_mating_bodies(
+    section: [&dyn Fn([f64; 2]) -> AuthoredNode; 2],
+    tol: Tol,
+) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [RecipeNodeId; 2]) {
+    let mut doc = Doc::empty_derived("two-mating-bodies", tol);
+    let mut bodies = [RecipeNodeId::WORLD; 2];
+    let mut copies = [RecipeNodeId::WORLD; 2];
+    for i in 0..2 {
+        let (with, profile) = inserted(&doc, section[i]([MATING_AT[i], 0.0]), tol);
+        let (with, body) = inserted(
+            &with,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(MATING_HEIGHT[i]),
+            },
+            tol,
+        );
+        let (with, copy) = placed(&with, body, tol);
+        doc = with;
+        bodies[i] = body;
+        copies[i] = copy;
+    }
+    (doc, bodies, copies)
+}
+
 /// The boss-on-a-face scene's block: 40 × 20 × 10 mm, centred on the
 /// world xy frame and extruded up ([`boss_on_block`]).
 pub const BOSS_BLOCK: [f64; 3] = [0.04, 0.02, 0.01];
@@ -1095,8 +1222,9 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`). Empty with no fault, and with no
-/// current run.
+/// document's (`DocSession::current`); one still being tried is left out
+/// (`DocSession::tried_out`). Empty with no fault, and with no current
+/// run.
 pub fn product_commits(
     current: Option<crate::session::Current<'_>>,
 ) -> Vec<crate::recourse::Commit> {
@@ -1107,8 +1235,9 @@ pub fn product_commits(
     offers(Failure::Run(ran))
         .drawn
         .into_iter()
-        .map(|offer| match offer {
-            Offer::Commit(commit) => *commit,
+        .filter_map(|offer| match offer {
+            Offer::Commit(commit) => Some(*commit),
+            Offer::Checking(_) => None,
             other => panic!("a product fault offers commits alone: {other:?}"),
         })
         .collect()

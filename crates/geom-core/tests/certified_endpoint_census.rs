@@ -140,6 +140,7 @@ use test_utils::source;
 // walk by `the_suite_is_gated_to_every_crate_it_walks`.
 test_utils::gated_to![
     "crates/bvh/src/",
+    "crates/dev-externals/src/",
     "crates/editor-core/src/",
     "crates/gate-features/src/",
     "crates/gate-features-app/src/",
@@ -278,7 +279,6 @@ const HOLDERS: &[&str] = &[
     "crates/geom/src/curves/second_derivative.rs",
     "crates/geom/src/net.rs",
     "crates/geom/src/surfaces/nurbs.rs",
-    "crates/mesh/src/chords.rs",
     "crates/mesh/src/nurbs_cert.rs",
     "crates/step-import/src/recognize_curve.rs",
     "crates/topo/src/injective/one_run.rs",
@@ -365,10 +365,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/offset_meters.rs",
-        14,
+        22,
         14,
         "the mignitude, the curvature join and `cell_distance` refuse by name: a cell whose \
-         partial does not certify is read at distance `0`, the vacuous lower bound",
+         partial does not certify is read at distance `0`, the vacuous lower bound. The \
+         remainder is eight ends of `Ends` in `arm_question_is_poison` (2) and `arm_outward` \
+         (6): only a scalar makes an `Ends`, and only of a value that certifies, so the \
+         refusal was asked where each was made",
     ),
     (
         "crates/geom-brep/src/pair_section.rs",
@@ -539,10 +542,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        11,
+        9,
         3,
-        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
-         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -552,10 +554,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
          block is read over its own cell, and a region the blocks do not cover reads refused \
          (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
-         encloses; and `area_settled`'s 2, whether a share's area is narrow enough to stand for \
-         the whole count's, conjoined with `face_extent` of the same area, which reads it through \
-         `lo_or_refuse`: an area that does not certify is `NaN` there, the gate refuses it, and \
-         the face is read again at the whole count. Every other read in `props/quad/` goes through \
+         encloses. The area's own ends, which `area_settled`, `lever_met` and `lever_in_reach` \
+         read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
+         area that does not certify is `NaN` and no choice holds of it. Every other read in \
+         `props/quad/` goes through \
          `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
          or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
     ),
@@ -893,21 +895,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          claims is gated by `rational_slope`'s positive-weight guard, and a control point that \
          does not certify carries its decoration through the restriction into the answer",
     ),
-    ("crates/mesh/src/chords.rs", 2, 2, ""),
     (
         "crates/step-import/src/on_built.rs",
-        24,
+        6,
         0,
-        "the printed-on-built certificates (`651aed96e` to `1259b698b`), none in a function \
-         that asks, each safe at the site: `printed_off_line`'s one, the far end of the trim \
-         cover's distance range, read outward; `segment_reach`'s five, behind `length2.lo() > 0` \
-         (a sum of squares of exact differences), past which every quotient divides by a length \
-         proven positive, each high end the bound read (`point_segment_sup`'s quotient by that \
-         length reaches a read only past the same guard); and `arc_on_circle`'s 18, over \
-         enclosures formed by sums, products and roots of non-negative values of exact points, \
-         which no quotient or power decorates: the coefficients' ends as widths and middles (a \
-         direction the slack covers), the amplitude's low end behind `amp.lo() > 0`, `S`'s ends, \
-         `ρ_min`'s root behind `inner.lo() > 0`, and the high ends the bound is formed of",
+        "each is read off an `Ends`, which only an enclosure that certifies yields",
     ),
     (
         "crates/step-import/src/recognize_curve.rs",
@@ -957,8 +949,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        469,
-        191,
+        471,
+        193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
@@ -992,9 +984,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`spline_plane`'s normal norm, its low end read behind its own ask, so a normal \
          whose enclosure may hold zero is no plane), a strip's rectangle (`strip_rect`, an \
          edge end's place in the chart, no rectangle where it does not certify), and the \
-         change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
-         that does not certify read as no side and no meeting, and `chart_placement`'s place \
-         in the other chart, none where it does not certify, and the box in space it places, \
+         change of side's readings (`passes`' stations and `met_from`'s pieces, a value \
+         that does not certify read as no side and no meeting, the value beside a piece at \
+         its far side alone, one that does not certify no reason to keep the piece, and \
+         `chart_placement`'s place in the other chart, none where it does not certify, and the box in space it places, \
          read only where its three coordinates certify), and a first partial at a collapsed \
          side (`unled_at_collapse` (2), one that does not certify read as holding zero, which \
          refuses the pair). Two functions hold reads their ask does not guard. \

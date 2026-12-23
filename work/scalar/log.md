@@ -1816,8 +1816,162 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Measured in the PR:** how many crossings now earn a fit, and whether any is on a hot path.
 - **Not Ev's**: it applies ratified text. The shape (where the `Option` sits) is easy to change, and its consequences are plain.
 - **Seam**: BOXFINISH (`scalar_map`, the deleted `Pcurve` impl), announced in the PR.
+- **19:23Z, 9245's merge, second point.** geom-core's reading walks are sealed: their constructors are `pub(crate)`, and outside geom-core a bracket read exists only through `Reads`, which needs `MapScalar`. So `Pcurve` keeps `impl MapScalar` with `type At<U> = Option<Pcurve<U>>`; a fit walks to `None`.
+  - This is within the 19:19Z ruling, which ruled out making geom-core's trait fallible, not a per-impl `At` (`Option<X>`'s impl has that shape already).
+  - Conditions:
+    - a fit's reading at another scalar is never `Pcurve::Fitted`; it is read from the held net;
+    - if another arm carries that reading, the site and the PR body say so;
+    - every site where a fit loses an answer main gave it is counted in the PR's "what moved".
+- **19:26Z**: orchestrator PR 9766 merged on gate ok (`2fb1269c2e5`).
+
+## 2026-12-22 20:46Z — the trim unit stopped on a false premise; re-scoped
+
+- **The false premise.** The unit was to make crossings on a trim edge stop refusing `Unsettled::Reach`. They no longer do: PR 9147 turned over the three rows the first brief named, and they pass at ε 1e-6, 1e-9 and 1e-12. The brief was written against the row's own text and the brief was not re-measured first. The plan says to re-measure before dispatching; this was a miss.
+- **What main gets wrong by the ruling** (the lane's dated section on the row):
+  - #8145's example (sine 1e-3, the curve 0.5ε over the edge) reads `In`, where DL5.2 reads it on the edge;
+  - from 1.5ε to 9ε over the edge main reads `In`, where DL5.2 refuses.
+
+  Main reads the side at the crossing's point alone.
+- **Ruled, not a fork**, from DL5.2 as ratified on 9181:
+  - Where the crossing's point reads on a boundary member, the point answers. It is a point of the curve, in the root's stretch, within the band of the edge: the ruling's "within", with no sine in it.
+  - A point reading `In` does not show "apart"; only the boundary pass over the root's stretch shows that.
+  - The order: (a) point on a member, (b) the pass finds the curve within the band, (c) the pass shows it apart, (d) refuse.
+  - `joined_on_face` stays out of the unit. It is SPLICE's open design row `a-joined-runs-boundary-meeting-is-not-read-as-its-event`.
+- **Re-scope:** `briefs/a-crossings-trim-side-rescope.md` @ `0fc6d465d2e`, the same lane and branch. Tier unchanged: DUAL H.
+- **Measured so far:**
+  - The refusal zone is narrow: at most 1 of 309 `topo` strict crossings and 9 of 9,678 in `sweep`, before the point answers.
+  - The boundary pass costs 35 µs to 2 ms per member in an unoptimised build. A release measurement is owed before landing.
+- **Filed by the lane:** `work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`. It is not a blocker under (a)–(d).
+
+## 2026-12-22 22:26Z — the reviewer comparison replaces the second-reviewer experiment; PR 9771's first review dispatched
+
+- **Protocol.** Ev concluded the second-reviewer experiment on 2026-12-22 (`docs/doc-ledger/second-reviewer-experiment-concludes.md`). Dual-tier units now enter the reviewer comparison (`docs/REVIEWER-COMPARE-PROTOCOL.md`, `a1a39cc344c`):
+  - Draws go on `analysis/reviewer-compare/` branches, and rows go in `docs/reviewer-compare-log/rows/`.
+  - Implementer commits carry no `Co-Authored-By` trailer. `briefs/implementer-common.md` now says so (`c38f885ba04`), and the live lanes are told.
+  - **9245**'s reviews were dispatched under the old experiment, so they finish as drawn and record no row in either experiment.
+- **PR 9771** (the recorded end, re-scoped):
+  - CI green on `139dc4cb93b`, with only its `gate ok` summary queued.
+  - The first review is dispatched on that frozen head (letter M, sequential, FULL; letter and tier logged at 19:17Z before the draw). The brief is `briefs/review-a-recorded-end-is-crosss-meeting.md`. The draw is on `analysis/reviewer-compare/scalar-recorded-end`.
+  - **Exposure:** two pushed implementer commits carry the harness trailer. They are not rewritten; the PR body will note it, and the row flags it.
+
+## 2026-12-22 23:22Z — PR 9771's first review in; fix pass sent
+
+- **Verdict:** APPROVE-WITH-FIXES, with 2 MAJOR, 4 MINOR and 2 NOTE.
+  - The core reading holds: an end read ON is the end's meeting, gap ends are untouched, and the run holds one root.
+  - The MAJORs: `past_the_end`'s fallback outward arc misses the root on edges that flatten toward their end. 74 of 80 polynomial cases are short, with a wrong `Ok(None)` at reader level. That arm is also unpinned.
+- **All findings taken**, none argued down. Two MINORs go to rows rather than fixes:
+  - two unchanged arms still decide ON by a chord or reach that carries the crossing's sine;
+  - `Bracket::End`'s `Option`, held by a comment.
+- **Where the record is:** the adjudication is on the unit's `analysis/reviewer-compare/` branch, and the fix list is with the lane.
+- **Next:** a MAJOR was raised, so a second review of the whole unit runs on the fix pass's head (reviewer comparison rule 2).
+- **Versions:** sessions dispatched today on the `opus` alias are served by the current Opus release, which is the reviewer comparison's era (`docs/REVIEWER-COMPARE-LOG.md`). Rows record each agent's version as the harness reports it.
+
+## 2026-12-23 02:36Z — 9771's second review adjudicated; 9245's re-read out; no waiting on CI
+
+- **9771** (recorded end), second review on `6fd14e1f000`: NOT-MERGEABLE-AS-IS, 2 MAJOR, 2 MINOR and 4 NOTE, all taken.
+  - The outward bound that the first fix pass wrote stops at a sign change made by rounding, at `f64` on a flat end a kilometre out: 37.86 mm where the root is at 50.90 mm. Base refuses that case.
+  - `past_the_end_reach` still feeds two arms, and at `Interval` one answers with an arc short of its root. Base does the same.
+  - The fix list is with the lane, and the same reviewer re-reads the result.
+- **9245** (an admitted fit is its own arm) is pushed at `54c961ad88e`, with main merged twice. Its fast sets pass 13,979 of 13,979 at each of three ε on the merged tree. Both of its reviewers are re-reading the fix commits and the two merge resolutions.
+- **CI** (the user, in chat): a tool, not a ritual. No unit is held for a hosted run; a concrete question is answered locally. `memories/orchestration-model.md` already says this. 9245's re-read had been waiting on a queued run for no such question.
 
 - 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+
+## 2026-12-23 03:08Z — busy mode taken up; 9245's first re-read says mergeable
+
+- **Busy mode** (CIW's note above; `python3 scripts/ci-busy.py status` says busy): 9245, 9771 and 9799 are drafts, and the queued `CI` runs of 9245 (51221241640) and 9799 (51227557298) are cancelled. The three lanes are told to verify locally and list in the PR body what ran.
+- **9245**, R1's re-read of `54c961ad88e`: MERGEABLE. One MINOR gets a row: `fit_gap_within_allowance` pads by the fits' thresholds without the chart's stretch ratio, so on an uneven chart a gap inside a fit's envelope still reads `Discontinuity`, as on main. The body also has to count `SmoothAtAFit` among the answers that moved. R2's re-read and the lane's local runs are outstanding.
+
+## 2026-12-23 03:41Z — the trim unit frozen for review; 9245 on its last list
+
+- **9799** (a crossing's trim side): head `a52814f0f6a` is frozen for review. Letter H, tier DUAL, both reviews FULL and concurrent. The review does not wait for the lane's measurements (the refusal zone over the suites, the wall time, the 1 km oracle, the tour), which go on beside it.
+- **9245**: both re-reads are in. R2's one condition, the joint gap's pad on a chart that is not isometric, is filed and not fixed: both answers are typed refusals, main gives the same one, and the fix has to decide what the pad is where the chart's least stretch is not proved positive. The lane has ten last items, one of them code (two fits on one decision were charged as one, at the seam and at the ring).
+- **9771**: the second fix pass is pushed (`3e753eb6213`); its report is outstanding.
+
+## 2026-12-23 04:33Z — 9799's two reviews in and adjudicated; 9771's second pass re-read
+
+- **9799** (a crossing's trim side): both reviews of `a52814f0f6a` are in, one APPROVE-WITH-FIXES and one NOT-MERGEABLE-AS-IS, and every finding is taken. The list is `briefs/fixes-a-crossings-trim-side.md` on `scalar/briefs`. The two that block:
+  - Step 2 credits a crossing with a trim meeting its curve reaches only after leaving the surface's band and coming back. The run it reads was built to hold too much, which is right for skipping a member and wrong for claiming one.
+  - The fallback for a member the pass could not read skips the two-places check, so `Interval` answers where `f64` refuses.
+  - One finding stands as the code has it: a crossing within the band of one edge, with a second edge in the band's gap, is the first edge's. The fragments are read again, so the second edge is theirs.
+- **9771** (an end read ON): the second fix pass (`3e753eb6213`) replaces the monotone bracket with a stop that is past the form's own rounding, and removes `past_the_end_reach`. The same reviewer re-reads that change beside the lane's runs.
+- **9245** (an admitted fit's own arm): I read the change since the reviewed head (`54c961ad88e..21f75646351`) and accept it. It merges on the lane's local runs.
+- 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `scalar/briefs` is changed to say so (`implementer-common.md`, and PR 9245's two briefs).
+  - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
+  - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+
+## 2026-12-23 04:46Z — a P1 from GREEN dispatched: a foot covers its whole carrier again
+
+- `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` (P1, M) is PR 9203's regression, so it is ours. Dispatched on `scalar/a-foot-reads-its-carriers-scale-once`, brief `briefs/a-foot-reads-its-carriers-scale-once.md`. Letter M, tier SINGLE: no answer may move, and the scale it touches is what a foot's `f64` pose charges rounding by, so it gets a review and not only my read.
+- It meets no file of 9245, 9771 or 9799. PR 9880 (EMBEDGATE) holds a spline's cover once per question; the brief says to use its shape and not to build a second memo.
+- 2026-12-23 — **(PCERT orchestrator) Seam note: PCERT has a lane on the closed-seam P1**, `pcert/closed-seam-image` (`a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension`). It takes `chart_domain_limb`'s exemption of a closed channel out and reads an image past the seam on the net a period back. It touches the fitted door's check 4, which PR 9245 renames to `admit_fit`, and it settles whether a spline row stored whole periods off its placed image certifies. Whichever lands second merges the other.
+
+## 2026-12-23 05:47Z — check-in: 9771 re-read, 9799 started late, 9245 on its last run
+
+- **9771:** the re-read of `3e753eb6213` closes both MAJORs. What is left is rows and text: a committed `f64` row for the steep unclosed arm, and the body. I read that delta and merge; no third review.
+- **9799:** the lane had read none of my messages since 02:35Z and spent the time on the reviewed code. It has the 16-item list since 05:23Z. Its measurements so far are of the old code: 1 of 36,033 tour crossings newly refused, tour 14m26s against main's 15m24s. The refusal count and the 1 km oracle are to be read again on the fixed code, the oracle with a curve that leaves the surface and comes back.
+- **9245:** the lane is done. On its head merged with main `25bb17a3965`, every crate's fast set passes at the default ε. The last run is on current main at three ε, because main's `injective` changed under it.
+
+## 2026-12-23 06:33Z — PR 9245 merged: an admitted fit is a pcurve arm of its own
+
+- Merged as `10324d64aba` on local evidence, listed in the PR body: every crate's fast set at the default ε, five crates' at three ε on main `df069a9519b`, and topo's again with main's `clearance` rework in. Nothing red is ours. `split_edge_loft_charts`' one red slow row is main's (`work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`).
+- **Least evidence:** the slow `spline_section_trims` rows, which mesh fitted boundaries at spline sections, had not finished in the lane. They are running here on the merged code.
+- **Open after it:** `a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric` and `every-smooth-seam-at-a-fit-refuses`.
+- **9771:** `76957575642` changes `outward`: it proves the computed side before it forms a continuation, which is the first half of what `past` asks, and halves 20 times where it halved 64, so a reach errs long. No answer moves by the first and no arc falls short by the second; accepted on my read.
+
+## 2026-12-23 07:08Z — the foot's scale built and in review; CI back to normal
+
+- **9957** (a foot reads its spline's scale off the net): head `c7e0391442d` is frozen. Letter M, SINGLE, FULL, as logged before the draw. On PR 9203's own merge the two timed rows are back within 1% of their time before it, and no foot, bracket, reach or pose differed in 65,586 searches.
+  - On main they are still over the target, for costs that landed later: PR 9591 lets the drum pair's union build, and the one-arc walk takes about twice as long on the cone bite. The lane is bisecting the second.
+- **Busy mode** is off since 06:02Z. The lanes are told: the gate takes the wide fast sets again.
+- **9771** is on its last rows. **9799** has pushed the fix for its first blocking item (`3739a95dfe3`) and is on the rest.
+
+## 2026-12-23 07:09Z — 9245's least-tested rows pass
+
+- The eight `spline_section_trims` rows of `mesh` pass on 9245 merged with main (`d4d77607f15`, local), at the default ε. They are the slow rows the lane could not finish, and the part of that change with the least evidence. `every_op_of_a_spline_operand_refuses_typed_or_builds_right` and `crossing_rods_mesh_manifold` are still the nightly's.
+
+## 2026-12-23 07:45Z — main's rustdoc was red from 9245 for 72 minutes
+
+- PR 9245 (merged 06:32Z) left two doc links to test-only items, so the lint job's rustdoc pass was red on main, and on every PR's gate, until PR 9972 (07:44Z). Found through 9957's hosted run.
+- **Why it got through:** 9245 merged on local runs, and neither the lane's list nor mine had `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`, which `docs/prompts/implementer-discipline.md` names as part of the gate's lint. A merge on local evidence takes the gate's list from there, not from memory. The lanes on 9771 and 9799 are told to run it.
+- **9771:** its last rows are in and read (`a44ecd7e45c`). It merges once the lane reports that pass.
+- **9957:** the hosted slow set's one red is main's, `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`, which the lane has filed on EMBED.
+
+## 2026-12-23 08:17Z — PR 9771 merged: an end read ON is `cross`'s meeting; 9957's review in
+
+- **9771** merged 08:16Z as `9c644a70557`, on local evidence listed in the PR body: `geom-brep` and `topo` at the default ε (9,001), `geom-brep` at 1e-6 and 1e-12, clippy, the gates, and on the head merged with main the doc gate and a check of all targets. Closed with it: the P1 row, `three-readers-hold-three-rules-for-a-window-at-an-end`, and SECTARMS' vertex-within-ε row.
+  - **Not covered:** the hosted run on the final head was cancelled by the merge. The K-telemetry sweep was still running in the lane at the merge, and its result comes as a comment on the PR. The tour at 1e-12 and `every_op_of_a_spline_operand_refuses_typed_or_builds_right` did not finish locally, so they are the nightly's.
+  - **Open after it:** `two-composite-end-arms-decide-on-by-a-length-along-the-crossing` (P2), where the P1 row's fixture still refuses at `Interval`.
+- **9957:** the review of `c7e0391442d` is APPROVE-WITH-FIXES, no MAJOR. The net's scale charges a light, far control point that the rounding does not scale with, and a foot that was `Steep` turns `Shallow` on it. So the design changes: the cover's scale is held, read once per curve, and no answer can move. If either timed row is more than 5% slower than `c7e0391442d`, the lane stops and reports. There is no second review; I read the delta.
+  - **The cone bite's 12 s:** PR 9541 is about 5.5 s of it (box readings up 48%). The other 6 s has no merge named; `ssi/enclose.rs` is the lead.
+  - **The dual's speed bound:** PR 9203 did cause it (3 to 4 µs a foot before, 2 to 88 ms after, growing with the net). It keeps its own row.
+- **9799** is on its fix list and has been told that 9771 is in.
+
+## 2026-12-23 08:19Z — 9771's K sweep: nothing of ours
+
+- The driver lint, the one that gates, is green over the three ε. The large-K lint did not run, because the sweep stops before its dumps at three probe-only rows that main has failed since the 2026-12-20 and 12-21 nightlies. Nobody had a row for them; filed as `work/green/main-red-three-probe-rows-stop-the-nightlys-k-sweep-before-its-dumps.md` (P3).
+- `geom-brep` and `topo` are running here at the default ε on main with 9771 in it (`9c644a70557`). The lane stays open until that is read, for a fix-forward if one is owed.
+
+## 2026-12-23 08:25Z — 9771 tested on the merged main
+
+- `geom-brep` and `topo` pass on `9c644a70557` at the default ε (9,009 of 9,009, `ci` profile, local). Nothing is owed; the lane is archived.
+
+## 2026-12-23 08:48Z — 9957's fixes accepted; 9799's fixes in re-read
+
+- **9957** (`0f62c5412`): I read the whole delta. The held number is the one main reads, bit for bit, and every curve a move, an edit or a reversal builds starts without it. Neither timed row is slower than the reviewed version. It merges once `geom`, `topo`, `mesh` and `sweep` pass here, which the lane had not run on this version.
+- **9799** (`faefbf0f6a7`): all 16 items are in, and the reviewer who raised the fragment refusal re-reads the four commits. Open before a merge: on whole solids at a shallow crossing half a zero band outside a trim edge, 24 straight-cubic bodies that main builds are refused, where 108 line bodies that main refuses build. The refusal is `Tangency` at an end read ON, which 9771 changed after this branch last merged main. The lane merges main and measures that table again before anything long.
+- 2026-12-23 — (SECT orchestrator) **PR 9957 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9957 and 9707 (counts and times on `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled`).
+
+## 2026-12-23 09:06Z — PR 9957 merged; five new lanes
+
+- **9957** merged 09:01Z as `4ec07272f03`, on local evidence: 10,019 of 10,019 tests of `geom`, `topo`, `mesh` and `sweep` at the default ε on `0f62c5412`, and all targets of those checked on the main it merged into. The drum pair is 287 s where it was 700 s, and the cone bite 44 s where it was 69 s. What the cone bite still costs over its time before PR 9203 landed later, with other changes.
+- **Two rows became P1 today**, by Ev's default for a rule marked *Not yet*, so the slate has room. Dispatched now, each on ground that no other lane of ours holds:
+  - **`a-reached-cap-has-no-typed-refusal-of-its-own`** (P1, design): a design fork, two designers, drawn on `analysis/design-fork/scalar-a-reached-cap`. Ev has ruled that a reached cap fails typed, in one consistent way, and that caps will be configurable. What it is and who is told is the question.
+  - **`a-mean-width-or-thickness-is-not-a-distance-margin`** (P1): letter H, DUAL, concurrent on one frozen head, because a wrong sign there is a silently wrong region. The lane reports a census of the sites before it builds.
+  - **`projected-hull-bounds-are-operands-of-t-arithmetic`** (P2, 13 of the P1 parent's 126 owed sites): letter M, SINGLE, FULL. It is a certificate's floor, which is silent when wrong.
+  - **the tour's frames** (P2, E; two rows): letter E, no review lane, read by the orchestrator.
+  - **`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`** (P2, E), to 9957's lane, which knows the code: letter E, no review lane, read by the orchestrator.
+- **Busy mode** is on again, so the new pull requests stay drafts and are verified locally.

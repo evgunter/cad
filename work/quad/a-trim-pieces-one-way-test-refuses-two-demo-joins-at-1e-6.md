@@ -2,11 +2,11 @@
 id: a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6
 kind: issue
 title: At ε 1e-6 a trim piece's one-way test lands in band on a length the lane's own cut made short, so the teapot's spout and whole-pot unions refuse and the lily's joined leaf has no volume
-status: dispatched
+status: closed
 opened: 2026-12-22
+closed: 2026-12-23
 priority: P0
 cost: M
-branch: sectarms/trim-piece-degree-pad
 refs: [a-trimmed-face-windowed-at-a-round-recomputes-its-area-at-that-round, trim-piece-monotone-span-fold-drops-a-refused-window, main-red-the-rational-arms-reference-row-escalates-an-end-at-1e-6, curved-demo-joins-build]
 ---
 
@@ -57,3 +57,20 @@ lily wall 8's volume holds its mesh's there. `lily::wall8_measures` pins
 this refusal at 1e-6 and panics when it goes. Its arm for 1e-6, the row's
 id in `walls::CURVED_JOIN_STOPS` and in `work/splice/curved-demo-joins-build.md`'s
 `blocked_on` all go with it.
+
+## Closed (2026-12-23, PR 9889)
+
+The predicate is retired, and no block is refused for its shape. Each
+join measured alone at ε 1e-6, release, on the branch at `e30e37f0219`:
+
+- teapot wall 3 builds
+  (`teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first`,
+  181 s); it also builds at the default ε (229 s) and at 1e-12 (528 s);
+- teapot wall 4 builds (`every_teapot_wall_is_attempted_by_the_suite`,
+  149 s);
+- lily wall 8 builds, meshes closed and measures 0.0579238 ± 6.4e-7 m³,
+  against 0.0579238 ± 1.7e-6 at 1e-9 and its mesh's 0.0578551 at δ 3e-4
+  (`lily::wall_probes`).
+
+The sliver itself is pinned in the lane by
+`a_knot_just_past_a_uniform_cut_is_no_sliver_block`.

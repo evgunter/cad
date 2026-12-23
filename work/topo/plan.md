@@ -3,9 +3,8 @@
 **STATUS: OPEN (2026-09-04).** Live state is `log.md`'s tail and the
 item files beside this plan, never this file.
 
-Branch prefix: **`topo/`**. Away-channel tag `(TOPO orchestrator)`.
-A/B band **2700–2799** (`docs/MODEL-AB-LOG.md` owns every live
-experiment number).
+Branch prefix: **`topo/`**. Away-channel tag `(TOPO orchestrator)`. A/B
+band **2700–2799**.
 
 ## Why this program exists
 
@@ -104,14 +103,8 @@ By priority, with the cheap E rows taken as drive-bys:
 
 ## Review posture
 
-Per unit, at spec time, on the tiers in
-`memories/orchestration-model.md`. The orchestrator's read covers
-mechanical changes; a single review (style, or full with claims to
-falsify) is the default; a dual review covers especially tricky logic
-or an architectural decision that would be hard to change later. The
-tier and its one-line reason sit on the unit's item or in the log at
-dispatch. A dual is a row in `docs/DUAL-REVIEW-LOG.md`, run by
-`docs/DUAL-REVIEW-PROTOCOL.md`.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## RESTATE's slate, merged in 2026-11-02
 
@@ -216,9 +209,8 @@ Parked: five boolean declaration rows on `intent-stage4-is-built`; `a-boxed-rota
 
 ### Review posture
 
-The repo-wide tiers apply (`docs/DUAL-REVIEW-PROTOCOL.md`, `memories/orchestration-model.md`):
-- an M unit gets one review, plus a second after the fix pass if the first raises a MAJOR;
-- E rows take the orchestrator's read.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ### Exit shape
 
