@@ -1249,6 +1249,12 @@ mod document_name_and_checks_window {
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
+        // Saved, so Add part… has a folder to list (it is greyed before
+        // the first save).
+        driver
+            .save(&common::tempdir("escape-every-window-doc").join("doc.pncad"))
+            .expect("the document saves");
+        assert!(driver.session().path().is_some(), "the premise: saved");
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
