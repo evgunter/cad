@@ -4356,3 +4356,71 @@ merged with main. The report is `reviews/10080.md` on `ux/briefs`.
   there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
 - An end that is kept can be one the new verb refuses. The row then says so,
   with the typed numbers still in it.
+
+**14:46Z. Mating two added parts** (PR 10093, one full review, and my own read of
+the round after it). Landed on a full local run of the viewer's suite merged
+with main. The report is `reviews/10093.md` on `ux/briefs`.
+
+- **One answer to "did the editor take this pick"**, and it is the tool's own.
+  The first version asked again by what was selected, so closing the editor
+  left another part selected whenever the copy had been reached by its face,
+  with **Delete** beside it.
+- **A sense is named only after it was asked and agrees.** Turning a frame over
+  is a turn about its own x, so it says nothing of a direction along x.
+- **A space's number is a position**, so it can change when another space goes.
+- A layout saved before today marks no frame as an insert's, so its frames count
+  as a person's and are still said.
+- New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
+- 2026-12-23, from ONEROUND: the red you reported on PR 9907 (the browser build's clippy, `lever` and `ends` in `crates/topo/src/props.rs`) is fixed by the PR that brings this note: `SignReading::Exact` holds the volume alone and `ends` is gone. Your command runs clean on it. The row is closed, so nothing needs adding to it.
+
+**15:39Z. A test over the limit on main, from PR 10093.** The gate's time check read
+`one_mate::rv_the_sense_named_is_one_that_agrees` at 2.36 s against 1.0 s, on
+every PR that runs the viewer's tests. It is in the slow set now. **Class:** a
+landing on a local run never has its new tests' hosted times read, since that
+check is a step of the hosted run alone. From now on I read the local times of a
+landing's new tests too, at about a sixth of what they cost here.
+
+**16:08Z. A broken requirement is said without being selected** (PR 10094, one
+full review). Landed on a full local run of the viewer, editor-core and pncad
+suites, merged with main and with PRs 10087 and 10088. The report is
+`reviews/10094.md` on `ux/briefs`.
+
+- **The badge is red for a broken requirement, and for that alone.** Ev asked on
+  2026-12-10 for checks that are "not loudly" said, of findings, and those stay
+  quiet. A requirement is what a person asked for, so a broken one is loud. To
+  turn it back is one tone in `frame::checks_badge`.
+- **Class:** an `_ => None` over a family of values hid a broken requirement
+  from three surfaces. Each match over a verdict now names its arms.
+- New rows: `a-part-with-a-broken-requirement-says-nothing-where-it-is-used`,
+  `a-clearance-between-two-bodies-names-the-faces-beside-the-gap`,
+  `a-failure-put-away-comes-back-over-a-rename`.
+
+**16:09Z. A requirement's bound is typed on its row** (PR 10088, one full
+review). Landed on the same local run as PR 10094. The report is
+`reviews/10088.md` on `ux/briefs`.
+
+- **A new requirement opens at zero, with its bound's field selected.** I had
+  ruled that it open on the measured value, and took that back: zero holds for
+  any real gap, and only a gap read through material is broken by it, which is
+  true of it.
+- **Class:** refused text was kept at one slot's field and dropped at every other
+  one. Text of the wrong kind now stays wherever a value is typed, with the
+  reason under it (`Refusal::keeps_text`).
+- New rows: `a-tools-other-choices-say-nothing-of-themselves`,
+  `a-count-field-cuts-the-fraction-off-what-is-typed`,
+  `a-gap-or-distance-is-offered-on-faces-that-are-not-parallel`,
+  `a-gap-through-material-does-not-point-at-a-distance`.
+
+**16:15Z. The document will hold an outline that is not finished** (Ev,
+PR 10075). Fifty presses of a knob's outline were lost to one click on empty
+space, because the outline was held beside the document until it closed. Each
+step of it will be an ordinary edit: saved, undone and redone.
+
+- **Ev's one question was whether steps out of order would still type check
+  when they are loaded.** They do, since the steps as written and the finished
+  outline are two types already, and only evaluation makes the second from the
+  first. The profile page now says so.
+- **The price that Ev took**: while the outline of a finished part is reworked,
+  the part's solid is off the screen until the outline closes again.
+- The build is `ux/outline-held`: the doors and evaluation first, and the
+  profile editor once the three branches that are in `drafts.rs` have landed.

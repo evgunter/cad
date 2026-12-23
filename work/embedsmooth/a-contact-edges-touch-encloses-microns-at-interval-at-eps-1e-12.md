@@ -19,6 +19,8 @@ PR 9695's merge (`a74605c5a`, 2026-12-23), which reads each piece of the cover a
 - `surgery contact edge` (`crates/sweep/src/blend/surgery.rs:6816`), `Escalated { check: Transversality }` on `contact_touch`, decided in `touch` (`crates/geom-brep/src/contact.rs:801`) on the bounds `sine_bounds` (`:697`) reads off each piece of `decide_cover`'s cover (`:1125`): the four-arc barrel (`h = 0.5`, `r = 0.05`), at edge `5v1`, `[0, 5.963e-6]` locally and `[0, 5.690e-6]` on a hosted runner (probe 51196093942), and of that size still since PR 9695. That is six orders wider than the `shared_row_touch` enclosure that went.
 - `Join { Kernel { SeamUnspanned } }`, minted from the must-carry rule's `Span` rung in `seam_refusal` (`crates/topo/src/boolean/ops.rs:4144`), where `WedgeWalk::contact_class` (`crates/geom-brep/src/edge_wedge.rs:841`) decides no class for a tangency: a seam reads smooth at its stations and no bound carries that along it. The stadium's rim across two cuts (`r = 0.1` and `r = 0.25`, each as built and off the grid; off the grid at 0.1 it stopped on the touch before PR 9695) and the slot's run with a cut on a section's tangent point (`r = 0.25`, off the grid).
 
+- The holed plate moved, `a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose` (`crates/sweep/tests/self_intersection_proves_injectivity.rs`, added 2026-12-23 by PCERT's `pcert/mirrored-shared-rows`): `f64` passes, and at `Interval` the finish of a moved image refuses on `contact_touch`, first at edge `6v3`, `[0, 7.069e-8]`, then `8v3`, `[0, 7.459e-8]`. The row is red at 1e-12 on main `ee46b62508`, with the same edges and digits as on that branch.
+
 All of them build at `f64` at every ε, and at `Interval` at 1e-9 and 1e-6. Each touch is exact in the geometry (a rolling ball's band meets its support tangent along the edge), so the width is the reader's. Its cause is not read.
 
 ## Pins
@@ -33,3 +35,9 @@ A listed rim that builds, or stops otherwise, reds its row. A touch is held with
 Read what widens the touch on the barrel's edge `5v1`, and what the seams across the cuts lack to be read, and tighten those readings, not the band. Then take the entries off both lists.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(/a_four_arc_barrel_fillets_whole|a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval/)'`.
+
+**2026-12-23 (PCERT, `pcert/mirrored-images`).** The stadium's sections
+stand as shared rows when it is turned about a generic axis, so four of
+its fillets across a cut now reach this row's touch (hi 5.3e-8 to
+5.6e-8): `band_mixed_chain_across_a_cut::TOUCH_UNREAD`. The slot's run
+at 0.1, off the grid, joins `SEAM_UNREAD` there.

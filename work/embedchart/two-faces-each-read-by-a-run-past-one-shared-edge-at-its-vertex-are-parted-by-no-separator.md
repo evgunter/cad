@@ -37,3 +37,18 @@ A separator for two runs that share one arc and part at its end, or a
 presentation of one of the two that stops at the vertex. It is needed
 only once a sphere reads the one-shared straight angle (the row in
 `refs`, choice A's second half).
+
+## 2026-12-23: two more bodies, past a decided angle (`embedgate/one-shared-run`)
+
+The one-shared straight angle is read on every chart since that lane. No
+body it reaches stops here at a straight angle: the partner is then read up
+to the vertex, its zero on the shared cell. Two bodies stop here once a
+corner of two section splines at a decided angle is read too (scratch build
+alone):
+
+- `sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume`, ∪: cylinders `8v3` and `11v1` at 10v1, past `24v1` along `6v1` and along `23v1`;
+- `sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op`: sphere `3v5` and cylinder `4v1` at 10v1, past `15v1` along `17v1` and along `13v1`.
+
+That corner is
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`,
+which waits on this row.

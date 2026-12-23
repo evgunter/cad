@@ -245,6 +245,10 @@ mod profile_edit;
 mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
+#[path = "requirement_broken.rs"]
+mod requirement_broken;
+#[path = "requirement_broken_review.rs"]
+mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
 #[path = "review_6302.rs"]

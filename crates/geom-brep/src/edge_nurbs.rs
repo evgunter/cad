@@ -2615,7 +2615,8 @@ fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T
 /// [`tangent_touch_limb`]): the residual of the carrier's own description
 /// against each of `operands`, with the carrier's parameter free (`free`
 /// mints it). Each operand is read as the composite reads it, its frame
-/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`]), so each
+/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`], the
+/// operand itself at an enclosure scalar), so each
 /// residual is of the surface the margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
@@ -4022,6 +4023,10 @@ mod tests {
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
             OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::EndUndecided {
+                end: 0,
+                cause: undecided,
+            },
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
             OneArcRefusal::NodeUnclaimed {

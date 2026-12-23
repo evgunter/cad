@@ -69,6 +69,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "heading" => SlotId::Heading,
         "clearance_low" => SlotId::ClearanceBound(BoundEnd::Low),
         "clearance_high" => SlotId::ClearanceBound(BoundEnd::High),
+        "bound" => SlotId::Bound,
         // The operands, by their field's word (D10: an operand is a
         // slot written through the same door).
         "profile" => SlotId::Operand(OperandSlot::Profile),

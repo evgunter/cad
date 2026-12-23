@@ -428,6 +428,24 @@ pub mod test_support {
         crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
     }
 
+    /// **The band the point door is handed for the centre of a cell clear
+    /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
+    /// where the verdict's is `band`. `None` for a face with no surface.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn trim_band(
+        body: &Body<f64>,
+        face: crate::FaceKey,
+        band: geom_core::Band,
+    ) -> Option<geom_core::Band> {
+        use crate::cell_region::{lift_boundary, placement_band};
+        let surface = body.face_surface(face).ok()?;
+        Some(placement_band(
+            surface,
+            &lift_boundary(body, face, band),
+            band,
+        ))
+    }
+
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
@@ -1369,7 +1387,9 @@ pub mod test_support {
     /// constant.
     #[must_use]
     pub fn gate_sign<T: Real>() -> crate::Settle<T> {
-        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
+        crate::Settle::Sign {
+            name: crate::validate::PLUS_V_SIGN,
+        }
     }
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
@@ -1821,10 +1841,10 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
-    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
-    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
-    classify_shells_structural, mass_properties, mass_properties_structural,
+    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
+    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
+    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
+    mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;

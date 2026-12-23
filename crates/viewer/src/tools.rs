@@ -181,6 +181,19 @@ impl ToolKind {
         }
     }
 
+    /// What [`Self::button`] says on hover, for a tool whose name does not
+    /// say what is made in it: mates are made in the placement editor, and
+    /// a person looks for them by that word.
+    pub fn hover(self) -> Option<&'static str> {
+        match self {
+            Self::Place => Some(
+                "place a copy of a body, and set where it stands: mates to other parts, \
+                 offsets and turns",
+            ),
+            _ => None,
+        }
+    }
+
     /// The words on the button that commits this tool's edit. The
     /// placement editor has none: it commits each change as it is made.
     pub fn commit(self) -> String {
@@ -964,6 +977,9 @@ pub struct Tools {
     /// The tools left holding what goes with them, and why, not yet said
     /// ([`Self::take_dropped`]).
     left: Vec<(Left, DropWhy)>,
+    /// The picks last fed that a row of the open placement editor took
+    /// ([`Self::take_answered`]).
+    answered: Vec<Selection>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
@@ -1757,6 +1773,7 @@ impl Tools {
             open: _,
             opened_on: _,
             aside: _,
+            answered: _,
             on_face_rest: _,
             left,
             datum_kind: _,
@@ -1857,6 +1874,7 @@ impl Tools {
         ops: &[SessionOp],
     ) -> Vec<ToolNotice> {
         let mut notices = Vec::new();
+        self.answered.clear();
         if self.opening()
             && let Some(OpenedOn { selection, .. }) = self.opened_on.take()
             && self
@@ -1891,8 +1909,12 @@ impl Tools {
                 (Some(on), Some(tool)) => tool.repicks(&on.selection, selection),
                 _ => false,
             };
+            let edited = self.placement().is_some_and(|tool| tool.door().is_some());
             let (taken, said) = self.feed_pick(doc, index, landed, selection);
             notices.extend(said);
+            if taken && edited {
+                self.answered.push(selection.clone());
+            }
             match (taken, again) {
                 (true, true) => self.opened_on = None,
                 (true, false) => self.picked(),
@@ -1909,6 +1931,13 @@ impl Tools {
             }
         }
         notices
+    }
+
+    /// **The picks last fed that a row of the open placement editor
+    /// took** ([`Self::feed_drawn`]), handed over: each answers its row,
+    /// and leaves the selection as it is.
+    pub(crate) fn take_answered(&mut self) -> Vec<Selection> {
+        core::mem::take(&mut self.answered)
     }
 
     /// One pick fed to the open tool ([`Self::feed_drawn`]): whether the

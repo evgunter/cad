@@ -70,12 +70,12 @@
 //! (a tangent) rests on the carrier's branches being apart, not on `On`.
 //! No reader rests on which of two candidate feet was kept, and their
 //! comparison is a heuristic's, decided outside the log
-//! (`curve_foot_nearer`).
+//! (`FootRead::Nearer`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`curve_carrier_gap`). **Off the carrier** is decided only on a lower
+//! (`CarrierRead::Gap`). **Off the carrier** is decided only on a lower
 //! bound on the point's distance from the whole carrier, past the band
-//! (`curve_carrier_clear`), so a poor foot can cost an escalation but
+//! (`CarrierRead::Clear`), so a poor foot can cost an escalation but
 //! never a wrong `Off`. The lower bound, per kind:
 //!
 //! - a line and a circle: the exact distance;
@@ -91,10 +91,10 @@
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
 //!   less its reach (its half-span times the carrier's greatest speed,
-//!   [`crate::carrier_speed`]) decides positive (`curve_carrier_piece_clear`).
+//!   [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
-//!   band (`curve_carrier_piece`): no later piece can make it off. A
+//!   band (`CarrierRead::Piece`): no later piece can make it off. A
 //!   walk past [`geom_core::bisect::PIECE_BUDGET`] refuses
 //!   ([`PieceWalkRefusal::Exhausted`]), and a speed bound that is zero or
 //!   poison refuses on kind ([`PieceWalkRefusal::Unbounded`]). A rational
@@ -117,11 +117,13 @@
 //! off where every piece clears, and otherwise the straddle below.
 //!
 //! The lower bound on the band's zero side and the gap past it straddle
-//! the whole band (`curve_carrier_straddle`): only a carrier bending
+//! the whole band (`CarrierRead::Straddle`): only a carrier bending
 //! tighter than the band resolves, or a poor foot, allows it, and it
 //! escalates.
 
+use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Step, bisect};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
@@ -130,6 +132,32 @@ use geom_core::{
 
 use super::Curve3;
 use super::one_foot::StoresFoot;
+
+geom_core::decisions! {
+    /// **What a point is read against a carrier by** (module docs).
+    pub enum CarrierRead {
+        /// Whether a lower bound on the point's distance from the whole
+        /// carrier clears the band.
+        Clear,
+        /// The lower bound in the band's zero and the gap past it: two
+        /// decided readings of one distance no margin of either says.
+        Straddle,
+        /// The distance from the point to its foot on the carrier.
+        Gap,
+        /// A gap in the band's zero at a foot nothing admitted, which
+        /// certifies no parameter.
+        Unadmitted,
+        /// Whether the carrier has a speed the piece walk can halve by.
+        Speed,
+        /// Whether a piece of the carrier stands past the band from the
+        /// point.
+        PieceClear,
+        /// Whether a piece stands past the band from a ball about the point.
+        PieceClearBy,
+        /// Whether a piece's reach is within the band, where the walk stops.
+        Piece,
+    }
+}
 
 /// A point's foot on a carrier, made only by [`Curve3::foot`] and
 /// [`Curve3::foot_within`], holding the point and the carrier it was
@@ -176,7 +204,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// carries, so no reader decides along on it (a reader that does
     /// reads [`OnCarrier::On`]'s `t` with its `reach`). Where two
     /// candidates tie, which one is kept is a heuristic's choice
-    /// (`curve_foot_nearer`), and the two can lie on different branches of
+    /// (`FootRead::Nearer`), and the two can lie on different branches of
     /// a spline. The point's parameter is [`OnCarrier::On`]'s or
     /// [`Self::nearest`]'s. A closed carrier's is not reduced to any
     /// branch.
@@ -255,7 +283,8 @@ impl<'c, T: Decide> Foot<'c, T> {
             });
         }
         let clear = match self.carrier.clearance(self.q) {
-            Some(lower) => decide_reported("curve_carrier_clear", Margin::of(lower), band),
+            Some(lower) => decide_reported(CarrierRead::Clear, Margin::of(lower), band)
+                .map_err(Escalation::erased),
             None => {
                 match self.carrier.walk_kept(
                     self.q,
@@ -280,7 +309,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             ) => Ok(OnCarrier::Off),
             (_, Err(diag)) | (Err(diag), _) => Err(diag.into()),
             (Ok(low), Ok(high)) => Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(
-                straddle("curve_carrier_straddle", low, high, band),
+                straddle(CarrierRead::Straddle, low, high, band).erased(),
             ))),
         }
     }
@@ -304,7 +333,7 @@ impl Held {
 
 impl<T: Decide> Foot<'_, T> {
     /// The gap read for every candidate the foot's check admits
-    /// (`curve_carrier_gap`). An admitted foot's is lengthened by its
+    /// (`CarrierRead::Gap`). An admitted foot's is lengthened by its
     /// reach, for the other parameters its check would have handed on. The
     /// model's parameter is one stated number ([`Held::reach`]), so there
     /// is nothing to lengthen by, and its gap is read alone: a reach of
@@ -312,10 +341,13 @@ impl<T: Decide> Foot<'_, T> {
     /// ([`Margin::less`]), over which no gap is proved zero.
     ///
     /// At a foot nothing admitted, a gap read in the zero certifies no
-    /// parameter: it is refused under `curve_carrier_unadmitted`, so the
+    /// parameter: it is refused under `CarrierRead::Unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
-        let alone = || decide_reported("curve_carrier_gap", Margin::of(self.gap), band);
+        let alone = || {
+            decide_reported(CarrierRead::Gap, Margin::of(self.gap), band)
+                .map_err(Escalation::erased)
+        };
         match self.held {
             Held::Model => alone(),
             Held::Admitted(reach) => {
@@ -324,7 +356,8 @@ impl<T: Decide> Foot<'_, T> {
                 } else {
                     reach
                 };
-                decide_reported("curve_carrier_gap", Margin::of(self.gap).less(-reach), band)
+                decide_reported(CarrierRead::Gap, Margin::of(self.gap).less(-reach), band)
+                    .map_err(Escalation::erased)
             }
             Held::Seed(_) => {
                 let gap = alone()?;
@@ -332,11 +365,12 @@ impl<T: Decide> Foot<'_, T> {
                     return Ok(gap);
                 }
                 Err(geom_core::k_stats::gate_rejection(
-                    "curve_carrier_unadmitted",
+                    CarrierRead::Unadmitted,
                     gap,
                     band,
                     geom_core::SizedPass::NonZero,
-                ))
+                )
+                .erased())
             }
         }
     }
@@ -344,7 +378,7 @@ impl<T: Decide> Foot<'_, T> {
     /// **The foot settled again from a piece the Off's walk keeps**
     /// (module docs, "Where the walk keeps a piece"): from `mid`, the kept piece's
     /// middle, held to the carrier's domain, `On` where its gap decides
-    /// zero (`curve_carrier_gap`). A gap that does not is no answer: its
+    /// zero (`CarrierRead::Gap`). A gap that does not is no answer: its
     /// reading is superseded, since the walk's decides.
     #[expect(
         clippy::disallowed_methods,
@@ -463,7 +497,7 @@ pub enum CarrierEscalation {
     /// A decision the answer rests on fell in the band's gap.
     InBand(Indeterminate),
     /// The lower bound on the band's zero side and the gap past it
-    /// straddle the whole band (`curve_carrier_straddle`): two decided
+    /// straddle the whole band (`CarrierRead::Straddle`): two decided
     /// readings of one distance that no margin of either says.
     Straddle(Indeterminate),
 }
@@ -838,7 +872,7 @@ impl<T: Decide> Curve3<T> {
                     ..self.foot_at(q, t)
                 };
                 let farther = choose(
-                    "curve_foot_nearer",
+                    FootRead::Nearer,
                     Margin::of(at.gap - from.gap).less(band.zero()),
                     "F32",
                 );
@@ -1062,8 +1096,8 @@ impl<T: Decide> Curve3<T> {
     /// **Whether `q` is clear of the interval `(t0, t1)` of the carrier**
     /// by the certified piece walk (module docs): every piece's middle
     /// point's distance less its reach decides positive
-    /// (`curve_carrier_piece_clear`); `Near` at the first piece that does
-    /// not, once its reach is within the band (`curve_carrier_piece`). A
+    /// (`CarrierRead::PieceClear`); `Near` at the first piece that does
+    /// not, once its reach is within the band (`CarrierRead::Piece`). A
     /// lower bound on `q`'s distance from the interval, past the band,
     /// where it is `Clear`.
     ///
@@ -1092,7 +1126,7 @@ impl<T: Decide> Curve3<T> {
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// interval `(t0, t1)` of the carrier**: [`Self::clear_of`]'s walk,
     /// each piece's middle point's distance less its reach less `radius`
-    /// deciding positive (`curve_carrier_piece_clear_by`). A lower bound,
+    /// deciding positive (`CarrierRead::PieceClearBy`). A lower bound,
     /// past the band, on the distance from the ball to the interval, in
     /// metres, where it is `Clear`. `Near` at the first piece that does
     /// not clear once its reach is within the band, where some point of
@@ -1134,7 +1168,7 @@ impl<T: Decide> Curve3<T> {
         let hi = crate::carrier_speed::speed_range(self).1;
         if !geom_core::is_finite_length(hi.get())
             // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            || geom_core::k_stats::prove("curve_carrier_speed", Margin::of(hi.get()))
+            || geom_core::k_stats::prove(CarrierRead::Speed, Margin::of(hi.get()))
                 != Ok(Sign::Positive)
         {
             return Err(PieceWalkRefusal::Unbounded.into());
@@ -1142,13 +1176,11 @@ impl<T: Decide> Curve3<T> {
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let clear = match clear {
-                    Clear::Point => decide_reported(
-                        "curve_carrier_piece_clear",
-                        Margin::of(p.gap - p.reach),
-                        band,
-                    ),
+                    Clear::Point => {
+                        decide_reported(CarrierRead::PieceClear, Margin::of(p.gap - p.reach), band)
+                    }
                     Clear::Ball(radius) => decide_reported(
-                        "curve_carrier_piece_clear_by",
+                        CarrierRead::PieceClearBy,
                         Margin::of(p.gap - p.reach - radius),
                         band,
                     ),
@@ -1164,7 +1196,7 @@ impl<T: Decide> Curve3<T> {
                 }
                 if matches!(
                     // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-                    decide("curve_carrier_piece", Margin::of(p.reach), band),
+                    decide(CarrierRead::Piece, Margin::of(p.reach), band),
                     Ok(Sign::Negative | Sign::Zero)
                 ) {
                     return PieceStep::Stop((p.mid, clear));
@@ -1173,7 +1205,10 @@ impl<T: Decide> Curve3<T> {
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {
-            Some((mid, clear)) => (Clearance::Near(clear), Some(kept(mid))),
+            Some((mid, clear)) => (
+                Clearance::Near(clear.map_err(Escalation::erased)),
+                Some(kept(mid)),
+            ),
             None => (Clearance::Clear, None),
         })
     }
@@ -1280,7 +1315,7 @@ fn at_a_point<T: Decide>(t: T) -> T {
 /// which, since a foot's parameter is read only where something
 /// certifies it ([`OnCarrier::On`], [`Foot::nearest`]).
 fn smaller<T: Decide>(a: T, b: T) -> bool {
-    match choose("curve_foot_nearer", Margin::of(b - a), "F32") {
+    match choose(FootRead::Nearer, Margin::of(b - a), "F32") {
         Pick::Positive => true,
         Pick::Negative | Pick::Tie => false,
     }

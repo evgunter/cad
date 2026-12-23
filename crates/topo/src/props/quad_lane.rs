@@ -920,10 +920,9 @@ fn length_bound(e: &LoopEdge<Interval>) -> Result<f64, PropsError> {
         // The carrier's certified speed sup over its whole domain, crossed
         // to metres over the edge's span.
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-            let Some(c) = e.carrier.whole_net() else {
-                unreachable!("a spline has a net");
-            };
-            let len = c.speed_upper_bound().to_meters(Interval::point(span));
+            let len = geom::carrier_speed::speed_range(&e.carrier)
+                .1
+                .to_meters(Interval::point(span));
             if !len.is_certified() {
                 return Err(PropsError::QuadratureUnsupported {
                     what: "a B-spline rim whose speed bound is not certified",
@@ -2095,13 +2094,14 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        chords.push(TrimChord {
+        let chord = TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
-        });
+        };
+        chords.push(quad::trim_past_seam(chord, payload, band)?);
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —
