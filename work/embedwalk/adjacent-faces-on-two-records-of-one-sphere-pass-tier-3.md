@@ -15,7 +15,7 @@ A unit ball built as two lunes through `mvfs`, `mev` and `mef`, its second
 face given `FaceSurface::New` with the first face's sphere, finishes: its
 two faces wear two records of one sphere and share both meridians. Tier 3
 has no check that refuses the pair. Its mergeable-face check (check 12 in
-`validate`'s docs, `crates/topo/src/validate.rs:7160`) reads planar pairs
+`validate`'s docs, `crates/topo/src/validate.rs:7151`) reads planar pairs
 only.
 
 DESIGN `[coincidence.door]` says two distinct records at rest are two
