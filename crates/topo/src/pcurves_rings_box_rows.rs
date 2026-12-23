@@ -8,13 +8,6 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-test_utils::gated_to![
-    "crates/topo/src/pcurves_rings.rs",
-    "crates/topo/src/chain_parity.rs",
-    "crates/topo/src/spline_trim.rs",
-    "crates/geom-core/src/interval.rs",
-];
-
 use geom::Surface;
 use geom_brep::{Channel, Pcurve, Period};
 use geom_core::predicate::Band;
