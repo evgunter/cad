@@ -7,7 +7,7 @@ opened: 2026-12-14
 priority: P1
 cost: M
 refs: [a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span, a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone, three-readers-hold-three-rules-for-a-window-at-an-end, 9249, 9241]
-branch: scalar/a-recorded-end-reads-its-run
+branch: scalar/a-recorded-end-is-crosss-meeting
 ---
 
 Found by the review of PR 9249 (`scalar/a-past-the-end-window-holds-its-root`, MAJOR 1, demonstrated). Ruled 2026-12-14: the refusal stays, and the reading is filed here.

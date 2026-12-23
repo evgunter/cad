@@ -4,6 +4,9 @@ kind: issue
 title: Meet decides its planes' parallelism as a dimensionless sine against a length band, with no lever
 status: open
 opened: 2026-10-10
+priority: P2
+cost: M
+design: true
 ---
 
 

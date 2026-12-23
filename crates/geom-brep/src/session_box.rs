@@ -1,5 +1,5 @@
-//! **The session box's decision** (`crates/geom-core/README.md`, "Float
-//! rounding", "The session box"): the one core every ask of the box
+//! **The session box's decision** (`crates/geom-core/README.md`,
+//! "The session box"): the one core every ask of the box
 //! reaches, whatever region it is asked of. A region is read from
 //! outside as its cover and from inside off points known to lie on it.
 //! It is in the box only where its cover is; one with a point past it is

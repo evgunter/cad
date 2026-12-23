@@ -5,6 +5,7 @@ title: A side decided Zero still refuses SideSignBudget when its sign is not res
 status: open
 priority: P3
 opened: 2026-12-15
+cost: E
 ---
 
 

@@ -23,17 +23,18 @@ standing rules:
   the work", except the switch runbook, which is read only when
   switching.
 - The protocol of each experiment it has in flight
-  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/REVIEWER-COMPARE-PROTOCOL.md`).
 
 Ev's standing instructions for implementation work:
 
 - The top-level agent is **orchestrator and (meta-)reviewer**: central
   planning and design decisions stay with it; coding and reviews are
   delegated to subagents, which may spawn their own. **Which model
-  runs a phase**: an implementer and its fix pass run on Opus 5.5,
-  and a review on Fable 5.2 unless its tier below says otherwise (Ev,
-  2026-12-04, concluding the model comparison); an experiment that specifies a phase's model
-  governs it ([[experiments]]); anywhere else, use the default, or
+  runs a phase**: an implementer and its fix pass run on Opus,
+  whichever version is current, and a reviewer runs on the model its
+  experiment gives it (Ev, 2026-12-22): the review tiers below name
+  the experiment. Any other phase an experiment specifies follows that
+  experiment ([[experiments]]); anywhere else, use the default, or
   whatever you would normally choose (Ev, 2026-11-10).
 - **Prioritize latency: parallelize whenever possible** (Ev,
   2026-11-14). Wall-clock time to done is the cost to minimize. Work
@@ -58,12 +59,12 @@ Ev's standing instructions for implementation work:
   the unit's item file names the tier and its one-line reason at
   dispatch, so no call is invisible.
   - **Orchestrator's read**: a mechanical change, where neither
-    correctness nor style is meaningfully at risk, merges on green CI
-    and the orchestrator's own read — no review lane.
-  - **Single review** (the default): one reviewer, on Fable 5.2.
-    The orchestrator may put an easy unit's review on Opus 5.5
-    instead, where the change can be read and believed and a missed
-    defect would be cheap; the tier line names the model and why.
+    correctness nor style is meaningfully at risk, merges once verified,
+    on the orchestrator's own read — no review lane.
+  - **Single review** (the default): one reviewer, on the model
+    drawn for it, Opus or Fable, by
+    `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
+    unit's review included; read it at dispatch.
     **When Fable's usage limit is exhausted**, a single review the
     orchestrator judges low-risk runs on Opus without asking Ev, and
     the unit's log says so; any other single review waits for Ev,
@@ -77,9 +78,9 @@ Ev's standing instructions for implementation work:
     it, the review carries the correctness claims too.
   - **Dual review**: logic that is especially tricky, or an
     architectural or design decision whose impact is broad or which
-    would be hard to change later. Who its reviewers are and how they
-    run is `docs/SECOND-REVIEWER-PROTOCOL.md`'s alone ([[experiments]]),
-    so read it at dispatch.
+    would be hard to change later. Its two reviewers are one Opus and
+    one Fable, and how they run is `docs/REVIEWER-COMPARE-PROTOCOL.md`'s
+    alone ([[experiments]]), so read it at dispatch.
 - **Continue autonomously** to the next genuine branch point. High-
   confidence design PRs (dominant-argument conventions, faithful
   elaborations of a ratified plan) self-merge with their full writeups;
@@ -179,7 +180,7 @@ Ev's standing instructions for implementation work:
   including a merge commit whose conflict resolution touched only those.
   A render is `render.yml`'s own `render(<lane>)` commit, `[skip ci]` on
   a branch whose `[render]` commit is the green one. A commit that
-  reaches code re-earns the gate.
+  reaches code is verified again, locally or on CI.
 - **Merging is your judgement, and CI is a tool for it, not a ritual**
   (Ev, 2026-11-22 and 2026-11-23). You can always merge when you think
   that is right. A check still running, or still queued, is no reason
@@ -204,6 +205,27 @@ Ev's standing instructions for implementation work:
   for more than a few seconds, you may combine the work in flight
   into a single PR. Anything that waits on Ev keeps its own PR, so it cannot
   hold the rest hostage.
+- **Busy mode (Ev, 2026-12-23): while PR gates wait a long time for
+  runners, runners go to gates and to little else.** Its switch is in
+  the repo: `python3 scripts/ci-busy.py status` on a current main says
+  whether it is on, and `queue` measures the wait.
+  - **Any orchestrator turns it on** on seeing PR CI jobs wait more
+    than about 20 minutes, and off once the wait is a few minutes
+    (`ci-busy.py on` / `off`). That one-word PR merges at once,
+    without waiting for its own CI. The nightly goes red on a mode left
+    on through a day with no queue.
+  - **What it stops:** `closure.yml` runs nothing, so a break in a
+    crate that depends on the changed ones is found by the nightly.
+  - **Keep a PR in draft until you want its gate**: a push to a ready
+    PR throws away the run before it. Undraft once, when its review is
+    in and its fixes are pushed.
+  - **Bundle.** Unrelated finished changes may share one PR, its body
+    listing each. What waits on Ev still keeps its own.
+  - **A local run stands in for CI**, in a lane's own cloud session
+    where that does not slow its other work: what the gate would have
+    run, and the tests of the dependents the change could reach, listed
+    in the PR body with the head they ran on. Merge on that once it is
+    green, without waiting for the hosted run too.
 - **Lanes may run in their own cloud sessions (Ev, 2026-10-02)**:
   when this container's CPU, RAM or disk is the constraint, or to run
   more lanes in parallel than one container holds, launch a lane as
@@ -227,12 +249,9 @@ Ev's standing instructions for implementation work:
   `work/<program>/` that your branch lacks, until it arrives.
 - **Every implementer dispatch** points the lane at
   `docs/prompts/implementer-discipline.md` BY PATH (read it once
-  yourself; do not paste it). Briefs carry BOTH halves of the
-  foreground rule: never arm waiters or background chains for your own
-  builds/tests, AND launch any job that outlives a 600 s foreground call
-  `setsid`-detached, then poll it in the foreground — a harness-reaped
-  background job is indistinguishable from a completed one
-  ([[agent-lane-operations]]).
+  yourself). **Do not copy a general rule into a brief or a program's
+  plan**: point at where it lives and write only what is particular to
+  the unit or program. A copy stays as it was when the rule changes.
 - **Reviews**: assign reviewers explicit claims to falsify AND point
   them at `docs/prompts/reviewer-style-lane.md` by path (dispatcher
   notes: `docs/REVIEW-STYLE-DISPATCH.md`) — the claims lane is strong on

@@ -5,6 +5,7 @@ title: A vertex within ε of a face is read by where its edge, continued, meets 
 status: open
 priority: P2
 opened: 2026-12-15
+cost: H
 ---
 
 

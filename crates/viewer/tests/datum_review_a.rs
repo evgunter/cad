@@ -39,7 +39,7 @@ fn cap(block: RecipeNodeId, on: RecipeNodeId, end: CapEnd) -> FaceSelection {
 }
 
 fn add_datum(session: &mut DocSession, space: VarId, _kind: VarKind) -> RecipeNodeId {
-    let outcome = session.perform(SessionOp::AddDatum { space });
+    let outcome = session.perform(SessionOp::AddDatum { space, seat: None });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     outcome.made.expect("the datum")
@@ -342,6 +342,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let states = session.history().len();
     let op = SessionOp::AddDatum {
         space: VarId::WORLD,
+        seat: None,
     };
     let outcome = session.perform(op.clone());
     assert!(outcome.refusal.is_none());
@@ -365,7 +366,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let mut tool = tool;
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    tool.choose_kind(0, VarKind::Plane);
+    tool.choose_kind(0, VarKind::Plane, None);
     let states = session.history().len();
     assert!(
         tool.pick(session.doc(), cap(block, copy, CapEnd::End))

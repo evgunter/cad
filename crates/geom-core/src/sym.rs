@@ -5818,6 +5818,10 @@ impl<T: Real> Real for Sym<T> {
 // `T`'s bracket verbatim because the DAG holds no numbers of its own, and nothing in this impl
 // reads one — the two accessors forward and return
 impl<T: Bounds> Bounds for Sym<T> {
+    fn ends(self) -> Option<crate::Ends> {
+        self.own_number().ends()
+    }
+
     fn lo(self) -> f64 {
         Bounds::lo(self.own_number())
     }
@@ -5862,8 +5866,9 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 
     fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         value: C,
+        door: crate::real::door::AdmitDoor,
     ) -> <Self as Real>::Admits<C> {
-        T::admit(value)
+        T::admit(value, door)
     }
 }
 

@@ -218,10 +218,10 @@ impl Step {
 }
 
 /// **Why the door refuses a `SetBundle`** (`DocSession::bundle_door`):
-/// the three refusals its judgement answers, each a [`Refusal`] arm's
+/// the refusals its judgement answers, each a [`Refusal`] arm's
 /// payload. Kept beside the judgement, and owned again as that arm
 /// wherever it is said or an op lands with it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum BundleRefusal {
     /// [`Refusal::BundleStale`].
     Stale {
@@ -235,6 +235,9 @@ pub enum BundleRefusal {
         /// The fault the placement would evaluate to.
         fault: Option<Box<pncad::document::MateFault>>,
     },
+    /// [`Refusal::Workspace`]: the document the bundle makes is one the
+    /// history does not hold.
+    Unsaved(std::sync::Arc<WorkspaceError>),
 }
 
 impl From<BundleRefusal> for Refusal {
@@ -243,6 +246,7 @@ impl From<BundleRefusal> for Refusal {
             BundleRefusal::Stale { node } => Self::BundleStale { node },
             BundleRefusal::Edit(error) => Self::Edit(error),
             BundleRefusal::Fails { fault } => Self::PlacementFails { fault },
+            BundleRefusal::Unsaved(error) => Self::Workspace(error),
         }
     }
 }
@@ -407,6 +411,36 @@ impl core::fmt::Display for FileName {
     }
 }
 
+/// **What goes on reading a space a placement would move out of**
+/// ([`Refusal::SpaceStillRead`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StillReads {
+    /// A node whose reads would be in two spaces.
+    Node(SpokenNode),
+    /// The product, which reads bodies in the world: the body itself, or
+    /// `built`, a body made from it.
+    Product {
+        /// The body the product holds, where it is not the one moved.
+        built: Option<SpokenNode>,
+    },
+}
+
+/// What [`Refusal::NoDocumentDirectory`] says of a session with
+/// `folders`: saving first is the way through only where a save lands
+/// in a folder.
+#[must_use]
+pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str {
+    match folders {
+        crate::platform::Folders::OnDisk => {
+            "parts are added from the folder this document is saved in: save it first"
+        }
+        crate::platform::Folders::None => {
+            "a browser tab has no folder to take a part from — save this document, and add the \
+             part in the desktop viewer, with both files in one folder"
+        }
+    }
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -507,9 +541,10 @@ pub enum Refusal {
         /// The kind the seat requires.
         wanted: NodeKindWanted,
         /// **What a seat for one body handed a family offers**: the
-        /// creation once per member ([`SessionOp::EachMember`]); `None`
+        /// creation once per member ([`SessionOp::EachMember`]) and its
+        /// control's words; `None`
         /// at every other seat, and for anything else handed to one.
-        each: Option<Box<crate::session::EachMember>>,
+        each: Option<Box<crate::session::EachOffer>>,
     },
     /// A body seat's read names no output of the document: a selection,
     /// or a variable name nothing defines. A seat reads a node or one of
@@ -605,8 +640,8 @@ pub enum Refusal {
     /// part reference to be picked from or to resolve against — the
     /// directory rule's consequence at authoring time. Its recourse
     /// rides the sentence, composed in `Display` like every other arm
-    /// here.
-    NoDocumentDirectory,
+    /// here, for the [`crate::platform::Folders`] the session has.
+    NoDocumentDirectory(crate::platform::Folders),
     /// The workspace refused — the scan (duplicate id, unreadable
     /// sibling) or the read of the part being referenced — in the
     /// store's own words.
@@ -652,6 +687,15 @@ pub enum Refusal {
         /// The identity that is both the open document and the part
         /// asked for.
         id: DocumentId,
+    },
+    /// The part asked for is a document whose product slot reads
+    /// nothing, so it has no body to instance: refused before a node
+    /// exists, as the Add part chooser greys its row, and onto such a
+    /// version by an accept (D10 `[operations]`: nothing stands in for
+    /// an empty slot). The act is in that document.
+    PartHasNoProduct {
+        /// The part's file, by name.
+        file: String,
     },
     /// The path editor's program was loaded from one the document no
     /// longer holds (an undo, or an edit from elsewhere, landed in
@@ -703,16 +747,45 @@ pub enum Refusal {
         /// The target the editor opens with.
         target: super::PlaceTarget,
     },
-    /// A combine was asked of a copy placed into another space than its
-    /// first operand's: a combine changes no placement's target, and the
-    /// copy is moved by its own placement's "into" row.
-    CopyInAnotherSpace {
-        /// The copy, as the document held it at the refusal.
-        copy: SpokenNode,
-        /// The space its placement places it into.
+    /// A combine was asked of an operand standing in another space than
+    /// its first one's, by an op that names no placement bringing it in
+    /// ([`super::Relation`]): a relation between two spaces is written
+    /// only by a press whose control names it.
+    OperandInAnotherSpace {
+        /// The operand, as the document held it at the refusal.
+        operand: SpokenNode,
+        /// The space it stands in.
         space: Box<SpokenSpace>,
         /// The first operand's space.
         into: Box<SpokenSpace>,
+    },
+    /// A combine would move a placement out of a space something else
+    /// goes on reading it in ([`super::Relation::Move`]): the reader
+    /// would be left with reads in two spaces, so the change is the
+    /// placement editor's to make, not a step of a combine.
+    SpaceStillRead {
+        /// The copy's placement, as the document held it at the refusal.
+        copy: SpokenNode,
+        /// The placement, for the editor to open on: `None` for a body
+        /// nothing places, whose combine cannot take its place where it
+        /// is read.
+        placement: Option<RecipeNodeId>,
+        /// The space it would move into.
+        into: Box<SpokenSpace>,
+        /// What reads the space it would leave.
+        reader: StillReads,
+    },
+    /// A combine would relate two operands that a free move draws apart
+    /// from where the document has them, so what it placed would jump
+    /// from where it is drawn.
+    DrawnElsewhere {
+        /// The operand it would place or move.
+        operand: SpokenNode,
+        /// Its first operand.
+        home: SpokenNode,
+        /// The operand's own placement, for the editor to open on:
+        /// `None` for a body nothing places.
+        placement: Option<RecipeNodeId>,
     },
     /// A Place given a name for a source that has one
     /// ([`super::SessionOp::Place`]): the copy shares a named source by
@@ -824,10 +897,39 @@ impl Refusal {
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
                 target,
             },
-            Self::CopyInAnotherSpace { copy, space, into } => Self::CopyInAnotherSpace {
-                copy: again(copy),
+            Self::OperandInAnotherSpace {
+                operand,
+                space,
+                into,
+            } => Self::OperandInAnotherSpace {
+                operand: again(operand),
                 space: Box::new(doc.spoken_space(space.id())),
                 into: Box::new(doc.spoken_space(into.id())),
+            },
+            Self::SpaceStillRead {
+                copy,
+                placement,
+                into,
+                reader,
+            } => Self::SpaceStillRead {
+                copy: again(copy),
+                placement,
+                into: Box::new(doc.spoken_space(into.id())),
+                reader: match reader {
+                    StillReads::Node(node) => StillReads::Node(again(node)),
+                    StillReads::Product { built } => StillReads::Product {
+                        built: built.map(again),
+                    },
+                },
+            },
+            Self::DrawnElsewhere {
+                operand,
+                home,
+                placement,
+            } => Self::DrawnElsewhere {
+                operand: again(operand),
+                home: again(home),
+                placement,
             },
             Self::SourceIsNamed { source } => Self::SourceIsNamed {
                 source: source.respoken(doc),
@@ -883,10 +985,11 @@ impl Refusal {
             | Self::WrongGesture
             | Self::Io(_)
             | Self::NothingToDo { .. }
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
             | Self::Range(_)) => unspoken,
@@ -923,15 +1026,18 @@ impl Refusal {
             | Self::Display(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
-            | Self::CopyInAnotherSpace { .. }
+            | Self::OperandInAnotherSpace { .. }
+            | Self::SpaceStillRead { .. }
+            | Self::DrawnElsewhere { .. }
             | Self::TargetHeld { .. }
             | Self::SourceIsNamed { .. }
             | Self::Unspliced { .. }
@@ -980,15 +1086,18 @@ impl Refusal {
             | Self::Parse(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
-            | Self::CopyInAnotherSpace { .. }
+            | Self::OperandInAnotherSpace { .. }
+            | Self::SpaceStillRead { .. }
+            | Self::DrawnElsewhere { .. }
             | Self::TargetHeld { .. }
             | Self::SourceIsNamed { .. }
             | Self::Unspliced { .. }
@@ -1450,10 +1559,10 @@ impl Refusal {
                 say!(out, text)
             }
             Self::Range(refusal) => say!(out, Said(&**refusal, by)),
-            Self::NoDocumentDirectory => say!(
-                out,
-                "save the document first — references resolve against the file's directory"
-            ),
+            Self::NoDocumentDirectory(folders) => {
+                let text = no_document_directory(*folders);
+                say!(out, text)
+            }
             Self::Workspace(error) => say!(
                 out,
                 // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
@@ -1481,6 +1590,10 @@ impl Refusal {
                     ". {}",
                     pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
                 )
+            ),
+            Self::PartHasNoProduct { file } => say!(
+                out,
+                format_args!("{file} has no product: open it and add a body to its product")
             ),
             Self::SelfInstance { id } => say!(
                 out,
@@ -1523,7 +1636,14 @@ impl Refusal {
             } => say!(
                 out,
                 node(copy),
-                format_args!(" has {reading} constraint(s) of its own reading "),
+                format_args!(
+                    " has {reading} {} of its own reading ",
+                    if *reading == 1 {
+                        "constraint"
+                    } else {
+                        "constraints"
+                    }
+                ),
                 space(from),
                 ", the space this would move it out of; its placement editor opens with the \
                  target set to ",
@@ -1531,22 +1651,75 @@ impl Refusal {
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
                 ": re-pick or strike the marked rows"
             ),
-            Self::CopyInAnotherSpace {
-                copy,
+            Self::OperandInAnotherSpace {
+                operand,
                 space: from,
                 into,
             } => say!(
                 out,
-                node(copy),
-                " is placed into ",
+                node(operand),
+                " stands in ",
                 space(from),
                 ", and this combine is in ",
                 space(into),
-                "; a combine moves no copy: set ",
+                "; it is placed or moved there only by a commit that names it"
+            ),
+            Self::SpaceStillRead {
+                copy,
+                reader: StillReads::Product { built: None },
+                ..
+            } => say!(
+                out,
                 node(copy),
-                "'s \"into\" row to ",
+                " is in the product, which holds only bodies in the world"
+            ),
+            Self::SpaceStillRead {
+                copy,
+                reader: StillReads::Product { built: Some(built) },
+                ..
+            } => say!(
+                out,
+                node(built),
+                " is in the product and is made from ",
+                node(copy),
+                ", and the product holds only bodies in the world"
+            ),
+            Self::SpaceStillRead {
+                copy,
+                into,
+                reader: StillReads::Node(reader),
+                placement: None,
+            } => say!(
+                out,
+                node(reader),
+                " reads ",
+                node(copy),
+                " in the space it stands in, and would read this combine in its place, in ",
+                space(into)
+            ),
+            Self::SpaceStillRead {
+                copy,
+                into,
+                reader: StillReads::Node(reader),
+                placement: Some(_),
+            } => say!(
+                out,
+                node(reader),
+                " reads ",
+                node(copy),
+                " in the space it stands in, which moving it into ",
                 space(into),
-                " in its placement editor first"
+                " would break; move it by its own \"into\" row and re-point what reads it"
+            ),
+            Self::DrawnElsewhere { operand, home, .. } => say!(
+                out,
+                "a free move draws ",
+                node(operand),
+                " and ",
+                node(home),
+                " apart from where the document has them, so ",
+                node(operand),
+                " would jump; place it where it should stand, or take the free move back, first"
             ),
             Self::Unspliced { node: held, fault } => match fault {
                 editor_core::continuation::SpliceFault::MemberAtSeat { .. } => say!(

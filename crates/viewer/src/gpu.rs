@@ -92,7 +92,7 @@ use eframe::wgpu;
 
 use crate::camera::cursor_projection;
 use crate::idpass::{IdChannel, IdReply, ReadbackFault};
-use crate::marks::{EdgeLane, EdgeOverlay};
+use crate::marks::{EdgeLane, EdgeOverlay, PairRole};
 use crate::pane::viewport::Composed;
 use crate::pickindex::IdMap;
 use crate::scene::SceneMesh;
@@ -167,6 +167,9 @@ struct Uniforms {
     /// The held faces' ids ([`crate::marks::Highlight::held`]), one
     /// lane per slot and `IdMap::NOTHING` in every lane past them.
     held_ids: [u32; 4],
+    /// The faces each pair role lights ([`crate::marks::Highlight::pairs`]),
+    /// a lane per role, `IdMap::NOTHING` past the ones lit.
+    pair_ids: [[u32; crate::marks::PAIR_FACES]; PairRole::ALL.len()],
     /// The highlight marks: tint in `xyz`, mix strength in `w`.
     ///
     /// **Uniform lanes, not WGSL `const`s, and that is the whole
@@ -200,6 +203,9 @@ struct Uniforms {
     /// by the shaded pass's held stripes and the edge pass's held
     /// lane, so the two cannot come out different colours.
     held: [f32; 4],
+    /// Each pair role's mark (`Theme::pair`), read by the shaded pass and
+    /// the edge pass both; see [`Uniforms::selected`].
+    pair: [[f32; 4]; PairRole::ALL.len()],
     /// **A committed profile's colour**, linear in `xyz`; `w` is
     /// padding and the shader does not read it.
     ///
@@ -215,8 +221,9 @@ struct Uniforms {
     /// **What the passes need to measure the screen**: the viewport's
     /// size in physical pixels (`xy`), which the edge pass reads, and
     /// the width of one of a held face's stripes in physical pixels
-    /// (`z`, [`HELD_STRIPE_POINTS`]), which the shaded pass reads; `w`
-    /// is padding.
+    /// (`z`, [`HELD_STRIPE_POINTS`]), which the shaded pass reads; the
+    /// size of a point in physical pixels (`w`), which a pair's stripes
+    /// and dots are laid out in.
     ///
     /// A uniform lane rather than a shader constant for the reason
     /// the marks are lanes: the pane is resized by dragging a
@@ -226,8 +233,10 @@ struct Uniforms {
     screen: [f32; 4],
     /// **Each edge lane's style**, indexed by the lane's code
     /// ([`lane_code`]): half the line's width in physical pixels in
-    /// `x`, its opacity in `y`, its hollow fraction in `z`
-    /// ([`LaneStyle::hollow`]); `w` is padding.
+    /// `x`, its opacity in `y`, how it is cut in `z`
+    /// ([`Cut::lane`]), and in `w` half its dot's side
+    /// where it shows through the solid, else zero
+    /// ([`LaneStyle::through`]).
     ///
     /// Per lane because the lanes are not equally loud on purpose
     /// ([`lane_style`]), and in physical pixels because the width is
@@ -381,6 +390,9 @@ const EDGE_LANE_MASK: u32 = (EdgeLane::DRAW_ORDER.len() as u32).next_power_of_tw
 /// The first bit above [`EDGE_LANE_MASK`], because it says something
 /// orthogonal to which lane the vertex is in.
 const EDGE_FLAG_PROBE: u32 = EDGE_LANE_MASK + 1;
+/// Set by `vs_edge` on a segment drawn as a dot, for `fs_edge`: no
+/// uploaded vertex carries it.
+const EDGE_FLAG_DOT: u32 = EDGE_FLAG_PROBE << 1;
 
 /// **The WGSL expression one lane's colour is**, over `base` — the body
 /// colour, probe-tinted where the instance is free-moved.
@@ -393,6 +405,14 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
+        EdgeLane::PairFirst | EdgeLane::GivenFirst | EdgeLane::OfferedFirst => {
+            "tint(base, uniforms.pair[0])"
+        }
+        // A candidate is what the point seat may take, in its mark.
+        EdgeLane::PairSecond
+        | EdgeLane::GivenSecond
+        | EdgeLane::OfferedSecond
+        | EdgeLane::Candidate => "tint(base, uniforms.pair[1])",
         EdgeLane::Site => "tint(base, uniforms.site)",
         // A failed profile's loops stand in for what it did not make,
         // in the mark a stand-in body wears, over the same base.
@@ -449,10 +469,51 @@ struct LaneStyle {
     /// `(0, 1]`: the pass blends `color · opacity + under · (1 −
     /// opacity)`.
     opacity: f32,
-    /// How much of the line's width, from its centre line out, is
-    /// left undrawn, in `[0, 1)`: `0` is a solid line, and anything
-    /// above draws two rails with a gap between them.
-    hollow: f32,
+    /// Which of the line is left undrawn.
+    cut: Cut,
+    /// For a lane that shows through the solid, as an axis inside its
+    /// part must, half the side of the dot a segment of no length is, in
+    /// POINTS: such a lane's line is too thin for a dot of its own width
+    /// to be seen. `None` for a lane the solid hides.
+    ///
+    /// Such a lane is edged on both sides in the body's own colour,
+    /// [`GIVEN_CASING_POINTS`] wide, outside the widths stated here: it
+    /// crosses faces marked in its own colour, and the edging is what it
+    /// is seen against there.
+    through: Option<f32>,
+}
+
+/// **Which of a line is left undrawn**, its shape's half of telling one
+/// lane from another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cut {
+    /// None of it.
+    Solid,
+    /// Its middle, this share of its width from the centre line out, in
+    /// `(0, 1)`: two rails with a gap between them.
+    Hollow(f32),
+    /// Every [`DASH_DRAWN`]-to-one part along it, a dash and its gap
+    /// being this many POINTS long, to within a factor of √2 either way:
+    /// the length is a power of two times the model's unit, so a dash
+    /// keeps its place on the edge as the camera moves.
+    ///
+    /// Dashes are read along a line, so they are read as well where the
+    /// body hides one side of it, as on a silhouette; rails there are one
+    /// thin line.
+    Dashed(f32),
+}
+
+impl Cut {
+    /// The word [`Uniforms::edge_lanes`] carries: `0` for a solid line,
+    /// the share left open for a hollow one, and less than zero, a dash
+    /// and its gap in physical pixels, for a dashed one.
+    fn lane(self, pixels_per_point: f32) -> f32 {
+        match self {
+            Self::Solid => 0.0,
+            Self::Hollow(share) => share,
+            Self::Dashed(points) => -points * pixels_per_point,
+        }
+    }
 }
 
 /// **Half the width of a mark, a profile or a preview, in POINTS** —
@@ -491,6 +552,45 @@ const HELD_EDGE_HALF_WIDTH_POINTS: f32 = 2.0;
 /// side (`crate::marks::EdgeLane`).
 const SITE_EDGE_HALF_WIDTH_POINTS: f32 = 3.0;
 
+/// **Half the width of a pair's line, in points**: wider than a pick's
+/// mark, which is drawn over it, so a hovered edge that is already a
+/// seat still shows its role either side.
+const PAIR_EDGE_HALF_WIDTH_POINTS: f32 = 2.5;
+
+/// **Half the side of the dot a candidate vertex is, in points**
+/// ([`crate::marks::Held::candidates`]): big enough to aim at, and small
+/// enough that the corners of a small part stay apart.
+const CANDIDATE_HALF_WIDTH_POINTS: f32 = 3.0;
+
+/// **Half the width of what a seat takes of an entity, in points**
+/// ([`crate::marks::given`]): thinner than any mark, since it is no part
+/// of the body.
+const GIVEN_HALF_WIDTH_POINTS: f32 = 0.75;
+
+/// How wide the edging either side of what a seat takes is, in points
+/// ([`LaneStyle::through`]).
+const GIVEN_CASING_POINTS: f32 = 1.0;
+
+/// **A dash and gap of what a click would give, in points**, where what a
+/// seat holds is solid ([`crate::marks::EdgeOverlay::offered`]).
+const OFFERED_DASH_POINTS: f32 = 9.0;
+
+/// How much of the side of a dashed lane's dot is left open: a ring,
+/// where a solid lane's dot is filled.
+const DOT_HOLLOW: f32 = 0.5;
+
+/// **Half the side of the dot a given point is, in points**, and of the
+/// ones at a given axis's ends ([`LaneStyle::through`]).
+const GIVEN_POINT_HALF_WIDTH_POINTS: f32 = 3.0;
+
+/// **A dash of a pair's first role and the gap after it, in points**:
+/// long enough that a dash reads as one beside a line five points wide,
+/// and short enough that an edge of a small part shows two.
+const PAIR_DASH_POINTS: f32 = 11.0;
+
+/// How much of a dash and its gap is the dash.
+const DASH_DRAWN: f32 = 0.62;
+
 /// How much of a held edge's width is the gap between its rails.
 const HELD_EDGE_HOLLOW: f32 = 0.5;
 
@@ -511,6 +611,12 @@ const _: () = assert!(
     "Uniforms::held_ids has four lanes, and a held face past them would draw nothing"
 );
 
+// A pair role's faces are one `vec4<u32>` of the uniforms' WGSL mirror.
+const _: () = assert!(
+    crate::marks::PAIR_FACES == 4,
+    "Uniforms::pair_ids has four lanes a role in the shader"
+);
+
 /// **Each lane's style.** One match, so a lane cannot be added
 /// without being given one.
 ///
@@ -519,18 +625,54 @@ const _: () = assert!(
 /// it crossed, and a profile's colour is what says which lane it is in.
 /// The held mark is wider and hollow (`crate::marks::Held`); a
 /// failure's site is wider still, a solid band the picks are drawn
-/// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]).
+/// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]). A pair's first role is
+/// dashed and its second solid, so the two are told apart without their
+/// colours (`crate::marks::PairRole`). What a seat takes of an entity is
+/// a thin line shown through the solid ([`GIVEN_HALF_WIDTH_POINTS`]),
+/// solid once a seat holds it and dashed while a click would give it.
 fn lane_style(lane: EdgeLane) -> LaneStyle {
     match lane {
         EdgeLane::Held => LaneStyle {
             half_width_points: HELD_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
-            hollow: HELD_EDGE_HOLLOW,
+            cut: Cut::Hollow(HELD_EDGE_HOLLOW),
+            through: None,
+        },
+        EdgeLane::PairFirst => LaneStyle {
+            half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Dashed(PAIR_DASH_POINTS),
+            through: None,
+        },
+        EdgeLane::PairSecond => LaneStyle {
+            half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Solid,
+            through: None,
+        },
+        EdgeLane::Candidate => LaneStyle {
+            half_width_points: CANDIDATE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Solid,
+            through: None,
+        },
+        EdgeLane::GivenFirst | EdgeLane::GivenSecond => LaneStyle {
+            half_width_points: GIVEN_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Solid,
+            through: Some(GIVEN_POINT_HALF_WIDTH_POINTS),
+        },
+        EdgeLane::OfferedFirst | EdgeLane::OfferedSecond => LaneStyle {
+            half_width_points: GIVEN_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Dashed(OFFERED_DASH_POINTS),
+            through: Some(GIVEN_POINT_HALF_WIDTH_POINTS),
         },
         EdgeLane::Site => LaneStyle {
             half_width_points: SITE_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
-            hollow: 0.0,
+            cut: Cut::Solid,
+            through: None,
         },
         EdgeLane::Profile
         | EdgeLane::StandIn
@@ -540,7 +682,8 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
         | EdgeLane::Selected => LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
             opacity: 1.0,
-            hollow: 0.0,
+            cut: Cut::Solid,
+            through: None,
         },
     }
 }
@@ -551,10 +694,9 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
 /// **Both endpoints on every vertex** — the shader needs the
 /// segment's screen DIRECTION to know which way to offset, and a
 /// vertex that carried only its own position could not compute one.
-/// The cost is the duplication (24 bytes of position per vertex
-/// instead of 12, six vertices per segment instead of two); the marks
-/// are a handful of edges, so it buys correctness for nothing that
-/// matters.
+/// The cost is the duplication (two endpoints per vertex instead of
+/// one, six vertices per segment instead of two); the marks are a
+/// handful of edges, so it buys correctness for nothing that matters.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct SegmentVertex {
@@ -562,6 +704,9 @@ struct SegmentVertex {
     a: [f32; 3],
     /// Its second endpoint, world space.
     b: [f32; 3],
+    /// How far along its line each endpoint is, in world units: a line
+    /// is the run of segments each starting where the last ended.
+    along: [f32; 2],
     /// The corner code: bit 0 picks the endpoint (`b` when set), bit
     /// 1 picks the side of the segment (the negative normal when
     /// set). Decoded in `vs_edge`, which is why the two bits are
@@ -933,6 +1078,7 @@ impl ViewportRenderer {
                 base_color: [0.0; 4],
                 highlight: [0; 4],
                 held_ids: [0; 4],
+                pair_ids: Default::default(),
                 selected: [0.0; 4],
                 hovered: [0.0; 4],
                 probe: [0.0; 4],
@@ -941,6 +1087,7 @@ impl ViewportRenderer {
                 stand_in: [0.0; 4],
                 site: [0.0; 4],
                 held: [0.0; 4],
+                pair: Default::default(),
                 profile: [0.0; 4],
                 construction: [0.0; 4],
                 screen: [0.0; 4],
@@ -1255,7 +1402,7 @@ impl EdgePass {
                         array_stride: core::mem::size_of::<SegmentVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &wgpu::vertex_attr_array![
-                            0 => Float32x3, 1 => Float32x3, 2 => Uint32,
+                            0 => Float32x3, 1 => Float32x3, 4 => Float32x2, 2 => Uint32,
                         ],
                     }),
                     Some(wgpu::VertexBufferLayout {
@@ -1395,11 +1542,21 @@ fn edge_vertices(overlay: &EdgeOverlay) -> (Vec<SegmentVertex>, Vec<u32>) {
         // odd position is not half a segment to draw — it is a
         // producer bug, and drawing nothing for it is the quiet half
         // of failing loud at the producer.
+        let mut line: Option<([f32; 3], f32)> = None;
         for pair in overlay.lane(lane).chunks_exact(2) {
+            let [a, b] = [pair[0], pair[1]];
+            let from = line.filter(|(end, _)| *end == a).map_or(0.0, |(_, at)| at);
+            let to = from
+                + (0..3)
+                    .map(|axis| (b[axis] - a[axis]) * (b[axis] - a[axis]))
+                    .sum::<f32>()
+                    .sqrt();
+            line = Some((b, to));
             for corner in QUAD_CORNERS {
                 positions.push(SegmentVertex {
-                    a: pair[0],
-                    b: pair[1],
+                    a,
+                    b,
+                    along: [from, to],
                     corner,
                 });
                 marks.push(word);
@@ -1538,6 +1695,7 @@ impl ViewportCallback {
                 }
                 lanes
             },
+            pair_ids: highlight.pairs,
             selected: mark_lane(self.theme.selected),
             hovered: mark_lane(self.theme.hovered),
             probe: mark_lane(self.theme.probe),
@@ -1546,6 +1704,7 @@ impl ViewportCallback {
             stand_in: mark_lane(self.theme.stand_in),
             site: mark_lane(self.theme.site),
             held: mark_lane(self.theme.held()),
+            pair: self.theme.pair.map(mark_lane),
             profile: {
                 let [r, g, b] = crate::theme::linear(self.theme.profile);
                 [r, g, b, 0.0]
@@ -1558,15 +1717,15 @@ impl ViewportCallback {
                 self.viewport_px[0],
                 self.viewport_px[1],
                 HELD_STRIPE_POINTS * self.pixels_per_point,
-                0.0,
+                self.pixels_per_point,
             ],
             edge_lanes: EdgeLane::DRAW_ORDER.map(|lane| {
                 let style = lane_style(lane);
                 [
                     style.half_width_points * self.pixels_per_point,
                     style.opacity,
-                    style.hollow,
-                    0.0,
+                    style.cut.lane(self.pixels_per_point),
+                    style.through.unwrap_or(0.0) * self.pixels_per_point,
                 ]
             }),
         }
@@ -1705,9 +1864,16 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
         )
         .replace("{{EDGE_LANE_MASK}}", &EDGE_LANE_MASK.to_string())
         .replace("{{EDGE_FLAG_PROBE}}", &EDGE_FLAG_PROBE.to_string())
+        .replace("{{EDGE_FLAG_DOT}}", &EDGE_FLAG_DOT.to_string())
+        .replace("{{DOT_HOLLOW}}", &format!("{DOT_HOLLOW}"))
+        .replace(
+            "{{GIVEN_CASING_POINTS}}",
+            &format!("{GIVEN_CASING_POINTS:?}"),
+        )
         .replace("{{EDGE_LANES}}", &EdgeLane::DRAW_ORDER.len().to_string())
         .replace("{{EDGE_LANE_COLOURS}}", &lane_colour_switch())
         .replace("{{EDGE_CLIP_Z_LIFT}}", &format!("{EDGE_CLIP_Z_LIFT:e}"))
+        .replace("{{DASH_DRAWN}}", &format!("{DASH_DRAWN}"))
 }
 
 const SHADER: &str = r#"
@@ -1718,6 +1884,8 @@ struct Uniforms {
     highlight: vec4<u32>,
     // The held faces' ids, NOTHING in an unused lane.
     held_ids: vec4<u32>,
+    // The faces a pair's two roles light, NOTHING past them.
+    pair_ids: array<vec4<u32>, 2>,
     // Each mark: tint in xyz, mix strength in w. See the Rust
     // `Uniforms` for why these are lanes rather than consts.
     selected: vec4<f32>,
@@ -1728,15 +1896,18 @@ struct Uniforms {
     stand_in: vec4<f32>,
     site: vec4<f32>,
     held: vec4<f32>,
+    pair: array<vec4<f32>, 2>,
     // A committed profile's colour, in xyz; w is padding.
     profile: vec4<f32>,
     // The construction colour, in xyz; w is padding.
     construction: vec4<f32>,
     // Viewport size in physical pixels (xy), a held face's stripe
-    // width in physical pixels (z). See the Rust `Uniforms`.
+    // width in physical pixels (z), a point's size in them (w). See the
+    // Rust `Uniforms`.
     screen: vec4<f32>,
     // Per edge lane, by lane code: half width in physical pixels (x),
-    // opacity (y) and hollow fraction (z).
+    // opacity (y), cut (z, `Cut::lane`) and, for a lane shown through the
+    // solid, half its dot's side in physical pixels (w; else 0).
     edge_lanes: array<vec4<f32>, {{EDGE_LANES}}>,
 };
 
@@ -1787,6 +1958,20 @@ fn tint(base: vec3<f32>, mark: vec4<f32>) -> vec3<f32> {
 fn held_stripe(pixel: vec2<f32>) -> bool {
     let width = max(uniforms.screen.z, 1.0);
     return fract((pixel.x + pixel.y) / (2.0 * width)) < 0.5;
+}
+
+// Whether a pixel is in the pattern of a pair's first role: a band the
+// other way from a held face's, twice as wide as the gap beside it.
+fn pair_stripe(pixel: vec2<f32>) -> bool {
+    let period = max(9.0 * uniforms.screen.w, 3.0);
+    return fract((pixel.x - pixel.y) / period) < 0.667;
+}
+
+// Whether a pixel is in the pattern of a pair's second role: round dots
+// on a square grid.
+fn pair_dot(pixel: vec2<f32>) -> bool {
+    let period = max(9.0 * uniforms.screen.w, 3.0);
+    return length(fract(pixel / period) - vec2<f32>(0.5)) < 0.36;
 }
 
 // Whether this pass owes the sRGB encode — see `shader_source`, which
@@ -1849,6 +2034,14 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         base = tint(base, uniforms.selected);
     } else if (in.id != 0u && (in.id == uniforms.highlight.y || in.id == uniforms.highlight.w)) {
         base = tint(base, uniforms.hovered);
+    } else if (in.id != 0u && any(uniforms.pair_ids[0] == vec4<u32>(in.id))) {
+        if (pair_stripe(in.clip_position.xy)) {
+            base = tint(base, uniforms.pair[0]);
+        }
+    } else if (in.id != 0u && any(uniforms.pair_ids[1] == vec4<u32>(in.id))) {
+        if (pair_dot(in.clip_position.xy)) {
+            base = tint(base, uniforms.pair[1]);
+        }
     } else if (in.id != 0u && any(uniforms.held_ids == vec4<u32>(in.id))
         && held_stripe(in.clip_position.xy)) {
         base = tint(base, uniforms.held);
@@ -1875,63 +2068,131 @@ struct EdgeOut {
     // different w. (`noperspective` would say this directly, and GLSL
     // ES has no such qualifier.)
     @location(1) across: vec2<f32>,
+    // How many dashes along its line a fragment is, on a dashed lane:
+    // linear in the world, so the perspective-correct interpolation is
+    // the right one as it stands. Of a dot, which has no length to dash,
+    // how far a fragment is from its middle the way `across` is not.
+    @location(2) dashes: f32,
 };
 
 // The screen-space expansion: both of the segment's endpoints arrive
 // on every vertex, and `corner` says which one this vertex sits at
 // and which side of the segment it is offset to. See `SegmentVertex`
 // for the bit layout and `EdgePass` for why a mark is a quad.
+//
+// `room` is how far a clip-space point is inside one of the five bounds a
+// segment is cut to, twice the pane's four sides and the near plane: less
+// than zero outside, and linear along a segment.
+fn room(at: vec4<f32>, bound: i32) -> f32 {
+    let wide = 2.0 * at.w;
+    switch bound {
+        case 0: { return wide - at.x; }
+        case 1: { return wide + at.x; }
+        case 2: { return wide - at.y; }
+        case 3: { return wide + at.y; }
+        // Reversed depth: the near plane is z = w.
+        default: { return at.w - at.z; }
+    }
+}
+
 @vertex
 fn vs_edge(
     @location(0) a: vec3<f32>,
     @location(1) b: vec3<f32>,
     @location(2) corner: u32,
     @location(3) mark: u32,
+    @location(4) run: vec2<f32>,
 ) -> EdgeOut {
     var clip_a = uniforms.view_projection * vec4<f32>(a, 1.0);
     var clip_b = uniforms.view_projection * vec4<f32>(b, 1.0);
+    let half_viewport = max(uniforms.screen.xy, vec2<f32>(1.0, 1.0)) * 0.5;
+    // The part of the segment in front of the near plane and within twice
+    // the pane: the direction and the length on screen are read off its
+    // two ends, and an end behind the eye projects to nowhere on the
+    // line. Twice the pane, so that what is cut is out of sight with its
+    // width.
+    var start = 0.0;
+    var stop = 1.0;
+    for (var i = 0; i < 5; i++) {
+        let near = room(clip_a, i);
+        let far = room(clip_b, i);
+        if (near < 0.0 && far < 0.0) {
+            stop = -1.0;
+        } else if (near < 0.0) {
+            start = max(start, near / (near - far));
+        } else if (far < 0.0) {
+            stop = min(stop, near / (near - far));
+        }
+    }
+    if (start > stop) {
+        // None of it: a corner past the far side of the pane, clipped.
+        var none: EdgeOut;
+        none.clip_position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return none;
+    }
+    let whole = clip_b - clip_a;
+    clip_b = clip_a + whole * stop;
+    clip_a = clip_a + whole * start;
+    let shown = run.x + (run.y - run.x) * vec2<f32>(start, stop);
     // The mark pass's depth nudge, in the shader rather than as a
     // pipeline bias: a relative lift of clip z (toward the eye, depth
     // being reversed), worth a few float-depth quanta at any depth;
     // see EDGE_CLIP_Z_LIFT.
     clip_a.z *= 1.0 + {{EDGE_CLIP_Z_LIFT}};
     clip_b.z *= 1.0 + {{EDGE_CLIP_Z_LIFT}};
-
-    let half_viewport = max(uniforms.screen.xy, vec2<f32>(1.0, 1.0)) * 0.5;
-    // abs(w), not w: an endpoint behind the eye has a negative w, and
-    // the projected point is then mirrored through the origin. The
-    // magnitude keeps the two endpoints on the same side of that
-    // mirror, so the DIRECTION between them — all this is for — stays
-    // the segment's own. Such a segment is clipped by the rasterizer
-    // in any case; what this avoids is a quad twisted into a bow tie
-    // before the clip gets to it.
-    let screen_a = clip_a.xy / max(abs(clip_a.w), 1.0e-6) * half_viewport;
-    let screen_b = clip_b.xy / max(abs(clip_b.w), 1.0e-6) * half_viewport;
+    let screen_a = clip_a.xy / clip_a.w * half_viewport;
+    let screen_b = clip_b.xy / clip_b.w * half_viewport;
     let along = screen_b - screen_a;
     let span = length(along);
     // A segment with no screen extent (seen exactly end-on, or a
     // degenerate chord) has no direction to take a normal from. It is
-    // widened along x, which draws a square dot at the point the
+    // widened both ways, which draws a square dot at the point the
     // segment collapsed to — the honest picture of a mark with no
-    // length, and never a NaN.
+    // length, and never a NaN. A vertex's mark is one on purpose.
+    let end = (corner & 1u) != 0u;
     var direction = vec2<f32>(1.0, 0.0);
+    var outward = 0.0;
     if (span > 1.0e-6) {
         direction = along / span;
+    } else {
+        outward = select(-1.0, 1.0, end);
     }
     let normal = vec2<f32>(-direction.y, direction.x);
     let side = select(1.0, -1.0, (corner & 2u) != 0u);
-    let clip = select(clip_a, clip_b, (corner & 1u) != 0u);
+    let clip = select(clip_a, clip_b, end);
     // Pixels back to clip space: an NDC offset is a pixel offset over
     // the half viewport, and multiplying by w undoes the perspective
     // divide the rasterizer is about to apply — which is what makes
     // the width constant on screen rather than in world units.
     let lane = mark & {{EDGE_LANE_MASK}}u;
-    let offset = normal * side * uniforms.edge_lanes[lane].x / half_viewport;
+    let through = uniforms.edge_lanes[lane].w;
+    let casing = select(0.0, {{GIVEN_CASING_POINTS}} * uniforms.screen.w, through > 0.0);
+    let half_width = casing
+        + select(uniforms.edge_lanes[lane].x, through, outward != 0.0 && through > 0.0);
+    let offset = (normal * side + direction * outward) * half_width / half_viewport;
     var out: EdgeOut;
-    out.clip_position = vec4<f32>(clip.xy + offset * clip.w, clip.z, clip.w);
-    out.mark = mark;
+    // A lane shown through the solid lies on the near plane, which in
+    // reversed depth is z = w.
+    let depth = select(clip.z, clip.w, through > 0.0);
+    out.clip_position = vec4<f32>(clip.xy + offset * clip.w, depth, clip.w);
+    out.mark = mark | select(0u, {{EDGE_FLAG_DOT}}u, outward != 0.0);
     out.across = vec2<f32>(side * clip.w, clip.w);
+    // A dash's length in the world is the power of two nearest the one
+    // that draws it at its length in points here: one length over a
+    // stretch of a line, so neighbouring segments agree where a dash
+    // starts. A segment with no extent is all dash.
+    let dash = -uniforms.edge_lanes[lane].z;
+    let reach = shown.y - shown.x;
+    out.dashes = outward;
+    if (dash > 0.0 && span > 1.0e-6 && reach > 0.0) {
+        out.dashes = select(shown.x, shown.y, end) * exp2(-round(log2(dash * reach / span)));
+    }
     return out;
+}
+
+// Half the side of the dot of a lane shown through the solid, else 0.
+fn dot_half(lane: u32) -> f32 {
+    return uniforms.edge_lanes[lane].w;
 }
 
 @fragment
@@ -1948,14 +2209,30 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
         base = tint(base, uniforms.probe);
     }
     let lane = in.mark & {{EDGE_LANE_MASK}}u;
-    // A hollow lane leaves its middle undrawn.
-    if (abs(in.across.x / in.across.y) < uniforms.edge_lanes[lane].z) {
+    // A hollow lane leaves its middle undrawn, a dashed one the gap
+    // after each dash.
+    let cut = uniforms.edge_lanes[lane].z;
+    let dot = (in.mark & {{EDGE_FLAG_DOT}}u) != 0u;
+    // How far from the middle, as a share of the half width.
+    let off = max(abs(in.across.x / in.across.y), select(0.0, abs(in.dashes), dot));
+    if (off < cut || (dot && cut < 0.0 && dot_half(lane) > 0.0 && off < {{DOT_HOLLOW}})) {
+        discard;
+    }
+    if (cut < 0.0 && !dot && fract(in.dashes) > {{DASH_DRAWN}}) {
         discard;
     }
     // One arm per lane, generated from `EdgeLane` (the Rust
     // `lane_colour_switch`).
     var color: vec3<f32>;
     {{EDGE_LANE_COLOURS}}
+    // The edging of a lane shown through the solid, in the body's colour.
+    if (dot_half(lane) > 0.0) {
+        let core = select(uniforms.edge_lanes[lane].x, dot_half(lane), dot);
+        let casing = {{GIVEN_CASING_POINTS}} * uniforms.screen.w;
+        if (off * (core + casing) > core) {
+            color = uniforms.base_color.xyz;
+        }
+    }
     return vec4<f32>(to_display(color), uniforms.edge_lanes[lane].y);
 }
 
@@ -2098,6 +2375,9 @@ mod tests {
             "{{FLAG_SITE}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
+            "{{EDGE_FLAG_DOT}}",
+            "{{DOT_HOLLOW}}",
+            "{{GIVEN_CASING_POINTS}}",
             "{{EDGE_LANES}}",
             "{{EDGE_LANE_COLOURS}}",
             "{{EDGE_CLIP_Z_LIFT}}",
@@ -2162,6 +2442,26 @@ mod tests {
         );
     }
 
+    /// **What a seat takes of an entity shows through the solid, and
+    /// nothing else does**: an axis stands inside the part it is the axis
+    /// of.
+    ///
+    /// *Red if* a given lane is hidden by its own body, or a mark on a
+    /// body is drawn through it.
+    #[test]
+    fn what_a_seat_takes_alone_shows_through_the_solid() {
+        for lane in EdgeLane::DRAW_ORDER {
+            let given = matches!(
+                lane,
+                EdgeLane::GivenFirst
+                    | EdgeLane::GivenSecond
+                    | EdgeLane::OfferedFirst
+                    | EdgeLane::OfferedSecond
+            );
+            assert_eq!(lane_style(lane).through.is_some(), given, "{lane:?}");
+        }
+    }
+
     /// **A failure's site is a band a pick shows inside**: wider than
     /// the hovered and selected marks drawn over it, so a picked site
     /// edge reads as picked down its middle and the site shows either
@@ -2178,6 +2478,30 @@ mod tests {
                 "the site band shows either side of a {pick:?} mark"
             );
         }
+    }
+
+    /// **A pair's two roles are told apart by shape on every kind of
+    /// entity**, so a reader who cannot tell the two colours can still
+    /// tell the roles: an edge is dashes or a solid line, a face stripes
+    /// or dots. Red if both are drawn as one shape in two colours. And a
+    /// mark over either shows its role beside it: red if a pair's line is
+    /// as narrow as a pick's.
+    #[test]
+    fn a_pairs_roles_differ_by_shape_and_show_beside_a_pick() {
+        let [first, second] = [EdgeLane::PairFirst, EdgeLane::PairSecond].map(lane_style);
+        assert!(matches!(first.cut, Cut::Dashed(_)) && second.cut == Cut::Solid);
+        let shader = shader_source(wgpu::TextureFormat::Bgra8Unorm);
+        for (role, pattern) in [(0, "pair_stripe("), (1, "pair_dot(")] {
+            let arm = shader
+                .split_once(&format!("any(uniforms.pair_ids[{role}] =="))
+                .map_or("", |(_, rest)| rest.split("} else").next().unwrap_or(""));
+            assert!(
+                arm.contains(pattern) && arm.contains(&format!("uniforms.pair[{role}]")),
+                "role {role}'s faces are drawn with {pattern}) in its own colour: {arm}"
+            );
+        }
+        let pick = lane_style(EdgeLane::Hovered).half_width_points;
+        assert!(first.half_width_points > pick && second.half_width_points > pick);
     }
 
     /// **The buffer order is the draw order**, and so the priority:
@@ -2199,6 +2523,10 @@ mod tests {
             selected_probed: true,
             hovered_probed: false,
             held: segment(3.0),
+            candidates: segment(3.25),
+            given: [segment(3.1), segment(3.2)],
+            offered: [segment(3.21), segment(3.22)],
+            pairs: [segment(3.5), segment(3.75)],
             held_refused: None,
             held_probed: false,
             site: segment(2.5),
@@ -2208,7 +2536,10 @@ mod tests {
             stand_ins: segment(1.25),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 8 * QUAD_CORNERS.len());
+        assert_eq!(
+            positions.len(),
+            EdgeLane::DRAW_ORDER.len() * QUAD_CORNERS.len()
+        );
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
@@ -2389,6 +2720,16 @@ mod tests {
                 ("stand-in", block.stand_in[3], theme.stand_in.strength.get()),
                 ("site", block.site[3], theme.site.strength.get()),
                 ("held", block.held[3], theme.held().strength.get()),
+                (
+                    "pair's first",
+                    block.pair[0][3],
+                    theme.pair[0].strength.get(),
+                ),
+                (
+                    "pair's second",
+                    block.pair[1][3],
+                    theme.pair[1].strength.get(),
+                ),
             ];
             for (which, lane, stated) in weights {
                 assert!(
@@ -2753,6 +3094,410 @@ mod tests {
         }
     }
 
+    /// The index of a cube `side` metres a side, its corner at the origin.
+    fn cube(side: f64) -> crate::pickindex::PickIndex {
+        use pncad::document::{CancelToken, Doc, EvalOptions, Node, ProfileProgram, evaluate};
+
+        use crate::generation::Generation;
+        use crate::pickindex::{PickIndex, PictureKey};
+        use crate::test_support::{inserted, len, placed, plate_delta, square_profile};
+
+        let tol = Tol::witness();
+        let doc: Doc<ProfileProgram> = Doc::empty_derived("pixel-cube", tol);
+        let (doc, profile) = square_profile(&doc, side, tol);
+        let (doc, cube) = inserted(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(side),
+            },
+            tol,
+        );
+        let (doc, _) = placed(&doc, cube, tol);
+        let eval = evaluate(
+            &doc,
+            None,
+            &CancelToken::default(),
+            &EvalOptions::default(),
+            tol,
+        );
+        PickIndex::build(
+            &doc,
+            &eval,
+            PictureKey::of(
+                Generation::FIRST,
+                plate_delta(),
+                crate::world::Shown::none(),
+            ),
+            tol,
+        )
+        .expect("the cube indexes")
+    }
+
+    /// One painted frame, row by row from the top left.
+    struct Painted {
+        colour: Vec<[u8; 4]>,
+        depth: Vec<f32>,
+    }
+
+    /// **`callback` painted into a target `side` pixels square**, through its
+    /// own `prepare` and `paint`, over black.
+    fn painted(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        resources: &mut egui_wgpu::CallbackResources,
+        callback: &ViewportCallback,
+        side: u32,
+    ) -> Painted {
+        use egui_wgpu::CallbackTrait as _;
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [side; 2],
+            pixels_per_point: callback.pixels_per_point,
+        };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let _ = callback.prepare(device, queue, &screen, &mut encoder, resources);
+        let extent = wgpu::Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        };
+        let texture = |format| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: extent,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            })
+        };
+        let colour = texture(wgpu::TextureFormat::Bgra8Unorm);
+        let depth = texture(DEPTH_FORMAT);
+        let colour_view = colour.create_view(&Default::default());
+        let depth_view = depth.create_view(&Default::default());
+        {
+            // Depth cleared to 1.0, as egui's painter clears it.
+            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &colour_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations::default(),
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(side as f32));
+            callback.paint(
+                egui::PaintCallbackInfo {
+                    viewport: rect,
+                    clip_rect: rect,
+                    pixels_per_point: callback.pixels_per_point,
+                    screen_size_px: [side; 2],
+                },
+                &mut pass.forget_lifetime(),
+                resources,
+            );
+        }
+        let row = u64::from(side) * 4;
+        assert_eq!(row % COPY_ROW_ALIGNMENT, 0, "one row is a whole copy row");
+        let buffers = [
+            (&colour, wgpu::TextureAspect::All),
+            (&depth, wgpu::TextureAspect::DepthOnly),
+        ]
+        .map(|(texture, aspect)| {
+            let readback = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: row * u64::from(side),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &readback,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(row as u32),
+                        rows_per_image: Some(side),
+                    },
+                },
+                extent,
+            );
+            readback
+        });
+        queue.submit(std::iter::once(encoder.finish()));
+        for buffer in &buffers {
+            buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        }
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("the readback completes");
+        let [colour, depth] = buffers.each_ref().map(|buffer| -> Vec<[u8; 4]> {
+            buffer
+                .slice(..)
+                .get_mapped_range()
+                .expect("the readback maps")
+                .chunks_exact(4)
+                .map(|b| [b[0], b[1], b[2], b[3]])
+                .collect()
+        });
+        Painted {
+            colour,
+            depth: depth.into_iter().map(f32::from_le_bytes).collect(),
+        }
+    }
+
+    /// **A pair's roles are told apart on a silhouette edge**, where the
+    /// body hides one side of the line: the first is broken along it and
+    /// the second is not.
+    ///
+    /// *Red if* the first role's shape is across the line alone, as two
+    /// rails are: the body then leaves one unbroken line of either role.
+    #[test]
+    fn a_pairs_roles_are_told_apart_on_a_silhouette_edge() {
+        const SIDE_PX: u32 = 256;
+        const SIDE: f64 = 0.04;
+        let (device, queue) = app_device();
+        let index = cube(SIDE);
+        let scene = Arc::new(index.scene().expect("the cube draws"));
+        let camera = crate::camera::Camera::framing(scene.bounds(), 1.0).expect("the cube frames");
+        let eye = camera.eye().to_array();
+        // The cube's edges with one face toward the eye and one away: the
+        // two faces at an edge along `axis` face along the other two axes.
+        let faces_eye = |axis: usize, high: bool| {
+            if high {
+                eye[axis] > SIDE
+            } else {
+                eye[axis] < 0.0
+            }
+        };
+        let mut silhouette = Vec::new();
+        for axis in 0..3 {
+            let [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+            for (at_u, at_v) in [(false, false), (false, true), (true, false), (true, true)] {
+                if faces_eye(u, at_u) != faces_eye(v, at_v) {
+                    let end = |along: f64| {
+                        let mut p = [0.0; 3];
+                        p[axis] = along;
+                        p[u] = if at_u { SIDE } else { 0.0 };
+                        p[v] = if at_v { SIDE } else { 0.0 };
+                        p
+                    };
+                    silhouette.push([end(0.0), end(SIDE)]);
+                }
+            }
+        }
+        assert_eq!(silhouette.len(), 6, "a cube's outline is six edges");
+        let pixel = |p: [f64; 3]| {
+            let [x, y, _] = camera
+                .project(pncad::geom_core::Point3::from_array(p), 1.0)
+                .expect("the camera projects")
+                .expect("the cube is in front of the eye");
+            let side = f64::from(SIDE_PX);
+            [(x + 1.0) * 0.5 * side, (1.0 - y) * 0.5 * side]
+        };
+        let mut resources = egui_wgpu::CallbackResources::default();
+        resources.insert(ViewportRenderer::new(
+            &device,
+            wgpu::TextureFormat::Bgra8Unorm,
+        ));
+        let mut frame = |marks: Composed| {
+            let callback = ViewportCallback {
+                scene: Arc::clone(&scene),
+                revision: 1,
+                view_projection: camera
+                    .view_projection_f32(1.0)
+                    .expect("the camera projects"),
+                light_direction: [0.0, 0.0, -1.0],
+                theme: Theme::DEFAULT,
+                viewport_px: [SIDE_PX as f32; 2],
+                pixels_per_point: 1.0,
+                marks,
+                id_query: None,
+            };
+            painted(&device, &queue, &mut resources, &callback, SIDE_PX).colour
+        };
+        let bare = frame(Composed::nothing());
+        let mut narrowest = f64::INFINITY;
+        for [a, b] in silhouette {
+            // Of the places along the edge, those with a marked pixel
+            // across it, and the pixels a place marks on average.
+            let mut along = |role: usize| -> (Vec<bool>, f64) {
+                let mut edges = EdgeOverlay::default();
+                edges.pairs[role] = vec![a, b]
+                    .into_iter()
+                    .map(|p| p.map(|x| x as f32))
+                    .collect();
+                let drawn = frame(Composed::of_edges(edges));
+                let [from, to] = [pixel(a), pixel(b)];
+                let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+                let span = libm::hypot(dx, dy);
+                let mut total = 0;
+                let places: Vec<bool> = (4..span as usize - 4)
+                    .map(|k| {
+                        let share = k as f64 / span;
+                        let marked = (-4..=4)
+                            .filter(|&off| {
+                                let off = f64::from(off) / span;
+                                let x = from[0] + dx * share - dy * off;
+                                let y = from[1] + dy * share + dx * off;
+                                let at = y as usize * SIDE_PX as usize + x as usize;
+                                drawn[at] != bare[at]
+                            })
+                            .count();
+                        total += marked;
+                        marked > 0
+                    })
+                    .collect();
+                let wide = total as f64 / places.len() as f64;
+                (places, wide)
+            };
+            let (dashed, _) = along(0);
+            let (solid, wide) = along(1);
+            println!("{a:?}..{b:?}: {wide:.2} px wide");
+            narrowest = narrowest.min(wide);
+            assert!(solid.iter().all(|&on| on), "the second role is unbroken");
+            let gaps = dashed.windows(2).filter(|w| w[0] && !w[1]).count();
+            assert!(
+                gaps >= 2,
+                "the first role is broken along {a:?}..{b:?}: {dashed:?}"
+            );
+        }
+        assert!(
+            narrowest < 3.5,
+            "the premise: the body hides part of a line five pixels wide on one of the edges, \
+             not {narrowest}"
+        );
+    }
+
+    /// **What a seat takes is drawn as the line it is**, on the pixels, on a
+    /// cube filling most of a pane 256 px square: through the solid, edged in
+    /// the body's colour, and no wider where the line runs on behind the eye,
+    /// as the axis of a bore looked down does. A mark on the body in the same
+    /// place is hidden by it.
+    ///
+    /// *Red if* the lane is hidden with the rest, or the line's direction on
+    /// screen is read off an end behind the eye.
+    #[test]
+    fn what_a_seat_takes_is_a_line_through_the_solid_and_past_the_eye() {
+        use pncad::geom_core::Point3;
+
+        const SIDE_PX: u32 = 256;
+        const SIDE: f64 = 0.04;
+        let (device, queue) = app_device();
+        let index = cube(SIDE);
+        let scene = Arc::new(index.scene().expect("the cube draws"));
+        let camera = crate::camera::Camera::framing(scene.bounds(), 1.0).expect("the cube frames");
+        let mut resources = egui_wgpu::CallbackResources::default();
+        resources.insert(ViewportRenderer::new(
+            &device,
+            wgpu::TextureFormat::Bgra8Unorm,
+        ));
+        let mut frame = |edges: EdgeOverlay| {
+            let callback = ViewportCallback {
+                scene: Arc::clone(&scene),
+                revision: 1,
+                view_projection: camera
+                    .view_projection_f32(1.0)
+                    .expect("the camera projects"),
+                light_direction: [0.0, 0.0, -1.0],
+                theme: Theme::DEFAULT,
+                viewport_px: [SIDE_PX as f32; 2],
+                pixels_per_point: 1.0,
+                marks: Composed::of_edges(edges),
+                id_query: None,
+            };
+            painted(&device, &queue, &mut resources, &callback, SIDE_PX).colour
+        };
+        let bare = frame(EdgeOverlay::default());
+        let given = |line: [Point3<f64>; 2]| EdgeOverlay {
+            given: [
+                line.map(|p| p.to_array().map(|x| x as f32)).to_vec(),
+                Vec::new(),
+            ],
+            ..EdgeOverlay::default()
+        };
+        let middle = Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE / 2.0);
+        // Wholly inside the cube.
+        let inside = [
+            Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE * 0.2),
+            Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE * 0.8),
+        ];
+        let hidden = frame(EdgeOverlay {
+            selected: given(inside).given[0].clone(),
+            ..EdgeOverlay::default()
+        });
+        assert!(hidden == bare, "a mark on the body is hidden by it");
+        // Runs from inside the cube to behind the eye, off to its side.
+        let eye = camera.eye();
+        let past = [
+            middle,
+            eye + (eye - middle) * 0.5 + pncad::geom_core::Vec3::new(0.0, 0.0, SIDE),
+        ];
+        let half = GIVEN_HALF_WIDTH_POINTS + GIVEN_CASING_POINTS;
+        let widest = 2.0 * f64::from(half) + 1.0;
+        for (said, line) in [("inside", inside), ("past the eye", past)] {
+            let drawn = frame(given(line));
+            let changed: Vec<usize> = (0..bare.len())
+                .filter(|&at| drawn[at] != bare[at])
+                .collect();
+            assert!(changed.len() > 40, "{said}: {} px drawn", changed.len());
+            // The line's two ends on screen, off two points in front.
+            let on_screen = |share: f64| {
+                let [x, y, _] = camera
+                    .project(line[0] + (line[1] - line[0]) * share, 1.0)
+                    .expect("the camera projects")
+                    .expect("in front of the eye");
+                let side = f64::from(SIDE_PX);
+                [(x + 1.0) * 0.5 * side, (1.0 - y) * 0.5 * side]
+            };
+            let [from, to] = [on_screen(0.0), on_screen(0.3)];
+            let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+            let span = libm::hypot(dx, dy);
+            let off = |at: usize| {
+                let x = (at % SIDE_PX as usize) as f64 + 0.5 - from[0];
+                let y = (at / SIDE_PX as usize) as f64 + 0.5 - from[1];
+                ((x * dy - y * dx) / span).abs()
+            };
+            let worst = changed.iter().map(|&at| off(at)).fold(0.0, f64::max);
+            assert!(worst <= widest / 2.0, "{said}: {worst} px off its line");
+            // The line down the middle in one colour, its edging in another.
+            let colours = |within: core::ops::Range<f64>| {
+                let mut of: Vec<[u8; 4]> = changed
+                    .iter()
+                    .filter(|&&at| within.contains(&off(at)))
+                    .map(|&at| drawn[at])
+                    .collect();
+                of.sort_unstable();
+                of.dedup();
+                of
+            };
+            let core = f64::from(GIVEN_HALF_WIDTH_POINTS);
+            let line = colours(0.0..core - 0.05);
+            let edging = colours(core + 0.05..widest);
+            assert_eq!((line.len(), edging.len()), (1, 1), "{said}");
+            assert_ne!(line, edging, "{said}: edged in the body's colour");
+        }
+    }
+
     /// **Which faces of a solid the culled passes draw, read off a
     /// rendered frame.**
     ///
@@ -2779,48 +3524,15 @@ mod tests {
     #[test]
     fn the_culled_passes_draw_every_face_that_faces_the_eye() {
         use egui_wgpu::CallbackTrait as _;
-        use pncad::document::{CancelToken, Doc, EvalOptions, Node, ProfileProgram, evaluate};
 
         use crate::camera::Camera;
-        use crate::generation::Generation;
-        use crate::pickindex::{PickIndex, PictureKey};
-        use crate::test_support::{inserted, len, placed, plate_delta, square_profile};
 
         const SIDE_PX: u32 = 64;
         const SIDE: f64 = 0.04;
         let format = wgpu::TextureFormat::Bgra8Unorm;
         let (device, queue) = app_device();
 
-        let tol = Tol::witness();
-        let doc: Doc<ProfileProgram> = Doc::empty_derived("pixel-cube", tol);
-        let (doc, profile) = square_profile(&doc, SIDE, tol);
-        let (doc, cube) = inserted(
-            &doc,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: len(SIDE),
-            },
-            tol,
-        );
-        let (doc, _) = placed(&doc, cube, tol);
-        let eval = evaluate(
-            &doc,
-            None,
-            &CancelToken::default(),
-            &EvalOptions::default(),
-            tol,
-        );
-        let index = PickIndex::build(
-            &doc,
-            &eval,
-            PictureKey::of(
-                Generation::FIRST,
-                plate_delta(),
-                crate::world::Shown::none(),
-            ),
-            tol,
-        )
-        .expect("the cube indexes");
+        let index = cube(SIDE);
         let scene = Arc::new(index.scene().expect("the cube draws"));
 
         // Each face's centre: the middle of its corners' box, which on
@@ -2936,109 +3648,7 @@ mod tests {
             }
 
             // The shaded pass, into a pane-sized target, depth kept.
-            let paint = callback(None);
-            let mut encoder = device.create_command_encoder(&Default::default());
-            let _ = paint.prepare(&device, &queue, &screen, &mut encoder, &mut resources);
-            let extent = wgpu::Extent3d {
-                width: SIDE_PX,
-                height: SIDE_PX,
-                depth_or_array_layers: 1,
-            };
-            let texture = |format, usage| {
-                device.create_texture(&wgpu::TextureDescriptor {
-                    label: None,
-                    size: extent,
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                })
-            };
-            let colour = texture(format, wgpu::TextureUsages::RENDER_ATTACHMENT);
-            let depth = texture(
-                DEPTH_FORMAT,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            );
-            let colour_view = colour.create_view(&Default::default());
-            let depth_view = depth.create_view(&Default::default());
-            {
-                // Depth cleared to 1.0, as egui's painter clears it.
-                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: None,
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &colour_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations::default(),
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &depth_view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                let rect =
-                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(SIDE_PX as f32));
-                paint.paint(
-                    egui::PaintCallbackInfo {
-                        viewport: rect,
-                        clip_rect: rect,
-                        pixels_per_point: 1.0,
-                        screen_size_px: [SIDE_PX; 2],
-                    },
-                    &mut pass.forget_lifetime(),
-                    &resources,
-                );
-            }
-            let row = u64::from(SIDE_PX) * 4;
-            assert_eq!(
-                row % COPY_ROW_ALIGNMENT,
-                0,
-                "one depth row is a whole copy row"
-            );
-            let readback = device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: row * u64::from(SIDE_PX),
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            encoder.copy_texture_to_buffer(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &depth,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::DepthOnly,
-                },
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &readback,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(row as u32),
-                        rows_per_image: Some(SIDE_PX),
-                    },
-                },
-                extent,
-            );
-            queue.submit(std::iter::once(encoder.finish()));
-            readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-            device
-                .poll(wgpu::PollType::wait_indefinitely())
-                .expect("the depth readback completes");
-            let texels: Vec<f32> = readback
-                .slice(..)
-                .get_mapped_range()
-                .expect("the depth readback maps")
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                .collect();
+            let texels = painted(&device, &queue, &mut resources, &callback(None), SIDE_PX).depth;
             for &(id, face) in &facing {
                 let [x, y, _] = ndc(face);
                 let px = ((x + 1.0) * 0.5 * f64::from(SIDE_PX)) as usize;

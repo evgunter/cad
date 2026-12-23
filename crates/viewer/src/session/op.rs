@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use pncad::document::{
     Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopProgram, Maintenance,
-    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarName,
+    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarKind, VarName,
 };
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
@@ -39,6 +39,16 @@ pub enum SaveAct {
     Overwrite,
     /// [`SessionOp::SaveAsNewDocument`].
     NewDocument,
+}
+
+/// **The face a new datum is seated on**, by one mate of `kind`: its
+/// plane on a flat face, its axis on a turned one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DatumSeat {
+    /// What the mate reads of both sides.
+    pub kind: VarKind,
+    /// The face.
+    pub face: FaceSelection,
 }
 
 /// One typed operation on the session.
@@ -410,14 +420,26 @@ pub enum SessionOp {
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
     /// standing are read off the new read, so a part saved since the
-    /// last one is offered its accept. Opening the Add part chooser and
-    /// its Rescan push it.
+    /// last one is offered its accept. It reaches every document of the
+    /// folder ([`crate::parts::Reach::Folder`]), for the listing: opening
+    /// the Add part chooser and its Rescan push it, and the open chooser
+    /// pushes it again after a read that reached less.
     ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what
     /// of the layout does not restore is the outcome's
     /// [`OpOutcome::layout`], and refuses nothing.
     Open(PathBuf),
+    /// **Replace the session's document with a file handed over by a
+    /// browser** ([`crate::page`]): [`SessionOp::Open`] with no path
+    /// behind it, so no folder's history and no saved layout is read,
+    /// the document's parts have no folder to resolve in, and it is
+    /// named after the file ([`crate::session::Backing::Named`]) where
+    /// that is a name a document may have. What the file holds is
+    /// checked exactly as [`SessionOp::Open`]'s is, and refused in the
+    /// same words where it is read, before this operation
+    /// ([`crate::docio::read_handed`]), the session left as it was.
+    OpenHanded(crate::docio::HandedDocument),
     /// Write the committed document at a path, identity kept (DI4):
     /// through the store of the folder the file lands in, as the
     /// document's state (GQ3). Save and Save As… both push this. The committed
@@ -482,19 +504,20 @@ pub enum SessionOp {
         /// On, or off.
         on: bool,
     },
-    /// **Stand the picture before `node`, or again at the document's
-    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// **Stand the picture before each of `nodes`, or again at the
+    /// document's end** (none): a DISPLAY operation as [`SessionOp::SetBodyOn`]
     /// is ([`crate::display::DisplayState::set_before`]). The picture
     /// drawn and picked is then the one the document drew before
-    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// them ([`crate::world::Picture::before`]): what they and their
     /// readers took over shown, their own drawings hidden. The re-pick
-    /// tool stands it so while it is open on one of `node`'s reads, so
-    /// a pick names what stands upstream of `node`
-    /// ([`crate::combine::RepickTool`]). Refused for a node the
-    /// document does not hold.
+    /// tool stands it so while it is open on one of a node's reads, so
+    /// a pick names what stands upstream of the node
+    /// ([`crate::combine::RepickTool`]), and the placement editor before
+    /// the groups that hide its copy ([`crate::tools::Tools::standing`]).
+    /// Refused for a node the document does not hold.
     ShowBefore {
-        /// The node, or `None` for the document's end.
-        node: Option<RecipeNodeId>,
+        /// The nodes; none for the document's end.
+        nodes: std::collections::BTreeSet<RecipeNodeId>,
     },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is
@@ -634,6 +657,33 @@ pub enum SessionOp {
         /// The bundle, as authored, in order.
         constraints: Vec<pncad::document::Constraint<Formula>>,
     },
+    /// **A body placed where the placement editor's draft needs it, and
+    /// the draft written onto that copy**: one placement of `body` into
+    /// `into` by the identity bundle, then `placement`'s target and bundle
+    /// as [`Self::SetBundle`] writes them, a mate of it reading `copy`.
+    /// Nothing else is written: what reads `body` reads it still, the
+    /// product among them. One history state, one undo. `copy` is the id
+    /// the document mints for the placement, which the same edits of the
+    /// same document mint every time; where it would mint another, the
+    /// document has moved, refused [`Refusal::BundleStale`]. Otherwise
+    /// refused as [`Self::SetBundle`] is.
+    PlaceAndSetBundle {
+        /// The body, as a seat reads it.
+        body: Operand,
+        /// The space it is placed into.
+        into: VarId,
+        /// The placement this makes of it.
+        copy: RecipeNodeId,
+        /// The placement the draft is of.
+        placement: RecipeNodeId,
+        /// The target and the bundle the draft was loaded from, as
+        /// authored.
+        base: PlacementBase,
+        /// The space `placement`'s copy is placed into.
+        target: PlaceTarget,
+        /// The bundle, as authored, in order.
+        constraints: Vec<pncad::document::Constraint<Formula>>,
+    },
     /// Replace the session's document with a fresh empty one (GAUTH-1's
     /// creation door zero) — the ONE creation op that is a
     /// session-state replacement rather than an `InsertNode`, because
@@ -687,10 +737,16 @@ pub enum SessionOp {
     /// editor then places (create, then edit). A plane or an axis is
     /// read off it through a role; which one the editor's first row
     /// reads is the tool's, not the document's.
+    ///
+    /// With a `seat`, the same step seats it: one press, one undo. A
+    /// seat whose mate does not form or solve is left out, and the
+    /// placement editor, which opens holding it, says why.
     AddDatum {
         /// The space it is placed into: where the selected body is
         /// drawn, or the world.
         space: VarId,
+        /// The face it is seated on, where one is.
+        seat: Option<Box<DatumSeat>>,
     },
     /// **An empty profile drawn on a datum's frame** (D10
     /// `[placement.datums]`): the profile-on-a-face form with a datum
@@ -886,26 +942,38 @@ pub enum SessionOp {
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
     /// the first operand something reads so, in the spec's order, read
     /// the boolean instead, and every other operand's `⊔` seats are
-    /// dropped, in the same action. No placement is written: a combine
-    /// of copies picked in the viewport reads the copies, which it hides
+    /// dropped, in the same action. That takeover writes no placement: a
+    /// combine of copies picked in the viewport reads the copies, which it hides
     /// by reading them; a combine of bodies picked as themselves offers
     /// to re-point the first's placements onto the result
     /// ([`SessionOp::RepointPlacements`]). A repeated operand counts
     /// once.
     ///
-    /// **Operands in two spaces are related by a placement** (D10): each
-    /// operand after the first whose value lives in another space than
-    /// the first's is placed into the first's, in the same action. A
-    /// construction is placed at the identity and the boolean reads the
-    /// new placement; a copy placed into its own body's space by values
-    /// alone ([`Self::Place`] with no mate) is re-targeted in place, its
-    /// values as written, so it stands on the first's axes as it stood
-    /// on its body's. An operand whose pose does not
-    /// solve is read as it is, and the boolean refuses `SpaceMismatch`
-    /// at evaluation, on its own badge.
+    /// **Operands in two spaces are related by a placement** (D10), and
+    /// the op carries each one it writes ([`super::Relation`]), in the
+    /// one action: an operand nothing places is placed into the first's
+    /// space by the identity bundle, and a copy or a family is moved
+    /// there, its values as written. `relates` is what the pressing
+    /// control names, so the door writes no other: an operand standing in
+    /// another space that no relation carried brings in refuses
+    /// [`Refusal::OperandInAnotherSpace`]; one carried that nothing needs
+    /// (its operand is in the space already) writes nothing. A relation
+    /// lands only where it leaves nothing owed: a moved placement's own
+    /// constraint reading the space it leaves refuses
+    /// [`Refusal::TargetHeld`], another reader of that space
+    /// [`Refusal::SpaceStillRead`], and an operand a free move draws
+    /// elsewhere [`Refusal::DrawnElsewhere`].
+    /// [`super::DocSession::combine_offer`] answers the relations a spec
+    /// needs, their words, and whether they land.
+    ///
+    /// An operand in no space (its own reads are in two) is read as it
+    /// is, and the insert door refuses it.
     AddBoolean {
         /// The operation and its operands.
         spec: super::BooleanSpec,
+        /// The placements written to bring its operands into the first
+        /// one's space.
+        relates: Vec<super::Relation>,
     },
     /// Insert one split of an existing body by a plane — the split
     /// tool's one committed action. A split defines two bodies, its
@@ -1595,6 +1663,9 @@ impl SessionOp {
             // A mate is a constraint in a placement's bundle, no node.
             Self::AddMate { .. }
             | Self::SetBundle { .. }
+            // A change of one placement's bundle: the copy it places for it
+            // is no node a gesture names or labels.
+            | Self::PlaceAndSetBundle { .. }
             | Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -1627,6 +1698,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1708,6 +1780,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1717,6 +1790,7 @@ impl SessionOp {
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::NewDocument { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
@@ -1961,11 +2035,13 @@ impl SessionOp {
             | Self::Undo
             | Self::Redo
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2023,8 +2099,9 @@ impl SessionOp {
     /// instead of being told to finish a drag they can finish for
     /// nothing.
     ///
-    /// So this table refuses exactly the two doors a prune cannot
-    /// answer for: [`SessionOp::Open`] and [`SessionOp::NewDocument`]
+    /// So this table refuses exactly the doors a prune cannot answer
+    /// for: [`SessionOp::Open`] (from a path or handed over,
+    /// [`SessionOp::OpenHanded`]) and [`SessionOp::NewDocument`]
     /// **replace** the document rather than moving it, and
     /// `DocSession::clear_for_new_document` then drops the whole
     /// display state — the in-flight drag with it, under the pointer
@@ -2072,7 +2149,7 @@ impl SessionOp {
     #[must_use]
     pub fn permitted_during_free_move(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => false,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2117,6 +2194,7 @@ impl SessionOp {
             | Self::Redo
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2154,99 +2232,21 @@ impl SessionOp {
         }
     }
 
-    /// **Whether this creation's gesture follows the rule that a
-    /// creation selects the node its noun names**
-    /// (`crates/viewer/README.md`, "A create gesture commits the
-    /// node"): the chrome selects [`OpOutcome::made`] once the op
-    /// lands, so the node's edit surface opens on it. Every operation is
-    /// listed, so a new one is sorted by whoever adds it.
+    /// **Whether this operation is a create gesture, which selects the
+    /// node its noun names** (`crates/viewer/README.md`, "A create
+    /// gesture commits the node"): the chrome selects
+    /// [`OpOutcome::made`] once the op lands, so the node's edit surface
+    /// opens on it. Every creation is one ([`Self::creates_a_node`])
+    /// but two: the one that answers a finding, and Place, whose edit
+    /// surface is the placement editor, open on what it made.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
             Self::CreateLabelled { creation, .. } => creation.op().selects_what_it_makes(),
-            Self::AddProfile { .. }
-            | Self::AddDatum { .. }
-            | Self::DrawOnFace { .. }
-            | Self::DrawOnDatum { .. }
-            | Self::AddExtrude { .. }
-            | Self::AddRevolve { .. }
-            | Self::AddTube { .. }
-            | Self::AddHollowTube { .. }
-            | Self::AddLoft { .. }
-            | Self::AddSplit { .. }
-            | Self::AddMirror { .. }
-            | Self::EachMember(_)
-            // The shell tool is under the create rule (no label field),
-            // and its wall is edited on its slot row next.
-            | Self::AddShell { .. } => true,
-            // Not a creation, or a creation whose gesture keeps the
-            // selection where it was.
-            Self::AddBoolean { .. }
-            | Self::AddAssertion { .. }
-            | Self::AssertQuieting { .. }
-            | Self::AssertSolids { .. }
-            | Self::Place { .. }
-            | Self::AddPattern { .. }
-            | Self::AddFusedPattern { .. }
-            | Self::AddFillet { .. }
-            | Self::AddChamfer { .. }
-            | Self::AddPart { .. }
-            | Self::AddInstance { .. }
-            | Self::AddMate { .. }
-            | Self::SetBundle { .. }
-            | Self::Select(_)
-            | Self::Follow(_)
-            | Self::Hover(_)
-            | Self::DeleteNode { .. }
-            | Self::RemoveConstraint { .. }
-            | Self::IntoOwnSpace { .. }
-            | Self::SetSlot { .. }
-            | Self::SetSlotVariable { .. }
-            | Self::DeclineOffer { .. }
-            | Self::ProveRange { .. }
-            | Self::SetSlotUnit { .. }
-            | Self::SetSlotExpression { .. }
-            | Self::SetVariable { .. }
-            | Self::SetVariableUnit { .. }
-            | Self::SetVariableText { .. }
-            | Self::DeclareVar { .. }
-            | Self::RenameVar { .. }
-            | Self::DeleteVar { .. }
-            | Self::BeginGesture { .. }
-            | Self::BeginVariableGesture { .. }
-            | Self::PreviewGesture { .. }
-            | Self::CommitGesture { .. }
-            | Self::PreviewVariableGesture { .. }
-            | Self::CommitVariableGesture { .. }
-            | Self::CancelGesture
-            | Self::Undo
-            | Self::Redo
-            | Self::CancelEvaluation
-            | Self::StopRange
-            | Self::Reevaluate
-            | Self::ReadFolder
-            | Self::Open(_)
-            | Self::Save(_)
-            | Self::Overwrite(_)
-            | Self::SaveAsNewDocument(_)
-            | Self::SaveAnyway(..)
-            | Self::SetBodyOn { .. }
-            | Self::ShowBefore { .. }
-            | Self::SetSpaceHidden { .. }
-            | Self::BeginFreeMove { .. }
-            | Self::PreviewFreeMove { .. }
-            | Self::CommitFreeMove { .. }
-            | Self::CancelFreeMove
-            | Self::NewDocument { .. }
-            | Self::EditProfile { .. }
-            | Self::AcceptPartVersion { .. }
-            | Self::SetLabel { .. }
-            | Self::SetBoundShape { .. }
-            | Self::DrawFree { .. }
-            | Self::Repick { .. }
-            | Self::SetProduct { .. }
-            | Self::AddToProduct { .. }
-            | Self::RepointPlacements { .. } => false,
+            // A finding's button (`crate::recourse`): the person is
+            // reading the finding, and asked for no node.
+            Self::AssertQuieting { .. } => false,
+            op => op.creates_a_node(),
         }
     }
 
@@ -2262,7 +2262,7 @@ impl SessionOp {
     #[must_use]
     pub fn replaces_the_document(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => true,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2307,6 +2307,7 @@ impl SessionOp {
             | Self::Redo
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2480,6 +2481,12 @@ pub struct OpOutcome {
     /// `new_space()` the same action minted beside it is never taken for
     /// it. `None` for every operation that is no creation.
     pub made: Option<RecipeNodeId>,
+    /// **The selection this operation asks for**: the node a create
+    /// gesture made ([`SessionOp::selects_what_it_makes`]), or what an
+    /// undo or a redo goes back to. The holder performs it
+    /// ([`super::DocSession::select_as_asked`]) where nothing it holds
+    /// would be lost by it.
+    pub selects: Option<Selection>,
     /// Why nothing (or nothing more) happened.
     pub refusal: Option<Refusal>,
     /// What this operation's document transition WITHDREW from the
@@ -2541,6 +2548,45 @@ pub struct OpOutcome {
     /// Neither refuses the open or the action: the head depends on
     /// nothing else (GUI-DESIGN GQ3).
     pub history: Option<crate::history::HistoryNotice>,
+    /// **A handed-over file's name the document could not take**
+    /// ([`SessionOp::OpenHanded`]): it opened untitled.
+    pub unnamed: Option<Unnamed>,
+}
+
+/// **A file's name that no document may have**, and why, in the words
+/// **New…** refuses it in ([`Refusal::new_document_name`]).
+#[derive(Debug)]
+pub struct Unnamed {
+    /// The file's name.
+    pub file: String,
+    /// What refused it.
+    pub refused: Refusal,
+}
+
+impl core::fmt::Display for Unnamed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{} opened as an untitled document: {}",
+            self.file, self.refused
+        )
+    }
+}
+
+/// **Who holds the committed document as it stands**
+/// ([`super::DocSession::kept`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// Nobody, and there is nothing to hold: the document the session
+    /// began with, as it began.
+    Untouched,
+    /// The file it was read from or written to.
+    File,
+    /// Only a file handed to the browser, which does not say whether
+    /// the person has it.
+    Handed,
+    /// Nobody: it holds changes no file does.
+    Nowhere,
 }
 
 impl OpOutcome {

@@ -105,6 +105,7 @@
 
 use core::ops::Neg;
 
+use crate::decision::Names;
 use crate::k_stats::decide;
 use crate::linalg::{LengthOutOfFormat, Mat3, Vec3};
 use crate::predicate::{Band, Decide, Indeterminate, Lever, Margin, Sign};
@@ -227,10 +228,16 @@ impl core::fmt::Display for UnitVec3Error {
 
 impl std::error::Error for UnitVec3Error {}
 
-/// The K funnel name of [`UnitVec3::levered`]'s arm decision: the arm
-/// is a length, decided positive under the caller's band before it
-/// levers anything.
-pub const UNIT_DIRECTION_ARM: &str = "unit_direction_arm";
+crate::decisions! {
+    /// **What the normalizing doors decide of their own**, beside the
+    /// direction the caller names.
+    pub enum UnitDirection {
+        /// [`UnitVec3::levered`]'s arm decision: the arm is a length,
+        /// decided positive under the caller's band before it levers
+        /// anything.
+        Arm,
+    }
+}
 
 /// **Why [`UnitVec3::levered`] minted no witness**: its arm, or the
 /// vector.
@@ -239,7 +246,7 @@ pub enum LeveredUnitError {
     /// The arm is not a length the band decides positive: `None` when
     /// it is no finite number or decides zero or negative, `Some` with
     /// the diagnostic when its sign is in the band
-    /// ([`UNIT_DIRECTION_ARM`]). A fact about the caller's arm, never
+    /// ([`UnitDirection::Arm`]). A fact about the caller's arm, never
     /// about the vector.
     Arm(Option<Indeterminate>),
     /// The vector's own refusal, as [`UnitVec3::new`]'s.
@@ -333,9 +340,9 @@ impl std::error::Error for LeveredUnitError {}
 /// length, [`UnitVec3Error::UnderflowedLength`] on one that
 /// underflowed out of the format, [`UnitVec3Error::Degenerate`] on a
 /// decided-zero one, [`UnitVec3Error::Escalated`] on an in-band one.
-pub fn decide_unit_direction<T: Decide>(
+pub fn decide_unit_direction<T: Decide, N: Names>(
     v: Vec3<T>,
-    site: &'static str,
+    site: N,
     band: Band,
 ) -> Result<Vec3<T>, UnitVec3Error> {
     decide_direction_by(v, site, band, Margin::norm3)
@@ -352,9 +359,9 @@ impl From<LengthOutOfFormat> for UnitVec3Error {
 
 /// The three questions of [`decide_unit_direction`], the third asked of
 /// `margin(v)`.
-fn decide_direction_by<T: Decide, A: crate::predicate::MarginTerms>(
+fn decide_direction_by<T: Decide, A: crate::predicate::MarginTerms, N: Names>(
     v: Vec3<T>,
-    site: &'static str,
+    site: N,
     band: Band,
     margin: impl FnOnce(Vec3<T>) -> Margin<T, A>,
 ) -> Result<Vec3<T>, UnitVec3Error> {
@@ -365,7 +372,7 @@ fn decide_direction_by<T: Decide, A: crate::predicate::MarginTerms>(
     match decide(site, margin(v), band) {
         Ok(Sign::Positive) => Ok(direction),
         Ok(_) => Err(UnitVec3Error::Degenerate),
-        Err(source) => Err(UnitVec3Error::Escalated(source)),
+        Err(source) => Err(UnitVec3Error::Escalated(N::erase(source))),
     }
 }
 
@@ -551,7 +558,7 @@ impl<T: Decide> UnitVec3<T> {
     /// underflowed out of the format, [`UnitVec3Error::Degenerate`] on
     /// a decided-zero one, [`UnitVec3Error::Escalated`] on an in-band
     /// one.
-    pub fn new(v: Vec3<T>, site: &'static str, band: Band) -> Result<Self, UnitVec3Error> {
+    pub fn new(v: Vec3<T>, site: impl Names, band: Band) -> Result<Self, UnitVec3Error> {
         decide_unit_direction(v, site, band).map(Self)
     }
 
@@ -574,7 +581,7 @@ impl<T: Decide> UnitVec3<T> {
     pub fn new_scaled(
         v: Vec3<T>,
         arm: Lever<f64>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, UnitVec3Error> {
         let arm = arm.magnitude();
@@ -593,7 +600,7 @@ impl<T: Decide> UnitVec3<T> {
     ///
     /// **What the arm must be**: a finite length the band decides
     /// positive (refused otherwise, [`LeveredUnitError::Arm`], decided
-    /// under [`UNIT_DIRECTION_ARM`]), naming a reach over which the
+    /// under [`UnitDirection::Arm`]), naming a reach over which the
     /// direction is consumed, measured from the pivot its carrier's
     /// position is read at. The finiteness and underflow gates on the
     /// vector, their order and its refusals are
@@ -614,17 +621,17 @@ impl<T: Decide> UnitVec3<T> {
     /// [`UnitVec3::new`]'s refusal of the levered length.
     pub fn levered(
         v: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
         arm: Lever<T>,
     ) -> Result<Self, LeveredUnitError> {
         if !is_finite_length(arm.length()) {
             return Err(LeveredUnitError::Arm(None));
         }
-        match decide(UNIT_DIRECTION_ARM, Margin::of(arm.length()), band) {
+        match decide(UnitDirection::Arm, Margin::of(arm.length()), band) {
             Ok(Sign::Positive) => {}
             Ok(_) => return Err(LeveredUnitError::Arm(None)),
-            Err(source) => return Err(LeveredUnitError::Arm(Some(source))),
+            Err(source) => return Err(LeveredUnitError::Arm(Some(source.erased()))),
         }
         decide_direction_by(v, site, band, |v| Margin::levered(v.norm(), arm))
             .map(Self)
