@@ -1,6 +1,7 @@
 //! **The second review's rows and differentials for PR 10022. Never merge.**
 //!
-//! Four rows are red at 6f38e74fb0, by design: an overlap of 10 to 11 ε read as
+//! Five rows are red at 6f38e74fb0, by design: an overlap over a closed
+//! span's seam (which survives listing the ends first); an overlap of 10 to 11 ε read as
 //! one touch; an open ring decided off that stays on the log (on main too);
 //! two ends at one root (the filed P1, on main too); an end across an arc's gap
 //! joined to the end before it (on main too).
@@ -862,4 +863,73 @@ fn rw_an_end_across_a_gap_is_a_second_meeting() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// **A span lying wholly on a closed one, over its seam, past the escalation**
+/// is a run or a refusal: the seam's vertex stands inside the overlap.
+#[test]
+fn rw_an_overlap_over_a_seam_is_a_run_or_a_refusal() {
+    let mut wrong = Vec::new();
+    for kind in [1, 2] {
+        let c = shape::<f64>(kind);
+        let sp = [0.0, 0.5, 0.3][kind];
+        for gap in [0.0, 0.4] {
+            for (before, after) in [
+                (0.9, 9.9),
+                (0.5, 9.8),
+                (9.9, 0.9 + gap),
+                (0.9, 9.3),
+                (5.0, 9.9),
+            ] {
+                let a = Span::new(&c, (0.0, TAU - gap * E / sp));
+                let b = Span::new(&c, (-before * E / sp, after * E / sp));
+                for (o, m) in [meet(&a, &b, band()), meet(&b, &a, band())]
+                    .iter()
+                    .enumerate()
+                {
+                    let ok = m.as_ref().map(|m| (m.points.len(), has_run(m))).ok();
+                    println!("SEAM {kind} gap {gap} ({before}, {after}) {o} {ok:?}");
+                    if before + after > 10.05 && ok.is_some_and(|m| !m.1) {
+                        wrong.push((kind, gap, before, after, o));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Joined ends whose vertices stand inside the overlap. Green at 6f38e74fb0,
+/// red with the ends listed first, by the carriers' ends and not the vertices'.
+#[test]
+fn rw_joined_vertices_inside_an_overlap() {
+    use super::SpanEnd::{Start, Stop};
+    let l = shape::<f64>(0);
+    let at = |x: f64| Point3::new(x, 0.0, 0.0);
+    let mut wrong = Vec::new();
+    for len in [10.5, 11.0, 11.5, 11.9, 12.5] {
+        for (p, q) in [(0.9, 0.9), (0.9, 0.0), (0.0, 0.9)] {
+            let nested = (
+                Span::new(&l, (-1.0, 1.3)),
+                Span::new(&l, (0.0, len * E))
+                    .joined(Start, at(p * E), band())
+                    .joined(Stop, at((len - q) * E), band()),
+            );
+            let over = (
+                Span::new(&l, (-1.0, len * E)).joined(Stop, at((len - q) * E), band()),
+                Span::new(&l, (0.0, 1.3)).joined(Start, at(p * E), band()),
+            );
+            for (what, (a, b)) in [("nested", nested), ("over", over)] {
+                for (o, m) in [meet(&a, &b, band()), meet(&b, &a, band())]
+                    .iter()
+                    .enumerate()
+                {
+                    if m.as_ref().is_ok_and(|m| !has_run(m)) {
+                        wrong.push(format!("{what} {len} vertices in by {p}, {q}, order {o}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
