@@ -767,7 +767,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // The one reading that classifies the ring half's value: the seam
         // length of a parallel on the inner equator, a circle of radius
         // `R − r` (`on_surface_circle_frame`, a frame's decision, not the
-        // ring's). Any other is a reader of the ring, but for one: where
+        // ring's). Any other is a reader of the ring, but for two. Where
         // the brick cuts the tube, the inner equator's belly past a
         // section plane through its centre is its radius, read as the
         // circle's own (`curve_face_pose_belly_graze`, a plane–circle

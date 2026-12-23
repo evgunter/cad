@@ -42,3 +42,18 @@ The placement editor already offers that frame mate as a button
 viewer could draw them
 (`the-freedoms-each-mate-row-fixes-are-not-drawn-on-the-copy`) without
 deriving them again.
+
+## 2026-12-23 — a pair that contradicts gets the same words (a drive, UX)
+
+Driven in the viewer on main `42c927aa7`. A bracket's foot is mated to a
+plate's top, and then its upright leg's face to the same top. The two cannot
+both hold. The refusal is word for word the one for two mates that agree:
+"each of constraints 1, 2 fixes an equation the rest of its bundle already
+fixes … Recourse: delete one of the named constraints, and write what it held
+that the rest leave as a value".
+
+A person who picked the wrong face is told that the second mate repeats the
+first, and not that it fights it. The everyday case is
+`work/ux/a-new-mates-default-sense-contradicts-the-mate-before-it.md`, where
+only the sense is wrong. If the fault carried what each mate fixes, whoever
+measures the pair could say which of the two it is.

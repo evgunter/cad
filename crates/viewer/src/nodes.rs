@@ -115,9 +115,9 @@
 use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
-    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
-    NodeStanding, ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide,
-    SpokenNode, ValuePayload, held_by, node_kind_noun,
+    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeStanding,
+    ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode, Stand,
+    ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -195,7 +195,7 @@ pub enum RowStatus {
         message: Option<String>,
     },
     /// The node has no entry in this evaluation: past a cancelation's
-    /// completed prefix, or never scheduled.
+    /// completed prefix, or not in the document the run evaluated.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
     /// ([`crate::graph::is_new_space`]), which defines a space, holds
@@ -376,13 +376,158 @@ pub fn numbered_constraints(
 
 impl NodeRow {
     /// **How loud this row is drawn**: its status's tone
-    /// ([`RowStatus::tone`]), except on an assertion's row, which is
-    /// `Ok` and as loud as its verdict ([`Asserted::tone`]).
+    /// ([`RowStatus::tone`]), except on a requirement's row, which is
+    /// `Ok` and as loud as where the requirement stands
+    /// ([`Judged::tone`]).
     pub fn tone(&self) -> Tone {
-        match &self.readout {
-            Some(Readout::Asserted(asserted)) => asserted.tone(),
-            Some(Readout::Clearance(cleared)) => cleared.tone(),
-            Some(Readout::Value(_) | Readout::Empty(_)) | None => self.status.tone(),
+        self.requirement()
+            .map_or_else(|| self.status.tone(), |held| held.judged().tone())
+    }
+
+    /// **The requirement this row is**, where it has an answer or is
+    /// owed one ([`Requirement`]). `None` for a node that is no
+    /// requirement, and for a requirement whose own inputs failed: that
+    /// one has no answer, its row is poisoned or failed, and the
+    /// toolbar's `failed:` badge names the node to repair
+    /// ([`crate::frame::failed_badge`]).
+    pub fn requirement(&self) -> Option<Requirement<'_>> {
+        self.readout.as_ref()?.requirement()
+    }
+
+    /// **What a screen reader is told of this row**, in a word: where a
+    /// requirement stands, or the node's status.
+    pub fn status_word(&self) -> &'static str {
+        match (self.requirement(), &self.status) {
+            (Some(held), _) => held.judged().word(),
+            (None, RowStatus::Unevaluated) => "not evaluated",
+            (None, other) => other.badge(),
+        }
+    }
+}
+
+/// **Where a requirement stands**: the one word for it, and how loud it
+/// is, which the toolbar's `checks:` badge, the Checks window, the
+/// recipe graph's box, the node's Properties and the callout on the
+/// picture all read (GUI-DESIGN G6). In the order a reader needs them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Judged {
+    /// The geometry does not meet it.
+    Broken,
+    /// It was asked and has no answer ([`Requirement::why`] says why).
+    Undecided,
+    /// Its answer is owed: it is being certified, or will be when an
+    /// evaluation lands.
+    Pending,
+    /// The geometry meets it.
+    Holds,
+}
+
+impl Judged {
+    /// The word every surface says it in.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Broken => "broken",
+            Self::Undecided => "undecided",
+            Self::Pending => "pending",
+            Self::Holds => "holds",
+        }
+    }
+
+    /// **How loud it is said**: a broken requirement is one the author
+    /// recorded and the part does not meet, so it is one to act on.
+    /// Every other state is a report.
+    pub fn tone(self) -> Tone {
+        match self {
+            Self::Broken => Tone::Actionable,
+            Self::Undecided | Self::Pending | Self::Holds => Tone::Advisory,
+        }
+    }
+}
+
+/// **A requirement as every surface says it**: where it stands, what was
+/// asked, what was found, and why it has no answer. Read off a row's
+/// readout, so no surface words any of the four.
+#[derive(Clone, Copy, Debug)]
+pub enum Requirement<'r> {
+    /// A bound on a value.
+    Value(&'r Asserted),
+    /// A clearance.
+    Clearance(&'r Cleared),
+}
+
+/// **Which answer a requirement has, for telling whether it is still the
+/// same one**: where it stands and the number it was decided on, and no
+/// name, so renaming what it reads changes nothing here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answer {
+    judged: Judged,
+    /// What a clearance's answer is of: a pair, shared material, a body
+    /// crossing itself. The value's own verdict is `judged` whole.
+    kind: Option<core::mem::Discriminant<pncad::analysis::ClearanceOutcome>>,
+    /// The measured number's bits.
+    measured: Option<u64>,
+    /// How many of a pattern's members stand there.
+    members: Option<Members>,
+}
+
+impl Requirement<'_> {
+    /// Which answer it has ([`Answer`]).
+    pub fn answer(&self) -> Answer {
+        let judged = self.judged();
+        match self {
+            Self::Value(asserted) => Answer {
+                judged,
+                kind: None,
+                measured: match &asserted.verdict {
+                    AssertionVerdict::Holds { measured, .. }
+                    | AssertionVerdict::Violated { measured, .. } => {
+                        Some(measured.canonical.to_bits())
+                    }
+                    AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
+                },
+                members: asserted.members,
+            },
+            Self::Clearance(cleared) => Answer {
+                judged,
+                kind: match &cleared.answer {
+                    Certified::Answered(answer) => Some(core::mem::discriminant(answer)),
+                    Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => {
+                        None
+                    }
+                },
+                measured: cleared.pair().map(|pair| pair.distance.to_bits()),
+                members: None,
+            },
+        }
+    }
+
+    /// Where it stands.
+    pub fn judged(&self) -> Judged {
+        match self {
+            Self::Value(asserted) => asserted.judged(),
+            Self::Clearance(cleared) => cleared.judged(),
+        }
+    }
+
+    /// **What was asked and what was found**, in `notation`: `asked
+    /// distance ≥ 1.9 mm, measured 1 mm`, or what was asked alone where
+    /// nothing was found to say.
+    pub fn said(&self, notation: Notation) -> String {
+        let (asked, found) = match self {
+            Self::Value(asserted) => (asserted.asked(notation), asserted.found(notation)),
+            Self::Clearance(cleared) => (cleared.equation(notation), cleared.found(notation)),
+        };
+        match found {
+            Some(found) => format!("asked {asked}, {found}"),
+            None => format!("asked {asked}"),
+        }
+    }
+
+    /// **Why it has no answer**, with its recourse, where it has none.
+    pub fn why(&self) -> Option<Sentence> {
+        match self {
+            Self::Value(asserted) => asserted.why(),
+            Self::Clearance(cleared) => cleared.sentence(),
         }
     }
 }
@@ -406,6 +551,17 @@ pub enum Readout {
     /// algebra and only a read of its cells refuses, so the row it came
     /// from says so.
     Empty(Emptiness),
+}
+
+impl Readout {
+    /// The requirement this readout answers, where it is one's.
+    fn requirement(&self) -> Option<Requirement<'_>> {
+        match self {
+            Self::Asserted(asserted) => Some(Requirement::Value(asserted)),
+            Self::Clearance(cleared) => Some(Requirement::Clearance(cleared)),
+            Self::Value(_) | Self::Empty(_) => None,
+        }
+    }
 }
 
 /// **Which part of a value holds no material**, and its phrase.
@@ -507,12 +663,25 @@ pub struct Asserted {
     pub verdict: AssertionVerdict<Computed>,
     /// How the value must relate to the bound.
     pub relation: AssertionRelation,
-    /// The bound as the author wrote it: its variable's name and
-    /// definition, said with its value ([`crate::props::Written::said`]).
-    pub bound: crate::props::Written,
+    /// What the value is called ([`measured_said`]).
+    pub what: String,
+    /// The bound, as the author wrote it.
+    pub bound: Bound,
     /// The measure under the value the assertion bounds, or `None` for a
     /// value no measure is under.
     pub measure: Option<SpokenNode>,
+    /// Where it is asked of each member of a pattern, how many of them
+    /// stand where [`Self::verdict`], the worst member's, does.
+    pub members: Option<Members>,
+}
+
+/// **How many of a pattern's members stand where the worst does.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Members {
+    /// Those that stand there.
+    pub count: usize,
+    /// All of them.
+    pub of: usize,
 }
 
 // `AssertionVerdict` derives `PartialEq` alone, for its scalar's sake;
@@ -520,33 +689,75 @@ pub struct Asserted {
 impl Eq for Asserted {}
 
 impl Asserted {
-    /// **How loud the verdict is drawn**: a `Violated` requirement is
-    /// one the author recorded and the geometry fails, which is a
-    /// verdict a reader may need to act on. `Holds` is a report, and
-    /// `Unevaluated` is no verdict at all.
-    pub fn tone(&self) -> Tone {
-        match self.verdict.holds() {
-            Some(false) => Tone::Actionable,
-            Some(true) | None => Tone::Advisory,
+    /// Where the requirement stands.
+    pub fn judged(&self) -> Judged {
+        judged_of(&self.verdict)
+    }
+
+    /// **What is asked**, in `notation`: `distance ≥ 1.9 mm`, or
+    /// `distance ≥ wall = 1.9 mm` where the bound is a named variable.
+    pub fn asked(&self, notation: Notation) -> String {
+        let relation = match self.relation {
+            AssertionRelation::AtLeast => "≥",
+            AssertionRelation::AtMost => "≤",
+            AssertionRelation::Equal => "=",
+        };
+        format!("{} {relation} {}", self.what, self.bound.spelled(notation))
+    }
+
+    /// **What was measured**, in `notation`, or `None` where the verdict
+    /// has no numbers. A broken requirement whose two numbers read alike
+    /// at the digits shown says how far apart they are. One asked of each
+    /// member of a pattern says how many of them stand there, and where it
+    /// is broken the number is the one farthest off: `measured 5 mm at
+    /// worst, broken on 2 of 3 members`.
+    pub fn found(&self, notation: Notation) -> Option<String> {
+        let Some(Members { count, of }) = self.members else {
+            return self.measured(notation);
+        };
+        let judged = self.judged();
+        let shared = format!("{} on {count} of {of} members", judged.word());
+        Some(
+            match self.measured(notation).filter(|_| judged == Judged::Broken) {
+                Some(measured) => format!("{measured} at worst, {shared}"),
+                None => shared,
+            },
+        )
+    }
+
+    /// The verdict's measured number, as [`Self::found`] says it.
+    fn measured(&self, notation: Notation) -> Option<String> {
+        match &self.verdict {
+            AssertionVerdict::Holds { measured, .. } => {
+                Some(format!("measured {}", measured.spelled(notation)))
+            }
+            AssertionVerdict::Violated { measured, bound } => {
+                let said = measured.spelled(notation);
+                Some(if said == bound.spelled(notation) {
+                    let off = Computed {
+                        canonical: (measured.canonical - bound.canonical).abs(),
+                        ..*measured
+                    };
+                    format!("measured {said}, off by {}", off.spelled(notation))
+                } else {
+                    format!("measured {said}")
+                })
+            }
+            AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
         }
     }
 
-    /// **The comparison the verdict decided**, as a report reads it
-    /// in `notation` — `0.0125 m >= 0.01 m`, or `0.0125 m >= gap = 0.01 m`
-    /// where the bound is a named variable — or `None` where there is
-    /// no verdict. Both numbers read in the one notation, whatever the
-    /// bound was written in, so the two sides of one comparison never
-    /// read in two.
-    pub fn comparison(&self, notation: Notation) -> Option<String> {
+    /// Why there is no verdict, with the recourse.
+    fn why(&self) -> Option<Sentence> {
         match &self.verdict {
-            AssertionVerdict::Holds { measured, bound }
-            | AssertionVerdict::Violated { measured, bound } => Some(format!(
-                "{} {} {}",
-                measured.spelled(notation),
-                self.relation.symbol(),
-                self.bound.said(bound.spelled(notation))
-            )),
-            AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
+            AssertionVerdict::Unevaluated { reason } => {
+                // reads-at: at_rest — an assertion's measurement is read at rest
+                let said = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
+                Some(said.to_string().into())
+            }
+            AssertionVerdict::Holds { .. }
+            | AssertionVerdict::Violated { .. }
+            | AssertionVerdict::Clearance(_) => None,
         }
     }
 }
@@ -573,10 +784,11 @@ pub struct Cleared {
 // on two faces and the distance between them (`clearance::closest_pair`).
 impl Eq for Cleared {}
 
-/// **One bound of a clearance, said**: its length, spelled when the
+/// **One bound of a requirement, said**: its length, spelled when the
 /// row is drawn, with its variable's name and definition where the
 /// author wrote them, or the formula as the document writes it where
-/// it has no value of its own (a bound over a measured output).
+/// it has no value to say (a bound over a measured output, where the
+/// verdict carries none).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Bound {
     /// The bound's value, a length.
@@ -591,6 +803,14 @@ pub enum Bound {
 }
 
 impl Bound {
+    /// The bound `var` as `doc` writes it, where it has no value to say.
+    fn written(doc: &Doc<ProfileProgram>, var: pncad::document::VarId) -> Self {
+        Self::Written(said_in(
+            doc,
+            &pncad::document::sentence!(Speaker::of(doc).read(var)),
+        ))
+    }
+
     /// The bound in `notation` ([`crate::props::Written::said`]).
     pub fn spelled(&self, notation: Notation) -> String {
         match self {
@@ -622,13 +842,11 @@ pub enum Certified {
     Answered(pncad::analysis::ClearanceOutcome),
 }
 
-/// The word the row's state reads as while the answer is owed.
-pub const CERTIFYING: &str = "certifying…";
-
-/// What a row whose certify job was stopped says under it.
-pub const CERTIFY_STOPPED: &str = "certifying stopped: a newer evaluation was asked for before it \
-     answered, and the requirement is certified when that evaluation lands. Recourse: Re-evaluate \
-     if the evaluation was cancelled";
+/// What a row whose certify job was stopped says under it, its word
+/// being [`Judged::Pending`]'s.
+pub const CERTIFY_STOPPED: &str = "pending until the next evaluation lands: a newer one was asked \
+     for before this requirement was certified. Recourse: Re-evaluate if that evaluation was \
+     cancelled";
 
 /// **The pair a clearance answer drew on**, where it has one: the pair
 /// that proves an upper bound (`Within`) or violates a lower one
@@ -659,28 +877,28 @@ impl Cleared {
             .equation(&self.a, &self.b, |bound| bound.spelled(notation))
     }
 
-    /// **The answer's state**, in the verdict's own word.
-    pub fn state(&self) -> &'static str {
+    /// **Where the requirement stands**: broken where a pair is too
+    /// close, every pair too far, or the body crosses itself; undecided
+    /// where the kernel refused it; pending while its answer is owed.
+    pub fn judged(&self) -> Judged {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
-            Certified::Certifying => CERTIFYING,
-            Certified::Stopped | Certified::OutOfBudget { .. } => "not certified",
+            Certified::Certifying | Certified::Stopped => Judged::Pending,
+            Certified::OutOfBudget { .. } => Judged::Undecided,
             Certified::Answered(answer) => match answer {
-                O::Holds => "Holds",
-                O::Within(_) => "Within",
-                O::Violated(_) | O::Crosses(_) => "Violated",
-                O::Exceeded => "Exceeded",
-                O::Refused { .. } | O::OverMembers { .. } => "Refused",
-                O::Unanswered { .. } => "Unevaluated",
+                O::Holds | O::Within(_) => Judged::Holds,
+                O::Violated(_) | O::Crosses(_) | O::Exceeded => Judged::Broken,
+                O::Refused { .. } | O::OverMembers { .. } | O::Unanswered { .. } => {
+                    Judged::Undecided
+                }
             },
         }
     }
 
-    /// **What the answer says beside its state**, in `notation`: the
-    /// pair that decided it — "a violating pair 1.84 mm apart", "a pair
-    /// 2.1 mm apart lies within it" — or that every pair clears the
-    /// upper bound. `None` where the state is the whole answer.
-    pub fn detail(&self, notation: Notation) -> Option<String> {
+    /// **What was found**, in `notation`: the pair that decided it —
+    /// "found a pair 1.84 mm apart" — the material the two share, or
+    /// that every pair is too far apart. `None` where nothing was.
+    pub fn found(&self, notation: Notation) -> Option<String> {
         use pncad::analysis::ClearanceEvidence as E;
         use pncad::analysis::ClearanceOutcome as O;
         let apart = |distance: f64| {
@@ -691,21 +909,24 @@ impl Cleared {
             .spelled(notation)
         };
         match &self.answer {
-            Certified::Answered(O::Violated(E::Pair(pair))) => {
-                Some(format!("a violating pair {} apart", apart(pair.distance)))
+            Certified::Answered(O::Violated(E::Pair(pair)) | O::Within(E::Pair(pair))) => {
+                Some(format!("found a pair {} apart", apart(pair.distance)))
             }
-            Certified::Answered(O::Within(E::Pair(pair))) => Some(format!(
-                "a pair {} apart lies within it",
-                apart(pair.distance)
-            )),
             Certified::Answered(O::Violated(E::Buried(_)) | O::Within(E::Buried(_))) => {
-                Some("the two share material, 0 apart".to_owned())
+                Some("found the two sharing material, 0 apart".to_owned())
             }
             Certified::Answered(O::Exceeded) => {
-                Some("every pair is farther apart than the upper bound".to_owned())
+                // A band has two bounds, and this answer is about one.
+                let than = match self.bounds {
+                    pncad::document::ClearanceBounds::Within { .. } => "the upper bound",
+                    pncad::document::ClearanceBounds::AtLeast(_)
+                    | pncad::document::ClearanceBounds::AtMost(_)
+                    | pncad::document::ClearanceBounds::Equal(_) => "that",
+                };
+                Some(format!("found every pair farther apart than {than}"))
             }
             Certified::Answered(O::Crosses(_)) => {
-                Some("the body crosses itself: a face passes through another".to_owned())
+                Some("found the body crossing itself: a face passes through another".to_owned())
             }
             Certified::Certifying
             | Certified::Stopped
@@ -736,32 +957,46 @@ impl Cleared {
         }
     }
 
+    /// **The faces the answer names**, each with the body it is of: the
+    /// pair that decided it, the face whose corner is in the other's
+    /// material, or the two that cross. Empty where it names none.
+    pub fn faces(&self) -> Vec<((RecipeNodeId, u32), pncad::topo::FaceKey)> {
+        use pncad::analysis::ClearanceEvidence as E;
+        use pncad::analysis::ClearanceOutcome as O;
+        match &self.answer {
+            Certified::Answered(O::Violated(E::Pair(pair)) | O::Within(E::Pair(pair))) => {
+                vec![(pair.bodies[0], pair.face_a), (pair.bodies[1], pair.face_b)]
+            }
+            Certified::Answered(O::Violated(E::Buried(at)) | O::Within(E::Buried(at))) => {
+                let [first, second] = at.bodies;
+                let of = match at.seat {
+                    pncad::analysis::Which::First => first,
+                    pncad::analysis::Which::Second => second,
+                };
+                vec![(of, at.face)]
+            }
+            Certified::Answered(O::Crosses(change)) => {
+                change.bodies.into_iter().zip(change.faces).collect()
+            }
+            Certified::Certifying
+            | Certified::Stopped
+            | Certified::OutOfBudget { .. }
+            | Certified::Answered(
+                O::Holds
+                | O::Exceeded
+                | O::Refused { .. }
+                | O::OverMembers { .. }
+                | O::Unanswered { .. },
+            ) => Vec::new(),
+        }
+    }
+
     /// **The witness pair the answer drew on**, where it has one
     /// ([`witness_pair`]).
     pub fn pair(&self) -> Option<&pncad::analysis::PairOfPoints> {
         match &self.answer {
             Certified::Answered(answer) => witness_pair(answer),
             Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => None,
-        }
-    }
-
-    /// **How loud the row is**: a requirement the geometry fails —
-    /// `Violated` or `Exceeded` — is one to act on; every other state is
-    /// a report.
-    pub fn tone(&self) -> Tone {
-        use pncad::analysis::ClearanceOutcome as O;
-        match &self.answer {
-            Certified::Answered(O::Violated(_) | O::Crosses(_) | O::Exceeded) => Tone::Actionable,
-            Certified::Certifying
-            | Certified::Stopped
-            | Certified::OutOfBudget { .. }
-            | Certified::Answered(
-                O::Holds
-                | O::Within(_)
-                | O::Refused { .. }
-                | O::OverMembers { .. }
-                | O::Unanswered { .. },
-            ) => Tone::Advisory,
         }
     }
 }
@@ -782,7 +1017,7 @@ fn cleared(
             },
             written: crate::props::Written::of(doc, var),
         },
-        Some(crate::props::SlotValue::Count(_)) | None => Bound::Written(by.read(var).to_string()),
+        Some(crate::props::SlotValue::Count(_)) | None => Bound::written(doc, var),
     };
     // A face seat is its face, said; a body seat its read — a copy's
     // as the body it places ([`crate::world::copy_source`]), the
@@ -861,7 +1096,8 @@ pub fn spelled(node: &SpokenNode) -> String {
 
 /// **A spoken node as the viewer names it over the document on screen**
 /// (GUI-DESIGN G4): its label, or, where it has none, a placement by
-/// what it copies ([`the_copy`]), and any other node by its kind.
+/// what it copies ([`the_copy`]), a `new_space()` by what stands in it
+/// ([`crate::spaces::name_of`]), and any other node by its kind.
 pub fn called(doc: &Doc<ProfileProgram>, node: &SpokenNode) -> String {
     called_past(doc, node, &mut Vec::new())
 }
@@ -879,7 +1115,22 @@ fn called_past(
             past.push(node.id());
             the_copy(doc, copy, past)
         }
-        _ => spelled(node),
+        _ => match doc.node(node.id()) {
+            Some(Node::Space) if node.label().is_none() => {
+                let space = doc.outputs(node.id()).first().copied();
+                space.map_or_else(|| spelled(node), |space| space_said(doc, space))
+            }
+            _ => spelled(node),
+        },
+    }
+}
+
+/// A `new_space()` with no label, by its name, or by what stands in it
+/// ([`crate::spaces::name_of`]).
+fn space_said(doc: &Doc<ProfileProgram>, space: pncad::document::VarId) -> String {
+    match doc.var_name(space) {
+        Some(name) => name.to_string(),
+        None => said_in(doc, &crate::spaces::name_of(doc, space)),
     }
 }
 
@@ -1000,6 +1251,21 @@ pub fn listed(said: &[String]) -> String {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
         _ => said.concat(),
     }
+}
+
+/// [`listed`], of sentences.
+pub fn listed_sentences(mut said: Vec<pncad::document::Sentence>) -> pncad::document::Sentence {
+    use pncad::document::Sentence;
+    let last = said.pop();
+    let rest = !said.is_empty();
+    let mut list = Sentence::joined(said, ", ");
+    if let Some(last) = last {
+        if rest {
+            list.append(" and ".into());
+        }
+        list.append(last);
+    }
+    list
 }
 
 /// **A body of `node` as the viewer names it**, `body` its index: a
@@ -1256,7 +1522,8 @@ impl DrawnBody {
     /// node and names no body at all; answering `body: 0` for it would
     /// be a guess, and precisely on the multi-body nodes where the
     /// narrowing matters it would be the wrong one. So it answers
-    /// `None` and the affordance that needs a body says what it wants.
+    /// `None`; an affordance that needs a body asks the pick index
+    /// whether the node draws only one, or says what it wants.
     pub fn of_selection(selection: &Selection) -> Option<Self> {
         match selection {
             Selection::Edge(EdgeSelection { node, body, .. })
@@ -1658,54 +1925,28 @@ fn readout_of(
     node: &Node<ProfileProgram>,
     evaluation: &Evaluation<f64>,
 ) -> Option<Readout> {
-    let value = match evaluation.result(id)? {
-        NodeResult::Ok(value) => value,
-        // A node evaluated once per member is one row: a clearance whose
-        // seat reads a pattern's members is lifted over the family, in
-        // the certifying door's words; a family of bodies all empty says
-        // so; any other family's row is its `Ok` alone.
-        NodeResult::Members(family) => {
-            return match node {
-                Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
-                    Some(Readout::Clearance(cleared(
-                        doc,
-                        [*a, *b],
-                        bounds,
-                        pncad::analysis::ClearanceOutcome::over_members(doc, id),
-                    )))
-                }
-                // A family every member of which is empty.
-                _ if !family.members.members.is_empty()
-                    && family.members.members.iter().all(|(_, value)| {
-                        matches!(value.payload, ValuePayload::Boolean(BooleanValue::Empty))
-                    }) =>
-                {
-                    Some(Readout::Empty(emptiness(doc, id, node, evaluation)))
-                }
-                _ => None,
-            };
+    let stand = evaluation.stand(id).ok()?;
+    if let Node::Assertion(claim) = node {
+        return requirement_readout(doc, id, claim, stand);
+    }
+    let value = match stand {
+        Stand::Value(value) => value,
+        // A node evaluated once per member is one row: a family of bodies
+        // all empty says so, and any other's row is its `Ok` alone.
+        Stand::Family(family) => {
+            let members = &family.members.members;
+            let empty = !members.is_empty()
+                && members.iter().all(|(_, value)| {
+                    matches!(value.payload, ValuePayload::Boolean(BooleanValue::Empty))
+                });
+            return empty.then(|| Readout::Empty(emptiness(doc, id, node, evaluation)));
         }
-        // failure-read: admitted — the reading itself: builds the row's status from the run and
-        // asks which node a failure is
-        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
     };
     match &value.payload {
         ValuePayload::Measure { value, dim } => Some(Readout::Value(Computed {
             canonical: *value,
             dimension: *dim,
         })),
-        ValuePayload::Assertion(verdict) => Some(match (node, verdict) {
-            (
-                Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }),
-                AssertionVerdict::Clearance(report),
-            ) => Readout::Clearance(cleared(
-                doc,
-                [*a, *b],
-                bounds,
-                pncad::analysis::ClearanceOutcome::of(report.verdict(), Speaker::of(doc)),
-            )),
-            _ => Readout::Asserted(asserted(doc, node, verdict)),
-        }),
         ValuePayload::Boolean(BooleanValue::Empty) => {
             Some(Readout::Empty(emptiness(doc, id, node, evaluation)))
         }
@@ -1715,6 +1956,107 @@ fn readout_of(
         | ValuePayload::Profile(_)
         | ValuePayload::Path(_)
         | ValuePayload::Datum(_) => None,
+        ValuePayload::Assertion(_) => {
+            unreachable!("only an assertion evaluates to a verdict, and it was read above")
+        }
+    }
+}
+
+/// **What the requirement `id` stands at**, for each claim over each
+/// shape its result takes: one verdict, or one per member of the pattern
+/// it reads. `None` only where a pattern has no member to ask it of.
+fn requirement_readout(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+    claim: &editor_core::Claim<pncad::document::VarId>,
+    stand: Stand<'_, f64>,
+) -> Option<Readout> {
+    use editor_core::Claim;
+    let verdict = |value: &'_ pncad::document::NodeValue<f64>| match &value.payload {
+        ValuePayload::Assertion(verdict) => verdict.clone(),
+        other => unreachable!("an assertion evaluated to {}", other.kind_name()),
+    };
+    match (claim, stand) {
+        (Claim::Clearance { a, b, bounds }, stand) => {
+            let answer = match stand {
+                Stand::Value(value) => match verdict(value) {
+                    AssertionVerdict::Clearance(report) => {
+                        pncad::analysis::ClearanceOutcome::of(report.verdict(), Speaker::of(doc))
+                    }
+                    AssertionVerdict::Holds { .. }
+                    | AssertionVerdict::Violated { .. }
+                    | AssertionVerdict::Unevaluated { .. } => {
+                        unreachable!("a clearance is answered by its report")
+                    }
+                },
+                // A clearance over a pattern's members is certified at
+                // none of them, in the certifying door's words.
+                Stand::Family(_) => pncad::analysis::ClearanceOutcome::over_members(doc, id),
+            };
+            Some(Readout::Clearance(cleared(doc, [*a, *b], bounds, answer)))
+        }
+        (
+            Claim::Value {
+                value: asked,
+                relation,
+                bound,
+            },
+            stand,
+        ) => {
+            let asked = (*asked, *relation, *bound);
+            match stand {
+                Stand::Value(value) => Some(Readout::Asserted(asserted(
+                    doc,
+                    asked,
+                    &verdict(value),
+                    None,
+                ))),
+                Stand::Family(family) => {
+                    let verdicts: Vec<AssertionVerdict<f64>> = family
+                        .members
+                        .members
+                        .iter()
+                        .map(|(_, value)| verdict(value))
+                        .collect();
+                    let worst = verdicts.iter().min_by(|a, b| {
+                        judged_of(a)
+                            .cmp(&judged_of(b))
+                            .then(off_by(b).total_cmp(&off_by(a)))
+                    })?;
+                    let members = Members {
+                        count: verdicts
+                            .iter()
+                            .filter(|verdict| judged_of(verdict) == judged_of(worst))
+                            .count(),
+                        of: verdicts.len(),
+                    };
+                    Some(Readout::Asserted(asserted(
+                        doc,
+                        asked,
+                        worst,
+                        Some(members),
+                    )))
+                }
+            }
+        }
+    }
+}
+
+/// Where a value's verdict stands.
+fn judged_of<T>(verdict: &AssertionVerdict<T>) -> Judged {
+    match verdict.holds() {
+        Some(false) => Judged::Broken,
+        Some(true) => Judged::Holds,
+        None => Judged::Undecided,
+    }
+}
+
+/// How far a verdict's number is from its bound, zero where it has none.
+fn off_by(verdict: &AssertionVerdict<f64>) -> f64 {
+    match verdict {
+        AssertionVerdict::Holds { measured, bound }
+        | AssertionVerdict::Violated { measured, bound } => (measured - bound).abs(),
+        AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => 0.0,
     }
 }
 
@@ -1775,17 +2117,17 @@ fn emptiness(
 /// value holds it at ([`crate::world::Covers`]); none for a node with no
 /// value.
 fn empty_bodies(evaluation: &Evaluation<f64>, node: RecipeNodeId) -> Vec<bool> {
-    match evaluation.result(node) {
-        Some(NodeResult::Ok(value)) => empty_payload(&value.payload),
-        Some(NodeResult::Members(family)) => family
+    match evaluation.stand(node) {
+        Ok(Stand::Value(value)) => empty_payload(&value.payload),
+        Ok(Stand::Family(family)) => family
             .members
             .members
             .iter()
             .flat_map(|(_, value)| empty_payload(&value.payload))
             .collect(),
-        // failure-read: admitted — asks only which bodies a value has; a node with none is said on
-        // its own row
-        Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => Vec::new(),
+        // Asks only which bodies a value has; a node with none is said
+        // on its own row.
+        Err(_) => Vec::new(),
     }
 }
 
@@ -1814,13 +2156,85 @@ fn split_emptiness(above: &SplitSide<f64>, below: &SplitSide<f64>) -> Option<Emp
     }
 }
 
+/// **What the requirement `id` is asked of**: a clearance's two seats, or
+/// what the measures under a bounded value read. Empty for a node that
+/// is no requirement.
+pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad::document::VarId> {
+    match doc.node(id) {
+        Some(Node::Assertion(editor_core::Claim::Clearance { a, b, .. })) => vec![*a, *b],
+        Some(Node::Assertion(editor_core::Claim::Value { value, .. })) => {
+            measures_under(doc, *value)
+                .into_iter()
+                .flat_map(|(_, primitive)| match primitive.reads() {
+                    editor_core::MeasureReads::Pair { refs, .. } => {
+                        refs.into_iter().copied().collect()
+                    }
+                    editor_core::MeasureReads::Solids { of } => vec![*of],
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// **What `value` is called where a requirement on it is said**: its
+/// name, else the measure whose output it is (`distance`), else the
+/// formula over measures it is defined by.
+fn measured_said(
+    doc: &Doc<ProfileProgram>,
+    value: pncad::document::VarId,
+    measures: &[(
+        RecipeNodeId,
+        &editor_core::MeasurePrimitive<pncad::document::VarId>,
+    )],
+) -> String {
+    let written = crate::props::Written::of(doc, value);
+    if let Some(name) = written.name {
+        return name;
+    }
+    match measures.first() {
+        Some((measure, primitive)) if doc.operation_of(value) == Some(*measure) => {
+            primitive.verb().to_owned()
+        }
+        _ => written
+            .expression
+            .unwrap_or_else(|| crate::props::variable_label(doc, value)),
+    }
+}
+
+/// **The measures under `value`** ([`Doc::observed_outputs`]), in
+/// first-read order, each with what it measures.
+fn measures_under(
+    doc: &Doc<ProfileProgram>,
+    value: pncad::document::VarId,
+) -> Vec<(
+    RecipeNodeId,
+    &editor_core::MeasurePrimitive<pncad::document::VarId>,
+)> {
+    doc.observed_outputs(value)
+        .into_iter()
+        .filter_map(|output| {
+            let measure = doc.operation_of(output)?;
+            match doc.node(measure)? {
+                Node::Measure { primitive } => Some((measure, primitive)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
 /// **A value assertion's verdict, its numbers carried in its value's
 /// dimension.** A value claim's value is a scalar variable, and its
 /// kind's dimension is the one both numbers are in.
 fn asserted(
     doc: &Doc<ProfileProgram>,
-    node: &Node<ProfileProgram>,
+    (value, relation, bound): (
+        pncad::document::VarId,
+        AssertionRelation,
+        pncad::document::VarId,
+    ),
     verdict: &AssertionVerdict<f64>,
+    members: Option<Members>,
 ) -> Asserted {
     let map = |verdict: &AssertionVerdict<f64>, dim| {
         verdict.clone().map(|number| Computed {
@@ -1828,31 +2242,40 @@ fn asserted(
             dimension: dim,
         })
     };
-    match node {
-        Node::Assertion(editor_core::Claim::Value {
-            value,
-            relation,
-            bound,
-        }) => {
-            let dim = match doc.var(*value).and_then(|var| var.kind().dimension()) {
-                Some(dim) => dim,
-                None => {
-                    unreachable!("an assertion's value is a scalar variable the document holds")
-                }
-            };
-            Asserted {
-                verdict: map(verdict, dim),
-                relation: *relation,
-                bound: crate::props::Written::of(doc, *bound),
-                measure: doc
-                    .observed_outputs(*value)
-                    .into_iter()
-                    .find_map(|output| doc.operation_of(output))
-                    .map(|measure| doc.spoken(measure)),
-            }
+    let dim = match doc.var(value).and_then(|var| var.kind().dimension()) {
+        Some(dim) => dim,
+        None => {
+            unreachable!("an assertion's value is a scalar variable the document holds")
         }
-        // A clearance reads as its equation ([`Cleared`]).
-        _ => unreachable!("only a value assertion's verdict reads as `Asserted`"),
+    };
+    let verdict = map(verdict, dim);
+    // The number the verdict compared with, or, where it kept
+    // none, the one the document writes.
+    let compared = match &verdict {
+        AssertionVerdict::Holds { bound, .. } | AssertionVerdict::Violated { bound, .. } => {
+            Some(*bound)
+        }
+        AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => {
+            crate::props::variable_value(doc, bound).map(|value| Computed {
+                canonical: value.as_f64(),
+                dimension: dim,
+            })
+        }
+    };
+    let measures = measures_under(doc, value);
+    Asserted {
+        verdict,
+        relation,
+        what: measured_said(doc, value, &measures),
+        bound: match compared {
+            Some(value) => Bound::Value {
+                value,
+                written: crate::props::Written::of(doc, bound),
+            },
+            None => Bound::written(doc, bound),
+        },
+        measure: measures.first().map(|(measure, _)| doc.spoken(*measure)),
+        members,
     }
 }
 
@@ -1992,7 +2415,11 @@ fn entity_word(key: pncad::topo::EntityId) -> &'static str {
 /// structural fact, whose words are drawn only where they are shown
 /// ([`status_of`]).
 enum Standing<'e> {
-    /// No result in the evaluation, or no evaluation.
+    /// No evaluation, or one that holds no result for the node: it
+    /// stopped before the node ([`NodeStanding::NotEvaluated`]), or it
+    /// ran over the document before the node was in it
+    /// ([`NodeStanding::NotInDocument`]). Neither is the node's fault,
+    /// and either row wears no result ([`RowStatus::Unevaluated`]).
     Unevaluated,
     /// A usable value.
     Ok,
@@ -2011,16 +2438,23 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     let Some(ev) = evaluation else {
         return Standing::Unevaluated;
     };
-    match ev.result(id) {
-        None => Standing::Unevaluated,
+    // standing-read: admitted — the reading itself: the row's status is drawn from the standing
+    // this reads, which every row of the tree wears
+    match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
-        Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
-        // failure-read: admitted — the reading itself: builds the row's status from the run and
-        // asks which node a failure is
-        Some(NodeResult::Failed(error)) => {
+        Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            Standing::Unevaluated
+        }
+        Err(NodeStanding::Failed { node }) => {
+            // failure-read: admitted — the reading itself: builds the row's status from the run and
+            // asks which node a failure is
+            let error = ev
+                .node_error(node)
+                .unwrap_or_else(|| unreachable!("a failed node answers its own error"));
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
-        Some(NodeResult::Poisoned { through }) => poisoned_through(*through, ev),
+        Err(NodeStanding::Poisoned { through, .. }) => poisoned_through(through, ev),
     }
 }
 
@@ -2295,7 +2729,10 @@ pub fn link_wording(at: &Named) -> String {
 /// Another node whose own slot refused, when a `Failed` row's error
 /// names one.
 fn repair_of(id: RecipeNodeId, ev: &Evaluation<f64>) -> Option<RecipeNodeId> {
-    repair_named(&ev.result(id)?.error()?.kind).filter(|at| *at != id)
+    // failure-read: admitted — the reading itself: which node a `Failed` row's own error names for
+    // repair; an error naming another node is an ancestor's, not this row's
+    let own = ev.node_error(id).filter(|e| e.node == id)?;
+    repair_named(&own.kind).filter(|at| *at != id)
 }
 
 /// **Which node an evaluation error names whose own slot refused**,
@@ -2415,7 +2852,9 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
 /// the same cause that row does. One step settles it: the placement of
 /// a constraint the fault names keeps its own `Failed`.
 fn poisoned_through(through: RecipeNodeId, ev: &Evaluation<f64>) -> Standing<'_> {
-    let Some(error) = ev.result(through).and_then(NodeResult::error) else {
+    // failure-read: admitted — the reading itself: whether the node a poisoned row names failed
+    // earns the row its pointer; an error naming another node is a chain that does not end there
+    let Some(error) = ev.node_error(through).filter(|e| e.node == through) else {
         // The chain does not end at a failure: report the absence.
         return Standing::Downstream {
             through,
@@ -2747,8 +3186,8 @@ mod written_bounds {
 
     /// **A requirement's bound reads as the author wrote it** — its
     /// variable's name and definition, then its value — through the
-    /// one shape ([`crate::props::Equation`]), on an assertion's
-    /// comparison and a clearance's bound alike; an anonymous value
+    /// one shape ([`crate::props::Equation`]), on a value's bound and a
+    /// clearance's alike; an anonymous value
     /// reads as its value alone.
     ///
     /// Red if either row drops the bound's name or expression, or says
@@ -2756,28 +3195,29 @@ mod written_bounds {
     #[test]
     fn a_requirements_bound_reads_as_its_author_wrote_it() {
         let asserted = |bound| Asserted {
+            members: None,
             verdict: AssertionVerdict::Holds {
                 measured: length(0.0125),
                 bound: length(0.01),
             },
             relation: AssertionRelation::AtLeast,
-            bound,
+            what: "distance".to_owned(),
+            bound: Bound::Value {
+                value: length(0.01),
+                written: bound,
+            },
             measure: None,
         };
         for (bound, said) in [
-            (written(None, None), "0.0125 m >= 0.01 m"),
-            (written(Some("gap"), None), "0.0125 m >= gap = 0.01 m"),
+            (written(None, None), "distance ≥ 0.01 m"),
+            (written(Some("gap"), None), "distance ≥ gap = 0.01 m"),
             (
                 written(Some("gap"), Some("2 * t")),
-                "0.0125 m >= gap = 2 * t = 0.01 m",
+                "distance ≥ gap = 2 * t = 0.01 m",
             ),
-            (written(None, Some("2 * t")), "0.0125 m >= 2 * t = 0.01 m"),
+            (written(None, Some("2 * t")), "distance ≥ 2 * t = 0.01 m"),
         ] {
-            assert_eq!(
-                asserted(bound).comparison(Notation::DEFAULT).as_deref(),
-                Some(said),
-                "the assertion's comparison"
-            );
+            assert_eq!(asserted(bound).asked(Notation::DEFAULT), said);
         }
         let bound = Bound::Value {
             value: length(0.002),
@@ -2787,6 +3227,40 @@ mod written_bounds {
             bound.spelled(Notation::DEFAULT),
             "gap = t / 10 = 0.002 m",
             "a clearance's bound"
+        );
+    }
+
+    /// **A broken requirement never reads as if it held**: where its two
+    /// numbers read alike at the digits shown, it says how far apart
+    /// they are.
+    ///
+    /// Red if `found` says the measured number alone: `asked distance ≥
+    /// 0.01 m, measured 0.01 m`.
+    #[test]
+    fn a_requirement_broken_past_the_digits_shown_says_by_how_much() {
+        let broken = |measured: f64| Asserted {
+            members: None,
+            verdict: AssertionVerdict::Violated {
+                measured: length(measured),
+                bound: length(0.01),
+            },
+            relation: AssertionRelation::AtLeast,
+            what: "distance".to_owned(),
+            bound: Bound::Value {
+                value: length(0.01),
+                written: written(None, None),
+            },
+            measure: None,
+        };
+        let near = broken(0.01 - 1e-13).found(Notation::DEFAULT);
+        assert!(
+            near.as_deref()
+                .is_some_and(|said| said.starts_with("measured 0.01 m, off by ")),
+            "the two read alike, so the difference is said: {near:?}"
+        );
+        assert_eq!(
+            broken(0.005).found(Notation::DEFAULT).as_deref(),
+            Some("measured 0.005 m")
         );
     }
 }

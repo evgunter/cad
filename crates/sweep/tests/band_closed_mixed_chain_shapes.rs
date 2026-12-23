@@ -500,9 +500,9 @@ fn at_the_tightest(what: &str) -> Tightest {
     }
 }
 
-/// The stop of [`TOUCH_UNREAD_AT_THE_TIGHTEST`], its enclosure's upper
-/// end at `hi` ([`touch_encloses`]).
-fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
+/// A fillet's stop at the tightest ε on a contact edge's touch, its
+/// enclosure's upper end at `hi` ([`touch_encloses`]).
+pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
     for piece in [
         "surgery contact edge",

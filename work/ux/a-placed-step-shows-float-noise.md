@@ -2,11 +2,13 @@
 id: a-placed-step-shows-float-noise
 kind: issue
 title: a step placed where it stands shows its number with float noise (0.006000000000000001 m)
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: E
 branch: ux/number-fields
+closed: 2026-12-23
+pr: 9997
 ---
 
 Found driving `ux/profile-rows` at 1400 × 900: a path loop `start at`,
@@ -27,3 +29,8 @@ number. Whether the field's formatter should also stop showing
 sixteen digits of an authored number is a separate question for the
 value field (`widgets::value_field_ops`).
 
+## Closed (2026-12-23)
+
+PR 9997. A placed step's numbers are round in the working unit wherever the
+rounded step still builds. It is the leg from the pen that is round, so a leg
+off an odd start stays square.

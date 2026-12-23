@@ -118,32 +118,20 @@
 //! # The layer the scene is composed at
 //!
 //! Every builder here is generic over the run scalar `S`, and every
-//! number in the scene is an `f64` literal or an `f64` trig call. So
-//! the scene is COMPOSED at `f64` — in `Vec3<f64>` and
-//! `Point3<f64>`, through the kernel's own doors (`normalize`,
-//! `dot`, `cross`, `reject_from`, `Mat3::rotation_about`, the
-//! operators) — and each value is LIFTED to `S` at the door it is
-//! handed to. `Real` carries no mixed-scalar arithmetic, so composing
-//! at `S` would put an `S::from_f64` on every literal, and composing
-//! in tuples would put a second vector algebra beside the kernel's
-//! own.
+//! number in the scene is an authored `f64`. A number enters `S` where
+//! it is written, through `pncad::authoring` ([`real`], [`deg`],
+//! [`p2`]/`v2`/`p3`/`v3`, or `map(real)` on an authored point or
+//! direction), and what the scene computes from it (the turtle's walk,
+//! the bud's axes, the blades' frames) is computed at `S`, through the
+//! kernel's own vector algebra. A sketch plane is a frame, minted at
+//! `S` from those.
 //!
-//! **The lift has two spellings and they divide on one line.** Where
-//! the components are written at the door, it is the kernel's own
-//! constructor — [`p2`]/`v2`/`p3`/`v3` from `pncad::authoring`. Where
-//! an already-composed `f64` value crosses — a frame this file built,
-//! a turtle's point, a stored carrier — it is `map(S::from_f64)`,
-//! once, on the value. A sketch plane is a frame, and a frame crosses
-//! no scalar upward: it is minted at `S`. Readback runs the other way by the same
-//! rule: a stored `Point3<S>` becomes `f64` through `map(S::f)`, once,
-//! where narration begins.
-//!
-//! **The swept and lofted blades' frames are the exception**: they are
-//! built from computed geometry (a spine, a curl), so their inputs
-//! enter `S` as the computed values they are, through
-//! `map(S::from_computed)`, and the frame is minted at `S`. Their
-//! outlines are authored numbers and are drawn at `S` like every other
-//! sketch.
+//! What stays at `f64`: a swept leaf's path, because [`sweep_body`]
+//! takes it there; the numbers a section or a profile is drawn from,
+//! which enter `S` at the sketch point; and a lofted blade's eased
+//! share, a fractional power, which `S` has no function for. Readback
+//! runs the other way: a stored `Point3<S>` becomes `f64` through
+//! `map(S::f)`, once, where narration begins.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -166,7 +154,7 @@ use pncad::topo::{
 use crate::booleans::{check, expect_seamed, finished, try_union};
 use crate::scalar::{Scalar, axis_frame, sketch_frame};
 use crate::{SceneBody, TourStop, View};
-use pncad::authoring::{p2, p3, v2, v3, validated};
+use pncad::authoring::{p2, p3, real, v2, v3, validated};
 use pncad::geom_core::{Tol, Turns};
 
 // ---------------------------------------------------------------
@@ -176,22 +164,22 @@ use pncad::geom_core::{Tol, Turns};
 /// A planar frame in the world xz-plane: a point and a unit tangent,
 /// both with `y = 0`. The stem chain is a walk of these.
 #[derive(Clone, Copy, Debug)]
-struct Turtle {
+struct Turtle<S: Scalar> {
     /// Position.
-    p: Point3<f64>,
+    p: Point3<S>,
     /// Unit tangent.
-    t: Vec3<f64>,
+    t: Vec3<S>,
 }
 
 /// One arc of the walk, in the form [`tube_arc`] consumes: the ring
 /// centre, the unit radial from that centre to the arc's START, the
-/// ring radius, and the signed turn (positive = left, i.e. the
-/// counterclockwise sense of the xz-plane drawn with +x right and
-/// +z up).
+/// ring radius, and the signed turn in degrees (positive = left, i.e.
+/// the counterclockwise sense of the xz-plane drawn with +x right and
+/// +z up). The ring and the turn are the authored numbers.
 #[derive(Clone, Copy, Debug)]
-struct ArcSpec {
-    center: Point3<f64>,
-    radial: Vec3<f64>,
+struct ArcSpec<S: Scalar> {
+    center: Point3<S>,
+    radial: Vec3<S>,
     ring: f64,
     turn: f64,
 }
@@ -202,15 +190,15 @@ struct ArcSpec {
 /// [`ArcSpec`] states as the walk's convention and [`tube_arc`] hands
 /// the kernel for a left turn. Said about +ŷ with the angle negated,
 /// so the matrix is the kernel's own.
-fn spin(turn: f64) -> Mat3<f64> {
+fn spin<S: Scalar>(turn: S) -> Mat3<S> {
     Mat3::rotation_about(Vec3::unit_y(), -turn)
 }
 
-impl Turtle {
-    /// Turns through `turn` radians on a ring of radius `ring`,
+impl<S: Scalar> Turtle<S> {
+    /// Turns through `turn` degrees on a ring of radius `ring`,
     /// returning the arc and the advanced turtle. Positive `turn`
     /// curves left (centre on the left of travel).
-    fn arc(self, ring: f64, turn: f64) -> (ArcSpec, Self) {
+    fn arc(self, ring: f64, turn: f64) -> (ArcSpec<S>, Self) {
         // The left normal of the travel direction is `t x ŷ`; the
         // centre sits one ring radius along it, signed by the turn.
         let n = if turn >= 0.0 {
@@ -218,9 +206,9 @@ impl Turtle {
         } else {
             Vec3::unit_y().cross(self.t)
         };
-        let center = self.p + n * ring;
-        let radial = (self.p - center) / ring;
-        let rotate = spin(turn);
+        let center = self.p + n * real(ring);
+        let radial = (self.p - center) / real(ring);
+        let rotate = spin(deg(turn));
         let advanced = rotate * radial;
         (
             ArcSpec {
@@ -230,7 +218,7 @@ impl Turtle {
                 turn,
             },
             Self {
-                p: center + advanced * ring,
+                p: center + advanced * real(ring),
                 t: rotate * self.t,
             },
         )
@@ -266,24 +254,19 @@ fn sketch_axis<S: Scalar>() -> RevolveAxis<S> {
 /// COUNTERCLOCKWISE in the xz-plane drawn with +x right and +z up,
 /// which is the turtle's positive sense; with that choice the
 /// traversed window is always `[0, |turn|]` from `u_ref`.
-fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFrames<S>) {
+fn tube_arc<S: Scalar>(spec: ArcSpec<S>, tube: f64, tol: Tol) -> (Body<S>, WedgeFrames<S>) {
     let sense = if spec.turn >= 0.0 { -1.0 } else { 1.0 };
     // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
     //   program wrote or computed at f64, entered at the scene's scalar
     let revolved = tube_along_arc(
-        axis_frame(
-            spec.center.map(S::from_f64),
-            v3(0.0, sense, 0.0),
-            spec.radial.map(S::from_f64),
-            tol,
-        ),
+        axis_frame(spec.center, v3(0.0, sense, 0.0), spec.radial, tol),
         S::from_f64(spec.ring),
         TubeWindow::Arc {
-            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
-            //   demo's program wrote or computed at f64, entered at the scene's scalar
             t0: S::from_f64(0.0),
-            t1: S::from_f64(spec.turn.abs()),
+            t1: deg(spec.turn.abs()),
         },
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+        //   program wrote or computed at f64, entered at the scene's scalar
         S::from_f64(tube),
         tol,
     )
@@ -327,7 +310,7 @@ fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFra
 /// One expression because two callers need the same number: the
 /// [`meridian`] that draws the cone, and the placement that has to
 /// know where the globe centre ended up with a neck in front of it.
-pub fn neck_drop(globe: f64, top: f64, neck_r: f64, half_angle: f64) -> f64 {
+pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     (r_top - neck_r) / half_angle.tan()
 }
@@ -398,8 +381,8 @@ fn meridian<S: Scalar>(
 }
 #[allow(clippy::too_many_arguments)] // the 9th is the run-tolerance witness
 fn lantern<S: Scalar>(
-    attach: Point3<f64>,
-    dir: Vec3<f64>,
+    attach: Point3<S>,
+    dir: Vec3<S>,
     globe: f64,
     top: f64,
     mouth: f64,
@@ -413,14 +396,7 @@ fn lantern<S: Scalar>(
     // flower axis (into the flower), u the in-plane radial — the
     // flower axis turned a quarter turn in the plant's own plane,
     // i.e. crossed with ŷ.
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let plane = sketch_frame::<S>(
-        attach.map(S::from_computed),
-        dir.cross(Vec3::unit_y()).map(S::from_computed),
-        dir.map(S::from_computed),
-        tol,
-    );
+    let plane = sketch_frame::<S>(attach, dir.cross(Vec3::unit_y()), dir, tol);
     let sharp = revolve(
         &validated(
             plane,
@@ -467,26 +443,20 @@ fn lantern<S: Scalar>(
 /// round a circle should.
 fn roll_the_mouth<S: Scalar>(
     sharp: Body<S>,
-    attach: Point3<f64>,
-    dir: Vec3<f64>,
+    attach: Point3<S>,
+    dir: Vec3<S>,
     centre: f64,
     roll: f64,
     tol: Tol,
 ) -> Body<S> {
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let at = attach.map(S::from_computed);
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let along = dir.map(S::from_computed);
     let depth = |e: EdgeKey| {
         let c = sharp
             .get_curve_geom(sharp.get_edge(e).expect("an edge of the lantern").curve)
             .and_then(|g| g.certified())
             .expect("a revolved rim carries a certified carrier");
         let (t0, t1) = c.params();
-        (c.carrier().eval((t0 + t1) * S::from_f64(0.5)) - at)
-            .dot(along)
+        (c.carrier().eval((t0 + t1) * S::from_f64(0.5)) - attach)
+            .dot(dir)
             .f()
     };
     let mouth: Vec<EdgeKey> = query::all_edges(&sharp)
@@ -720,16 +690,16 @@ fn rootstock<S: Scalar>(tol: Tol) -> BooleanBody<S> {
 /// error at the call site.
 #[allow(clippy::too_many_arguments)]
 fn bud<S: Scalar>(
-    attach: Point3<f64>,
-    dir: Vec3<f64>,
+    attach: Point3<S>,
+    dir: Vec3<S>,
     globe: f64,
     top: f64,
     mouth: f64,
     lip_r: f64,
     lip_drop: f64,
-    tilt: f64,
-    lean: f64,
-    span: f64,
+    tilt: S,
+    lean: S,
+    span: S,
     tol: Tol,
 ) -> [Body<S>; 3] {
     // The radial frame across the bud's axis: the in-plane radial
@@ -739,13 +709,12 @@ fn bud<S: Scalar>(
     // so it is chosen here rather than asked of the kernel.
     let e1 = dir.cross(Vec3::unit_y());
     let e2 = Vec3::unit_y();
-    let rad = |a: f64| {
+    let rad = |a: S| {
         let (sa, ca) = (a.sin(), a.cos());
         e1 * ca + e2 * sa
     };
     core::array::from_fn(|i| {
-        #[allow(clippy::cast_precision_loss)]
-        let phi = 2.0 * PI * (i as f64) / 3.0;
+        let phi = S::tau() * S::integer(i) / S::integer(3);
         // The segment's own axis: the bud axis leaned `tilt` toward
         // the direction `lean` radians round from its own place.
         let l = rad(phi + lean);
@@ -770,15 +739,10 @@ fn bud<S: Scalar>(
         // is only perpendicular to the BUD's axis, not to this
         // segment's. All three share the ATTACHMENT: the tilt splays
         // their tips, not their bellies.
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
-        //   and points a demo lifts into its scalar
-        let attach = attach.map(S::from_computed);
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
-        //   and points a demo lifts into its scalar
         let spine = axis_frame::<S>(
             attach,
-            (dir * ct + l * st).map(S::from_computed),
-            rad(phi - 0.5 * span).map(S::from_computed),
+            dir * ct + l * st,
+            rad(phi - real::<S>(0.5) * span),
             tol,
         );
         // The meridian plane is the spine frame's own (u, w): the frame
@@ -792,8 +756,6 @@ fn bud<S: Scalar>(
                 ))
                 .expect("a turn of a finite frame is finite"),
         );
-        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-        //   program wrote or computed at f64, entered at the scene's scalar
         revolve(
             &validated(
                 plane,
@@ -806,7 +768,7 @@ fn bud<S: Scalar>(
             )
             .expect("bud profile validates"),
             sketch_axis(),
-            Revolution::Partial(S::from_f64(span)),
+            Revolution::Partial(span),
             tol,
         )
         .expect("bud segment revolves")
@@ -992,7 +954,7 @@ pub fn leaf_a_plan() -> Plan {
             keel: 0.006,
         },
         roll0: 0.0,
-        twist: deg(160.0),
+        twist: 160.0,
         twist_ease: 2.6,
     }
 }
@@ -1045,9 +1007,10 @@ fn leaf<S: Scalar>(
     curl: f64,
     tol: Tol,
 ) -> Body<S> {
-    let (d, v, u) = blade_frame(dir, up, tol);
-    // The spine: a circular arc of length `len` turning through `curl`
-    // in the (d, v) plane, i.e. radius len/curl, sampled exactly.
+    // The spine, at `f64` because `sweep_body` takes its path there: a
+    // circular arc of length `len` turning through `curl` in the
+    // (d, v) plane, i.e. radius len/curl, sampled exactly.
+    let (d, v, _) = blade_frame::<f64>(dir, up, tol);
     let r = len / curl;
     let pts: Vec<Point3<f64>> = (0..LEAF_STATIONS)
         .map(|k| {
@@ -1058,16 +1021,8 @@ fn leaf<S: Scalar>(
         })
         .collect();
     let path = pncad::geom::NurbsCurve3::interpolate(&pts, 3).expect("the leaf spine interpolates");
-    // The frame's inputs are computed in `f64`, so they enter `S` as
-    // the computed values they are, and the frame is minted at `S`.
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let place = sketch_frame::<S>(
-        base.map(S::from_computed),
-        u.map(S::from_computed),
-        v.map(S::from_computed),
-        tol,
-    );
+    let (_, v, u) = blade_frame::<S>(dir.map(real), up.map(real), tol);
+    let place = sketch_frame::<S>(base.map(real), u, v, tol);
     let outline = section.outline::<S>(tol);
     sweep_body::<S>(&outline, place, &path, LEAF_STATIONS, BLADE_V_DEGREE, tol)
         .expect("the leaf sweeps along its spine")
@@ -1092,7 +1047,7 @@ pub struct Plan {
     /// The tip section: a small lens, never a POINT, since a section
     /// of zero width has no chord for its arcs to stand on.
     pub tip: Lance,
-    /// Roll about the spine AT THE BASE, radians. The spine's bend
+    /// Roll about the spine AT THE BASE, degrees. The spine's bend
     /// and the blade's facing are independent choices, and this is
     /// what separates them: `curl` decides which way the spine arcs
     /// (toward the frame's `v`), `roll0` decides which way the blade
@@ -1101,7 +1056,7 @@ pub struct Plan {
     /// side, which is `curl` in the radial plane and `roll0` a quarter
     /// turn off it.
     pub roll0: f64,
-    /// FURTHER roll from base to tip, radians.
+    /// FURTHER roll from base to tip, degrees.
     pub twist: f64,
     /// Roll easing exponent: the roll at fraction `s` of the spine is
     /// `twist * s^ease`. A real *Calochortus* leaf lies flat for most
@@ -1153,9 +1108,9 @@ impl Plan {
 /// `bool6_per_slab_stacking::a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`.
 #[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness
 pub fn lofted_blade<S: Scalar>(
-    base: Point3<f64>,
-    dir: Vec3<f64>,
-    up: Vec3<f64>,
+    base: Point3<S>,
+    dir: Vec3<S>,
+    up: Vec3<S>,
     len: f64,
     curl: f64,
     plan: Plan,
@@ -1174,9 +1129,9 @@ pub fn lofted_blade<S: Scalar>(
 /// state the measured frontier rather than a remembered one.
 #[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness
 pub fn try_lofted_blade<S: Scalar>(
-    base: Point3<f64>,
-    dir: Vec3<f64>,
-    up: Vec3<f64>,
+    base: Point3<S>,
+    dir: Vec3<S>,
+    up: Vec3<S>,
     len: f64,
     curl: f64,
     plan: Plan,
@@ -1199,8 +1154,8 @@ pub fn try_lofted_blade<S: Scalar>(
 /// A lofted blade's stations, base to tip: section `k` is `plan.at(s_k)`
 /// at fraction `s_k` of the arc, rolled `roll0 + twist * s_k^twist_ease`.
 fn blade_stations<S: Scalar>(
-    base: Point3<f64>,
-    frame: BladeFrame,
+    base: Point3<S>,
+    frame: BladeFrame<S>,
     len: f64,
     curl: f64,
     plan: Plan,
@@ -1210,8 +1165,13 @@ fn blade_stations<S: Scalar>(
     (0..stations).map(move |k| {
         #[allow(clippy::cast_precision_loss)]
         let s = (k as f64) / ((stations - 1) as f64);
-        let roll = plan.roll0 + plan.twist * s.powf(plan.twist_ease);
-        blade_station(base, frame, len / curl, curl * s, roll, plan.at(s), tol)
+        // from_f64: owed(an-eased-roll-has-no-power-at-the-scalar) — the share raised to the
+        //   plan's exponent, which the scalar has no power function to form
+        let eased = S::from_f64(s.powf(plan.twist_ease));
+        let roll = deg::<S>(plan.roll0) + deg::<S>(plan.twist) * eased;
+        let a = real::<S>(curl) * (S::integer(k) / S::integer(stations - 1));
+        let r = real::<S>(len) / real(curl);
+        blade_station(base, frame, r, a, roll, plan.at(s), tol)
     })
 }
 
@@ -1222,33 +1182,21 @@ fn blade_stations<S: Scalar>(
 /// The arc turns in the `(d, v)` plane about `u`, so `u` itself is
 /// fixed and the roll is the only other motion.
 fn blade_station<S: Scalar>(
-    base: Point3<f64>,
-    (d, v, u): BladeFrame,
-    r: f64,
-    a: f64,
-    roll: f64,
+    base: Point3<S>,
+    (d, v, u): BladeFrame<S>,
+    r: S,
+    a: S,
+    roll: S,
     section: Lance,
     tol: Tol,
 ) -> (Vec<ConstructedLoop<S>>, SketchPlane<S>) {
     let (sa, ca) = (a.sin(), a.cos());
-    let p = base + d * (r * sa) + v * (r * (1.0 - ca));
+    let p = base + d * (r * sa) + v * (r * (S::one() - ca));
     let vk = v * ca - d * sa;
     let (st, ct) = (roll.sin(), roll.cos());
     let uu = u * ct + vk * st;
     let vv = vk * ct - u * st;
-    // The frame's inputs are computed in `f64`, so they enter `S` as
-    // the computed values they are.
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    (
-        section.outline(tol),
-        sketch_frame::<S>(
-            p.map(S::from_computed),
-            uu.map(S::from_computed),
-            vv.map(S::from_computed),
-            tol,
-        ),
-    )
+    (section.outline(tol), sketch_frame(p, uu, vv, tol))
 }
 
 /// Where the long leaf grows from: the point on the lower stem's axis
@@ -1256,10 +1204,11 @@ fn blade_station<S: Scalar>(
 /// the middle of the stem's tube. The stem's walk starts at the origin
 /// heading up, so the axis there is its ring at the angle whose rise is
 /// that height.
-fn leaf_a_root() -> Point3<f64> {
-    let (lower, _) = lower_stem();
-    let th = (LEAF_A_ROOT_Z / lower.ring).asin();
-    lower.center + (lower.radial * th.cos() + Vec3::unit_z() * th.sin()) * lower.ring
+fn leaf_a_root<S: Scalar>() -> Point3<S> {
+    let (lower, _) = lower_stem::<S>();
+    let ring: S = real(lower.ring);
+    let th = (real::<S>(LEAF_A_ROOT_Z) / ring).asin();
+    lower.center + (lower.radial * th.cos() + Vec3::unit_z() * th.sin()) * ring
 }
 
 /// The long leaf's spine as `(root, sheath frame, base, blade frame)`.
@@ -1267,13 +1216,14 @@ fn leaf_a_root() -> Point3<f64> {
 /// through [`LEAF_A_SHEATH_CURL`], so after [`LEAF_A_SHEATH_LEN`] it
 /// arrives at the blade's base along `LEAF_A_DIR`: two circular arcs in
 /// one plane, meeting G1 there.
-pub fn leaf_a_spine(tol: Tol) -> (Point3<f64>, BladeFrame, Point3<f64>, BladeFrame) {
-    let (d, v, u) = blade_frame(LEAF_A_DIR, LEAF_A_UP, tol);
-    let (sc, cc) = LEAF_A_SHEATH_CURL.sin_cos();
+pub fn leaf_a_spine<S: Scalar>(tol: Tol) -> (Point3<S>, BladeFrame<S>, Point3<S>, BladeFrame<S>) {
+    let (d, v, u) = blade_frame::<S>(LEAF_A_DIR.map(real), LEAF_A_UP.map(real), tol);
+    let sheath_curl: S = real(LEAF_A_SHEATH_CURL);
+    let (sc, cc) = sheath_curl.sin_cos();
     let (ds, vs) = (d * cc - v * sc, v * cc + d * sc);
     let root = leaf_a_root();
-    let r = LEAF_A_SHEATH_LEN / LEAF_A_SHEATH_CURL;
-    let base = root + ds * (r * sc) + vs * (r * (1.0 - cc));
+    let r = real::<S>(LEAF_A_SHEATH_LEN) / sheath_curl;
+    let base = root + ds * (r * sc) + vs * (r * (S::one() - cc));
     (root, (ds, vs, u), base, (d, v, u))
 }
 
@@ -1366,11 +1316,11 @@ pub fn leaf_a<S: Scalar>(plan: Plan, tol: Tol) -> Body<S> {
 /// `Vec`, so the arity is stated once and checked by the compiler.
 #[allow(clippy::too_many_arguments)]
 fn sepals<S: Scalar>(
-    globe_center: Point3<f64>,
-    axis: Vec3<f64>,
+    globe_center: Point3<S>,
+    axis: Vec3<S>,
     globe: f64,
-    theta: f64,
-    phase: f64,
+    theta: S,
+    phase: S,
     len: f64,
     curl: f64,
     plan: Plan,
@@ -1382,10 +1332,9 @@ fn sepals<S: Scalar>(
     let e2 = Vec3::unit_y();
     let (st, ct) = (theta.sin(), theta.cos());
     // The offset that makes the keel graze rather than pierce.
-    let stand = globe + plan.base.keel;
+    let stand = real::<S>(globe) + real(plan.base.keel);
     core::array::from_fn(|i| {
-        #[allow(clippy::cast_precision_loss)]
-        let phi = phase + 2.0 * PI * (i as f64) / 3.0;
+        let phi = phase + S::tau() * S::integer(i) / S::integer(3);
         let (sp, cp) = (phi.sin(), phi.cos());
         let rad = e1 * cp + e2 * sp;
         // n: the outward normal at (theta, phi). `-axis` is the
@@ -1401,7 +1350,7 @@ fn sepals<S: Scalar>(
 /// A blade's local frame as three world vectors: the spine's start
 /// tangent, the direction it curls toward, and the section's width
 /// axis. See [`blade_frame`].
-type BladeFrame = (Vec3<f64>, Vec3<f64>, Vec3<f64>);
+type BladeFrame<S> = (Vec3<S>, Vec3<S>, Vec3<S>);
 
 /// The right-handed `(d, v, u)` blade frame: `d` the spine's start
 /// tangent, `v` the direction the blade curls toward, and `u = v x d`,
@@ -1414,8 +1363,8 @@ type BladeFrame = (Vec3<f64>, Vec3<f64>, Vec3<f64>);
 /// the tangent and yields `up` to it at the run's band, which is the
 /// same decision every other frame in the tour goes through. `u` is
 /// then an exact cross of two witnesses — no length left to decide.
-fn blade_frame(dir: Vec3<f64>, up: Vec3<f64>, tol: Tol) -> BladeFrame {
-    let f = axis_frame::<f64>(Point3::origin(), dir, up, tol);
+fn blade_frame<S: Scalar>(dir: Vec3<S>, up: Vec3<S>, tol: Tol) -> BladeFrame<S> {
+    let f = axis_frame(Point3::origin(), dir, up, tol);
     let (d, v) = (f.w().get(), f.u().get());
     (d, v, v.cross(d))
 }
@@ -1424,8 +1373,9 @@ fn blade_frame(dir: Vec3<f64>, up: Vec3<f64>, tol: Tol) -> BladeFrame {
 // The plant
 // ---------------------------------------------------------------
 
-pub fn deg(d: f64) -> f64 {
-    d * PI / 180.0
+/// `d` degrees in radians, at the scene's scalar.
+pub fn deg<S: Scalar>(d: f64) -> S {
+    real::<S>(d) * S::pi() / real(180.0)
 }
 
 /// One named piece of the plant: render colour + body.
@@ -1526,15 +1476,15 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
     // The long, nearly straight rise, then the tight turn-over that
     // makes the arch. 170 degrees on a 1.1 m ring turns the stem right
     // over.
-    let (lower, at_fork) = lower_stem();
-    let (upper, at_flower) = at_fork.arc(1.1, deg(170.0));
+    let (lower, at_fork) = lower_stem::<S>();
+    let (upper, at_flower) = at_fork.arc(1.1, 170.0);
     // The side pedicel leaves the fork heading up and out, then
     // curls 130 degrees over so its lantern hangs nearly plumb.
     let fork = Turtle {
         p: at_fork.p,
-        t: Vec3::new(deg(150.0).cos(), 0.0, deg(150.0).sin()),
+        t: Vec3::new(deg::<S>(150.0).cos(), S::zero(), deg::<S>(150.0).sin()),
     };
-    let (pedicel, at_bud) = fork.arc(0.42, deg(130.0));
+    let (pedicel, at_bud) = fork.arc(0.42, 130.0);
 
     let (stem, stem_caps) = tube_arc(lower, STEM_TUBE, tol);
     let (arch, arch_caps) = tube_arc(upper, ARCH_R, tol);
@@ -1574,19 +1524,20 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         // Appressed at the base (the face lies on the globe), rolling
         // its face outward toward the tip.
         roll0: 0.0,
-        twist: deg(75.0),
+        twist: 75.0,
         twist_ease: 1.3,
     };
     // The globe's own centre, derived from the numbers the lantern is
     // built with rather than copied: the NECK's drop plus
     // `FLOWER_TOP`, along the flower axis from the attachment point.
     // The sepals then stand on the sphere the lantern actually has.
+    let (globe, top): (S, S) = (real(FLOWER_GLOBE), real(FLOWER_TOP));
     let flower_globe_depth =
-        neck_drop(FLOWER_GLOBE, FLOWER_TOP, ARCH_R, FLOWER_NECK_HALF_ANGLE) + FLOWER_TOP;
+        neck_drop(globe, top, real(ARCH_R), real(FLOWER_NECK_HALF_ANGLE)) + top;
     // The BUD: three pre-tepals, not a small flower. A much smaller
     // globe and a much skinnier, longer pucker than the open lantern's
     // — an unopened Calochortus is mostly taper.
-    let bud_attach = at_bud.p - at_bud.t * 0.06;
+    let bud_attach = at_bud.p - at_bud.t * real(0.06);
     let bud_bodies: [Body<S>; 3] = bud(
         bud_attach,
         at_bud.t,
@@ -1611,7 +1562,7 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         flower_attach + at_flower.t * flower_globe_depth,
         at_flower.t,
         FLOWER_GLOBE,
-        (FLOWER_TOP / FLOWER_GLOBE).acos() + deg(4.0),
+        (top / globe).acos() + deg(4.0),
         deg(180.0),
         1.05,
         0.40,
@@ -1744,12 +1695,12 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
 
 /// The lower stem's arc, the walk's first leg: from the origin heading
 /// up, 22 degrees on a 5 m ring, which reads as "leaning".
-fn lower_stem() -> (ArcSpec, Turtle) {
+fn lower_stem<S: Scalar>() -> (ArcSpec<S>, Turtle<S>) {
     Turtle {
         p: Point3::origin(),
         t: Vec3::unit_z(),
     }
-    .arc(STEM_RING, deg(22.0))
+    .arc(STEM_RING, 22.0)
 }
 
 /// The lower stem's tube: a 5 m ring at the authored 0.06 m pipe, so its

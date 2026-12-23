@@ -100,20 +100,16 @@ mod verbs;
 pub mod witness;
 
 pub use analysis::{
-    AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, AxisScalar, BoxAxis,
+    AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, BoxAxis,
     DEFAULT_QUANTILE_MASS, MeasureUnavailable, NotCarried, OffsetInterval, ParamBox, ParamBoxError,
-    SeedError, SeedScalar, Seeding, SpanRefusal, Unseedable, analyzed_box, box_mass, is_axis,
-    sample_offset, seed_env, std_deviation, tail_mass, var_env_over,
+    SeedError, Seeding, SpanRefusal, analyzed_box, box_mass, sample_offset, tail_mass,
 };
-pub use appearance::{
-    AppearanceKey, AppearanceLoss, AppearanceLossCause, AppearanceMap, AppearanceRecord,
-    AppearanceResolution, Attr, AttrKind, AttrSet, Rgba8,
-};
+pub use appearance::AttrKind;
 pub use checks::CarriedAssertion;
 pub use checks::at_rest::{
     AtRestEvidence, AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows,
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
-    PinnedDoc, Route, RouteHop, Unlocalized,
+    PinnedDoc, Route, RouteHop, Unlocalized, faces_apart,
 };
 pub use checks::quieting::{OpposedPair, Quieting, QuietingRef, Recount};
 pub use checks::{
@@ -125,7 +121,6 @@ pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,
 };
 pub use copies::{Copied, CopyIndex, CopyOf};
-pub use diff::{DocDiff, NodeChange};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
@@ -133,8 +128,8 @@ pub use doc::{
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
-    DriveRefusal, FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict,
-    ReasonClass, Receipt, RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
+    DriveRefusal, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
+    RefusalReason, RefusedLeaf, Unsettled, drive,
 };
 pub use edit::{
     Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,
@@ -149,18 +144,16 @@ pub use eval::measure::ObservedRefusal;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
-    Citing, ContentBits, ContentKey, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
-    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, Failure, FailureLever,
-    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed,
-    PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces,
-    Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped,
-    ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate,
-    failure_notation, traced_faces,
+    Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
+    EvalOptions, EvalOutcome, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace,
+    FamilyResult, Framed, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces,
+    PoseValue, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand,
+    StoodBy, Stop, Stopped, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
+    evaluate, failure_notation,
 };
 pub use eval::{
-    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, ReadEvaluation, RecordMispairing,
-    evaluate_reads, evaluate_recorded,
+    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
 };
 pub use refusal::Refusal;
 pub use sentence::{
@@ -174,14 +167,14 @@ pub use spoken::{
 
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
-    ParamValue, Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count,
-    eval_var, eval_var_count, unparse,
+    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count, eval_var,
+    eval_var_count, unparse,
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
 pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
 pub use label::{Label, LabelFault};
 pub use mate::{
-    Composing, Constraint, ConstraintKind, Coord, Coset, FrameMove, LeverRefusal, Mate, MateFault,
+    Composing, Constraint, ConstraintKind, Coord, FrameMove, LeverRefusal, Mate, MateFault,
     MateRef, MateSense, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE,
     Orientation, PinRefusal, Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal,
     SenseWritten, Sensed, SignedAxis, SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis,
@@ -195,30 +188,29 @@ pub use mc::{
 };
 pub use measure::{
     ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
-    ClearanceBounds, ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure,
-    ReshapedEnd, UnevaluatedReason,
+    ClearanceBounds, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure, ReshapedEnd,
+    UnevaluatedReason,
 };
-pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
-pub use mint::{Mint, MintId, Minted};
+pub use meta::MetaVersionError;
+pub use mint::MintId;
 pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
-    EntityKey, EntityKind, EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred,
-    InterrogateError, JoinShape, KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin,
-    NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
-    PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg,
-    RunLine, SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
-    SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName,
-    SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
-    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity,
-    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
-    select_member, select_where, select_where_member, vertex_position,
+    EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
+    LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
+    NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
+    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SEL_PLANE_DISTANCE, SeamSidesShape,
+    SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense,
+    ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
+    all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
+    carried, denotation, edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame,
+    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
+    select, select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftSection, Node, OutputPort, PortKind, RecipeNodeId, SectionId, SectionIdFault, SitedFace,
-    SitedRef, SlotId, StationMove, StepArg, StepId, TubeWindow, VectorSlot,
+    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow, VectorSlot,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
@@ -236,11 +228,11 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    BlockMembers, DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition,
-    ProfilePayload, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault,
-    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
-    SlotPayload, StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage,
-    TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
+    RecordedProgramError, ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat,
+    TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault,
+    resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
@@ -248,34 +240,24 @@ pub use range::{
     certified_range,
 };
 pub use refactor::{
-    FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap, RemapError,
-    SectionMap, SplitError, SplitOutcome, StepMap, Uncarried, Unmapped, flatten, inline,
-    remap_name, split,
+    FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap, SectionMap,
+    SplitError, SplitOutcome, StepMap, Uncarried, flatten, inline, split,
 };
 pub use report::{
     HistogramRow, LeafHistogram, MassBasis, MassBudget, ReportCache, leaf_histogram, report_key,
 };
 pub use resolve::{
-    AboutReference, Diagnosis, FlipSet, GroupCutters, HitTestError, MeshPatchKey, NodeVerdictDelta,
-    ReadEdit, RecipeEditRef, Resolution, ResolutionFailure, ResolveError, ResolveIndeterminate,
-    ResolveRefusal, Resolved, RunCtx, RunStatus, TieWitness, Tombstone, UnnamedEntity,
-    UpstreamCause, VerdictFlip, appearance_rebind_suggestions, apply_with_names, body_name,
-    derivation_nodes, derivation_reads, diff_verdicts, edge_name, enrich_appearance_loss,
-    enrich_appearance_loss_with_prior, entity_name, face_name, rebind_suggestions, resolve,
-    resolve_with_prior, stranded_at, vertex_name,
+    AboutReference, HitTestError, ReadEdit, Resolution, ResolutionFailure, ResolveError,
+    ResolveIndeterminate, ResolveRefusal, RunCtx, UnnamedEntity, edge_name, face_name, resolve,
+    stranded_at,
 };
-pub use resolve::{
-    NodeVerdicts, SummaryDelta, SummaryDiff, SummaryDivergence, SummaryShift, VerdictRow,
-    VerdictSummary, VerdictVector, VerdictVectorKey, diff_summaries, verdict_summary,
-};
+
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
-pub use trace::{
-    TraceMark, TraceMarks, TraceRefusal, TraceStepFault, TracedFace, Traces, pen_fault, trace_marks,
-};
+pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault, pen_fault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,
     VarDef, VarId, VarKind, VarRef, WrittenDef,
@@ -285,16 +267,12 @@ pub use var::{
 // direct bvh dependency.
 pub use bvh::Ray;
 pub use resolve::{
-    MeshPick, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo,
-    PickTarget, pick_face,
+    MeshPickError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget,
+    pick_face,
 };
 pub use stackup::{
-    BindingViolation, Chamber, ChamberSpan, DivergedAt, LiftRefusal, PerParam, RecordReading, Rss,
-    Sensitivity, SensitivityOutcome, SensitivityRefusal, Stackup, StackupRefusal, Unavailable,
-    WorstCase, render_sensitivity, sensitivities, stackup,
+    Chamber, ChamberSpan, DivergedAt, LiftRefusal, PerParam, RecordReading, Rss, Sensitivity,
+    SensitivityOutcome, SensitivityRefusal, Stackup, StackupRefusal, Unavailable, WorstCase,
+    render_sensitivity, stackup,
 };
 pub use update::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update_references};
-pub use witness::{
-    BifurcationKind, BranchCertification, BranchMarginEvidence, Implicated, WitnessAge,
-    WitnessBifurcation, WitnessDatum,
-};

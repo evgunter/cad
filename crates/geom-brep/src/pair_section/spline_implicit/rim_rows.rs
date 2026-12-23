@@ -261,16 +261,51 @@ fn a_rim_tangent_to_its_wall_between_its_ends_refuses() {
     }
 }
 
+/// How much of `∇φ` at a rim's end, a unit normal on a unit tangent, the
+/// interval operations it is read by can widen each way, in units of
+/// `2⁻⁵²`, one a rounded endpoint (`geom_core::interval`), with every
+/// vector at the length one it is read at.
+/// - The frame ([`crate::ssi::enclose::Seat`]), 42: a unit vector's
+///   quotients carry 3½. So the axis is off by 3½, the next axis, squared
+///   against it and made a unit, by 18½, and their cross product by 34;
+///   normal and tangent each lie along one of the three, and meet `3½ +
+///   √(18½² + 34²)` of them.
+/// - The normal and the tangent written in it and multiplied, 24: the
+///   partner's centre 4 and its gradient 5, the wall's slope off its
+///   control points 12, and their dot product 3.
+/// - The turned pair's own storage, 6: the turn rounds the wall's points
+///   and the partner's frame, 3 each.
+const END_ROUNDINGS: f64 = 42.0 + 24.0 + 6.0;
+
+/// The most a rigid map of the pair moves the step off the rim's end, in
+/// metres: [`END_ROUNDINGS`] through the inverse of `φ`'s Hessian there,
+/// in metres per metre² along the rim and up the wall. The rim lies on
+/// both surfaces, so the entry along it is zero; the mixed one is the
+/// slope the wall gains a metre along it ([`off_the_start`]), `h`; and up
+/// the wall, which is straight, stands the partner's own curvature along
+/// its meridian, `k`. So the step's two parts are off by at most
+/// `(h + k)/h²` and `1/h` times what `∇φ` is.
+fn turned_pad(rim: &Rim) -> f64 {
+    let h = 0.5 * LEAN / (TALL * R);
+    let k = match &rim.partner {
+        Surface::Sphere { radius, .. } => 1.0 / radius.get(),
+        _ => 0.0,
+    };
+    END_ROUNDINGS * f64::EPSILON * (2.0 * h + k) / (h * h)
+}
+
 /// **A rigid map of the pair moves the end's reading by its rounding
 /// alone**: the node 0.5 ε off the rim's start, beside each partner, the
-/// pair turned about three axes: the step reads within `2⁻⁴⁴` m of the
-/// unturned pair's.
+/// pair turned about three axes: the step reads within [`turned_pad`] of
+/// the unturned pair's, 4e-13 m beside the sphere, which curves up the
+/// wall, and 7e-14 m beside the others.
 #[test]
 fn a_turned_pairs_end_reads_the_same_step() {
     let at_rest = RigidMotion::identity();
     let lean = off_the_start(0.5 * band().zero());
     for rim in rims() {
         let (still, _) = step(&rim, lean, &at_rest);
+        let pad = turned_pad(&rim);
         for (axis, angle) in [
             ([1.0, 2.0, 3.0], 0.7),
             ([-2.0, 1.0, 0.5], 1.9),
@@ -281,8 +316,7 @@ fn a_turned_pairs_end_reads_the_same_step() {
             let by = RigidMotion::rotation(axis, angle).expect("a rotation");
             let (turned, _) = step(&rim, lean, &by);
             assert!(
-                (turned.lo() - still.lo()).abs() <= 2f64.powi(-44)
-                    && (turned.hi() - still.hi()).abs() <= 2f64.powi(-44),
+                (turned.lo() - still.lo()).abs() <= pad && (turned.hi() - still.hi()).abs() <= pad,
                 "{} turned {angle}: {turned:?}, unturned {still:?}",
                 rim.what
             );

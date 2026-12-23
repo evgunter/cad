@@ -228,6 +228,32 @@ impl Offer {
         Some(format!("{} builds", size.told_in(written.over(notation))))
     }
 
+    /// **The act alone, for a control beside a finding that has just said
+    /// what it is of**: what the assertion it writes would make of that.
+    /// `None` for an act whose label names no more than it.
+    pub fn act(&self) -> Option<&'static str> {
+        use pncad::document::MeasureVerb;
+        match self {
+            Self::Commit(commit) => {
+                if let SessionOp::AssertQuieting { quieting } = &commit.op {
+                    return Some(match quieting.measure() {
+                        MeasureVerb::Solids => "Assert this many pieces",
+                        MeasureVerb::Distance | MeasureVerb::Angle | MeasureVerb::Gap => {
+                            "Assert that this holds"
+                        }
+                    });
+                }
+                matches!(commit.op, SessionOp::Recount { .. })
+                    .then_some("Change the asserted number")
+            }
+            Self::Lead(Lead::AssertGap { .. }) => Some("Assert a negative Gap…"),
+            Self::Lead(Lead::EditPlacement { .. } | Lead::Slot { .. })
+            | Self::Checking(_)
+            | Self::Unoffered(_)
+            | Self::LastSaid(_) => None,
+        }
+    }
+
     /// The control's label, `None` for words.
     pub fn label(&self) -> Option<&str> {
         match self {

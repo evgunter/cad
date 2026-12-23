@@ -459,6 +459,9 @@ pub enum Refusal {
         /// The variables the driving expression reads, each as the
         /// document spoke it at the refusal.
         variables: Vec<SpokenVar>,
+        /// The slot's dimension ([`props::slot_dimension`]), which
+        /// `current` is said at.
+        dimension: Dimension,
         /// The slot's current value, when it has one.
         current: Option<SlotValue>,
         /// The working notation the affordance reads `current` in —
@@ -1033,12 +1036,14 @@ impl Refusal {
                 node,
                 slot,
                 variables,
+                dimension,
                 current,
                 notation,
             } => Self::DrivenByExpression {
                 node,
                 slot,
                 variables: variables.iter().map(|var| var.respoken(doc)).collect(),
+                dimension,
                 current,
                 notation,
             },
@@ -1066,10 +1071,27 @@ impl Refusal {
         }
     }
 
+    /// **Whether what was refused is the typed text itself**, so that
+    /// its field keeps it and says why under it: text that did not parse
+    /// ([`Self::parse_error`]), or that reads as another kind of value
+    /// than its slot's.
+    pub fn keeps_text(&self) -> bool {
+        self.parse_error().is_some()
+            || matches!(
+                self,
+                Self::Edit(error)
+                    if matches!(
+                        **error,
+                        pncad::document::EditError::SlotDimensionMismatch { .. }
+                            | pncad::document::EditError::AssertionDimension { .. }
+                    )
+            )
+    }
+
     /// **The parse error, when the refusal is the expression door's
     /// parse refusal** — the text an author typed did not parse, so
     /// nothing reached the document and the typed source is still the
-    /// author's. The reading `frame::retype_draft` takes.
+    /// author's.
     pub fn parse_error(&self) -> Option<&ParseError> {
         match self {
             Self::Parse(error) => Some(&**error),
@@ -1276,7 +1298,8 @@ impl Refusal {
     ///
     /// Those two buttons are the only hand that pushes
     /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], and
-    /// they are disabled exactly while this is `Some` — so the
+    /// they are disabled while this is `Some`, unless an open editor
+    /// takes the undo first (`ViewerApp::nothing_to_step`) — so the
     /// tooltip is the only place that sentence is ever read, and the
     /// status line is not a second surface for it.
     pub fn nothing_to_step(history: &History, direction: Step) -> Option<Self> {
@@ -1355,7 +1378,7 @@ impl Refusal {
     #[must_use]
     pub fn affordance_said(
         variables: &[SpokenVar],
-        slot: SlotId,
+        dimension: Dimension,
         current: Option<SlotValue>,
         notation: Notation,
         by: Speaker<'_>,
@@ -1370,8 +1393,7 @@ impl Refusal {
         };
         match current {
             Some(value) => {
-                let currently =
-                    props::computed_text(slot.expr_dimension(), value.as_f64(), notation);
+                let currently = props::computed_text(dimension, value.as_f64(), notation);
                 pncad::document::sentence!(
                     "driven by ",
                     over,
@@ -1519,14 +1541,14 @@ impl Refusal {
         let space = |space: &SpokenSpace| Said(space, by).sentence();
         let _ = match self {
             Self::DrivenByExpression {
-                slot,
+                dimension,
                 variables,
                 current,
                 notation,
                 ..
             } => say!(
                 out,
-                Self::affordance_said(variables, *slot, *current, *notation, by)
+                Self::affordance_said(variables, *dimension, *current, *notation, by)
             ),
             Self::NoSuchSlot { node: held, slot } => say!(
                 out,

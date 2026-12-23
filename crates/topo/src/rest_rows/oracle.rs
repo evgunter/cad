@@ -224,7 +224,7 @@ pub(crate) fn oracle(
                     }
                     Some(Read::InBand(_)) => "InBand",
                     Some(Read::AtBand(_)) => "AtBand",
-                    Some(Read::Undecided(_)) => "Undecided",
+                    Some(Read::Undecided(..)) => "Undecided",
                     None => panic!("{what}: a rest, not read"),
                 }
             }

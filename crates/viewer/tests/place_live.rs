@@ -616,7 +616,8 @@ fn closing_loses_only_what_lands_nowhere() {
 
 /// **A placement that moved or went under a held draft says what was
 /// lost with it**, by the one loss sentence and nothing beside it; under
-/// a draft that held nothing, the reload is what is said.
+/// a draft that held nothing, a placement that went is said and one that
+/// moved is not, since the editor shows it as it is now.
 #[test]
 fn a_bundle_changed_under_a_held_mate_says_it_went() {
     let tol = Tol::witness();
@@ -667,7 +668,11 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
             "{what}"
         );
         let events = quiet.reconcile(doc, session.landed_pair());
-        assert!(events.iter().any(left), "{what}: its own news: {events:?}");
+        assert_eq!(
+            events.iter().any(left),
+            what == "deleted",
+            "{what}: its own news: {events:?}"
+        );
         assert!(
             quiet.take_dropped(None).is_empty(),
             "{what}: nothing was held"

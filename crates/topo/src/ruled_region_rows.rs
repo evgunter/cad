@@ -9,6 +9,7 @@ use crate::entity::{EdgeKey, LoopKey};
 use crate::region::QueryFoot;
 use crate::region::refusal_class as class;
 use core::f64::consts::{PI, TAU};
+use geom_brep::curve_pair::on_surface::MeetingReach;
 use slotmap::KeyData;
 
 fn b() -> Band {
@@ -516,7 +517,11 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
         "the far point is between the three: {sampled} {three}"
     );
     let (t0, t1) = (arc.t0, arc.t1);
-    let cover = crate::cover::edge_cover_over(&arc.carrier, (t0, t1), (arc.at(t0), arc.at(t1)));
+    let cover = crate::cover::edge_cover_over(
+        &arc.carrier,
+        geom::cover::ParamWindow::new(t0, t1),
+        (arc.at(t0), arc.at(t1)),
+    );
     let scale = reach_bound(&cone_surface(), &[cover]).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
@@ -908,31 +913,37 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// is one number only where both are the same bits on every platform.
 /// With the fixture's points and frames built on the workspace's
 /// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
-/// too, 33, still none answering against another. What is left is the
+/// too, 33, still none answering against another. With a line edge read
+/// for standing clear of a ruling leg ([`region::Course::clear_of`]), 44:
+/// twelve queries off a generator that every frame refused are answered in
+/// some, and one that some answered is answered in all. Every answer on
+/// every frame is also the window's own by its closed form, so a count that
+/// moves by an answer on the wrong side is red for that. What is left is the
 /// rulings, whose origin is their locus, and the frame a curve carries
 /// in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
-    let us = (0.4, 2.9);
+    let (us, vs) = ((0.4, 2.9), CONE_VS);
     let cones: Vec<_> = charts(&cone_z())
         .iter()
-        .map(|surface| cone_window(surface, us, CONE_VS))
+        .map(|surface| cone_window(surface, us, vs))
         .collect();
     let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
         .filter_map(|(name, p)| {
             let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            let (u, v) = (p.y.atan2(p.x), (p - Point3::origin()).norm());
+            let holds = us.0 < u && u < us.1 && vs.0 < v && v < vs.1;
+            for (k, got) in all.iter().enumerate() {
+                assert!(
+                    got.as_ref().map_or(true, |got| *got == Some(holds)),
+                    "{name}: frame {k} answers {got:?}, and the window holds it: {holds}"
+                );
+            }
             all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
         .collect();
-    for (name, all) in &by_frame {
-        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
-        assert!(
-            answers.iter().all(|a| *a == answers[0]),
-            "{name}: a frame answers against another: {all:?}"
-        );
-    }
     assert_eq!(
         by_frame.len(),
         KEPT_CONE,
@@ -966,7 +977,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 33;
+const KEPT_CONE: usize = 44;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),
@@ -1162,7 +1173,7 @@ fn a_kept_crossing_is_placed_along_a_ruling_with_its_reach() {
     let shallow = || straight_spline(7, 0.0, 0.3, 1e-3);
     let (at, leg) = landed(shallow(), 0.3, None);
     let (_, reach) = at.into_parts();
-    let reach = reach.expect("a searched crossing has a reach");
+    let reach = reach.expect("a searched crossing has a reach").in_space();
     assert!(
         (1e-5..3e-5).contains(&reach),
         "the shallow reach: {reach:e}"
@@ -1399,7 +1410,9 @@ fn a_crossing_read_as_the_edges_end_carries_its_reach() {
         let spline = || along_ruling_spline(7, s, tail);
         let (at, leg) = landed(spline(), 0.3, None);
         let (_, reach) = at.into_parts();
-        let reach = reach.expect("an end joined to a crossing has a reach");
+        let reach = reach
+            .expect("an end joined to a crossing has a reach")
+            .in_space();
         assert!(
             reach >= tail,
             "sine {s:e}: the reach {reach:e} covers the run {tail:e}"
@@ -1439,7 +1452,7 @@ fn a_parallel_at_the_cones_apex_read_with_a_reach_grazes() {
         .expect("the parallel builds");
     let got = leg.values().place(
         on_cone(1.0, v),
-        Some(1e-15),
+        Some(MeetingReach::Space(1e-15)),
         RuledFaceRegion::<f64>::AT,
         b(),
     );
@@ -1601,7 +1614,7 @@ fn a_circles_image_is_past_its_reach_and_wraps_the_start() {
     };
     let (at, s) = read(1e-5, 0.0, None);
     let s = s.unwrap().expect("ahead of the start");
-    let a = at.into_parts().1.expect("a reach");
+    let a = at.into_parts().1.expect("a reach").in_space();
     assert!((1e-3..4e-3).contains(&a), "the reach: {a:e}");
     assert_eq!(
         read(1e-5, 0.0, Some(s + a + 2e-6)).1,
@@ -1721,7 +1734,7 @@ fn a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc() {
         assert_eq!(*t, 1.0, "tail {tail:e}: at the end");
         let reach = at.into_parts().1;
         assert!(
-            reach.is_some_and(|r| r >= 2.8e-10),
+            reach.is_some_and(|r| r.in_space() >= 2.8e-10),
             "tail {tail:e}: the reach covers the model's crossing: {reach:?}"
         );
     }
@@ -1760,7 +1773,7 @@ fn a_crossing_just_past_the_edges_end_is_read_with_its_reach() {
             assert_eq!(*t, 1.0, "sine {s:e}, {past:e} m past");
             let reach = at.into_parts().1;
             assert!(
-                reach.is_some_and(|r| r >= past),
+                reach.is_some_and(|r| r.in_space() >= past),
                 "sine {s:e}: the reach covers the crossing {past:e} m past the end: {reach:?}"
             );
         }
@@ -1781,7 +1794,9 @@ fn a_steep_crossing_joined_to_the_edges_end_is_reached_from_the_end() {
     let tail = 8e-8;
     let (at, _) = landed(along_ruling_spline(7, 1e-2, tail), 0.3, None);
     let (point, reach) = at.into_parts();
-    let reach = reach.expect("an end joined to a crossing has a reach");
+    let reach = reach
+        .expect("an end joined to a crossing has a reach")
+        .in_space();
     let model = (point - wall(0.0, 0.8)).norm();
     assert!((model - tail).abs() < 1e-11, "the end's point: {model:e}");
     assert!(
@@ -1856,7 +1871,7 @@ fn no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing() {
                 for (at, _, _) in &got {
                     let (y, reach) = at.into_parts();
                     let apart = (y - truth).norm();
-                    if reach.unwrap_or(0.0) + band.zero() < apart {
+                    if reach.map_or(0.0, MeetingReach::in_space) + band.zero() < apart {
                         short.push(format!(
                             "band {:e} sine {s:e} tail {tail:e}: reach {reach:?} short of {apart:e}",
                             band.zero()
@@ -1965,7 +1980,7 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
     let (y, reach) = at.into_parts();
     let apart = (y - truth).norm();
     assert!(
-        reach.is_some_and(|reach| reach >= apart),
+        reach.is_some_and(|reach| reach.in_space() >= apart),
         "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
 }

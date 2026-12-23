@@ -8,22 +8,26 @@
 //! zero exists, and every matrix in `∇²φ(X)` is invertible, so it is the
 //! only one.
 //! `m`, `∇φ(m)`, `∇²φ(X)` and `X − m` are one centred form
-//! ([`AboutMiddle`]), which a chart's slope over a window is also read
-//! through at second order ([`super::enclose::ChartPhi::partial`]).
+//! ([`AboutMiddle`]), which `φ` itself and its slope over a window are
+//! also read through at second order
+//! ([`super::enclose::ChartPhi::clear_of_zero`],
+//! [`super::enclose::ChartPhi::partial`]).
 //!
 //! The regularity sweep decides its critical points by it
 //! (`pair_section::spline_implicit::sweep::critical`), and limb 3 reads a
 //! chain's end box by it ([`node_box`]): a chain ending at a node ends
 //! in a box over which the claim is the node's own reading.
 
+use std::borrow::Cow;
+
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, Vec3};
 
-use super::enclose::{JetOrder, NurbsBoxes, UvWindow};
+use super::enclose::{JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
-use super::residual::ImplicitForm;
+use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
@@ -41,6 +45,24 @@ pub(crate) trait JetSource {
     /// Whether the wall's first partials are continuous inside `w`
     /// ([`NurbsBoxes::first_order_continuous_in`]).
     fn smooth_in(&self, w: UvWindow) -> bool;
+
+    /// The frame the wall is read in over `w` against a partner that
+    /// `turns`, and [`Self::jet`] of the wall written in it
+    /// ([`NurbsBoxes::seated_at`]).
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>);
+
+    /// [`Self::seated_jet`], read as [`Self::jet_carried`] reads.
+    fn seated_jet_carried(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>);
 }
 
 impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
@@ -54,6 +76,26 @@ impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
 
     fn smooth_in(&self, w: UvWindow) -> bool {
         self.first_order_continuous_in(w)
+    }
+
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        let (seat, boxes) = self.seated_at(turns, w);
+        (seat, boxes.jet(w, order))
+    }
+
+    fn seated_jet_carried(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        let (seat, boxes) = self.seated_at(turns, w);
+        (seat, boxes.jet_carried(w, order))
     }
 }
 
@@ -77,6 +119,24 @@ impl JetSource for Carried<'_> {
     fn smooth_in(&self, w: UvWindow) -> bool {
         self.0.smooth_in(w)
     }
+
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        self.0.seated_jet_carried(turns, w, order)
+    }
+
+    fn seated_jet_carried(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        self.0.seated_jet_carried(turns, w, order)
+    }
 }
 
 /// The wall's jet over the closed box `(u, v)` to `order`
@@ -89,22 +149,51 @@ pub(crate) fn jet(
     v: Interval,
     order: JetOrder,
 ) -> SurfaceJet<Interval> {
+    window(u, v)
+        .and_then(|w| jets.jet(w, order))
+        .unwrap_or_else(refused)
+}
+
+/// **The wall's jet over the closed box `(u, v)` in the frame the partner
+/// `phi` is read in there** ([`NurbsBoxes::seated_at`]), and the partner there:
+/// against a curved partner the wall's coefficients are written in the
+/// frame before they are boxed, so what is read of the two is a function of
+/// their geometry; a plane's readings take the world's.
+pub(crate) fn seated_jet<'p>(
+    jets: &Jets<'_>,
+    phi: &'p ImplicitForm,
+    (u, v): (Interval, Interval),
+    order: JetOrder,
+) -> (SurfaceJet<Interval>, Cow<'p, ImplicitForm>) {
+    match phi.turns_with().zip(window(u, v)) {
+        Some((turns, w)) => {
+            let (seat, jet) = jets.seated_jet(turns, w, order);
+            (jet.unwrap_or_else(refused), Cow::Owned(phi.in_seat(&seat)))
+        }
+        None => (jet(jets, u, v, order), Cow::Borrowed(phi)),
+    }
+}
+
+/// The closed box `(u, v)` as a window; `None` where either side is not
+/// certified.
+fn window(u: Interval, v: Interval) -> Option<UvWindow> {
     (u.is_certified() && v.is_certified())
         .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
         .flatten()
-        .and_then(|w| jets.jet(w, order))
-        .unwrap_or_else(|| {
-            let r = Interval::refused();
-            let v = Vec3::new(r, r, r);
-            SurfaceJet {
-                point: geom_core::Point3::new(r, r, r),
-                du: v,
-                dv: v,
-                duu: v,
-                duv: v,
-                dvv: v,
-            }
-        })
+}
+
+/// A jet nothing could be read for.
+fn refused() -> SurfaceJet<Interval> {
+    let r = Interval::refused();
+    let v = Vec3::new(r, r, r);
+    SurfaceJet {
+        point: geom_core::Point3::new(r, r, r),
+        du: v,
+        dv: v,
+        duu: v,
+        duv: v,
+        dvv: v,
+    }
 }
 
 /// `∇φ` and `∇²φ` over the box `(u, v)`, and `φ` there as an enclosure
@@ -125,7 +214,7 @@ pub(crate) fn read(
     (u, v): (Interval, Interval),
     order: JetOrder,
 ) -> Read {
-    let jet = jet(jets, u, v, order);
+    let (jet, phi) = seated_jet(jets, phi, (u, v), order);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let q = phi.framed(crate::ssi::enclose::Box3 {
         x: p.x,
@@ -216,13 +305,17 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
     }
 }
 
-/// **`φ`'s gradient over a box `X` read about its middle `m`**: `∇φ(m)`
-/// at the point, `φ` over `X` with its Hessian ([`hessian_over`]), and
-/// `X − m`. The Krawczyk operator and a chart's second-order slope
-/// ([`super::enclose::ChartPhi::partial`]) read this one centred form.
+/// **`φ` over a box `X` read about its middle `m`**: `φ` and `∇φ` at
+/// `m`, `φ` with its first and second partials over `X`
+/// ([`hessian_over`]), and `X − m`. Whatever reads `φ` or its slope over
+/// a box to second order reads this one centred form: the Krawczyk
+/// operator its gradient's zero, a chart its value ([`Self::taylor`]) and
+/// its slopes ([`Self::mean_value_along`]).
 pub(crate) struct AboutMiddle {
     /// The middle.
     pub(crate) m: [f64; 2],
+    /// `φ(m)`.
+    pub(crate) value: Interval,
     /// `∇φ(m)`.
     pub(crate) at: [Interval; 2],
     /// `φ`, `∇φ` and `∇²φ` over `X`.
@@ -239,21 +332,39 @@ impl AboutMiddle {
         ABOUT_MIDDLE_READS.with(|c| c.set(c.get() + 1));
         let m = [mid(x[0]), mid(x[1])];
         let point = m.map(Interval::point);
+        let about = read(jets, phi, (point[0], point[1]), JetOrder::First);
         Self {
             m,
-            at: read(jets, phi, (point[0], point[1]), JetOrder::First).gradient,
+            value: about.value,
+            at: about.gradient,
             over: hessian_over(jets, phi, x, splits),
             d: [x[0] - point[0], x[1] - point[1]],
         }
     }
 
-    /// `∇φ`'s partial along the `k`th axis over `X` by the mean-value
-    /// form, `∂_kφ(m) + ∇²φ(X)_k·(X − m)`. Sound where `∇φ` is continuous
-    /// over `X`: where a knot inside `X` breaks the second derivatives,
-    /// the Hessian hulls each span's.
-    pub(crate) fn mean_value(&self, k: usize) -> Interval {
-        let h = self.over.hessian[k];
-        self.at[k] + h[0] * self.d[0] + h[1] * self.d[1]
+    /// `φ` over `X` by Taylor's form about the middle,
+    /// `φ(m) + ∇φ(m)·(X − m) + ½(X − m)·∇²φ(X)·(X − m)`, sound as
+    /// [`Self::mean_value_along`] is.
+    pub(crate) fn taylor(&self) -> Interval {
+        let ([u, v], h) = (self.d, &self.over.hessian);
+        let half = Interval::point(0.5);
+        self.value
+            + self.at[0] * u
+            + self.at[1] * v
+            + half * (h[0][0] * u.powi(2) + h[1][1] * v.powi(2))
+            + h[0][1] * (u * v)
+    }
+
+    /// `∇φ`'s component along the fixed chart direction `e` over `X` by
+    /// the mean-value form, `∇φ(m)·e + (e·∇²φ(X))·(X − m)`: the Hessian is
+    /// applied to `e` before the box's width is read, so what its rows
+    /// share of `X − m` cancels. Sound where `∇φ` is continuous over `X`:
+    /// where a knot inside `X` breaks the second derivatives, the Hessian
+    /// hulls each span's.
+    pub(crate) fn mean_value_along(&self, e: [Interval; 2]) -> Interval {
+        let h = &self.over.hessian;
+        let turned = |l: usize| e[0] * h[0][l] + e[1] * h[1][l];
+        self.at[0] * e[0] + self.at[1] * e[1] + turned(0) * self.d[0] + turned(1) * self.d[1]
     }
 }
 
@@ -294,7 +405,7 @@ fn krawczyk_split(
     x: [Interval; 2],
     splits: u32,
 ) -> Option<Krawczyk> {
-    let AboutMiddle { m, at, over, d } = AboutMiddle::of(jets, phi, x, splits);
+    let AboutMiddle { m, at, over, d, .. } = AboutMiddle::of(jets, phi, x, splits);
     let certified = |i: &Interval| i.is_certified();
     if !(at.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
         return None;
@@ -707,7 +818,8 @@ fn opens_within(
     if !opens.is_certified() {
         return false;
     }
-    let p = jet(jets, u, v, JetOrder::Point).point;
+    let (at, phi) = seated_jet(jets, phi, (u, v), JetOrder::Point);
+    let p = at.point;
     let over = phi.framed(super::enclose::Box3 {
         x: p.x,
         y: p.y,

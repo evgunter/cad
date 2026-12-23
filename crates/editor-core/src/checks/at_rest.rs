@@ -66,7 +66,7 @@ pub use carried::{
     AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows, CarriedFindings,
     CarriedInterference, PinnedDoc, Route, RouteHop,
 };
-pub(crate) use carried::{DocRows, PartRow, Pinned, once_per_part_row};
+pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, once_per_part_row};
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
@@ -110,6 +110,20 @@ impl crate::spoken::Say for AtRestEvidence {
     }
 }
 
+impl AtRestEvidence {
+    /// **What could not be checked**, in the words a headline opens a
+    /// finding with: the evidence's own sentence is why.
+    pub(crate) fn unread(&self) -> &'static str {
+        match self {
+            Self::NoLane(_) => "whether two of its bodies overlap is undecided",
+            Self::Malformed(_) => "the body it puts together does not pass validation",
+            Self::InsideArrival(_) => "whether one of its bodies overlaps itself is undecided",
+            Self::NotGathered(_) => "its operands do not gather",
+            Self::Carried(row) => row.finding.unread(),
+        }
+    }
+}
+
 /// The evidence where no document is at hand.
 impl core::fmt::Display for AtRestEvidence {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -138,7 +152,7 @@ pub(crate) struct WholeReading {
 
 /// [`WholeReading`] over `product`, a gather of `doc`, and the gathers
 /// beside it.
-pub(crate) fn whole_reading<P: crate::ProfilePayload, T: LocalizeLane>(
+pub(crate) fn whole_reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &Doc<P>,
     product: &Product<T>,
     tol: Tol,
@@ -192,7 +206,7 @@ pub(crate) fn whole_reading<P: crate::ProfilePayload, T: LocalizeLane>(
 /// An interference finding carries the pair an author writes a quieting
 /// `Gap` over ([`OpposedPair`]) where the rule takes what they write
 /// ([`written_pair`]), a family's copy by the name its member wraps.
-pub(crate) fn reading<P: crate::ProfilePayload, T: LocalizeLane>(
+pub(crate) fn reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &Doc<P>,
     product: &Product<T>,
     tol: Tol,
@@ -311,7 +325,7 @@ pub(crate) fn quiet_row<P, T>(
     tol: Tol,
 ) -> Option<RecipeNodeId>
 where
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: crate::mate::SolveScalar + topo::AtRestPolicy,
 {
     let said = saying(row)?;
@@ -365,7 +379,7 @@ pub(crate) fn quieting<P, T>(
     tol: Tol,
 ) -> Option<Quieting>
 where
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: crate::mate::SolveScalar + topo::AtRestPolicy,
 {
     let band = Band::linear(tol).ok()?;
@@ -391,7 +405,7 @@ where
 /// is no selection the rule reads, but for a member read at its binder's
 /// own key (`xs[k]` inside `{k in xs: …}`, [`Doc::reads_own_member`]),
 /// which is the member the assertion stands at, as a plain read is.
-fn reference<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec<QuietingRef> {
+fn reference<P: crate::program::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec<QuietingRef> {
     let selected = |var: VarId| {
         let select = doc
             .selection(var)
@@ -472,7 +486,7 @@ impl Saying {
     /// The row's entity cells read ([`ReadCells`]), each name resolved
     /// in `whole`, `evaluation`'s view; `None` where a name does not
     /// resolve or a frame refuses to read, which is no assertion either.
-    fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+    fn read<'e, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
         evaluation: &'e Evaluation<T>,
@@ -543,7 +557,7 @@ impl Saying {
     /// ([`RowCell::reads`]). [`quiet_row`] asks it of a holding
     /// assertion's references, [`Self::minted`] of the references it
     /// writes.
-    fn reads_cell<P: crate::ProfilePayload>(
+    fn reads_cell<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         r: &QuietingRef,
@@ -580,7 +594,7 @@ impl Saying {
         Vec<(crate::measure::PairMeasure, [usize; 2])>,
     )>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
@@ -672,7 +686,7 @@ impl Saying {
         tol: Tol,
     ) -> Option<Quieting>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         let written = |i: usize| match &self.cells[i] {
@@ -712,7 +726,7 @@ impl Saying {
 /// `read`'s family's members, which a selection of the family read
 /// plainly holds and each member reads as its own; else `name`. A guess
 /// each mint keeps only where the rule reads it back.
-fn written_name<P: crate::ProfilePayload>(
+fn written_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     read: VarId,
     name: &StableName,
@@ -730,7 +744,7 @@ fn written_name<P: crate::ProfilePayload>(
 /// assertion's family reads it**: a variable as the tool it would be, an
 /// entity as its read's cell named as that member names it
 /// ([`member_name`]).
-fn cell_of<P: crate::ProfilePayload>(
+fn cell_of<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     r: &QuietingRef,
     at: &crate::names::MemberAt,
@@ -753,7 +767,7 @@ fn cell_of<P: crate::ProfilePayload>(
 /// its own, where they reach none. `None` where two of the indices are
 /// unrelated, which no assertion reads, or a count does not evaluate.
 #[allow(clippy::type_complexity)] // a member and its environment
-fn members_of<P: crate::ProfilePayload, T: Decide>(
+fn members_of<P: crate::program::ProfilePayload, T: Decide>(
     doc: &Doc<P>,
     references: &[QuietingRef; 2],
 ) -> Option<Vec<(crate::names::MemberAt, Option<crate::expr::VarEnv<T>>)>> {
@@ -1042,7 +1056,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
             };
             // A per-member assertion holds at each member, its family no
             // one value (D10 `[repetition]`).
-            let members = super::pieces::members(evaluation.result(id)?);
+            let members = super::pieces::members(evaluation.stand(id).ok()?);
             Some(members.into_iter().filter_map(move |(at, value)| {
                 let ValuePayload::Assertion(AssertionVerdict::Holds { measured, bound }) =
                     &value.payload
@@ -1069,7 +1083,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
 /// bound by its relation, whose references read, in order, as `claim`'s
 /// ([`reference()`]; a counted body as [`counted()`] reads it, or a copy
 /// of it, or its whole family). `None` where none does.
-pub(crate) fn asserted<P: crate::ProfilePayload>(
+pub(crate) fn asserted<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
@@ -1108,7 +1122,7 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
 /// family, or an inequality the count `claim` found fails. A claim is
 /// minted only where there is none, so one was written since. `None` for
 /// a claim that counts nothing.
-pub(crate) fn counted_since<P: crate::ProfilePayload>(
+pub(crate) fn counted_since<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
@@ -1138,7 +1152,7 @@ pub(crate) fn counted_since<P: crate::ProfilePayload>(
 }
 
 /// [`counted()`], of the body itself where the one read is a copy.
-fn bodies<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
+fn bodies<P: crate::program::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
     counted(doc, var).map(|body| copied(doc, body))
 }
 
@@ -1147,7 +1161,7 @@ fn bodies<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedB
 /// family the member it is made from. The checks' walk reads the same of
 /// an evaluation (`Walk::copied`); where the recipe alone does not say
 /// which member a copy is of, the copy stands for itself.
-fn copied<P: crate::ProfilePayload>(doc: &Doc<P>, mut body: CountedBody) -> CountedBody {
+fn copied<P: crate::program::ProfilePayload>(doc: &Doc<P>, mut body: CountedBody) -> CountedBody {
     while let Some(source) = copied_from(doc, &body) {
         body = source;
     }
@@ -1155,7 +1169,10 @@ fn copied<P: crate::ProfilePayload>(doc: &Doc<P>, mut body: CountedBody) -> Coun
 }
 
 /// One step of [`copied`].
-fn copied_from<P: crate::ProfilePayload>(doc: &Doc<P>, body: &CountedBody) -> Option<CountedBody> {
+fn copied_from<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    body: &CountedBody,
+) -> Option<CountedBody> {
     let source = match doc.node(doc.operation_of(body.read)?)? {
         Node::Place { source, .. } => source,
         Node::Mirror { body, .. } => body,
@@ -1194,7 +1211,10 @@ fn copied_from<P: crate::ProfilePayload>(doc: &Doc<P>, body: &CountedBody) -> Op
 /// family member for member where it is read at its binder's own key
 /// ([`Doc::reads_own_member`]), or the one member written index values
 /// name. `None` for a member an expression picks.
-pub(super) fn counted<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
+pub(super) fn counted<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    var: VarId,
+) -> Option<CountedBody> {
     let body = doc.through_sources(var);
     let member = if !body.is_indexed() || doc.reads_own_member(&body) {
         Vec::new()
@@ -1211,7 +1231,7 @@ pub(super) fn counted<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Opt
 /// selection's own name where its body reaches no index of `at`, else
 /// that name wrapped in the `Member` segment its family's table puts
 /// round it, at the values of `at` for the indices the body reaches.
-fn member_name<P: crate::ProfilePayload>(
+fn member_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     body: VarId,
     name: &StableName,
@@ -1289,6 +1309,26 @@ pub struct FaceSite {
     pub copy: CopyRef,
     /// The face's name.
     pub face: StableName,
+}
+
+/// **Each of `faces` as a button says it**, in order: by its own words,
+/// two that would read alike said as two (`names::words::beside`). `part` is the
+/// instance their copies entered through ([`CopyRef::pair_through`]).
+#[must_use]
+pub fn faces_apart(
+    faces: &[FaceSite],
+    part: Option<crate::RecipeNodeId>,
+    by: crate::spoken::Speaker<'_>,
+) -> Vec<crate::Sentence> {
+    let faces: Vec<crate::names::words::beside::Entity<'_>> = faces
+        .iter()
+        .map(|site| crate::names::words::beside::Entity {
+            read: site.copy.var,
+            member: site.copy.member,
+            name: &site.face,
+        })
+        .collect();
+    crate::names::words::beside::told_apart(&faces, part, by)
 }
 
 /// **Where two copies overlap.**
@@ -1410,7 +1450,7 @@ pub(crate) const AT_REST_QUIET_BOUND: &str = "at_rest_quiet_bound";
 /// It reads the assertion's verdict in `evaluation` and never its
 /// measure's value, and evaluates nothing: an assertion that did not
 /// evaluate, or does not hold, is simply not a candidate.
-pub(crate) fn gap_assertions<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+pub(crate) fn gap_assertions<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     aggregate: &Body<T>,
@@ -1462,7 +1502,7 @@ pub(crate) fn gap_assertions<P: crate::ProfilePayload, T: Decide + topo::AtRestP
 /// holding assertion by and [`written_pair`] mints a pair by. `None` for
 /// a pose, a variable read as it is, or a name the table does not hold
 /// so.
-fn face_read<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+fn face_read<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     aggregate: &Body<T>,
     names: &NameTable,
@@ -1548,7 +1588,7 @@ fn pair_holds<T: geom_brep::ScalarLanes>(
 pub type WritePair<'a> = dyn Fn(CopyFace, CopyFace) -> Option<[QuietingRef; 2]> + 'a;
 
 /// [`WritePair`] over `product`, a gather of `doc`.
-fn written_pair<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+fn written_pair<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     product: &Product<T>,
     outer: CopyFace,

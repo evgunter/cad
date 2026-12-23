@@ -779,6 +779,18 @@ impl SceneMesh {
         crate::narrowing::drawn_box(&self.positions)
     }
 
+    /// The longest side of that box ([`Self::bounds`]), where it is a
+    /// positive, finite length.
+    pub fn longest_side(&self) -> Option<f64> {
+        let drawn = self.bounds()?;
+        Some(
+            (drawn.max_x - drawn.min_x)
+                .max(drawn.max_y - drawn.min_y)
+                .max(drawn.max_z - drawn.min_z),
+        )
+        .filter(|side| side.is_finite() && *side > 0.0)
+    }
+
     /// What this scene cost.
     pub fn stats(&self) -> SceneStats {
         self.stats

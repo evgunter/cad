@@ -55,7 +55,7 @@
 //! lands on its stretch at a point the boundary pass reads within ε of
 //! the plane. [`Shortfall::Short`] is read only where that is certified
 //! not so, and a reading that resolves neither is
-//! [`Shortfall::Undecided`]. A side's end whose `|φ|` is not certified
+//! [`Shortfall::EndUndecided`]. A side's end whose `|φ|` is not certified
 //! within ε is such a reading. Where a box resolves no piece but an end
 //! is certified unreached by its own box (by the side's reading where a
 //! side holds that box's piece, by an arc's where none does), no chain
@@ -142,6 +142,11 @@ pub(crate) enum Shortfall {
     Short,
     /// A walk resolved no count, or a linking or end reading no sign.
     Undecided,
+    /// [`Self::Undecided`] from the reading of whether a chart chain's
+    /// piece reaches the carrier's `end` (`0` its start), every box and
+    /// link of the chain proved: no solution is certified on the slice
+    /// through that end or within ε of it, nor certified absent.
+    EndUndecided(u32),
     /// [`Self::Undecided`] from the two-chart tube's walk, renamed where
     /// the carrier's image on chart `k` (`0` the first, `1` the second)
     /// lies along a side of its domain within the end box
@@ -948,7 +953,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
             (at(w.ends.1), e),
         )?;
     }
-    for (k, q, end) in carrier_ends {
+    for ((k, q, end), which) in carrier_ends.into_iter().zip([0, 1]) {
         reaches_end(
             boxes,
             partner,
@@ -956,7 +961,11 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
             (pieces[k], clipped[k]),
             q,
             end,
-        )?;
+        )
+        .map_err(|e| match e {
+            Shortfall::Undecided => Shortfall::EndUndecided(which),
+            other => other,
+        })?;
     }
     Ok(())
 }

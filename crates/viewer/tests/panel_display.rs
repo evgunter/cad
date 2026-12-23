@@ -9,7 +9,7 @@
 //! * a value is shown in the unit its literal — or, for a document
 //!   variable, its DECLARATION — remembers, and authored back through
 //!   the same factor (`rendering_unit` / `in_written` / `from_written`),
-//!   at a drag tick in that same unit (`app::FieldWriting`),
+//!   stepped by a tick in that same unit (`app::FieldWriting`),
 //! * a `range?` reading is written in the unit the variable is declared
 //!   in (`RangeReading`),
 //! * changing the unit and changing the number are separate operations,
@@ -849,7 +849,7 @@ test_utils::loud_skip_marker!(
     absent = "coverage of the variable panel's writing",
 );
 
-/// **A variable field is shown, scrubbed and authored in the unit its
+/// **A variable field is shown, stepped and authored in the unit its
 /// DECLARATION names** — `app::FieldWriting`, the value the panel
 /// builds one field from.
 ///
@@ -857,8 +857,8 @@ test_utils::loud_skip_marker!(
 /// about. A writing that ignored the declaration shows `0.05`; one that
 /// inverted the conversion authors `60000`; one that picked its tick
 /// before its unit steps a millimetre field by half a metre; one that
-/// took the length constant for every dimension moves an angle field a
-/// quarter turn per three thousand pixels.
+/// took the length constant for every dimension moves an angle field by
+/// a thirtieth of a degree.
 ///
 /// **What no value test in this crate reaches** is the widget itself:
 /// the panel's `DragValue` lives inside a private `ViewerBehavior`
@@ -902,7 +902,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
         FieldWriting::of(row.dimension, row.unit, Notation::DEFAULT)
     };
 
-    // The millimetre declaration: 8, dragged half a millimetre at a
+    // The millimetre declaration: 8, stepped half a millimetre at a
     // time, authored back into metres.
     let mm = writing("thickness");
     assert_eq!(mm.unit.map(|u| u.symbol()), Some("mm"));
@@ -920,7 +920,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
     assert_eq!(
         m.authored(m.tick),
         mm.authored(mm.tick),
-        "one gesture over a length is one step, however the field is written"
+        "one key over a length is one step, however the field is written"
     );
 
     // A slot field written the same way is written the SAME way — the
@@ -946,7 +946,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
     );
 
     // Each dimension keeps its own tick, and a count keeps whole
-    // numbers: the mistakes `props::drag_tick`'s per-dimension tick
+    // numbers: the mistakes `props::arrow_tick`'s per-dimension tick
     // and its count tick of one exist to answer. "Each" is
     // `Dimension::ALL`, so the claim is about the lattice rather than
     // about the dimensions a list written here happens to name.
@@ -955,7 +955,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
     for (i, tick) in ticks.iter().enumerate() {
         assert!(
             !ticks[..i].contains(tick),
-            "{:?} scrubs at {tick}, the tick an earlier dimension already took",
+            "{:?} steps by {tick}, the tick an earlier dimension already took",
             Dimension::ALL[i]
         );
     }

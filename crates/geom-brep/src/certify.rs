@@ -3558,18 +3558,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         chart: &geom::NurbsSurface<T>,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
-            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
+            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::read_brackets(chart))?,
             T::ends,
         ))
     }
 
-    /// [`crate::offset_meters::chart_arm`] at `T`: the point and the reach
-    /// read outward ([`crate::ChartArmCells::arm_outward`]), so the arm
-    /// bounds from below the arm at every point and reach they stand for,
-    /// and the chart read where every control coordinate, weight and knot
-    /// is one point at `T`. A wider chart is a set of charts, whose cells
-    /// this door does not enclose, so it reads as poison and no arm is
-    /// read.
+    /// [`crate::offset_meters::chart_arm`] at `T`: the chart read on its
+    /// numbers' brackets, whose cells enclose every chart the scalar stands
+    /// for, and the point and the reach outward
+    /// ([`crate::ChartArmCells::arm_outward`]), so the arm bounds from below
+    /// the arm of each such chart at every point and reach they stand for.
+    /// A number with no certified bracket is poison and no arm is read.
     fn certified_chart_arm(
         chart: &geom::NurbsSurface<T>,
         p: Point3<T>,
@@ -3579,11 +3578,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let (Some(p), Some(reach)) = (point_ends(p, T::ends), reach.ends()) else {
             return Err(crate::ChartArmRefusal::Poisoned);
         };
-        crate::offset_meters::chart_arm(&chart.certified_points(), p, reach)
+        crate::offset_meters::chart_arm(&chart.read_brackets(), p, reach)
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
-    /// as [`Self::certified_chart_arm`] reads it and each window as the
+    /// as [`Self::certified_chart_arm`] reads it, so the turn bounds every
+    /// chart's the scalar stands for, and each window as the
     /// hull of its bounds' brackets, which holds every window the scalar
     /// stands for. A window with an end that has no certified bracket
     /// reads as poison and covers nothing.
@@ -3604,7 +3604,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             })
             .collect();
         crate::offset_meters::window_normal_turn(
-            &geom_core::scalar_map::Reads::certified_points(chart),
+            &geom_core::scalar_map::Reads::read_brackets(chart),
             &hulls,
             resolution,
         )
@@ -4402,6 +4402,34 @@ impl<T: Real> EdgeCurve<T> {
     /// periodic cubic carries its loop's, though it reads as a spline.
     pub fn turn(&self) -> Option<&SpanTurn<T>> {
         self.turn.as_ref()
+    }
+
+    /// **How much of its carrier the edge covers**: the whole of one that
+    /// repeats where check 2 decided the edge a whole turn, and otherwise
+    /// the window [`Self::params`]. The whole carrier holds every edge on
+    /// it, so a cover over it is sound whatever the turn. Check 2 admits
+    /// no edge of zero length and none over a period, and it reads
+    /// [`Within::Whole`] only where what the edge leaves out is within the
+    /// zero band, so the whole carrier is past the edge by no more than
+    /// that.
+    ///
+    /// For a distance the whole says less than the edge's own window: an
+    /// arc's far distance, and a near one on an ellipse held on its arc,
+    /// are read off four pieces, which the whole starts at the carrier's
+    /// parameter zero and the window at the edge's seam. So from the
+    /// edge's own vertex the whole can read farther (by an eighth,
+    /// measured), and never short.
+    ///
+    /// An edge on a periodic cubic is read as its clamped view
+    /// ([`Self::carrier`]), a spline with no period: its window.
+    pub fn cover_span(&self) -> geom::cover::CoverSpan<T> {
+        let whole = self.turn.is_some_and(|t| t.turn() == Within::Whole);
+        if whole && self.carrier().period().is_some() {
+            geom::cover::CoverSpan::Whole
+        } else {
+            let (t0, t1) = self.params();
+            geom::cover::ParamWindow::new(t0, t1).into()
+        }
     }
 
     /// The same certified carrier with its description's **SURFACE
@@ -8921,6 +8949,65 @@ mod tests {
         );
     }
 
+    /// **An edge covers the whole of its carrier exactly where check 2
+    /// decided it a whole turn**: a circle from a point to itself is the
+    /// whole circle, whatever its seam; an arc of it, and one that stops
+    /// a degree short, are their windows. Red where a whole turn is
+    /// covered by its window.
+    #[test]
+    fn an_edge_that_is_a_whole_turn_covers_its_whole_carrier() {
+        let circle = geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, 1.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+            geom_core::Size::one(),
+        );
+        let turn = circle.period().length();
+        for (from, to, whole) in [
+            (0.0, turn, true),
+            (1.0, 1.0 + turn, true),
+            (0.0, turn - 1f64.to_radians(), false),
+            (0.5, 2.0, false),
+        ] {
+            let carrier = Curve3::Circle(circle);
+            let (start, end) = (carrier.eval(from), carrier.eval(to));
+            let edge = EdgeCurve::certify(
+                EdgeCurveSpec::arc_of_circle(carrier, from, to).unwrap(),
+                start,
+                end,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap();
+            match edge.cover_span() {
+                geom::cover::CoverSpan::Whole => assert!(whole, "[{from}, {to}] is a window"),
+                geom::cover::CoverSpan::Window(w) => {
+                    assert!(!whole, "[{from}, {to}] is the whole circle");
+                    assert_eq!((w.lo, w.hi), (from, to));
+                }
+            }
+            // An edge on a periodic cubic is read as its clamped view,
+            // which has no period: its window, though it is a whole turn.
+            let mut viewed = edge;
+            viewed.reading = Some(Curve3::Nurbs(std::sync::Arc::new(
+                geom::PeriodicNurbs3::interpolate(
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|t| viewed.carrier().eval(t)),
+                )
+                .unwrap()
+                .whole_loop()
+                .clone(),
+            )));
+            assert!(matches!(
+                viewed.cover_span(),
+                geom::cover::CoverSpan::Window(_)
+            ));
+        }
+    }
+
     #[test]
     fn a_whole_turn_certifies_from_its_start_to_itself_and_a_line_there_does_not() {
         let p = Point3::new(-2.0, 0.5, 7.0);
@@ -11734,17 +11821,21 @@ mod tests {
         use crate::edge_nurbs::{AnalyticRung3Refusal, PlaneNurbsRefusal};
         use crate::ssi::OneArcRefusal;
         let file = FileCoincidence::new(1e-6);
-        let undecided = OneArcRefusal::Undecided(Indeterminate {
+        let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
             predicate: Some("ssi_tube_one_arc"),
             terminal_sliver: false,
-        });
+        };
         for cause in [
             OneArcRefusal::Count { solutions: 0 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
-            undecided,
+            OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::EndUndecided {
+                end: 1,
+                cause: undecided,
+            },
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
             OneArcRefusal::NodeUnclaimed {

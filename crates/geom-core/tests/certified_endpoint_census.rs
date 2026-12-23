@@ -262,6 +262,7 @@ const HOLDERS: &[&str] = &[
     "crates/geom-brep/src/ssi/certify.rs",
     "crates/geom-brep/src/ssi/enclose.rs",
     "crates/geom-brep/src/ssi/exhaust.rs",
+    "crates/geom-brep/src/ssi/implicit_chart.rs",
     "crates/geom-core/src/interval.rs",
     "crates/geom-core/src/lib.rs",
     "crates/geom-core/src/real.rs",
@@ -652,13 +653,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
-        51,
-        40,
+        61,
+        42,
         "`Box3`'s disjointness, containment, centre, split, reach meet and intersection all \
          refuse by name, and so do a cone's apex standing alone (`apex_alone`, 3), the mignitude (`zero_free_lower_bound`, 4), `a_positive` \
          and the cone's gate (`Elevation::gate`, 3: `h`'s sign and `ρ²`'s floor, each read \
          only after its enclosure is certified, a box it cannot decide refused), `tube_margin` \
-         (2) and `norm_inf` (1). Of the 11 that do not ask, `chart_transverse_margin` reads 3: \
+         (2), `norm_inf` (1) and `seated_at` (2), whose key for a frame it keeps holds each \
+         enclosure's certification beside its ends. Of the 19 that do not ask, `Seat::at`'s 2, \
+         `Seat::on`'s 2 and `frame_at`'s 2 are midpoints that choose a frame's directions, \
+         where any frame is sound, and the axes built on them carry their own enclosures' \
+         refusals; `along_at_corners`' 2 choose whether a slope is read again, after \
+         `excludes_zero` has asked, and every reading is met through `meet_sound`; `chart_transverse_margin` reads 3: \
          the upper end of the stretch times the gradient's supremum, two finite positive points \
          (each refused otherwise above it), so the product certifies; the lower end of the \
          stretch's infimum times `norm_inf`'s, two points, so the product refuses only on a \
@@ -955,7 +961,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        471,
+        469,
         193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \

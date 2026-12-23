@@ -76,6 +76,8 @@ mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
 mod a_boxed_fillets_joints_are_read_by_the_census;
+#[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
+mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -1495,6 +1497,8 @@ mod shell10_r2_cost;
 #[path = "shell10_r2_dump.rs"]
 mod shell10_r2_dump;
 
+#[path = "a_whole_rim_reads_its_gap_over_a_tilt_interval.rs"]
+mod a_whole_rim_reads_its_gap_over_a_tilt_interval;
 #[path = "cross_solid_apart.rs"]
 mod cross_solid_apart;
 
@@ -1641,6 +1645,8 @@ mod a_plane_near_a_needle_cones_apex;
 mod a_saddle_cut_by_its_tangent_plane;
 #[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
 mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+#[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
+mod a_tube_over_a_box_leaves_no_reading_undecided;
 #[path = "fallback_rows_review_head.rs"]
 mod fallback_rows_review_head;
 #[path = "review_5956_delta_needle.rs"]
@@ -1690,3 +1696,5 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;

@@ -626,6 +626,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // a crossing is its edge's end's, or one meeting with a place the
         // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
+        | "curve_face_end_run_off"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
@@ -931,9 +932,9 @@ pub struct EdgeInBand {
     /// reference was there to read by.
     pub face: Option<FaceKey>,
     /// The K row of the gate that refused: in band, or a decided zero
-    /// where a side was needed. `None` where no gate's margin refused (a
-    /// tie's slack moved a decided reading, an arc's crossing was left
-    /// unplaced, or no reference read).
+    /// where a side was needed. `None` where no gate's margin refused (the
+    /// distance between two vertices moved a decided reading, an arc's
+    /// crossing was left unplaced, or no reference read).
     pub predicate: Option<&'static str>,
 }
 
@@ -3671,6 +3672,21 @@ pub enum PoisonedDatum {
 
 /// What is not read where an edge crosses a face beside the face's boundary
 /// ([`BooleanError::CurvedPierceUnsupported`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`curved_pierce_unsupported`) and carries its sentence, which says what
+/// is not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must act on which of the three
+/// is not read** without reading the sentence. All three sentences end in
+/// one recourse, `geom_core::MOVE_RECOURSE`. When the façade carries the
+/// reading, delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrimUnread {
     /// The edge comes within the band of the boundary at two places decided
@@ -3853,7 +3869,9 @@ pub enum BooleanError {
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the
-    /// face included. A refusal read in the band escalates instead.
+    /// face included. From an edge's meeting with a spline face's boundary:
+    /// the two curves are parallel there, at a dual (`FlatSlope`). A
+    /// refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {
@@ -6330,7 +6348,8 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position or its reach is not a number",
+                        "the corner's position or its reach is not a finite number, or not one \
+                         the scalar certifies",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(

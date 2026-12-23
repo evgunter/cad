@@ -420,9 +420,9 @@ impl Scene {
         let ev = self.eval();
         for (name, id) in [("base", self.base), ("top", self.top), ("a_at", self.a_at)] {
             assert!(
-                matches!(ev.result(id), Some(editor_core::NodeResult::Ok(_))),
+                ev.usable(id).is_ok(),
                 "{what}: {name} ({id:?}) did not evaluate: {:?}",
-                ev.result(id)
+                ev.stand(id)
             );
         }
         if let Err(e) = product(&self.doc, &ev, Tol::witness()) {
@@ -857,7 +857,7 @@ fn a8b_deleting_the_operand_leaves_the_pose_unresolved() {
 /// *Breaks if* the operand a face is read at drops out of the key.
 #[test]
 fn a8c_the_content_key_separates_two_operands() {
-    let key_of = |label: &str, at_part: bool| -> editor_core::ContentKey {
+    let key_of = |label: &str, at_part: bool| -> editor_core::eval::ContentKey {
         let (base_part, top_part, opts) = parts("msolve1-a8c");
         let doc = ProfileDoc::empty(DocumentId::derive(label), Tol::witness());
         let (doc, base) = insert_pinned(
@@ -1015,7 +1015,7 @@ fn a10_a_nested_family_head_is_read_at_its_member() {
 
     // The numbering: (i, j) = (1, 1) is body 1·2 + 1.
     let table = ev.table_at(outer).expect("the outer");
-    let Some(editor_core::Entry::Unique(row)) = table.lookup(&a) else {
+    let Some(editor_core::names::Entry::Unique(row)) = table.lookup(&a) else {
         panic!("the nested name resolves uniquely: {:?}", table.lookup(&a));
     };
     assert_eq!(row.body, 2 + 1, "member (1, 1) is body i·N + j");
@@ -1352,7 +1352,7 @@ fn a11_a_placement_between_two_patterns_composes_outer_t_inner() {
         could_look(&doc, &ev).err()
     );
     let table = ev.table_at(outer).unwrap();
-    let Some(editor_core::Entry::Unique(row)) = table.lookup(&a) else {
+    let Some(editor_core::names::Entry::Unique(row)) = table.lookup(&a) else {
         panic!("{:?}", table.lookup(&a))
     };
     assert_eq!(row.body, 2 + 1, "member (1, 1) is body i·N + j");

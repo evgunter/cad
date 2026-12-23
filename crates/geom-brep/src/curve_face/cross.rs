@@ -16,7 +16,7 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-use super::carrier_distance::RunReading;
+use super::carrier_distance::{Run, RunReading};
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, RootPlace, Span, SpanEnd};
@@ -1421,13 +1421,16 @@ pub fn cross<T: crate::ScalarLanes>(
         (span.carrier(), surface),
         (geom::Curve3::Line(_), geom::Surface::Plane { .. })
     );
-    let on = |run| match if affine {
-        super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
-    } else {
-        super::carrier_distance::run_reading(surface, span.carrier(), run, band)
-    } {
-        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
-        reading => reading,
+    let on = |run| {
+        let reading = if affine {
+            super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
+        } else {
+            super::carrier_distance::run_reading(surface, span.carrier(), run, band)
+        };
+        match reading {
+            RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+            reading => reading,
+        }
     };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);
@@ -1551,7 +1554,7 @@ fn line_patch_method<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     use super::line_patch::{PatchRefusal, read};
@@ -1971,7 +1974,7 @@ pub(super) fn place<T: Decide>(
     span: &Span<'_, T>,
     roots: &[T],
     reaches: &[Along<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     place_past(span, (roots, reaches), &[], on, band)
@@ -2002,7 +2005,7 @@ pub(super) fn place_past<T: Decide>(
     span: &Span<'_, T>,
     (roots, reaches): (&[T], &[Along<T>]),
     past: &[PastEnd<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     let carrier = span.carrier();
@@ -2239,7 +2242,7 @@ type EndWindow<T> = (SpanEnd, (T, T));
 pub(super) fn place_by_runs<T: Decide>(
     span: &Span<'_, T>,
     t: T,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<RootPlace<T>, PlaceWhy<T>> {
     // The runs read neither on nor off, by the end each reaches: the
@@ -2295,8 +2298,8 @@ pub(super) fn place_by_runs<T: Decide>(
     let diag = uncertain.iter().find_map(|&(_, _, diag)| diag);
     let run = others
         .iter()
-        .map(|&(_, run, _)| super::ascending(run))
-        .fold(super::ascending(first_run), |(a0, a1), (b0, b1)| {
+        .map(|&(_, run, _)| run.ascending())
+        .fold(first_run.ascending(), |(a0, a1), (b0, b1)| {
             (a0.min(b0), a1.max(b1))
         });
     Err(PlaceWhy::Unjoined(diag, run))

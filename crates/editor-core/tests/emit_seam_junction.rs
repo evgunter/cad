@@ -110,10 +110,11 @@ fn crossing(
         RoleSeg::RimEdge(cap, crate::fixture::piece(doc, a, 0, 2).into()),
     );
     let a_body = body_of(ev, a);
-    let editor_core::Entry::Unique(r) = table(ev, a).lookup(&rim_of_a).expect("a's rim") else {
+    let editor_core::names::Entry::Unique(r) = table(ev, a).lookup(&rim_of_a).expect("a's rim")
+    else {
         panic!("a's rim is one edge");
     };
-    let editor_core::EntityKey::Edge(e) = r.key else {
+    let editor_core::names::EntityKey::Edge(e) = r.key else {
         panic!("a's rim names an edge");
     };
     let [v0, v1] = crate::fixture::ends(&a_body, e);

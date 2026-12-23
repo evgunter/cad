@@ -140,7 +140,7 @@ impl<E> RayFault<E> {
     /// **The fault's rank among faults one ray raised at several faces**
     /// at once, highest first: a refusal of the whole query, then a limit
     /// no tolerance moves, then an in-band margin, then a graze or no
-    /// reading (the order [`Evidence`](geom_core::ladder::Evidence) ranks a run's readings by). The
+    /// reading (the order [`Evidence`] ranks a run's readings by). The
     /// highest is the ray's, whatever order its faces were read in.
     pub(crate) const fn rank(&self) -> u8 {
         match self {
@@ -216,12 +216,12 @@ enum Kept<E> {
 /// # Errors
 ///
 /// A [`RayFault::Fatal`]'s error at once: a refusal of the question, over
-/// its own ray's readings alone. Where no ray answers,
-/// [`Evidence`](geom_core::ladder::Evidence)'s ranking of what the rays
-/// kept, or `exhausted()` where they kept nothing ([`NoRaySettled`]); the
-/// record then holds one escalation under `question` where some ray ended
-/// undecided. **A refusal answers nothing**: a caller that goes on from
-/// one as from a side takes an answer the record does not hold.
+/// its own ray's readings alone. Where no ray answers, [`Evidence`]'s
+/// ranking of what the rays kept, or `exhausted()` where they kept nothing
+/// ([`NoRaySettled`]); the record then holds one escalation under
+/// `question` where some ray ended undecided. **A refusal answers
+/// nothing**: a caller that goes on from one as from a side takes an
+/// answer the record does not hold.
 pub(crate) fn walk<R, E: AttemptRefusal>(
     question: &'static str,
     rays: impl IntoIterator<Item = R>,

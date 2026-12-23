@@ -17,11 +17,13 @@ clock, and at this one it reads, at every ε (the row's band is its own):
 
 as `(far, (wrong, placed, clears))`. So of 12 segments cleared wrongly
 beside an ellipse a million metres across, 11 are the touch that the
-carrier walk drops, which the row allows, and one is not. Three other
-draws passed.
+carrier walk drops, which the row allows
+(`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`
+owns those), and one is not. Three other draws passed.
 
+It is main's: at `97d439353e` the seed is red with the same counts, and
 PR 10021 changes neither the row, nor `edges_clear`, nor the curve-pair
-reader it goes through. The row has not been run at this seed on main.
+reader it goes through.
 The one wrong clear has not been looked at: whether its exact belly stands
 just past the band's zero, so that it is the same dropped touch, or the
 reader is wrong there.

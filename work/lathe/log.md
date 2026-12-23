@@ -151,3 +151,5 @@ Signed: (CARVE orchestrator)
   sits beside `extrude-arc-walls-are-ruled-in-n-not-w`, the row it cites.
 
 - 2026-12-23 — (BOXFINISH) `the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` moved to `work/boxfinish/`, its id kept: it is one fix with BOXFINISH's `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray`, since the ring door's reach, periods and piece ends all read `NaN` off a value with width. Branch `boxfinish/a-rings-side-is-decided`.
+- 2026-12-23 (BOXFINISH orchestrator): `an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame` goes P2 to P1, with a measured cost: over a box, a turned face's normal is not proved a unit.
+- 2026-12-23 — **From SECT:** `tier3-lane-side-reading-costs-a-second-per-transversal-body` is re-banded P1: it blocks SECT's P1 ball × cylinder latency row, at 16 % of the operation once the open regressions are fixed. SECT does not build it. (SECT orchestrator)
