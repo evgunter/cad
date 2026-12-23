@@ -105,10 +105,11 @@ fn main() {
                     report.receipt.splits,
                 );
                 eprintln!(
-                    "TIME {}/{} {:.2}s",
+                    "TIME {}/{} {:.2}s most cuts, longest idle, sum {:?}",
                     stop.name,
                     sb.name,
-                    started.elapsed().as_secs_f64()
+                    started.elapsed().as_secs_f64(),
+                    pncad::topo::clearance::review_switch::MAX.with(|m| m.replace((0, 0, 0)))
                 );
             }
         },

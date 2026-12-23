@@ -7920,6 +7920,23 @@ impl Hull {
 /// only how near the gap comes to the distance. Below zero it is how far
 /// the two overlap along it, which bounds no distance. `None` where none is
 /// found, or the gap does not certify.
+/// Review switch: `EMBED_MUT` planted faults, 0 none, 100 the hull reading off.
+#[allow(dead_code, missing_docs)]
+pub mod review_switch {
+    use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+    static M: AtomicI32 = AtomicI32::new(-1);
+    pub fn get() -> i32 {
+        let m = M.load(Relaxed);
+        if m >= 0 { return m; }
+        let v = std::env::var("EMBED_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        M.store(v, Relaxed);
+        v
+    }
+    pub fn set(v: i32) { M.store(v, Relaxed); }
+    thread_local! { pub static MAX: std::cell::Cell<(u32, u32, u64)> = const { std::cell::Cell::new((0, 0, 0)) }; }
+    thread_local! { pub static CUTS: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) }; }
+}
+
 fn piece_off_cell(
     surface: &Surface<Interval>,
     cell: Cell,
@@ -7929,8 +7946,35 @@ fn piece_off_cell(
     let Hull::Net(ref net) = hull else {
         return None;
     };
-    let net: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
-    let gap = support_gap(piece, &hull, nearest_apart(along, &net)?)?;
+    let m = review_switch::get();
+    let mids: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
+    let n = nearest_apart(along, &mids)?;
+    let hull = match m {
+        1 => Hull::Net(net[..net.len() - 1].to_vec()),
+        2 => Hull::Net(net[1..].to_vec()),
+        3 => {
+            let s = surface.spline_chart()?;
+            let one = NurbsSurface::new(s.knot_values_u().clone(), s.knot_values_v().clone(), s.control().to_vec(), vec![Interval::from_f64(1.0); s.weights().len()]).ok()?;
+            Hull::Net(one.rect_net(cell.u, cell.v)?)
+        }
+        _ => hull,
+    };
+    let ends = Hull::Net([along[0], along[along.len() - 1]].map(|p| p.map(Interval::from_f64)).to_vec());
+    let piece = if m == 8 { &ends } else { piece };
+    let mut gap = support_gap(piece, &hull, n)?;
+    if m == 4 { gap = gap * n.map(Interval::from_f64).norm(); }
+    if m == 5 {
+        let n = n.map(Interval::from_f64);
+        let (a, b) = (piece.support(n), hull.support(n));
+        return Some(((a.hi() - b.lo()) / n.norm().lo()).max((b.hi() - a.lo()) / n.norm().lo()));
+    }
+    if m == 9 {
+        let v = n.map(Interval::from_f64);
+        let (a, b) = (piece.support(v), hull.support(v));
+        let ulp = |x: f64| x.abs() * 4e-16 + 0.0;
+        let g = (b.lo() - a.hi() + ulp(b.lo()) + ulp(a.hi())).max(a.lo() - b.hi() + ulp(a.lo()) + ulp(b.hi()));
+        return Some(g / v.norm().lo());
+    }
     gap.is_certified().then(|| gap.lo())
 }
 

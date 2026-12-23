@@ -1017,7 +1017,7 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
 /// not; this one is a range of mean values, not of a distance).
 fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Cell) -> Option<f64> {
     use geom_core::CertifiedEnclosure as _;
-    if cell.capped || is_plane(surface) {
+    if cell.capped || is_plane(surface) || super::review_switch::get() == 101 {
         return None;
     }
     let (du, dv, _) = crate::injective::rect_jet(surface, cell.u, cell.v);
@@ -1090,7 +1090,7 @@ fn piece_of(
         enc,
         on,
         floor,
-        hull: surface.spline_chart().map(|_| {
+        hull: surface.spline_chart().filter(|_| super::review_switch::get() < 100).map(|_| {
             let hull = cover.map_or(Hull::Box(enc), |c| Hull::Chart(Box::new(c)));
             // from_f64: concrete — parameter places the reading chose, exact f64s
             let at = |t: f64| carrier.eval(Interval::from_f64(t)).map(place_mid);
@@ -1118,7 +1118,15 @@ pub(super) fn distance_to_face(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Read {
-    read_to_face(at, w, boundary, region, band, STALL_CUTS)
+    let was = super::review_switch::CUTS.with(|c| c.replace((0, 0)));
+    let read = read_to_face(at, w, boundary, region, band, STALL_CUTS);
+    let (cuts, idle) = super::review_switch::CUTS.with(|c| c.get());
+    super::review_switch::MAX.with(|m| {
+        let (a, b, n) = m.get();
+        m.set(if matches!(read, Read::Clear) { (a.max(cuts), b.max(idle), n + u64::from(cuts)) } else { (a, b, n) });
+    });
+    super::review_switch::CUTS.with(|c| c.set((was.0 + cuts, was.1.max(idle))));
+    read
 }
 
 /// **The part's distance to the face's trim, from below**: the low end of
@@ -1187,6 +1195,7 @@ pub(super) fn read_to_face(
                 hull: w
                     .surface
                     .spline_chart()
+                    .filter(|_| super::review_switch::get() < 100)
                     .map(|_| std::rc::Rc::new((Hull::Box(*p), vec![p.map(place_mid)]))),
             },
         ),
@@ -1299,7 +1308,7 @@ pub(super) fn read_to_face(
                 let toward = w.surface.point_jet(cu, cv).point;
                 let on = point_on(at, piece, &toward);
                 let (u, v) = nearest_in(w.surface, cell, &on);
-                if region.station(w, (u, v)) == Some(FaceContainment::In) {
+                if super::review_switch::get() == 13 || region.station(w, (u, v)) == Some(FaceContainment::In) {
                     let station = w.surface.point_jet(u, v).point;
                     keep_least(separation(&on, &station), high);
                 }
@@ -1375,7 +1384,9 @@ pub(super) fn read_to_face(
             }
         };
         let cut = halves.is_some();
-        for (piece, cell) in halves.into_iter().flatten() {
+        let m = super::review_switch::get();
+        for (nth, (piece, cell)) in halves.into_iter().flatten().enumerate() {
+            if (m == 6 && nth == 1) || (m == 7 && nth == 0) { continue; }
             let kept_low = (pair.low, pair.paid_at);
             place(cell, &piece, kept_low, region, &mut high, &mut live);
         }
@@ -1384,6 +1395,7 @@ pub(super) fn read_to_face(
             return Read::Undecided(RunStop::Floor, (low, high_at));
         }
         cuts += 1;
+        super::review_switch::CUTS.with(|c| c.set((c.get().0 + 1, c.get().1)));
         // Whether the cut paid ([`STALL_CUTS`]). It pays where it lowers
         // the high end. Else its halves must rise: above their pair's low
         // where that is a distance, which takes a pair off those tied at
@@ -1401,7 +1413,8 @@ pub(super) fn read_to_face(
             } else {
                 pair.low
             };
-            let shrunk = halves.iter().all(|p| p.low >= BELOW_ZERO_SHARE * from);
+            let shrunk = super::review_switch::get() != 12
+                && halves.iter().all(|p| p.low >= BELOW_ZERO_SHARE * from);
             for p in halves {
                 p.paid_at = if shrunk { p.low } else { from };
             }
@@ -1411,6 +1424,7 @@ pub(super) fn read_to_face(
         };
         let paid = risen || high.map_or(f64::INFINITY, hi) < high_at;
         idle = if paid { 0 } else { idle + 1 };
+        super::review_switch::CUTS.with(|c| c.set((c.get().0, c.get().1.max(idle))));
     }
 }
 
@@ -1469,6 +1483,7 @@ fn bend(samples: &[Point3<f64>]) -> f64 {
 /// the three; `None` where the wider is cut instead ([`cut_of`]).
 fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<usize>> {
     let (_, along) = &**pair.piece.hull.as_ref()?;
+    if super::review_switch::get() == 10 { return None; }
     // Two that meet, with no direction between them, lack all of the band.
     let gap = off_cell(w.surface, &pair.piece, pair.cell).unwrap_or(0.0);
     let (u, v) = (pair.cell.u, pair.cell.v);
@@ -1504,7 +1519,7 @@ fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<u
     };
     along
         .iter()
-        .all(|p| off(p) > band.escalate())
+        .all(|p| super::review_switch::get() == 11 || off(p) > band.escalate())
         .then_some(which)
 }
 
@@ -4323,7 +4338,7 @@ pub(super) mod rows {
     /// at half its height, clear of the wall's ends, so `|off|` is the
     /// distance. `decided` is whether the region decides the wall's cells
     /// and stations inside, or none of them.
-    fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, decided: bool) -> super::Read {
+    pub(super) fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, decided: bool) -> super::Read {
         use super::super::{CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions};
         use crate::injective::near_run::{Keyed, PartAt};
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
