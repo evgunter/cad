@@ -312,9 +312,9 @@ const QUESTION: &str = "F41";
 /// them ends there. [`Found::asks_less_picks`] leaves them out; what that
 /// loses is a constant that should have moved in one of these margins.
 const COPY_PICKS: [&str; 4] = [
-    "period_near_mark",
-    "period_run_behind",
-    "period_window_end",
+    "geom_core::PeriodRow::NearMark",
+    "geom_core::PeriodRow::RunBehind",
+    "geom_core::PeriodRow::WindowEnd",
     "azimuth_near_cut_side",
 ];
 
@@ -509,11 +509,11 @@ struct Asked {
 ///
 /// | document | decided | read | re-valued | moved and re-valued |
 /// |---|---|---|---|---|
-/// | `boss_union` | 11,969 | 11,929 | 2,712 | 1,599 |
-/// | `plate_param` | 13,479 | 3,404 | 552 | 266 |
-/// | `cut_cylinder` | 8,866 | 6,882 | 1,193 | 590 |
+/// | `boss_union` | 11,267 | 11,227 | 2,712 | 1,599 |
+/// | `plate_param` | 12,751 | 3,224 | 552 | 266 |
+/// | `cut_cylinder` | 8,468 | 6,540 | 1,193 | 590 |
 ///
-/// `boss_union`'s 11,969 are what 4,055 copy picks leave, and as taken its
+/// `boss_union`'s 11,267 are what 4,055 copy picks leave, and as taken its
 /// asks would be read for 36 decisions. The other two are read as taken,
 /// to their first tie, because without the picks an ask of each ends at
 /// what is no tie: `plate_param`'s on a cell the last bit picks and no
@@ -942,11 +942,17 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+/// Tier 3 then reads whether an edge runs along a face inside its corner at
+/// a vertex (`topo::edge_in_corner`, PR 9885): 248 more checks before the
+/// checks' first difference, 72 `edge_along_face_ray`, 96 of a corner's
+/// turn and sides (`edge_in_corner_*`), 64 of the edges tied there
+/// (`tied_vertex_ray`, `tied_vertex_sense`) and 16 of the face's normal
+/// (`bool_pierce_normal_on_chart`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4415, 4061),
+        (4415, 4309),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -985,6 +991,8 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.
+/// Tier 3's reading of an edge along a face asks 174 more checks, as
+/// `plate_param`'s does above: 42, 72, 48 and 12.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -996,7 +1004,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2948, 2540),
+        (2948, 2714),
         PerRow {
             at_1e6: 1968,
             at_1e9: 1873,
@@ -1539,9 +1547,9 @@ fn a_pick_answered_apart_sets_aside_only_the_reading_of_its_copy() {
                 walks(x);
                 if picks {
                     let mark = if d == 0.0 { 0.0 } else { -8.0e-16 };
-                    plant_signed("period_near_mark", Sym::from_computed(mark));
+                    plant_signed(COPY_PICKS[0], Sym::from_computed(mark));
                     if d != 0.0 {
-                        plant("period_near_mark", Sym::from_f64(6.0));
+                        plant(COPY_PICKS[0], Sym::from_f64(6.0));
                     }
                 }
                 let copy = if d == 0.0 { -0.7 } else { 1.4 };
