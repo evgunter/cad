@@ -281,6 +281,7 @@ const HOLDERS: &[&str] = &[
     "crates/mesh/src/chords.rs",
     "crates/mesh/src/nurbs_cert.rs",
     "crates/step-import/src/recognize_curve.rs",
+    "crates/topo/src/injective/one_run.rs",
     "crates/topo/src/props/quad_lane.rs",
 ];
 
@@ -494,7 +495,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          every bound they read; the 39 that do not ask are \
          `work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`",
     ),
-    ("crates/geom-brep/src/props/bracket.rs", 8, 8, ""),
+    ("crates/geom-brep/src/props/bracket.rs", 9, 9, ""),
     (
         "crates/geom-brep/src/props/quad/cells.rs",
         5,
@@ -540,7 +541,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/props/quad/trimmed.rs",
         11,
         3,
-        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
+         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -752,10 +754,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/interval.rs",
-        56,
-        22,
-        "the type's own body. The 22 that ask are the two refusal doors (`certified_bracket`, \
-         `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
+        58,
+        24,
+        "the type's own body. The 24 that ask are the three refusal doors (`Bounds::ends`, \
+         `certified_bracket`, `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
          and `add_up` (1 each), `stated_point`'s 2 (a frame's stated entries, taken as \
          points only where the reading is certified and its ends are one bit pattern), \
          `meet_readings`' 8 (the four ends it meets, and the four \
@@ -1085,6 +1087,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          as `rate` does. \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
+    ),
+    (
+        "crates/topo/src/injective/one_run.rs",
+        2,
+        0,
+        "`reaches_under_a_turn`'s 2 are parameter reads: an edge's lifted span, which \
+         `clearance`'s `boundary_of` admits only where every lifted value certifies, its outer \
+         ends cut into pieces. The answer only types an edge unread at any depth or lets the \
+         cell be read: what is presented is held by the checks on its rectangle \
+         (`graph_read`'s `clear`, `apart` and `chart_regular`)",
     ),
     (
         "crates/topo/src/order_two.rs",

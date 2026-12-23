@@ -167,12 +167,18 @@ mod msolve5_unplaced_read_badge;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_reader_review.rs"]
+mod one_reader_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
 mod panel_edits;
+#[path = "part_product.rs"]
+mod part_product;
 #[path = "part_product_carried.rs"]
 mod part_product_carried;
+#[path = "part_product_review.rs"]
+mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "pattern_member_pick.rs"]
@@ -203,6 +209,8 @@ mod recipe_graph;
 mod refusal_concision_edits;
 #[path = "review_6302.rs"]
 mod review_6302;
+#[path = "review_9792.rs"]
+mod review_9792;
 #[path = "review_bundle_r1.rs"]
 mod review_bundle_r1;
 #[path = "review_denotes_body.rs"]
@@ -263,6 +271,10 @@ mod tree_badges;
 mod undo_tree;
 #[path = "view_toggles.rs"]
 mod view_toggles;
+#[path = "web_files.rs"]
+mod web_files;
+#[path = "web_files_review.rs"]
+mod web_files_review;
 #[path = "whole_rim_pick.rs"]
 mod whole_rim_pick;
 
