@@ -5,6 +5,7 @@ title: Main red (nightly 12-23, d35fffba5b): ten rows red that no open row names
 status: closed
 opened: 2026-12-23
 closed: 2026-12-23
+pr: 10198
 priority: P1
 cost: M
 ---
@@ -25,7 +26,7 @@ Found by the GREEN orchestrator comparing nightly 51255719130 (main d35fffba5b, 
 
 First check, for each, whether it is a new red or a row the old budget never ran (green on an earlier night when its leg reached it). Then: bisect and re-bless with the merge's reason, or pin at main's reading with the fix row on the owner, or show it held by another row.
 
-## Closed (GREEN, lane C, `green/ten-rows-1223`, PR LANEC_PR, 2026-12-23)
+## Closed (GREEN, lane C, `green/ten-rows-1223`, PR 10198, 2026-12-23)
 
 **New red or never reached.** These were read from every nightly's eps legs between 11-23 and 12-23, and probed by `probe.yml` (slow set) on main `8ede41aa2c` and at the merges named. Five were first reached on 12-23, when VIGIL's longer leg budget let the 1e-12 and 1e-6 legs get to them: the three mate rows, the sphere-torus row and the slanted rims at 1e-6. Two were new reds: the cone cut (green at 1e-12 on 12-14, red from 12-15) and the octagon (green on 12-20, red on 12-23). Three were old reds no row held: the steep ellipse, the spline cell and the stem window (red at 1e-12 on every night that reached them from 12-11).
 
