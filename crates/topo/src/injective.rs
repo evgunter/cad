@@ -438,9 +438,9 @@ pub(crate) const SELF_INTERSECTION_CORNER: &str = "self_intersection_corner";
 /// The funnel site of a cone face's nappe: a vertex's signed height
 /// along the axis from the apex, metres. Its sign is the nappe.
 pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
-/// The funnel site of a lens's pencil's residual ([`pencil`]), metres:
-/// one carrier's quadric less the other's and the product of the two
-/// arcs' planes, over the first carrier's radius. `Zero` is "one pencil
+/// The funnel site of a pencil's residual at a node ([`pencil`],
+/// [`arc_pencil`]), metres: one carrier's quadric less the other's and the
+/// product of the pencil's two planes, over the first carrier's radius. `Zero` is "one pencil
 /// to within the band"; the pencil's sagitta is decided at
 /// [`SELF_INTERSECTION_SECOND_ORDER`].
 pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
@@ -23273,10 +23273,7 @@ fn one_arc_node(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<OneArcNode>
         let arc = &x.boundary.edges[ex[0]];
         (arc.key == y.boundary.edges[ey[0]].key
             && matches!(class_of(x, arc.key), Some(crate::EdgeClass::Crease(_))))
-        .then_some(OneArcNode {
-            v,
-            edges: [ex, ey],
-        })
+        .then_some(OneArcNode { v, edges: [ex, ey] })
     })
 }
 
@@ -23360,14 +23357,15 @@ fn leaving_unit(r: &Rim, v: VertexKey) -> Option<Vec3<Interval>> {
 /// - **`P_e`'s sign over the cell** is [`plane_side`]'s, over `other`
 ///   presented against `e` alone, as [`pencil`]'s two are.
 /// - **The parting.** `κ(t) = 2(n_e·t)(m·t)/(ρ + r)` along a unit `t` of
-///   the tangent plane, `ρ + r ≤ 3r` as in [`pencil`]. On a corner's arc of
-///   directions from `e`'s to its own edge's, both factors of one sign, it
-///   is `(cos β − cos(2φ − α))/2` times a constant in `t`'s angle `φ`: over
-///   any arc under a half turn on which it is positive it rises and then
-///   falls, so over the half of the corner away from `e` it is least at
-///   the bisector or at the own edge. The least of the two over both faces
-///   is what is levered ([`curves_off`]). At `e` itself it is zero: there
-///   the faces part at first order as they leave `v`.
+///   the tangent plane, `ρ + r ≤ 3r` as in [`pencil`]. With `φ` turning
+///   from `e` toward the own edge and `γ` the angle from the second
+///   conic's direction to `e`, it is a constant times
+///   `sin φ·sin(φ + γ) = (cos γ − cos(2φ + γ))/2`. Wherever both factors
+///   are positive, as they are over the corner, that rises and then falls,
+///   so over the half of the corner away from `e` it is least at the
+///   bisector or at the own edge. The least of those over both faces is
+///   what is levered ([`curves_off`]). At `e` itself it is zero: there the
+///   faces part at first order as they leave `v`.
 /// - **The turn** along `e` is tier 3's ([`held_to_turns`]).
 ///
 /// So `other`'s part is strictly on one side of `sep`'s carrier wherever
@@ -48340,6 +48338,386 @@ mod presentation_rows {
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
+    }
+
+    /// **A wall of a node of one shared arc**, in the pose the rows below
+    /// read: the node is `(1, 0, 0)`, at the chart point `(1, ½)` of either
+    /// wall, and a direction of the tangent plane there is `(y, z)`. `A` is
+    /// the unit cylinder about `z`, `B` the one about `y` of radius `r`
+    /// with its axis through `axis`. Both charts keep the turn of `(y, z)`
+    /// about the outward normal `+x`.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum NodeWall {
+        A,
+        B { r: f64, axis: [f64; 3] },
+    }
+
+    /// `B` at `A`'s radius, its axis meeting `A`'s.
+    const EQUAL_B: NodeWall = NodeWall::B {
+        r: 1.0,
+        axis: [0.0; 3],
+    };
+
+    impl NodeWall {
+        fn surface(self) -> Surface<Interval> {
+            let v = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+            let (s, c) = 1f64.sin_cos();
+            let (o, axis, u_ref, r) = match self {
+                Self::A => ([0.0, 0.0, -0.5], v(0.0, 0.0, 1.0), v(c, -s, 0.0), 1.0),
+                Self::B { r, axis: [x, y, z] } => {
+                    ([x, y - 0.5, z], v(0.0, 1.0, 0.0), v(c, 0.0, s), r)
+                }
+            };
+            Surface::Cylinder {
+                frame: geom::Frame::new(Point3::new(iv0(o[0]), iv0(o[1]), iv0(o[2])), axis, u_ref),
+                radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
+            }
+        }
+
+        /// The unit wall's plane section `(cos t, dy·sin t, dz·sin t)` from
+        /// the node to `t = ½`, leaving it at `phi` radians from `y`
+        /// toward `z`, or the ruling there: edge `n` from vertex 1 to
+        /// `far`. `bend` tilts `A`'s section off the normal at the node,
+        /// `z + bend·(1 − cos t)`: it leaves as it did and bends away.
+        fn arc(self, n: u64, far: u64, phi: f64, bend: f64) -> Rim {
+            let (dy, dz) = (phi.cos(), phi.sin());
+            // Across `A`'s rulings `|dy| = 1`, across `B`'s `|dz| = 1`.
+            let across = if self == Self::A { dy } else { dz };
+            assert!(across.abs() > 1e-9, "a ruling has its own rim");
+            let (dy, dz) = (dy / across.abs(), dz / across.abs());
+            let long = dy.hypot(dz);
+            let short = 1f64.hypot(bend);
+            let u_ref = [1.0 / short, 0.0, -bend / short];
+            let w_ref = [0.0, dy / long, dz / long];
+            let axis = [
+                u_ref[1] * w_ref[2] - u_ref[2] * w_ref[1],
+                u_ref[2] * w_ref[0] - u_ref[0] * w_ref[2],
+                u_ref[0] * w_ref[1] - u_ref[1] * w_ref[0],
+            ];
+            let v = |w: [f64; 3]| Vec3::new(iv0(w[0]), iv0(w[1]), iv0(w[2]));
+            let section = Curve3::ellipse(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(bend)),
+                v(axis),
+                geom_core::Size::fixture(iv0(short)),
+                geom_core::Size::fixture(iv0(long)),
+                v(u_ref),
+            )
+            .expect("the node's section");
+            let (turn, rise) = if self == Self::A { (dy, dz) } else { (-dz, dy) };
+            let mut rim = harmonic_rim(
+                n,
+                [1, far],
+                Harmonic {
+                    p0: [iv0(1.0), iv0(0.5 + bend)],
+                    pa: [iv0(0.0), iv0(-bend)],
+                    pb: [iv0(0.0), iv0(rise)],
+                    pl: [iv0(turn), iv0(0.0)],
+                },
+                (0.0, 0.5),
+            );
+            rim.arc = Some((section, (iv0(0.0), iv0(0.5))));
+            rim
+        }
+
+        /// `B`'s ruling from the node along `+y`.
+        fn ruling(n: u64, far: u64) -> Rim {
+            let mut rim = ruling_at(n, [1, far], 1.0, (0.5, 1.0));
+            rim.arc = Some((
+                Curve3::line(
+                    Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    geom_core::UnitVec3::exact_y(),
+                ),
+                (iv0(0.0), iv0(0.5)),
+            ));
+            rim
+        }
+
+        /// **The wall's face at the node**: the corner from its own edge,
+        /// leaving at `phi`, up to the arc `e` the two walls share (edge
+        /// 10, at `π/4`), which is its edge 0. `e` is a crease turning as
+        /// `turn` says on it, and its runs are `run` metres.
+        fn face(
+            self,
+            (phi, bend): (f64, f64),
+            sense: geom_brep::FaceSense,
+            turn: geom_brep::Convexity,
+            run: f64,
+        ) -> Boundary {
+            let on_a = self == Self::A;
+            let mut e = self.arc(10, 2, core::f64::consts::FRAC_PI_4, 0.0);
+            let (n, far) = if on_a { (11, 3) } else { (12, 4) };
+            let mut own = if !on_a && phi == 0.0 {
+                Self::ruling(n, far)
+            } else {
+                self.arc(n, far, phi, bend)
+            };
+            let along = sense.same_sense();
+            own.uses[0].plus = along;
+            e.uses[0].plus = !along;
+            let end = |r: &Rim| {
+                let (c, (_, t)) = r.arc.as_ref().expect("an arc");
+                c.eval(*t)
+            };
+            Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense,
+                vertices: BTreeMap::from([
+                    (vertex(1), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0))),
+                    (vertex(2), end(&e)),
+                    (vertex(far), end(&own)),
+                ]),
+                edges: vec![e, own],
+                extent: Some([(0.4, 1.6), (-0.5, 1.5)]),
+                outer: None,
+                facts: None,
+            }
+            .with_stated_runs(&[edge(10)], run)
+            .with_class(edge(10), crate::EdgeClass::Crease(turn))
+        }
+    }
+
+    /// The two walls at a node of one shared arc, asked over the cells
+    /// reaching `h` about it: `A`'s and `B`'s own edges leaving at the two
+    /// angles, `A`'s bent; the material between them, outside `A` and
+    /// inside `B`, whose edge `e` is convex.
+    #[derive(Clone, Copy, Debug)]
+    struct OneArc {
+        b: NodeWall,
+        own: [f64; 2],
+        bend: f64,
+        turn: geom_brep::Convexity,
+        run: f64,
+        h: f64,
+    }
+
+    impl OneArc {
+        /// Own edges at `own`, everything else as the row reads it whole.
+        fn at(own: [f64; 2]) -> Self {
+            Self {
+                b: EQUAL_B,
+                own,
+                bend: 0.0,
+                turn: geom_brep::Convexity::Convex,
+                run: 1.0,
+                h: 0.02,
+            }
+        }
+
+        /// The pair's verdict, `A` first and `B` first alike.
+        fn ask(self) -> Outcome {
+            let (sa, sb) = (NodeWall::A.surface(), self.b.surface());
+            let ba = NodeWall::A.face(
+                (self.own[0], self.bend),
+                geom_brep::FaceSense::AGAINST,
+                self.turn,
+                self.run,
+            );
+            let bb = self.b.face(
+                (self.own[1], 0.0),
+                geom_brep::FaceSense::ALONG,
+                self.turn,
+                self.run,
+            );
+            let local = Local {
+                edges: vec![0, 1],
+                vertices: vec![vertex(1)],
+            };
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: vec![vertex(1)],
+            };
+            let cell = ((1.0 - self.h, 1.0 + self.h), (0.5 - self.h, 0.5 + self.h));
+            let x = quadrant_piece(&sa, &ba, &local, 1, cell);
+            let y = quadrant_piece(&sb, &bb, &local, 2, cell);
+            let got = certify_pair(&x, &y, &near, band());
+            let swapped = certify_pair(&y, &x, &near, band());
+            assert_eq!(
+                matches!(got, Outcome::Certified { .. }),
+                matches!(swapped, Outcome::Certified { .. }),
+                "{self:?}: either way round: {got:?}, {swapped:?}"
+            );
+            got
+        }
+    }
+
+    /// Whether `o` certifies.
+    fn certifies(o: &Outcome) -> bool {
+        matches!(o, Outcome::Certified { .. })
+    }
+
+    /// **Two walls sharing one arc at their node are parted by the pencil's
+    /// second plane** ([`arc_pencil`]): each face the corner between the
+    /// shared arc and an edge of its own, a ruling, the wall's circle, or a
+    /// section of a plane through the node, wherever short of the second
+    /// ellipse it leaves. The witness bodies are the first: a rod's foot
+    /// cut out of a crossing rod, whose own edges are both in `z = 0`. Red
+    /// if the reading is withdrawn, or `P₂`'s sign or the turn it gives is
+    /// misread.
+    #[test]
+    fn a_node_of_one_shared_arc_is_parted_by_the_pencils_second_plane() {
+        for own in [
+            [0.0, 0.0],
+            [-0.5, 0.0],
+            [0.0, -0.5],
+            [0.4, 0.4],
+            [0.4, -0.7],
+            [-0.7, -0.7],
+        ] {
+            let got = OneArc::at(own).ask();
+            assert!(certifies(&got), "own edges at {own:?}: {got:?}");
+        }
+        let concave = OneArc {
+            turn: geom_brep::Convexity::Concave,
+            ..OneArc::at([0.0, 0.0])
+        }
+        .ask();
+        assert!(
+            matches!(
+                concave,
+                Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. }) if e == edge(10)
+            ),
+            "the side read contradicts a concave crease: {concave:?}"
+        );
+    }
+
+    /// **The second ellipse along an edge of either face, or inside either
+    /// corner, is never parted.** Past it, at `−π/4`, the two walls have
+    /// crossed: faces both reaching there meet along the second ellipse
+    /// inside both corners. An edge of one face along it, the other's
+    /// short of it, touches it there; one face past it alone meets nothing,
+    /// and is refused all the same, the corner being read over both faces'
+    /// directions. At every cell size: no cell the walk cuts to certifies
+    /// it. Red if either face's own edge is not read.
+    #[test]
+    fn a_second_ellipse_on_an_edge_or_inside_a_corner_is_never_parted() {
+        let on = -core::f64::consts::FRAC_PI_4;
+        for own in [
+            [on, 0.0],
+            [0.0, on],
+            [on, on],
+            [-1.0, 0.0],
+            [0.0, -1.0],
+            [-1.0, -1.0],
+        ] {
+            for h in [0.2, 0.02, 2e-3, 2e-4, 2e-5] {
+                let got = OneArc {
+                    h,
+                    ..OneArc::at(own)
+                }
+                .ask();
+                assert!(!certifies(&got), "own edges at {own:?}, reach {h}: {got:?}");
+            }
+        }
+        // Within the band of it at the pair's run: read as on it.
+        let near = on + band().zero() / 2.0;
+        let got = OneArc::at([near, 0.0]).ask();
+        assert!(
+            !certifies(&got),
+            "within the band of the second ellipse: {got:?}"
+        );
+    }
+
+    /// **The second plane is signed over the cell, not at the node
+    /// alone**: `A`'s own edge leaves along `y`, well short of the second
+    /// ellipse, and bends across it at about `t = 1/5`. A cell short of the
+    /// crossing certifies, and one that reaches it, where the walls have
+    /// crossed inside both corners, does not. Red if the sign is read off
+    /// the directions the edges leave in.
+    #[test]
+    fn a_second_plane_is_signed_over_the_cells_whole_corner() {
+        let bent = |h: f64| {
+            OneArc {
+                bend: -10.0,
+                h,
+                own: [0.0, -0.7],
+                ..OneArc::at([0.0, 0.0])
+            }
+            .ask()
+        };
+        let short = bent(0.005);
+        assert!(certifies(&short), "short of the crossing: {short:?}");
+        for h in [0.25, 0.3] {
+            let past = bent(h);
+            assert!(!certifies(&past), "reaching the crossing, {h}: {past:?}");
+        }
+    }
+
+    /// **Walls that are not one pencil to within the band are never
+    /// parted**: `B`'s radius moved, or its axis moved along the normal, by
+    /// three escalations of the band either way, at any cell size; moved
+    /// by a quarter of its zero, they are the carriers moved within the
+    /// band the reading concedes, and certify. `B`'s axis moved by `δ`
+    /// along `z` moves its carrier by about `2δ·z` near the node, so what
+    /// the cell reaches decides it: past the band the pair is not parted,
+    /// and over a cell where the move is within the band it is. Red if the
+    /// residual is not decided over the cell.
+    #[test]
+    fn walls_off_one_pencil_by_a_few_bands_are_never_parted() {
+        let ask = |r: f64, axis: [f64; 3], h: f64| {
+            OneArc {
+                b: NodeWall::B { r, axis },
+                h,
+                ..OneArc::at([0.0, 0.0])
+            }
+            .ask()
+        };
+        let (within, past) = (band().zero() / 4.0, 3.0 * band().escalate());
+        for sign in [1.0, -1.0] {
+            for by_radius in [true, false] {
+                let moved = |d: f64, h: f64| {
+                    let d = sign * d;
+                    if by_radius {
+                        ask(1.0 + d, [0.0; 3], h)
+                    } else {
+                        ask(1.0, [d, 0.0, 0.0], h)
+                    }
+                };
+                let what = format!("by radius {by_radius}, {sign}");
+                let got = moved(within, 0.02);
+                assert!(certifies(&got), "{what}, within the band: {got:?}");
+                for h in [0.02, 2e-3, 2e-4, 2e-5] {
+                    let got = moved(past, h);
+                    assert!(!certifies(&got), "{what}, reach {h}, past it: {got:?}");
+                }
+            }
+            // `2δh` is three escalations at a reach of 0.02, and a quarter
+            // of the band's zero where it is read within.
+            let h = 0.02;
+            let got = ask(1.0, [0.0, 0.0, sign * past / (2.0 * h)], h);
+            assert!(!certifies(&got), "along z {sign}, past it: {got:?}");
+            let got = ask(1.0, [0.0, 0.0, sign * within / (2.0 * h)], h);
+            assert!(certifies(&got), "along z {sign}, within it: {got:?}");
+        }
+    }
+
+    /// **The parting is levered at its least over the half of the corner
+    /// away from the arc**: with both own edges along `y` the relative
+    /// curvature read is `2/3` along them, the walls' own being `1`, and at
+    /// the bisector `(2/3)·sin 45°`, the least. A run whose sagitta at the
+    /// least is past the escalation certifies; one whose sagitta is past it
+    /// at the own edges and short of it at the bisector refuses. Red if the
+    /// greatest is read, or the curvature is scaled up or not decided.
+    #[test]
+    fn the_one_arc_curvature_is_read_at_its_least_away_from_the_arc() {
+        let least = 2.0 / 3.0 * core::f64::consts::FRAC_1_SQRT_2;
+        let run = |share: f64| (2.0 * share * band().escalate() / least).sqrt();
+        let ask = |run: f64| {
+            OneArc {
+                run,
+                ..OneArc::at([0.0, 0.0])
+            }
+            .ask()
+        };
+        let past = ask(run(1.05));
+        assert!(
+            certifies(&past),
+            "past the escalation at the least: {past:?}"
+        );
+        let short = ask(run(0.95));
+        assert!(!certifies(&short), "short of it: {short:?}");
     }
 
     /// The cell about the node every node row reads.

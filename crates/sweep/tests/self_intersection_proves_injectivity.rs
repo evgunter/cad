@@ -5862,6 +5862,146 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
     );
 }
 
+/// **The bodies whose walls share one arc at a node**: two rods of radius
+/// `r` whose axes meet, `x`'s about `z` and `y`'s about `z` turned `theta`
+/// about `x`, where `x` ends its wall at the plane face `z = 0` through
+/// both nodes `±r·x̂`. `y` less `x`'s foot on a plate, and `y` met with
+/// the square mouth of `x`'s bore in a brick, each with `y` whole (two
+/// solids) and cut to one side of the node (one). In every solid one wall's
+/// other edge at the node is `x`'s circle in `z = 0` and the other's is its
+/// own section with that plane, so the walls share one ellipse there and
+/// their second is no edge.
+fn one_arc_node_bodies<T: Scalar>(
+    r: f64,
+    theta: f64,
+) -> Vec<(&'static str, usize, topo::AtRestBody<T>)> {
+    use geom_core::{Affine3, Vec3};
+    let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
+        let at = |(a, b): (f64, f64)| (a * r, b * r);
+        sweep::test_support::finished(
+            "the brick",
+            sweep::test_support::brick::<T>(at(x), at(y), at(z), tol()),
+            tol(),
+        )
+    };
+    let wide = (-6.0, 6.0);
+    let about_z = || round_rod::<T>(r, 4.0 * r, 0.4);
+    let above = built(topo::intersect(
+        &about_z(),
+        &brick(wide, wide, (0.0, 3.0)),
+        tol(),
+    ));
+    let foot = built(topo::union(
+        &brick((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0)),
+        &above,
+        tol(),
+    ));
+    let mouth = built(topo::subtract(
+        &brick((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)),
+        &about_z(),
+        tol(),
+    ));
+    let turned = |b: &topo::AtRestBody<T>| {
+        moved(
+            b,
+            &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), theta),
+        )
+    };
+    let whole = turned(&about_z());
+    let half = turned(&built(topo::intersect(
+        &about_z(),
+        &brick(wide, wide, (-6.0, 0.0)),
+        tol(),
+    )));
+    vec![
+        (
+            "the rod less the foot",
+            2,
+            built(topo::subtract(&whole, &foot, tol())),
+        ),
+        (
+            "the half rod less the foot",
+            1,
+            built(topo::subtract(&half, &foot, tol())),
+        ),
+        (
+            "the mouth met with the rod",
+            2,
+            built(topo::intersect(&mouth, &whole, tol())),
+        ),
+        (
+            "the mouth met with the half rod",
+            1,
+            built(topo::intersect(&mouth, &half, tol())),
+        ),
+    ]
+}
+
+/// **A node where the walls share one arc is parted by its pencil**, at
+/// both scalars ([`one_arc_node_bodies`]), at a right angle and off it
+/// (radius 0.7, `1.1` rad), as built, turned about a generic axis, a
+/// hundred units off and mirrored across a generic plane: each solid holds,
+/// and every pair of its faces that touch is certified across, the walls'
+/// pair among them. The second plane of the pencil is no edge's and is read
+/// off the two carriers (`injective::arc_pencil`). Red if a wall pair is
+/// asked of no pencil: it then refuses `Departure` across the shared arc,
+/// at the walk's depth floor.
+#[test]
+fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
+    for (grid, r, theta) in [
+        ("at a right angle", 1.0, core::f64::consts::FRAC_PI_2),
+        ("off it", 0.7, 1.1),
+    ] {
+        let floats = one_arc_node_bodies::<f64>(r, theta);
+        let twins = one_arc_node_bodies::<Interval>(r, theta);
+        for ((op, solids, float), (_, _, twin)) in floats.into_iter().zip(twins) {
+            let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+                .into_iter()
+                .map(|(pose, m)| {
+                    (
+                        format!("{grid}, {op}, {pose}"),
+                        in_pose(float.clone(), m.as_ref()),
+                        in_pose(twin.clone(), m.as_ref()),
+                    )
+                })
+                .collect();
+            poses.push((
+                format!("{grid}, {op}, mirrored across a generic plane"),
+                mirrored_generically(&float.clone().into_body()),
+                mirrored_generically(&twin.clone().into_body()),
+            ));
+            for (what, float, twin) in poses {
+                assert_eq!(float.solids().count(), solids, "{what}: its solids");
+                each_solid_holds(&what, &float);
+                each_solid_holds(&format!("{what} at Interval"), &twin);
+            }
+        }
+    }
+}
+
+/// Each solid of `body` holds, asked alone, and every pair of its faces
+/// that touch is certified across.
+fn each_solid_holds<T: Scalar>(what: &str, body: &Body<T>) {
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap();
+        let report = injective(body, Some(faces.clone()), BUDGET);
+        assert!(
+            matches!(report.verdict, BoundVerdict::Holds),
+            "{what}, solid {solid:?} is embedded: {:?}",
+            report.verdict
+        );
+        let dropped: Vec<(FaceKey, FaceKey)> = touching_pairs(body)
+            .into_iter()
+            .filter(|(a, b)| faces.contains(a) && faces.contains(b))
+            .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
+            .collect();
+        assert!(
+            dropped.is_empty(),
+            "{what}, solid {solid:?}: these touching pairs are not certified across: {dropped:?}"
+        );
+    }
+}
+
 /// **The kernel-built oblique cut**: the extruded unit disc over
 /// `z ∈ [0, 2]` less the half-space below the plane through `(0, 0, 1)`
 /// tilted `π/7` about `y`. The extrusion splits its wall in halves, so

@@ -1,0 +1,58 @@
+---
+id: a-cylinder-node-where-the-walls-share-one-ellipse-is-asked-of-no-pencil
+kind: issue
+title: A cylinder node where the two walls share only one ellipse was asked of no pencil: the closed lens row covers two shared arcs only
+status: open
+opened: 2026-12-23
+priority: P1
+cost: M
+branch: embedgate/cylinder-node
+---
+
+
+## Finding
+
+`a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order` (closed,
+PR 8236) covers a node where the two walls share **both** ellipses.
+`injective::lens` asks for exactly two shared crease edges at the vertex,
+so a node where the walls share **one** was never asked of the pencil.
+
+The shape: two equal cylinders with meeting axes, one of them ended by a
+plane face through both nodes. The plane cuts each wall before its second
+ellipse. The walls share the first ellipse, and each one's other edge at the
+node is its own: a rim circle on one, a ruling on the other. They still
+touch at the node to first order, so no first-order separator parts the
+cells that hold it.
+
+## Measured (main `a706d710cda`, `f64`, default ε)
+
+Two unit rods crossing at right angles, one with a foot on a plate or cut
+out as a square mouth, against the other whole or halved, in all four
+operations. Six solids of four operations refused
+`Uncertified { Departure }` at the shared ellipse, each after about 15 s at
+the walk's depth floor: `y ∖ x` for the foot (two solids whole, one halved)
+and `x ∩ y` for the mouth (two whole, one halved). The bodies are valid.
+Main passes the operations and `embedgate/gate` refuses them at rest, so
+this blocks the gate's landing.
+
+Tier 3 keeps one tie at each node, between the rim circle and the ruling.
+
+## Built (`embedgate/cylinder-node`)
+
+`injective::arc_pencil`. The pencil's second plane is no edge's, so it is
+read off the carriers: the quotient of what is left of the two quadrics by
+the shared arc's plane. It is a choice, and the residual is decided within
+the band for whatever it is, as PR 8236 decides it. The plane must read past
+the band, on one side, along the shared arc and along each face's own edge
+at the node. Its sign over the cell is read over the corner's quadrant
+(`present_quadrant`), which holds the face's own edge as it bends. The
+sagitta is levered at its least over the half of the corner away from the
+shared arc.
+
+The six solids now read `Embedded`, each in 0 to 1 s.
+
+## Not this row
+
+Two operations of the same grid still refuse plane against plane at the
+node (`foot ∖ half rod`, `mouth ∪ half rod`). In the first, both faces run
+straight through the node along one line.
