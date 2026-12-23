@@ -57,3 +57,13 @@ own row, with the pointer resting on that row. The offer to create it opens
 above the list and the row moves up from y = 764 to y = 724, under a
 pointer that has not moved, since the pane grows upward. The reason that
 now stands under the row moves it as well.
+
+## Evidence: the Checks window's requirements (`ux/requirement-broken`)
+
+The Checks window lists each requirement that does not hold above the
+findings (`ViewerApp::checks_window`, `app.rs`). A clearance's answer is
+certified at rest, so it arrives after the edit's own landing: a row
+leaves or changes height, and every finding under it moves while the
+pointer rests on the window. The findings already did this among
+themselves, as the at-rest check's answers arrive. The window is no pane
+and has no hold; the criterion above should cover it too.

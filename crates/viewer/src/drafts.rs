@@ -60,8 +60,8 @@ pub(crate) struct Drafts {
     ///
     /// The field's text is egui's while it has focus and the
     /// document's afterwards, so there is only one thing this layer
-    /// has to remember: text a parse refusal sent back
-    /// ([`crate::frame::retype_draft`]). Acting on the refusal — going off to
+    /// has to remember: text whose own refusal sent it back
+    /// ([`crate::session::Refusal::keeps_text`]). Acting on the refusal — going off to
     /// declare the variable it named — must not cost the text that
     /// raised it, so the field keeps showing it until the next entry at
     /// a field, a number or a text ([`crate::session::SessionOp::field_entry`]).
@@ -420,7 +420,7 @@ pncad::geom_brep::ended_by_write!(Pending);
 pub(crate) enum HeldEntry {
     /// Text, for the draft to parse.
     Text(String),
-    /// A typed number, as the literal it writes (`props::typed_formula`).
+    /// A typed number, as the literal it writes (`props::typed_literal`).
     Literal(Formula),
 }
 
@@ -688,14 +688,14 @@ impl ProfileEdit {
             .args()
             .into_iter()
             .find(|(each, _)| *each == arg)?;
-        let slot = Self::held_slot((loop_, row), arg);
+        let (slot, dimension) = (Self::held_slot((loop_, row), arg), arg.dimension());
         // A name typed into the draft is read as the variable `landed`
         // names so; one it does not hold reads nothing, and says why.
         Some(match landed.resolve(&formula) {
-            Ok(read) => props::formula_row(landed, slot, slot.label(), &read),
+            Ok(read) => props::formula_row(landed, (slot, dimension), slot.label(), &read),
             Err(fault) => props::SlotRow {
                 value: Err(props::SlotFault::Unresolved(fault)),
-                ..props::formula_row(landed, slot, slot.label(), &formula)
+                ..props::formula_row(landed, (slot, dimension), slot.label(), &formula)
             },
         })
     }
@@ -779,7 +779,8 @@ impl ProfileEdit {
         text: &str,
         doc: &Doc<ProfileProgram>,
     ) -> Result<Formula, Refusal> {
-        let formula = judge_slot_text(Self::held_slot(at, arg), text, doc)?;
+        let formula = crate::session::parse_text(doc, text)?;
+        Self::admit(at, arg, &formula)?;
         // As the door writes it: a lone `0` at the slot's dimension.
         Ok(if formula.is_zero() {
             Formula::zero(arg.dimension())
@@ -797,7 +798,7 @@ impl ProfileEdit {
     /// **What a held field's entry writes into argument `arg` of held
     /// row `at`** — a text, judged ([`Self::judge_text`]) and written as
     /// the formula it reads, or a number, as the literal it types
-    /// (`props::typed_formula`) — over whatever the argument held, a
+    /// (`props::typed_literal`) — over whatever the argument held, a
     /// literal or an expression alike, committed with the rest of the
     /// program. A refusal changes nothing the draft holds.
     ///
@@ -1552,24 +1553,6 @@ impl Default for Drafts {
     }
 }
 
-/// **The formula `text` is at `slot`**: read over the committed `doc`'s
-/// names ([`crate::session::parse_text`]) and admitted by the edit door's
-/// own rule ([`slot_admits`]).
-///
-/// # Errors
-///
-/// The parse's [`Refusal`]; [`Refusal::Edit`] for a formula of another
-/// dimension than the slot's.
-pub(crate) fn judge_slot_text(
-    slot: SlotId,
-    text: &str,
-    doc: &Doc<ProfileProgram>,
-) -> Result<Formula, Refusal> {
-    let formula = crate::session::parse_text(doc, text)?;
-    admit(slot, &formula)?;
-    Ok(formula)
-}
-
 /// Whether `slot` takes `formula`, in the edit door's words.
 fn admit(slot: SlotId, formula: &Formula) -> Result<(), Refusal> {
     slot_admits(slot, formula).map_err(|error| Refusal::Edit(Box::new(error)))
@@ -1617,6 +1600,17 @@ pub(crate) struct Asked {
     pub(crate) text: String,
 }
 
+impl EntryField {
+    /// **The field `op` is an entry at**, a number's, a text's or a
+    /// drag's; `None` for every other op.
+    pub(crate) fn of(op: &SessionOp) -> Option<Self> {
+        let slot = op
+            .field_entry()
+            .map(|(node, slot)| Self::Slot { node, slot });
+        slot.or_else(|| op.row_entry().map(Self::Variable))
+    }
+}
+
 impl Asked {
     /// The entry `op` makes, where its text may name a variable.
     pub(crate) fn of(op: &SessionOp) -> Option<Self> {
@@ -1655,12 +1649,8 @@ impl Asked {
         Dimension::ALL
             .into_iter()
             .filter(|&dimension| {
-                crate::session::parse_text_naming(doc, &self.text, (name, dimension)).is_some_and(
-                    |formula| match &self.field {
-                        EntryField::Slot { slot, .. } => slot_admits(*slot, &formula).is_ok(),
-                        _ => formula.dim() == field,
-                    },
-                )
+                crate::session::parse_text_naming(doc, &self.text, (name, dimension))
+                    .is_some_and(|formula| formula.dim() == field)
             })
             .collect()
     }
@@ -1906,6 +1896,7 @@ impl Drafts {
                 Node::Extrude { .. } => Some(SlotId::Distance),
                 Node::Fillet { .. } => Some(SlotId::Radius),
                 Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
+                Node::Assertion(_) => node.slots().first().copied(),
                 _ => None,
             };
             self.slot_focus = typed_over.map(|slot| (id, slot));
@@ -2533,8 +2524,23 @@ impl Drafts {
         }
     }
 
+    /// **`asked`'s text stands refused in its field**, in place of any
+    /// before: the one door by which a slot's field and a variable's row
+    /// come to hold one. The rule for which text stays is
+    /// [`Refusal::keeps_text`].
+    pub(crate) fn hold(&mut self, Asked { field, text }: Asked) {
+        match field {
+            EntryField::Slot { node, slot } => {
+                self.expr_target = Some((node, slot));
+                self.expr_text = text;
+            }
+            EntryField::Variable(var) => self.variable_text = Some((var, text)),
+            EntryField::Placed { field, .. } => self.placement_fields.refuse(field, text),
+        }
+    }
+
     /// The text standing in `field` is let go of, and answered.
-    fn release(&mut self, field: &EntryField) -> Option<String> {
+    pub(crate) fn release(&mut self, field: &EntryField) -> Option<String> {
         let text = self.standing(field)?.to_owned();
         match field {
             EntryField::Slot { .. } => {

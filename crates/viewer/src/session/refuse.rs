@@ -459,6 +459,9 @@ pub enum Refusal {
         /// The variables the driving expression reads, each as the
         /// document spoke it at the refusal.
         variables: Vec<SpokenVar>,
+        /// The slot's dimension ([`props::slot_dimension`]), which
+        /// `current` is said at.
+        dimension: Dimension,
         /// The slot's current value, when it has one.
         current: Option<SlotValue>,
         /// The working notation the affordance reads `current` in —
@@ -1043,12 +1046,14 @@ impl Refusal {
                 node,
                 slot,
                 variables,
+                dimension,
                 current,
                 notation,
             } => Self::DrivenByExpression {
                 node,
                 slot,
                 variables: variables.iter().map(|var| var.respoken(doc)).collect(),
+                dimension,
                 current,
                 notation,
             },
@@ -1077,10 +1082,40 @@ impl Refusal {
         }
     }
 
+    /// **Whether what was refused is the typed text itself**, so that
+    /// its field keeps it and says why under it: the one rule for a
+    /// slot's field and a variable's row. It is text that did not parse
+    /// ([`Self::parse_error`]), that reads as another kind of value than
+    /// its field takes, that names no number, or that no definition can
+    /// be.
+    pub fn keeps_text(&self) -> bool {
+        use pncad::document::EditError;
+        match self {
+            Self::Parse(_) | Self::ConstantRefused { .. } => true,
+            Self::Edit(error) => matches!(
+                **error,
+                EditError::SlotDimensionMismatch { .. }
+                    | EditError::AssertionDimension { .. }
+                    | EditError::VarKindFixed { .. }
+                    | EditError::VarValueKindMismatch { .. }
+                    | EditError::VarUnitMismatch { .. }
+                    | EditError::ContinuousVarCannotBeCount { .. }
+                    | EditError::NonFiniteVar { .. }
+                    | EditError::Index { .. }
+                    | EditError::DefinitionCycle { .. }
+                    | EditError::DefinitionTooLarge { .. }
+                    | EditError::DefinitionUnknownVarName { .. }
+                    | EditError::DefinitionUnresolvedVar { .. }
+                    | EditError::DefinitionVarKind { .. }
+            ),
+            _ => false,
+        }
+    }
+
     /// **The parse error, when the refusal is the expression door's
     /// parse refusal** — the text an author typed did not parse, so
     /// nothing reached the document and the typed source is still the
-    /// author's. The reading `frame::retype_draft` takes.
+    /// author's.
     pub fn parse_error(&self) -> Option<&ParseError> {
         match self {
             Self::Parse(error) => Some(&**error),
@@ -1369,7 +1404,7 @@ impl Refusal {
     #[must_use]
     pub fn affordance_said(
         variables: &[SpokenVar],
-        slot: SlotId,
+        dimension: Dimension,
         current: Option<SlotValue>,
         notation: Notation,
         by: Speaker<'_>,
@@ -1384,8 +1419,7 @@ impl Refusal {
         };
         match current {
             Some(value) => {
-                let currently =
-                    props::computed_text(slot.expr_dimension(), value.as_f64(), notation);
+                let currently = props::computed_text(dimension, value.as_f64(), notation);
                 pncad::document::sentence!(
                     "driven by ",
                     over,
@@ -1533,14 +1567,14 @@ impl Refusal {
         let space = |space: &SpokenSpace| Said(space, by).sentence();
         let _ = match self {
             Self::DrivenByExpression {
-                slot,
+                dimension,
                 variables,
                 current,
                 notation,
                 ..
             } => say!(
                 out,
-                Self::affordance_said(variables, *slot, *current, *notation, by)
+                Self::affordance_said(variables, *dimension, *current, *notation, by)
             ),
             Self::NoSuchSlot { node: held, slot } => say!(
                 out,

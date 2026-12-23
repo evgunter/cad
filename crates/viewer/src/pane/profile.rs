@@ -124,8 +124,10 @@ impl ViewerBehavior<'_> {
         }
         match news.standing {
             Some((slot, text)) => {
-                self.drafts.expr_target = Some((node, slot));
-                self.drafts.expr_text = text;
+                self.drafts.hold(crate::drafts::Asked {
+                    field: crate::drafts::EntryField::Slot { node, slot },
+                    text,
+                });
             }
             None if held => {
                 self.drafts.expr_target = None;
@@ -266,8 +268,8 @@ fn held_field(
     }
     // The unit the field showed, as the slot row's door reads it
     // (`DocSession`'s `set_slot`): written, else the working notation's.
-    let (slot, unit) = (
-        row.slot,
+    let (dimension, unit) = (
+        row.dimension,
         props::rendering_unit(row.dimension, row.unit, notation),
     );
     let key = crate::widgets::slot_field_key(node, row.slot);
@@ -321,7 +323,7 @@ fn held_field(
             HeldAct::Hold(value) => *held = value,
             // A typed lone `0` is written as a literal here, not the
             // constant: work/ux/a-template-zero-is-written-as-a-typed-literal.md.
-            HeldAct::Number(value) => match props::typed_formula(slot, value, unit) {
+            HeldAct::Number(value) => match props::typed_literal(dimension, value, unit) {
                 Ok(literal) => typed = Some(HeldEntry::Literal(literal)),
                 Err(error) => notices.push(frame::refusal_message_untargeted(
                     &crate::session::Refusal::Dimension(error),
@@ -445,7 +447,12 @@ impl ArgDoors for HeldArgs<'_, '_> {
         super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
             if let Some((_, arg, _, why)) = said {
                 // The argument's own role says its dimension.
-                super::properties::standing_note(ui, &self.theme, why.as_ref(), arg.dimension());
+                super::properties::standing_note(
+                    ui,
+                    &self.theme,
+                    (why.as_ref())
+                        .map(|why| super::properties::standing_words(why, arg.dimension())),
+                );
             }
         });
         let rows = self.slot_rows(row);

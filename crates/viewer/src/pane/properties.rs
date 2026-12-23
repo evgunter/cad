@@ -621,12 +621,13 @@ impl ViewerBehavior<'_> {
         }
         if let Some(text) = standing {
             let refused = self.session.variable_text_refusal(var, &text);
-            standing_note(ui, &self.theme, refused.as_ref(), dimension);
+            let refused = refused.map(|refused| standing_words(&refused, dimension));
+            standing_note(ui, &self.theme, refused);
             if crate::widgets::escape::take_for_refused_text(
                 ui.ctx(),
                 row.inner.as_ref().map(|field| field.id),
             ) {
-                self.drafts.variable_text = None;
+                self.drafts.release(&EntryField::Variable(var));
             }
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
@@ -1723,8 +1724,10 @@ impl ViewerBehavior<'_> {
                 field.as_ref().map(|field| field.id),
             )
         {
-            self.drafts.expr_target = None;
-            self.drafts.expr_text.clear();
+            self.drafts.release(&EntryField::Slot {
+                node,
+                slot: row.slot,
+            });
         }
         // A creation's default, focused once for the person to type
         // over ([`crate::drafts::Drafts::slot_focus`]).
@@ -1934,17 +1937,21 @@ impl ViewerBehavior<'_> {
     /// holds was refused ([`refused_words`]), its readings
     /// ([`Self::slot_readings_ui`]), then its naming field.
     pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
-        let standing = (self.drafts.expr_target == Some((node, row.slot))).then(|| {
-            crate::drafts::judge_slot_text(
-                row.slot,
-                &self.drafts.expr_text,
-                self.session.committed_doc(),
-            )
-            .err()
-        });
+        let standing = (self.drafts)
+            .standing(&EntryField::Slot {
+                node,
+                slot: row.slot,
+            })
+            .map(
+                |text| match crate::session::parse_text(self.session.committed_doc(), text) {
+                    Err(refused) => Some(refused_words(&refused, row.dimension)),
+                    Ok(formula) => (formula.dim() != row.dimension && !formula.is_zero())
+                        .then(|| wrong_kind_words(formula.dim(), row.dimension)),
+                },
+            );
         super::hold::block(ui, ("refused", node, row.slot), |ui| {
-            if let Some(refused) = &standing {
-                standing_note(ui, &self.theme, refused.as_ref(), row.dimension);
+            if let Some(refused) = standing {
+                standing_note(ui, &self.theme, refused);
             }
         });
         // The bound the node's failure states for this slot, beside the
@@ -2431,14 +2438,16 @@ impl ViewerBehavior<'_> {
     }
 }
 
-/// **An assertion's bound shape row**: the shapes its claim can take
-/// ([`crate::combine::shape_choices`]), the one it has chosen. Answers
+/// **An assertion's bound shape row**, `must be: at least`: the shapes
+/// its claim can take ([`crate::combine::shape_choices`]), the one it
+/// has chosen. It is named by what it chooses, and the value's row under
+/// it is the bound. Answers
 /// the shape a click chose, where it is another.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
     let held = claim.shape();
     let mut chosen = held;
     ui.horizontal(|ui| {
-        ui.label("bound");
+        ui.label("must be");
         for &(shape, label) in crate::combine::shape_choices(claim) {
             ui.radio_value(&mut chosen, shape, label);
         }
@@ -3404,18 +3413,32 @@ pub(crate) const NOT_ENTERED: &str =
 pub(crate) fn standing_note(
     ui: &mut egui::Ui,
     theme: &crate::theme::Theme,
-    refused: Option<&Refusal>,
-    dimension: Dimension,
+    refused: Option<String>,
 ) {
     let (said, tone) = match refused {
-        Some(Refusal::Parse(error)) => (
-            refused_words(&crate::session::ParseRefusal(error.clone()), dimension),
-            Tone::Actionable,
-        ),
-        Some(other) => (crate::shown(other), Tone::Actionable),
+        Some(why) => (why, Tone::Actionable),
         None => (NOT_ENTERED.to_owned(), Tone::Advisory),
     };
     crate::widgets::message_toned(ui, said, theme, tone);
+}
+
+/// **Why a field of `dimension` refused its text**, in one voice for
+/// every field: [`refused_words`] for text that did not parse,
+/// [`wrong_kind_words`] for another kind of value, and the door's own
+/// sentence otherwise.
+pub(crate) fn standing_words(refused: &Refusal, dimension: Dimension) -> String {
+    match refused {
+        Refusal::Parse(error) => {
+            refused_words(&crate::session::ParseRefusal(error.clone()), dimension)
+        }
+        Refusal::Edit(error) => match **error {
+            pncad::document::EditError::SlotDimensionMismatch { found, .. } => {
+                wrong_kind_words(found, dimension)
+            }
+            _ => crate::shown(refused),
+        },
+        _ => crate::shown(refused),
+    }
 }
 
 /// **What a field holding refused text says under it**: an unknown
@@ -3448,6 +3471,17 @@ pub(crate) fn refused_words(
     };
     let a = dimension.article();
     format!("{symbol:?} is not a unit: {a} {dimension} {written}. Escape puts back the value held")
+}
+
+/// **What a field says under refused text that reads as another kind of
+/// value**, `found`, than the `wanted` one it takes, in the shape
+/// [`refused_words`] says a parse refusal.
+fn wrong_kind_words(found: Dimension, wanted: Dimension) -> String {
+    format!(
+        "that is {} {found}, and this is {} {wanted}. Escape puts back the value held",
+        found.article(),
+        wanted.article()
+    )
 }
 
 /// Where the variables list remembers the selection it last drew, so a
@@ -3914,7 +3948,7 @@ mod layout_tests {
         );
         let refusal = Refusal::affordance_said(
             &[thickness],
-            SlotId::Distance,
+            Dimension::Length,
             Some(value),
             Notation::DEFAULT,
             pncad::document::Speaker::TAG,
