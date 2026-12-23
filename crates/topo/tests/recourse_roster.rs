@@ -361,7 +361,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
     NameCarrier::Const("BOOL_WRAP_RIM"),
-    NameCarrier::Const("POINT_IN_LOOP_NORMAL"),
     NameCarrier::Const("POINT_IN_LOOP_PLANE"),
     NameCarrier::Const("POINT_IN_LOOP_QUERY"),
     NameCarrier::Const("RIM_CIRCLE_AXIS_PARALLEL"),
@@ -458,6 +457,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_SEAM"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
@@ -582,6 +582,9 @@ const ARC_ROW: &str = "`ArcReach::name()`, the parity arc's row by its variant (
 const NOT_A_NAME: &str = "another type's `decide*` method, whose first argument is not a name";
 const SAME_NAMED: &str = "census.rs's point filter `bounded`, which shares the declared \
                           `ConicRows::bounded` carrier's token and takes no name";
+const SAME_NAMED_READINGS: &str = "the crossing search rows' closure `bounded` over a plate, which \
+                                   shares the declared `ConicRows::bounded` carrier's token and \
+                                   takes no name";
 const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent from below and \
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
@@ -781,6 +784,10 @@ const INDIRECT: &[(&str, &str)] = &[
         SAME_NAMED,
     ),
     (
+        "injective/crossing_search_rows.rs: a_notched_plate_over_a_family_ends_at_its_verdict: plate",
+        SAME_NAMED_READINGS,
+    ),
+    (
         "census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)",
         SAME_NAMED,
     ),
@@ -790,6 +797,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("census.rs: span_clear_as: [T::zero(), reach]", NOT_FIRST),
     ("census.rs: span_clear_as: name", FORWARDS),
     ("census/curved.rs: decided_as: name", FORWARDS),
+    (
+        "census/pierce_rows.rs: a_rounding_long_spans_clearance_over_a_box_is_decided: pair.body",
+        CARRIER_CALL,
+    ),
     (
         "census/pierce_rows.rs: a_side_with_no_closed_form_clearance_is_not_read_clear: pair.body",
         CARRIER_CALL,
@@ -947,6 +958,20 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: decide_plain_joint: chart", NOT_A_NAME),
+    // The same door, handed what arrives as an image states it, and the
+    // fitted-arm rows that ask it: each hands on the joint's chart.
+    (
+        "pcurves/decision.rs: decide_plain_joint_from: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: joint_gap_reads: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: a_fit_arriving_at_a_joint_is_charged_its_allowance: chart",
+        NOT_A_NAME,
+    ),
     // PR 7325 (`charttail/collapsed-column`): `decide_joint` now makes
     // the element and hands its chart to `decide_joint_by`, which decides
     // the deck; that call's first argument is the joint's chart, not a

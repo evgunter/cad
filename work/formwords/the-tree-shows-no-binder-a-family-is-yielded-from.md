@@ -14,7 +14,7 @@ The design of `a-family-read-at-a-body-seat-maps-implicitly` says the
 viewer's "each member" offer "writes a binder the tree shows", and
 `crates/viewer/README.md` ("The boolean tool takes N picks, or two
 seats") repeats it. The tree has no binder grouping. `tree::rows`
-(`crates/viewer/src/tree.rs`) draws one `TreeRow` per recipe node, and
+(`crates/viewer/src/nodes.rs`) draws one `NodeRow` per recipe node, and
 nothing in it reads `Doc::binders`, `Doc::yielding` or
 `Doc::binder_indices`. So the nodes inside a binder (the pattern tool's
 placement, an "each member" mirror, split or subtract) are ordinary

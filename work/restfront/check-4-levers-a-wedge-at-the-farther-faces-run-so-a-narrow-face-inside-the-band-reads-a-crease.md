@@ -2,7 +2,7 @@
 id: check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease
 kind: issue
 title: check 4 levers a wedge at the farther face's run, so a narrow face inside the band reads a crease
-status: spec
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M

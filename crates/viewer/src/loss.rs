@@ -198,7 +198,7 @@ mod tests {
         let along = Coord::slide(TargetAxis::X);
         let by = typed_value(&doc, along.clone(), "5 mm").expect("a length");
         typed.type_value(along, by);
-        let said = crate::tree::name_of(&doc, placement);
+        let said = crate::nodes::name_of(&doc, placement);
         assert_eq!(held(typed), [Loss::Edits(said)]);
 
         let mut begun = opened();
@@ -235,7 +235,7 @@ mod tests {
         let edit = drafts.profile_edit(&doc, profile).expect("held");
         edit.remove_loop(0);
         edit.changed();
-        let said = crate::tree::spelled(&doc.spoken(profile));
+        let said = crate::nodes::spelled(&doc.spoken(profile));
         assert_eq!(
             losses(Kept::File, &drafts, &Tools::new(), &doc),
             [Loss::Edits(said)]

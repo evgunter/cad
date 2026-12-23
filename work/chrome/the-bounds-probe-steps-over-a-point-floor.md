@@ -23,7 +23,7 @@ An extrude's depth is signed now (DESIGN.md `[placement]`, Ev's ruling on `[ev]`
 
 The probe answers for a point floor, or says it cannot. Options the probe's owner chooses between:
 
-- Probe the field's known refusing points as samples of their own: a magnitude slot that refuses at zero (an extrude's depth, and its siblings named in `work/verdict/coincidence-zone-priced-budget-at-the-floor.md`) has its floor at a value the slot's kind names, so the ladder can place a sample at zero whenever a reach crosses it.
+- Probe the field's known refusing points as samples of their own: a magnitude slot that refuses at zero (an extrude's depth, and its siblings named in `coincidence-zone-priced-budget-at-the-floor` (`docs/doc-ledger/verdict-leaves-the-tracker.md`)) has its floor at a value the slot's kind names, so the ladder can place a sample at zero whenever a reach crosses it.
 - Detect the crossing: a reach that crosses zero on a slot whose sign flips the body (the decision log's `extrusion_normal_component` changes sign between two valid samples) brackets there, as `editor_core::range`'s `DecisionFlip` does.
 - Say so: the Open sentence names the stride it sampled at, which is `the-range-panels-open-sentence-claims-values-it-never-sampled`'s half.
 

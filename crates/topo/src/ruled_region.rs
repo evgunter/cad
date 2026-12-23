@@ -135,6 +135,7 @@ use crate::region::{
 };
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).
@@ -459,14 +460,16 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
-            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
-            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
+                <Self as region::Legs<T>>::READ,
                 targets(&self.edges),
-                |target| region::read_leg(self, &self.apex_generator(target, band)?, band),
+                |target| {
+                    region::read_leg(self, &self.apex_generator(target, band)?, band)
+                        .map(Strict::of_inside)
+                },
                 exhausted,
             )
-            .map(Some);
+            .map(|side| Some(side == Strict::In));
         }
         if let Ruled::Cone { .. } = self.surface
             && !self.reaches_nappe(foot.at(), band)?
@@ -770,6 +773,7 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
 
     const COMPONENT: &'static str = "bool_ruled_region_component";
 
+    const READ: &'static str = "bool_ruled_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_ruled_region_order", "bool_ruled_region_cross");
 

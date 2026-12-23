@@ -360,6 +360,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
         }
+        crate::solid_contain::POINT_READ => {
+            "which side of a solid's boundary a point clear of it lies on"
+        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",
@@ -620,13 +623,22 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
-        // a crossing is its edge's end's.
+        // a crossing is its edge's end's, or one meeting with a place the
+        // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
+        // How far along its edge a crossing is asked against the face's
+        // boundary (`geom_brep::curve_face::Stored::near`).
+        "curve_face_near_surface" => {
+            "whether an edge has left the face's carrier beside a crossing"
+        }
+        // The order of that reading's probes along the edge
+        // (`geom_brep::curve_face::stretch`).
+        "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
         "curve_carrier_gap"
         | "curve_carrier_clear"
         | "curve_carrier_straddle"
@@ -651,6 +663,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_sphere_trim_period"
         | "bool_sphere_trim_pole_end"
         | "bool_sphere_trim_pole_interior"
+        | "bool_sphere_region_read"
+        | "bool_torus_region_read"
+        | "bool_ruled_region_read"
         | "bool_sphere_region_arm"
         | "bool_sphere_region_component"
         | "bool_sphere_region_at"
@@ -697,6 +712,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_ruled_region_edge"
         | "bool_ray_cone_nappe"
         | "bool_cone_partial_reach"
+        | "point_in_loop_read"
+        | "point_in_arc_loop_read"
         | "point_in_loop_segment"
         | "point_in_loop_boundary"
         | "point_in_loop_side"
@@ -3653,6 +3670,54 @@ pub enum PoisonedDatum {
     Coincidence,
 }
 
+/// What is not read where an edge crosses a face beside the face's boundary
+/// ([`BooleanError::CurvedPierceUnsupported`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`curved_pierce_unsupported`) and carries its sentence, which says what
+/// is not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must act on which of the three
+/// is not read** without reading the sentence. All three sentences end in
+/// one recourse, `geom_core::MOVE_RECOURSE`. When the façade carries the
+/// reading, delete this paragraph and the disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrimUnread {
+    /// The edge comes within the band of the boundary at two places decided
+    /// apart, and the crossing is one meeting with at most one of them.
+    TwoPlaces,
+    /// Whether the edge stays on the face's surface from the crossing to
+    /// the place it meets the boundary.
+    Stretch,
+    /// How the edge meets a curve of the boundary there.
+    Member,
+}
+
+impl TrimUnread {
+    /// What the refusal says of it, after the crossing it is beside.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::TwoPlaces => {
+                "the edge comes that close to the boundary at two places there, and the \
+                 Boolean cannot tell which of them it crosses at"
+            }
+            Self::Stretch => {
+                "the Boolean cannot yet settle whether the edge stays on that face from the \
+                 crossing to the boundary"
+            }
+            Self::Member => {
+                "the Boolean cannot yet settle whether the edge meets the boundary there"
+            }
+        }
+    }
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -3789,6 +3854,9 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The band the clearance margins were classified against.
         band: Band,
+        /// Where the pierce is read and its side of the face's boundary is
+        /// not, on a flat face or a curved one, what is not read there.
+        trim: Option<TrimUnread>,
     },
     /// An edge of the other operand crosses `face` of `operand` at a
     /// place a search found, and the storing door did not store it
@@ -6170,6 +6238,18 @@ impl BooleanError {
                  the other join smoothly, and the Boolean cannot yet read past an end that is \
                  both of its ends. There is no way through this in the kernel yet",
                 operand_word(*operand),
+            ),
+            Self::CurvedPierceUnsupported {
+                operand,
+                trim: Some(trim),
+                ..
+            } => write!(
+                f,
+                "an edge of the {} operand crosses a face of the other operand within the \
+                 input tolerance of that face's boundary: {}. {}",
+                operand_word(*operand),
+                trim.said(),
+                geom_core::MOVE_RECOURSE,
             ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
@@ -13066,6 +13146,7 @@ mod tests {
                 face,
                 edge,
                 band,
+                trim: None,
             },
             BooleanError::CrossingNotStored {
                 operand: Operand::A,
