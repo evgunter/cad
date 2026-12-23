@@ -188,6 +188,34 @@ geom_core::decisions! {
         CylinderBandArea,
         /// Two crossings on one side are in order.
         CrossOrder,
+        /// Two cylinders' radii are one.
+        CylinderRadius,
+        /// Two cylinders' axes are parallel.
+        CylinderTilt,
+        /// Two cylinders' axes are one line.
+        CylinderOffset,
+        /// Which way one cylinder's axis runs along the other's.
+        CylinderAxisSense,
+        /// One chart carried to the other leaves the boundary in place.
+        CylinderTransfer,
+        /// Which whole turn is between two windows.
+        PeriodFold,
+        /// A band's span runs forward.
+        CylinderWrapForward,
+        /// A band's span is a whole turn.
+        CylinderWrap,
+        /// Two faces' azimuths are over one turn.
+        SeamSpan,
+        /// Which way a loop runs.
+        Orientation,
+        /// Two segments are parallel.
+        Parallel,
+        /// Two parallel segments are on one line.
+        CollinearOffset,
+        /// Two segments of one line share length.
+        CollinearOverlap,
+        /// A crossing is inside a segment.
+        CrossSpan,
     }
 }
 
@@ -329,8 +357,8 @@ pub enum ChartRegionError {
     /// pair's representative chart. Emitters, each metering its own quantity:
     /// the planar arm's `ChartRegionRead::CarrierTilt` (the carriers'
     /// separation at the trims' own vertices) and the cylinder arm's
-    /// `chart_region_cyl_radius` / `chart_region_cyl_tilt` /
-    /// `chart_region_cyl_offset` / `chart_region_cyl_transfer` (the
+    /// `ChartRegionRead::CylinderRadius` / `ChartRegionRead::CylinderTilt` /
+    /// `ChartRegionRead::CylinderOffset` / `ChartRegionRead::CylinderTransfer` (the
     /// chart transfer's error, bounded from the descriptions and
     /// measured at the trims). Recourse is the geometry, not the
     /// declaration: a contact the size of a table is not certified by
@@ -1327,7 +1355,7 @@ fn overlap_of_uv<T: Decide + Bounds>(
 /// exactly the field an opposed pair differs in — but it is absorbed
 /// STRUCTURALLY rather than numerically: `ScaledFace::build`
 /// normalizes every loop to CCW through the
-/// `chart_region_orientation` trilean before any of that machinery
+/// `ChartRegionRead::Orientation` trilean before any of that machinery
 /// runs. The metering is likewise unmoved, because a plane chart's
 /// [`certified_arms`] are `(1, 1)` in either frame — a plane chart's
 /// coordinates ARE metres. Therefore [`ChartOverlap::PositiveArea`]
@@ -1563,7 +1591,7 @@ fn cyl_frame<T: Decide>(
 /// that premise is not assumed — it is DISCHARGED TWICE below: bounded
 /// from the descriptions (the parametric gates, whose tilt lever
 /// prices the radius) and then MEASURED at the trims themselves (the
-/// `chart_region_cyl_transfer` row). The claim earned is *certified
+/// `ChartRegionRead::CylinderTransfer` row). The claim earned is *certified
 /// everywhere within ε* (a small fixed multiple of the band, as
 /// everywhere in this module), never *exact*.
 ///
@@ -1585,9 +1613,9 @@ fn cyl_frame<T: Decide>(
 /// `r·θ·cos u`, which no axial-reach lever prices; the review's
 /// bilateral finding):
 ///
-/// - `chart_region_cyl_radius` — `r_a − r_b`, metres at unit arm (a
+/// - `ChartRegionRead::CylinderRadius` — `r_a − r_b`, metres at unit arm (a
 ///   length is not re-levered; enters `E` at weight one).
-/// - `chart_region_cyl_tilt` — `‖â_a × â_b‖` levered by the farthest
+/// - `ChartRegionRead::CylinderTilt` — `‖â_a × â_b‖` levered by the farthest
 ///   either face's cover ([`pair_cover`]) stands from either
 ///   description's own origin (a union-max over an order-symmetric
 ///   multiset — the `ChartRegionRead::CarrierTilt` construction). It acts
@@ -1595,7 +1623,7 @@ fn cyl_frame<T: Decide>(
 ///   `‖p − o_b‖` for every trim point, which widens toward decline — the
 ///   conservative direction; the second-order remainder rides the
 ///   module's standing small-multiple posture.
-/// - `chart_region_cyl_offset` — the larger of the two perpendicular
+/// - `ChartRegionRead::CylinderOffset` — the larger of the two perpendicular
 ///   origin-to-other-axis distances (`g⊥`), metres at unit arm
 ///   (symmetric by the same max-over-multiset construction).
 ///
@@ -1606,7 +1634,7 @@ fn cyl_frame<T: Decide>(
 /// magnitudes ([`geom_core::k_stats::decide_magnitude`]), with no
 /// negative sign; in-band escalates named.
 ///
-/// # The measured discharge (`chart_region_cyl_transfer`)
+/// # The measured discharge (`ChartRegionRead::CylinderTransfer`)
 ///
 /// The parametric bound argues; this row MEASURES (the planar
 /// `ChartRegionRead::CarrierTilt` structural read, transferred): for
@@ -1638,7 +1666,7 @@ fn cyl_frame<T: Decide>(
 /// away from A's. ONE integer `k` is decided per pair, from the gap
 /// `mid_A − mid_B̃` between the two windows' azimuth midpoints, and
 /// applied to every transferred vertex. It is decided as structure
-/// ([`geom_brep::Period::decide`], `chart_region_period_fold`): sign
+/// ([`geom_brep::Period::decide`], `ChartRegionRead::PeriodFold`): sign
 /// decisions at the half-period marks, levered by the radius, so the
 /// shift is `k·τ` with `k` a literal at every scalar. A gap on or in
 /// the band of a mark (the windows a half-period tie apart) is a tie
@@ -1691,7 +1719,7 @@ fn cyl_frame<T: Decide>(
 /// overlap question collapses to the axial interval intersection —
 /// decided exactly, no fold needed, BEFORE the fold can decline it:
 ///
-/// - `chart_region_cyl_wrap` — a rectangle's azimuth span against one
+/// - `ChartRegionRead::CylinderWrap` — a rectangle's azimuth span against one
 ///   turn at the radius, the turn rule ([`Period::turn`]); a whole turn
 ///   is a full wrap.
 /// - `ChartRegionRead::CylinderBand` — the axial overlap of the two bands in
@@ -1798,14 +1826,14 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
             Err(diag) => Err(ChartRegionError::Escalated(diag)),
         }
     };
-    signed_gate("chart_region_cyl_radius", Margin::of(a_radius - b_radius))?;
+    signed_gate(ChartRegionRead::CylinderRadius, Margin::of(a_radius - b_radius))?;
     norm_gate(
-        "chart_region_cyl_tilt",
+        ChartRegionRead::CylinderTilt,
         Margin::levered(a.axis().cross(b.axis()).norm(), above),
     )?;
     let perp_a = a.axis_line().distance(b.origin());
     let perp_b = b.axis_line().distance(a.origin());
-    norm_gate("chart_region_cyl_offset", Margin::of(perp_a.max(perp_b)))?;
+    norm_gate(ChartRegionRead::CylinderOffset, Margin::of(perp_a.max(perp_b)))?;
 
     // --- The transfer parameters (doc above). The sense margin is the
     //     axial-direction cosine levered at the faces' reach from below:
@@ -1816,7 +1844,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     //     origin on its axis, so that happens only for a pair smaller
     //     than the band.
     let sigma: T = decide_nonzero(
-        "chart_region_cyl_axis_sense",
+        ChartRegionRead::CylinderAxisSense,
         Margin::levered(a.axis().dot(b.axis()), below),
         band,
     )
@@ -1854,7 +1882,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     for (body, face, uv) in [(body_a, face_a, &uv_a), (body_b, face_b, &uv_b)] {
         residual = residual.max(transfer_residual(body, face, uv, &phi_a)?);
     }
-    norm_gate("chart_region_cyl_transfer", Margin::of(residual))?;
+    norm_gate(ChartRegionRead::CylinderTransfer, Margin::of(residual))?;
 
     // --- The full-wrap band fast path (doc above; asked BEFORE the
     //     fold, which cannot serve two misaligned full-period walls).
@@ -1921,7 +1949,7 @@ enum Fold<T> {
 /// are not decided;
 /// [`ChartRegionError::Escalated`] in band, likewise.
 fn period_fold_as<T: Decide>(gap: T, radius: T, band: Band) -> Result<Fold<T>, ChartRegionError> {
-    let name = "chart_region_period_fold";
+    let name = ChartRegionRead::PeriodFold;
     let meter = |g| Margin::metered(g, InfSpeed::new(radius));
     let period = geom_brep::Period::angle();
     let shift = |k: i32| period.times(k);
@@ -2009,7 +2037,7 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// Reads one face's outer loop as a FULL-PERIOD rectangle: the two `v`
 /// its rows lie at, unordered, where the loop is a rectangle of the chart
 /// ([`FaceUv::first_row`]) whose azimuth span is decidedly one period
-/// (`chart_region_cyl_wrap`, a whole turn at the radius); `None`
+/// (`ChartRegionRead::CylinderWrap`, a whole turn at the radius); `None`
 /// otherwise — the general walk's ground.
 ///
 /// The span is the first row edge's, read the way that edge runs, and the
@@ -2037,7 +2065,7 @@ fn wrap_band<T: Decide>(
     // A span forward neither way (none, or one in the band near zero) is
     // certainly no whole turn, so it is no band, and an in-band reading's
     // escalation is superseded by that answer.
-    let fwd = "chart_region_cyl_wrap_forward";
+    let fwd = ChartRegionRead::CylinderWrapForward;
     let mut span = None;
     for (t0, t1) in [(from.x, to.x), (to.x, from.x)] {
         let (read, recording) = geom_core::k_stats::detached(|| {
@@ -2511,7 +2539,7 @@ impl NominalSeg {
     /// quantities [`proper_crossings`] computes, and this is deliberately
     /// NOT a call into it. The difference is the whole hint/certificate
     /// split: there, every one of them is a DECIDED row
-    /// (`chart_region_parallel`, `chart_region_cross_span`) carrying a
+    /// (`ChartRegionRead::Parallel`, `ChartRegionRead::CrossSpan`) carrying a
     /// named margin and a typed refusal, and the answer is a certificate;
     /// here they are bare `f64` with `== 0.0` and `0..=1` tests, and the
     /// answer is only a place to LOOK. Routing this through the certified
@@ -3255,26 +3283,26 @@ fn seam_gate<T: Decide + Bounds>(
 }
 
 /// Whether a rectangle's azimuth span is a whole turn at `radius`
-/// (`chart_region_cyl_wrap`, the turn rule).
+/// (`ChartRegionRead::CylinderWrap`, the turn rule).
 pub(crate) fn cyl_wrap_whole<T: Decide>(
     span: Extent<T>,
     radius: T,
     band: Band,
 ) -> Result<bool, ChartRegionError> {
-    let rows = TurnRows::exact("chart_region_cyl_wrap");
+    let rows = TurnRows::exact(ChartRegionRead::CylinderWrap);
     Period::angle()
         .whole_turn(rows, span, Exact::new(radius), band)
         .map_err(|undecided| ChartRegionError::Escalated(undecided.diag))
 }
 
 /// Whether a face pair's azimuth hull is definitely over one turn at
-/// `radius` (`chart_region_seam_span`, the turn rule).
+/// `radius` (`ChartRegionRead::SeamSpan`, the turn rule).
 pub(crate) fn seam_span_over<T: Decide>(
     span: Extent<T>,
     radius: T,
     band: Band,
 ) -> Result<bool, ChartRegionError> {
-    let rows = TurnRows::exact("chart_region_seam_span");
+    let rows = TurnRows::exact(ChartRegionRead::SeamSpan);
     Period::angle()
         .not_over(rows, span, Exact::new(radius), band)
         .map(|not_over| !not_over)
@@ -3336,7 +3364,7 @@ impl<T: Decide + Bounds> ScaledFace<T> {
          -> Result<(Vec<Point2<T>>, T, T), ChartRegionError> {
             let (twice_area, perimeter) = loop_measures(&poly);
             match decide(
-                "chart_region_orientation",
+                ChartRegionRead::Orientation,
                 Margin::over_lever(twice_area, perimeter),
                 band,
             ) {
@@ -3584,7 +3612,7 @@ struct Crossing<T: Decide> {
     /// A's boundary ENTERS B's interior here (both polygons CCW:
     /// entering ⟺ `perp_dot(s, r) > 0` ⟺ the transversality
     /// determinant `perp_dot(r, s)` is Negative — read off the
-    /// already-decided `chart_region_parallel` sign, no new decision).
+    /// already-decided `ChartRegionRead::Parallel` sign, no new decision).
     entering: bool,
     point: Point2<T>,
 }
@@ -3615,26 +3643,26 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 ///   refusing [`ChartRegionError::EdgeScale`] — not a decision, so no
 ///   row and no K sample. At the interval scalar only the overflow
 ///   half refuses; an underflowed enclosure escalates at the rungs.
-/// - `chart_region_parallel`: the transversality determinant over the
+/// - `ChartRegionRead::Parallel`: the transversality determinant over the
 ///   SHORTER edge's length, `over_lever(perp_dot(r, s), min(|r|, |s|))`
 ///   — the perpendicular height the LONGER edge makes across the
 ///   other's line (m). Zero ⇒ the parallel lane below. The lever is
 ///   the shorter length because that is the union-max of the two
 ///   descriptions' candidate margins and therefore argument-order
 ///   symmetric; see the invariant comment at the row itself.
-/// - `chart_region_cross_span`: each of the four advance clearances
+/// - `ChartRegionRead::CrossSpan`: each of the four advance clearances
 ///   `t·|r|`, `(1−t)·|r|`, `u·|s|`, `(1−u)·|s|` — the crossing
 ///   point's distance from a segment endpoint along its segment
 ///   (dimensionless fraction levered by the segment length). All four
 ///   definitely positive ⇒ a proper crossing; any definitely negative
 ///   ⇒ the lines cross off-segment (no crossing); an exact Zero is a
 ///   boundary-touch configuration ⇒ typed refusal.
-/// - `chart_region_collinear_offset` (parallel lane): how far apart the
+/// - `ChartRegionRead::CollinearOffset` (parallel lane): how far apart the
 ///   two lines are, as the MAX of the two perpendicular offsets —
 ///   `q`'s from `r`'s line and `p`'s from `s`'s (m), again the
 ///   union-max form. Definite ⇒ parallel disjoint lines, no crossing;
 ///   Zero ⇒ collinear, span check next.
-/// - `chart_region_collinear_overlap` (collinear lane): the shared
+/// - `ChartRegionRead::CollinearOverlap` (collinear lane): the shared
 ///   span length along the common line (m, an interval-overlap
 ///   difference of metre projections). Positive ⇒ the boundaries
 ///   share a segment ⇒ typed touching refusal; Zero/Negative ⇒
@@ -3647,9 +3675,9 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 ///
 /// Every row here answers the same for `(a, b)` and `(b, a)`:
 ///
-/// - `chart_region_parallel` and `chart_region_collinear_offset` are
+/// - `ChartRegionRead::Parallel` and `ChartRegionRead::CollinearOffset` are
 ///   union-max forms, symmetric by construction (see their rows);
-/// - `chart_region_cross_span` already was: swapping the arguments
+/// - `ChartRegionRead::CrossSpan` already was: swapping the arguments
 ///   maps `(t, |r|)` to `(u, |s|)` and back, so the four clearances
 ///   are the same MULTISET and the `Negative`/`Zero`/in-band reads
 ///   over them are unchanged;
@@ -3657,7 +3685,7 @@ fn edge_lengths<T: Decide>(poly: &[Point2<T>]) -> Result<Vec<T>, ChartRegionErro
 ///   the parallel row should have followed from the start: it decides
 ///   BOTH sides' orders, each levered by its own edge, and requires
 ///   both — a conjunction over an unordered pair;
-/// - `chart_region_collinear_overlap` measures the two segments'
+/// - `ChartRegionRead::CollinearOverlap` measures the two segments'
 ///   shared span, which is the same interval intersection either way.
 ///   The two frames project it onto `r̂` and onto `ŝ`, so the lengths
 ///   differ by a factor `cos θ` in the residual angle — and that angle
@@ -3708,7 +3736,7 @@ fn proper_crossings<T: Decide>(
             let meet = line_a
                 .meet(&line_b, |denom| {
                     decide(
-                        "chart_region_parallel",
+                        ChartRegionRead::Parallel,
                         Margin::over_lever(denom, lever),
                         band,
                     )
@@ -3735,7 +3763,7 @@ fn proper_crossings<T: Decide>(
                     let off_a = line_a.distance(q);
                     let off_b = line_b.distance(p);
                     match decide(
-                        "chart_region_collinear_offset",
+                        ChartRegionRead::CollinearOffset,
                         Margin::of(off_a.max(off_b)),
                         band,
                     )
@@ -3749,7 +3777,7 @@ fn proper_crossings<T: Decide>(
                             let (lo, hi) = (s0.min(s1), s0.max(s1));
                             let overlap = hi.min(r_len) - lo.max(T::zero());
                             match decide(
-                                "chart_region_collinear_overlap",
+                                ChartRegionRead::CollinearOverlap,
                                 Margin::of(overlap),
                                 band,
                             )
@@ -3780,7 +3808,7 @@ fn proper_crossings<T: Decide>(
             let mut indeterminate = None;
             for (slot, (frac, len)) in outcomes.iter_mut().zip(spans) {
                 match decide(
-                    "chart_region_cross_span",
+                    ChartRegionRead::CrossSpan,
                     Margin::metered(frac, InfSpeed::new(len)),
                     band,
                 ) {
@@ -3825,7 +3853,7 @@ fn proper_crossings<T: Decide>(
 /// metre separation of the two crossing points along the boundary.
 /// A definite Positive certifies the walk order; an in-band or
 /// non-positive separation escalates typed (two crossings the sort
-/// cannot certifiably order — the `chart_region_cross_span` rows
+/// cannot certifiably order — the `ChartRegionRead::CrossSpan` rows
 /// meter clearance from segment ENDPOINTS and say nothing about
 /// crossing-to-crossing separation, so this row exists). Behind the
 /// certificate, the walk's enter/exit alternation, parity and
@@ -4151,7 +4179,7 @@ fn walked_area<T: Decide + Bounds>(
             // Defense-in-depth (union fix U3), stated as the
             // invariant it is: a polygon with no definite vertex
             // against the other, at ZERO proper crossings, cannot
-            // occur without a `chart_region_cross_span` Zero having
+            // occur without a `ChartRegionRead::CrossSpan` Zero having
             // refused first (three adversarial witness
             // constructions all hit TouchingBoundary at the
             // crossing rows). If the arm is ever reached, the pair
@@ -4533,7 +4561,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some("chart_region_cyl_axis_sense"),
+            predicate: Some(ChartRegionRead::CylinderAxisSense),
             terminal_sliver: false,
         };
         let poisoned = ChartRegionError::Escalated(diag(geom_core::MarginDiag::INVALID));
@@ -5333,7 +5361,7 @@ mod tests {
                 CarrierPremise::Decided,
                 Band::new(10.0, 100.0).unwrap(),
             ),
-            "chart_region_cyl_axis_sense",
+            ChartRegionRead::CylinderAxisSense,
             Sign::Zero,
             geom_core::MarginKind::Value,
         );

@@ -637,7 +637,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
         panic!("four starts");
     };
     assert!(
-        matches!(first, Err(cause) if cause.contains("chart_region_collinear_offset")),
+        matches!(first, Err(cause) if cause.contains(crate::chart_region::ChartRegionRead::CollinearOffset)),
         "{first:?}"
     );
     assert_eq!(rest, vec![(Ok(true), 0); 3]);

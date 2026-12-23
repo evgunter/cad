@@ -316,7 +316,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 /// `x = 3.9` wall at an angle the planar `moved_walls_cross` reads, so
 /// both scalars refuse `OffsetsCross`. At `Interval` the walls'
 /// crossings along the cut line are ordered first
-/// (`shell_moved_wall_order`). The void's wall is one face, so no
+/// (`ShellRead::MovedWallOrder`). The void's wall is one face, so no
 /// crossing straddles a band's edge: the order decides, and the overlap
 /// refuses as at `f64`.
 #[test]

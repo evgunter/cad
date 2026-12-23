@@ -515,7 +515,7 @@ pub enum Coincide {
     /// pierce).
     CornerBound,
     /// Whether an edge of one solid runs along an edge of the other
-    /// (`bool_ee_collinear`, a norm): along it passes, and so does a
+    /// (`SectorRead::EdgesCollinear`, a norm): along it passes, and so does a
     /// clear angle.
     EdgeOnEdge,
     /// Whether plane faces of the two solids along an edge they share
@@ -713,14 +713,14 @@ pub(super) struct Parallelism {
 
 /// Two bound directions of one vertex's sectors, read along one ray.
 pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
-    predicate: "bool_dir_parallel",
+    predicate: crate::boolean::sectors::SectorRead::BoundsParallel,
     coincide: Coincide::Sectors,
 };
 
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
-    predicate: "bool_ee_collinear",
+    predicate: crate::boolean::sectors::SectorRead::EdgesCollinear,
     coincide: Coincide::EdgeOnEdge,
 };
 
@@ -937,7 +937,7 @@ pub enum SphereQuestion {
     /// margin: the certificate reads the same margin as undecided
     /// (R-tan).
     AgainstPlane,
-    /// Whether two spheres stand apart (`bool_sphere_sphere_gap`): a
+    /// Whether two spheres stand apart (`BooleanOpsRead::SphereSphereGap`): a
     /// positive gap passes, and a negative one goes on to
     /// [`SphereQuestion::Nested`]. A decided zero, spheres touching
     /// from outside, passes where the section certificate places the
@@ -946,7 +946,7 @@ pub enum SphereQuestion {
     /// [`SphereQuestion::AgainstPlane`].
     Apart,
     /// Whether the smaller of two overlapping spheres lies strictly
-    /// inside the larger (`bool_sphere_sphere_nested`): a positive
+    /// inside the larger (`BooleanOpsRead::SphereSphereNested`): a positive
     /// clearance passes, and so do a negative one and a decided zero
     /// whose two spheres' faces the section certificate certifies apart.
     /// A crossing whose circle lies inside both faces cuts both

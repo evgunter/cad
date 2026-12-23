@@ -118,6 +118,10 @@ geom_core::decisions! {
         CoverSide,
         /// Two cuts of a tangent line are apart.
         TangentLineRun,
+        /// A face's axis is along the contact's.
+        TangentRunAxis,
+        /// Two faces' extents overlap along a tangent line.
+        TangentLineOverlap,
     }
 }
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
@@ -9838,7 +9842,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
             // line, a surface of revolution's along a coaxial circle's),
             // before its first exit or row is read across it.
             crate::validate::decide(
-                "contact_tangent_run_axis",
+                BooleanSiteRead::TangentRunAxis,
                 geom_core::Margin::levered(sin, whole),
                 band,
             ),
@@ -10832,7 +10836,7 @@ pub(crate) fn tangent_extents_meet<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     Ok(crate::validate::decide(
-        "bool_tangent_line_overlap",
+        BooleanSiteRead::TangentLineOverlap,
         Margin::of(overlap.1 - overlap.0),
         band,
     )? == Sign::Positive)

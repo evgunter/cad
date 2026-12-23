@@ -142,6 +142,10 @@ geom_core::decisions! {
         CutOnRay,
         /// Which side of a face a bound leaves to.
         DepartureSense,
+        /// Two of one vertex's bounds are along one ray.
+        BoundsParallel,
+        /// Two solids' edges are along one ray.
+        EdgesCollinear,
     }
 }
 

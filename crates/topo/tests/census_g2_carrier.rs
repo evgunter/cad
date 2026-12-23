@@ -387,7 +387,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
 // the two chart frames is a genuine rotation and the trims land on
 // edges of every length ratio against each other.
 //
-// This is where the ONE real asymmetry was found: `chart_region_parallel`
+// This is where the ONE real asymmetry was found: `ChartRegionRead::Parallel`
 // levered its determinant by the FIRST polygon's edge length, so a short
 // edge against a long one at a near-parallel angle read a margin a
 // length-ratio apart in the two orders — mid-band one way, definite the
@@ -422,7 +422,7 @@ fn turned_plate(w: f64, d: f64, deg: f64, tx: f64, ty: f64) -> Body<f64> {
 /// recourse sentence is built from.
 ///
 /// Measured, so the distinction is not theoretical: a 1 x 1 plate
-/// turned by 1.1e-7 degrees escalates `chart_region_parallel` in both
+/// turned by 1.1e-7 degrees escalates `ChartRegionRead::Parallel` in both
 /// orders with margins -2.0000000544584395e-9 and
 /// -2.0000001099695908e-9 — the same verdict on the same row, 2.8e-8
 /// apart in relative terms. That IS the conceded few-ulp variance.

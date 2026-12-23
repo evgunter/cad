@@ -420,6 +420,26 @@ geom_core::decisions! {
         WallBallRadius,
         /// Two moved walls' boxes are apart.
         MovedWallsApart,
+        /// Two walls have an extent.
+        WallsExtent,
+        /// Two walls drift apart by less than the thickness.
+        WallsAntiparallel,
+        /// Two walls' normals are opposed.
+        WallsAntiparallelCosine,
+        /// Two walls leave room between their offsets.
+        WallClearance,
+        /// Two moved walls have an extent.
+        MovedWallsExtent,
+        /// Two moved walls' planes cross.
+        MovedWallsTransversal,
+        /// A piece is left beside a joint.
+        MovedWallsBesideJoint,
+        /// Two moved walls overlap along their line.
+        MovedWallsOverlap,
+        /// Which side of the line a point is on.
+        MovedWallSide,
+        /// Which of two crossings comes first along the line.
+        MovedWallOrder,
     }
 }
 
@@ -4690,7 +4710,7 @@ fn wall_clearance<T: Decide>(
             // below `√(2ε)`. A pair outside both is read on the cavity
             // by `moved_walls_cross`.
             let lever = gate_measured(
-                "shell_walls_extent",
+                ShellRead::WallsExtent,
                 a.reach + b.reach + (b.origin - a.origin).norm(),
                 band,
             )
@@ -4698,7 +4718,7 @@ fn wall_clearance<T: Decide>(
             let drift = (a.normal + b.normal).norm() * lever;
             let within_a_wall = !matches!(
                 decide(
-                    "shell_walls_antiparallel",
+                    ShellRead::WallsAntiparallel,
                     Margin::of(drift - thickness),
                     band,
                 ),
@@ -4707,7 +4727,7 @@ fn wall_clearance<T: Decide>(
             let antiparallel_cosine = || {
                 matches!(
                     decide(
-                        "shell_walls_antiparallel_cosine",
+                        ShellRead::WallsAntiparallelCosine,
                         Margin::of(-(a.normal.dot(b.normal)) - T::one()),
                         band,
                     ),
@@ -4731,7 +4751,7 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             match decide(
-                "shell_wall_clearance",
+                ShellRead::WallClearance,
                 Margin::of(gap - drift - two_t),
                 band,
             )
@@ -5163,12 +5183,12 @@ fn walls_cross<T: Decide>(
 ) -> Result<Option<T>, Indeterminate> {
     let cross = a.normal.cross(b.normal);
     let lever = gate_measured(
-        "shell_moved_walls_extent",
+        ShellRead::MovedWallsExtent,
         (a.hi - a.lo).norm() + (b.hi - b.lo).norm() + (b.lo - a.lo).norm(),
         band,
     )?;
     match decide(
-        "shell_moved_walls_transversal",
+        ShellRead::MovedWallsTransversal,
         Margin::of(cross.norm() * lever),
         band,
     )? {
@@ -5227,7 +5247,7 @@ fn walls_cross<T: Decide>(
                     for piece in [(lo, hi.min(e_lo)), (lo.max(e_hi), hi)] {
                         if !matches!(
                             decide(
-                                "shell_moved_walls_beside_joint",
+                                ShellRead::MovedWallsBesideJoint,
                                 Margin::of(piece.1 - piece.0),
                                 band
                             ),
@@ -5250,7 +5270,7 @@ fn walls_cross<T: Decide>(
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(
-            "shell_moved_walls_overlap",
+            ShellRead::MovedWallsOverlap,
             Margin::of(overlap),
             band,
             |d| (d.sign != Sign::Negative).then(|| overlap.max(T::zero())),
@@ -5415,7 +5435,7 @@ impl<T: Decide> MovedWall<T> {
                 return Ok(s);
             }
             let read = decide(
-                "shell_moved_wall_side",
+                ShellRead::MovedWallSide,
                 Margin::of((p - line.origin).dot(m)),
                 band,
             );
@@ -5476,7 +5496,7 @@ impl<T: Decide> MovedWall<T> {
                     if before(from.0, split) {
                         let p = at(split);
                         let s = up(decide(
-                            "shell_moved_wall_side",
+                            ShellRead::MovedWallSide,
                             Margin::of((p - line.origin).dot(m)),
                             band,
                         )?);
@@ -5562,7 +5582,7 @@ impl<T: Decide> MovedWall<T> {
         for i in 0..crossings.len() {
             let cmp = |&a: &usize, &b: &usize| {
                 decide(
-                    "shell_moved_wall_order",
+                    ShellRead::MovedWallOrder,
                     Margin::of(crossings[a] - crossings[b]),
                     band,
                 )

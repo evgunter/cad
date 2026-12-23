@@ -160,6 +160,20 @@ geom_core::decisions! {
         SphereCutHitPole,
         /// A crossing is at a vertex.
         SphereCutVertex,
+        /// Two spheres are apart.
+        SphereSphereGap,
+        /// One sphere is inside the other.
+        SphereSphereNested,
+        /// The cut's low end has a direction from the centre.
+        SphereCutArcSeam,
+        /// Which of two crossings is above the other.
+        SphereCutOrder,
+        /// A point is at the pole.
+        SphereCutPole,
+        /// Which of two places on an arc is first.
+        SphereCutSpan,
+        /// Two minted vertices are at one point.
+        CarriedMintedMeeting,
     }
 }
 
@@ -6953,7 +6967,7 @@ fn minted_meeting<T: geom::StoresFoot>(
     let desync = |what| BooleanError::JoinDesync { what };
     match at {
         [Cell::Vertex(u), Cell::Vertex(w)] => {
-            match vertices_meet(body, [u, w], "bool_carried_minted_meeting", band)? {
+            match vertices_meet(body, [u, w], BooleanOpsRead::CarriedMintedMeeting, band)? {
                 (true, margin) => Ok(margin),
                 (false, _) => Err(desync(
                     "the census confirms two minted vertices meeting that the door reads apart",
@@ -7849,7 +7863,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // as the question's in-band arm does, with its
                         // decided margin.
                         let gap = match crate::validate::decide_nonzero(
-                            "bool_sphere_sphere_gap",
+                            BooleanOpsRead::SphereSphereGap,
                             Margin::of(d - (radius.get() + r2.get())),
                             band,
                         ) {
@@ -7895,7 +7909,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // reduction settled the pair one carrier
                                 // ([`OnDeferred::hold`]).
                                 let nested = crate::validate::decide_reported(
-                                    "bool_sphere_sphere_nested",
+                                    BooleanOpsRead::SphereSphereNested,
                                     Margin::of(big - (d + small)),
                                     band,
                                 )
@@ -8198,7 +8212,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **The cut's meridian arc's frame**: about `w`, the meridian plane's
 /// decided normal reversed and held as decided, its seam the low end's
 /// offset `from` the centre. The offset's raw part square to `w` is
-/// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
+/// decided a direction (`BooleanOpsRead::SphereCutArcSeam`), and the frame is
 /// the one `w` and the seam state
 /// ([`geom_core::RigidMotion::from_aim_and_reference`]), its stated-point
 /// read at an enclosure scalar kept.
@@ -8217,7 +8231,7 @@ fn meridian_arc<T: Decide>(
         center,
         w,
         from,
-        "bool_sphere_cut_arc_seam",
+        BooleanOpsRead::SphereCutArcSeam,
         band,
     )
     .map(|motion| geom::Frame::of_motion(&motion))
@@ -8527,7 +8541,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // angle between them is short of π).
         let above = |x: (T, T), y: (T, T)| {
             sign_as(
-                "bool_sphere_cut_order",
+                BooleanOpsRead::SphereCutOrder,
                 Margin::of((x.1 * y.0 - x.0 * y.1) / r),
             )
         };
@@ -8570,7 +8584,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 }),
                 Against::Tube(corners) => {
                     // A hit at a pole (read so where it is made,
-                    // `bool_sphere_cut_pole`) is an end of the
+                    // `BooleanOpsRead::SphereCutPole`) is an end of the
                     // half-meridian. The tube lies decidedly in the open
                     // half-plane `h` (`interior_cuts::read_loop_tube`'s
                     // half, read above), so the loop meets the meridian
@@ -8591,7 +8605,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         struct Hit<T> {
             s: (T, T),
             /// Whether the hit is at a pole of the chart
-            /// (`bool_sphere_cut_pole`).
+            /// (`BooleanOpsRead::SphereCutPole`).
             pole: bool,
             vertex: Option<VertexKey>,
             /// The arc, the root's parameter, whether the parameter
@@ -8655,7 +8669,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         for v in [hd.start, end] {
                             let q = body.resolve_vertex_point(v, crate::live::Proven);
                             if sign_as(
-                                "bool_sphere_cut_pole",
+                                BooleanOpsRead::SphereCutPole,
                                 Margin::of(axis.cross(q - cut.center).norm()),
                             )? == Sign::Zero
                             {
@@ -8725,7 +8739,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     ),
                 };
                 let rising = sign_as(
-                    "bool_sphere_cut_span",
+                    BooleanOpsRead::SphereCutSpan,
                     Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
                 )? == Sign::Positive;
                 for meeting in roots {
@@ -8753,7 +8767,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
-                        "bool_sphere_cut_pole",
+                        BooleanOpsRead::SphereCutPole,
                         Margin::of(axis.cross(p - cut.center).norm()),
                     )? == Sign::Zero;
                     if !at_pole
@@ -8817,7 +8831,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // way, and neither is chosen in their order.
         let order = |x: &Hit<T>, y: &Hit<T>| {
             decide(
-                "bool_sphere_cut_order",
+                BooleanOpsRead::SphereCutOrder,
                 Margin::of((x.s.1 * y.s.0 - x.s.0 * y.s.1) / r),
                 band,
             )
@@ -8880,7 +8894,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             (Some((e1, lo, rising, arm)), Some((e2, hi, _, _))) if e1 == e2 => {
                 let along = if rising { lo - hi } else { hi - lo };
                 sign_as(
-                    "bool_sphere_cut_span",
+                    BooleanOpsRead::SphereCutSpan,
                     Margin::metered(along, geom_core::InfSpeed::new(arm)),
                 )? == Sign::Positive
             }
@@ -13055,7 +13069,7 @@ mod witness_rows {
 }
 
 /// **The sphere cut's arc decides its seam off the raw offset**
-/// ([`meridian_arc`], `bool_sphere_cut_arc_seam`): a low end square to the
+/// ([`meridian_arc`], `BooleanOpsRead::SphereCutArcSeam`): a low end square to the
 /// meridian's axis states the frame `w` and `from / r` give, bit for bit;
 /// one on the axis refuses as degenerate; and one whose offset stands off
 /// the axis by less than the band does not decide, on a sphere small

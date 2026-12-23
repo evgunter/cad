@@ -492,6 +492,8 @@ geom_core::decisions! {
         BackstopGap,
         /// One solid's box is within the other's.
         BackstopContainment,
+        /// Two faces of one axis overlap along it.
+        AlignedAxialOverlap,
     }
 }
 
@@ -8431,7 +8433,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     let (origin, axis) = (frame.origin(), frame.axis());
                     match (axial(fa, origin, axis), axial(fb, origin, axis)) {
                         (Some(a), Some(b)) => Some(decide(
-                            "census_aligned_axial_overlap",
+                            CensusRead::AlignedAxialOverlap,
                             Margin::of(a.1.min(b.1) - a.0.max(b.0)),
                             band,
                         )),
