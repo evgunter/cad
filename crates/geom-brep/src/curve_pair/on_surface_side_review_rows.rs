@@ -31,7 +31,7 @@ fn unit(rng: &mut fuzz::Rng) -> Vec3<f64> {
 /// A ring: fat, thin, near-horn or plain, its frame turned and up to `far`
 /// from the origin.
 fn ring(rng: &mut fuzz::Rng, band: Band) -> (Surface<f64>, Frame<f64>, f64, f64) {
-    let major = rng.log_uniform(1e-3, 1e3);
+    let major = rng.log_uniform((4e3 * band.escalate()).max(1e-3), 1e3);
     let gap = match rng.below(3) {
         0 => rng.log_uniform(1.01 * band.escalate(), 1e3 * band.escalate()),
         1 => major * rng.range(0.02, 0.98),
