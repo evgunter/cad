@@ -53,3 +53,25 @@ Measured on main `98ddaa265` (HELDRECORDS `heldrecords/ball-tube-rims`), with `c
 - arm 2 fires on the solid pair.
 
 The records license no deferral: they name edges, not face pairs or placements. Parked here: `work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md` (P1).
+
+## 2026-12-23 — what a person sees (a drive of assemblies, UX)
+
+Driven in the viewer on main `42c927aa7`: an L-bracket with a round hole of
+radius 4 mm and a pin of the same radius, mated on their axes. That is the
+first assembly that most people make.
+
+- The strip reads "at rest: 13 finding(s) the census could not look at" and
+  "checks: 13 warnings, 2 cautions" with the pin slid part way. It is 22 with
+  its end flush with the bracket's face, and 22 in a second document that
+  holds two copies of the pair on a plate.
+- The findings read "whether two of its bodies overlap is undecided —
+  Recourse: move the geometry so the faces clearly touch or clearly part" and
+  "There is no way through yet for a designed contact; otherwise move the
+  parts until their bounding boxes no longer overlap". A pin in a hole can
+  follow neither.
+- A pin of radius 3.9 mm in the same hole reads "at rest: clear" (seen on
+  main `0561d22df`).
+
+So a sound pin joint carries more than a dozen warnings, and a real fault
+would be one line among them. The row's band, P3, was set from a probe. This
+is a reason to weigh it again; it is left as it is here.

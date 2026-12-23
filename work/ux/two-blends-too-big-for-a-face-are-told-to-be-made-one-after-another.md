@@ -11,7 +11,7 @@ cost: M
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 An 80 × 50 × 6 mm plate, a fillet on two vertical edges of one short side,
 40 mm:

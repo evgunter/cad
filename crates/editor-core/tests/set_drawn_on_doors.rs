@@ -16,9 +16,9 @@ use crate::fixture::{self, ang, len};
 use crate::intent_s6_c_trace::{RADIUS, boss_on, boss_steps, cylinder, eval};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, NodeResult, Operand,
-    Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, SlotId,
-    SlotValue, VarId,
+    CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, Operand, Orientation,
+    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, SlotId, SlotValue,
+    VarId,
 };
 use geom_core::Tol;
 
@@ -161,7 +161,7 @@ fn free_to_datum_and_back_is_the_document_it_was() {
         ("copy", r.boss_copy),
     ] {
         assert!(
-            matches!(ev.nodes.get(&node), Some(NodeResult::Ok(_))),
+            ev.usable(node).is_ok(),
             "on the datum, the {what} builds: {:?}",
             ev.node_error(node).map(|e| e.kind.to_string())
         );

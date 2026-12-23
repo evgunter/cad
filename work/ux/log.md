@@ -4268,3 +4268,91 @@ same finding met twice, and are one row each.
 - **Decided for `a-broken-requirement-is-seen-only-on-its-own-row`**: it is
   counted in the `checks:` badge, first and by name, and not in a badge of its
   own. The row has the reason.
+
+**12:29Z. The assembly drive is in, and the unfinished outline is with Ev.**
+
+- **All three closing drives have reported.** The assembly drive made its four
+  parts and filed nine rows. Two are P1: a new mate opens in the sense that
+  contradicts the mate before it (`ux/mate-sense`, with the placement
+  editor's small ends), and an assembly opened after its part changed says
+  nothing (`ux/part-version`, with how a face of an added part is said). It
+  added evidence to rows of `msolve`, `atrest`, `chrome` and `doors`, and
+  changed no band there.
+- **The outline**: `[ev]` PR 10075 asks whether the document should hold an
+  outline that is not finished yet. Two designers came to the same answer and
+  the same runner-up on their own, so no round was run. The row is parked on
+  the PR.
+- **A gap in the drives**: the first-parts drive did not try a hole through
+  the rounded plate with its boss joined on, because the background check
+  takes 14 to 15 s after each edit there. That is
+  `work/coincide/the-wasm-viewer-runs-the-door-inside-the-landing-pump`,
+  which now has the measurement.
+
+**12:33Z. The recipe graph opens at a size that can be read** (PR 10059, my own
+work and my own read: a layout constant and a camera fit, with the pictures
+looked at). The strip has a steady 0.28 of the side panel, and never zooms out
+by itself past the size at which a name reads; **Fit** shows all of it. Two
+notes for whoever moves it again:
+
+- 0.35 pushed a twelve-row outline's verdict off a 1280×800 window. Six tests
+  had measured the old strip's height or a box's place in it, and now look the
+  box up by its label (`box_in_strip`, `crates/viewer/tests/common/mod.rs`).
+- What the pane fits by itself has to be one kind of fit. For a while the
+  "Around the selection" toggle fitted the whole graph and the next selection
+  fitted readably, and boxes moved under a resting pointer.
+
+**12:34Z. A zero is a number to the profile editor** (PR 10058; my own read of the
+diff, since each change is one predicate asked where a hand-written one stood).
+A constant `0` that a document held was taken for an expression, so a dragged
+zero snapped back unsaid, and a side with one could not be re-aimed.
+`Formula::literal_or_zero` is the one question now, for four callers.
+
+`a-verb-picked-on-a-new-path-row-may-not-take` was the script's doing: it
+clicked an entry that was greyed out. A person sees that it is greyed. The
+driver says so once `ux/keyboard-menu` lands.
+
+**12:52Z. A stand-in is always said on the picture** (PR 10006). A body drawn
+because the operation that reads it failed has its caption under it, clear of
+the failure callouts. Where there is no such place, a line in the top right
+corner says it. One review found that the first version could leave a failed
+union looking like one that worked, so the line is its answer; I read the
+round after the review myself. The report is `reviews/10006.md` on
+`ux/briefs`.
+
+- Every operation that failed over the body is named, not the first alone.
+- A failure callout near that corner stands about 55 points lower while the
+  picture has a stand-in, whether the line is drawn or not, so that nothing
+  moves when it comes or goes.
+- New rows: `a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar`,
+  `split-and-mirror-do-not-draw-the-plane-they-take`.
+
+**13:19Z. The menus by keyboard, and a driver that refuses a greyed control**
+(PR 10089; my own read of the diff: every menu goes through one door, and a
+test over the source holds that). `Tab` reaches a menu's first entry,
+`Enter` on it closes the menu, and taking a tool's offer from the keyboard
+puts the keyboard on the commit.
+
+- The script driver's `click` now fails on a greyed control, and says why it
+  is greyed. Three tests had pressed one unnoticed. One of them undid with
+  Ctrl+Z, which the app did not have, so that arm had tested nothing.
+- A menu inside a menu still has the empty stop
+  (`a-menu-in-a-menu-has-an-empty-tab-stop`).
+- The hand to the commit has no test of its own for a pattern's member, nor
+  for a split's half outside the Boolean tool. They use the same door.
+
+**14:10Z. A path's next step is one press** (PR 10080, one full review, and my own
+read of the round after it). Landed on a full local run of the viewer's suite
+merged with main. The report is `reviews/10080.md` on `ux/briefs`.
+
+- **The rule for a button that loses something** now covers the pointer that
+  was there first. Such a button waits until the pointer has left it and come
+  back, whether the button arrived or what covered it closed. The review
+  found that a menu closing under a hand that moves a little let the press
+  through.
+- **What two verbs share has one home** (`Shared`, `crates/viewer/src/sketch.rs`).
+  The first version kept the numbers and lost the way an arc turns, since a
+  second rule knew about sides.
+- **The end that is kept is where the step ended**, since the next row starts
+  there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
+- An end that is kept can be one the new verb refuses. The row then says so,
+  with the typed numbers still in it.

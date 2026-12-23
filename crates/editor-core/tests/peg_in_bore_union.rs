@@ -10,8 +10,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeResult, ProfileDoc,
-    ProfileProgram, RecipeNodeId, ValuePayload, evaluate,
+    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, ValuePayload, evaluate,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -118,8 +118,8 @@ fn a_peg_in_a_bore_of_its_own_radius_unions() {
         },
     );
     let ev = eval(&doc);
-    let value = match ev.nodes.get(&union) {
-        Some(NodeResult::Ok(value)) => value,
+    let value = match ev.usable(union) {
+        Ok(value) => value,
         other => panic!("the peg-in-bore union builds: {other:?}"),
     };
     let editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) =

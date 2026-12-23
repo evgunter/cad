@@ -21,7 +21,7 @@ use std::sync::Arc;
 use crate::common;
 
 use pncad::document::{
-    CancelToken, Doc, DocEdit, DocRef, EvalOptions, Formula, Label, Node, NodeResult, ProfileDoc,
+    CancelToken, Doc, DocEdit, DocRef, EvalOptions, Formula, Label, Node, NodeStanding, ProfileDoc,
     RecipeNodeId, content_pin, evaluate,
 };
 use pncad::geom_core::Tol;
@@ -47,8 +47,13 @@ fn own_line(doc: &ProfileDoc, node: RecipeNodeId, dir: &Path, tol: Tol) -> Strin
         ..EvalOptions::default()
     };
     let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &opts, tol);
-    match evaluation.result(node) {
-        Some(NodeResult::Failed(error)) => viewer::nodes::said(&error.spoken(doc, &evaluation)),
+    match evaluation.usable(node) {
+        Err(NodeStanding::Failed { .. }) => {
+            let error = evaluation
+                .node_error(node)
+                .expect("a failed node's own error");
+            viewer::nodes::said(&error.spoken(doc, &evaluation))
+        }
         other => panic!("{node:?} fails in its own document: {other:?}"),
     }
 }
