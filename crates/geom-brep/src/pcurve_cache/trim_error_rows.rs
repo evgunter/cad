@@ -129,13 +129,14 @@ fn a_span_that_does_not_certify_gives_no_error() {
 }
 
 /// **The error is never rounded under the distance**, of either row. The
-/// square's side moved by `(0, a, b)` units of `2⁻⁴⁰` lies `√(a² + b²)` of
+/// square's side moved by `(0, a, b)` units, a power of two, lies `√(a² + b²)` of
 /// them off, compared by the exact sign of the error's square less
 /// `a² + b²`. Red where the envelope is read at `f64`, whose root rounds
 /// under some of these.
 #[test]
 fn the_error_is_rounded_over_the_distance() {
-    let unit = 2.0_f64.powi(-40);
+    // Thirty-two of them within the band's zero, past which a net gives none.
+    let unit = 2.0_f64.powi(zero().log2().floor() as i32 - 5);
     for (what, row) in rows() {
         for a in 1..12_u32 {
             for b in a..12 {
