@@ -534,6 +534,22 @@ pub(super) fn meridian_chord<T: Decide>(
     Ok(Ok(crossings))
 }
 
+/// Each piece of a loop's tube ([`CutSection::Loop`]) along `along` from
+/// `from`, read in the lane that marched it
+/// ([`geom_brep::SsiLaneOf::extents_along`]); `None` at a scalar with no
+/// march, which marched no loop.
+pub(super) fn tube_along<T: AtRestPolicy>(
+    tube: &[geom_brep::TubeBox],
+    (from, along): (Point3<T>, Vec3<T>),
+) -> Option<Vec<(f64, f64)>> {
+    let lane = T::ssi_lane()?;
+    Some(geom_brep::SsiLaneOf::extents_along(
+        lane,
+        (from, along),
+        tube,
+    ))
+}
+
 /// **The side every extent of `extents` takes**, each end decided by
 /// `read`: `Zero` where two decide different sides, or where `extents` is
 /// empty. Every end is needed, so the first reading that refuses is the

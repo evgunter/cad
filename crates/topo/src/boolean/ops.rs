@@ -8296,17 +8296,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
         let read = |name, m: T| decide(name, Margin::of(m), band);
-        // A loop's tube along a direction from the centre, read in the
-        // lane that marched it.
-        let extents = |tube: &[geom_brep::TubeBox], along: Vec3<T>| {
-            let Some(lane) = T::ssi_lane() else {
-                return Err(corrupt("cut-in: a marched loop at a scalar with no march"));
-            };
-            Ok(geom_brep::SsiLaneOf::extents_along(
-                lane,
-                (cut.center, along),
-                tube,
-            ))
+        // A loop's tube along a direction from the centre.
+        let tube_along = |tube: &[_], along: Vec3<T>| {
+            interior_cuts::tube_along(tube, (cut.center, along))
+                .ok_or_else(|| corrupt("cut-in: a marched loop at a scalar with no march"))
         };
         // The meridian plane through the circle's centre direction, or
         // through a point of it where the circle is a rim of the chart
@@ -8418,8 +8411,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             }
             CutSection::Loop { tube, .. } => {
                 match interior_cuts::read_loop_tube::<T>(
-                    &extents(tube, h)?,
-                    &extents(tube, k)?,
+                    &tube_along(tube, h)?,
+                    &tube_along(tube, k)?,
                     band,
                 )
                 .map_err(esc)?
@@ -8547,7 +8540,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let CutSection::Loop { tube, .. } = &cut.section else {
                     return Err(corrupt("cut-in: a circle with no crossings"));
                 };
-                Against::Tube(extents(tube, axis)?)
+                Against::Tube(tube_along(tube, axis)?)
             }
         };
         // A boundary hit's place against the section: `Negative` below
