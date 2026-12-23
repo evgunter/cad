@@ -1345,7 +1345,7 @@ impl<T: Decide> Walked<T> {
 /// check runs one way: a meeting `cross` gives an end (by its chord or its
 /// run), or the span lying on the surface, stands on a vertex not decided
 /// off it. The other way, an end on the surface or in the band's gap with
-/// no meeting holding it, is `cross`'s own end pass ([`owed_ends`]),
+/// no meeting holding it, is `cross`'s own end pass (`owed_ends`),
 /// which refuses it.
 ///
 /// `off` is each end's vertex as the reader decided it, the start's first:

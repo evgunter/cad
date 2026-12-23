@@ -2365,8 +2365,11 @@ fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
     use super::{RootUnplaced, RunReading};
     let band = band();
     let gap = |m: f64| {
-        geom_core::k_stats::decide("span_rows_run", geom_core::Margin::of(m), band)
-            .expect_err("a reading in the band's gap")
+        let read = geom_core::k_stats::decide("span_rows_run", geom_core::Margin::of(m), band);
+        let Err(diag) = read else {
+            panic!("{m}: a reading in the band's gap, got {read:?}");
+        };
+        diag
     };
     let (start, stop) = (gap(9.0 * band.zero()), gap(2.0 * band.zero()));
     let c = line();
