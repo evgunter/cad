@@ -1,0 +1,44 @@
+---
+id: main-red-seventeen-slow-rows-no-row-holds-at-d35fffba5b
+kind: issue
+title: Main red: seventeen slow rows that no open row holds, in the nightly of 2026-12-23 at d35fffba5b
+status: open
+opened: 2026-12-23
+priority: P2
+cost: M
+---
+
+Found by the BOXFINISH orchestrator in the nightly of 2026-12-23 (run 51255719130, main at `d35fffba5b`), whose full suite has 171 red tests. The other 154 are named in the tracker already (matched by test name, not read one by one). Nothing below is bisected, and nothing is compared with a later main.
+
+The last column is the nightly of 2026-12-22 (run 50980679397, `3787c9bca9`). "Not seen" means that its logs hold no result for the test.
+
+**Six time out at 1800 s**, all in `sweep`'s `a_rod_crossing_a_cones_side_at_a_tangency`, last edited on 2026-12-22 (SECTCONE's PR 9749). None was seen the day before. So the first question is whether they ever finished on a hosted runner, and what they cost.
+
+| row | ε |
+|---|---|
+| `a_rod_crossing_a_cones_side_builds_in_every_order` | default, 1e-12 |
+| `a_narrow_cone_crossing_the_cones_side_builds_with_k_second_but_its_difference` | default, 1e-12 |
+| `a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order` | default |
+| `a_rod_near_the_generator_builds_in_every_order` | default |
+| `a_narrow_cone_crossing_the_cones_side_builds_with_k_first` | 1e-12 |
+| `a_rod_turned_in_the_tangent_plane_builds_in_every_order` | 1e-12 |
+
+**The other eleven**, in `sweep` but for the last:
+
+| row | ε | reads | the day before |
+|---|---|---|---|
+| `a_curved_pair_parting_beside_a_shared_arc::the_difference_holds_in_every_pose_at_interval` | 1e-6 | `SectionArcTangent` for a body | passed in 141 s and 189 s, at the shards that ran it |
+| `a_plane_through_a_cones_apex::a_plane_through_a_60_degree_cones_apex_cuts_its_closed_forms` | default | lands at tilt 0.001, where `SectionGermsEscalated` is pinned. Its 30° sibling has GREEN's `main-red-a-plane-a-milliradian-off-a-cones-ruling-lands-where-the-row-pins-the-apex-pair-in-band` | passed |
+| `a_spiric_cut_far_off_and_turned_reads_as_at_home::a_carried_region_at_the_certified_scalar_holds_its_volume` | 1e-12 | `SeamUnspanned`, `contact_touch` over `[0, 3.3e-6]`. Leads: PR 9695 and PR 9839, both on that reader and both in the window | passed |
+| `a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes` | 1e-6 | `SliverSector`, `enters_material` in band | passed at two ε |
+| `cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it` | 1e-12 | `CurvedPierceUnsupported` for all three operations, after 404 s | not seen |
+| `germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume` | 1e-12 | times out at 1800 s | passed in 1245 s |
+| `review_5956_r2_probes::r2_cone_on_a_cylinder` | 1e-12 | 56 of 63 normals land, under its floor of 93% | passed |
+| `section_ellipse_seam_poses::planes_nearly_along_the_axis_through_a_seam_vertex_split` | 1e-12 | `SectionUnresolved` for a body. Its sibling `planes_through_the_axis_nearly_along_it_split` is named in the tracker | not seen |
+| `split_cylindrical_feature_box::a_box_with_a_bore_along_y_splits_on_the_cutaway_plane` | 1e-12 | the pads sum to 5.0e-10, past 4e-10 | not seen |
+| `wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt` | 1e-6, 1e-12 | at 1e-12 `pc_axis_plane_parallel` escalates where a body is wanted; at 1e-6 a body lands where an escalation is wanted | failed |
+| `topo`'s `a_circle_no_row_holds_ends_alike_in_every_form::a_rim_no_row_holds_ends_alike_in_every_form_at_interval` | 1e-12 | `pcurve_map_residual` escalates, over `[0, 2.5e-12]` | passed |
+
+**Where to start.** The run's `attribution` job was still bisecting when this was filed. Read its result first.
+
+**What done is.** Each row green, or pinned at a reading shown right, with a row on the program whose merge moved it.

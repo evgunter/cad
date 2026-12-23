@@ -35,7 +35,7 @@ test_utils::gated_to![
     "crates/geom-core/src/linalg/",
 ];
 
-use geom::cover::{Cover, ParamWindow};
+use geom::cover::{Cover, CoverSpan, ParamWindow};
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use test_utils::fuzz::Rng;
 
@@ -98,7 +98,7 @@ fn cover_of<T: Real>(piece: Piece<T>) -> Cover<T> {
         } => Cover::arc(
             &geom::Frame::new(center, normal, u_ref),
             (major, major),
-            ParamWindow::new(T::zero(), T::tau()),
+            CoverSpan::Whole,
         ),
         Piece::Tube {
             center,
@@ -123,7 +123,7 @@ fn cover_of<T: Real>(piece: Piece<T>) -> Cover<T> {
         } => Cover::patch(
             &frame,
             (major, minor),
-            Some(ParamWindow::new(u.0, u.1)),
+            ParamWindow::new(u.0, u.1),
             ParamWindow::new(v.0, v.1),
         ),
         Piece::Cone {
