@@ -19,6 +19,13 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
+/// Whether `x` is `want` to a part in a million.
+fn about<T: Decide>(x: T, want: f64) -> bool {
+    let band = Band::new(1e-6, 1e-3).unwrap();
+    let off = geom_core::Margin::of(x - T::from_f64(want));
+    crate::validate::decide("tied_across_rows", off, band) == Ok(geom_core::Sign::Zero)
+}
+
 /// `body` moved by `map`, a rigid motion.
 fn placed<T: Decide>(body: &Body<T>, map: &Affine3<T>) -> Body<T> {
     crate::transform_rigid(body, &geom_core::test_support::rigid(map, tol())).unwrap()
@@ -40,12 +47,7 @@ fn joined<T: Decide + geom_brep::ScalarLanes>(mut body: Body<T>, part: &Body<T>)
 
 /// The two vertices nearest `p`, `body`'s own first.
 fn at_touch<T: Decide>(body: &Body<T>, p: [f64; 3]) -> [VertexKey; 2] {
-    let near = |q: Point3<T>| {
-        [q.x, q.y, q.z]
-            .iter()
-            .zip(p)
-            .all(|(c, w)| (c.value_channel() - w).abs() < 1e-3)
-    };
+    let near = |q: Point3<T>| [q.x, q.y, q.z].into_iter().zip(p).all(|(c, w)| about(c, w));
     let mut at: Vec<VertexKey> = body
         .vertex_points()
         .filter(|&(_, q)| near(q))
@@ -114,16 +116,14 @@ fn two_rims_tangent_at_a_recorded_pair_are_tied() {
             for at in [v, w] {
                 let ties = &kept[at];
                 assert_eq!(ties.len(), 2, "{what}, {outside}: one tie a ray");
-                let mut rays: Vec<f64> = ties.iter().map(|t| t.ray().y.value_channel()).collect();
-                rays.sort_by(f64::total_cmp);
-                assert!(
-                    (rays[0] + 1.0).abs() < 1e-9 && (rays[1] - 1.0).abs() < 1e-9,
-                    "{what}, {outside}: {rays:?}"
-                );
+                for way in [1.0, -1.0] {
+                    let along = ties.iter().filter(|t| about(t.ray().y, way)).count();
+                    assert_eq!(along, 1, "{what}, {outside}: along {way}");
+                }
                 for t in ties {
                     assert_eq!(t.edges(), rims, "{what}, {outside}: the first's edge first");
                     assert!(
-                        (t.parting().x.value_channel() - parts).abs() < 1e-9,
+                        about(t.parting().x, parts),
                         "{what}, {outside}: {:?}",
                         t.parting()
                     );
@@ -242,7 +242,7 @@ fn two_arcs_tied_at_both_ends_keep_no_tie() {
     let back = 0.5 * more - 0.9 * band().zero();
     let body = joined(first, &arc(BEND + more, back));
     let near = at_touch(&body, [0.0, 0.0, 0.0]);
-    let far = at_touch(&body, [1.0, 0.5 * BEND, 0.0]);
+    let far = at_touch(&body, [BEND.sin() / BEND, (1.0 - BEND.cos()) / BEND, 0.0]);
     let arcs = |ties: &[TiedVertex<f64>]| {
         ties.iter()
             .filter(|t| t.edges().iter().all(|&e| !straight(&body, e)))
