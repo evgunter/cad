@@ -163,7 +163,7 @@ pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Sec
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
-use enclose::{Box3, NurbsBoxes};
+use enclose::{Box3, JetOrder, NurbsBoxes, UvWindow};
 use exhaust::{RateClause, SweepFloor, UvRect};
 use march::{MarchContext, MarchTol, Readout, SlabEnd, Trace, march_both, trace_points};
 use system::ImplicitPairR3;
@@ -4806,6 +4806,49 @@ pub fn idealized_trace_r3(
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
     Ok((pts, trace.end))
+}
+
+/// **A frame a spline wall's jets are written in** ([`spline_jet`]):
+/// orthonormal, about a pivot, enclosed. A quantity read along its axes is
+/// a component of the jet, so it costs no width for how the wall sits in
+/// the world.
+#[derive(Clone, Copy, Debug)]
+pub struct JetFrame(enclose::Seat);
+
+impl JetFrame {
+    /// The frame about `pivot` whose third axis is along `normal`, nonzero,
+    /// its first along `first`'s part square to that, and its second the
+    /// third across the first.
+    pub fn about(
+        pivot: Point3<f64>,
+        normal: geom_core::Vec3<f64>,
+        first: geom_core::Vec3<f64>,
+    ) -> Self {
+        Self(enclose::Seat::along(pivot, normal, first))
+    }
+}
+
+/// **A spline wall's point and first and second partials over a closed
+/// rectangle of its chart, in `frame`**, enclosed ([`NurbsBoxes::jet`]):
+/// `u` or `v` of no width reads the coordinate line, and both the point. A
+/// partial with a jump at a knot of the rectangle is enclosed on both its
+/// sides.
+///
+/// Each channel's width follows the rectangle, where
+/// [`geom::NurbsSurface::ders`] at a wide interval grows with the basis'
+/// recurrence, and [`geom::NurbsSurface::rect_jet`] reads neither a
+/// rectangle of no width nor the second partials.
+///
+/// `None` for a rectangle not inside the knot domain, or a cell the net
+/// door refuses.
+pub fn spline_jet(
+    surface: &NurbsSurface<geom_core::Interval>,
+    frame: &JetFrame,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<geom::SurfaceJet<geom_core::Interval>> {
+    NurbsBoxes::written_in(surface, frame.0)
+        .jet(UvWindow::new(u.0, u.1, v.0, v.1)?, JetOrder::Second)
 }
 
 #[cfg(test)]

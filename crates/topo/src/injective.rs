@@ -41,7 +41,9 @@
 //!   other face leaving it across the edge at a sine that is zero to the
 //!   band, and curving off it at a relative curvature decided one strict
 //!   sign over the cell, its sagitta at tier 3's run past the band
-//!   ([`curving`], [`curves_off`]). At the vertex of a lens ([`lens`]),
+//!   ([`curving`], [`curves_off`]). Across an end between two spline faces,
+//!   which have no such carrier, the quadric midway between them, each face
+//!   bending off it to its own side ([`quadric`]). At the vertex of a lens ([`lens`]),
 //!   two quadric faces between the same two conic arcs, tangent there,
 //!   the pencil ([`pencil`]): on one face the other's quadric is the
 //!   product of the two arcs' planes, each signed at first order, up to a
@@ -375,6 +377,9 @@
 //!   curvature arms and the reach), read at stations only. That lever
 //!   bounds the crossing at `ε/(4K)`; the run levered here
 //!   ([`extent_of`]) may be longer.
+//! - **Under the quadric between two spline faces** ([`quadric`]) it reads
+//!   both terms: the edge's height off the quadric and the depth of each
+//!   face's rate there, each decided within ε.
 //!
 //! A point within reach of those two terms goes unread: one whose
 //! distance off the separator, or off the other curve, is less than they
@@ -469,6 +474,11 @@ pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
 /// sagitta at tier 3's run, `κ_rel·run²/2`, metres; only a definite
 /// `Positive` certifies ([`curves_off`]).
 pub(crate) const SELF_INTERSECTION_SECOND_ORDER: &str = "self_intersection_second_order";
+/// The funnel site of the depth beside a tangent edge read by the quadric
+/// ([`quadric`]), metres: how far a face's first derivative off the
+/// separator on the edge could carry it onto the other face's side before
+/// its bend overtakes. `Zero` is conceded.
+pub(crate) const SELF_INTERSECTION_END_DEPTH: &str = "self_intersection_end_depth";
 /// The funnel site of the monotone arm ([`monotone`]): the sign of the
 /// least eigenvalue of the symmetric part of the projected chart's
 /// Jacobian over the rectangle taken to the unit square, read off its
@@ -1034,6 +1044,7 @@ pub(crate) struct Boundary {
 pub(crate) mod near_run;
 
 mod one_run;
+mod quadric;
 use one_run::{StraightRun, straight_run};
 
 /// **The walks of a face's loops**, each loop's rows in its own order: an
@@ -2959,8 +2970,10 @@ enum EndRead {
     /// is not one sign, a cylinder's wide cell whose `sin² + cos²`
     /// encloses to zero).
     Undecided,
-    /// No depth decides it: neither face has an analytic carrier, or the
-    /// pair has no run to lever at.
+    /// No depth decides it: neither face has an analytic carrier and the
+    /// quadric between them does not part them at a point of the edge, or
+    /// is not read there ([`between_splines`]); or the pair has no run to
+    /// lever at.
     Never,
 }
 
@@ -2991,7 +3004,8 @@ fn end_exit(read: EndRead, stuck: bool) -> EndExit {
 /// past the band ([`curves_off`]), at the pair's extent (tier 3's run
 /// from the edge, [`extent_of`]). The separating face lies on `ψ`, and
 /// the other is off it but on its zero, the shared edge, so the two
-/// meet only there.
+/// meet only there. Where neither face has a carrier it reads, and tier 3
+/// classed `edge` an end, the quadric between them ([`between_splines`]).
 fn second_order_edge(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -3027,10 +3041,63 @@ fn second_order_edge(
             return EndRead::Parted;
         }
     }
+    let ended = classes
+        .iter()
+        .any(|(e, class)| *e == edge && matches!(class, Some(crate::EdgeClass::End(_))));
     if carried {
         EndRead::Undecided
+    } else if ended {
+        between_splines(
+            (x.surface, px),
+            (y.surface, py),
+            (edge, classes),
+            extent,
+            band,
+        )
     } else {
         EndRead::Never
+    }
+}
+
+/// **Two spline faces across an end, read by the quadric between them**
+/// ([`quadric::parted`]), each presented by one rectangle with one side
+/// along `edge` ([`tangent_along`]).
+///
+/// [`EndRead::Never`] where a face is no spline, meets the edge along a
+/// curve of its chart, or holds only the edge's end vertex: some smaller
+/// cell there meets it so at every depth
+/// (`work/embedsmooth/the-quadric-between-two-splines-reads-an-end-only-along-a-side.md`).
+/// A face not presented so in this cell for any other reason is left to a
+/// smaller one.
+fn between_splines(
+    (x, px): (&Surface<Interval>, &Result<Presentation<'_>, Unpresented>),
+    (y, py): (&Surface<Interval>, &Result<Presentation<'_>, Unpresented>),
+    (edge, classes): (EdgeKey, &EdgeClasses),
+    extent: Lever<Interval>,
+    band: Band,
+) -> EndRead {
+    if [x, y].iter().any(|s| !matches!(s, Surface::Nurbs(_))) {
+        return EndRead::Never;
+    }
+    let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (px, py) else {
+        return EndRead::Undecided;
+    };
+    let unread = |p: &Presented<'_>| matches!(p.zero, Zero::Curve(..) | Zero::Point(..));
+    if unread(qx) || unread(qy) {
+        return EndRead::Never;
+    }
+    let beside = |p| -> Option<quadric::Beside<'_, '_>> {
+        let p: &Presented<'_> = p;
+        match p.zero {
+            Zero::Side(side, _) if tangent_along(&p.zero, edge, classes) => {
+                Some(quadric::Beside { p, side })
+            }
+            _ => None,
+        }
+    };
+    match (beside(qx), beside(qy)) {
+        (Some(x), Some(y)) => quadric::parted(x, y, extent, band),
+        _ => EndRead::Undecided,
     }
 }
 

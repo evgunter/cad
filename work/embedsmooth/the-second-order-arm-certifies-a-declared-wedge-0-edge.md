@@ -1,7 +1,7 @@
 ---
 id: the-second-order-arm-certifies-a-declared-wedge-0-edge
 kind: issue
-title: self-intersection's second-order arm reads a wedge-0/2π edge only where one face has an implicit carrier; a pair of spline faces refuses Uncertified{SecondOrder} for want of a separator
+title: The second-order arm does not read a crease that closes to a cusp at a tied vertex between two spline faces, so the pair spends its budget; and the engine's own cusp test still stands
 status: open
 opened: 2026-10-28
 priority: P2
@@ -241,3 +241,29 @@ readings, `Psi::Quadric` (the mean of the two faces' osculating
 paraboloids) where no carrier reads, entered where the order-one
 enclosure holds zero, witness 2 read by the depth, and `cusp` /
 `CUSP_DEPTH` retired after a census. It waits on that row and on 8634.
+
+## The end between two spline faces is built (EMBEDGATE lane `embedgate/spline-quadric`, 2026-12-23)
+
+`crates/topo/src/injective/quadric.rs`: the mean of the two faces'
+osculating paraboloids at a point of the shared edge, asked where tier 3
+classed the edge an end and neither face has a carrier. Each face is held
+to its own side by its bend over the whole cell, with the edge's height
+off the quadric and the depth of the rate there each within ε. The lune
+loft (`a_cusp_loft_passes_with_its_nurbs_seam_unjudged`'s body and its
+editor twin) reads `Embedded`.
+
+It waits on neither row named above: the depth is read by main's
+`order_two::depth_within`, and the bend keeps the sagitta at tier 3's run
+(`curves_off`), which PR 8634 would replace by its sign alone.
+
+**Left of this row:**
+
+- **Witness 2**, a crease that closes to a cusp at one tied vertex
+  (`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`). It
+  spends 65,536 pairs beside that vertex. A prototype that read the same
+  quadric there parted it at the three ε. What the reading has to be held
+  to, the crease's turn and tier 3's tie or neither, is not settled: PR
+  9191 says no gate on the turn is needed.
+- **`cusp`, `Outcome::Cusp` and `CUSP_DEPTH`** retire after a census.
+- **An end met along a chart curve or at its end vertex alone** has its
+  own row, `the-quadric-between-two-splines-reads-an-end-only-along-a-side`.
