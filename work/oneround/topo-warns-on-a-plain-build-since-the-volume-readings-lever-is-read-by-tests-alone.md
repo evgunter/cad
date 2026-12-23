@@ -2,10 +2,11 @@
 id: topo-warns-on-a-plain-build-since-the-volume-readings-lever-is-read-by-tests-alone
 kind: issue
 title: A plain build of topo warns: a volume reading's lever and its ends are read by test-support code alone
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+closed: 2026-12-23
 ---
 
 `cargo check -p topo` on main at `f36b0f0da82` warns twice in

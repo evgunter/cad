@@ -44,13 +44,15 @@ Why not in that PR, each a change outside the image function:
   (`crates/geom/src/surfaces/projection.rs`, "periodic wraparound is a
   designed absence until the periodic form exists").
 - Limb 3's tube boxes are cut to the knot rectangle
-  (`ssi::certify::probe_tube_chart`, README C2), and limb 2 holds an
-  image to it (`ssi::certify::chart_domain_limb`): an image whose two
-  pieces lie on opposite sides needs both to read the break as one
-  point of the wall and to charge the closure gap.
+  (`ssi::certify::probe_tube_chart`, README C2), so an edge across the
+  seam refuses there. Limb 2 no longer stands in the way: it reads a closed
+  channel in the cover and charges the closure gap at the seam
+  (`tensor::SurfaceCertData::closed_in`), for an image that runs on past
+  the seam in one piece.
 - C4's principal window places an image in the cover; a `Pcurve::General`
   with a break at a seam is two pieces a period apart in the chart, which
-  the fitted pcurve door's composite reads as a jump.
+  the fitted pcurve door's composite reads as a jump. The unbroken image,
+  run on in the cover, is one it reads.
 
 `spline_pair_arc_rim::a_closed_ring_reads_the_arc_its_rim_lies_on` and
 `carrier_image_rows::the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on`

@@ -1,7 +1,7 @@
 //! **A consistent table arc is never refused as inconsistent.** A table
 //! whose arc is the bulge lowering's f64 output is off its vertices by
 //! that lowering's rounding alone. Where the scene can read a
-//! difference that small (`arc_carrier_resolution`, at each check's
+//! difference that small (`profile::Gate::ArcCarrierResolution`, at each check's
 //! stated rounding bound) the difference is inside the band; where it
 //! cannot, the refusal is `ArcBelowSceneResolution`. `InconsistentArc`
 //! is for neither.
