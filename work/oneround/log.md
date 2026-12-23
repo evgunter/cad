@@ -3932,3 +3932,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Round 28 (`6287abfee7` on the analysis branch) asks both designers about the floor, and whether a cell whole inside the vertex's joint enclosure may be read as at the vertex.
   - PR 9588 waits on this; the README sentence on hold is asked again there.
 - 2026-12-23 02:51Z — **Round 28 closed: A and B agree on all four**, each before seeing the other (`round-28/reconciliation.md` on the analysis branch). The floor counts cuts. A cell whole inside both lines' enclosures at a vertex is read at that vertex, only against a face that holds it, and by the joint concession already ratified. The README sentence on hold comes back, for one line's enclosure, with a second sentence for the vertex. The rule Ev will be asked about is unchanged. The conditions are sent to the lane.
+- 2026-12-23 02:52Z — **PR 9842's review is in** (`827b14851d`): APPROVE-WITH-FIXES, 1 MAJOR, 6 MINOR, 4 NOTE. Report at `review/PR-9842/report.md` on `oneround/review-spline-tube-check-24b20f6d`.
+  - **M1, taken:** a refusal the PR calls unreachable is reached, by a line square to the crossing of two nearly parallel planes. The refusal is right, so the doc is corrected and the witness becomes a row. No behaviour changes.
+  - Taken: m1, m2, m3, m5, m6 and seven style items. No change: m4 (that wall's clean spans are the filed issue), s4, the NOTEs. My adjudication is not blind.
+  - The fix list is `briefs/spline-tube-fix-list.md` on `oneround/briefs`. It is tests and text, so I read the delta myself; then the row, then the merge into PR 7948's branch.
+  - The review's red fuzz seed is main's window-oracle class; added to that row.
