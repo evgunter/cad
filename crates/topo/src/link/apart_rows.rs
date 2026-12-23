@@ -10,7 +10,7 @@ use super::{
 };
 use geom_brep::LeverBounds;
 use geom_core::test_support::fixture_lever;
-use geom_core::{Band, Bounds, Interval, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 const ZERO: f64 = 1e-9;
@@ -45,22 +45,28 @@ fn turned(v: Vec3<f64>, axis: Vec3<f64>, t: f64) -> Vec3<f64> {
     v * t.cos() + axis.cross(v) * t.sin() + axis * (axis.dot(v) * (1.0 - t.cos()))
 }
 
+/// `v` at the scalar a row reads at.
+fn lift<T: Decide>(v: Vec3<f64>) -> Vec3<T> {
+    let [x, y, z] = v.to_array();
+    Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z))
+}
+
 /// The convex corner at `apex` between the three directions `e`, a
 /// right-handed frame: face `k` spans the two others, outward `−e[k]`.
-fn corner(apex: Point3<f64>, e: [Vec3<f64>; 3], l: [f64; 3]) -> Vec<Fan<f64>> {
+fn corner<T: Decide>(apex: Point3<f64>, e: [Vec3<f64>; 3], l: [f64; 3]) -> Vec<Fan<T>> {
     (0..3)
         .map(|k| {
             let (i, j) = ((k + 1) % 3, (k + 2) % 3);
             Fan {
-                outward: -e[k],
-                apex,
-                rays: vec![Dir::row(e[j] * l[j]), Dir::row(e[i] * l[i])],
+                outward: lift(-e[k]),
+                apex: Point3::origin() + lift(apex - Point3::origin()),
+                rays: vec![Dir::row(lift(e[j] * l[j])), Dir::row(lift(e[i] * l[i]))],
             }
         })
         .collect()
 }
 
-fn octant(apex: Point3<f64>) -> Vec<Fan<f64>> {
+fn octant<T: Decide>(apex: Point3<f64>) -> Vec<Fan<T>> {
     corner(
         apex,
         [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
@@ -68,7 +74,7 @@ fn octant(apex: Point3<f64>) -> Vec<Fan<f64>> {
     )
 }
 
-fn gathered(p: Point3<f64>, fans: Vec<Fan<f64>>) -> Cone<f64, Dir<f64>> {
+fn gathered<T: Decide>(p: Point3<T>, fans: Vec<Fan<T>>) -> Cone<T, Dir<T>> {
     Cone::gathered(p, fans, Vec::new()).expect("a cone")
 }
 
@@ -266,10 +272,15 @@ fn two_partners_off_the_point_never_read_the_probes_end_wrong() {
 /// reads `Out`. Red where a face is charged the cone's tie.
 #[test]
 fn a_partners_own_distance_is_what_its_faces_are_charged() {
+    partners_own_distance::<f64>();
+    partners_own_distance::<Interval>();
+}
+
+fn partners_own_distance<T: Decide>() {
     let o = Point3::origin();
     let off = o + v(0.0, 0.0, 0.9 * ZERO);
-    let probe = |depth: f64| Dir::row(v(0.5, 0.5, -depth * ZERO));
-    let tied = gathered(o, octant(off));
+    let probe = |depth: f64| Dir::<T>::row(lift(v(0.5, 0.5, -depth * ZERO)));
+    let tied = gathered(Point3::origin(), octant(off));
     assert_eq!(
         tied.reads_tied(probe(2.6), &[], band()).ok(),
         Some(Material::Out),
@@ -286,7 +297,10 @@ fn a_partners_own_distance_is_what_its_faces_are_charged() {
         [v(-1.0, 0.0, 0.0), v(0.0, 0.0, -1.0), v(0.0, -1.0, 0.0)],
         [1.0; 3],
     );
-    let two = gathered(o, octant(o).into_iter().chain(across).collect());
+    let two = gathered(
+        Point3::origin(),
+        octant(o).into_iter().chain(across).collect(),
+    );
     assert_eq!(
         two.reads_tied(probe(1.5), &[], band()).ok(),
         Some(Material::Out),
@@ -306,17 +320,22 @@ fn a_partners_own_distance_is_what_its_faces_are_charged() {
 /// is carried to the reference as it stands.
 #[test]
 fn a_reference_is_read_at_the_probes_extent_less_the_distance_between_them() {
+    references_extent::<f64>();
+    references_extent::<Interval>();
+}
+
+fn references_extent<T: Decide>() {
     let o = Point3::origin();
     let g = 0.9 * ZERO;
     let at = o + v(0.0, 1.0, 0.0) * g;
     let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
     let fan = |outward: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>| Fan {
-        outward,
-        apex: at,
-        rays: vec![Dir::row(a * ZERO), Dir::row(b * ZERO)],
+        outward: lift(outward),
+        apex: Point3::origin() + lift(at - o),
+        rays: vec![Dir::<T>::row(lift(a * ZERO)), Dir::row(lift(b * ZERO))],
     };
     let cone = gathered(
-        o,
+        Point3::origin(),
         vec![
             fan(
                 v(0.0, 0.0, 1.0),
@@ -333,7 +352,7 @@ fn a_reference_is_read_at_the_probes_extent_less_the_distance_between_them() {
         ],
     );
     let read = |l: f64| {
-        let q = Dir::row(v(0.6, 0.0, 0.8) * l);
+        let q = Dir::row(lift(v(0.6, 0.0, 0.8) * l));
         // The first sector's references alone.
         cone.reads_given_departed(q, &[], (&[], &[1]), cone.reading(band()))
     };
