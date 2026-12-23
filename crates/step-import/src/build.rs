@@ -611,12 +611,34 @@ fn choose(
             (file, eps_band),
         );
     }
-    // Two faces the file leaves undecided as one locus have no edge the
-    // build can describe unless their surfaces cross definitely: what
-    // would decide it is whether they are one.
-    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|unbuilt| {
-        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(unbuilt)
+    // Where the build finds no curve between two faces undecided as one
+    // locus, what would decide the edge is whether they are one. A printed
+    // curve off the one it found keeps its own refusal.
+    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|refused| {
+        if off_its_description(&refused) {
+            return refused;
+        }
+        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
     })
+}
+
+/// Whether `refused` is [`on_description`]'s: the build found the edge's
+/// curve, and the printed one does not lie on it.
+fn off_its_description(refused: &StepImportError) -> bool {
+    use crate::interpret::Refusal;
+    matches!(
+        refused,
+        StepImportError::Interpretation {
+            refusal: Refusal::MissInBand {
+                reading: Reading::EdgeOnDescription,
+                ..
+            } | Refusal::EvidenceMiss {
+                reading: Reading::EdgeOnDescription,
+                ..
+            },
+            ..
+        }
+    )
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
@@ -3510,6 +3532,36 @@ mod tests {
                 })
             ),
             "a crease the faces' run decides is built"
+        );
+        // Printed a millimetre off that crease, the edge is told so, and
+        // not that the two faces may be one.
+        let mut off = folded_discs(4e-6);
+        let edge = off.edges.get_mut(&1).unwrap();
+        edge.carrier = match &edge.carrier {
+            Curve3::Line(line) => Curve3::line(line.origin + Vec3::new(1e-3, 0.0, 0.0), line.dir),
+            other => panic!("a chord: {other:?}"),
+        };
+        let refused = choose(
+            &off,
+            1,
+            &off.edges[&1],
+            (0, 1),
+            Tol::witness(),
+            FileBand::test(1e-6),
+        )
+        .map(|c| c.carrier);
+        assert!(
+            matches!(
+                refused,
+                Err(StepImportError::Interpretation {
+                    refusal: crate::interpret::Refusal::EvidenceMiss {
+                        reading: Reading::EdgeOnDescription,
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "a printed curve off its crease keeps its own refusal: {refused:?}"
         );
         match read(1e-7) {
             Err(StepImportError::Interpretation {

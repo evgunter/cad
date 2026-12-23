@@ -541,6 +541,18 @@ impl FileBand {
         }
     }
 
+    /// The refusal of a set no record of which holds every face
+    /// ([`Refusal::Unheld`]).
+    pub(crate) fn unheld(self, reading: Reading, gap: f64, step: f64) -> Refusal {
+        Refusal::Unheld {
+            reading,
+            gap,
+            step,
+            k: self.band.k(),
+            run_eps: self.run_eps,
+        }
+    }
+
     /// `gap` read under `name`, refused unless it reads Zero: a decision
     /// whose one passing arm is "the file's statements agree within its
     /// band", so its refused arms are misses, past the band
@@ -704,6 +716,26 @@ pub enum Refusal {
         /// The run's ε (metres), which floors the band.
         run_eps: f64,
     },
+    /// **A set of records no one of which holds every face**: each reads
+    /// one locus with the next at the band the file is read at, and the
+    /// farthest face stands `gap` off the first of them stated, more than
+    /// the band's zero, as some face does off every other. An ε_in at or
+    /// above `gap` lets the first hold them all; a band that reads `step`
+    /// apart, so both ε_in and the run's ε below `step / K`, parts that
+    /// face from the first.
+    Unheld {
+        /// The reading (its decision).
+        reading: Reading,
+        /// The farthest face's distance from the first record, in metres.
+        gap: f64,
+        /// The widest step that the chain of records between the two
+        /// cannot do without, in metres.
+        step: f64,
+        /// The band's K.
+        k: f64,
+        /// The run's ε (metres), which floors the band.
+        run_eps: f64,
+    },
     /// **A length the band cannot tell from zero**: a positive length a
     /// construction takes only positive (a radius, a semi-axis) that does
     /// not read apart from zero at the band the file is read at. Reading
@@ -796,6 +828,20 @@ impl Refusal {
                 Readable(eps_in),
                 Readable(run_eps)
             ),
+            Self::Unheld {
+                reading,
+                gap,
+                run_eps,
+                ..
+            } => format!(
+                "a set of surface records reads each as one with the next at the band the file is \
+                 read at (from the larger of its declared ε_in = {} m and this run's tolerance \
+                 {} m), and no record of it holds every face: a face on this one stands {} m \
+                 ({reading}) off the first stated",
+                Readable(eps_in),
+                Readable(run_eps),
+                Readable(gap)
+            ),
             Self::InvalidRoot { what, value, unit } => format!(
                 "{what}: it reads {value} {unit}, which no kernel construction takes at any ε_in"
             ),
@@ -825,7 +871,9 @@ impl Refusal {
     }
 
     /// [`Self::ending`] with the decision's own `lever` (the move that
-    /// makes the reading true) in place of re-exporting the file.
+    /// makes the reading true) in place of re-exporting the file. A set no
+    /// record holds ([`Self::Unheld`]) names neither: the file may state
+    /// its surfaces exactly, and stating it again changes nothing.
     pub(crate) fn ending_with(&self, lever: &str, eps_in: f64) -> String {
         use geom_core::Readable;
         match *self {
@@ -860,6 +908,18 @@ impl Refusal {
             } => format!(
                 "Recourse: {lever}, or, if this length is intended, {}",
                 finer(length / k, eps_in, run_eps)
+            ),
+            Self::Unheld {
+                gap,
+                step,
+                k,
+                run_eps,
+                ..
+            } => format!(
+                "Recourse: to keep the records apart, {}, or, to make them one, import with \
+                 ε_in ≥ {} m",
+                finer(step / k, eps_in, run_eps),
+                Readable(gap)
             ),
             Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
                 format!("Recourse: {lever} from a valid model")

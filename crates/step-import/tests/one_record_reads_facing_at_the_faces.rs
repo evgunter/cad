@@ -169,3 +169,63 @@ fn a_record_in_the_files_band_of_its_sibling_refuses() {
         other => panic!("an in-band one-record ambiguity, got {other:?}"),
     }
 }
+
+/// **Records that part over their faces do not join, though their edges
+/// lie on both.** The top's plane records are restated. One is tilted about
+/// the x axis through its origin, with every edge left where it is (the
+/// first stated, by `#126`, or a later, by `#224`). Or all three move by
+/// 0.8 band zeros, two up and one down, which leaves every edge within the
+/// zero of each. At an edge they share the file refuses.
+#[test]
+fn records_that_part_over_their_faces_do_not_join_for_edges_on_both() {
+    // A sibling's far corner stands up to 1.5 mm from the record's origin
+    // along y.
+    let tilt = 3.0 * zero() / 1.5e-3;
+    let tilted = |direction: &str| {
+        with(
+            &freecad_fixture("fuse_boxes"),
+            &format!("{direction} = DIRECTION('',(0.,0.,1.));"),
+            &format!("{direction} = DIRECTION('',(0.,{tilt:e},1.));"),
+        )
+    };
+    let off_mm = 0.8 * zero() * 1e3;
+    let parted = [
+        ("#125 = CARTESIAN_POINT('',(0.,0.", off_mm),
+        ("#223 = CARTESIAN_POINT('',(0.,0.", -off_mm),
+        ("#335 = CARTESIAN_POINT('',(0.5,0.5", off_mm),
+    ]
+    .into_iter()
+    .fold(freecad_fixture("fuse_boxes"), |text, (origin, off)| {
+        with(
+            &text,
+            &format!("{origin},1.));"),
+            &format!("{origin},{:e}));", 1.0 + off),
+        )
+    });
+    for (what, text, read) in [
+        (
+            "#126 tilted",
+            tilted("#126"),
+            InterpretationReading::EdgeOnDescription,
+        ),
+        (
+            "#224 tilted",
+            tilted("#224"),
+            InterpretationReading::OneRecord,
+        ),
+        (
+            "the planes parted",
+            parted,
+            InterpretationReading::OneRecord,
+        ),
+    ] {
+        match import(&text) {
+            Err(e) => assert!(
+                e.render().contains(&format!("({read})")),
+                "{what}: {}",
+                e.render()
+            ),
+            Ok(imported) => panic!("{what}: it imports: {:?}", joins(&imported)),
+        }
+    }
+}

@@ -415,32 +415,10 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
     }
 }
 
-/// Each node's class under `links`, named by the least node in it.
-pub(crate) fn class_roots(
-    nodes: usize,
-    links: impl IntoIterator<Item = (usize, usize)>,
-) -> Vec<usize> {
-    let mut parent: Vec<usize> = (0..nodes).collect();
-    fn root(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
-    for (a, b) in links {
-        let (a, b) = (root(&mut parent, a), root(&mut parent, b));
-        if a != b {
-            parent[a.max(b)] = a.min(b);
-        }
-    }
-    (0..nodes).map(|n| root(&mut parent, n)).collect()
-}
-
 /// The connected classes of the relation graph, each as its relations'
 /// indices, in the order their least relation stands.
 fn classes(nodes: usize, relations: &[Relation]) -> Vec<Vec<usize>> {
-    let roots = class_roots(nodes, relations.iter().map(|r| r.nodes));
+    let roots = crate::classes::class_roots(nodes, relations.iter().map(|r| r.nodes));
     let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for (i, r) in relations.iter().enumerate() {
         by.entry(roots[r.nodes.0]).or_default().push(i);

@@ -23,4 +23,6 @@ nothing. Measured with the probe's scenes (96-gon rings, 0.05ε a band, ε =
 file within 0.45ε of it. Crests of 1.25, 2.45 and 5 ε still refuse, now
 because no record holds the whole bump, and the refusal states the crest's
 own height (1.25e-9, 2.45e-9, 5e-9 m) where it stated about 1.02 to 1.08 ε
-for all of them.
+for all of them. `a_faceted_bump_joins_whole_under_eps_and_refuses_past_it`
+(`crates/step-import/tests/one_record_forms_its_sets_first.rs`) pins the
+0.45 ε and the 1.25 ε crest on a square bump.

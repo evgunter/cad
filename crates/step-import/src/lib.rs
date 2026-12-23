@@ -134,9 +134,11 @@
 //! for `e` the larger of ε_in and the run's ε ([`interpret::file_band`]),
 //! with `[verdicts]`' three arms. A lane choice (which kind a carrier
 //! is) takes its closed form at Zero; a structural act (one record, a
-//! vertex at the seam) acts at Zero, keeps apart past the band, and
-//! refuses in it, naming what would decide it. One pass still reads ε_in
-//! as a raw distance, the C⁰-knot split
+//! vertex at the seam) acts at Zero, keeps apart past the band, and in it
+//! refuses where something is built on the answer, naming what would
+//! decide it: two records undecided as one stay two where their faces
+//! share no edge. One pass still reads ε_in as a raw distance, the C⁰-knot
+//! split
 //! (`work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 //! What interpretation moves is on the result's move ledger
 //! ([`StepImport::normalizations`]), never in the body. Certification
@@ -242,6 +244,7 @@ mod adopt;
 mod assemble;
 mod build;
 mod chart;
+mod classes;
 // `chart`'s randomized sweep, in a module of its own so the per-file test
 // gate can skip it without skipping `chart`'s deterministic rows.
 #[cfg(test)]
@@ -963,12 +966,16 @@ impl StepImport {
 /// whose volume is wide at this ε is NOT an error: it imports, and its
 /// caller measures it through `StepImport::Solid`'s `certificate`.
 ///
-/// A file `step_export::step_string` writes from a finished body is to
-/// import, at the tolerance the body was built at, to a body within ε of
-/// it (`docs/DESIGN.md` `[tolerance.boundary]`), not record for record:
-/// two records that read one locus at that tolerance come back as one
-/// ([`NormalizationKind::OneRecord`]), and two it leaves undecided come
-/// back as two where their faces share no edge.
+/// A file `step_export::step_string` writes from a finished body, imported
+/// at the tolerance the body was built at, comes back within ε of it and
+/// not record for record: two records that read one locus come back as one
+/// ([`NormalizationKind::OneRecord`]), and two left undecided come back as
+/// two where their faces share no edge. Two shapes of finished body are
+/// known to refuse instead: faces stepped by less than ε over a rise of
+/// more, where no record holds them all
+/// (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+/// and two faces folded a few ε past the band along a shared edge
+/// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
     text: &str,
     options: &ImportOptions,

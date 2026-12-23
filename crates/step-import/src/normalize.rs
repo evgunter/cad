@@ -530,7 +530,10 @@ fn seam_vertex_on_loop(
     };
     // An existing vertex already in the half-plane: measured
     // SPATIALLY, as certification will meter it — the distance from
-    // the vertex to the surface's own u = 0 locus at the vertex's v.
+    // the vertex to the surface's own u = 0 locus at the vertex's v. One
+    // that reads there decides it, wherever the loop states another the
+    // band leaves undecided.
+    let mut undecided = None;
     for u in &solid.faces[fi].loops[li].uses {
         let vid = use_start(solid, *u);
         let p = solid.vertices[&vid];
@@ -539,11 +542,14 @@ fn seam_vertex_on_loop(
             match file.read(Reading::BandSeamVertex, gap) {
                 Read::Zero => return Ok(vid),
                 Read::InBand => {
-                    return Err(file.refused(vid, file.ambiguous(Reading::BandSeamVertex, gap)));
+                    undecided.get_or_insert((vid, gap));
                 }
                 Read::Apart => {}
             }
         }
+    }
+    if let Some((vid, gap)) = undecided {
+        return Err(file.refused(vid, file.ambiguous(Reading::BandSeamVertex, gap)));
     }
     // No vertex there: split the rim arc whose parameter interval
     // crosses the azimuth. The crossing point is EXACT — the rim is a
@@ -704,6 +710,77 @@ mod tests {
     use super::*;
     use crate::entities::FaceSpec;
     use geom_core::{Point3, Vec3};
+
+    /// **The rim vertex on the seam is found whichever order the loop
+    /// states its vertices in.** A rim of radius 1 is split at the seam and
+    /// 5 µm past it, which the 1 µm band leaves undecided: the one on the
+    /// seam is the seam's vertex, and nothing is split. With the undecided
+    /// one alone the file refuses.
+    #[test]
+    fn a_vertex_on_the_seam_decides_it_before_an_undecided_one() {
+        const PAST: f64 = 5e-6;
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let surface = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let rim = Curve3::circle(Point3::origin(), z, geom_core::Size::fixture(1.0), x);
+        let arc = |start, end, t0, t1| EdgeSpec {
+            start,
+            end,
+            carrier: rim.clone(),
+            t0,
+            t1,
+            reversed: false,
+            curve: None,
+        };
+        let run = |order: &[u64]| {
+            let forward = |&edge: &u64| EdgeUse {
+                edge,
+                forward: true,
+            };
+            let mut solid = SolidSpec {
+                id: 1,
+                faces: vec![FaceSpec {
+                    id: 2,
+                    record: 20,
+                    sense: true,
+                    loops: vec![LoopSpec {
+                        outer: true,
+                        uses: order.iter().map(forward).collect(),
+                    }],
+                    band: false,
+                }],
+                edges: BTreeMap::from([
+                    (10, arc(1, 2, 0.0, PAST)),
+                    (11, arc(2, 1, PAST, TAU)),
+                    (12, arc(2, 2, PAST, TAU + PAST)),
+                ]),
+                vertices: BTreeMap::from([(1, rim.eval(0.0)), (2, rim.eval(PAST))]),
+                surfaces: crate::entities::records_of([(20, surface.clone())]),
+                band_seams: std::collections::BTreeSet::new(),
+            };
+            seam_vertex_on_loop(
+                &mut solid,
+                0,
+                0,
+                &surface,
+                FileBand::test(1e-6),
+                &mut || panic!("nothing is minted"),
+                &mut 0,
+            )
+        };
+        for order in [[10, 11], [11, 10]] {
+            assert_eq!(run(&order).unwrap(), 1, "{order:?}");
+        }
+        assert!(
+            matches!(
+                run(&[12]),
+                Err(StepImportError::Interpretation { id: 2, .. })
+            ),
+            "an undecided vertex alone refuses"
+        );
+    }
 
     /// A cone face whose loop states its seam twice in the SAME
     /// direction does not end that seam at a strut tip — the walk does

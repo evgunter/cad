@@ -1,67 +1,55 @@
 //! **Two records of one surface become one** (`[import]`, D7;
 //! `crates/topo/README.md` `[topo.one-record]`): an interpretation act.
 //!
-//! A file may state one locus as several surface records: a boolean
-//! union's re-tiled flat side arrives as coplanar `PLANE` records with
-//! different origins. Two records at rest are two surfaces, so records of
-//! one solid that the file's statements read as one locus at the file's
-//! band are made one before anything is built, in two steps.
+//! A file may state one locus as several surface records, as a boolean
+//! union's re-tiled flat side arrives as coplanar `PLANE`s of different
+//! origins. Records of one solid that read as one locus at the file's band
+//! are made one before anything is built, in two steps.
 //!
-//! **Sets first.** Two records are linked where some face of each face
-//! one way and those faces read Zero on both records, and a set is what
-//! the links connect. A set is of whole records: the faces citing one
-//! entity wear one record, so a record worn both ways brings every face
-//! it has, and the links of either facing join one set.
+//! **Sets first.** Two records are linked where they have faces facing one
+//! way and those faces read Zero, each on the other's record. A set is what
+//! the links connect. It is of whole records: a record worn both ways
+//! brings every face it has.
 //!
 //! **Then the kept record** (`[topo.one-record.kept]`,
-//! [`topo::first_that_holds`]): the earliest of the set in the DATA
-//! section that holds every face moving onto it, which is every face of
-//! the set's other records, whichever way it faces, each read against that
-//! record (`[coincidence.door]`: a verdict moves a face only onto a
-//! description it read that face against). A set no record holds refuses
-//! the file (`[topo.one-record.refusal]`), naming the face farthest off
-//! the first of them. Every reading is taken before any face moves. Each
-//! moved face's sense is restated so its material side is unchanged, and
-//! each joined record is reported ([`NormalizationKind::OneRecord`]).
+//! [`topo::first_that_holds`]): the earliest of the set in the DATA section
+//! that every face of the others, whichever way it faces, reads Zero on
+//! ([`held`]). A set no record holds refuses the file
+//! (`[topo.one-record.refusal]`), naming the record of the face farthest
+//! off the first stated. Every set is read before any face moves, and what
+//! a move does is what that reading proved ([`Join`]). Each joined record
+//! is reported ([`NormalizationKind::OneRecord`]).
 //!
-//! **An undecided pair is no link.** Two records in band of each other
-//! that no chain of Zeros connects stay two records: over faces that share
-//! no edge nothing import builds stands on that reading, and over faces
-//! that share one the edge's build reads the two surfaces itself, and
-//! refuses on this reading where it finds no edge there ([`undecided`]).
+//! **An undecided pair is no link.** Two records in band of each other that
+//! no chain of links connects stay two. Over faces that share no edge
+//! nothing is built on that reading. Over faces that share one, the edge's
+//! build reads the two surfaces itself, and refuses on this reading where
+//! it finds no curve between them ([`undecided`]).
 //!
-//! **A face's facing is its record's normal composed with its sense**,
-//! never the record's normal alone: a writer states opposite sides of a
-//! box on planes of one normal with opposite senses, and one side on
-//! either normal. Faces facing opposite ways on one locus (a stepped
-//! prism's two faces on one plane, material on opposite sides) link
-//! nothing: two entities stay two records, as an extrude of the outline
-//! leaves them, and one entity the file cites for both stays one record
-//! worn both ways, as `topo::union` of the two boxes leaves it. A round
-//! locus fixes its normal, so faces on two round records face one way
-//! exactly where their senses agree.
+//! **A face's facing is its record's normal composed with its sense**: a
+//! writer states opposite sides of a box on planes of one normal with
+//! opposite senses, and one side on either normal. Faces facing opposite
+//! ways on one locus (a stepped prism's two, material on opposite sides)
+//! link nothing. A round locus fixes its normal, so faces on two round
+//! records face one way exactly where their senses agree.
 //!
-//! **Decided at the faces, never at stored origins** ([`gap`]): how far a
-//! face lies from a record, over the region the face occupies
-//! ([`crate::reach::Reach`]). On a plane it is the farthest the face's
-//! boundary, and its own plane over that region, lies from the other
-//! plane, each affine and so read at the region's ends. On a round record
-//! (a cylinder, cone, sphere or torus) it is how far apart the two axes
-//! stand at the ends of the face's extent along them, with a centre's or
-//! an apex's offset, a tilt levered at the face's reach, and the
-//! difference of the radii ([`round_gap`]). A face with no region reads
-//! nothing, so it links nothing, and a set it would move in refuses.
+//! **The locus is read at the faces, never at stored origins** ([`gap`]),
+//! over the region each occupies ([`crate::reach::Reach`]). A face with no
+//! region reads nothing, so it links nothing, and a set it would move in
+//! refuses.
 //!
 //! Faces of different solids are never asked: they stay two records, with
 //! the contact rows the at-rest gate records. `topo`'s own act
-//! (`Body::one_record`) takes a built body and a token its deciding
-//! reading mints; this act runs on the file's interpreted shell before any
-//! body exists, so it shares the rule for which record is kept and takes
-//! its own readings.
+//! (`Body::one_record`) reads a built body's cells, and this one runs
+//! before any body exists: the two share the order a kept record is chosen
+//! in, and each takes its own reading of what a record holds.
+
+use std::collections::BTreeMap;
 
 use geom::Surface;
 use geom_core::{Point3, Vec3};
 
+use crate::classes::class_roots;
 use crate::entities::SolidSpec;
 use crate::error::StepImportError;
 use crate::interpret::Reading;
@@ -69,17 +57,29 @@ use crate::interpret::{FileBand, Read};
 use crate::reach::Reach;
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
+/// A face, and the region it occupies.
+struct Placed {
+    face: usize,
+    region: Option<Reach>,
+}
+
 /// A plane or round record of the shell, and the faces that wear it.
 struct Worn {
     record: u64,
-    faces: Vec<usize>,
+    faces: Vec<Placed>,
 }
 
-/// Why a record does not hold its set: the face farthest off it.
-struct Unheld {
-    face: usize,
-    /// How far, in metres; none where the face reads nothing.
-    gap: Option<f64>,
+/// Two of the records linked, by their places in the file's order, and how
+/// far the farther of them stands off the other.
+type Link = ((usize, usize), f64);
+
+/// **A record's faces, each read Zero on the record they move onto**.
+struct Join<'a> {
+    joined: &'a Worn,
+    /// Whether the two records' normals point one way.
+    agree: bool,
+    /// The farthest a face lies from the record it moves onto, in metres.
+    moved_by: f64,
 }
 
 /// Makes each set of `solid`'s records that read as one locus one record
@@ -90,66 +90,73 @@ pub(crate) fn one_record(
     sink: &mut Vec<StructureNormalization>,
 ) -> Result<(), StepImportError> {
     let worn = worn(solid);
-    let regions: Vec<Option<Reach>> = (0..solid.faces.len())
-        .map(|fi| Reach::of(solid, [fi]))
-        .collect();
-    let mut links = Vec::new();
+    let mut links: Vec<Link> = Vec::new();
     for (i, a) in worn.iter().enumerate() {
         for (j, b) in worn.iter().enumerate().skip(i + 1) {
-            if linked(solid, &regions, a, b, file) {
-                links.push((i, j));
-            }
+            links.extend(linked(solid, a, b, file).map(|apart| ((i, j), apart)));
         }
     }
-    let mut sets: std::collections::BTreeMap<usize, Vec<&Worn>> = std::collections::BTreeMap::new();
-    for (i, root) in crate::snap::class_roots(worn.len(), links)
+    let mut sets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (i, root) in class_roots(worn.len(), links.iter().map(|l| l.0))
         .into_iter()
         .enumerate()
     {
-        sets.entry(root).or_default().push(&worn[i]);
+        sets.entry(root).or_default().push(i);
     }
-    // Every set is read before any face moves.
-    let mut moves: Vec<(u64, &Worn, f64)> = Vec::new();
+    let mut moves: Vec<(u64, Vec<Join>)> = Vec::new();
     for set in sets.values().filter(|set| set.len() > 1) {
-        let k = topo::first_that_holds(set.len(), |k| unheld(solid, &regions, set, k, file))
-            .map_err(|off| refusal(solid, &off, file))?;
-        let kept = set[k].record;
-        for joined in set.iter().filter(|w| w.record != kept) {
-            let moved_by = farthest(solid, &regions, &joined.faces, kept)
-                .unwrap_or_else(|| unreachable!("a record that holds its set read each face"));
-            moves.push((kept, joined, moved_by));
-        }
+        let (first, rest) = (&set[0], &set[1..]);
+        let read = |k: &usize| {
+            let kept = worn[*k].record;
+            held(solid, others(&worn, set, *k), kept, file)
+                .map(|joins| (kept, joins))
+                .ok_or(())
+        };
+        moves.push(
+            topo::first_that_holds(first, rest, read)
+                .map_err(|()| refusal(solid, &worn, (*first, set), &links, file))?,
+        );
     }
-    for (kept, joined, moved_by) in moves {
-        let agree = charts_agree(solid, joined.record, kept)
-            .unwrap_or_else(|| unreachable!("a record that holds its set reads each facing"));
-        for &fi in &joined.faces {
-            let face = &mut solid.faces[fi];
-            face.sense = face.sense == agree;
-            face.record = kept;
+    for (kept, joins) in moves {
+        for join in joins {
+            for placed in &join.joined.faces {
+                let face = &mut solid.faces[placed.face];
+                // The material side is unchanged.
+                face.sense = face.sense == join.agree;
+                face.record = kept;
+            }
+            sink.push(StructureNormalization {
+                face: solid.faces[join.joined.faces[0].face].id,
+                kind: NormalizationKind::OneRecord {
+                    kept,
+                    joined: join.joined.record,
+                    moved_by: join.moved_by,
+                },
+                file_census: FaceCensus::EMPTY,
+                kernel_census: FaceCensus::EMPTY,
+            });
         }
-        sink.push(StructureNormalization {
-            face: solid.faces[joined.faces[0]].id,
-            kind: NormalizationKind::OneRecord {
-                kept,
-                joined: joined.record,
-                moved_by,
-            },
-            file_census: FaceCensus::EMPTY,
-            kernel_census: FaceCensus::EMPTY,
-        });
     }
     Ok(())
 }
 
+/// The records of `set` but its record `kept`.
+fn others<'a>(worn: &'a [Worn], set: &'a [usize], kept: usize) -> impl Iterator<Item = &'a Worn> {
+    set.iter().filter(move |&&i| i != kept).map(|&i| &worn[i])
+}
+
 /// The plane and round records `solid`'s faces wear, in the file's order.
 fn worn(solid: &SolidSpec) -> Vec<Worn> {
-    let mut by: std::collections::BTreeMap<(usize, u64), Vec<usize>> =
-        std::collections::BTreeMap::new();
+    let mut by: BTreeMap<(usize, u64), Vec<Placed>> = BTreeMap::new();
     for (fi, face) in solid.faces.iter().enumerate() {
         let surface = solid.surface_of(face);
         if matches!(surface, Surface::Plane { .. }) || round(surface) {
-            by.entry(solid.order(face.record)).or_default().push(fi);
+            by.entry(solid.order(face.record))
+                .or_default()
+                .push(Placed {
+                    face: fi,
+                    region: Reach::of(solid, [fi]),
+                });
         }
     }
     by.into_iter()
@@ -171,88 +178,65 @@ fn charts_agree(solid: &SolidSpec, a: u64, b: u64) -> Option<bool> {
     (a.kind() == b.kind()).then_some(true)
 }
 
-/// Whether faces of `a` and `b` facing one way read as one locus: each
-/// Zero on the other's record, at the file's band.
-fn linked(
-    solid: &SolidSpec,
-    regions: &[Option<Reach>],
-    a: &Worn,
-    b: &Worn,
-    file: FileBand,
-) -> bool {
-    let Some(agree) = charts_agree(solid, a.record, b.record) else {
-        return false;
-    };
-    let facing = |w: &Worn, sense: bool| -> Vec<usize> {
-        w.faces
-            .iter()
-            .copied()
-            .filter(|&fi| solid.faces[fi].sense == sense)
-            .collect()
-    };
-    [true, false].into_iter().any(|sense| {
-        let (fa, fb) = (facing(a, sense), facing(b, sense == agree));
-        if fa.is_empty() || fb.is_empty() {
-            return false;
-        }
-        [(&fa, b.record), (&fb, a.record)]
-            .into_iter()
-            .all(|(faces, on)| {
-                farthest(solid, regions, faces, on)
-                    .is_some_and(|gap| file.read(Reading::OneRecord, gap) == Read::Zero)
-            })
-    })
+/// Whether `a` and `b` are linked: some of their faces face one way, and
+/// those read Zero at the file's band, each on the other's record. How far
+/// apart they read there, in metres; `None` for no link.
+fn linked(solid: &SolidSpec, a: &Worn, b: &Worn, file: FileBand) -> Option<f64> {
+    let agree = charts_agree(solid, a.record, b.record)?;
+    [true, false]
+        .into_iter()
+        .filter_map(|sense| {
+            let off = |w: &Worn, sense: bool, on: u64| {
+                let facing = |p: &&Placed| solid.faces[p.face].sense == sense;
+                farthest(solid, w.faces.iter().filter(facing), on)
+            };
+            let apart = off(a, sense, b.record)?.max(off(b, sense == agree, a.record)?);
+            (file.read(Reading::OneRecord, apart) == Read::Zero).then_some(apart)
+        })
+        .reduce(f64::min)
 }
 
-/// The farthest any of `faces` lies from `record` ([`gap`]); `None` where
-/// one reads nothing.
-fn farthest(
+/// The farthest any of `faces` lies from `record` ([`gap`]); `None` for no
+/// faces, and where one reads nothing.
+fn farthest<'a>(
     solid: &SolidSpec,
-    regions: &[Option<Reach>],
-    faces: &[usize],
+    faces: impl IntoIterator<Item = &'a Placed>,
     record: u64,
 ) -> Option<f64> {
-    faces.iter().try_fold(0.0_f64, |far, &fi| {
-        Some(far.max(gap(solid, regions[fi].as_ref(), fi, record)?))
-    })
+    faces
+        .into_iter()
+        .try_fold(None, |far: Option<f64>, placed| {
+            let apart = gap(solid, placed, record)?;
+            Some(Some(far.map_or(apart, |far| far.max(apart))))
+        })
+        .flatten()
 }
 
-/// **The set read against its `k`th record**: of the faces that would
-/// move onto it, the one farthest off it where one does not read Zero;
-/// none where the record holds them all.
-fn unheld(
+/// **What moves where record `kept` holds `joining`**: each of those
+/// records, every face of it read Zero on `kept`; `None` where one is not.
+fn held<'a>(
     solid: &SolidSpec,
-    regions: &[Option<Reach>],
-    set: &[&Worn],
-    k: usize,
+    joining: impl Iterator<Item = &'a Worn>,
+    kept: u64,
     file: FileBand,
-) -> Option<Unheld> {
-    let kept = set[k].record;
-    let mut worst: Option<Unheld> = None;
-    for w in set.iter().filter(|w| w.record != kept) {
-        let faces = charts_agree(solid, w.record, kept).is_some();
-        for &face in &w.faces {
-            let gap = gap(solid, regions[face].as_ref(), face, kept).filter(|_| faces);
-            if gap.is_some_and(|gap| file.read(Reading::OneRecord, gap) == Read::Zero) {
-                continue;
-            }
-            // Only the first record's refusal is reported.
-            if k > 0 {
-                return Some(Unheld { face, gap });
-            }
-            let size = |gap: Option<f64>| gap.unwrap_or(f64::INFINITY);
-            if worst.as_ref().is_none_or(|w| size(gap) > size(w.gap)) {
-                worst = Some(Unheld { face, gap });
-            }
-        }
-    }
-    worst
+) -> Option<Vec<Join<'a>>> {
+    joining
+        .map(|joined| {
+            let agree = charts_agree(solid, joined.record, kept)?;
+            let moved_by = farthest(solid, &joined.faces, kept)?;
+            (file.read(Reading::OneRecord, moved_by) == Read::Zero).then_some(Join {
+                joined,
+                agree,
+                moved_by,
+            })
+        })
+        .collect()
 }
 
-/// **The refusal of an edge the build cannot describe between two faces
-/// undecided as one locus**: faces `plus` and `minus` facing one way,
-/// each other's records in the file's band. `None` for any other pair,
-/// whose refusal is the build's own.
+/// **The refusal of an edge between two faces undecided as one locus**,
+/// where the build finds no curve: faces `plus` and `minus` facing one way,
+/// the farther of them off the other's record in the file's band. `None`
+/// for any other pair, whose refusal is the build's own.
 pub(crate) fn undecided(
     solid: &SolidSpec,
     (plus, minus): (usize, usize),
@@ -263,43 +247,83 @@ pub(crate) fn undecided(
     if (a.sense == b.sense) != agree {
         return None;
     }
-    let one = |fi: usize, record: u64| gap(solid, Reach::of(solid, [fi]).as_ref(), fi, record);
-    let gap = one(plus, b.record)?.max(one(minus, a.record)?);
+    let off = |face: usize, record: u64| {
+        let region = Reach::of(solid, [face]);
+        gap(solid, &Placed { face, region }, record)
+    };
+    let apart = off(plus, b.record)?.max(off(minus, a.record)?);
     let later = std::cmp::max_by_key(a.record, b.record, |&r| solid.order(r));
-    (file.read(Reading::OneRecord, gap) == Read::InBand)
-        .then(|| file.refused(later, file.ambiguous(Reading::OneRecord, gap)))
+    (file.read(Reading::OneRecord, apart) == Read::InBand)
+        .then(|| file.refused(later, file.ambiguous(Reading::OneRecord, apart)))
 }
 
-/// The refusal of a set no record holds: the file states a chain of
-/// records each one with the next, and the face of `off` misses the first
-/// of them.
-fn refusal(solid: &SolidSpec, off: &Unheld, file: FileBand) -> StepImportError {
-    let face = &solid.faces[off.face];
-    match off.gap.map(|gap| file.agree(Reading::OneRecord, gap)) {
-        Some(Err(miss)) => file.refused(face.record, miss),
-        Some(Ok(())) => unreachable!("an unheld set's worst face does not read Zero"),
-        None => StepImportError::Topology {
-            id: face.id,
-            what: "a face whose surface record is one with another's, and which has no region \
-                   to read against that other",
-        },
+/// The refusal of `set`, which no record of it holds, by the face farthest
+/// off `first`, the first stated.
+fn refusal(
+    solid: &SolidSpec,
+    worn: &[Worn],
+    (first, set): (usize, &[usize]),
+    links: &[Link],
+    file: FileBand,
+) -> StepImportError {
+    let on = worn[first].record;
+    let size = |off: Option<f64>| off.unwrap_or(f64::INFINITY);
+    let (mut from, mut face, mut worst) = (first, worn[first].faces[0].face, Some(0.0));
+    for &i in set.iter().filter(|&&i| i != first) {
+        for placed in &worn[i].faces {
+            let off = gap(solid, placed, on);
+            if size(off) > size(worst) {
+                (from, face, worst) = (i, placed.face, off);
+            }
+        }
+    }
+    let topology = |what| StepImportError::Topology {
+        id: solid.faces[face].id,
+        what,
+    };
+    match worst {
+        None => topology(
+            "a face whose surface record is one with another's, and which has no region to read \
+             against that other",
+        ),
+        Some(apart) if file.read(Reading::OneRecord, apart) == Read::Zero => topology(
+            "a face in a set of surface records each one with the next, two of them square to \
+             each other, so which way a face on one faces on the other is unread",
+        ),
+        Some(apart) => {
+            // The least step at which links no wider still connect the two.
+            let mut steps: Vec<f64> = links.iter().map(|l| l.1).collect();
+            steps.sort_by(f64::total_cmp);
+            let connects = |step: f64| {
+                let within = links.iter().filter(|l| l.1 <= step).map(|l| l.0);
+                let roots = class_roots(worn.len(), within);
+                roots[first] == roots[from]
+            };
+            let step = steps[..].partition_point(|&step| !connects(step));
+            let step = steps.get(step).copied().unwrap_or(apart);
+            file.refused(
+                worn[from].record,
+                file.unheld(Reading::OneRecord, apart, step),
+            )
+        }
     }
 }
 
-/// **How far face `fi` lies from `record`**, in metres, over the region
-/// the face occupies (`region`): where it is, and what its own record says of it
-/// there. `None` where the face has no region, or the two records are of
-/// two kinds.
-fn gap(solid: &SolidSpec, region: Option<&Reach>, fi: usize, record: u64) -> Option<f64> {
-    let region = region?;
-    let (own, to) = (solid.surface(fi), &solid.surfaces[&record].surface);
-    let gap = match (own, to) {
+/// **How far a face lies from `record`**, in metres, over the region it
+/// occupies: where it is, and what its own record says of it there. On
+/// planes both are affine, and read at the region's ends ([`plane_gap`]);
+/// two round records are read against each other ([`round_gap`]). `None`
+/// where the face has no region, or the two records are of two kinds.
+fn gap(solid: &SolidSpec, placed: &Placed, record: u64) -> Option<f64> {
+    let region = placed.region.as_ref()?;
+    let (own, to) = (solid.surface(placed.face), &solid.surfaces[&record].surface);
+    let apart = match (own, to) {
         (&Surface::Plane { frame: own }, &Surface::Plane { frame: to }) => {
             plane_gap(own, to, region)
         }
         _ => round_gap(to, own, region)?,
     };
-    gap.is_finite().then_some(gap)
+    apart.is_finite().then_some(apart)
 }
 
 /// The farthest the region of a face on plane `own`, and `own` itself over
@@ -307,13 +331,13 @@ fn gap(solid: &SolidSpec, region: Option<&Reach>, fi: usize, record: u64) -> Opt
 /// and of its foot on `own`, are both affine in `p`.
 fn plane_gap(own: geom::Frame<f64>, to: geom::Frame<f64>, region: &Reach) -> f64 {
     let height = |f: geom::Frame<f64>| f.axis().dot(f.origin() - Point3::origin());
-    let farthest = |dir: Vec3<f64>, level: f64| {
+    let off = |dir: Vec3<f64>, level: f64| {
         let (lo, hi) = region.along(dir);
         (lo - level).abs().max((hi - level).abs())
     };
     let (n, m) = (own.axis(), to.axis());
     let cosine = n.dot(m);
-    farthest(m, height(to)).max(farthest(m - n * cosine, height(to) - height(own) * cosine))
+    off(m, height(to)).max(off(m - n * cosine, height(to) - height(own) * cosine))
 }
 
 /// A cylinder, cone, sphere or torus.
@@ -562,14 +586,8 @@ mod tests {
     /// end on that first one, each facing its own way.
     #[test]
     fn a_record_worn_both_ways_is_one_set_with_the_records_either_side() {
-        for order in [
-            [20, 21, 22],
-            [20, 22, 21],
-            [21, 20, 22],
-            [21, 22, 20],
-            [22, 20, 21],
-            [22, 21, 20],
-        ] {
+        for order in topo::test_support::meeting::orders(3) {
+            let order = [0, 1, 2].map(|i| 20 + order[i] as u64);
             let faces = [
                 (0.0, 20, true),
                 (2.0, 21, true),
@@ -612,11 +630,11 @@ mod tests {
             match run(squares(&records, &far)).map(|(worn, _)| worn) {
                 Err(StepImportError::Interpretation {
                     id,
-                    refusal: crate::interpret::Refusal::MissInBand { reading, miss },
+                    refusal: crate::interpret::Refusal::Unheld { reading, gap, .. },
                     ..
                 }) => {
                     assert_eq!((id, reading), (records[1].0, Reading::OneRecord));
-                    assert!((miss - 2.1e-6).abs() < 1e-9, "{records:?}: {miss:e}");
+                    assert!((gap - 2.1e-6).abs() < 1e-9, "{records:?}: {gap:e}");
                 }
                 other => panic!("{records:?}: a set no record holds refuses: {other:?}"),
             }
@@ -634,6 +652,33 @@ mod tests {
             let (worn, joins) = run(squares(&records, &faces)).unwrap();
             assert_eq!(worn, [(20, true), (21, true)], "{records:?}");
             assert!(joins.is_empty(), "{records:?}: {joins:?}");
+        }
+    }
+
+    /// **Two faces are undecided as one locus only where they face one
+    /// way.** Two squares 5 µm apart in height, each on its own record:
+    /// facing one way the pair is undecided, and facing opposite ways it is
+    /// no question of one locus, whatever the distance.
+    #[test]
+    fn a_pair_facing_opposite_ways_is_never_undecided_as_one() {
+        let file = crate::interpret::FileBand::test(1e-6);
+        for (senses, asked) in [
+            ([true, true], true),
+            ([false, false], true),
+            ([true, false], false),
+            ([false, true], false),
+        ] {
+            let faces = [(0.0, 20, senses[0]), (2.0, 21, senses[1])];
+            let mut solid = squares(&[(20, 0.0), (21, 0.0)], &faces);
+            let Surface::Plane { frame } = &mut solid.surfaces.get_mut(&21).unwrap().surface else {
+                panic!("a plane")
+            };
+            *frame = geom::Frame::new(Point3::new(0.0, 0.0, 5e-6), frame.axis(), frame.u_ref());
+            assert_eq!(
+                undecided(&solid, (0, 1), file).is_some(),
+                asked,
+                "{senses:?}"
+            );
         }
     }
 

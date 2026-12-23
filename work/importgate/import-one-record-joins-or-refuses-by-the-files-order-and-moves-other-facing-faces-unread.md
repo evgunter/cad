@@ -44,8 +44,9 @@ first Zero and refuse an in-band pair, so the build is what is left.
 `step_import::one_record` reads every pair first, connects whole records by
 their Zero readings, and then keeps, of each set, the earliest in the file
 that holds every face moving onto it; planes and round records go through the
-one pass, and the choice is `topo::first_that_holds`, which topo's own class
-reading calls too. By finding:
+one pass. topo and import share the order in which a kept record is chosen
+(`topo::first_that_holds`), and each keeps its own reading of what it is for
+a record to hold a face. By finding:
 
 1. An undecided pair is no link and refuses nothing here, so what joins does
    not turn on the order (`one_record_forms_its_sets_first`, every order of
@@ -55,8 +56,12 @@ reading calls too. By finding:
 3. Every face of a joined record is read against the kept one, whichever way
    it faces; a record it does not read Zero against does not hold the set.
 4. The posts export and import back at 0, 0.5, 5 and 50 ε, and so do two
-   coaxial collars, their round twin. `import_step`'s doc says what an export
-   comes back as.
+   coaxial collars, their round twin. **Not every export does.** A
+   staircase of steps each under ε is a set no record holds, and refuses
+   (`a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import`), and a
+   prism folded just past the band refuses at another stage
+   (`an-extruded-prism-folded-just-past-the-band-does-not-re-import`).
+   `import_step`'s doc says what an export comes back as, and names both.
 5. `interpret`'s module doc says where in band refuses.
 
 An undecided pair whose faces share an edge is the edge's to decide
