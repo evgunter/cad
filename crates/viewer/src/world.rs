@@ -157,7 +157,7 @@ fn taken_by(
 /// family's own ([`Doc::member_envs`], the evaluator's enumeration).
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
-fn members_read(
+pub(crate) fn members_read(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     family: RecipeNodeId,
@@ -219,7 +219,7 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
 /// it takes ([`taken_by`]), in field order.
-fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
+pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };
@@ -249,7 +249,9 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// dispatch [`crate::sketch::committed`] draws by and every display
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
-/// once. Drawn whenever its value landed, whatever reads it.
+/// once. It is drawn whatever reads it: from its value where that
+/// landed, and for a profile that failed, as the loops it wrote
+/// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
@@ -300,7 +302,7 @@ pub fn draws_something(node: &Node<ProfileProgram>) -> bool {
 
 /// **How the drawn picture differs from the document's default**
 /// ([`Picture::showing`]): the bodies the author's toggles show, and
-/// the node the picture stands before, if any
+/// the nodes the picture stands before, if any
 /// ([`crate::display::DisplayState::set_before`]). Display state, and
 /// the third part of the picture's key
 /// ([`crate::pickindex::PictureKey`]), compared by both. Shared, so a
@@ -308,7 +310,7 @@ pub fn draws_something(node: &Node<ProfileProgram>) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Shown {
     nodes: std::sync::Arc<BTreeSet<RecipeNodeId>>,
-    before: Option<RecipeNodeId>,
+    before: std::sync::Arc<BTreeSet<RecipeNodeId>>,
 }
 
 impl Shown {
@@ -321,16 +323,16 @@ impl Shown {
     pub fn of(nodes: BTreeSet<RecipeNodeId>) -> Self {
         Self {
             nodes: std::sync::Arc::new(nodes),
-            before: None,
+            before: std::sync::Arc::default(),
         }
     }
 
-    /// The same show, the picture standing before `node`
-    /// ([`Picture::before`]), or at the document's end for `None`.
+    /// The same show, the picture standing before each of `nodes`
+    /// ([`Picture::before`]), or at the document's end for none.
     #[must_use]
-    pub fn standing_before(self, node: Option<RecipeNodeId>) -> Self {
+    pub fn standing_before(self, nodes: BTreeSet<RecipeNodeId>) -> Self {
         Self {
-            before: node,
+            before: std::sync::Arc::new(nodes),
             ..self
         }
     }
@@ -340,9 +342,9 @@ impl Shown {
         &self.nodes
     }
 
-    /// The node the picture stands before, if any.
-    pub fn before(&self) -> Option<RecipeNodeId> {
-        self.before
+    /// The nodes the picture stands before, none at the document's end.
+    pub fn before(&self) -> &BTreeSet<RecipeNodeId> {
+        &self.before
     }
 }
 
@@ -374,6 +376,10 @@ impl RunStanding {
                 .copied()
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
+                // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
+                // value, or a family evaluated once per member); the tree's re-read moves a
+                // standing between failed and poisoned, never to or from a value, and the hover on
+                // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
                 .collect(),
         ))
@@ -420,35 +426,53 @@ pub struct Picture {
 impl Picture {
     /// The picture `doc` draws, its readers' values `standing`'s.
     pub fn of(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Self {
-        Self::without(doc, standing, &BTreeSet::new())
+        Self::before(doc, standing, &BTreeSet::new())
     }
 
-    /// **The picture `doc` drew before `node`**: [`Picture::of`] with
-    /// `node` and every node that reads it ([`at_and_after`]) left out,
-    /// as readers and as drawings both — what the document showed
-    /// before `node` took over what it reads. A pick on it names only
-    /// what stands upstream of `node`, which is what a re-pick of one
-    /// of `node`'s reads may name ([`crate::combine::RepickTool`]).
-    pub fn before(doc: &Doc<ProfileProgram>, standing: &RunStanding, node: RecipeNodeId) -> Self {
-        Self::without(doc, standing, &at_and_after(doc, node))
-    }
-
-    /// [`Picture::of`] over the document less `left_out`: those nodes
-    /// neither take a body nor are drawn.
-    fn without(
+    /// **The picture `doc` drew before `nodes`**: [`Picture::of`] with
+    /// each of them and every node that reads one ([`at_and_after`]) left
+    /// out, as readers and as drawings both — what the document showed
+    /// before they took over what they read. A pick on it names only
+    /// what stands upstream of them, which is what a re-pick of one
+    /// of a node's reads may name ([`crate::combine::RepickTool`]).
+    ///
+    /// A copy left out for what it reads takes its body with it, unless
+    /// something else left out read that body too: a body drawn only
+    /// through copies is not drawn at its own origin because its copies
+    /// are away.
+    pub fn before(
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
-        left_out: &BTreeSet<RecipeNodeId>,
+        nodes: &BTreeSet<RecipeNodeId>,
     ) -> Self {
+        let left_out = &at_and_after(doc, nodes);
+        let copy_away = |id: RecipeNodeId| {
+            left_out.contains(&id)
+                && !nodes.contains(&id)
+                && doc.node(id).is_some_and(Node::makes_a_copy)
+        };
+        let given_back: BTreeSet<RecipeNodeId> = left_out
+            .iter()
+            .filter(|&&id| !copy_away(id))
+            .flat_map(|&id| takes(doc, id))
+            .map(|(at, _)| at)
+            .collect();
         // Per node: `None` where some read with a value takes it whole,
         // else the bodies such reads take alone; and the same of the
         // reads with no value, which give back what they read.
         let mut taken: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut freed: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut stand_ins = Vec::new();
-        for id in doc.ids().into_iter().filter(|id| !left_out.contains(id)) {
+        for id in doc.ids() {
             let valued = !standing.lacks(id);
+            let away = copy_away(id);
+            if left_out.contains(&id) && !(away && valued) {
+                continue;
+            }
             for (at, covers) in takes(doc, id) {
+                if away && given_back.contains(&at) {
+                    continue;
+                }
                 let into = if valued { &mut taken } else { &mut freed };
                 let entry = into.entry(at).or_insert_with(|| Some(BTreeSet::new()));
                 match (&covers, entry.as_mut()) {
@@ -505,18 +529,15 @@ impl Picture {
     }
 
     /// **The picture `doc` draws with `shown` drawn too**: [`Picture::of`],
-    /// or [`Picture::before`] the node `shown` stands before, covers and
+    /// or [`Picture::before`] the nodes `shown` stands before, covers and
     /// all, and every body of a node `shown` names drawn whole where it
     /// stands, a `⊔` as its pieces — an operand a boolean took over, a
     /// fillet's input, a piece of a hidden `⊔` drawn on its own. A show
     /// of a node the picture stands before or after draws nothing. What
     /// a show adds is the picture's only: the product is the document's.
     pub fn showing(doc: &Doc<ProfileProgram>, standing: &RunStanding, shown: &Shown) -> Self {
-        let left_out = shown
-            .before()
-            .map(|node| at_and_after(doc, node))
-            .unwrap_or_default();
-        let mut picture = Self::without(doc, standing, &left_out);
+        let left_out = at_and_after(doc, shown.before());
+        let mut picture = Self::before(doc, standing, shown.before());
         for &node in shown.nodes() {
             if left_out.contains(&node) || !doc.node(node).is_some_and(builds_a_body) {
                 continue;
@@ -666,21 +687,29 @@ fn pieces(
     }
 }
 
-/// **`node` and every node that reads it**, directly or through
-/// another — what [`Picture::before`] leaves out. Empty for a node
-/// `doc` does not hold.
+/// **Each of `nodes` and every node that reads one**, directly or
+/// through another — what [`Picture::before`] leaves out. A node `doc`
+/// does not hold adds nothing.
 ///
 /// The relation is [`Doc::upstream`]'s, the edges a node is scheduled
 /// by, which is the one the slot door's cycle check walks
 /// (`EditError::WouldCycle`): a node outside this set is exactly one a
-/// read of `node`'s may reach without a cycle. It is not
+/// read of theirs may reach without a cycle. It is not
 /// [`crate::graph::RecipeGraph::downstream_cone`]'s, though it walks
 /// with the same [`crate::graph::cone`]: the recipe graph holds boxes
 /// only (no space or world node to pass through), adds the definer of
 /// a space a seat reads as an arrow, and is built with every box's row
 /// from an evaluation and the part files.
-pub fn at_and_after(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-    if doc.node(node).is_none() {
+pub fn at_and_after<'n>(
+    doc: &Doc<ProfileProgram>,
+    nodes: impl IntoIterator<Item = &'n RecipeNodeId>,
+) -> BTreeSet<RecipeNodeId> {
+    let mut held = nodes
+        .into_iter()
+        .copied()
+        .filter(|&node| doc.node(node).is_some())
+        .peekable();
+    if held.peek().is_none() {
         return BTreeSet::new();
     }
     let mut readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
@@ -689,9 +718,13 @@ pub fn at_and_after(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<R
             readers.entry(read).or_default().push(id);
         }
     }
-    let mut after = crate::graph::cone(node, |at| readers.get(&at).cloned().unwrap_or_default());
-    after.insert(node);
-    after
+    held.flat_map(|node| {
+        let mut after =
+            crate::graph::cone(node, |at| readers.get(&at).cloned().unwrap_or_default());
+        after.insert(node);
+        after
+    })
+    .collect()
 }
 
 /// **The spaces the picture shows** ([`Picture::shown_spaces`]).
@@ -772,15 +805,103 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
     })
 }
 
+/// **The `⊔` whose copy `placement` is**, where it places one: a group of
+/// bodies placed as one body.
+pub fn group_copied(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    copy_source(doc, placement, 0)
+        .map(|source| source.operation)
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
+}
+
+/// **The placements a pick on `node` of the entity `name` stands
+/// through**, the picked piece's own first and the copy drawn last. A
+/// piece of a placed `⊔` carries the `⊔`'s name for it, which says the
+/// member ([`pncad::document::member_reading`], A11's walk), so the walk
+/// goes from the group's placement to the member's, and on through a
+/// member that is itself a placed `⊔`. A `⊔` read by a `⊔` with no
+/// placement between adds none: it moves nothing. A member that repeats
+/// is its pattern's one placement, and a member that is no copy, native
+/// to the group's space, adds none. A copy of anything else is one
+/// placement, and a node that is no copy, none.
+pub fn placements_through(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    name: Option<&pncad::prelude::StableName>,
+) -> Vec<RecipeNodeId> {
+    let copies = |at: RecipeNodeId| doc.node(at).is_some_and(Node::makes_a_copy);
+    let mut through: Vec<RecipeNodeId> = copies(node).then_some(node).into_iter().collect();
+    let mut next = name.map(|name| pncad::document::SitedRef::new(node, name.clone()));
+    while let Some(head) = next.take() {
+        let Some((member, inner)) = pncad::document::member_reading(doc, &head) else {
+            break;
+        };
+        let at = member.instance;
+        if !copies(at) {
+            break;
+        }
+        if !through.contains(&at) {
+            through.push(at);
+        }
+        next = group_copied(doc, at).map(|group| pncad::document::SitedRef::new(group, inner));
+    }
+    through.reverse();
+    through
+}
+
+/// The `⊔`s that read `node`, in document order.
+pub(crate) fn groups_over(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> impl Iterator<Item = RecipeNodeId> + '_ {
+    doc.ids().into_iter().filter(move |&id| {
+        matches!(doc.node(id), Some(Node::Assemble { .. }))
+            && takes(doc, id).iter().any(|&(read, _)| read == node)
+    })
+}
+
+/// **The `⊔`s that hide `placement`'s copy in its own space**: each that
+/// reads the copy and that some placement copies, itself or as a `⊔`
+/// reads it, so the picture draws the group where it is placed and not
+/// the copy where it stands. The picture standing before them all
+/// ([`Picture::before`]) draws the copy, and what stands beside it, in
+/// their space.
+pub fn hiding_groups(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+    groups_over(doc, placement)
+        .filter(|&group| !carried_through(doc, group).is_empty() || is_placed(doc, group))
+        .collect()
+}
+
+fn is_placed(doc: &Doc<ProfileProgram>, group: RecipeNodeId) -> bool {
+    !doc.placements_of(group).is_empty()
+}
+
+/// **Every way `node`'s body is carried into the picture by the groups it
+/// is in**: the placements of the `⊔`s that read it, innermost first,
+/// the last one's copy the drawing. A `⊔` read by a `⊔` with no placement
+/// between adds none, as [`placements_through`] counts them. Empty for a
+/// node in no placed group.
+pub fn carried_through(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<Vec<RecipeNodeId>> {
+    let mut ways = Vec::new();
+    for group in groups_over(doc, node) {
+        for placed in doc.placements_of(group) {
+            let further = carried_through(doc, placed);
+            if further.is_empty() {
+                ways.push(vec![placed]);
+            }
+            for way in further {
+                ways.push(core::iter::once(placed).chain(way).collect());
+            }
+        }
+        ways.extend(carried_through(doc, group));
+    }
+    ways
+}
+
 /// **Whether `placement` repeats its source**: it reaches an index its
 /// source does not, so it is a pattern's family and its values are the
 /// pattern's rule.
 pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
-    let Some(Node::Place { source, .. }) = doc.node(placement) else {
-        return false;
-    };
-    let own = doc.node_reach(placement);
-    !own.is_none() && own != doc.var_reach(source.read)
+    doc.repeats_source(placement)
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any
@@ -1343,21 +1464,87 @@ pub fn body_read(
     })
 }
 
+/// **The product's own `⊔`**: the one its slot reads, where nothing else
+/// does. It says what the product is made of and is no use of a body on
+/// its own, so a door that rewrites the product replaces it.
+pub fn products_own_list(doc: &Doc<ProfileProgram>) -> Option<RecipeNodeId> {
+    let read = doc.product()?;
+    doc.operation_of(read)
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
+        .filter(|&at| {
+            doc.output(at, 0)
+                .is_some_and(|out| doc.read_by_nothing_but_the_product(out))
+        })
+}
+
+/// **What the product reads outside the world**, in the slot's order:
+/// why it makes no body, whichever of its reads comes first.
+pub fn strays(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
+    strays_of(doc, &product_reads(doc))
+}
+
+/// Which of `reads` are of bodies outside the world, in order.
+pub(crate) fn strays_of(doc: &Doc<ProfileProgram>, reads: &[VarId]) -> Vec<VarId> {
+    reads
+        .iter()
+        .copied()
+        .filter(|&read| {
+            doc.space_of(read)
+                .is_some_and(|space| space != VarId::WORLD)
+        })
+        .collect()
+}
+
+/// **The read by which the product reads the body `var`**, itself or
+/// through sources; `None` where it does not.
+pub fn product_read_of(doc: &Doc<ProfileProgram>, var: VarId) -> Option<VarId> {
+    product_reads(doc)
+        .into_iter()
+        .find(|&read| same_body(doc, read, var))
+}
+
+/// Whether two reads name one body, through the sources they read.
+pub(crate) fn same_body(doc: &Doc<ProfileProgram>, a: VarId, b: VarId) -> bool {
+    a == b || doc.through_sources(a) == doc.through_sources(b)
+}
+
 /// **The copy the product door moves into the world rather than copy**:
 /// `node`'s copy where `node` is a placement (a `Place` or an instance)
-/// into a space other than the world whose copy nothing but the product
-/// slot reads — no operand, no mate pose, no pick
-/// ([`Doc::read_by_nothing_but_the_product`]). `None` for
-/// any other node. A copy whose own bundle reads that space is movable
-/// all the same: the door's target change is then held in its placement
-/// editor ([`crate::session::Refusal::TargetHeld`]).
+/// into a space other than the world whose copy nothing in that space
+/// reads and whose own constraints read nothing there. A reader the
+/// product's own `⊔` is not one ([`products_own_list`]), nor is one
+/// standing in another space, which cannot read it until it moves.
+/// `None` for any other node.
 pub fn movable_into_world(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<VarId> {
-    if !doc.node(node).is_some_and(Node::makes_a_copy) || doc.node_space(node) == Some(VarId::WORLD)
-    {
-        return None;
-    }
-    doc.output(node, 0)
-        .filter(|&copy| doc.read_by_nothing_but_the_product(copy))
+    let held = doc.node(node).filter(|held| held.makes_a_copy())?;
+    let space = doc
+        .node_space(node)
+        .filter(|&space| space != VarId::WORLD)?;
+    let copy = doc.output(node, 0)?;
+    let stands_on_it = held.bundle().into_iter().flatten().any(|constraint| {
+        constraint
+            .target_reads()
+            .into_iter()
+            .any(|&read| doc.space_of(read) == Some(space))
+    });
+    let own = products_own_list(doc);
+    let read_there = doc.ids().into_iter().any(|reader| {
+        if Some(reader) == own || reader == node {
+            return false;
+        }
+        let reads = doc.upstream(reader);
+        reads.contains(&node)
+            && match doc.node_space(reader) {
+                Some(stands) => stands == space,
+                // A reader in no space (a measure) reads the copy
+                // wherever it stands, unless it reads it against
+                // something there.
+                None => reads
+                    .iter()
+                    .any(|&other| other != node && doc.node_space(other) == Some(space)),
+            }
+    });
+    (!stands_on_it && !read_there).then_some(copy)
 }
 
 /// **The world copies of the body `read` names**, in document order:
@@ -1398,32 +1585,6 @@ pub fn product_without(doc: &Doc<ProfileProgram>, copy: VarId) -> Vec<Operand> {
         .filter(|&read| read != copy)
         .map(Operand::Var)
         .collect()
-}
-
-/// **Why no space is offered to put a new datum in** for a selection
-/// ([`datum_space`]).
-#[derive(Debug, Clone, PartialEq)]
-pub enum DatumSpaceFault {
-    /// The selected node stands in no space (a measure, say).
-    NoSpace {
-        /// The node, as said.
-        node: String,
-    },
-    /// The selected body's space is shown only through copies standing
-    /// in more than one space, so no one place it is drawn names a space.
-    InSpaces(InSpaces),
-}
-
-impl core::fmt::Display for DatumSpaceFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::NoSpace { node } => write!(
-                f,
-                "{node} stands in no space to put a datum in: select a body, or nothing for the world"
-            ),
-            Self::InSpaces(in_spaces) => in_spaces.fmt(f),
-        }
-    }
 }
 
 /// **Where the picture shows the space `space`** — the ONE walk of
@@ -1551,7 +1712,7 @@ pub fn drawn_space(
         [Some(space)] => Ok(*space),
         [None] | [] => Err(DrawnSpaceFault::NoSpace),
         _ => Err(DrawnSpaceFault::InSpaces(InSpaces {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
             spaces: spaces
                 .iter()
                 .flatten()
@@ -1572,12 +1733,12 @@ pub enum DrawnSpaceFault {
 
 /// **A node drawn through copies in two spaces or more** — the one
 /// refusal a door asking for the space it is drawn in says
-/// ([`drawn_space`]; [`DatumSpaceFault::InSpaces`],
+/// ([`drawn_space`], [`datum_space`],
 /// [`crate::display::AdmissionFault::DrawnInSpaces`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
     /// The node, as the document held it.
-    pub node: pncad::document::SpokenNode,
+    pub node: crate::tree::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
     pub spaces: Vec<pncad::document::SpokenSpace>,
@@ -1605,41 +1766,44 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                pncad::document::Said(space, pncad::document::Speaker::TAG)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
+                    // by the document that raised it
+                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+                )
             })
             .collect();
-        let spaces = match said.split_last() {
-            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-            _ => said.join(""),
-        };
+        let spaces = crate::tree::listed(&said);
         write!(
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \
              the copy you mean",
-            node = crate::tree::spelled(&self.node)
+            node = self.node
         )
     }
 }
 
 /// **The space a new datum goes in for the selected `node`**: the space
 /// it is drawn in ([`drawn_space`]), so the graph's path and the
-/// viewport's agree.
+/// viewport's agree. A `new_space()` is in no space and names one, its
+/// own. Any other node in no space (an assertion, say) says nothing of
+/// where a datum goes, so it is read as nothing selected: the world.
 ///
 /// # Errors
 ///
-/// [`DatumSpaceFault`]: a node in no space, or one drawn in two spaces
-/// or more through copies.
+/// [`InSpaces`]: a node drawn in two spaces or more through copies.
 pub fn datum_space(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     node: RecipeNodeId,
-) -> Result<VarId, DatumSpaceFault> {
-    drawn_space(doc, &shown_spaces(doc, standing), node).map_err(|fault| match fault {
-        DrawnSpaceFault::NoSpace => DatumSpaceFault::NoSpace {
-            node: crate::tree::spelled(&doc.spoken(node)),
-        },
-        DrawnSpaceFault::InSpaces(in_spaces) => DatumSpaceFault::InSpaces(in_spaces),
-    })
+) -> Result<VarId, InSpaces> {
+    match drawn_space(doc, &shown_spaces(doc, standing), node) {
+        Ok(space) => Ok(space),
+        Err(DrawnSpaceFault::NoSpace) => Ok(doc
+            .node(node)
+            .filter(|held| crate::graph::is_new_space(held))
+            .and_then(|_| doc.outputs(node).first().copied())
+            .unwrap_or(VarId::WORLD)),
+        Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),
+    }
 }

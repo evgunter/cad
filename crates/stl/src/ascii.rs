@@ -18,7 +18,7 @@ use crate::{AsciiOptions, StlError, facets};
 /// bytes independent of Q9.
 pub(crate) const DEFAULT_SOLID_NAME: &str = "part";
 
-/// Writes `mesh` as ASCII STL: the standard `solid <name>` grammar with
+/// Writes `mesh`, which passed [`mesh::read_bounds`], as ASCII STL: the standard `solid <name>` grammar with
 /// [`AsciiOptions::solid_name`], closed by the matching `endsolid`. Every
 /// float is the **f32** value (the same narrowing the binary writer
 /// performs) formatted with Rust's default shortest-round-trip
@@ -29,11 +29,11 @@ pub(crate) const DEFAULT_SOLID_NAME: &str = "part";
 ///
 /// # Errors
 ///
-/// [`StlError`] — a degenerate triangle (no honest normal), a corrupt
-/// index, or an I/O failure. **Nothing about the name**: a
+/// [`StlError`] — a degenerate triangle (no honest normal) or an I/O
+/// failure. **Nothing about the name**: a
 /// [`SolidName`](crate::SolidName) that exists is already writable.
 pub fn write_ascii(
-    mesh: &mesh::Mesh,
+    mesh: &mesh::Bounds<'_>,
     options: &AsciiOptions,
     out: &mut impl Write,
 ) -> Result<(), StlError> {

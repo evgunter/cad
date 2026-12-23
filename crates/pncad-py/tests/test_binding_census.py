@@ -697,10 +697,21 @@ BOUND_AS = {
     # coincidence's claim is `Quieting`, authored as one action by
     # `Doc.assert_quieting`.
     "OpposedPair": "InterferenceFinding.quieting",
-    # Which of the two a loud finding carries: `CheckEvidence.quieting`
-    # or `InterferenceFinding.quieting`, each `None` where it carries
+    # Which one a loud finding carries: `CheckEvidence.quieting`,
+    # `CheckEvidence.recount` or `InterferenceFinding.quieting`, each `None` where it carries
     # none.
-    "CarriedAssertion": ("CheckEvidence.quieting", "InterferenceFinding.quieting"),
+    "CarriedAssertion": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "InterferenceFinding.quieting",
+    ),
+    # How the document would say a count of pieces is meant: one
+    # attribute per arm, each `None` where it is another.
+    "PiecesAnswer": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "CheckEvidence.failing_count",
+    ),
     # The measure builder records one action and answers what it
     # recorded: Python's `Doc.measure` is the builder and takes the
     # outcome up in place, answering its `Measured`.
@@ -733,7 +744,7 @@ BOUND_AS = {
     "CarrierRelation": "Coincidence.relation",
     "Unreplayed": "Coincidence.residual",
     # A finding's subject crosses as its three attributes, each `None`
-    # for the arm it is not: `placement` and `output_ix`, or `node`.
+    # for the arm it is not: `body` and `member`, or `node`.
     "FindingSubject": "CheckFinding.node",
     # The door's module: its one question, asked of a node, is
     # `Evaluation.coincidences`.
@@ -780,6 +791,12 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # What decided it is a pair on `Verdict.pair`, or a point of one
+    # seat in the other's material on `Verdict.buried`.
+    "Evidence": "Verdict.buried",
+    "BuriedWitness": "Verdict.buried",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -812,11 +829,9 @@ BOUND_AS = {
     # effect is real. Before, a new arm on the kernel type showed up
     # here as an unaccounted member; now it does not. What pins the
     # arms instead is `crate::tags::expr_dimension_error_tag`'s own
-    # exhaustive match — a new arm stops the BUILD — and
-    # `TAG_INVENTORY`'s row for it, held by
-    # `tests::the_whole_tag_table_matches_its_committed_inventory`. The
-    # census sees LESS than it did; those two are why that is
-    # survivable, not why it did not happen.
+    # exhaustive match — a new arm stops the BUILD. The census sees
+    # LESS than it did; that match is why that is survivable, not why
+    # it did not happen.
     "DimensionError": "ParseError.kind",
     "NodeErrorKind": "EvaluationError.kind",
     # `NodeErrorKind`'s class, which is exactly what that tag is: the
@@ -1221,6 +1236,13 @@ BOUND_AS = {
     # bindings compiling.
     "SolidNameError": "StlError.character",
     "BinaryHeaderError": "StlError.len",
+    # THE STL DOOR'S READ of whether each solid's mesh bounds a region:
+    # both writers run it first and raise its refusal as `StlError`,
+    # its δ on `chordal` and what failed on `variant` (an exhaustive
+    # match, so an arm added stops the bindings compiling) with that
+    # arm's fields beside it.
+    "Unbounded": "StlError.chordal",
+    "BoundaryFailure": "StlError.variant",
     # THE TWO-TOLERANCE ESCALATION PAYLOAD, curated at the prelude
     # because THIRTEEN prelude refusals carry it and a Rust caller
     # holding an `Escalated` arm could not name what it held.
@@ -1630,6 +1652,8 @@ BOUND_AS = {
     # body's records would spell exactly the mis-pairing tier 3′
     # exists to refuse.
     "validate_pseudomanifold": "Body.validate_pseudomanifold",
+    # The writers' door runs behind both writers' doors.
+    "read_bounds": "Mesh.to_stl_binary",
     "write_ascii": "Mesh.to_stl_ascii",
     "write_binary": "Mesh.to_stl_binary",
     # --- the analysis lane's free mass doors, which cross as METHODS
@@ -1737,8 +1761,8 @@ FAMILIES: dict[str, str] = {
     # THE MAP WAS EMPTY ONCE, and it could be again: every family the
     # LIB residual register's category B enumerated is closed
     # (B-READBACK, B-CHECKS, B-CANCEL, B-FACE-FRAME, B-PART,
-    # B-NOTATION, B-DISTRIBUTIONS, B-MEASURES), and neither of the two
-    # below comes from that register either.
+    # B-NOTATION, B-DISTRIBUTIONS, B-MEASURES), and none of the
+    # families below comes from that register either.
     #
     # THE FIRST IS A MEMBER-RULE FINDING: a member of a curated type
     # Python spells identically, so the name match accounted it and no
@@ -1783,6 +1807,26 @@ FAMILIES: dict[str, str] = {
         "same `wrong_kind` refusal, a `pncad.pyi` entry and one Python "
         "row asking a box edge for `Line` and a face name for the "
         "refusal."
+    ),
+    # The door came for the viewer, which draws what a hovered entity
+    # gives a mate; a script asks the same of an entity it holds. The
+    # finding is `work/pydoor/python-evaluation-has-no-entity-pose-twin`.
+    "B-ENTITY-POSE": (
+        "the plane, axis, point or direction a pose reads off a named "
+        "entity — `select::entity_pose`, `None` where it gives none. "
+        "Closing it needs a kernel-to-Python direction of `PoseValue`, "
+        "the method beside `Evaluation.face_frame` with the same "
+        "refusals, a `pncad.pyi` entry and one Python row asking a "
+        "ring's face for its axis and a box's for none."
+    ),
+    # The finding is
+    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
+    "B-BOUNDARY-CORNERS": (
+        "the ends of the edges round a named face, or of a named edge — "
+        "`select::boundary_corners` and the `BoundaryEdge` it answers "
+        "with. Closing it needs a method beside `Evaluation.face_frame`, "
+        "a Python shape for the edge, a `pncad.pyi` entry and one Python "
+        "row asking a box's face for its four corners."
     ),
     # THE FOURTH ARRIVED WITH THE VARIABLE TABLE (INTENT-VARS-1 PR 2):
     # a document's variables are keyed by a minted id with the name a
@@ -1878,8 +1922,10 @@ FAMILIES: dict[str, str] = {
         "`Doc::read_index` (the whole document's reads and read-by, as "
         "`ReadIndex`), which the viewer's Properties draw as links. "
         "Python has no node-payload reader, so it cannot compose either "
-        "caller-side. Closing it needs a `Doc.reads(node)` / "
-        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "caller-side; nor what a placement copies (`Doc::copy_index`), "
+        "which the viewer names it by. Closing it needs a "
+        "`Doc.reads(node)` / `Doc.read_by(node)` door, a read of what a "
+        "placement copies, `pncad.pyi` entries, and one Python "
         "row asserting the inverse law on a corpus document "
         "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
     ),
@@ -1902,6 +1948,17 @@ FAMILIES: dict[str, str] = {
         "place or said unnamed with why, and the judged pair or box "
         "read's member. Closing it needs a Python shape for a site entry "
         "and one test row per `NotNamed` reason."
+    ),
+    # A node's failure as one value arrived with the viewer's callout
+    # (work/ux/a-failure-reads-in-kernel-vocabulary.md, first unit), and
+    # the Python door was left reading the whole message.
+    "B-FAILURE": (
+        "`NodeError::failure` on `EvaluationError`: the decision's "
+        "headline and account told in the units the author wrote, and "
+        "its levers in the Python door's own spelling (a parameter to "
+        "change and the bound that passes, `.cusp()` for a declared "
+        "cusp). Closing it needs a Python shape for the value and one "
+        "test row per `FailureLever` arm."
     ),
 }
 
@@ -2480,6 +2537,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # The proof a mesh passed the STL writers' door: the read runs behind
+    # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
+    # one.
+    "Bounds": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
@@ -2606,17 +2667,28 @@ NOT_BOUND = {
     # mention's node rides as the payload's `NodeId`.
     "Mention": SHAPE,
     "Mentioned": SHAPE,
+    # A thing a sentence says only by its tag (an absent node, an
+    # unnamed space, a carry's read): Python reads it in the message
+    # text, spelled by its tag.
+    "ByTag": SHAPE,
     "Put": SHAPE,
     "Run": SHAPE,
     "SaidName": SHAPE,
     "SaidNode": SHAPE,
     "SaidVar": SHAPE,
     "Sentence": SHAPE,
+    # A sentence's told run: Python reads it in the message text, told
+    # in metres and radians as every refusal's text is.
+    "ToldText": SHAPE,
     # A report as lines of sentences: Python takes its text.
     "Lines": SHAPE,
     "say": SHAPE,
     "sentence": SHAPE,
     "display_said": SHAPE,
+    # A load refusal said by the document the file spells: Python's
+    # `load` raises `PersistError`, whose message and payload carry the
+    # refusal, its nodes riding the payload as `NodeId`s.
+    "load_refusal_said": SHAPE,
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
@@ -2694,8 +2766,16 @@ NOT_BOUND = {
     "NotNamed": f"{GAP}: B-SITE why a cited entity has no name",
     "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
     "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
+    "Failure": f"{GAP}: B-FAILURE a node's failure as one value",
+    "DECLARE_A_CUSP": f"{GAP}: B-FAILURE the words of the act a cusp failure offers",
+    "FailureLever": f"{GAP}: B-FAILURE what a failure offers to change, resolved to the document",
+    "WrittenUnits": f"{GAP}: B-FAILURE the units a failure is told in, as its author wrote them",
+    "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
+    "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
+    "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
+    "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2896,6 +2976,11 @@ NOT_BOUND = {
     # order this answers is what a chrome needs to state a cost before
     # the click.
     "cascade_delete_order": SHAPE,
+    # The loop refusal a pick foretells before the write that answers it
+    # exists: the viewer's Draw on pick of a face, whose chart is read at
+    # the commit. Python has the write in hand and asks the door itself,
+    # `Doc.apply`, which refuses the same loop in the same words.
+    "reading_refusal": INTERIOR,
     "p2": SHAPE,
     "p3": SHAPE,
     # The kernel query seat (`topo::query`): its doors answer over a
@@ -2923,6 +3008,14 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What a failed profile wrote, kept beside its refusal
+    # (`Evaluation::written`): the loops the viewer draws in the
+    # failed profile's place, and the places on them its refusal
+    # names. A drawing's input; Python reads the refusal itself
+    # (`NodeError`), whose words name the same places.
+    "WrittenLoop": INTERIOR,
+    "WrittenLoops": INTERIOR,
+    "WrittenPlace": INTERIOR,
     # What `resolve_loops` answers: the kernel's loops beside the map
     # from each kernel loop and step to the written one. The map is also
     # what the step-edges door reads its records through, so it, its
@@ -3124,6 +3217,10 @@ NOT_BOUND = {
     "FilletLegShape": INTERIOR,
     "Filleted": INTERIOR,
     "Lofted": INTERIOR,
+    # `Lofted::one_wall_junctions`' reason: behind the same door as
+    # `Lofted`, a record of the loft's descriptions no door hands to
+    # Python.
+    "OneWall": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -3334,6 +3431,25 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # Where a blend link's faces meet, an edge or a line contact: the
+    # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
+    # refusals, each riding inside a `BlendError` whose tag names it, and
+    # the kernel request's key. Python's blend request names edges by
+    # name, and a contact's request through the document is DOCTAIL's
+    # `the-document-has-no-request-for-a-line-contact-blend`.
+    "Meet": INTERIOR,
+    # `BlendError::ContactUnbuilt`'s payload, which the blend's tag
+    # (`contact_unbuilt`) already names at the Python seam.
+    "ContactUnbuilt": INTERIOR,
+    # `BlendSite::Link`'s crescent: which of a line contact's two void
+    # crescents a refusal is at, inside the `BlendError` its tag names.
+    "Crescent": INTERIOR,
+    # `FaceClearanceUncertified`'s fit and its room, and the levers
+    # `BlendError::story` answers: interior as every blend payload is,
+    # since `BlendError` projects no arm into Python.
+    "ClearanceFit": INTERIOR,
+    "Room": INTERIOR,
+    "BlendLever": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "
@@ -3700,6 +3816,9 @@ NOT_BOUND = {
     # exactly the one whose face twin it can. Not blocked on anything
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
+    "entity_pose": f"{GAP}: B-ENTITY-POSE the pose a definition reads off a named entity",
+    "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
+    "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
@@ -3784,6 +3903,8 @@ NOT_BOUND = {
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
+    "NearPart": SHAPE,
+    "StrangerPart": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -3796,6 +3917,11 @@ NOT_BOUND = {
     "ChamberSpan": SHAPE,
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
+    # A leaf's deciding node with `Unsettled`, the payload of
+    # `RefusalReason`'s `ReadsNoVariable` and `Budget` arms; whether
+    # Python should name a budget's node is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "Deciding": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
     "DEFAULT_SYM_MAX_DEGREE": SHAPE,
     "DEFAULT_SYM_MAX_TERMS": SHAPE,
@@ -3812,6 +3938,10 @@ NOT_BOUND = {
     "MemoDial": SHAPE,
     "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
+    # Where a `Parted` refusal's records part, the payload of
+    # `RefusalReason`'s `Parted` arm; the Python word is `"parted"` alone.
+    "PartedAt": SHAPE,
+    "Parting": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,
     "ReasonClass": SHAPE,
@@ -3909,9 +4039,9 @@ MEMBERS_BOUND_AS = {
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
     # --- a one-of subject spelled as its arms' attributes ---------
-    # A finding is about one placement output or one node; Python reads the
-    # subject as three attributes, `None` for the arm it is not.
-    "CheckFinding::subject": ("CheckFinding.placement", "CheckFinding.output_ix", "CheckFinding.node"),
+    # A finding is about one body of a node's value or one node; Python
+    # reads a body as `body` and `member`, both `None` for a node.
+    "CheckFinding::subject": ("CheckFinding.body", "CheckFinding.member", "CheckFinding.node"),
     # --- a continuous arm spelled per dimension -------------------
     # A continuous free variable or value carries its dimension; Python
     # builds one per dimension, so the arm is the three constructors.
@@ -4030,6 +4160,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingInsideRing": "ValidationFinding.variant",
+    "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
@@ -4085,11 +4217,11 @@ MEMBERS_BOUND_AS = {
     "ValidationError::ScaffoldingEmptyLoop": "ValidationFinding.variant",
     "ValidationError::ScaffoldingStrutVertex": "ValidationFinding.variant",
     "ValidationError::ShellDisconnected": "ValidationFinding.variant",
-    "ValidationError::NullScaffoldShared": "ValidationFinding.variant",
+    "ValidationError::NoCarrierShared": "ValidationFinding.variant",
     "ValidationError::LeakedNullFaceRecord": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceLoop": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceOwnership": "ValidationFinding.variant",
-    "ValidationError::NullEdgeAtRest": "ValidationFinding.variant",
+    "ValidationError::NoCarrierAtRest": "ValidationFinding.variant",
     "ValidationError::NullFaceAtRest": "ValidationFinding.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the

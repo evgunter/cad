@@ -9,28 +9,30 @@ scalar`); this page says what order it is taken in and why.
 
 ## The sitting's rows (P1)
 
-Two design forks, each weighed by designers before it goes to Ev
-(`memories/orchestration-model.md`):
+Three families, each taken in the order its files allow:
 
-- `dl5-has-no-arm-for-a-selection-whose-result-is-the-payload` — what
-  the delegation rule is. Its two statements disagree:
-  `docs/DUAL-DESIGN.md` DL5 has no locally-constant clause, and
-  `crates/geom-core/src/real.rs`'s has one, which the census's
-  `Why::Selection` calls load-bearing and at least one roster row says
-  does not carry it.
-- `patherror-display-renders-float-noise` — what a person sees when a
-  sentence quotes a number, and what owns saying it. Three rules
-  exist (`profile::path::num`, `viewer::readout::number`,
-  `geom_core::Readable`) and 150 to 200 `Display` arms use none. The
-  per-crate sweep is mechanical once the rule is decided, and
-  `user-facing-number-format-is-not-one-across-payloads-endings-and-escalations`
-  (P4) is the same question's tail.
+- **The certify bridge's doors** (`crates/geom-core/README.md` DL5.3):
+  the pcurve door, slice by slice
+  (`the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`,
+  whose "What is left" lists the slices), with the rows that stand in
+  its way or ride beside it: the edge join's iso reading (before the
+  derive doors drop the incidence read), the three sites where a
+  certificate's verdict selects a construction (before the incidence
+  readers take `Certifies`), the fitted image's lift (with the slice
+  that gives `Pcurve::Fitted` and `General` an admitted net), and the
+  edge door's fold into the bridge.
+- **What a searched crossing's readers are handed** (DL5.2 as ruled on
+  `[ev]` PR 8145): the ring composite's bracket made an enclosure of
+  its root, then its readers (a leg's section side); a line's chart
+  cell that the closing cannot narrow.
+- **The dual's value channel** (`docs/DUAL-DESIGN.md` DL1, DL5.3): a
+  dual's pierce of a spline face, and a dual over an enclosure squaring
+  a frame through its base.
 
-Two rows are parked on ONEHOME's
-`carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes`:
-`measure-carrier-holds-a-unit-chart-normal-by-prose` and
-`tangent-perp-takes-an-unchecked-unit-direction`. Each is one signature
-once a carrier holds its direction as a `UnitVec3`.
+`stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`
+asks a decision per site and is weighed by designers before it is
+built. `from-computed-claims-a-zero-tangent-at-a-dual` is the family's
+parent and closes with its children.
 
 ## The tail (P2 and below)
 
@@ -59,11 +61,11 @@ Not this sitting's, except an easy row its context makes cheap.
 
 ## Review posture
 
-The review tiers of `memories/orchestration-model.md`, named with the
-reason at dispatch; implementers and reviewers are drawn under
-`docs/MODEL-COMPARE-PROTOCOL.md`. A spec requires a decide where it
-would otherwise assert a premise, and a narrower bound is not evidence
-a width fix is right: containment, tested against exact arithmetic, is.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A spec
+requires a decide where it would otherwise assert a premise, and a
+narrower bound is not evidence a width fix is right: containment, tested
+against exact arithmetic, is.
 
 **Re-measure a row before dispatching it.** Most of this slate was
 filed in September and October against a tree that has since moved,
@@ -77,10 +79,10 @@ so the program closes without an exit walk.
 
 ## From FRAME (merged 2026-11-20)
 
-Live state is `docs/doc-ledger/frame-merges-into-scalar.md`'s tail and the item files beside
-this plan, never this file. Branch prefix `frame/`; away-channel tag
-`(FRAME orchestrator)`; A/B band **5900-5999**, claimed in
-`docs/MODEL-AB-LOG.md`'s banding entry at the cut.
+Live state is `docs/doc-ledger/frame-merges-into-scalar.md`'s tail and
+the item files beside this plan, never this file. Branch prefix
+`frame/`; away-channel tag `(FRAME orchestrator)`; A/B band
+**5900-5999**.
 
 ### Lanes
 

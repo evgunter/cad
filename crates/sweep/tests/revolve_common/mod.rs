@@ -510,7 +510,7 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
     let cap = t.body.get_face(*start_cap).expect("the one cap is live");
     let kept = t.body.get_surface(cap.surface).unwrap();
     assert!(
-        kept.same_content_by(start_record, |a, b| a == b),
+        kept.shares_content_by(start_record, |a, b| a == b),
         "the start cap's record survives: kept {kept:?}, start cap's {start_record:?}"
     );
     let closing = closing_merge

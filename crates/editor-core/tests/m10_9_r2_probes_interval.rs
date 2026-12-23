@@ -393,10 +393,14 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
         let radial = u_ref * c + v_ref * s;
         center + radial * radius
     }
-    let axis = Vec3::new(0.3_f64, -0.4, 0.866).normalize();
-    let u0 = Vec3::new(0.8_f64, 0.6, 0.0);
-    let u_ref = (u0 - axis * u0.dot(axis)).normalize();
+    let (axis_raw, u0) = (
+        Vec3::new(0.3_f64, -0.4, 0.866),
+        Vec3::new(0.8_f64, 0.6, 0.0),
+    );
     let center = Point3::new(1.0e-3_f64, -2.0e-3, 0.5e-3);
+    // The old arm reads the frame's own stored axes.
+    let frame = geom::Frame::new(center, axis_raw, u0);
+    let (axis, u_ref) = (frame.axis(), frame.u_ref());
     for t in [
         0.0_f64,
         0.7,
@@ -404,11 +408,7 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
         core::f64::consts::PI,
         4.0 * (2.5_f64).atan(),
     ] {
-        let a = Curve3::circle_at(
-            &geom::Frame::new(center, axis, u_ref),
-            geom_core::Size::fixture(0.8e-3),
-            t,
-        );
+        let a = Curve3::circle_at(&frame, geom_core::Size::fixture(0.8e-3), t);
         let b = old_arm(center, axis, 0.8e-3, u_ref, t);
         assert_eq!(
             [a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
@@ -416,7 +416,7 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
             "f64 at t = {t}"
         );
         // And through the enum, which is what the certifier calls.
-        let c = Curve3::circle(center, axis, geom_core::Size::fixture(0.8e-3), u_ref).eval(t);
+        let c = Curve3::circle(center, axis_raw, geom_core::Size::fixture(0.8e-3), u0).eval(t);
         assert_eq!(
             [c.x.to_bits(), c.y.to_bits(), c.z.to_bits()],
             [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()]

@@ -101,8 +101,26 @@ fn blade(
 /// Nurbs }`; before the boundary pass, the contact on a wall of B; before
 /// the ring-composite arm, `EdgeCarrierUnsupported` on a tip seam of A
 /// against the cap of B.
+///
+/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
+/// rows: the union reads 56 iso-boundary checks, not 52.
 #[test]
 fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
+    // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the sheath on its blade reads each arc rim's on-row checks once",
+        &[
+            "blade ∪ sheath: each arc rim's on-row checks are read once",
+            "  left: 56\n right: 52",
+        ],
+        a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row,
+    );
+}
+
+/// The row [`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`] runs, under its pin.
+fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
     let tol = Tol::witness();
     let base = [0.170, 0.028, 0.020];
     let (d, v) = (Vec3::unit_x(), Vec3::unit_z());
@@ -119,10 +137,12 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         ("sheath ∪ blade", &sheath, &leaf),
     ] {
         let (err, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
-        // The result's rims are new edges, so the transverse seam's
-        // shared-row test reads each wall's arc-rim image from its
-        // derivation, whose lane choice already certified it: the test
-        // takes that certificate, and the rim is certified once. Counted
+        // The result's rims are new edges, so the transverse seam reads
+        // each wall's arc-rim image as the pick shows it, unchecked
+        // (`picked_pcurve_of`), and the shared row's description
+        // certificate is the one check of it: the rim is certified once,
+        // in the reader. That took this count from 100 to 52: the derive
+        // no longer certifies the rim beside the description. Counted
         // as the iso-boundary checks' `Zero`s, the on-row verdicts that
         // test saves (78 when it certifies the rim again), so a change to
         // the union's other checks does not move it. Since PR 6815 the
@@ -143,7 +163,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
                 .filter(|v| v.predicate == "pcurve_iso_boundary")
                 .filter(|v| v.sign == geom_core::Sign::Zero)
                 .count(),
-            100,
+            52,
             "{what}: each arc rim's on-row checks are read once"
         );
         let err = err.expect_err(what);

@@ -91,6 +91,7 @@ fn class<W>(verdict: &BoundVerdict<W>) -> &'static str {
     match verdict {
         BoundVerdict::Holds => "Holds",
         BoundVerdict::Violated(_) => "Violated",
+        BoundVerdict::Crossed(_) => "Crossed",
         BoundVerdict::Within(_) => "Within",
         BoundVerdict::Exceeded => "Exceeded",
         BoundVerdict::Refused(_) => "Refused",
@@ -141,7 +142,7 @@ fn grid_widths(body: &Body<f64>, wall: FaceKey) -> Vec<[f64; 3]> {
     let Ok(Surface::Nurbs(net)) = body.face_surface(wall) else {
         panic!("a blade wall is a spline")
     };
-    let net = net.map_scalar(Interval::from_f64);
+    let net = net.fixture_at(Interval::from_f64);
     let domain = |k: &[Interval]| (k[0].lo(), k[k.len() - 1].hi());
     let (u, v) = (
         domain(net.knot_values_u().values()),

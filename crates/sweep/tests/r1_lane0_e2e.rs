@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 use sweep::ExtrudeSide;
 use topo::construction::Construct;
@@ -87,15 +88,16 @@ fn the_f64_seam_answers_every_public_door() {
     let Ok(Surface::Approx(m)) = moved.face_surface(face) else {
         panic!("the mapped cap is still approximating");
     };
-    let Ok(Surface::Approx(source)) = body.face_surface(face) else {
-        unreachable!("the cap wore the approximating surface above")
-    };
     let spec = m.spec();
     geom_brep::certify_offset_over(&spec.description, &spec.fit, spec.window, Tol::witness())
         .expect("`geom-brep`'s certifier certifies the mapped pair, as the carried claim says");
+    let held = |b: &topo::Body<f64>| {
+        let record = b.get_face(face).unwrap().surface;
+        format!("{:?}", b.surface_slot(record).unwrap().certificate())
+    };
     assert_eq!(
-        format!("{:?}", m.certificate()),
-        format!("{:?}", source.certificate()),
+        held(&moved),
+        held(&body),
         "the public door carries the source's certificate"
     );
 
@@ -126,7 +128,7 @@ fn the_f64_seam_answers_every_public_door() {
             cap,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(planar_patch(1.0))),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -143,7 +145,7 @@ fn the_f64_seam_answers_every_public_door() {
             scap,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(planar_patch(1.0))),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -160,7 +162,7 @@ fn the_f64_seam_answers_every_public_door() {
 /// DERIVATION's; the map derives nothing and carries the certificate.
 #[test]
 fn the_interval_seam_refuses_at_every_public_door() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Bounds, Interval};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     let approx_f64 = geom_brep::approx_offset_surface_at(
@@ -170,10 +172,8 @@ fn the_interval_seam_refuses_at_every_public_door() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let Surface::Approx(a) = &approx_f64 else {
-        panic!("the door mints the variant")
-    };
-    let lifted = a.map_scalar(Interval::from_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Interval>(&approx_f64, geom_core::Tol::witness());
 
     use crate::common::interval::{iv, p2, v3};
 
@@ -207,9 +207,9 @@ fn the_interval_seam_refuses_at_every_public_door() {
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(lifted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");
@@ -254,7 +254,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
 /// no fit: a NURBS cap, offset at `Interval`.
 #[test]
 fn the_interval_mint_refuses_through_the_public_offset_door() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Bounds, Interval};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     use crate::common::interval::{iv, p2};
@@ -286,13 +286,13 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         })
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
-    let nurbs = planar_patch(1.0).map_scalar(Interval::from_f64);
+    let nurbs = planar_patch(1.0).included::<geom_core::Interval>();
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
     body.set_face_surface_unvouched_for_tests(
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(nurbs)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");
@@ -324,23 +324,21 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let Surface::Approx(a) = &approx_f64 else {
-        panic!("the door mints the variant")
-    };
-    let lifted = a.map_scalar(Probe::from_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Probe>(&approx_f64, geom_core::Tol::witness());
 
     let mut body = topo::Body::<Probe>::new();
     let c = body
         .mvfs(
             geom_core::Point3::new(Probe::zero(), Probe::zero(), Probe::zero()),
-            true,
+            geom_brep::FaceSense::ALONG,
         )
         .unwrap();
     body.set_face_surface(
         c.face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(lifted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -356,19 +354,19 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     )
     .unwrap_or_else(|e| panic!("the map carries the face's certificate at the probe: {e:?}"));
 
-    let nurbs = planar_patch(1.0).map_scalar(Probe::from_f64);
+    let nurbs = planar_patch(1.0).fixture_at(Probe::from_f64);
     let mut b2 = topo::Body::<Probe>::new();
     let c2 = b2
         .mvfs(
             geom_core::Point3::new(Probe::zero(), Probe::zero(), Probe::zero()),
-            true,
+            geom_brep::FaceSense::ALONG,
         )
         .unwrap();
     b2.set_face_surface(
         c2.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(nurbs)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

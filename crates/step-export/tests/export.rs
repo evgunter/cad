@@ -388,7 +388,11 @@ fn voided_body_exports_brep_with_voids() {
     let mut written = Vec::new();
     for (shell, reversed) in [(outer, false), (cavity, true)] {
         for &face in &body.get_shell(shell).expect("the shell resolves").faces {
-            let sense = body.get_face(face).expect("the face resolves").sense;
+            let sense = body
+                .get_face(face)
+                .expect("the face resolves")
+                .sense
+                .same_sense();
             written.push((sense != reversed, !reversed));
         }
     }
@@ -479,8 +483,11 @@ fn empty_body_refuses_typed() {
 #[test]
 fn a_mid_surgery_body_cannot_reach_the_writer() {
     let mut body = topo::Body::<f64>::new();
-    body.mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
-        .unwrap();
+    body.mvfs(
+        geom_core::Point3::new(0.0, 0.0, 0.0),
+        geom_brep::FaceSense::ALONG,
+    )
+    .unwrap();
     assert!(
         topo::finish(topo::Built::of(body), Tol::witness()).is_err(),
         "a skeleton is not at rest"
@@ -564,6 +571,21 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// lines in `swept_elbow`, each a 6.1e-17 component moved by an ulp or
 /// two. The arm's former spelling on the same head writes every fixture
 /// back byte for byte.
+/// **Regenerated when the cylinder's tilted section was held on its arc**
+/// (CONIC, `a-section-conic-is-anchored-at-a-general-point-of-its-arc`):
+/// `cut_cylinder`'s two `ELLIPSE`s are written major-first along the
+/// stored principal direction, `(0.9553, 0, −0.2955)` with semi-axes
+/// `(1.0468, 1)`, where they were `(0, ∓1, 0)` with `(1, 1.0468)`: the
+/// same ellipse a quarter turn round. Their centre, derived from the
+/// anchor, moves by `1.1e-16` m in `x`, one rounding. Every other fixture
+/// is byte for byte what it was.
+/// **Regenerated when the squaring mints read the seam as `a × (u × a)`**
+/// (ONEROUND, `square_part`): the pip `CIRCLE` references
+/// `(-0.0, 0.0, 1.0)`, four in `die_pips` and eight in `composed_die`,
+/// are written `(0.0, 0.0, 1.0)`, the cross form's zero folded to `+0`,
+/// one real number either way; `cut_cylinder`'s
+/// `ELLIPSE` reference `#74` moves by one ulp in `x`. Every other fixture
+/// is byte for byte what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
@@ -745,8 +767,12 @@ fn ellipses_resolved(text: &str) -> Vec<String> {
 /// [`geom::CurveDatum::Anchor`]). STEP's `ELLIPSE` is placed at a
 /// centre, so the writer states it about the centre derived from that
 /// anchor (crate docs, the entity table). The resolved entities are
-/// pinned to the bytes the writer wrote before it read the centre
-/// through `geom::Centre`.
+/// pinned as written. A section held on its arc is not re-seamed
+/// ([`geom::Ellipse::seamed_across`]), so the first semi-axis written is
+/// along its principal direction as minted (the major here), and `ref`
+/// is that direction; a section
+/// half turned would write `ref` negated, the same ellipse, and one
+/// seamed a quarter turn on its semi-axes in the other order.
 #[test]
 fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres() {
     use geom_core::{Point3, Vec3};
@@ -786,16 +812,16 @@ fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_cen
     }
     let placed = |sign: &str| {
         format!(
-            "ELLIPSE 0.6432675209026767 0.7331135043265272 at CARTESIAN_POINT('', \
-             (0.2068965517241378, 0.3103448275862071, 0.13793103448275862)); axis \
+            "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
+             (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
              DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
-             {sign}0.18814417367671946)); ref DIRECTION('', (0.5547001962252293, \
-             2.775557561562892E-17, -0.8320502943378437));"
+             {sign}0.18814417367671946)); ref DIRECTION('', (-0.782727075428324, \
+             0.33918173268560703, -0.5218180502855494));"
         )
     };
     assert_eq!(
         written,
         [placed(""), placed("-")],
-        "each side's section ellipse, about its derived centre, as written before"
+        "each side's section ellipse, about its derived centre"
     );
 }

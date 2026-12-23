@@ -51,3 +51,12 @@ comes first.
 Closed by PR 5758 (2026-10-26, "nothing is ranked", Ev's ruling on PR 5705). The `param_along` bullet is moot: the rank readers are deleted. The rest stands.
 
 Moved from `work/issues/` to `work/shell/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+**2026-12-14 (CONIC lane, `conic/axis-nearest`).** The
+`offset_derive` `running_with` site above has a second exposure. Its
+`candidate.param_near(mid, T::zero())` is not checked against the
+candidate, so an old middle on a section circle's axis
+(`Curve3::equidistant`) reads the angle `0` at `f64` and a whole turn
+at `Interval`. The sense is then decided at an arbitrary point.
+Reaching it needs a section circle that is not coaxial with the old
+edge. It was not measured.

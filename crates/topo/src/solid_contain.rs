@@ -1,6 +1,6 @@
 //! Trilean **point-in-solid** containment (F8): the ray design of
 //! profile's 2-D machinery and the planar loop walk
-//! ([`crate::splitting::containment::point_in_loop`]) promoted to 3-D.
+//! ([`crate::containment::point_in_loop`]) promoted to 3-D.
 //! Its consumers: the boolean's containment fallback for operands
 //! whose boundaries do not intersect (the case §15.9 names), the
 //! split-join's role resolution for a region its section cannot place
@@ -15,7 +15,7 @@
 //! Cast a ray from `q` along a direction of the fixed schedule — the
 //! same 16-member table of dyadic directions as the planar loop walk, and
 //! literally the same const (`SCHEDULE`, read from
-//! `splitting::containment`), used here as space directions
+//! `containment`), used here as space directions
 //! **directly**: this module normalizes the raw triple, where
 //! the loop walk projects it into the loop's plane and skips the
 //! near-parallel members. One table, two different sweeps — the
@@ -117,7 +117,7 @@
 //!   ray aside).
 //! - The in-face walk's rows are its own module's (`point_in_loop_*`
 //!   for a loop of lines, `point_in_arc_loop_*` for a loop with arcs —
-//!   [`crate::splitting::containment::point_in_loop`] lists them).
+//!   [`crate::containment::point_in_loop`] lists them).
 //! - **`bool_point_in_solid_order`**: two crossings' advances, the
 //!   least found and every other asked against it (Zero ⇒ a tie with
 //!   the closest ⇒ graze, retry). The winning crossing's
@@ -210,31 +210,31 @@
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
 use crate::body::Body;
 use crate::chart_groups::ChartGroups;
+use crate::containment::{
+    Escalation, LoopContainment, PointInLoopError, SCHEDULE, point_in_loop_projected,
+};
 use crate::entity::{EntityId, FaceKey, SolidKey};
 use crate::face_normal::plane_desc_of;
 use crate::live::proven;
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::side_reader::{SideUnread, side_at_infinity};
-use crate::splitting::containment::{
-    Escalation, LoopContainment, PointInLoopError, SCHEDULE, point_in_loop_projected,
-};
+use crate::stands::Strict;
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    About, ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots,
-    line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
 
-use crate::pcurves::{PIECE_VISITS, Side};
+use crate::pcurves::{PIECE_VISITS, RingUnread, Side};
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
@@ -349,6 +349,16 @@ pub enum PointInSolidError {
         /// The face.
         face: FaceKey,
     },
+    /// The at-infinity side is read at a dual's base on the body copied
+    /// out, and the base refused the copy
+    /// ([`crate::props::MassPropsError::BaseUncopied`]): at a dual no copy
+    /// is no side.
+    BaseUncopied {
+        /// The selection's first face.
+        face: FaceKey,
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
+    },
     /// The at-infinity side could be read neither off the sign of the
     /// body's signed volume, which the props lane did not certify, nor
     /// off a ray aimed at one of its planar faces.
@@ -435,7 +445,22 @@ pub enum PointInSolidError {
         /// loop walk, or a torus face's boundary reading of an oval arc.
         face: FaceKey,
         /// The loop, and the edge whose reading ran out.
-        cause: crate::splitting::Uncrossable,
+        cause: crate::Uncrossable,
+    },
+    /// Every test ray that could settle met a curved face where it
+    /// crosses a spline edge of the face's boundary at a crossing the
+    /// kernel could not place along the edge for every point it could
+    /// stand at ([`geom_brep::roots::Unsettled::Reach`]: no reach bounded,
+    /// or one that held the span's end, a crease or another root): which
+    /// side of the edge the ray passes there is not decided. Unsettled,
+    /// as `Unsettled::Reach` is: no margin, and the band may move it.
+    SplineCrossingUnread {
+        /// The curved face whose boundary the ray crossed.
+        face: FaceKey,
+        /// The edge's loop.
+        r#loop: crate::entity::LoopKey,
+        /// The spline edge.
+        edge: crate::entity::EdgeKey,
     },
     /// A ray's hit on a `Cylinder` wall face could land inside it, and
     /// the face's region cannot be read
@@ -483,6 +508,12 @@ macro_rules! inside_out_recourse {
 }
 pub(crate) use inside_out_recourse;
 
+impl ray_walk::AttemptRefusal for PointInSolidError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl PointInSolidError {
     /// **What a solid read inside-out is owed**, whichever reader found
     /// its material holding the side at infinity: this door
@@ -505,20 +536,37 @@ impl PointInSolidError {
     }
 
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]), derived from the partition above,
+    /// ([`geom_core::ladder::Refusal`]), derived from the partition above,
     /// the type's one classification: a reading in band is ranked by its
-    /// margin where it carries one; a limit the door met near the point,
-    /// or a side no ray could read, is a limit; and every refusal that is
+    /// margin where it carries one; a spline crossing the kernel could
+    /// not place is unsettled, as `geom_brep::roots::Unsettled::Reach`
+    /// stands; a limit the door met near the point, or a side no ray could
+    /// read, is a limit; and every refusal that is
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
-    /// nothing: it aborts ([`geom_brep::ladder::Aborts`]).
+    /// nothing: it aborts ([`geom_core::ladder::Aborts`]). A refused copy
+    /// at a dual ([`Self::BaseUncopied`]) stands as the copy's own refusal
+    /// stands, read by the validator's one reading of it
+    /// (`validate::classify_mass_props`).
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
+        if let Self::BaseUncopied { source, .. } = self {
+            return crate::validate::classify_mass_props(
+                &crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone(),
+                },
+            )
+            .standing;
+        }
+        if matches!(self, Self::SplineCrossingUnread { .. }) {
+            // As `geom_brep::roots::Unsettled::Reach` stands.
+            return Ok(Refusal::Unsettled);
+        }
         if self.in_band() {
             match self {
                 Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
@@ -538,7 +586,10 @@ impl PointInSolidError {
     /// The walk reaches it only through such a ray, and refuses on it
     /// only where no ray settled; an empty selection's `ZeroVolumeBody`
     /// answers the same at every point, which a ladder trying the next
-    /// witness only reads again.
+    /// witness only reads again. A refused copy at a dual
+    /// ([`Self::BaseUncopied`]) is not sideless: it is about the whole
+    /// body, the same at every point and every ray, so a ray walk takes it
+    /// as fatal ([`as_ray_fault`]).
     pub(crate) fn sideless(&self) -> bool {
         matches!(self, Self::VolumeUncertified | Self::ZeroVolumeBody)
     }
@@ -567,6 +618,7 @@ impl PointInSolidError {
             self,
             Self::PartialConeFace { .. }
                 | Self::EdgeCarrierUnsupported { .. }
+                | Self::SplineCrossingUnread { .. }
                 | Self::WallOutlineUnsupported { .. }
                 | Self::RootCountDisagrees { .. }
         )
@@ -608,6 +660,10 @@ impl PointInSolidError {
             Self::PendingFace { .. } => {
                 "a face of the instance has no surface yet, so its material cannot be probed"
             }
+            Self::BaseUncopied { .. } => {
+                "the instance's at-infinity side is read at its base scalar on its copy, \
+                 which the base refused"
+            }
             Self::VolumeUncertified => {
                 "the instance's at-infinity side could not be read — the sign of its \
                  signed volume is uncertified, and no ray aimed at a flat face of it \
@@ -623,6 +679,10 @@ impl PointInSolidError {
             Self::EdgeCarrierUnsupported { .. } => {
                 "a probe ray from the material witness met a flat face bounded by a \
                  spline or torus-section edge, whose outline cannot be crossed exactly"
+            }
+            Self::SplineCrossingUnread { .. } => {
+                "a probe ray from the material witness crossed a spline edge of a curved \
+                 face where the kernel could not place the crossing along the edge"
             }
             Self::WallOutlineUnsupported { .. } => {
                 "a probe ray from the material witness met a cylinder wall edged by a \
@@ -719,6 +779,13 @@ impl PointInSolidError {
                 "cannot tell what is inside the solid: one of its faces has no surface \
                  yet. Recourse: describe every face's surface first"
             ),
+            Self::BaseUncopied { source, .. } => write!(
+                f,
+                "cannot tell what is inside the solid: {}",
+                crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone()
+                }
+            ),
             Self::VolumeUncertified => write!(
                 f,
                 "cannot tell what is inside the solid: a test ray from the point met \
@@ -766,6 +833,14 @@ impl PointInSolidError {
                  within reach of that edge, which cannot be crossed exactly. The solid \
                  itself is fine. Recourse: test a point farther from that face",
                 cause.carrier.word()
+            ),
+            Self::SplineCrossingUnread { .. } => write!(
+                f,
+                "cannot tell what is inside the solid: every test ray that could settle \
+                 crossed a spline edge of a curved face where the kernel could not place \
+                 the crossing along the edge, so which side of the edge the ray passes is \
+                 not decided. The solid itself is fine. Recourse: test a \
+                 point farther from that edge"
             ),
             Self::WallOutlineUnsupported { .. } => write!(
                 f,
@@ -826,7 +901,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The face's orientation sense: `false` means the material is
         /// INSIDE the wall, so the radial gradient at a hit points
         /// into material and the crossing sign flips.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A CLOSED sphere wall (M5 PR 9c): the faces sharing this sphere
     /// surface together cover the whole chart, so there is no chart
@@ -851,9 +926,9 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// a sense; asking the representative is asking the group, and
         /// it is the representative that the arms act for. (Agreement
         /// across the group is a tier-3 obligation, not re-checked
-        /// here (at a dual, [`crate::Replay`]'s "A tier-3 premise at a dual").) `false` swaps the
+        /// here (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual").) `false` swaps the
         /// near/far crossing pair below.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A cone face: the ray/double-cone quadratic's roots, each tested
     /// against the face's own region, read from its boundary edges
@@ -869,7 +944,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         region: RuledFaceRegion<T>,
         /// The face's orientation sense (S10), applied to the sign
         /// derived from the chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A TRIMMED sphere face: the same ray/sphere quadratic as
     /// [`FaceGeo::Sphere`], with each root tested against the face's own
@@ -888,7 +963,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         region: SphereFaceRegion<T>,
         /// The face's orientation sense (S10) — `false` swaps the
         /// near/far crossing pair, as for the closed group.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A CLOSED torus group: the faces sharing this torus surface
     /// together cover the whole torus, as [`FaceGeo::Sphere`]'s do the
@@ -901,7 +976,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The major radius `R` (centre to tube centre).
         major_radius: T,
         /// The minor radius `r` (the tube), `R > r` by the ring-torus
-        /// convention tier-3 check 1 enforces at rest (at a dual, [`crate::Replay`]'s "A tier-3
+        /// convention tier-3 check 1 enforces at rest (at a dual, [`crate::OverBase`]'s "A tier-3
         /// premise at a dual").
         minor_radius: T,
         /// The group's first face in the selection's order. Arms no-op
@@ -909,7 +984,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         representative: FaceKey,
         /// The representative's orientation sense (S10), applied to the
         /// sign derived from the chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A torus face outside a closed group: the same ray/torus quartic as
     /// [`FaceGeo::Torus`], with each root tested against the face's own
@@ -926,7 +1001,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The face's region on the torus.
         region: TorusFaceRegion<T>,
         /// The face's orientation sense (S10).
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A spline face, its chart a NURBS surface's or an approximating
     /// surface's fit (the chart every spline door reads it on): the line
@@ -942,10 +1017,10 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// trim's reading.
         cells: Vec<Patch<T::Value>>,
         /// The face's trim in its chart.
-        trim: Trim,
+        trim: Trim<T::Value>,
         /// The face's orientation sense (S10), applied to the crossing's
         /// incidence on the chart's `S_u × S_v`.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A cone face whose region this door cannot read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`: an edge that
@@ -1176,42 +1251,93 @@ const PAST_EVERY_REACH: &str = "bool_point_past_every_reach";
 /// before it is read as a unit axis.
 pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 
+/// **The hull of a selection's face reaches** (`census::face_reach_in`,
+/// the box rules' one map), read along directions that turn with the
+/// body: each planar face's outward normal, and the axis from the
+/// faces' anchor to the point asked ([`crate::separating`]'s
+/// candidates, each read both ways; this scalar carries no bracket to
+/// merge a normal with its negation by). World axes are not read: a
+/// turned body's world hull widens with the turn, so a verdict read on
+/// them would be the pose's. The hull is padded by the sweep pad, as
+/// [`crate::separating`] pads each item it reads; a point asked is
+/// exact and takes none.
+///
+/// The planar faces' supports are read once, so a reader asking after
+/// many points pays for them once.
+pub(crate) struct FaceReach<'b, T: geom_brep::ScalarLanes> {
+    body: &'b Body<T>,
+    faces: &'b [FaceKey],
+    /// Each planar face's direction along which every face has a claim
+    /// to make, with the selection's support along it.
+    fixed: Vec<(UnitVec3<T>, (T, T))>,
+    anchor: Option<Point3<T>>,
+    band: Band,
+}
+
+impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
+    /// The reach of `faces` of `body`.
+    pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
+        use crate::separating::{self, Item};
+        let items = || faces.iter().map(|&f| Item::Face(f));
+        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None)
+            .into_iter()
+            .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
+            .collect();
+        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
+        Self {
+            body,
+            faces,
+            fixed,
+            anchor,
+            band,
+        }
+    }
+
+    /// Whether `q`, in the body's own coordinates, lies definitely
+    /// outside the hull. A direction along which a face has no claim to
+    /// make answers nothing.
+    pub(crate) fn past(&self, q: Point3<T>) -> bool {
+        use crate::separating::{self, Item};
+        let band = self.band;
+        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+        let past_along = |dir: UnitVec3<T>, (lo, hi): (T, T)| {
+            let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
+            let past = |m: T| {
+                matches!(
+                    decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
+                    Ok(Sign::Positive)
+                )
+            };
+            past(at - hi) || past(lo - at)
+        };
+        if self
+            .fixed
+            .iter()
+            .any(|&(dir, support)| past_along(dir, support))
+        {
+            return true;
+        }
+        let Some(dir) = self
+            .anchor
+            .and_then(|a| UnitVec3::new(q - a, POINT_AXIS, band).ok())
+        else {
+            return false;
+        };
+        let items = self.faces.iter().map(|&f| Item::Face(f));
+        separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
+    }
+}
+
 /// Whether `q` lies definitely outside the hull of every face's
-/// certified reach (`census::face_reach_in`, the box rules' one map),
-/// along some direction that turns with the body: a planar face's
-/// outward normal, or the axis from the faces' anchor to `q`
-/// ([`crate::separating`]'s candidates, each read both ways; this
-/// scalar carries no bracket to merge a normal with its negation by).
-/// World axes are not read: a turned body's world hull widens with the
-/// turn, so a verdict read on them would be the pose's. The hull is
-/// padded by the sweep pad, as [`crate::separating`] pads each item it
-/// reads; `q` is exact and takes none. A face with no claim to make
-/// answers `false`.
+/// certified reach ([`FaceReach`]). A face with no claim to make answers
+/// `false`.
 fn past_every_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
     band: Band,
 ) -> bool {
-    use crate::separating::{self, Item};
-    let items = || faces.iter().map(|&f| Item::Face(f));
-    let mut dirs = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None);
-    let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
-    dirs.extend(anchor.and_then(|a| geom_core::UnitVec3::new(q - a, POINT_AXIS, band).ok()));
-    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-    dirs.into_iter().any(|dir| {
-        let Some((lo, hi)) = separating::support_along(body, items(), dir, band) else {
-            return false;
-        };
-        let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
-        let past = |m: T| {
-            matches!(
-                decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
-                Ok(Sign::Positive)
-            )
-        };
-        past(at - hi) || past(lo - at)
-    })
+    FaceReach::of(body, faces, band).past(q)
 }
 
 /// **Whether the ray test has an arm for a surface kind** — the one
@@ -1308,6 +1434,7 @@ fn partial_ball<T: geom_brep::ScalarLanes>(
     anchor: Point3<T>,
     band: Band,
 ) -> Result<geom_brep::ExtentBall<T>, PointInSolidError> {
+    // cover-reader: refuses — a face's ball about the ray anchor is the region the skip question refuses inside: a bigger cover widens it and refuses more
     crate::cover::face_ball_about(body, face, anchor, band)
         .map_err(|_| PointInSolidError::CorruptFace { face })
 }
@@ -1887,7 +2014,7 @@ fn latitude_extremes<T: Decide>(
 /// face may hold a vertex off that plane by more than a tightened band),
 /// and any boundary is `None`, a graze the walk retries on another ray.
 /// Both walk each loop on the one core
-/// (`splitting::containment::carrier_walk`); they differ around it, on
+/// (`containment::carrier_walk`); they differ around it, on
 /// whether the point is decided on the plane and on how a boundary is
 /// read.
 ///
@@ -2026,7 +2153,7 @@ pub struct SolidFaces {
     /// The side a ray that crosses nothing reads, when the selection's
     /// role is already decided ([`SolidFaces::with_role`]); `None`
     /// reads it ([`crate::side_reader::side_at_infinity`]).
-    at_infinity: Option<SolidContainment>,
+    at_infinity: Option<Strict>,
     /// Whether the selection is read as given ([`SolidFaces::read_as_given`]):
     /// its side at infinity reading `In` refuses.
     as_given: bool,
@@ -2108,12 +2235,8 @@ impl SolidFaces {
     /// either way; the reader that decided it (`crate::stands::ShellRead`)
     /// hands it over.
     pub(crate) fn with_role(self, role: crate::props::ShellRole) -> Self {
-        let side = match role {
-            crate::props::ShellRole::Outer => SolidContainment::Out,
-            crate::props::ShellRole::Void => SolidContainment::In,
-        };
         Self {
-            at_infinity: Some(side),
+            at_infinity: Some(role.into()),
             ..self
         }
     }
@@ -2191,6 +2314,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // geometry is built as the pass reaches it, so a point on an earlier
     // face answers before a later face is resolved.
     let mut geos: FaceGeos<T> = Vec::with_capacity(faces.len());
+    // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
     let climbed = climb(Answering::Any, faces, |&face| {
         let geo = match face_geo(body, face, &sel.charts, band) {
             Ok(geo) => geo,
@@ -2212,7 +2336,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
                 }
                 return Rung::Aborts(
                     match missed_side(body, sel, band, tol, &MissedRead::new()) {
-                        Ok(side) => Ok(side),
+                        Ok(side) => Ok(side.into()),
                         Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => {
                             Err(e)
                         }
@@ -2241,6 +2365,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // (`missed_side`), which says how the ray's reading ranks.
     let read = MissedRead::new();
     ray_walk::walk(
+        POINT_READ,
         &SCHEDULE,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
@@ -2253,6 +2378,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
         },
         || PointInSolidError::RayExhausted,
     )
+    .map(SolidContainment::from)
 }
 
 /// **Whether `face` holds `q` on the boundary**, read off its query
@@ -2500,7 +2626,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// An in-band reading sets the ray aside; an edge whose reading ran out
+/// An in-band reading sets the ray aside; an edge whose reading ran out,
+/// or a crossing of it left unread over its candidates,
 /// at this hit blocks it (another ray may miss it); an arc wound past a
 /// turn refuses the query.
 fn region_hit(
@@ -2512,7 +2639,9 @@ fn region_hit(
         Err(RegionRefusal::RayExhausted) => Ok(None),
         Err(e @ RegionRefusal::Escalated(_)) => Err(RayFault::InBand(e.of_face(face))),
         Err(e @ RegionRefusal::WoundPastPeriod) => Err(RayFault::Fatal(e.of_face(face))),
-        Err(e @ RegionRefusal::Unreadable(_)) => Err(RayFault::Blocked(e.of_face(face))),
+        Err(e @ (RegionRefusal::Unreadable(_) | RegionRefusal::CrossingUnread { .. })) => {
+            Err(RayFault::Blocked(e.of_face(face)))
+        }
     }
 }
 
@@ -2600,6 +2729,7 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 ) -> Result<SelectionBall<T>, PointInSolidError> {
     let mut ball: Option<(T, Lever<T>)> = None;
     for &face in faces {
+        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
         let b = crate::cover::face_ball_about(body, face, q, band)
             .map_err(|_| PointInSolidError::CorruptFace { face })?;
         let (r, l) = (b.radius(), b.lever());
@@ -2628,8 +2758,8 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 /// two enum values — no comparison, no tolerance, nothing for the
 /// k-lint. `Zero` is fixed: a grazing incidence grazes from either
 /// side, so the retry it triggers is sense-independent.
-const fn oriented(sign: Sign, sense: bool) -> Sign {
-    if sense {
+const fn oriented(sign: Sign, sense: geom_brep::FaceSense) -> Sign {
+    if sense.same_sense() {
         sign
     } else {
         match sign {
@@ -2695,7 +2825,7 @@ fn clear_of_carrier<T: Decide>(
 /// face? The ray lies in the plane through `q` spanned by `d` and
 /// `normal`, whose normal is `m = normal × d`; the face lies in the hull
 /// of its outer loop's vertices and its edges' covers
-/// ([`loop_hull`](crate::splitting::containment::loop_hull)), so when
+/// ([`loop_hull`](crate::containment::loop_hull)), so when
 /// every one of them is definitely on one side of that plane, no point
 /// of the face is on the ray. `bool_point_in_solid_beside` decides the
 /// larger of the two sides' clearances; anything but Positive abandons
@@ -2714,7 +2844,7 @@ fn ray_passes_beside<T: Decide>(
         .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face }))?
         .area_loops()
         .map_err(|no| RayFault::Fatal(no_outline(no)))?;
-    let (verts, covers) = crate::splitting::containment::loop_hull(area.outer())
+    let (verts, covers) = crate::containment::loop_hull(area.outer())
         .map_err(|e| RayFault::Fatal(PointInSolidError::Loop(e)))?;
     let m = normal.cross(d.get());
     let m = m.normalize();
@@ -2742,6 +2872,10 @@ fn ray_passes_beside<T: Decide>(
         == Sign::Positive)
 }
 
+/// The question the scheduled rays read in turn ([`ray_walk::walk`]):
+/// which side of the selection's material a point off its boundary lies.
+pub(crate) const POINT_READ: &str = "bool_point_in_solid_read";
+
 /// A schedule ray's rows (module docs).
 const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
 
@@ -2754,7 +2888,7 @@ fn cast_ray<T: geom_brep::ScalarLanes>(
     ball: SelectionBall<T>,
     d: UnitVec3<T>,
     band: Band,
-) -> Result<Option<SolidContainment>, RayFault<PointInSolidError>> {
+) -> Result<Option<Strict>, RayFault<PointInSolidError>> {
     let side = ray_crossings(body, geos, (ball, d, T::zero()), band, SCHEDULE_ROWS)?
         .first_count_as(
             SCHEDULE_ROWS.order(),
@@ -2779,10 +2913,10 @@ fn cast_ray<T: geom_brep::ScalarLanes>(
 /// The side of a ray's start read off the sign of its first nonzero
 /// running count: a count that rises leaves material (`d·n > 0`), so
 /// the start is `In`.
-pub(crate) const fn side_before(outward: Sign) -> SolidContainment {
+pub(crate) const fn side_before(outward: Sign) -> Strict {
     match outward {
-        Sign::Positive => SolidContainment::In,
-        _ => SolidContainment::Out,
+        Sign::Positive => Strict::In,
+        _ => Strict::Out,
     }
 }
 
@@ -2802,13 +2936,12 @@ pub(crate) struct RayHit<T> {
     /// crossing, or where the ray passes an edge, within the band of
     /// both its faces.
     pub(crate) at: T,
-    /// The rounding a face's crossing read off its carrier is charged:
-    /// `pair` orders two crossings only past both. For a plane's
-    /// ([`PlaneCross`]) and a wall's, sphere's or cone's root
-    /// ([`geom_brep::curve_face::line_quadric::Centred::roots`]) it bounds `at`'s rounding to first order. For
-    /// a torus's root it is the moving back of the depressed quartic's
-    /// root alone: the quartic's own root error is not in it. Zero for an
-    /// edge's passage, which its span holds, and for a mark.
+    /// The rounding a crossing read off its carrier is charged: `pair`
+    /// orders two crossings only past both. A cone's root carries its
+    /// quadratic's charge (`line_quadric::ConeCharge`, read at that root);
+    /// a torus's the moving back of the depressed quartic's root. Zero for
+    /// a plane's, a wall's and a sphere's, each read on its pose's definite
+    /// arm, for an edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
     /// a mark counts nothing and is sideless, so it matters only where
@@ -2911,7 +3044,16 @@ impl<T: Copy> RayHit<T> {
             return Ok(());
         }
         // Signed: the gap less both slacks is negative where the two lie
-        // within each other's rounding, which is no gap at all.
+        // within each other's rounding, which is no gap at all. A wall's
+        // or a sphere's root carries no slack, though a shallow one is
+        // placed along the ray only to its residual's rounding over the
+        // sine of incidence. What keeps two faces' crossings ordered past
+        // that: a crossing the shallow root could be mis-ordered against
+        // lies within the rounding of the wall's carrier, so the ray
+        // reaches it across the wall's own boundary in band of an edge,
+        // which the edge reading owns (`edge_meets`, `curved_edges`).
+        // That is argued, not proved here; rim, edge and seam families
+        // move no verdict on it.
         let along = decide(
             order,
             Margin::of((self.at - other.at).abs() - self.slack - other.slack),
@@ -2990,10 +3132,6 @@ struct PlaneCross<T: geom_core::Real> {
     face: FaceKey,
     normal: Vec3<T>,
     t: T,
-    /// A bound on `t`'s rounding: `(o − q)·n̂` and `d·n̂` each off by
-    /// [`geom_core::rounding_charge`] of the lengths they are read at,
-    /// over the ray's rate off the plane.
-    slack: T,
     p: Point3<T>,
     outward: Sign,
 }
@@ -3170,10 +3308,12 @@ fn edge_meets<T: Decide>(
         // end, its vertex read above), or in band of it.
         let mut inside = true;
         for [lo, hi] in pass.reach {
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             if decide(rows.edge_span(), Margin::of(lo), band) == Ok(Sign::Positive) {
                 continue;
             }
             inside = false;
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             if decide(rows.edge_span(), Margin::of(hi), band) != Ok(Sign::Negative) {
                 meets.mark(faces, at, Mark::Graze);
             }
@@ -3231,6 +3371,7 @@ impl<T: Decide> EdgeMeets<T> {
             }))?;
         let along = ray.line().param(at);
         let distance = ray.line().distance_within(at, (ray.start(), top));
+        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
         match geom_core::k_stats::decide_magnitude(
             rows.vertex(),
             Margin::of(distance.max(T::zero())),
@@ -3419,6 +3560,10 @@ fn wall_crosses_by_turn<T: Decide>(
 /// the unlogged door (`k_stats::check_unlogged`, ledger row F23 of
 /// `docs/predicate-dimension-audit.md`), so no verdict log, flip lane or
 /// tie census counts it as a margin.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray, an attempt of the side reader's door or the ray walk's, whose frame holds it"
+)]
 fn turned_inside<T: Decide>(
     face: FaceKey,
     turn: T,
@@ -3467,6 +3612,7 @@ fn loop_turn<T: Decide>(
     };
     let angle = |a: Point3<T>, b: Point3<T>| {
         let (cross, dot) = planar_cross_dot(normal, a - p, b - p);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         cross.atan2(dot)
     };
     let mut turn = T::zero();
@@ -3535,6 +3681,7 @@ fn arc_turn<T: Decide>(
     };
     let ((pr, pi), (mr, mi)) = (numerator(p), numerator(m));
     let zero = T::zero();
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     mi.atan2(zero - mr) - (zero - (pi * mr - pr * mi)).atan2(zero - (pr * mr + pi * mi))
 }
 
@@ -3756,7 +3903,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_wall_roots(ray.line(), wall, radius, reach, band, About::Nearest)
+                } => match line_wall_roots(ray.line(), wall, radius, reach, band)
                     .map_err(|fault| escalate(fault.diag))?
                 {
                     WallRoots::Miss => missed.push(face),
@@ -3766,9 +3913,9 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                         }
                     }
                     WallRoots::Tangent => return Err(RayFault::Graze),
-                    WallRoots::Two(ts, slack) => {
+                    WallRoots::Two(ts) => {
                         for (t, chart) in ts.into_iter().zip([Sign::Negative, Sign::Positive]) {
-                            push(t, slack, RootSide::Ordered(oriented(chart, sense)));
+                            push(t, T::zero(), RootSide::Ordered(oriented(chart, sense)));
                         }
                     }
                 },
@@ -3801,18 +3948,16 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_sphere_roots(ray.line(), center, radius, band, About::Nearest)
-                    .map_err(escalate)?
-                {
-                    WallRoots::Two([near, far], slack) => {
+                } => match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
+                    WallRoots::Two([near, far]) => {
                         push(
                             near,
-                            slack,
+                            T::zero(),
                             RootSide::Ordered(oriented(Sign::Negative, sense)),
                         );
                         push(
                             far,
-                            slack,
+                            T::zero(),
                             RootSide::Ordered(oriented(Sign::Positive, sense)),
                         );
                     }
@@ -3840,6 +3985,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     match torus_crossings(face, found)? {
                         Some(found) => {
                             for &t in found.roots() {
+                                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                                 push(t, geom_core::rounding_charge(t.abs()), RootSide::Torus);
                             }
                         }
@@ -4073,6 +4219,7 @@ fn reach_margin<T: Decide>(
     let n = chart_normal(body, face, at)?;
     let tilt = geom_brep::implicit_residual(surface, at).abs()
         / geom_brep::min_radius_of_curvature(surface, at);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let incidence = d.get().dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
     let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
     let clearance = geom_brep::implicit_residual(surface, passage).abs();
@@ -4083,6 +4230,7 @@ fn reach_margin<T: Decide>(
         + (at - origin).norm()
         + geom_brep::curvature_lever_arm(surface, passage).length();
     // Lengths all.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Ok(rise - clearance + geom_core::rounding_charge(terms))
 }
 
@@ -4154,11 +4302,13 @@ fn spline_root_held<T: Decide>(
     ) {
         Side::In => Ok(Some(true)),
         Side::Out => Ok(Some(false)),
-        Side::Near(None) => Ok(None),
-        Side::Near(Some(diag)) => Err(RayFault::InBand(PointInSolidError::Escalated {
-            face,
-            diag,
-        })),
+        Side::Near(RingUnread::Stopped(_)) => Ok(None),
+        Side::Near(RingUnread::InBand(diag)) => {
+            Err(RayFault::InBand(PointInSolidError::Escalated {
+                face,
+                diag,
+            }))
+        }
     }
 }
 
@@ -4201,9 +4351,12 @@ fn root_held<T: geom_brep::ScalarLanes>(
         Err(RegionRefusal::RayExhausted) => Ok(None),
         Err(e @ RegionRefusal::Escalated(_)) => Err(RayFault::InBand(e.of_face(face))),
         Err(e @ RegionRefusal::WoundPastPeriod) => Err(RayFault::Fatal(e.of_face(face))),
-        // An edge whose reading ran out at this hit: a limit of the
+        // An edge whose reading ran out at this hit, or a crossing of it
+        // left unread over its candidates: a limit of the
         // reader this ray met, which another ray may miss.
-        Err(e @ RegionRefusal::Unreadable(_)) => Err(RayFault::Blocked(e.of_face(face))),
+        Err(e @ (RegionRefusal::Unreadable(_) | RegionRefusal::CrossingUnread { .. })) => {
+            Err(RayFault::Blocked(e.of_face(face)))
+        }
     }
 }
 
@@ -4298,6 +4451,8 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // The cosine levered by the selection's ball: how far the ray
         // rises off the plane over every length at which it could meet
         // the face ([`selection_ball`]).
+        // question-mark: not-a-search — ray_crossings' denominator: a crossing count needs every
+        // face (point_in_faces' on-face reads climb).
         let outward = decide(rows.denom(), Margin::levered(denom, arm), band).map_err(escalate)?;
         if outward == Sign::Zero {
             // A ray parallel to the plane within the band rises off it
@@ -4318,13 +4473,14 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 Ok(_) => RayFault::Graze,
             });
         }
-        let t = (origin - q).dot(normal) / denom;
+        // The ray's start's offset from the plane, read well conditioned
+        // whatever the plane's stored origin, over the rate decided
+        // definite above.
+        let t = (T::zero() - geom::plane_offset(origin, normal, q)) / denom;
         planes.push(PlaneCross {
             face,
             normal,
             t,
-            slack: geom_core::rounding_charge((origin - q).norm() + t.abs() * d.get().norm())
-                / denom.abs(),
             p: q + d.get() * t,
             outward,
         });
@@ -4379,9 +4535,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         for (end, (&f, &c)) in ends.iter_mut().zip(m.faces.iter().zip(&m.cross)) {
             let plane = planes.iter().find(|p| p.face == f);
             let (t, side, slack) = match c {
-                Cross::Plane => plane.map_or((at, Sign::Zero, zero), |p| {
-                    (lower(p.t), p.outward, lower(p.slack))
-                }),
+                Cross::Plane => {
+                    plane.map_or((at, Sign::Zero, zero), |p| (lower(p.t), p.outward, zero))
+                }
                 Cross::Root(k) => (
                     roots[k].t,
                     root_outward(
@@ -4506,16 +4662,16 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             Some(inside) => Some(inside),
             None => point_in_face(body, face, c.normal, c.p, band).map_err(at_hit)?,
         };
-        let (t, slack) = (lower(c.t), lower(c.slack));
-        let point = (t - slack, t + slack);
+        let t = lower(c.t);
+        let (point, zero) = ((t, t), Value::<T>::zero());
         match inside {
             Some(false) => {}
             Some(true) => offer(
-                RayHit::crossing(face, t, slack, count(c.outward)),
+                RayHit::crossing(face, t, zero, count(c.outward)),
                 point,
                 false,
             )?,
-            None => offer(RayHit::crossing(face, t, slack, 0), point, true)?,
+            None => offer(RayHit::crossing(face, t, zero, 0), point, true)?,
         }
     }
     for m in meets.marks {
@@ -4671,21 +4827,19 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 radius,
                 ball,
             } => {
-                let ts =
-                    match line_wall_roots(ray.line(), wall, radius, reach, band, About::Nearest)
-                        .map_err(|fault| escalate(fault.diag))?
-                    {
-                        WallRoots::Miss => continue,
-                        WallRoots::AxisParallel => {
-                            if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)?
-                            {
-                                continue;
-                            }
-                            return Err(RayFault::Graze);
+                let ts = match line_wall_roots(ray.line(), wall, radius, reach, band)
+                    .map_err(|fault| escalate(fault.diag))?
+                {
+                    WallRoots::Miss => continue,
+                    WallRoots::AxisParallel => {
+                        if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)? {
+                            continue;
                         }
-                        WallRoots::Tangent => return Err(RayFault::Graze),
-                        WallRoots::Two(ts, _) => ts,
-                    };
+                        return Err(RayFault::Graze);
+                    }
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    WallRoots::Two(ts) => ts,
+                };
                 for t in ts {
                     let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
                         .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
@@ -4730,11 +4884,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 if face != representative {
                     continue;
                 }
-                let ([near, far], slack) =
-                    match line_sphere_roots(ray.line(), center, radius, band, About::Nearest)
-                        .map_err(escalate)?
-                    {
-                        WallRoots::Two(ts, slack) => (ts, slack),
+                let [near, far] =
+                    match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
+                        WallRoots::Two(ts) => ts,
                         WallRoots::Tangent => return Err(RayFault::Graze),
                         WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
                     };
@@ -4749,7 +4901,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     (near, oriented(Sign::Negative, sense)),
                     (far, oriented(Sign::Positive, sense)),
                 ] {
-                    offer_root(face, (lower(t), lower(slack)), outward, false)?;
+                    offer_root(face, (lower(t), Value::<T>::zero()), outward, false)?;
                 }
             }
             // The closed torus group: every root of the tube's quartic,
@@ -4783,6 +4935,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     let root = RootCross {
                         face,
                         t: lower(t),
+                        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         slack: lower(geom_core::rounding_charge(t.abs())),
                         solved: Some((t, q + d.get() * t)),
                         side: RootSide::Torus,
@@ -4799,9 +4952,14 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
 
 /// A query's reading of its selection's side at infinity, taken once
 /// whichever of its rays first crosses nothing ([`missed_side`]).
-type MissedRead = core::cell::OnceCell<
-    Result<Result<SolidContainment, SideUnread<PointInSolidError>>, PointInSolidError>,
->;
+///
+/// **Why the walk may keep it between its rays** ([`ray_walk::walk`]
+/// asks that a ray hand out nothing but its reading): only the walk's own
+/// rays read it. A side it holds is the answer of the ray that read it,
+/// which ended the walk or refused the query on it; a refusal it holds
+/// only ends a later ray as it ended the first.
+type MissedRead =
+    core::cell::OnceCell<Result<Result<Strict, SideUnread<PointInSolidError>>, PointInSolidError>>;
 
 /// How the selection's signed volume is measured for its side at
 /// infinity ([`at_infinity_side`]).
@@ -4816,7 +4974,7 @@ enum Measure {
 
 /// One reading of the selection's side at infinity, with the band and
 /// tolerance it was read at.
-type VolumeRead = ((Band, Tol), Result<SolidContainment, PointInSolidError>);
+type VolumeRead = ((Band, Tol), Result<Strict, PointInSolidError>);
 
 /// **The selection's side at infinity off its signed volume, one cell
 /// per [`Measure`]**: a fact of the selection's faces, read at most once
@@ -4837,8 +4995,8 @@ impl VolumeReads {
         &self,
         measure: Measure,
         (band, tol): (Band, Tol),
-        read: impl FnOnce() -> Result<SolidContainment, PointInSolidError>,
-    ) -> Result<SolidContainment, PointInSolidError> {
+        read: impl FnOnce() -> Result<Strict, PointInSolidError>,
+    ) -> Result<Strict, PointInSolidError> {
         let cell = match measure {
             Measure::ClosedForm => &self.closed_form,
             Measure::Quadrature => &self.quadrature,
@@ -4887,7 +5045,7 @@ fn as_ray_fault(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// ([`VolumeReads`]); the quadrature's refusal supersedes the closed
 /// form's. An aimed reading in band refuses as the far face's
 /// escalation. Where neither the rays nor the volume read, the refusal
-/// is ranked as a walk ranks ([`geom_brep::ladder::Evidence`]): the first limit
+/// is ranked as a walk ranks ([`geom_core::ladder::Evidence`]): the first limit
 /// an aimed ray met, or the volume's own refusal.
 ///
 /// A selection read as given ([`SolidFaces::read_as_given`]) whose side at
@@ -4899,7 +5057,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     read: &MissedRead,
-) -> Result<SolidContainment, RayFault<PointInSolidError>> {
+) -> Result<Strict, RayFault<PointInSolidError>> {
     if let Some(side) = sel.at_infinity {
         return Ok(side);
     }
@@ -4927,14 +5085,16 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 diag: pair.gap,
             }));
         }
+        // reader_door: refusal — the side reader read nothing: the ranked fault is the point's refusal
         Ok(Err(
             unread @ SideUnread::Fallback {
                 volume, set_aside, ..
             },
         )) => {
-            let mut kept = geom_brep::ladder::Evidence::default();
+            let mut kept = geom_core::ladder::Evidence::default();
             match as_ray_fault(volume.clone()) {
                 RayFault::Fatal(e) => return Err(RayFault::Fatal(e)),
+                // reader_door: refusal — the volume's in-band refusal is ranked into the fault returned
                 RayFault::InBand(e) => kept.in_band(e),
                 RayFault::Blocked(e) => kept.blocked(e),
                 RayFault::Graze | RayFault::Unread => {}
@@ -4953,11 +5113,12 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             return Err(match kept.ranked() {
-                geom_brep::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
-                geom_brep::ladder::Ranked::InBand(e) | geom_brep::ladder::Ranked::Unsettled(e) => {
+                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
+                    // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)
                 }
-                geom_brep::ladder::Ranked::Neither => RayFault::Unread,
+                geom_core::ladder::Ranked::Neither => RayFault::Unread,
             });
         }
     };
@@ -4966,11 +5127,8 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
 
 /// `side` as the side at infinity of `sel`: a selection read as given
 /// whose material holds infinity is inside-out.
-fn sided(
-    sel: &SolidFaces,
-    side: SolidContainment,
-) -> Result<SolidContainment, RayFault<PointInSolidError>> {
-    if sel.as_given && side == SolidContainment::In {
+fn sided(sel: &SolidFaces, side: Strict) -> Result<Strict, RayFault<PointInSolidError>> {
+    if sel.as_given && side == Strict::In {
         return Err(RayFault::Fatal(PointInSolidError::InsideOut));
     }
     Ok(side)
@@ -4995,8 +5153,7 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     measure: Measure,
-) -> Result<SolidContainment, PointInSolidError> {
-    use crate::props::ShellRole;
+) -> Result<Strict, PointInSolidError> {
     let lane = match measure {
         Measure::ClosedForm => None,
         Measure::Quadrature => T::quad_lane(),
@@ -5010,20 +5167,24 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
             })
         )
     };
-    let refused = |e| volume_refusal(e, faces[0], measure, degenerate);
-    let (role, _) = crate::props::role_walk(
-        body,
-        faces,
-        band,
-        tol,
-        lane,
-        T::quad_lane(),
-        crate::props::SignNames {
-            walk: AT_INFINITY,
-            certified: AT_INFINITY_ENCLOSURE,
-        },
-    )
-    .map_err(refused)?;
+    let refused = |e| match e {
+        crate::props::MassPropsError::BaseUncopied { source } => {
+            uncopied_refusal(body, faces[0], source)
+        }
+        e => volume_refusal(e, faces[0], measure, degenerate),
+    };
+    let names = crate::props::SignNames {
+        walk: AT_INFINITY,
+        certified: AT_INFINITY_ENCLOSURE,
+    };
+    let role = match crate::props::role_at_base(body, faces, band, tol, names) {
+        Some(role) => role,
+        None => {
+            crate::props::role_walk(body, faces, band, tol, lane, names)
+                .map_err(refused)?
+                .0
+        }
+    };
     let role = role.map_err(|refusal| match refusal {
         crate::props::RoleWalkRefusal::Refused(source) => refused(source),
         // A sign left open by a limit of the measurement is the capability
@@ -5034,11 +5195,39 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         crate::props::RoleWalkRefusal::Poisoned(last)
         | crate::props::RoleWalkRefusal::Unread { last, .. } => unread_refusal(&last, faces[0]),
     });
-    // An `Outer` boundary leaves infinity outside its material, a `Void`
-    // one inside.
-    match role? {
-        ShellRole::Outer => Ok(SolidContainment::Out),
-        ShellRole::Void => Ok(SolidContainment::In),
+    role.map(Strict::from)
+}
+
+/// **A refused copy at a dual, as the probe's refusal**, `first` the
+/// selection's first face. Where the copy stopped on a state a walk of
+/// the body stops on too ([`crate::copy_out::CopyOutError::stopped_on`]),
+/// the refusal is that state's, naming the face it is on: a face pending
+/// its surface is `PendingFace`, a row whose edge has no carrier is
+/// `CorruptFace` on the row's face, as `MassPropsError::NullScaffoldEdge`
+/// reads. Otherwise it is the copy's refusal itself. The copy is of the
+/// whole body, so a dual refuses a solid for a face of any solid of its
+/// body, where `f64`'s walk refuses only for a face of the selection.
+fn uncopied_refusal<T: Decide>(
+    body: &Body<T>,
+    first: FaceKey,
+    source: Box<crate::copy_out::CopyOutError>,
+) -> PointInSolidError {
+    use crate::copy_out::CopyStop;
+    match source.stopped_on() {
+        CopyStop::PendingFace(Ok(face)) => PointInSolidError::PendingFace { face },
+        CopyStop::PendingFace(Err(surface)) => PointInSolidError::PendingFace {
+            face: body
+                .faces()
+                .find(|(_, f)| f.surface == surface)
+                .map_or(first, |(k, _)| k),
+        },
+        CopyStop::NoCarrier(half_edge) => PointInSolidError::CorruptFace {
+            face: body.face_of_half_edge(half_edge).unwrap_or(first),
+        },
+        CopyStop::Other => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
     }
 }
 
@@ -5075,9 +5264,13 @@ fn volume_refusal(
         } if measure == Measure::ClosedForm || degenerate_in_closed_form(face) => {
             PointInSolidError::CorruptFace { face }
         }
-        M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
+        M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
+        M::BaseUncopied { source } => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
         M::NoOutline(no) => no_outline(no),
         M::Band { .. }
@@ -5124,7 +5317,7 @@ const AT_INFINITY_ENCLOSURE: crate::props::RoleNames =
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod boundary_pre_pass_climbs {
-    use geom_brep::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol};
 
     use super::{PointInSolidError, SolidContainment, point_in_solid};
@@ -5369,8 +5562,8 @@ mod volume_read_key_rows {
         let tol = Tol::witness();
         let r = VolumeReads::default();
         assert_eq!(
-            r.get(Measure::ClosedForm, (b1, tol), || Ok(SolidContainment::Out)),
-            Ok(SolidContainment::Out)
+            r.get(Measure::ClosedForm, (b1, tol), || Ok(Strict::Out)),
+            Ok(Strict::Out)
         );
         assert_eq!(
             r.get(Measure::ClosedForm, (b2, tol), || Err(
@@ -5390,7 +5583,7 @@ mod volume_read_key_rows {
             s.spawn(|| {
                 r.get(Measure::ClosedForm, (b1, tol), || {
                     std::thread::sleep(std::time::Duration::from_millis(300));
-                    Ok(SolidContainment::Out)
+                    Ok(Strict::Out)
                 })
             });
             std::thread::sleep(std::time::Duration::from_millis(50));
@@ -5431,7 +5624,7 @@ mod per_solid_entry_tests {
     //! shared across the selection boundary written by an in-crate hand.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
 
     fn two_cubes() -> Body<f64> {
         let tol = Tol::witness();
@@ -5532,7 +5725,7 @@ mod per_solid_entry_tests {
             geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap(),
         ));
         let key = body.get_face(top).unwrap().surface;
-        *body.surfaces.get_mut(key).unwrap() = patch.into();
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(patch).unwrap();
         crate::mint_pcurves_of(&mut body, &[top], tol).unwrap();
         let sel = SolidFaces::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
         let geos: Vec<_> = sel
@@ -5607,7 +5800,7 @@ mod per_solid_entry_tests {
                         if diag.predicate == Some(SCHEDULE_ROWS.order())
                 );
                 assert!(
-                    !pair && !matches!(got, Ok(Some(SolidContainment::Out))),
+                    !pair && !matches!(got, Ok(Some(Strict::Out))),
                     "a gap of {m}Kε, slope {slope}: {got:?}"
                 );
             }
@@ -5632,7 +5825,7 @@ mod per_solid_entry_tests {
         let inside = Point3::new(0.5, 0.5, 0.5);
         assert!(matches!(
             cast(inside, Vec3::new(2.5, 0.0, 0.5)),
-            Ok(Some(SolidContainment::In))
+            Ok(Some(Strict::In))
         ));
         let between = Point3::new(2.5, 0.5, 0.5);
         assert!(matches!(
@@ -5728,7 +5921,7 @@ mod pair_margin_rows {
     //! zero.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::Tol;
 
     /// **Two crossings within each other's slack are no gap**: `1e-8`
@@ -6080,7 +6273,14 @@ mod kind_arm_tests {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             let face = faces[0];
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface.into();
+            // An approximating face goes on with the certificate its fit derived.
+            *body.surfaces.get_mut(key).unwrap() = match surface {
+                Surface::Approx(_) => crate::test_support::stale_approx_slot::<f64>(
+                    &crate::fixtures::bowed_offset_fitted(),
+                    geom_core::Tol::witness(),
+                ),
+                plain => crate::SurfaceSlot::plain(plain).unwrap(),
+            };
             let sel = SolidFaces::select(&body, faces).unwrap();
             let read = face_geo_arms(&body, face, &sel.charts, Band::linear(tol).unwrap());
             let refused = matches!(read, Err(PointInSolidError::KindUnsupported { .. }));
@@ -6429,7 +6629,7 @@ mod spline_crossing_rows {
                 geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
                     .unwrap(),
             ),
-            &wall().map_scalar(geom_core::lift::Stated(&lift)),
+            &wall().fixture_at(geom_core::lift::Stated(&lift)),
             lift(5.0),
             band,
             FaceKey::default(),

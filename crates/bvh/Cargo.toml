@@ -24,6 +24,10 @@ geom-core = { path = "../geom-core" }
 test-support = []
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+geom-core = { path = "../geom-core", features = ["identity-pass-testing", "sym-profile-testing", "sym-revalue-testing", "test-support"] }
+dev-externals = { path = "../dev-externals" }
 proptest = { workspace = true }
 # The ray sweep's varying seed + effort dial (implementer-discipline §8):
 # a leaf crate, dev-only, same as every other sweep's harness row.

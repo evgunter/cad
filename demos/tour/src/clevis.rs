@@ -161,13 +161,9 @@ struct Recipe {
 
 fn document(tol: Tol) -> Recipe {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("clevis", tol);
-    let rectangle = LoopProgram::polygon([
-        (-FOOT_X, 0.0),
-        (FOOT_X, 0.0),
-        (FOOT_X, FOOT_H),
-        (-FOOT_X, FOOT_H),
-    ])
-    .expect("finite");
+    // `[-FOOT_X, FOOT_X] × [0, FOOT_H]`.
+    let rectangle =
+        LoopProgram::rectangle(0.0, FOOT_H / 2.0, 2.0 * FOOT_X, FOOT_H).expect("finite");
     let foot = profile(&mut doc, vec![rectangle], tol);
     let foot = extrude(&mut doc, foot, FOOT, tol);
 
@@ -331,6 +327,10 @@ pub fn stop(tol: Tol) -> TourStop {
             azim: -50.0,
             up: 'y',
         },
-        bodies: vec![SceneBody::plain("clevis", [0.62, 0.48, 0.80], body).named(&ev, r.part)],
+        bodies: vec![
+            SceneBody::plain("clevis", [0.62, 0.48, 0.80], body)
+                .named(&ev, r.part)
+                .of_node(&ev, r.part, tol),
+        ],
     }
 }

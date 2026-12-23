@@ -15,6 +15,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use geom::NurbsCurve3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Dual, Interval, Point3, Real};
 
@@ -60,7 +61,7 @@ fn contains(e: Interval, v: f64) -> bool {
 #[test]
 fn interval_eval_contains_f64_eval_single_span() {
     let n = nurbs_circle();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     for (lo, hi) in [(0.02, 0.2), (0.26, 0.49), (0.51, 0.74), (0.9, 0.999)] {
         let t = Interval::from_bounds(lo, hi);
         let p = ni.eval(t);
@@ -90,7 +91,7 @@ fn interval_eval_contains_f64_eval_single_span() {
 #[test]
 fn interval_eval_contains_f64_across_knots() {
     let n = nurbs_circle();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     for (lo, hi) in [(0.2, 0.3), (0.45, 0.8), (0.0, 1.0)] {
         let t = Interval::from_bounds(lo, hi);
         let p = ni.eval(t);
@@ -114,7 +115,7 @@ fn interval_eval_contains_f64_across_knots() {
 #[test]
 fn poison_propagates_through_values() {
     let n = nurbs_circle();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     // Poisoned parameter (NaI).
     let p = ni.eval(Interval::from_f64(f64::NAN));
     // Every channel, not the first: NaI in poisons the whole point.
@@ -140,7 +141,7 @@ fn poison_propagates_through_values() {
 #[test]
 fn dual_interval_channels_contain_pointwise_duals() {
     let n = nurbs_circle();
-    let ndi: NurbsCurve3<Dual<Interval>> = n.map_scalar(|x| Dual::constant(Interval::from_f64(x)));
+    let ndi: NurbsCurve3<Dual<Interval>> = n.fixture_at(|x| Dual::constant(Interval::from_f64(x)));
     for (lo, hi) in [(0.1, 0.2), (0.45, 0.55)] {
         let t = Dual::variable(Interval::from_bounds(lo, hi));
         let p = ndi.eval(t);
@@ -175,7 +176,7 @@ fn meets(x: Interval, b: Interval) -> bool {
 /// or one past the domain, is declined.
 #[test]
 fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
-    let ni = nurbs_circle().map_scalar(Interval::from_f64);
+    let ni = nurbs_circle().included::<geom_core::Interval>();
     let ranges = [
         (0.05, 0.2),
         (0.2, 0.3),
@@ -276,7 +277,7 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
         vec![1.0; 5],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64);
+    .included::<geom_core::Interval>();
     let (lo, hi) = (0.25, 0.5);
     let der = ni.span_deriv(lo, hi).expect("a range inside the domain");
     for t in [lo, 0.375, k, hi] {
@@ -310,8 +311,10 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
 fn span_deriv_does_not_move_with_the_curve() {
     let home = nurbs_circle();
     let by = geom_core::Vec3::new(1e3, -1e3, 1e3);
-    let away = home.map_points(|p| p + by).map_scalar(Interval::from_f64);
-    let home = home.map_scalar(Interval::from_f64);
+    let away = home
+        .map_points(|p| p + by)
+        .included::<geom_core::Interval>();
+    let home = home.included::<geom_core::Interval>();
     let width = |d: geom_core::Vec3<Interval>| [d.x, d.y, d.z].map(|c| c.hi() - c.lo());
     for k in [2, 5, 10, 20, 30] {
         let h = 2f64.powi(-k);
@@ -345,7 +348,7 @@ fn span_deriv_is_tight_against_its_own_range_off_the_origin() {
     let by = geom_core::Vec3::new(1e3, -1e3, 1e3);
     let away = nurbs_circle()
         .map_points(|p| p + by)
-        .map_scalar(Interval::from_f64);
+        .included::<geom_core::Interval>();
     let mut worst = 0.0f64;
     for k in [2, 4, 8, 16, 30] {
         let h = 2f64.powi(-k);
@@ -393,7 +396,7 @@ fn span_deriv_is_tight_against_its_own_range_off_the_origin() {
 /// or a sibling's answer here.
 #[test]
 fn a_memoised_edge_restricts_each_range_as_the_plain_edge_does() {
-    let plain = nurbs_circle().map_scalar(Interval::from_f64);
+    let plain = nurbs_circle().included::<geom_core::Interval>();
     let memo = plain.with_span_memo();
     let bits = |cs: [Interval; 3]| cs.map(|c| [c.lo().to_bits(), c.hi().to_bits()]);
     let mut level = vec![(0.0, 1.0)];
@@ -436,7 +439,7 @@ fn a_memoised_edge_restricts_each_range_as_the_plain_edge_does() {
 /// serves one neighbour's reading for the other here.
 #[test]
 fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
-    let plain = nurbs_circle().map_scalar(Interval::from_f64);
+    let plain = nurbs_circle().included::<geom_core::Interval>();
     let memo = plain.with_span_memo();
     let bits = |cs: [Interval; 3]| cs.map(|c| [c.lo().to_bits(), c.hi().to_bits()]);
     let third: f64 = 1.0 / 3.0;
@@ -473,5 +476,90 @@ fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
             want[k],
             "the memo's enclosure and derivative over {lo}..{hi}"
         );
+    }
+}
+
+/// **An edge that keeps its cover reads the nearest the plain edge's
+/// cover does, and restricts its net once.** The circle's net over its
+/// whole domain, a window across a knot, that window moved an ulp at
+/// either end, one with each end a bracket on the same outer bounds, and
+/// one inside a span, from three points: `nearest_over` is `cover_over`'s
+/// near distance, bounds and certification, on the plain edge and on the
+/// keeping one, first read and second. A second round of points takes no
+/// restriction on the keeping edge. **An uncertified window is never served
+/// a certified one's cover**: the same bounds with an end that is not
+/// certified take an entry of their own, though a cover reads the two
+/// alike today. Red where the cover is keyed by less
+/// than the window's four bounds, or without its certification, or is
+/// taken again for each point.
+#[test]
+fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
+    use geom::cover::{ParamWindow, Site};
+    use geom_core::spline::restrictions;
+    let plain = geom::Curve3::Nurbs(std::sync::Arc::new(
+        nurbs_circle().included::<geom_core::Interval>(),
+    ));
+    let keeps = plain.with_span_memo();
+    let at = Interval::from_f64;
+    let mut windows = [
+        (0.0, 1.0),
+        (0.1, 0.6),
+        (0.1, 0.6f64.next_up()),
+        (0.1f64.next_up(), 0.6),
+        (0.3, 0.4),
+    ]
+    .map(|(a, b)| ParamWindow::new(at(a), at(b)))
+    .to_vec();
+    windows.extend([
+        ParamWindow::new(Interval::from_bounds(0.1, 0.12), at(0.6)),
+        ParamWindow::new(at(0.1), Interval::from_bounds(0.6, 0.62)),
+    ]);
+    let points = [(3.0, 0.0, 1.0), (-0.2, 0.4, 0.1), (0.0, 5.0, -2.0)]
+        .map(|(x, y, z)| Point3::new(at(x), at(y), at(z)));
+    let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
+    let all = |edge: &geom::Curve3<Interval>| {
+        windows
+            .iter()
+            .flat_map(|&w| points.iter().map(move |&q| (w, q)))
+            .map(|(w, q)| bits(edge.nearest_over(w, q).expect("a cover")))
+            .collect::<Vec<_>>()
+    };
+    let want: Vec<_> = windows
+        .iter()
+        .flat_map(|&w| points.iter().map(move |&q| (w, q)))
+        .map(|(w, q)| {
+            let cover = plain.cover_over(w).expect("a cover");
+            bits(cover.distance_range(&Site::Point(q)).0)
+        })
+        .collect();
+    assert_eq!(all(&plain), want, "the plain edge");
+    let (first, got) = restrictions::taken_by(|| all(&keeps));
+    assert_eq!(got, want, "the keeping edge, first read");
+    let (second, got) = restrictions::taken_by(|| all(&keeps));
+    assert_eq!(got, want, "the keeping edge, second read");
+    assert!(first > 0, "the fixture restricts its net");
+    assert_eq!(second, 0, "a second round restricts nothing");
+
+    // `√[−1, 0]` is zero with its domain left: added, it keeps the bounds
+    // and drops the certification.
+    let entries = |edge: &geom::Curve3<Interval>| match edge {
+        geom::Curve3::Nurbs(net) => net.memo_entries().expect("the edge keeps"),
+        other => panic!("a spline: {other:?}"),
+    };
+    let drop = |x: Interval| x + Interval::from_bounds(-1.0, 0.0).sqrt();
+    let (a, b) = (at(0.1), at(0.6));
+    for (what, lo, hi) in [("low", drop(a), b), ("high", a, drop(b))] {
+        assert!(!(lo.is_certified() && hi.is_certified()), "the {what} end");
+        let same = |x: Interval, y: Interval| (x.lo(), x.hi()) == (y.lo(), y.hi());
+        assert!(
+            same(lo, a) && same(hi, b),
+            "the {what} end keeps its bounds"
+        );
+        let read = |edge: &geom::Curve3<Interval>| {
+            points.map(|q| edge.nearest_over(ParamWindow::new(lo, hi), q).map(bits))
+        };
+        let before = entries(&keeps);
+        assert_eq!(read(&keeps), read(&plain), "the {what} end uncertified");
+        assert_eq!(entries(&keeps), before + 1, "the {what} end: its own entry");
     }
 }

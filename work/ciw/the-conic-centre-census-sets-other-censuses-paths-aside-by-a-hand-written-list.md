@@ -2,11 +2,12 @@
 id: the-conic-centre-census-sets-other-censuses-paths-aside-by-a-hand-written-list
 kind: issue
 title: conic_centre_census.py sets every other listed path aside by a hand-written list that each new listing has to grow
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: E
 refs: [9047, 9004, 8459, 8457, 8965]
+closed: 2026-12-15
 ---
 
 Found by the second review of BOXFINISH's PR 9047. Filed on CIW because
@@ -26,3 +27,7 @@ The census could select the conic centre doors it holds (a list it
 already has as `DOORS` in `scripts/gates/conic-centre-reads.sh`), or read
 `clippy.toml`'s own grouping, rather than excluding everything else.
 
+
+## Closed (branch `census/conic-centre-counts`, 2026-12-15)
+
+The census now counts only `geom::Centre`'s two datum doors, which it selects by name (`CENTRE_DOORS`). Every other listed path is ignored. The reads and frame-mint counts are deleted; each such use carries its `#[expect(reason)]` as its marker (`census-site-marker-conversions`). So no exclusion list is left to grow.

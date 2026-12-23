@@ -910,8 +910,8 @@ impl PoseFault {
     }
 }
 
-impl core::fmt::Display for PoseFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for PoseFault {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::ReadKind {
                 read,
@@ -924,12 +924,12 @@ impl core::fmt::Display for PoseFault {
                 crate::sentence::article(&found.to_string())
             ),
             Self::DoubleFlip => f.write_str("it flips a flip, which is the unflipped pose"),
-            Self::Unminted { var } => {
-                write!(
-                    f,
-                    "it reads {var}, which the document's mint log does not hold"
-                )
-            }
+            Self::Unminted { var } => crate::say!(
+                f,
+                "it reads ",
+                by.said_var(*var),
+                ", which the document's mint log does not hold"
+            ),
             Self::ScalarKind { slot, found } => write!(
                 f,
                 "its {} holds {} {found}, where {} {} is read",
@@ -945,9 +945,11 @@ impl core::fmt::Display for PoseFault {
                 crate::sentence::article(&defined.to_string())
             ),
             Self::Cycle => f.write_str("it reaches itself through the poses it reads"),
-            Self::NotACopy { var } => write!(
+            Self::NotACopy { var } => crate::say!(
                 f,
-                "it carries its pose by {var}, which is no placement's copies"
+                "it carries its pose by ",
+                by.said_var(*var),
+                ", which is no placement's copies"
             ),
             Self::Role {
                 read,
@@ -978,6 +980,13 @@ impl core::fmt::Display for PoseFault {
                 role.kind()
             ),
         }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for PoseFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -1204,6 +1213,33 @@ pub enum Carrier {
     Surface(geom::SurfaceKind),
     /// An edge's carrier.
     Curve(geom::CurveKind),
+}
+
+impl Carrier {
+    /// **Whether a pose of `kind` is read off an entity on this
+    /// carrier**: a plane off a planar face; an axis off a carrier of
+    /// revolution other than a sphere, or off a line's or a centred
+    /// curve's; a point off a carrier with one centre or apex. The one
+    /// table a pose's read refuses by ([`PoseReadFault`]).
+    #[must_use]
+    pub fn has(self, kind: crate::VarKind) -> bool {
+        use crate::VarKind as K;
+        use geom::{CurveKind as C, SurfaceKind as S};
+        match kind {
+            K::Plane => matches!(self, Self::Surface(S::Plane)),
+            K::Axis => matches!(
+                self,
+                Self::Surface(S::Cylinder | S::Cone | S::Torus | S::Spindle)
+                    | Self::Curve(C::Line | C::Circle | C::Ellipse)
+            ),
+            K::Point => matches!(
+                self,
+                Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone)
+                    | Self::Curve(C::Circle | C::Ellipse)
+            ),
+            _ => false,
+        }
+    }
 }
 
 impl core::fmt::Display for Carrier {

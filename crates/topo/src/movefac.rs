@@ -36,6 +36,7 @@ use crate::provenance::Provenance;
 impl<T: Decide> Body<T> {
     /// The door [`Construct::movefac`](crate::construction::Construct::movefac) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — re-parents faces between shells; no half-edge key changes meaning
     pub(crate) fn movefac(&mut self, shell: ShellKey) -> Result<Vec<ShellKey>, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -142,6 +143,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::move_shells_to_new_solid`](crate::construction::Construct::move_shells_to_new_solid) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — re-parents shells between solids; no half-edge key changes meaning
     pub(crate) fn move_shells_to_new_solid(
         &mut self,
         shells: &[ShellKey],
@@ -248,6 +250,8 @@ impl<T: Decide> Body<T> {
     ///
     /// Where a shell `donor` lists does not resolve: on a tier-1-valid
     /// body a solid's shells are live.
+    // pcurve-posture: Neither — re-parents one solid's shells under another; no half-edge key
+    // changes meaning
     pub(crate) fn fold_solid_into(
         &mut self,
         donor: SolidKey,
@@ -512,7 +516,10 @@ mod tests {
         let cube = declined_cube::<f64>(Tol::witness());
         let mut body = cube.body;
         let only = cube.seed.shell;
-        let other = body.mvfs(p(9.0), true).unwrap().shell;
+        let other = body
+            .mvfs(p(9.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .shell;
         let before = deep_snapshot(&body);
         let rows: [(&[ShellKey], EulerOpError); 5] = [
             (&[], EulerOpError::NoShellsNamed),
@@ -564,8 +571,8 @@ mod tests {
     #[test]
     fn cross_solid_kfmrh_is_typed() {
         let mut body = Body::<f64>::new();
-        let a = body.mvfs(p(0.0), true).unwrap();
-        let b = body.mvfs(p(1.0), true).unwrap();
+        let a = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
+        let b = body.mvfs(p(1.0), geom_brep::FaceSense::ALONG).unwrap();
         let before = deep_snapshot(&body);
         let err = body.kfmrh(a.face, b.face).unwrap_err();
         assert_eq!(
@@ -769,7 +776,7 @@ mod tests {
     #[test]
     fn movefac_panics_on_a_mate_whose_stranded_half_lies_in_another_shell() {
         let (mut body, shell, seed_face, promoted) = detached_digons(1);
-        let seed = body.mvfs(p(9.0), true).unwrap();
+        let seed = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {
@@ -826,7 +833,7 @@ mod tests {
     /// the shell, the pillow's shell and its faces.
     fn bridged_through_a_pillow() -> (Body<f64>, ShellKey, ShellKey, [FaceKey; 2]) {
         let (mut body, shell, seed_face, promoted) = detached_digons(1);
-        let seed = body.mvfs(p(9.0), true).unwrap();
+        let seed = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -888,7 +895,7 @@ mod tests {
     #[test]
     fn movefac_panics_on_a_face_it_lists_that_names_another_shell() {
         let (mut body, shell, seed_face, _) = detached_digons(1);
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let x = outer_first(&body, seed_face);
         let mate = body.mate(x).unwrap();
         let l = body.get_half_edge(mate).unwrap().parent_loop;
@@ -1013,7 +1020,7 @@ mod tests {
     fn pillow_with_a_promoted_empty_ring() -> Body<f64> {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -1042,7 +1049,9 @@ mod tests {
             )
             .unwrap();
         let planted = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        let promoted = body.mfkrh_plug(planted.ring, true).unwrap();
+        let promoted = body
+            .mfkrh_plug(planted.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         let shell = body.get_face(promoted.face).unwrap().shell;
         assert_eq!(
             body.get_shell(shell).unwrap().faces.last(),

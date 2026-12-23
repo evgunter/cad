@@ -13,8 +13,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::analysis::{
-    BudgetKind, CertifiedRange, DifferenceKind, RangeField, RangeRefusal, RangeSide, RefusalReason,
-    Unproven, Unsettled, range::STALL_LEVELS,
+    BudgetKind, CertifiedRange, Deciding, DifferenceKind, PartedAt, Parting, RangeField,
+    RangeRefusal, RangeSide, RefusalReason, Unproven, Unsettled, range::STALL_LEVELS,
 };
 use pncad::document::{
     Doc, FreeVar, ProfileProgram, RecipeNodeId, Say, Sentence, SlotId, Speaker, SpokenVar, VarId,
@@ -120,10 +120,7 @@ impl RangeReading {
     /// **The reading's lines**, each a sentence on its own, with the
     /// document's nodes and variables said as `doc` speaks them.
     pub fn lines(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
-        self.said_lines(doc)
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        self.said_lines(doc).iter().map(crate::tree::said).collect()
     }
 
     /// [`Self::lines`] as sentences, each node and variable a mention
@@ -429,12 +426,35 @@ impl Say for Reason<'_> {
                 RefusalReason::FlipCrossing { .. } => {
                     out.write_str("the proof could not decide this ground")
                 }
-                RefusalReason::Parted { node, .. } => {
+                RefusalReason::Parted { node, at } => {
                     out.node(by.node(*node))?;
-                    out.write_str(
-                        " decides here otherwise than at the current value, with no \
-                         decision answered the other way",
-                    )
+                    let (walk, parting) = match at {
+                        PartedAt::Choices(p) => ("choices", p),
+                        PartedAt::Checks(p) => ("checks", p),
+                        PartedAt::Moved { .. } => {
+                            out.write_str(
+                                " checks the same things here as at the current value, one of \
+                                 them in another place against its choices",
+                            )?;
+                            return out.write_str(", with no decision answered the other way");
+                        }
+                    };
+                    match parting {
+                        Parting::Mark { site, .. } => write!(
+                            out,
+                            "'s {walk} part here from the current value's where the search for \
+                             {} found other candidates",
+                            site.words
+                        )?,
+                        Parting::Step { .. } => {
+                            write!(out, "'s {walk} part here from the current value's")?;
+                        }
+                        Parting::Ended { .. } => write!(
+                            out,
+                            "'s {walk} run out here in one run where the other's go on"
+                        )?,
+                    }
+                    out.write_str(", with no decision answered the other way")
                 }
                 RefusalReason::Bifurcation(_) => {
                     out.write_str("the solver's solution may branch here")
@@ -442,17 +462,24 @@ impl Say for Reason<'_> {
                 RefusalReason::Infeasible => {
                     out.write_str("the solver may have no solution over part of this ground")
                 }
-                RefusalReason::Budget(BudgetKind::Depth { max_depth }) => write!(
+                RefusalReason::Budget {
+                    kind: BudgetKind::Depth { max_depth },
+                    ..
+                } => write!(
                     out,
                     "the search halved this side as finely as it may ({max_depth} halvings)"
                 ),
-                RefusalReason::Budget(BudgetKind::Leaves { max_leaves }) => {
+                RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves },
+                    ..
+                } => {
                     write!(out, "the search spent its {max_leaves} leaves")
                 }
-                RefusalReason::Budget(BudgetKind::Resolution) => {
-                    out.write_str("the ground is as narrow as the number grid allows")
-                }
-                RefusalReason::ReadsNoVariable { node, unsettled } => {
+                RefusalReason::Budget {
+                    kind: BudgetKind::Resolution,
+                    ..
+                } => out.write_str("the ground is as narrow as the number grid allows"),
+                RefusalReason::ReadsNoVariable(Deciding { node, unsettled }) => {
                     out.node(by.node(*node))?;
                     match unsettled {
                         Unsettled::Undecided => {
@@ -477,7 +504,9 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use pncad::analysis::{BudgetKind, RangeRefusal, RefusalReason, Unproven, Unsettled};
+    use pncad::analysis::{
+        BudgetKind, Deciding, PartedAt, Parting, RangeRefusal, RefusalReason, Unproven, Unsettled,
+    };
     use pncad::document::{
         Doc, DocEdit, FreeVar, NodeErrorClass, ProfileProgram, RecipeNodeId, Speaker, VarDecl,
         VarId, VarName, spoken_by,
@@ -578,7 +607,13 @@ mod tests {
                     side: Side::Above,
                     past: 0.003,
                     nominal: 0.002,
-                    reason: Unproven::Floor(RefusalReason::Budget(BudgetKind::Resolution)),
+                    reason: Unproven::Floor(RefusalReason::Budget {
+                        kind: BudgetKind::Resolution,
+                        stopped_on: Some(Deciding {
+                            node,
+                            unsettled: Unsettled::Undecided,
+                        }),
+                    }),
                     more_time_helps: false,
                 },
                 "above: not decided past 3 mm: the ground is as narrow as the number grid \
@@ -738,15 +773,30 @@ mod tests {
                 "the solver may have no solution over part of this ground",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 32 })),
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Depth { max_depth: 32 },
+                    stopped_on: Some(Deciding {
+                        node,
+                        unsettled: Unsettled::Undecided,
+                    }),
+                }),
                 "the search halved this side as finely as it may (32 halvings)",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget(BudgetKind::Leaves { max_leaves: 9 })),
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves: 9 },
+                    stopped_on: None,
+                }),
                 "the search spent its 9 leaves",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget(BudgetKind::Resolution)),
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Resolution,
+                    stopped_on: Some(Deciding {
+                        node,
+                        unsettled: Unsettled::Undecided,
+                    }),
+                }),
                 "the ground is as narrow as the number grid allows",
             ),
         ] {
@@ -766,10 +816,10 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                said(Unproven::Floor(RefusalReason::ReadsNoVariable {
+                said(Unproven::Floor(RefusalReason::ReadsNoVariable(Deciding {
                     node,
                     unsettled
-                })),
+                }))),
                 format!(
                     "{} {tail}",
                     editor_core::sentence!(Speaker::of(&doc).node(node))
@@ -778,13 +828,60 @@ mod tests {
             );
         }
         assert_eq!(
-            said(Unproven::Floor(RefusalReason::Parted { node, step: 3 })),
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Choices(Parting::Step { step: 3 })
+            })),
             format!(
-                "{} decides here otherwise than at the current value, with no decision \
+                "{}'s choices part here from the current value's, with no decision answered \
+                 the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a parting names its node as the document speaks it, and the walk that parted"
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Checks(Parting::Ended { step: 2 })
+            })),
+            format!(
+                "{}'s checks run out here in one run where the other's go on, with no \
+                 decision answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a walk that runs out, not a record"
+        );
+        let query = pncad::geom_core::k_stats::QuerySite::new(
+            "hand_query",
+            "the faces whose boxes meet a face's",
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Choices(Parting::Mark {
+                    site: query.site(),
+                    step: 0
+                })
+            })),
+            format!(
+                "{}'s choices part here from the current value's where the search for the \
+                 faces whose boxes meet a face's found other candidates, with no decision \
                  answered the other way",
                 editor_core::sentence!(Speaker::of(&doc).node(node))
             ),
-            "a parting names its node as the document speaks it"
+            "a mark names the query in its own words"
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Moved { step: 1 }
+            })),
+            format!(
+                "{} checks the same things here as at the current value, one of them in \
+                 another place against its choices, with no decision answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a moved check is the same checks in another order"
         );
     }
 }

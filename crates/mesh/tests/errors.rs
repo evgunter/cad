@@ -88,7 +88,6 @@ test_utils::f6_variants! {
         ResolutionOverflow,
         StepNotPositive,
         CertificateExceeded,
-        RoundingUnresolved,
         Triangulation,
         SelfTouchingTrimLoop,
         PinchWedge,
@@ -99,6 +98,7 @@ test_utils::f6_variants! {
         TrimLoopOrientation,
         TieChainsApart,
         FoldedTriangle,
+        ChordLensUncut,
         UnresolvedWinding,
         SphereTrimShape,
     ];
@@ -212,21 +212,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
             vec!["2e0", "1e0", "uncertified"],
         ),
         (
-            TessellateError::RoundingUnresolved {
-                face,
-                bound: 1.000_000_000_000_001e-3,
-                requested: 1e-3,
-                allowance: 2e-12,
-            },
-            vec![
-                "1e-3",
-                "2e-12",
-                "rounding",
-                "nearer the origin",
-                "coarser δ",
-            ],
-        ),
-        (
             TessellateError::Triangulation { face },
             vec!["CDT", "corrupt"],
         ),
@@ -275,6 +260,10 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 edges: [edge, edge],
             },
             vec!["tie", "bitwise", "chorded alike"],
+        ),
+        (
+            TessellateError::ChordLensUncut { face, edge },
+            vec!["lens read", "between a chord", "cut rounds"],
         ),
         (
             TessellateError::FoldedTriangle { face },
@@ -351,8 +340,18 @@ fn the_open_loop_refusal_prescribes_no_seam_or_pole() {
 /// `name()` is its own word.
 #[test]
 fn each_domain_unread_cause_has_its_own_sentence_and_word() {
-    use topo::pcurves::{RingPlacementError as R, SplineTrimGap};
+    use topo::pcurves::{RingPlacementError as R, RingStop, RingUnread, SplineTrimGap};
     let (face, ring) = (topo::FaceKey::default(), topo::LoopKey::default());
+    let cause = geom_core::k_stats::decide_positive(
+        "ring_place_clear",
+        geom_core::Margin::of(0.0),
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap_err();
+    let stopped = |stop| R::Undecided {
+        ring,
+        cause: RingUnread::Stopped(stop),
+    };
     let winding = topo::joint::Winding {
         deck: topo::Deck {
             u: 1,
@@ -389,9 +388,28 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
             "more of the chart's periods than",
         ),
         (
-            R::Undecided { ring, cause: None },
+            R::Undecided {
+                ring,
+                cause: RingUnread::InBand(cause),
+            },
             "undecided",
-            "is undecided",
+            "within the tolerance band",
+        ),
+        (
+            stopped(RingStop::Within),
+            "undecided",
+            "or no reading parts them",
+        ),
+        (
+            stopped(RingStop::Work),
+            "undecided",
+            "ran past its work bounds",
+        ),
+        (stopped(RingStop::NoWindow), "undecided", "has lever arms"),
+        (
+            stopped(RingStop::NoBracket),
+            "undecided",
+            "no finite bracket",
         ),
         (
             R::SplineTrimUnread {
@@ -414,12 +432,18 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         R::NoShift { .. } => 5,
         R::Shifts { .. } => 6,
         R::Copies { .. } => 7,
-        R::Undecided { .. } => 8,
-        R::SplineTrimUnread { .. } => 9,
+        R::SplineTrimUnread { .. } => 8,
+        R::Undecided { cause, .. } => match cause {
+            RingUnread::InBand(_) => 9,
+            RingUnread::Stopped(RingStop::Within) => 10,
+            RingUnread::Stopped(RingStop::Work) => 11,
+            RingUnread::Stopped(RingStop::NoWindow) => 12,
+            RingUnread::Stopped(RingStop::NoBracket) => 13,
+        },
     };
     let mut numbered: Vec<usize> = cases.iter().map(|(c, _, _)| variant(c)).collect();
     numbered.sort_unstable();
-    assert_eq!(numbered, (0..10).collect::<Vec<_>>(), "one case per cause");
+    assert_eq!(numbered, (0..14).collect::<Vec<_>>(), "one case per cause");
     let mut sentences = Vec::new();
     for (cause, word, says) in cases {
         let text = TessellateError::DomainUnread {

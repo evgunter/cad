@@ -2,11 +2,14 @@
 id: a-pair-only-the-carrier-arm-reads-at-an-obtuse-wedge-is-read-at-its-sine
 kind: issue
 title: A pair only the carrier arm reads, at an obtuse wedge between 1 and 1/sin θ bands wide, refuses: the carrier reads the wedge's sine where a plane between the faces reads one
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-11-30
 priority: P3
 cost: E
 ---
+
+**Closed: superseded** (2026-12-14): `[topology.tiers]` no longer reads an angle between the faces beside what they share; the question asks each part off the shared cell its distance to the other face (`topo::clearance::part_distance::distance_to_face`), whatever the wedge, so there is no carrier-arm sine to read.
 
 Found by `embed/near-run` (the unit
 `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`).

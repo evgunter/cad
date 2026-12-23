@@ -2,10 +2,13 @@
 id: a-parted-leaf-says-what-parted
 kind: issue
 title: a parted leaf says what parted
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: E
+branch: boxfinish/parted-at
+pr: 9198
+closed: 2026-12-13
 ---
 
 
@@ -51,3 +54,9 @@ two records part. Build that:
 
 From the design fork on what turned at a node (three designers, four
 rounds, agreed): `probe/briefs/fork-turn/` on `boxfinish/briefs`.
+
+## Closed (2026-12-13, PR 9198)
+
+`RefusalReason::Parted { node, at }` says where the two records part. `at` is a `PartedAt`: `Choices(Parting)`, `Checks(Parting)` (a query's mark, another step, or one walk's end, at its step along that walk), or `Moved { step }` (both walks agree and a check stands elsewhere against the choices). One `Comparison::turned()` test decides turned-ness for `difference`, `parted()` and `classify_replay`. The census reads `PartedAt`/`Parting` as shape, and the python suite is seeded from it.
+
+E6's `Parted` comment in `docs/ERROR-DESIGN.md` gains the moved-check case. The implementation found that case, and the comment's list of places did not hold it. The decision (say which walk parted and how) is unchanged.

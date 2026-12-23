@@ -2,10 +2,13 @@
 id: a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung
 kind: issue
 title: A sphere or torus arc on a spline wall refuses at rest at 1e-12 and on a ten-metre wall: the lane's image of the arc is the pcurve mint's finest rung, which misses its foot path by about 5e-10 of the wall's size
-status: open
 opened: 2026-11-12
 priority: P0
 cost: M
+branch: sectarms/one-image-function
+pr: 7537
+status: closed
+closed: 2026-12-22
 ---
 
 
@@ -123,3 +126,33 @@ and carries its band.
 ## Lily wall 8 at ε 1e-12 stops here too (SPLICE, 2026-12-06)
 
 Measured on `splice/torus-composite-about-the-core` (the torus composite posed about the tube's core). The tour's lily wall 8 (`demos/tour/src/lily.rs` `wall_probes`, the long leaf unioned into the stem) used to stop at 1e-12 in the torus × spline section's march, on the fitted carrier's limb 2 against the thin stem torus (R 5, r 0.06). It now marches and the join mints the section edge. That edge's at-rest certificate escalates on the leaf wall's image of the arc: `Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: Escalated { check: PlaneNurbsHullValue, sample: u32::MAX, cause: Indeterminate { margin 4.9599574704491596e-12, band (1e-12, 1e-11), predicate "ssi_hull_value_chart" } } })))`. This is the same shape as teapot wall 3, a torus arc on a spline wall rather than a sphere's. The probe pins it here (`walls::CURVED_JOIN_STOPS`).
+
+## Teapot wall 3 builds at ε 1e-12; lily wall 8 still stops here (2026-12-15)
+
+The tour walk at ε 1e-12 in PR 7537's CI (head `afbd656211`) found teapot
+wall 3's union no longer refusing (`demos/tour/src/walls.rs:90`), so its
+probe is retired: `teapot::wall3_probe` asserts at every ε that the
+union builds and the joined pot meshes, and the teapot's
+`walls::CURVED_JOIN_STOPS` entry is gone. The same walk passed lily wall
+8's probe first, so at 1e-12 the lily's union still refuses with its
+pinned shape (`Escalated { check: PlaneNurbsHullValue }` on the leaf
+wall's image of the torus arc), and this row stays in lily wall 8's
+`CURVED_JOIN_STOPS` entry and the umbrella's `blocked_on`.
+
+## Closed (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+PR 7537's one image function is what this row's "Decided" asked for, and
+no witness stops on the image on main `cef6ddf28e`:
+
+- `rest_rows`' arcs hold at every ε row, the sphere's at `s = 0.01`, 1, 10
+  and 100 (`a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it`,
+  as PR 7537 rewrote it; not re-run here);
+- `a_partner_across_a_lofted_wall_is_joined_on_its_section_value`'s seven
+  rows pass at 1e-6, 1e-9 and 1e-12 with the arm that accepted an image
+  miss at 1e-12 deleted;
+- teapot walls 3 and 4 build at 1e-12, and lily wall 8 is built there and
+  stops at its result's volume;
+- the lofted cylinder less a ball, whose 1e-12 arm still expected this
+  refusal and was red for it, gets to the same volume stop
+  (`a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`) and is
+  pinned there.

@@ -363,9 +363,56 @@ fn the_general_bounds_refusals_and_admissions() {
         Ok(plain),
         "a sub-range reads the whole domain's bound"
     );
+    // A fit of the same net, admitted through the fitted lane's door on
+    // the flat bilinear patch `S(u, v) = (u, v, 0)` over `[0, 2] × [0, 1]`,
+    // whose carrier is the net itself lifted to `z = 0`: its speed bound
+    // reads the held net, the stated net's bound.
+    let flat = Surface::Nurbs(Arc::new(
+        geom::NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 2.0, 2.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+                Point3::new(2.0, 0.0, 0.0),
+                Point3::new(2.0, 1.0, 0.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap(),
+    ));
+    let lifted = Curve3::Nurbs(Arc::new(
+        geom::NurbsCurve3::new(
+            interior_max_knots(),
+            base.control()
+                .iter()
+                .map(|p| Point3::new(p.x, p.y, 0.0))
+                .collect(),
+            vec![1.0; 5],
+        )
+        .unwrap(),
+    ));
+    let fitted = PcurveCache::admit_fit(
+        base.clone(),
+        d0,
+        d1,
+        &lifted,
+        &flat,
+        geom_core::Band::new(1e-9, 1e-8).unwrap(),
+        crate::FittedLane::<f64>::certified(),
+    )
+    .expect("the net is admitted on the flat patch it lies on")
+    .pcurve()
+    .clone();
+    assert!(matches!(fitted, Pcurve::Fitted(_)), "a fit: {fitted:?}");
     assert_eq!(
-        Pcurve::Fitted(Arc::new(base)).speed_bound(d0, d1),
-        Err(NoSpeedBound::Fitted)
+        fitted.speed_bound(d0, d1),
+        Pcurve::General(Arc::new(base.clone())).speed_bound(d0, d1),
+        "a fit's speed bound reads its held net, as a stated net's does"
+    );
+    assert!(
+        fitted.speed_bound(d0, d1).is_ok(),
+        "a fit's speed bound reads"
     );
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
     let pts = vec![
@@ -641,10 +688,12 @@ fn a_focal_section_images_bound_dominates_it_and_is_attained() {
                 let image = Pcurve::FocalSection(FocalImage {
                     u0: 1.0,
                     t0: 0.4,
-                    v0: 2.0,
-                    va,
-                    vb,
-                    vl,
+                    second: crate::Channel::Free {
+                        c: 2.0,
+                        a: va,
+                        b: vb,
+                        l: vl,
+                    },
                     beta,
                     sense,
                 });
@@ -665,10 +714,12 @@ fn a_focal_section_images_bound_dominates_it_and_is_attained() {
     let off = Pcurve::FocalSection(FocalImage {
         u0: 0.0,
         t0: 0.0,
-        v0: 0.0,
-        va: 0.0,
-        vb: 0.0,
-        vl: 1.0,
+        second: crate::Channel::Free {
+            c: 0.0,
+            a: 0.0,
+            b: 0.0,
+            l: 1.0,
+        },
         beta: 1.0,
         sense: 1.0,
     });
@@ -708,6 +759,7 @@ pub(super) fn projected_in_pieces(
         v_off: -0.5,
         v_sign: -1.0,
         pole: None,
+        apex: Default::default(),
     }))
 }
 
@@ -1043,6 +1095,7 @@ fn pole_ended(centre: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, (t0, t1): (f64, f64
         v_off: 0.0,
         v_sign: 1.0,
         pole: PoleEnd::stated(ends, (t0, t1)),
+        apex: Default::default(),
     }))
 }
 
@@ -1267,10 +1320,12 @@ fn a_non_finite_coefficient_refuses_on_every_form() {
         Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0: 0.0,
-            v0: 0.0,
-            va: nan,
-            vb: 0.0,
-            vl: 1.0,
+            second: crate::Channel::Free {
+                c: 0.0,
+                a: nan,
+                b: 0.0,
+                l: 1.0,
+            },
             beta: 0.2,
             sense: 1.0,
         }),

@@ -34,3 +34,7 @@ The plane's image derived once per edge per question, as a curved
 face's row is read once from the lift: held on the lifted boundary
 beside `Use::curve` (`Rim` or `Use`), or memoised by edge key for the
 question. Measure the census door's times before and after.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: a cost finding (no cache), with no failing case.

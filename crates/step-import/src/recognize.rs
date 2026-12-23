@@ -115,10 +115,8 @@
 use geom::{NurbsSurface, Surface};
 use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
 
-use crate::interpret::{
-    FileBand, Read, STEP_COLLAPSED_SIDE, STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL,
-    STEP_RECOGNIZED_REVOLUTION_FRAME,
-};
+use crate::interpret::{FileBand, Read};
+use crate::interpret::{Frame, Reading};
 use crate::signed_zero::{plus_zero, plus_zero_point};
 
 pub(crate) use crate::PromotedKind;
@@ -260,7 +258,8 @@ fn certify_curved(
         return None;
     }
     let residual = geom_brep::patch_distance_sup(patch, &candidate);
-    (file.read(STEP_RECOGNIZED_RESIDUAL, residual) == Read::Zero).then_some((candidate, residual))
+    (file.read(Reading::RecognizedResidual, residual) == Read::Zero)
+        .then_some((candidate, residual))
 }
 
 /// Whether some point of a fixed 3×3 grid per knot-span cell (the cell's
@@ -285,7 +284,7 @@ fn refuted_at_samples(patch: &NurbsSurface<f64>, candidate: &Surface<f64>, file:
                 for j in 0..3 {
                     let v = va + (vb - va) * f64::from(j) / 2.0;
                     let r = geom_brep::implicit_residual(candidate, win.eval_in_span(u, v));
-                    if file.read(STEP_RECOGNIZED_RESIDUAL, r) != Read::Zero {
+                    if file.read(Reading::RecognizedResidual, r) != Read::Zero {
                         return true;
                     }
                 }
@@ -315,15 +314,9 @@ fn in_range(v: Vec3<f64>) -> Vec3<f64> {
     if !m.is_finite() || m == 0.0 {
         return v;
     }
-    // `m`'s binary exponent, `⌊log₂ m⌋`, read off its bits (a subnormal's
-    // from its leading one).
-    let bits = m.to_bits();
-    let biased = i32::try_from(bits >> 52).unwrap_or(0);
-    let e = if biased == 0 {
-        -1011 - i32::try_from(bits.leading_zeros()).unwrap_or(0)
-    } else {
-        biased - 1023
-    };
+    // `m`'s binary exponent, `⌊log₂ m⌋`.
+    let e = geom_core::exact::exponent(m)
+        .unwrap_or_else(|| unreachable!("a finite nonzero largest component"));
     // Two exact factors, since `2^−e` itself can leave the format.
     let half = -e / 2;
     v * geom_core::pow2(half) * geom_core::pow2(-e - half)
@@ -392,7 +385,7 @@ fn try_plane(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(Surface<f64>,
         origin,
         normal_sum,
         du,
-        crate::interpret::STEP_RECOGNIZED_PLANE_FRAME,
+        Frame::RecognizedPlane,
         Band::least(),
     )
     .ok()?;
@@ -403,14 +396,14 @@ fn try_plane(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(Surface<f64>,
             plus_zero_point(origin),
             plus_zero(normal),
             plus_zero(frame.u().get()),
-            crate::interpret::STEP_RECOGNIZED_PLANE_FRAME,
+            Frame::RecognizedPlane,
         )?,
     };
     // The whole-patch certificate every kind reads
     // ([`geom_brep::patch_distance_sup`]): on a plane the composite is
     // the signed height itself, metres already.
     let residual = geom_brep::patch_distance_sup(patch, &plane);
-    (file.read(STEP_RECOGNIZED_RESIDUAL, residual) == Read::Zero).then_some((plane, residual))
+    (file.read(Reading::RecognizedResidual, residual) == Read::Zero).then_some((plane, residual))
 }
 
 /// The cylinder candidate (module docs). `Err(margin)` is the
@@ -440,7 +433,7 @@ fn try_cylinder(
     };
     // Divided by nu it is the mean v-span — a patch length. Where it
     // reads Zero at the file's band, no axis is determined.
-    if file.read(STEP_RECOGNIZED_CONDITIONING, axis_norm / (nu as f64)) == Read::Zero {
+    if file.read(Reading::RecognizedConditioning, axis_norm / (nu as f64)) == Read::Zero {
         return Err(axis_norm / (nu as f64));
     }
     // Three fixed samples of the v-start boundary at u-fractions
@@ -481,7 +474,7 @@ fn try_cylinder(
     if !sagitta.is_finite() {
         return Ok(None);
     }
-    if file.read(STEP_RECOGNIZED_CONDITIONING, sagitta) == Read::Zero {
+    if file.read(Reading::RecognizedConditioning, sagitta) == Read::Zero {
         return Err(sagitta);
     }
     // Exact circumcenter of (q0, qa, qb) in their common plane ⊥
@@ -501,7 +494,7 @@ fn try_cylinder(
         plus_zero_point(center),
         plus_zero(axis),
         plus_zero(radial_hat),
-        STEP_RECOGNIZED_REVOLUTION_FRAME,
+        Frame::RecognizedRevolution,
     ) else {
         return Ok(None);
     };
@@ -595,7 +588,7 @@ fn decided_frame(
     origin: Point3<f64>,
     axis: Vec3<f64>,
     u_ref: Vec3<f64>,
-    site: &'static str,
+    site: Frame,
 ) -> Option<geom::Frame<f64>> {
     RigidMotion::from_aim_and_reference(
         origin,
@@ -702,7 +695,7 @@ fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f
             (lo.min(h), hi.max(h))
         });
     if !(slope.is_finite() && slope > 0.0)
-        || file.read(STEP_RECOGNIZED_CONDITIONING, slope * (reach.1 - reach.0)) == Read::Zero
+        || file.read(Reading::RecognizedConditioning, slope * (reach.1 - reach.0)) == Read::Zero
     {
         return None;
     }
@@ -711,7 +704,7 @@ fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
     Some((
-        decided_frame(apex, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
         slope,
         rise,
     ))
@@ -767,9 +760,9 @@ pub(crate) fn heal_collapsed_sides(
             continue;
         };
         let d = spread(&row, first);
-        match file.read(STEP_COLLAPSED_SIDE, d) {
+        match file.read(Reading::CollapsedSide, d) {
             Read::Zero => sides.push((side, row, false)),
-            Read::InBand => return Err(file.ambiguous(STEP_COLLAPSED_SIDE, d)),
+            Read::InBand => return Err(file.ambiguous(Reading::CollapsedSide, d)),
             Read::Apart => {}
         }
     }
@@ -815,8 +808,8 @@ pub(crate) fn heal_collapsed_sides(
             continue;
         };
         let d = spread(&members, first);
-        if file.read(STEP_COLLAPSED_SIDE, d) != Read::Zero {
-            return Err(file.ambiguous(STEP_COLLAPSED_SIDE, d));
+        if file.read(Reading::CollapsedSide, d) != Read::Zero {
+            return Err(file.ambiguous(Reading::CollapsedSide, d));
         }
         for &i in &members {
             target[i] = Some(first);
@@ -877,7 +870,7 @@ fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame
         .map(|p| (*p - s.point).norm())
         .fold(0.0_f64, f64::max);
     let sagitta = radius - (radius.powi(2) - half.powi(2)).max(0.0).sqrt();
-    if !sagitta.is_finite() || file.read(STEP_RECOGNIZED_CONDITIONING, sagitta) == Read::Zero {
+    if !sagitta.is_finite() || file.read(Reading::RecognizedConditioning, sagitta) == Read::Zero {
         return None;
     }
     let (um, vm) = at_fraction(patch, 0.5, 0.5);
@@ -906,7 +899,7 @@ fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame
     };
     let axis = plus_zero(axis);
     let u_ref = plus_zero(radial_of(seam, center, axis)?);
-    let frame = decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?;
+    let frame = decided_frame(center, axis, u_ref, Frame::RecognizedRevolution)?;
     Some((frame, radius))
 }
 
@@ -943,7 +936,7 @@ fn torus_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<
     // A core whose three points are collinear at the band is a straight
     // spine — a cylinder's limit, `R` running off to infinity: no torus.
     let sagitta = geom::Line::chord(c[0], c[2]).0.distance(c[1]);
-    if !sagitta.is_finite() || file.read(STEP_RECOGNIZED_CONDITIONING, sagitta) == Read::Zero {
+    if !sagitta.is_finite() || file.read(Reading::RecognizedConditioning, sagitta) == Read::Zero {
         return None;
     }
     let a = c[1] - c[0];
@@ -968,7 +961,7 @@ fn torus_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<
     let axis = plus_zero(axis);
     let u_ref = plus_zero(seam_reference(patch, center, axis)?);
     Some((
-        decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?,
+        decided_frame(center, axis, u_ref, Frame::RecognizedRevolution)?,
         major_radius,
         minor_radius,
     ))
@@ -2493,7 +2486,11 @@ mod decided_frame_rows {
     /// and a seam along its axis declines the candidate**: over drawn
     /// axes and seams the decided mint reads every bit the undecided
     /// square ([`geom::Frame::new`]) does, so an input already unit and
-    /// square keeps its bits; a seam along the axis (its residual zero),
+    /// square keeps its bits; a seam along the axis (an exact multiple of
+    /// it in its stored numbers, so its residual is zero: a tilted axis
+    /// normalizes to other bits, off which a multiple has a part square
+    /// to it of its own rounding, which the least band admits, filed as
+    /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
     /// where the square poisons the frame, is `None`. Red with the axis
     /// kept as given rather than squared (the row's draws include axes
     /// whose square moves a bit, counted), and red with the undecided
@@ -2509,27 +2506,27 @@ mod decided_frame_rows {
             let seam = Vec3::new((1.1 * t).cos(), (0.53 * t).sin(), (0.29 * t).cos());
             let origin = Point3::new(t * 1e-3, -2.0, 7.5);
             let squared = geom::Frame::new(origin, axis, seam);
-            let decided = decided_frame(origin, axis, seam, STEP_RECOGNIZED_REVOLUTION_FRAME)
+            let decided = decided_frame(origin, axis, seam, Frame::RecognizedRevolution)
                 .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
             let unsquared = RigidMotion::from_aim_and_reference(
                 origin,
                 geom_core::UnitVec3::checked(axis),
                 seam,
-                STEP_RECOGNIZED_REVOLUTION_FRAME,
+                Frame::RecognizedRevolution,
                 Band::least(),
             )
             .unwrap();
             moved += usize::from(bits(&geom::Frame::of_motion(&unsquared)) != bits(&squared));
         }
         assert!(moved > 0, "the row's draws tell the two spellings apart");
-        for axis in [Vec3::unit_z(), Vec3::new(0.6, 0.0, 0.8)] {
+        for axis in [Vec3::unit_z(), -Vec3::unit_x()] {
             assert!(
                 decided_frame(
                     Point3::origin(),
                     axis,
                     axis * 3.0,
-                    STEP_RECOGNIZED_REVOLUTION_FRAME
+                    Frame::RecognizedRevolution
                 )
                 .is_none(),
                 "a seam along {axis:?} has no part square to it"

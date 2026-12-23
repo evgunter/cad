@@ -72,7 +72,7 @@ use crate::transform::{Isometry, TransformError, map_isometry};
 /// A reflection across a plane, decided at its one door
 /// ([`Reflection::across`]): its linear part is a Householder matrix,
 /// determinant `−1`, so no rigid motion is one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Reflection<T: Real> {
     map: Affine3<T>,
 }
@@ -119,7 +119,7 @@ pub fn mirror_body<T: Decide>(
     body: &Body<T>,
     reflection: &Reflection<T>,
 ) -> Result<Body<T>, TransformError> {
-    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?;
+    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
     inside_out.pcurves.clear();
     inside_out.joints.clear();
     Ok(inside_out.reverted())

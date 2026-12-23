@@ -2,12 +2,13 @@
 id: check-9-lines-meet-falls-through-to-a-definite-meet-off-both-spans
 kind: issue
 title: check 9's lines_meet answers a definite Meet when each segment has one end reading Zero on the other's line but outside its span
-status: review
+status: closed
 opened: 2026-10-20
 priority: P1
 cost: E
 pr: 8862
 branch: restfront/check-9-meet-off-span
+closed: 2026-12-21
 ---
 
 
@@ -51,3 +52,11 @@ both ways, a proper crossing, and `Meet` stays. Row:
 `topo::validate::tests::ends_on_each_others_line_but_off_both_spans_do_not_meet`.
 `profile::seg::line_line`, check 9's sibling door, already reads such
 ends against the span (`touches_from` → `line_span`).
+
+## Closed
+
+2026-12-21: PR 8862 merged the fix and the row above
+(`ends_on_each_others_line_but_off_both_spans_do_not_meet`); the row was
+left at `review` after the merge and is closed at the next sitting's
+pickup. The sibling read `lines-meets-point-span-arm-reads-a-deep-interior-end-by-length-not-depth`
+stays open on its own row. (RESTFRONT orchestrator)

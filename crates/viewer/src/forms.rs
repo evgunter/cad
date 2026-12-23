@@ -15,7 +15,8 @@
 //! mirrored at all: the boolean operations, the path verbs, the arc
 //! modes and the target forms are drawn from the kernel's own `ALL`
 //! and only their words are written here, at an exhaustive match (the
-//! verbs not even that — `profile::Verb`'s `Display` is its word). What
+//! verbs' phrases at `crate::sketch::verb_phrase`, beside the other
+//! words a profile's rows say). What
 //! no compiler holds is a DELIBERATELY PARTIAL list, which claims no
 //! completeness and so cannot be held to it (`partial_mirror!`,
 //! `crates/viewer/src/vocab.rs`, holds such a list to the weaker thing
@@ -34,7 +35,6 @@
 use pncad::document::Dimension;
 use pncad::profile::{ArcMode, TargetKind};
 use pncad::quantity::UnitDef;
-use pncad::topo::BooleanOp;
 
 use crate::props;
 use crate::vocab::vocabulary;
@@ -57,32 +57,7 @@ vocabulary! {
     pub(crate) const ALL;
 }
 
-/// The button a boolean operation is offered under — the KERNEL's enum
-/// and its own words, so what a user reads and what the node carries
-/// cannot drift into two vocabularies.
-///
-/// **A match, not a table**, and that is the whole of what holds this
-/// form to the kernel: [`BooleanOp`] is declared in `topo`, so no list
-/// written here can be projected from the declaration the way every
-/// [`crate::vocab::vocabulary`] list on this page is — but the
-/// declaration publishes `BooleanOp::ALL`, and the form draws one
-/// button per entry of it. A fourth operation therefore arrives in
-/// this form with no MEMBERSHIP edit here — it gets its button from
-/// the kernel's list, and its word from this match.
-///
-/// **The order is `ALL`'s**, which is the kernel's declaration order,
-/// and the type's own doc says that order carries no meaning. The form
-/// claims none for it either: it is the one order that cannot fall out
-/// of step with the vocabulary, which is worth more here than an
-/// arrangement a reader would have to maintain by hand.
-pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
-    match op {
-        BooleanOp::Union => "union",
-        BooleanOp::Intersect => "intersect",
-        BooleanOp::Subtract => "subtract",
-    }
-}
-
+pub(crate) use crate::combine::boolean_op_label;
 pub(crate) use crate::tree::split_half_label;
 
 vocabulary! {
@@ -110,8 +85,9 @@ vocabulary! {
 /// one: a mode the vocabulary gains reaches the picker from
 /// `ArcMode::ALL` with no membership edit here, and its word from
 /// this match.
-/// The verbs need no such function: `profile::Verb`'s own `Display`
-/// is the authoring spelling, declared on the transition table's row.
+/// The verbs' phrases are the same kind of match,
+/// `crate::sketch::verb_phrase`: `profile::Verb`'s own `Display` is the
+/// method name, for API readers.
 pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
     match mode {
         ArcMode::Radius => "radius",
@@ -128,7 +104,7 @@ pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
 pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
     match kind {
         TargetKind::Point => "point",
-        TargetKind::Start => "Start (close)",
+        TargetKind::Start => crate::sketch::START_LABEL,
         TargetKind::StartArriving => "Start, arriving tangent",
     }
 }

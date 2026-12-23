@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 79;
+const OP_COUNT: usize = 86;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -229,6 +229,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::Reevaluate,
         SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
+        SessionOp::OpenHanded(viewer::docio::HandedDocument {
+            name: "handed.pncad".to_owned(),
+            doc: std::sync::Arc::new(Doc::empty_derived("handed", Tol::witness())),
+        }),
         SessionOp::Save(save_to.to_path_buf()),
         SessionOp::Overwrite(save_to.to_path_buf()),
         SessionOp::SaveAsNewDocument(save_to.with_file_name("forked.pncad")),
@@ -238,7 +242,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             save_to.with_file_name("forked-anyway.pncad"),
         ),
         SessionOp::SetBodyOn { node, on: false },
-        SessionOp::ShowBefore { node: Some(node) },
+        SessionOp::ShowBefore {
+            nodes: [node].into(),
+        },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
             hidden: true,
@@ -261,6 +267,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AddProfile { loops: vec![] },
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
         SessionOp::AddExtrude {
             profile: node,
@@ -299,6 +306,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: node.into(),
@@ -367,6 +375,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             shape: pncad::document::BoundShape::AtMost,
         },
+        SessionOp::DrawFree { node },
         SessionOp::Repick {
             node,
             slot: pncad::document::OperandSlot::Target,
@@ -415,6 +424,18 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             target: viewer::session::PlaceTarget::space(VarId::WORLD),
             constraints: pncad::document::stand().bundle(),
         },
+        SessionOp::PlaceAndSetBundle {
+            body: node.into(),
+            into: VarId::WORLD,
+            copy: node,
+            placement: node,
+            base: viewer::session::PlacementBase {
+                target: pncad::document::Operand::Var(VarId::WORLD),
+                constraints: Vec::new(),
+            },
+            target: viewer::session::PlaceTarget::space(VarId::WORLD),
+            constraints: pncad::document::stand().bundle(),
+        },
         SessionOp::DrawOnFace {
             face: FaceSelection {
                 name: face(node),
@@ -424,10 +445,13 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             traced: Vec::new(),
             chains: Vec::new(),
         },
+        SessionOp::DrawOnDatum { datum: node },
         SessionOp::SetProduct {
             bodies: vec![node.into()],
         },
         SessionOp::AddToProduct { node, body: None },
+        SessionOp::ProductIntoWorld,
+        SessionOp::TakeFromProduct { node, body: None },
         SessionOp::RepointPlacements {
             source: pncad::document::VarId::WORLD,
             onto: node.into(),
@@ -452,6 +476,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         // blocks' rest, in a document of its own.
         SessionOp::AssertQuieting {
             quieting: minted_rest(),
+        },
+        // A failing count's new number, as the kernel minted it.
+        SessionOp::Recount {
+            recount: minted_recount(),
         },
         // A value claim, the op's two-node arm: the measure and the
         // assertion over its output.
@@ -497,6 +525,13 @@ fn minted_rest() -> pncad::document::Quieting {
                 .expect("the blocks' rest carries its claim")
         })
         .clone()
+}
+
+/// **The change a failing count of pieces carries**, as the kernel minted
+/// it ([`crate::offers::miscounted`]); checked once per process.
+fn minted_recount() -> pncad::document::Recount {
+    static MINTED: std::sync::OnceLock<pncad::document::Recount> = std::sync::OnceLock::new();
+    MINTED.get_or_init(|| crate::offers::miscounted().2).clone()
 }
 
 /// The answers, restated by hand: `(index, permitted mid-drag)`.
@@ -546,6 +581,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Reads the folder: neither the document nor a preview moves.
         SessionOp::ReadFolder => (65, true),
         SessionOp::Open(_) => (20, false),
+        // The same replacement, from a file with no path.
+        SessionOp::OpenHanded(_) => (81, false),
         // Save writes the COMMITTED history, which a preview is not
         // in. Whether a save under an open drag should be permitted at
         // all is an open question; this row records today's answer and
@@ -606,6 +643,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A display operation, as `SetBodyOn` is: the picture the
         // re-pick tool picks on.
         SessionOp::ShowBefore { .. } => (78, true),
+        SessionOp::DrawFree { .. } => (79, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -625,6 +663,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // bundle written, each fenced with every other document edit.
         SessionOp::Place { .. } => (61, false),
         SessionOp::SetBundle { .. } => (35, false),
+        // An insert and a bundle written: a document edit, fenced with
+        // every other one.
+        SessionOp::PlaceAndSetBundle { .. } => (82, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
         // An insert door, fenced with every other one.
@@ -634,6 +675,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetProduct { .. } => (56, false),
         // An insert door, fenced with every other one.
         SessionOp::DrawOnFace { .. } => (57, false),
+        SessionOp::DrawOnDatum { .. } => (80, false),
         // The fork re-identifies every state of the history the drag
         // previews against.
         SessionOp::SaveAsNewDocument(_) => (58, false),
@@ -641,6 +683,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetSpaceHidden { .. } => (59, true),
         // What the document makes, as `SetProduct` is.
         SessionOp::AddToProduct { .. } => (60, false),
+        SessionOp::ProductIntoWorld => (84, false),
+        SessionOp::TakeFromProduct { .. } => (85, false),
         // What the placements place: a document edit, fenced with every
         // other one.
         SessionOp::RepointPlacements { .. } => (29, false),
@@ -648,6 +692,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddAssertion { .. } => (45, false),
         // The same insert door, from a finding's value.
         SessionOp::AssertQuieting { .. } => (64, false),
+        // A failing assertion's number written: a document edit, fenced
+        // for `SetVariable`'s reason.
+        SessionOp::Recount { .. } => (83, false),
         // The same insert door, over one body's count.
         SessionOp::AssertSolids { .. } => (74, false),
     }
@@ -731,8 +778,8 @@ fn every_op_behaves_as_the_table_says() {
 /// target, at both value-gesture doors.
 ///
 /// `g1::Slot::begin` validates only once the slot is known free, so a
-/// begin arriving under an open drag is answered *finish the drag
-/// first* rather than told about a field it was never going to open.
+/// begin arriving under an open drag is answered that a drag is still
+/// open rather than told about a field it was never going to open.
 /// That ordering is the whole of what moving the answer down had to
 /// preserve: with the mid-gesture table's rows gone, the two doors'
 /// own checks — a driven slot, a variable the document does not
@@ -1132,6 +1179,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::RemoveConstraint { .. }
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::IntoOwnSpace { .. }
         | SessionOp::SetSlot { .. }
         | SessionOp::SetSlotVariable { .. }
@@ -1140,6 +1188,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
@@ -1158,6 +1207,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
@@ -1171,6 +1221,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddMate { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::EditProfile { .. }
@@ -1196,9 +1247,12 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. }
         | SessionOp::CreateLabelled { .. } => false,
     }
@@ -2343,8 +2397,8 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
 ///
 /// `strand_the_distance_drag` leaves a drag open with no pointer
 /// behind it and its own field undrawn. Every document move then
-/// refuses *"finish the drag first"* — a remedy the toolbar's cancel
-/// door delivers and the panel does not — so the reader's other move
+/// refuses with *a drag is still open*, naming the toolbar's cancel
+/// door, which the panel does not offer — so the reader's other move
 /// is to drag something else. That drag's begin is refused and its
 /// preview and its release are refused with it, which is the whole of
 /// what this row adds to the two above: the state they assert the rule

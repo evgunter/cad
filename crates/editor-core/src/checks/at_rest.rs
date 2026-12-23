@@ -58,7 +58,7 @@ use crate::names::{EntityKey, EntityRef, Entry, NameTable, StableName};
 use crate::node::{Node, RecipeNodeId};
 use crate::product::{GatheredCopy, Product};
 
-use super::quieting::{OpposedPair, Quieting, QuietingRef, Reference};
+use super::quieting::{CountedBody, OpposedPair, Quieting, QuietingRef, Reference};
 
 mod carried;
 
@@ -97,6 +97,7 @@ impl crate::spoken::Say for AtRestEvidence {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::NoLane(error) | Self::Malformed(error) | Self::InsideArrival(error) => {
+                // reads-at: at_rest — the at-rest check's evidence, read at its door
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
             }
             Self::NotGathered(refusal) => say!(
@@ -551,7 +552,7 @@ impl Saying {
         kind: Option<crate::VarKind>,
     ) -> bool {
         let posed = match &r.0 {
-            Reference::Read(_) => true,
+            Reference::Read(_) | Reference::Body(_) => true,
             Reference::Entity { pose, .. } => *pose == kind,
         };
         posed && cell_of(doc, r, at).reads(doc, &self.cells[i])
@@ -735,7 +736,9 @@ fn cell_of<P: crate::ProfilePayload>(
     at: &crate::names::MemberAt,
 ) -> RowCell {
     match &r.0 {
-        Reference::Read(var) => RowCell::Tool(*var),
+        // A body is no cell of a row: it is read as a tool, which a row's
+        // cell is never one of by a body's variable.
+        Reference::Read(_) | Reference::Body(_) => RowCell::Tool(r.read()),
         Reference::Entity { read, name, .. } => {
             RowCell::Entity(*read, member_name(doc, *read, name, at))
         }
@@ -781,7 +784,9 @@ fn members_of<P: crate::ProfilePayload, T: Decide>(
 
 /// **The pose a cell's carrier has**, as a coincidence of poses reads
 /// it: an axis off a cylinder, a cone or a torus, a centre off a sphere;
-/// `None` for any other cell.
+/// `None` for any other cell. A spindle, which has an axis, is left out:
+/// no pair of faces is decided on one's axis or centre, so no row names
+/// it.
 fn pose_kind<T: Decide + topo::AtRestPolicy>(
     (seat, ent): &(crate::eval::Seat<'_, T>, EntityRef),
 ) -> Option<crate::VarKind> {
@@ -859,6 +864,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `PlaneLadder`, `CarrierLadder` | `SameOpposite` (glue), `SameOriented` (flush) | `Gap` over the two faces |
 /// | `CensusAtRest` | `SameOpposite`, `SameOriented`, `OnCarrier` | `Gap` over the two cells |
 /// | `VertexFusion` | `OnCarrier`, `Meet` of two cells | `Gap` over the two cells |
+/// | `MintedEdgesMeet` | `Meet` of two cells | `Gap` over the two cells: the record's two faces, which meet where the edges minted on them meet |
 /// | `TangentWitness` | `SurfaceTangent` | `Gap` over the two faces: an opposed tangency is a contact, an aligned one a continuation |
 /// | `RimJunction` | `RimJunction` | `Gap` over the two faces: they meet on the rim both end on, and nowhere near it |
 /// | `CoaxialSphere`, `SphereOnTorusAxis` | `OnCarrier` | `Distance` between the poses read off the two cells |
@@ -880,6 +886,7 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
         (Site::PlaneLadder | Site::CarrierLadder, R::SameOpposite | R::SameOriented)
         | (Site::CensusAtRest, R::SameOpposite | R::SameOriented | R::OnCarrier)
         | (Site::VertexFusion, R::OnCarrier | R::Meet)
+        | (Site::MintedEdgesMeet, R::Meet)
         | (Site::TangentWitness, _)
         | (Site::RimJunction, R::RimJunction) => (&[M::Gap], false, false),
         (Site::SplitOn, _) => (&[M::Gap, M::Distance], false, false),
@@ -934,6 +941,63 @@ pub(crate) fn saying_of(
     saying(row).map(|said| (said.verbs, said.poses))
 }
 
+/// **An assertion that relates one measure's output to a bound**, read as
+/// written: which assertions speak for a measure is decided here alone,
+/// whatever the measure and whatever their verdict. Written with the
+/// measure on the right, `2 = solids(x)`, it is the same claim turned
+/// round: the relation and the bound are the measure's either way.
+pub(super) struct Related<'a> {
+    pub(super) id: RecipeNodeId,
+    pub(super) relation: AssertionRelation,
+    pub(super) bound: VarId,
+    pub(super) primitive: &'a MeasurePrimitive<VarId>,
+    /// Whether the measure is written on the right, where a verdict's
+    /// `measured` is the bound.
+    turned: bool,
+}
+
+/// Every [`Related`] of `doc`, in document order: a `Claim::Value` one
+/// side of which is a measure's output itself, the left where both are.
+pub(super) fn related<P>(doc: &Doc<P>) -> impl Iterator<Item = Related<'_>> {
+    doc.ids().into_iter().filter_map(move |id| {
+        let Some(Node::Assertion(crate::measure::Claim::Value {
+            value,
+            relation,
+            bound,
+        })) = doc.node(id)
+        else {
+            return None;
+        };
+        let measure = |side: VarId| match doc.defined_by(side)? {
+            (measure, 0) => match doc.node(measure)? {
+                Node::Measure { primitive } => Some(primitive),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(primitive) = measure(*value) {
+            return Some(Related {
+                id,
+                relation: *relation,
+                bound: *bound,
+                primitive,
+                turned: false,
+            });
+        }
+        Some(Related {
+            id,
+            relation: match relation {
+                AssertionRelation::AtLeast => AssertionRelation::AtMost,
+                AssertionRelation::AtMost => AssertionRelation::AtLeast,
+                AssertionRelation::Equal => AssertionRelation::Equal,
+            },
+            bound: *value,
+            primitive: measure(*bound)?,
+            turned: true,
+        })
+    })
+}
+
 /// **A holding assertion that reads a `Gap`'s or a `Distance`'s output
 /// directly**, the preamble both halves of the quieting rule share: the
 /// assertion, its relation, the measure's verb and two references, and
@@ -962,48 +1026,34 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
     evaluation: &'a Evaluation<T>,
 ) -> impl Iterator<Item = HoldingMeasure<'a, T>> + 'a {
     use crate::measure::PairMeasure as M;
-    doc.ids()
-        .into_iter()
-        .flat_map(move |id| {
-            let Some(Node::Assertion(crate::measure::Claim::Value {
-                value, relation, ..
-            })) = doc.node(id)
-            else {
-                return None;
-            };
-            let (measure, 0) = doc.var(*value).and_then(|v| v.def().output())? else {
-                return None;
-            };
-            let (verb, a, b) = match doc.node(measure) {
-                Some(Node::Measure {
-                    primitive: MeasurePrimitive::Gap { outer, inner },
-                }) => (M::Gap, *outer, *inner),
-                Some(Node::Measure {
-                    primitive: MeasurePrimitive::Distance { a, b },
-                }) => (M::Distance, *a, *b),
+    related(doc)
+        .flat_map(move |related| {
+            let Related {
+                id,
+                relation,
+                primitive,
+                turned,
+                ..
+            } = related;
+            let (verb, a, b) = match primitive {
+                MeasurePrimitive::Gap { outer, inner } => (M::Gap, *outer, *inner),
+                MeasurePrimitive::Distance { a, b } => (M::Distance, *a, *b),
                 _ => return None,
             };
             // A per-member assertion holds at each member, its family no
             // one value (D10 `[repetition]`).
-            let result = evaluation.result(id)?;
-            let members: Vec<(crate::names::MemberAt, &'a ValuePayload<T>)> =
-                match (result.members(), result.value()) {
-                    (Some(family), _) => family
-                        .members
-                        .iter()
-                        .map(|(values, member)| (family.member_at(values), &member.payload))
-                        .collect(),
-                    (None, Some(value)) => vec![(Vec::new(), &value.payload)],
-                    (None, None) => return None,
-                };
-            Some(members.into_iter().filter_map(move |(at, payload)| {
-                let ValuePayload::Assertion(AssertionVerdict::Holds { bound, .. }) = payload else {
+            let members = super::pieces::members(evaluation.result(id)?);
+            Some(members.into_iter().filter_map(move |(at, value)| {
+                let ValuePayload::Assertion(AssertionVerdict::Holds { measured, bound }) =
+                    &value.payload
+                else {
                     return None;
                 };
+                let bound = if turned { measured } else { bound };
                 Some(HoldingMeasure {
                     id,
                     at,
-                    relation: *relation,
+                    relation,
                     verb,
                     a,
                     b,
@@ -1015,43 +1065,145 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
 }
 
 /// **The assertion in `doc` that already says `claim`**, verdict
-/// aside: a `Claim::Value` relating a measure of `claim`'s verb to zero
-/// by its relation, whose two references read, in order, as
-/// `claim`'s ([`reference()`]). `None` where none does.
+/// aside: a `Claim::Value` relating a measure of `claim`'s verb to its
+/// bound by its relation, whose references read, in order, as `claim`'s
+/// ([`reference()`]; a counted body as [`counted()`] reads it, or a copy
+/// of it, or its whole family). `None` where none does.
 pub(crate) fn asserted<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
-    doc.ids().into_iter().find(|&id| {
-        let Some(Node::Assertion(crate::measure::Claim::Value {
-            value,
-            relation,
-            bound,
-        })) = doc.node(id)
-        else {
-            return false;
-        };
-        let Some((measure, 0)) = doc.var(*value).and_then(|v| v.def().output()) else {
-            return false;
-        };
-        let Some(Node::Measure { primitive }) = doc.node(measure) else {
-            return false;
-        };
-        let crate::measure::MeasureReads::Pair {
-            measure: verb,
-            refs: [&a, &b],
-        } = primitive.reads()
-        else {
-            return false;
-        };
-        let [ra, rb] = claim.references();
-        verb == claim.measure()
-            && *relation == Quieting::RELATION
-            && doc.var(*bound).is_some_and(
+    use crate::measure::MeasureReads;
+    let says = |held: &Related<'_>| {
+        let primitive = held.primitive;
+        let bounded = match primitive.reads() {
+            MeasureReads::Pair { .. } => doc.var(held.bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
-            )
-            && reference(doc, a).contains(ra)
-            && reference(doc, b).contains(rb)
+            ),
+            MeasureReads::Solids { .. } => {
+                crate::expr::eval_var_count(held.bound, &doc.var_env::<f64>())
+                    == Ok(i64::from(claim.bound()))
+            }
+        };
+        let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
+            MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
+                .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
+        };
+        primitive.kind() == claim.measure()
+            && held.relation == Quieting::RELATION
+            && bounded
+            && primitive
+                .refs()
+                .into_iter()
+                .zip(claim.references())
+                .all(reads)
+    };
+    related(doc).find(says).map(|held| held.id)
+}
+
+/// **An assertion in `doc` that counts the body `claim` does and does not
+/// say it** ([`asserted`] answers one that does), read off the document
+/// alone: an equality over that body, a copy of it or a member of its
+/// family, or an inequality the count `claim` found fails. A claim is
+/// minted only where there is none, so one was written since. `None` for
+/// a claim that counts nothing.
+pub(crate) fn counted_since<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    claim: &Quieting,
+) -> Option<RecipeNodeId> {
+    let references = claim.references();
+    let [of] = references.as_slice() else {
+        return None;
+    };
+    let of = copied(doc, of.counted()?.clone());
+    let found = i64::from(claim.bound());
+    let env = doc.var_env::<f64>();
+    related(doc)
+        .find(|held| {
+            let MeasurePrimitive::Solids { of: var } = held.primitive else {
+                return false;
+            };
+            let fails = |fails: fn(i64, i64) -> bool| {
+                crate::expr::eval_var_count(held.bound, &env).is_ok_and(|bound| fails(found, bound))
+            };
+            bodies(doc, *var).is_some_and(|held| held.covers(&of) || of.covers(&held))
+                && match held.relation {
+                    AssertionRelation::Equal => true,
+                    AssertionRelation::AtLeast => fails(|found, bound| found < bound),
+                    AssertionRelation::AtMost => fails(|found, bound| found > bound),
+                }
+        })
+        .map(|held| held.id)
+}
+
+/// [`counted()`], of the body itself where the one read is a copy.
+fn bodies<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
+    counted(doc, var).map(|body| copied(doc, body))
+}
+
+/// **The body `body` copies**, itself where it copies none, read off the
+/// recipe: through every placement and mirror image, each member of a
+/// family the member it is made from. The checks' walk reads the same of
+/// an evaluation (`Walk::copied`); where the recipe alone does not say
+/// which member a copy is of, the copy stands for itself.
+fn copied<P: crate::ProfilePayload>(doc: &Doc<P>, mut body: CountedBody) -> CountedBody {
+    while let Some(source) = copied_from(doc, &body) {
+        body = source;
+    }
+    body
+}
+
+/// One step of [`copied`].
+fn copied_from<P: crate::ProfilePayload>(doc: &Doc<P>, body: &CountedBody) -> Option<CountedBody> {
+    let source = match doc.node(doc.operation_of(body.read)?)? {
+        Node::Place { source, .. } => source,
+        Node::Mirror { body, .. } => body,
+        _ => return None,
+    };
+    let through = doc.through_sources(source.read);
+    let (read, at) = if through.is_indexed() {
+        (doc.source_root(through.read)?, through.at.clone())
+    } else {
+        (through.read, source.at.clone())
+    };
+    if doc.pick_path(read).is_some() {
+        return None;
+    }
+    let own = doc.var_reach(body.read).chain()?.to_vec();
+    let at = if at.is_empty() {
+        doc.var_reach(read).chain()?.to_vec()
+    } else {
+        at
+    };
+    // Every member of the copy, of every member of what it copies.
+    let member = if body.member.is_empty() && !at.is_empty() && at.iter().all(|i| own.contains(i)) {
+        Vec::new()
+    } else {
+        at.iter()
+            .map(|&index| match own.iter().position(|&held| held == index) {
+                Some(place) => body.member.get(place).copied(),
+                None => u32::try_from(crate::edit::written_count(doc, index)?).ok(),
+            })
+            .collect::<Option<_>>()?
+    };
+    Some(CountedBody { read, member })
+}
+
+/// **The body a measure's read `var` counts**: the body read plainly, a
+/// family member for member where it is read at its binder's own key
+/// ([`Doc::reads_own_member`]), or the one member written index values
+/// name. `None` for a member an expression picks.
+pub(super) fn counted<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
+    let body = doc.through_sources(var);
+    let member = if !body.is_indexed() || doc.reads_own_member(&body) {
+        Vec::new()
+    } else {
+        crate::edit::written_member(doc, &body)?
+    };
+    Some(CountedBody {
+        read: body.read,
+        member,
     })
 }
 
@@ -1858,6 +2010,7 @@ fn intersection(
             })
         }
         Err(topo::PlacedBooleanError::Boolean(refusal)) => Err(Unlocalized::Refused {
+            // reads-at: build — the Boolean the check runs to place the copy is a build
             refusal: refusal.render(geom_brep::recourse::Reading::Build),
         }),
     }
@@ -2195,6 +2348,7 @@ fn crossing(
     let kept = match topo::intersect(&result.body, &beyond, tol) {
         Ok(topo::BooleanResult::Empty) => return Ok(BTreeSet::new()),
         Ok(topo::BooleanResult::Body(kept)) => kept,
+        // reads-at: build — the intersection the check runs is a build
         Err(refusal) => return Err(refusal.render(geom_brep::recourse::Reading::Build)),
     };
     let descent = topo::FaceDescent::of(&kept.naming);
@@ -2233,12 +2387,13 @@ pub(crate) const AT_REST_BEYOND_FRAME: &str = "at_rest_beyond_frame";
 /// **The region past the carrier of aggregate face `face`**, away from
 /// its copy's material, as a solid that holds every point of `result`
 /// in that region: a box on the far side of a plane, the solid
-/// cylinder inside a bore, the tube outside a pin. Its sizes come from
-/// the reach of `result`'s faces.
+/// cylinder inside a bore, the tube outside a pin, the ball inside a
+/// socket, the shell outside a ball. Its sizes come from the reach of
+/// `result`'s faces.
 ///
 /// # Errors
 ///
-/// A carrier with no arm here (a sphere, a cone), a face of `result`
+/// A carrier with no arm here (a cone, a torus), a face of `result`
 /// whose reach this cannot bound, or a construction refusal.
 fn beyond(
     aggregate: &Body<f64>,
@@ -2248,12 +2403,8 @@ fn beyond(
 ) -> Result<topo::AtRestBody<f64>, String> {
     use crate::eval::measure::{Carrier, carrier_of, reach_of};
     use geom_core::{Point2, RigidMotion};
-    use profile::{Step, Target};
+    use profile::{ArcData, Step, Target};
     let band = Band::linear(tol).map_err(|e| e.to_string())?;
-    let sense = aggregate
-        .get_face(face)
-        .map(|f| f.sense)
-        .ok_or("an unreadable face")?;
     let carrier = carrier_of(
         crate::eval::Seat::own(aggregate),
         EntityRef {
@@ -2265,8 +2416,12 @@ fn beyond(
     let origin = match &carrier {
         Carrier::Plane { origin, .. } => *origin,
         Carrier::Cylinder { axis, .. } => axis.origin,
+        Carrier::Sphere { center, .. } => *center,
         _ => return Err("the containment check has no lane for this carrier".to_owned()),
     };
+    let surface = aggregate
+        .face_surface(face)
+        .map_err(|miss| format!("the carrier's surface is unreadable: {miss}"))?;
     // The region is sized to hold every face of the overlap: each face's
     // cover's farthest from the carrier's point.
     let mut reach = 0.0_f64;
@@ -2291,39 +2446,88 @@ fn beyond(
             radius,
         }]
     };
-    // The frame's base point and normal, the loops in its plane, and the
-    // depth the region is swept along the normal.
-    let (base, normal, loops, depth) = match carrier {
-        Carrier::Plane {
-            origin, outward, ..
-        } => (origin, outward.vec(), vec![rectangle(span)], span),
-        Carrier::Cylinder { axis, radius, .. } => {
-            let base = axis.origin - axis.dir.get() * span;
-            // A concave face (a bore) has its material outside the
-            // carrier, so the region past it is the solid cylinder; a
-            // convex one (a pin) the tube around it.
-            let loops = if sense {
-                vec![circle(radius + 2.0 * span), circle(radius)]
-            } else {
-                vec![circle(radius)]
-            };
-            (base, axis.dir.get(), loops, 2.0 * span)
-        }
-        _ => unreachable!("the carrier was matched above"),
+    // An arc on to `(0, to)` on the sketch's y axis, a half-turn with
+    // bulge `b`.
+    let meridian = |to: f64, b: f64| {
+        Step::ArcTo(ArcData::Bulge {
+            target: Target::Point(Point2::new(0.0, to)),
+            b,
+        })
     };
     // The region is turned with the carrier's own chart, so it moves
-    // with the inputs and not with the computing axes.
-    let reference = match aggregate.face_surface(face) {
-        Ok(topo::Surface::Plane { frame, .. } | topo::Surface::Cylinder { frame, .. }) => {
-            frame.u_ref()
+    // with the inputs and not with the computing axes. A convex round
+    // face (a pin, a ball) has its material inside the carrier, so the
+    // region past it is the tube or the shell around it; a concave one
+    // (a bore, a socket) the solid inside it.
+    let sketch = match (carrier, surface) {
+        (
+            Carrier::Plane {
+                origin, outward, ..
+            },
+            topo::Surface::Plane { frame },
+        ) => Sketch {
+            base: origin,
+            normal: outward.vec(),
+            reference: frame.u_ref(),
+            loops: vec![rectangle(span)],
+            sweep: Region::Extrude(span),
+        },
+        (Carrier::Cylinder { axis, round, .. }, topo::Surface::Cylinder { frame, .. }) => {
+            let radius = round.radius();
+            Sketch {
+                base: axis.origin - axis.dir.get() * span,
+                normal: axis.dir.get(),
+                reference: frame.u_ref(),
+                loops: if round.convex() {
+                    vec![circle(radius + 2.0 * span), circle(radius)]
+                } else {
+                    vec![circle(radius)]
+                },
+                sweep: Region::Extrude(2.0 * span),
+            }
         }
-        Ok(_) => unreachable!("the carrier was matched a plane or a cylinder above"),
-        Err(miss) => return Err(format!("the carrier's surface is unreadable: {miss}")),
+        // The sketch plane holds the sphere's axis as its y, so the
+        // revolve puts the region's poles on the carrier's own.
+        (Carrier::Sphere { center, round, .. }, topo::Surface::Sphere { frame, .. }) => {
+            let (radius, pole, along) = (round.radius(), frame.axis_unit().get(), frame.u_ref());
+            // Every point of the overlap lies within `reach < span` of
+            // the centre, so a ball's shell out to `radius + span` holds
+            // every one past its carrier.
+            let outer = radius + span;
+            Sketch {
+                base: center,
+                normal: along.cross(pole),
+                reference: along,
+                loops: vec![if round.convex() {
+                    vec![
+                        Step::At(Point2::new(0.0, -outer)),
+                        meridian(outer, 1.0),
+                        Step::LineTo(Target::Point(Point2::new(0.0, radius))),
+                        meridian(-radius, -1.0),
+                        Step::LineTo(Target::Start),
+                    ]
+                } else {
+                    vec![
+                        Step::At(Point2::new(0.0, -radius)),
+                        meridian(radius, 1.0),
+                        Step::LineTo(Target::Start),
+                    ]
+                }],
+                sweep: Region::Revolve,
+            }
+        }
+        _ => unreachable!("the carrier is the face's own surface, matched above"),
     };
-    let frame =
-        RigidMotion::from_axis_and_reference(base, normal, reference, AT_REST_BEYOND_FRAME, band)
-            .map_err(|_| "the carrier's chart spans no frame")?;
-    let loops = loops
+    let frame = RigidMotion::from_axis_and_reference(
+        sketch.base,
+        sketch.normal,
+        sketch.reference,
+        AT_REST_BEYOND_FRAME,
+        band,
+    )
+    .map_err(|_| "the carrier's chart spans no frame")?;
+    let loops = sketch
+        .loops
         .iter()
         .map(|steps| profile::replay(steps, tol).map_err(|e| format!("{e:?}")))
         .collect::<Result<Vec<_>, String>>()?;
@@ -2331,14 +2535,47 @@ fn beyond(
     let validated = profile::ConstructedProfile::new(plane, loops)
         .validate(tol)
         .map_err(|e| e.to_string())?;
-    let swept = sweep::extrude(
-        &validated,
-        sweep::Extrusion::Distance {
-            depth,
-            side: sweep::ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .map_err(|e| e.render(geom_brep::recourse::Reading::Build))?;
-    Ok(swept.body)
+    match sketch.sweep {
+        Region::Extrude(depth) => sweep::extrude(
+            &validated,
+            sweep::Extrusion::Distance {
+                depth,
+                side: sweep::ExtrudeSide::Along,
+            },
+            tol,
+        )
+        .map(|swept| swept.body)
+        // reads-at: build — the extrusion the check runs is a build
+        .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
+        Region::Revolve => sweep::revolve(
+            &validated,
+            sweep::RevolveAxis {
+                origin: Point2::new(0.0, 0.0),
+                dir: geom_core::Vec2::new(0.0, 1.0),
+            },
+            sweep::Revolution::Full,
+            tol,
+        )
+        .map(|turned| turned.body)
+        // reads-at: build — the revolve the check runs is a build
+        .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
+    }
+}
+
+/// **The sketch [`beyond`] sweeps its region from**: the frame's base
+/// point, its normal and its reference, the loops in its plane, and how
+/// they are swept.
+struct Sketch {
+    base: geom_core::Point3<f64>,
+    normal: geom_core::Vec3<f64>,
+    reference: geom_core::Vec3<f64>,
+    loops: Vec<Vec<profile::Step<f64>>>,
+    sweep: Region,
+}
+
+/// How [`beyond`] sweeps its loops: along the frame's normal this
+/// deep, or a full turn about the sketch's y axis.
+enum Region {
+    Extrude(f64),
+    Revolve,
 }

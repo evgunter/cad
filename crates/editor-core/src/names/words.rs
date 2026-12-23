@@ -696,7 +696,9 @@ fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
         // came through is the name's own, and two carries through two
         // reads are two names.
         None => sentence!(
-            format_args!(", through {} at ", crate::spoken::ReadTag(read)),
+            ", through ",
+            Sentence::from(crate::ByTag::Carry(read)),
+            " at ",
             by.node(at)
         ),
     }
@@ -718,10 +720,17 @@ fn prefix(wrap: &Wrap<'_>) -> String {
 /// A member's index values as its name says them: the one value of a
 /// one-index family, a tuple of several.
 fn member_values(at: &super::role::MemberAt) -> String {
-    match at.as_slice() {
-        [(_, value)] => value.to_string(),
+    let values: Vec<u32> = at.iter().map(|&(_, value)| value).collect();
+    member_said(&values)
+}
+
+/// Which member of a family stands at the index values `at`, in words'
+/// digits: the one value of a one-index family, a tuple of several.
+pub(crate) fn member_said(at: &[u32]) -> String {
+    match at {
+        [value] => value.to_string(),
         values => {
-            let values: Vec<String> = values.iter().map(|(_, v)| v.to_string()).collect();
+            let values: Vec<String> = values.iter().map(u32::to_string).collect();
             format!("({})", values.join(", "))
         }
     }
@@ -779,7 +788,7 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
                     Sentence::from(at.to_string())
                 }
                 Some(at) => sentence!(format_args!("{at} in "), by.node(at.profile())),
-                None => Sentence::from(format!("the profile step {step}")),
+                None => Sentence::from(crate::ByTag::Step(*step)),
             };
             let piece = match role {
                 PieceRole::Leg => step,

@@ -1254,13 +1254,18 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     );
 }
 
-/// A `.cusp()` lune LOFTED between two sections gathers — but this row
-/// is **not a validation of the cusp**: loft walls are NURBS, and tier
-/// 3's material arm exempts a NURBS-adjacent edge BY KIND, so the seam
-/// at the cusp joint is unjudged (`Unmarked`) and the product passes
-/// because nothing about that seam was asked.
+/// A `.cusp()` lune LOFTED between two sections gathers, and its seam is
+/// judged a cusp. Loft walls are NURBS. Until PR 9514 tier 3 read a
+/// spline face's wedge only at its stations, and a tangency beside a
+/// spline face was not carried across the spans between them, so the seam
+/// earned no mark and no class and the row pinned that (its name is from
+/// then). Since PR 9514 one reader decides an edge's contact class over
+/// the whole edge (C7): the seam is marked `SmoothUnderdetermined` and
+/// classed a cusp end, as sweep's
+/// `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
+/// reads the same seam.
 #[test]
-fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind() {
+fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("cusp-loft-lune"), Tol::witness());
     let mut profiles = Vec::new();
     for _ in [0.0, 1.0] {
@@ -1295,7 +1300,33 @@ fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind() {
     assert_eq!(
         tangent_marks(&body, on_the_kiss),
         (0, 0),
-        "no loft seam is judged: the NURBS walls exempt it by kind"
+        "no loft seam is marked tangent"
+    );
+    let marks = topo::contact_marks(&body, Tol::witness()).expect("a gathered body is valid");
+    let rest = topo::geometric(&body, Tol::witness()).expect("a gathered body is valid");
+    let point = |v| {
+        *body
+            .get_point(body.get_vertex(v).expect("live vertex").point)
+            .expect("live point")
+    };
+    let seams: Vec<_> = body
+        .edges()
+        .map(|(edge, _)| edge)
+        .filter(|&edge| {
+            let (v0, v1) = body.edge_vertices(edge).expect("live edge");
+            on_the_kiss(&point(v0)) && on_the_kiss(&point(v1))
+        })
+        .collect();
+    assert_eq!(seams.len(), 1, "the cusp strut is one seam: {seams:?}");
+    assert_eq!(
+        marks.get(seams[0]),
+        Some(&topo::ContactMark::SmoothUnderdetermined),
+        "the cusp seam is marked a smooth, underdetermined contact"
+    );
+    assert_eq!(
+        format!("{:?}", rest.facts().class(seams[0])),
+        "Some(End(Cusp))",
+        "the cusp seam is classed a cusp end"
     );
 }
 

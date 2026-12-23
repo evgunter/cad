@@ -62,3 +62,18 @@ so the plane case above is not always read either.
 - **Not traced**: whether tier 3 classes anything on 5v1 or 13v5 at 11v1;
   what the corner presentation reads there (which `Reading`, and why the
   plane's first-order readings do not part 6v1 from 8v1); what face 8v1 is.
+
+## A rounding can type the refusal `Structural`
+
+From the sweep of `embedcorner/horns-tip-to-tip`, read from the code, not
+measured. A line-and-curve horn tier 3 tied, on a curved face's chart,
+reaches two readings that sign the curve's side at the vertex off an
+enclosure with no band: `present_line_corner`'s `leaves_line`
+(`walk_from_vertex`'s `Walked::Reflex`), and `graph_read`'s
+`leaving_edge` (`Leaves::Reflex`). At a horn that side is zero to the
+band, so a rounding of the tangent (a `cos(−π/2)` on a body built off
+axis) can read it reflex and refuse the corner `Structural`, at once,
+where the tie reads it convex. `present_vertex_corner`'s quadrant had
+the same limit on every chart; it now answers `Local` where a tied
+corner's side reads across the line. Refusing is sound either way; the type and the depth spent
+differ.

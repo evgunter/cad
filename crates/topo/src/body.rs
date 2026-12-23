@@ -214,7 +214,7 @@ impl Walk {
 /// use topo::Body;
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
 /// // A `VertexKey` is not a `ShellKey`: this example must NOT compile.
 /// let _ = body.get_shell(seed.vertex);
 /// ```
@@ -286,6 +286,13 @@ pub struct Body<T: Real> {
 }
 
 impl<T: Real> Body<T> {
+    /// **Whether two surface keys name one stored record**: one key, in
+    /// one body. A key names a record of its own body alone, so equal
+    /// keys of two bodies, a clone's included, name two.
+    pub(crate) fn one_surface_record(a: (&Self, SurfaceKey), b: (&Self, SurfaceKey)) -> bool {
+        core::ptr::eq(a.0, b.0) && a.1 == b.1
+    }
+
     /// An empty body: every arena empty.
     pub fn new() -> Self {
         Self {
@@ -355,47 +362,65 @@ impl<T: Real> Body<T> {
     }
 
     /// Inserts a null-edge scaffolding entry
-    /// ([`CurveGeom::NullScaffold`] — see [`crate::null`]), returning
+    /// ([`CurveGeom::NoCarrier`] — see [`crate::null`]), returning
     /// its key.
     ///
     /// Crate-internal raw insertion: no validity promises (the attribute
     /// vertices may dangle — scaffolding coherence is the minting op's
     /// contract).
     pub(crate) fn add_null_curve(&mut self, attr: NullEdge) -> CurveKey {
-        self.curves.insert(CurveGeom::NullScaffold(attr))
+        self.curves
+            .insert(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)))
     }
 
-    /// Inserts surface geometry, returning its key.
+    /// Inserts a surface slot, returning its key.
     ///
-    /// Crate-internal raw insertion: no validity promises.
+    /// Crate-internal raw insertion: no validity promises beyond the
+    /// slot's own.
+    pub(crate) fn add_slot(&mut self, slot: SurfaceSlot<T>) -> SurfaceKey {
+        self.surfaces.insert(slot)
+    }
+
+    /// Inserts a plain surface (not an approximating one): a test's raw
+    /// insertion.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
     pub(crate) fn add_surface(&mut self, surface: Surface<T>) -> SurfaceKey {
-        self.surfaces.insert(SurfaceSlot::Described(surface))
+        self.add_slot(
+            SurfaceSlot::plain(surface).unwrap_or_else(|e| panic!("a test's plain surface: {e}")),
+        )
     }
 
-    /// Inserts a pending surface slot ([`SurfaceSlot::Pending`]),
-    /// returning its key.
-    pub(crate) fn add_pending_surface(&mut self) -> SurfaceKey {
-        self.surfaces.insert(SurfaceSlot::Pending)
-    }
-
-    /// The described surface at `key`, mutably: `None` for a stale key
-    /// or a pending slot. A test's way to restate a surface in place.
-    #[cfg(test)]
-    pub(crate) fn surface_mut(&mut self, key: SurfaceKey) -> Option<&mut Surface<T>> {
-        match self.surfaces.get_mut(key)? {
-            SurfaceSlot::Described(s) => Some(s),
-            SurfaceSlot::Pending => None,
+    /// Inserts a plane on a plain slot, returning its key: a door's aux
+    /// plane, which is no approximating surface by its kind.
+    pub(crate) fn add_plane(&mut self, plane: Surface<T>) -> SurfaceKey {
+        match plane {
+            Surface::Plane { .. } => self.add_slot(crate::euler::plain_resolved(plane)),
+            other => unreachable!("add_plane: a {:?} is no plane", other.kind()),
         }
     }
 
-    /// Describes the slot at `key` as `surface`, pending or not: a test's
-    /// stand-in for a describing door. Returns whether `key` was live.
+    /// Inserts a pending surface slot, returning its key.
+    pub(crate) fn add_pending_surface(&mut self) -> SurfaceKey {
+        self.surfaces.insert(SurfaceSlot::pending())
+    }
+
+    /// The plain surface at `key`, mutably: `None` for a stale key, a
+    /// pending slot or an approximating one. A test's way to restate a
+    /// surface in place.
     #[cfg(test)]
+    pub(crate) fn surface_mut(&mut self, key: SurfaceKey) -> Option<&mut Surface<T>> {
+        self.surfaces.get_mut(key)?.plain_mut_for_tests()
+    }
+
+    /// Restates the slot at `key` as the plain `surface`, pending or
+    /// not: a test's stand-in for a describing door. Returns whether
+    /// `key` was live.
+    #[cfg(test)]
+    #[allow(clippy::expect_used)]
     pub(crate) fn describe_slot_for_tests(&mut self, key: SurfaceKey, surface: Surface<T>) -> bool {
-        self.surfaces
-            .get_mut(key)
-            .map(|slot| *slot = SurfaceSlot::Described(surface))
-            .is_some()
+        let slot = SurfaceSlot::plain(surface).expect("a test's plain surface");
+        self.surfaces.get_mut(key).map(|s| *s = slot).is_some()
     }
 
     /// Inserts a vertex with its birth provenance (D5), returning its key.
@@ -756,18 +781,14 @@ impl<T: Real> Body<T> {
     /// `None` (body untouched) if a vertex or `onto` does not resolve.
     ///
     /// The sibling of [`Body::move_vertices`], the one door that moves
-    /// vertices: this one changes which key a vertex sits on, never
-    /// where. No coordinate is read or written, so the premise that the
-    /// vertices already sit at `onto`'s point is the caller's. Its one
-    /// production caller, the boolean's `zip::share_points`, holds it by records
-    /// over keys no mint of its own made one (each operand's, made in
-    /// its own arena, or two of one operand's apart within the band):
-    /// the keys the seam correspondence ties, whose pairs the zips'
-    /// scaffolding certifies coincident before any rebind, and the keys
-    /// its result's vertex-vertex records tie, each pair's gap decided
-    /// Zero there first (`boolean::ops::record_classes`). A vertex an op
-    /// mints on a point its body already holds lands on that key as it
-    /// is made ([`Body::split_edge_onto`]), and needs no rebind.
+    /// vertices: this one changes which key a vertex sits on, and reads
+    /// and writes no coordinate. Its one production caller is the move
+    /// ([`Body::join_vertices_onto`]), which decides each vertex's
+    /// distance to `onto`'s point in the band and certifies every edge
+    /// ending at it there first. A vertex an op mints on a point its
+    /// body already holds lands on that key as it is made
+    /// ([`Body::split_edge_onto`], [`Body::mev_copy`](crate::construction::Construct::mev_copy)), and needs no
+    /// rebind.
     pub(crate) fn share_point(&mut self, vertices: &[VertexKey], onto: PointKey) -> Option<()> {
         self.points.get(onto)?;
         let old: Vec<PointKey> = vertices
@@ -1073,12 +1094,20 @@ impl<T: Real> Body<T> {
     /// state a damaged file or a defective operation reaches at rest.
     ///
     /// Returns `None` if `key` is stale.
+    ///
+    /// # Panics
+    ///
+    /// On an approximating `moved`: it reaches a slot only with a
+    /// certificate ([`SurfaceSlot::certify`], [`SurfaceSlot::carried`]),
+    /// which this door does not take.
     #[cfg(feature = "sweep-testing")]
     #[doc(hidden)]
     #[must_use]
+    #[allow(clippy::panic)]
     pub fn with_surface_moved_for_tests(&self, key: SurfaceKey, moved: Surface<T>) -> Option<Self> {
         let mut out = self.clone();
-        *out.surfaces.get_mut(key)? = SurfaceSlot::Described(moved);
+        let slot = SurfaceSlot::plain(moved).unwrap_or_else(|e| panic!("{e}"));
+        *out.surfaces.get_mut(key)? = slot;
         Some(out)
     }
 
@@ -1155,8 +1184,8 @@ impl<T: Real> Body<T> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`] (role `"edge"`) when `edge` does not
-    /// resolve; [`EulerOpError::NullScaffoldCurve`] when it is a null
-    /// edge, which has no carrier by type ([`CurveGeom::NullScaffold`]).
+    /// resolve; [`EulerOpError::NoCarrierCurve`] when it is a null
+    /// edge, which has no carrier by type ([`CurveGeom::NoCarrier`]).
     ///
     /// # Panics
     ///
@@ -1179,7 +1208,7 @@ impl<T: Real> Body<T> {
         let view = self
             .edge(edge)
             .ok_or_else(|| from.miss(EntityId::Edge(edge)))?;
-        view.certified().ok_or(EulerOpError::NullScaffoldCurve {
+        view.certified().ok_or(EulerOpError::NoCarrierCurve {
             curve: view.record().curve,
         })
     }
@@ -1847,7 +1876,7 @@ impl<T: Real> Body<T> {
     /// **A face's loops in one sheet** ([`crate::pcurves::FaceLift`]):
     /// its outer loop's lift as [`Body::loop_lift`] reads it, and each
     /// cycle ring's moved by the one whole number of periods per closed
-    /// channel that puts the ring's first point in the region the outer
+    /// channel that puts one point of the ring in the region the outer
     /// loop's lift bounds, decided at `band` against the outer loop
     /// alone (`crate::pcurves`' ring rule).
     ///
@@ -1901,6 +1930,9 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_joint`](crate::construction::Construct::attach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE joint element the caller chose; tier 3 re-decides it
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn attach_joint(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1911,6 +1943,10 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_pcurve`](crate::construction::Construct::attach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE row the caller chose; every other row is untouched, and
+    // certifying this one is the caller's
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1921,12 +1957,18 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::detach_pcurve`](crate::construction::Construct::detach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE row the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn detach_pcurve(&mut self, half_edge: HalfEdgeKey) -> Option<PcurveCache<T>> {
         self.pcurves.remove(half_edge)
     }
 
     /// The door [`Construct::detach_joint`](crate::construction::Construct::detach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE joint element the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn detach_joint(&mut self, half_edge: HalfEdgeKey) -> Option<JointElement> {
         self.joints.remove(half_edge)
     }
@@ -2004,7 +2046,7 @@ mod tests {
 
     /// **The stored-curve read borrows the arena's carrier and answers
     /// each way of having none as itself**: a null edge is
-    /// `NullScaffoldCurve` naming its curve row, a stale key the
+    /// `NoCarrierCurve` naming its curve row, a stale key the
     /// caller's `Stale` edge under the role it was asked as.
     #[test]
     fn the_stored_curve_read_borrows_and_types_each_miss() {
@@ -2031,7 +2073,7 @@ mod tests {
         let curve = body.get_edge(null_edge).unwrap().curve;
         assert_eq!(
             body.stored_curve(null_edge).unwrap_err(),
-            EulerOpError::NullScaffoldCurve { curve },
+            EulerOpError::NoCarrierCurve { curve },
             "a null edge"
         );
         let stale = |role| {
@@ -2128,7 +2170,7 @@ mod tests {
     fn faces_of_solid_restricts_the_face_arena_to_one_solid() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // Arena order, and a restriction: `faces` yields all three.
         assert_eq!(body.faces().count(), 3);
@@ -2169,7 +2211,7 @@ mod tests {
     fn faces_of_solid_answers_arena_order_where_the_shell_walk_would_not() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // One solid, two shells, the minted shell listed LAST; then
         // move `face_b` into it so the shells interleave with the
@@ -2222,7 +2264,7 @@ mod tests {
     fn shells_of_solid_answers_the_solids_own_list_order_not_the_arenas() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // The pillow's shell refiled under the MINTED solid, so that
         // solid lists its own shell first and its list runs against

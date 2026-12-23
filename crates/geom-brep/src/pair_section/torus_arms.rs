@@ -887,6 +887,7 @@ pub(super) fn square_pose<T: Decide>(
         e: w.dot(across),
         z0: w.dot(a.get()),
         slop: ((o - c).norm() + reach_along.abs() + w.norm())
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             * T::from_f64(SQUARE_TRACE_ULPS * f64::EPSILON),
     })
 }
@@ -913,8 +914,8 @@ struct Edge {
 
 const SQUARE_WALK: &str = "section_torus_square_wall_walk";
 const SQUARE_ORDER: &str = "section_torus_square_wall_order";
-const SQUARE_FOLD_HALF: &str = "section_torus_square_wall_fold_half";
-const SQUARE_EDGE_OVER: &str = "section_torus_square_wall_edge_over";
+pub(super) const SQUARE_FOLD_HALF: &str = "section_torus_square_wall_fold_half";
+pub(super) const SQUARE_EDGE_OVER: &str = "section_torus_square_wall_edge_over";
 
 /// **Torus × a cylinder whose axis is square to the torus's**, the wall
 /// `wall` of radius `rc`.
@@ -1027,6 +1028,7 @@ fn square_folds<T: Decide>(
             continue;
         }
         let half = tubes.half_chord();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let drift = (slop + (e.abs() + big_r + rc) * T::from_f64(SQUARE_TRACE_ULPS * f64::EPSILON))
             * r
             * rc
@@ -1177,6 +1179,7 @@ fn across_strip<T: Decide>(
     }
     let kappa = if top { T::one() } else { -T::one() };
     // The angle along `K` from the cut, `(−π, π)` everywhere off it.
+    // atan2: chart — the chart's own closed form
     let psi = |y: T, z: T| (kappa * (y - e)).atan2(-kappa * (z - z0));
     let mut edges = Vec::new();
     for (edge, crossed) in [(true, top), (false, bottom)] {

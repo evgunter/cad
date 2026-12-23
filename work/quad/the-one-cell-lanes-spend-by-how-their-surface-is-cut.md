@@ -36,3 +36,20 @@ statement in `[tolerance.measure]`'s companion page of which lanes the
 promise covers.
 
 Signed: (QUAD lane, `quad/widest-first`)
+
+## Evidence: order-dependent volumes
+
+The round-0 cut-dependence shows up as fold-order-dependent volumes
+(`quad/slab-volume`, 2026-12-14). In
+`crates/editor-core/tests/union_fold_face_face_touch.rs`'s slab rows,
+the union's rod-wall piece is bounded by 6 edges in the "plate, rod,
+slab" order and by 7 in the others. It reads 288 work units at round
+0 instead of 336, with a flux pad of 2.39e-5 instead of 2.97e-6. The
+whole surface meets `pinned_resolution` at round 0 in every order, so
+nothing refines. The volume midpoints then differ by 1.2e-7 between
+orders (17.3190654184 and 17.3190655386 against the closed form
+17.319065545842), each inside its own bracket. The rows now ask the
+comparison as a predicate and settle in every order. The order
+dependence of the midpoint at a fixed resolution is what remains here
+(closed row
+`a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first`).

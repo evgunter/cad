@@ -78,7 +78,7 @@ fn d21_set_face_surface_refuses_a_stale_face_typed() {
             dead,
             FaceSurface::New {
                 surface: a_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap_err();

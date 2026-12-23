@@ -44,12 +44,7 @@ fn posture_over(
     surface: &geom::Surface<f64>,
 ) -> CoveredPosture {
     let span = Span::new(carrier, span);
-    covered_posture(
-        &span,
-        cross(&span, surface, band()),
-        !carrier.is_curved(),
-        band(),
-    )
+    covered_posture(cross(&span, surface, band()), !carrier.is_curved())
 }
 
 /// The covered posture of `carrier`'s whole turn against `surface`.
@@ -209,10 +204,9 @@ fn a_method_sign_in_band_is_the_zero_posture() {
 
 /// The covered posture of a refusal with the one window `why`.
 fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
-    let carrier = ring();
     covered_posture::<f64>(
-        &Span::new(&carrier, (0.0, 1.0)),
         Err(geom_brep::curve_face::CrossRefusal {
+            beside_ends: Vec::new(),
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
                 window: (0.0, 0.1),
@@ -220,7 +214,6 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
             }],
         }),
         false,
-        band(),
     )
 }
 
@@ -312,7 +305,7 @@ fn at_apex() -> BooleanError {
 fn a_straddle_with_no_interior_crossing_fails_loud() {
     let fails_loud = |verdict: SpanVerdict<f64>| {
         matches!(
-            straddle_event(verdict, frontier, at_apex),
+            straddle_event(verdict, |_| frontier(), at_apex),
             Err(BooleanError::ClassificationInvariant { what }) if what.starts_with("a span whose endpoints straddle")
         )
     };
@@ -321,12 +314,12 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
     assert!(fails_loud(SpanVerdict::LiesOn));
     for quiet in [SpanVerdict::<f64>::OffFace, SpanVerdict::Elsewhere] {
         assert!(matches!(
-            straddle_event(quiet, frontier, at_apex),
+            straddle_event(quiet, |_| frontier(), at_apex),
             Ok(CurvedEvent::None)
         ));
     }
     assert!(matches!(
-        straddle_event(SpanVerdict::<f64>::Unsettled, frontier, at_apex),
+        straddle_event(SpanVerdict::<f64>::Unsettled, |_| frontier(), at_apex),
         Err(BooleanError::ClassificationInvariant {
             what: "the row's frontier"
         })
@@ -372,11 +365,10 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
     use geom_brep::roots::Unsettled;
     let graze = method(MeetFault::Unsettled(Unsettled::Tangency));
     let limit = method(MeetFault::Unsettled(Unsettled::Exhausted));
-    let carrier = ring();
     let read = |whys: &[geom_brep::curve_face::CrossWhy], found: Vec<Meeting<f64>>| {
         covered_posture::<f64>(
-            &Span::new(&carrier, (0.0, 1.0)),
             Err(CrossRefusal {
+                beside_ends: Vec::new(),
                 found,
                 windows: whys
                     .iter()
@@ -388,7 +380,6 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
                     .collect(),
             }),
             false,
-            band(),
         )
     };
     let crossing = Meeting {
@@ -455,7 +446,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         (0.0, 1.0),
         tol,
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut b, wall, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut b, wall, geom_brep::FaceSense::ALONG, tol);
     // The disc covered against both faces of the sheet (the patch and its
     // lamina twin across the same edges).
     let mut declared = GluedPairs::<f64>::default();

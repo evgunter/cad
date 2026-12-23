@@ -47,12 +47,12 @@ mod carrier;
 mod chart_rows;
 mod gauge;
 mod readings;
-pub use carrier::{arc_off_cone_or_torus, cone_lines};
+pub use carrier::{arc_off_cone_or_torus, cone_lines, least_magnitude};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// A cover, or the reason a reading has none.
 pub type Covered<T> = Result<Cover<T>, Uncovered>;
@@ -554,6 +554,14 @@ fn finite<T: Real>(xs: &[T]) -> bool {
     xs.iter().all(|&x| geom_core::is_finite_length(x))
 }
 
+/// **The largest `|coordinate|` of a box** `(lo, hi)` along the world
+/// axes: a session box's reading of a cover, and the scale a foot's
+/// rounding is relative to ([`crate::one_foot::with_reads`]).
+pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
+    let origin = Point3::origin();
+    (lo - origin).norm_inf().max((hi - origin).norm_inf())
+}
+
 fn finite_point<T: Real>(p: Point3<T>) -> bool {
     finite(&[p.x, p.y, p.z])
 }
@@ -770,7 +778,7 @@ impl<T: Real> Cover<T> {
         let stored = ellipse.point_at(window.lo) - Point3::origin();
         (finite_vec(stored)
             && finite_vec(ellipse.axis())
-            && finite_vec(ellipse.u_ref())
+            && finite_vec(ellipse.plane_basis().0)
             && finite(&[semi_u, semi_v])
             && window.finite())
         .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))
@@ -1394,6 +1402,8 @@ impl<T: Real> Pieced<T> {
     }
 }
 
+// sole-bounds: payload — `Cover::aabb`: the cover's world box read at its brackets' outer ends, an
+// f64 box and nothing else; a dual's bracket is its value channel's
 impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer

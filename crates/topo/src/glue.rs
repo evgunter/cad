@@ -132,6 +132,10 @@ pub(crate) fn face_set_glue<T: Decide>(
                     "empty loop {loop_key:?} is claimed by a half-edge: on a tier-1-valid body \
                      an empty loop has no half-edges"
                 );
+                // loop-discard: audited — the discarded variant is an empty loop that the glue
+                // walk's empty-loop proof (an Empty loop the claims map holds is an error) shows no
+                // half-edge claims, so it has no member to walk and no mate to hop to; it glues
+                // only its vertex
                 let LoopBoundary::Cycle { first } = loop_data.boundary else {
                     continue; // empty loop: glues only its vertex
                 };

@@ -229,8 +229,12 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
         groups.get(&s).copied()
     });
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let flush =
-        <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);
+    let flush = <f64 as topo::AtRestPolicy>::flush_at_rest(
+        body,
+        &|s| groups.get(&s).copied(),
+        band,
+        Tol::witness(),
+    );
     (recorded, flush)
 }
 
@@ -252,7 +256,7 @@ fn outward(body: &Body<f64>, face: topo::FaceKey) -> geom_core::Vec3<f64> {
     };
     let normal = frame.axis();
     let n = normal;
-    if f.sense { n } else { -n }
+    if f.sense.same_sense() { n } else { -n }
 }
 
 /// **An area contact is one face pair, and a flush side is its own row**

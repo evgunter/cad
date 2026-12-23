@@ -14,12 +14,11 @@
 //!
 //! # The binding: one build identity, one measured value (DL3)
 //!
-//! A dual evaluation runs no certified validation
-//! (`topo::AtRestPolicy` — its gates are structurally absent at a
-//! dual), so the claim that a sensitivity is OF a certified shape
-//! belongs to the validated `f64` evaluation the report reads beside
-//! the passes; the passes contribute tangents and are never read as a
-//! shape. Two checks make that claim a gate rather than a convention:
+//! A dual evaluation gates each body at its base scalar
+//! (`topo::OverBase`); until the request is one gated build, the claim
+//! that a sensitivity is OF a certified shape is still read off the
+//! validated `f64` evaluation the report reads beside the passes; the
+//! passes contribute tangents and are never read as a shape. Two checks make that claim a gate rather than a convention:
 //!
 //! 1. **The build identity.** The report takes the `f64` evaluation and
 //!    the seeded `Dual64` passes and refuses typed
@@ -493,7 +492,7 @@ impl crate::Say for DivergedAt {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Replayed(node) => say!(f, by.mention(node)),
-            Self::Recorded(id) => write!(f, "the drive record's node {id}"),
+            Self::Recorded(id) => say!(f, "the drive record's ", by.node(*id)),
         }
     }
 }

@@ -610,7 +610,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            weights: Weights::from_point_parts(weights, weight_channel),
+            weights: Weights::points(weights)?,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
@@ -743,6 +743,30 @@ impl<T: Real> NurbsSurface<T> {
         net::is_finite(&self.control)
     }
 
+    /// **Whether `other` is this surface by value**: one knot structure
+    /// per direction, and every knot value, control coordinate and
+    /// weight one value by `same`; the memos are not part of it. The
+    /// surface form of [`crate::NurbsCurve3::same_values`]'s compare,
+    /// one direction more. (`Surface::shares_content_by` answers a net by
+    /// its address instead.)
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let all =
+            |a: &[T], b: &[T]| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y));
+        let point =
+            |p: &Point3<T>, q: &Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
+        self.knots_u.structure() == other.knots_u.structure()
+            && self.knots_v.structure() == other.knots_v.structure()
+            && all(self.knots_u.values(), other.knots_u.values())
+            && all(self.knots_v.values(), other.knots_v.values())
+            && self.control.len() == other.control.len()
+            && self
+                .control
+                .iter()
+                .zip(&other.control)
+                .all(|(p, q)| point(p, q))
+            && all(self.weights.values(), other.weights.values())
+    }
+
     /// The weights held in `T`, same layout as
     /// [`NurbsSurface::control`].
     pub fn weights(&self) -> &[T] {
@@ -806,24 +830,33 @@ impl<T: Real> NurbsSurface<T> {
         }
     }
 
-    /// The same surface read at another scalar: `f` applied to every
-    /// control coordinate, every weight and once per knot breakpoint
-    /// in each direction, both knot structures and the weights' value
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
+        self.walk_by(&geom_core::lift::Stated(f))
+    }
+
+    /// The same surface read at another scalar by a record walk: every
+    /// control coordinate through `walk`, both knot vectors and the
+    /// weights by their own record walks, their structure and value
     /// channel carried over. Construction goes through
     /// [`Self::from_validated_parts`], which states why no
-    /// re-validation is run. The contract is
-    /// [`NurbsCurve3::map_scalar`]'s one dimension up: `f` is a lift
-    /// that keeps every value's point, so a net that is not finite lifts
-    /// to one that is not finite (`crate::scalar_lift`'s module docs).
+    /// re-validation is run. The contract is `NurbsCurve3`'s walk's one
+    /// dimension up: the walk keeps every value's point, so a net that
+    /// is not finite lifts to one that is not finite
+    /// (`crate::scalar_lift`'s module docs).
     ///
-    /// [`NurbsCurve3::map_scalar`]: crate::curves::NurbsCurve3::map_scalar
+    /// `NurbsCurve3`'s walk: crate::curves::NurbsCurve3::the walk
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> NurbsSurface<W::To> {
+        use geom_core::scalar_map::MapScalar;
         NurbsSurface::from_validated_parts(
-            self.knots_u.lift(&f),
-            self.knots_v.lift(&f),
-            self.control.iter().map(|p| p.map(&f)).collect(),
-            self.weights.lift(&f),
+            self.knots_u.walked(walk),
+            self.knots_v.walked(walk),
+            self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
+            self.weights.walked(walk),
         )
     }
 
@@ -941,22 +974,17 @@ impl<T: Real> NurbsSurface<T> {
     /// fields directly.
     pub fn transposed(&self) -> Self {
         let (nu, nv) = self.control_counts();
-        let mut control = Vec::with_capacity(self.control.len());
-        let mut weights = Vec::with_capacity(self.weights.len());
-        let mut channel = Vec::with_capacity(self.weights.len());
-        for iv in 0..nv {
-            for iu in 0..nu {
-                // Indexing justified: iu < nu, iv < nv (construction).
-                control.push(self.control[iu * nv + iv]);
-                weights.push(self.weights.values()[iu * nv + iv]);
-                channel.push(self.weights.weights_f64_interim()[iu * nv + iv]);
-            }
-        }
+        // Indexing justified: iu < nu, iv < nv (construction).
+        let order: Vec<usize> = (0..nv)
+            .flat_map(|iv| (0..nu).map(move |iu| iu * nv + iv))
+            .collect();
         Self::from_validated_parts(
             self.knots_v.clone(),
             self.knots_u.clone(),
-            control,
-            Weights::from_point_parts(weights, channel),
+            order.iter().map(|&i| self.control[i]).collect(),
+            self.weights
+                .selected(order)
+                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
         )
     }
 
@@ -987,22 +1015,18 @@ impl<T: Real> NurbsSurface<T> {
     #[must_use]
     pub fn reversed_u(&self) -> Self {
         let (nu, nv) = self.control_counts();
-        let mut control = Vec::with_capacity(self.control.len());
-        let mut weights = Vec::with_capacity(self.weights.len());
-        let mut channel = Vec::with_capacity(self.weights.len());
-        for iu in (0..nu).rev() {
-            for iv in 0..nv {
-                // Indexing justified: iu < nu, iv < nv (construction).
-                control.push(self.control[iu * nv + iv]);
-                weights.push(self.weights.values()[iu * nv + iv]);
-                channel.push(self.weights.weights_f64_interim()[iu * nv + iv]);
-            }
-        }
+        // Indexing justified: iu < nu, iv < nv (construction).
+        let order: Vec<usize> = (0..nu)
+            .rev()
+            .flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv))
+            .collect();
         Self::from_validated_parts(
             self.knots_u.negated(),
             self.knots_v.clone(),
-            control,
-            Weights::from_point_parts(weights, channel),
+            order.iter().map(|&i| self.control[i]).collect(),
+            self.weights
+                .selected(order)
+                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
         )
     }
 
@@ -1063,26 +1087,36 @@ impl<T: Real> NurbsSurface<T> {
 
     /// Rebuilds a surface from per-column nets with a new u knot vector
     /// (columns share it by construction).
-    fn from_u_columns(knots_u: Knots<T>, knots_v: Knots<T>, cols: Vec<Column<T>>) -> Self {
+    ///
+    /// # Panics
+    ///
+    /// Where a column's weight is not a positive point: every column is a
+    /// carrier's own or a plan's at a projective scalar, whose weights are
+    /// points and whose every written weight the plan admitted, so a
+    /// refusal here is a defect.
+    fn from_u_columns(knots_u: Knots<T>, knots_v: Knots<T>, cols: Vec<Column<T>>) -> Self
+    where
+        T: SpanLocate,
+    {
         let nu = knots_u.structure().control_count();
         let nv = knots_v.structure().control_count();
         let mut control = Vec::with_capacity(nu * nv);
         let mut weights = Vec::with_capacity(nu * nv);
-        let mut channel = Vec::with_capacity(nu * nv);
         for iu in 0..nu {
             for col in &cols {
                 // Indexing justified: every column has nu entries (the
                 // shared plan chain fixes the length).
                 control.push(col.points[iu]);
                 weights.push(col.weights[iu]);
-                channel.push(col.channel[iu]);
             }
         }
         Self::from_validated_parts(
             knots_u,
             knots_v,
             control,
-            Weights::from_point_parts(weights, channel),
+            Weights::points(weights).unwrap_or_else(|e| {
+                unreachable!("a column's weights are points the plan admitted: {e}")
+            }),
         )
     }
 }
@@ -1300,8 +1334,10 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
                     1,
                 )?;
                 // remove_knot_plan(times = 1) yields exactly one step;
-                // the refusal arm is unreachable but keeps this total
-                // without an unwrap (D9: no panic path).
+                // the refusal arm is unreachable but keeps this step
+                // total without an unwrap. The pass's one panic path is
+                // `from_u_columns`' `unreachable!`, which a column's
+                // weights cannot reach: points the plan admitted.
                 let step = steps
                     .into_iter()
                     .next()
@@ -1959,11 +1995,7 @@ fn quotient_pieces(
             CellAxis::Span(span_u, surface.knots_u.values()),
             CellAxis::Span(span_v, surface.knots_v.values()),
         ),
-        CellBlock::Points {
-            points: &points,
-            weights: &weights,
-            origin: [origin.x, origin.y, origin.z].map(|x| Interval::from_bounds(x, x)),
-        },
+        CellBlock::points_about(&points, &weights, [origin.x, origin.y, origin.z]),
     )?;
     // The part of the span the meet keeps, `None` when it keeps the
     // whole span.
@@ -2258,7 +2290,7 @@ mod memo_tests {
             vec![1.0, 2.0, 1.5, 1.0],
         )
         .unwrap()
-        .map_scalar(Sym::<f64>::from_f64);
+        .fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,
@@ -2393,7 +2425,7 @@ mod a_collapsed_side_through_the_knot_algebra {
         ] {
             assert!(v_low_one(&t), "f64 {what}");
         }
-        let sym = s.map_scalar(geom_core::Sym::<f64>::from_f64);
+        let sym = s.fixture_at(geom_core::Sym::<f64>::from_f64);
         for (what, t) in [
             ("insert", sym.insert_knot_u(0.37, 1).unwrap()),
             ("refine", sym.refine_knots_u(&[0.2, 0.61]).unwrap()),

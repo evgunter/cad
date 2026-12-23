@@ -28,11 +28,13 @@
 //! box and its two cones, or for a selected variable the boxes reading
 //! it ([`Doc::var_readers`]) and their downstream cones.
 //!
-//! A space is read by name, so no arrow leaves a `new_space()`'s box.
-//! Its membership is marked instead ([`Cone::Space`]), from the recipe
-//! alone ([`Doc::spaces`]): a selected `new_space()` marks every box
-//! whose body is in it, and a selected box marks the `new_space()` it
-//! is in.
+//! A space is read by name, so no arrow leaves a `new_space()`'s box,
+//! nor the box of a construction for what is placed into its own space.
+//! Membership is marked instead ([`Cone::Space`]), from the recipe
+//! alone ([`Doc::spaces`]): the selected box of a space, a
+//! `new_space()` or the construction minting its own, marks every other
+//! box whose body is in it, and a selected box marks the box of the
+//! space it is in. The world is no box, so it marks nothing.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -184,9 +186,10 @@ pub struct RecipeGraph {
     reads: Vec<Vec<Arrow>>,
     /// Each box's readers, by position, each once, in box order.
     readers: Vec<Vec<RecipeNodeId>>,
-    /// Each box in a `new_space()`, with that space's box.
+    /// Each box in another box's space, with that space's box: a
+    /// `new_space()`, or the construction whose own space it is.
     space_of: HashMap<RecipeNodeId, RecipeNodeId>,
-    /// Each `new_space()`'s box, with the boxes in it, in box order.
+    /// Each space's box, with the other boxes in it, in box order.
     members: HashMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
 
@@ -200,6 +203,19 @@ impl RecipeGraph {
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
     ) -> Self {
+        Self::sharing(doc, evaluation, files, &[])
+    }
+
+    /// [`Self::of`], each box whose row is among `built` wearing that
+    /// row as it is: a row the frame built once already
+    /// (`DocSession::failed_rows`) is not built a second time.
+    #[must_use]
+    pub fn sharing(
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+        files: &PartFiles,
+        built: &[(RecipeNodeId, tree::TreeRow)],
+    ) -> Self {
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
@@ -209,7 +225,10 @@ impl RecipeGraph {
                 continue;
             };
             boxes.push(GraphBox {
-                row: tree::row(doc, &index, id, node, evaluation, files),
+                row: built
+                    .iter()
+                    .find_map(|(at, row)| (*at == id).then(|| row.clone()))
+                    .unwrap_or_else(|| tree::row(doc, &index, id, node, evaluation, files)),
                 cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
                 unused: unused.contains(&id),
                 glyph: kind_glyph(node),
@@ -237,7 +256,7 @@ impl RecipeGraph {
                 .get(&held.id())
                 .and_then(|&var| doc.defined_by(var))
                 .map(|(definer, _)| definer)
-                .filter(|&definer| doc.node(definer).is_some_and(is_new_space));
+                .filter(|definer| *definer != held.id() && at.contains_key(definer));
             if let Some(space) = space {
                 space_of.insert(held.id(), space);
                 members.entry(space).or_default().push(held.id());
@@ -286,15 +305,17 @@ impl RecipeGraph {
             .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
-    /// **The `new_space()` the box of `id` is in**, its box; `None` for
-    /// a box in the world, in a construction's own space or in none.
+    /// **The box of the space the box of `id` is in**: a `new_space()`,
+    /// or the construction whose own space it is. `None` for a box in
+    /// the world or in no space, and for a construction in its own.
     #[must_use]
     pub fn space_of(&self, id: RecipeNodeId) -> Option<RecipeNodeId> {
         self.space_of.get(&id).copied()
     }
 
-    /// **The boxes in the `new_space()` whose box is `space`**, in box
-    /// order; empty for any other box.
+    /// **The other boxes in the space whose box is `space`**
+    /// ([`Self::space_of`]), in box order; empty for a box that defines
+    /// no space, or whose space holds nothing else.
     #[must_use]
     pub fn members_of(&self, space: RecipeNodeId) -> &[RecipeNodeId] {
         self.members.get(&space).map_or(&[], Vec::as_slice)
@@ -363,9 +384,9 @@ impl RecipeGraph {
     }
 
     /// **What the graph marks around the box of `id`**: its two cones,
-    /// and its space's membership: the boxes in it, for a
-    /// `new_space()`, or the `new_space()` it is in. Nothing for a node
-    /// that is no box.
+    /// and its space's membership: the other boxes in the space it
+    /// defines, or the box of the space it is in. Nothing for a node that
+    /// is no box.
     #[must_use]
     pub fn around_node(&self, id: RecipeNodeId) -> Around {
         if self.node_box(id).is_none() {
@@ -421,8 +442,8 @@ pub enum Cone {
     Downstream,
     /// A box reading the selected variable.
     Reader,
-    /// A box in the selected `new_space()`, or the `new_space()` the
-    /// selected box is in: a membership, which no arrow draws.
+    /// A box in the space the selected box defines, or the box of the
+    /// space the selected box is in: a membership, which no arrow draws.
     Space,
 }
 
@@ -444,8 +465,8 @@ pub struct Around {
     pub downstream: BTreeSet<RecipeNodeId>,
     /// The boxes reading the selected variable.
     pub readers: BTreeSet<RecipeNodeId>,
-    /// The boxes in the selected `new_space()`, or the `new_space()`
-    /// the selected box is in.
+    /// The boxes in the space the selected box defines, or the box of
+    /// the space the selected box is in.
     pub space: BTreeSet<RecipeNodeId>,
 }
 
@@ -507,7 +528,7 @@ pub fn is_new_space(node: &Node<ProfileProgram>) -> bool {
 }
 
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
-/// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
+/// its bundled fonts hold (the rule beside `GLYPH_HANDLE`), and the
 /// pane's tests hold each of these to it.
 pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
 

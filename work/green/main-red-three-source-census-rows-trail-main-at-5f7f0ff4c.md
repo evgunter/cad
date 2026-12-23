@@ -67,3 +67,20 @@ that moves it is the one that goes red.
 - **`span_rows.rs`** goes from 9 to 10: a held-end row's premise, `a_foot_held_at_an_end_reads_the_end_rules_chords`. It arrived with PR #7920 (`splice/one-end-rule`).
 
 The joint-element scan and the face-sense fold census are not touched there.
+
+- 2026-12-17: the joint-element scan is retired by branch `census/chart-branch-markers`: `no_file_outside_the_mint_pins_a_chart_branch` is deleted and `scripts/gates/chart-branch-pins.sh` holds the rule, each mover and maker outside the mint marked at its site; `ops_gate_finding_set_rows.rs`'s second construction carries its marker. The foot-seed scan and the face-sense fold census stand.
+
+**Another site on the face-sense census (ONEROUND, `oneround/no-carrier-edge`,
+2026-12-15).** `topo` `face_normal::tests::no_source_file_folds_the_bit_by_hand`
+is red on `origin/main` at `a2747c523` (hosted `probe.yml` run 49591309512,
+`--ignore-default-filter`, default ε) with one hand fold that is no
+sanctioned scalar: `("crates/topo/src/offset_axial.rs", "T::one()")`. The
+same run reds `boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn`
+(`transverse_frame_reach_past_tangency` at 4.95e-10), which
+`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`
+holds. Both showed in PR 9413's slow set; that PR touches neither file.
+
+**The foot-seed scan is red again (2026-12-23, PR 9962's review).**
+`a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound` finds one
+`seed()` read in `crates/topo/src/clearance/part_distance.rs` that
+`READERS` does not list. That PR touches neither that file nor the list.

@@ -26,7 +26,7 @@ Measured on PR 6371 at CI's opt-1:
   `the_query_does_not_touch_the_input_document` 157 s. Each ran under the
   1.0 s budget on main;
 - `m10_3_driver_interval::driving_writes_nothing` took 31–47 s;
-- the sweep rows `pinned_corners_at_the_loft_door::an_elbow_builds_from_every_spelling`
+- the sweep rows `pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling`
   took 37 s, `revolve_washer::m10_9_…` 33 s and
   `one_segment_loop::a_one_segment_strut_…` 27 s.
 
@@ -41,9 +41,9 @@ PR 6371 (CI, opt-1):
 - `mesh` `probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out`
   took 1.05 s. It lofts a prism, which the `f64` door finishes.
 - 19 `sweep` loft and sweep rows, at `f64`, which the loft door
-  finishes: `pinned_corners_at_the_loft_door::an_elbow_builds_from_every_spelling`
+  finishes: `pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling`
   38 s, `one_segment_loop::a_one_segment_strut_…` 27 s,
-  `…::a_tight_bend_tube_sweeps_from_any_start` 10.6 s,
+  `…::a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns` 10.6 s,
   `bool6_per_slab_stacking::a_planar_arc_spine_lofts_past_pi` 8.0 s, and
   15 more between 1.0 and 5.0 s (the line in `.config/nextest.toml` lists
   them). These are the `f64` finish the ruling keeps, so they are not the

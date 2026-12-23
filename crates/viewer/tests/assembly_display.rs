@@ -71,9 +71,13 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
     session.pump();
     for row in asm::instance_rows(&session) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("this document has no file"),
-                "the refusal names the missing file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure
+                    .line
+                    .to_string()
+                    .contains("this document has no file"),
+                "the refusal names the missing file: {}",
+                failure.line
             ),
             other => panic!("an unresolvable instantiate row must fail typed, got {other:?}"),
         }
@@ -94,9 +98,10 @@ fn a_missing_part_document_refuses_typed_and_badges_the_row() {
     let status_of = |id: RecipeNodeId| common::status_of(&rows, id);
     for post in [bench.post_a, bench.post_b] {
         match status_of(post) {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "the store's own refusal reaches the badge: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("no document with id"),
+                "the store's own refusal reaches the badge: {}",
+                failure.line
             ),
             other => panic!("a missing part must fail its instance row, got {other:?}"),
         }
@@ -123,9 +128,10 @@ fn the_directory_rule_a_document_never_resolves_against_another_directory() {
     session.pump();
     for row in asm::instance_rows(&session) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "unresolvable — the parts are not beside THIS file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("no document with id"),
+                "unresolvable — the parts are not beside THIS file: {}",
+                failure.line
             ),
             other => panic!("expected a typed resolution failure, got {other:?}"),
         }
@@ -136,18 +142,21 @@ fn the_directory_rule_a_document_never_resolves_against_another_directory() {
 fn a_directory_that_will_not_scan_refuses_each_resolution_typed() {
     let tol = Tol::witness();
     let bench = asm::bench("corrupt", tol);
-    std::fs::write(bench.dir.join("junk.pncad"), "not a document").expect("the junk file writes");
-    // The OPEN succeeds — a corrupt sibling must not hold an
-    // unrelated document hostage; the store is only required to be
-    // healthy when something resolves through it.
+    // Two heads of one id: a store that will not scan (a sibling whose
+    // header does not read is set aside instead, and resolves past).
+    std::fs::copy(&bench.asm_path, bench.dir.join("junk.pncad")).expect("the copy writes");
+    // The OPEN succeeds — a messy sibling must not hold an unrelated
+    // document hostage; the store is only required to be healthy when
+    // something resolves through it.
     let session = asm::open_bench(&bench, tol);
     // …and every resolution then refuses typed, carrying the store's
     // own refusal about the offending file.
     for row in asm::instance_rows(&session) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("junk.pncad"),
-                "the scan refusal names the offending file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("junk.pncad"),
+                "the scan refusal names the offending file: {}",
+                failure.line
             ),
             other => panic!("expected a typed store refusal, got {other:?}"),
         }
@@ -237,7 +246,8 @@ fn a_held_face_on_a_hidden_instance_is_not_marked() {
     let held = marks::Held {
         faces: [Some(&face), None, None],
         edges: None,
-        entities: [None, None],
+        pairs: &[],
+        candidates: &[],
     };
     let read = |session: &DocSession| {
         let view = session.display_view();
@@ -462,7 +472,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(&measured, measure),
         Err(AdmissionFault::DrawsNothing {
-            node: measured.spoken(measure)
+            node: viewer::tree::Named::of(&measured, measure)
         }),
         "a node that IS in the document and draws nothing names itself"
     );
@@ -470,7 +480,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(doc, absent),
         Err(AdmissionFault::NoSuchNode {
-            node: doc.spoken(absent)
+            node: viewer::tree::Named::of(doc, absent)
         }),
         "an id the document does not hold is the ABSENT refusal"
     );
@@ -478,7 +488,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
         display::drawing_check(doc, absent)
             .expect_err("absent refuses")
             .to_string(),
-        "node 00000000270f is not in the document",
+        "node is not in the document",
     );
     assert_eq!(
         display::drawing_check(&measured, measure)

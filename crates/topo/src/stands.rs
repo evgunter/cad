@@ -86,13 +86,64 @@ pub(crate) enum Witness<S, K = PointInSolidError> {
     InBand(K),
 }
 
-/// A decisive point-in-solid reading: the point is off the surface.
+/// **Which side of a boundary a point off it lies**: the two-valued
+/// answer of every reader of [`crate::ray_walk::walk`] (a solid, a planar
+/// loop, a chart polygon, a face's region) and of the side reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Strict {
-    /// Inside the material.
+    /// Inside: in the material, the loop or the face.
     In,
     /// Outside it.
     Out,
+}
+
+impl Strict {
+    /// The side of a point a parity or a region reading says is `inside`.
+    pub(crate) const fn of_inside(inside: bool) -> Self {
+        if inside { Self::In } else { Self::Out }
+    }
+
+    /// The side as the sign a reader door records: inside negative,
+    /// outside positive.
+    pub(crate) const fn sign(self) -> geom_core::Sign {
+        match self {
+            Self::In => geom_core::Sign::Negative,
+            Self::Out => geom_core::Sign::Positive,
+        }
+    }
+
+    /// [`Self::sign`]'s inverse, on the sign a reader door hands back.
+    ///
+    /// # Panics
+    ///
+    /// On `Zero`, which no side states: a kernel defect.
+    pub(crate) const fn of_sign(sign: geom_core::Sign) -> Self {
+        match sign {
+            geom_core::Sign::Negative => Self::In,
+            geom_core::Sign::Positive => Self::Out,
+            geom_core::Sign::Zero => unreachable!(),
+        }
+    }
+}
+
+impl From<ShellRole> for Strict {
+    /// The side at infinity of a shell of this role: an `Outer` boundary
+    /// leaves infinity outside its material, a `Void` one inside.
+    fn from(role: ShellRole) -> Self {
+        match role {
+            ShellRole::Outer => Self::Out,
+            ShellRole::Void => Self::In,
+        }
+    }
+}
+
+impl From<Strict> for SolidContainment {
+    fn from(side: Strict) -> Self {
+        match side {
+            Strict::In => Self::In,
+            Strict::Out => Self::Out,
+        }
+    }
 }
 
 impl Witness<Strict> {
@@ -287,6 +338,7 @@ pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
 ) -> Result<Reading<S>, E> {
     let (cells, mut witness) = cells(body, faces, band).map_err(E::from)?;
     let (mut on_boundary, mut in_band) = (0, 0);
+    // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
     let climbed = climb_evidence(Answering::Any, cells, |cell| {
         witness_rung(witness(cell), &mut probe, (&mut on_boundary, &mut in_band))
     });
@@ -354,6 +406,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
         by_rung[cell.rung()].push(cell);
     }
     for rung in by_rung {
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = geom_core::ladder::climb_agreeing(
             rung,
             |cell| witness_rung(witness(cell), &mut probe, (&mut 0, &mut 0)),
@@ -418,11 +471,20 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         .enumerate()
         .flat_map(|(i, &a)| vertices[i + 1..].iter().map(move |&b| chord_midpoint(a, b)));
     for q in triples.chain(chords) {
+        // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
+        // whole query (certified_in_face reads every inconclusive refusal as `false` itself, and
+        // the face walks' Desync aborts).
         if certified_in_face(body, face, normal, q, band)? {
             return Ok(Some(q));
         }
     }
+    // question-mark: not-a-search — face_interior_point's reads carry only refusals of the whole
+    // query (certified_in_face reads every inconclusive refusal as `false` itself, and the face
+    // walks' Desync aborts).
     for q in across_edges(body, face, normal, band)? {
+        // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
+        // whole query (certified_in_face reads every inconclusive refusal as `false` itself, and
+        // the face walks' Desync aborts).
         if certified_in_face(body, face, normal, q, band)? {
             return Ok(Some(q));
         }
@@ -542,7 +604,11 @@ fn line_meetings<T: Decide>(
             conic(center, axis, u_ref, radius, radius)
         }
         geom::Curve3::Ellipse(ellipse) => {
-            let (center, axis, u_ref) = (ellipse.frame().origin(), ellipse.axis(), ellipse.u_ref());
+            let (center, axis, u_ref) = (
+                ellipse.frame().origin(),
+                ellipse.axis(),
+                ellipse.plane_basis().0,
+            );
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             conic(center, axis, u_ref, semi_u, semi_v)
         }
@@ -750,6 +816,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
         .filter(|&(t, _)| t != i && may_enclose(t));
     // `Witness` read the other way up from the witness ladder's table
     // (`witness_rung`): here `On` answers and a side passes.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
         match Witness::of(point_in_solid_faces(body, &other.sel, q, band, tol)) {
             Ok(Witness::Side(side)) => {

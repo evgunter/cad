@@ -15,15 +15,14 @@
 //! `Embedded` on the first and is `Embedded` on the second.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::Body;
-use crate::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal};
-use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::clearance::{Budgets, Embedding, EngineRefusal, StrangerPart, Which};
+use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
-use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::{EdgeKey, FaceKey, VertexKey};
 use geom_core::{Band, Point3, Real as _, Tol};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-type P = [f64; 3];
+use crate::polyhedron_by_euler_ops::{Faces, P, topology};
 
 use super::{SCALAR, Scalar as T};
 
@@ -36,148 +35,7 @@ fn pt(p: P) -> Point3<T> {
 }
 
 /// A polyhedron's topology with its faces by name.
-struct Built {
-    body: Body<T>,
-    faces: BTreeMap<&'static str, FaceKey>,
-}
-
-type Faces = [(&'static str, &'static [&'static str])];
-type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
-
-/// A polyhedron by Euler ops from named corners and faces (each a CCW
-/// cycle of corner names about its outward normal), every edge
-/// `spec(from, to)` and every face on the seed's placeholder; with each
-/// edge and its two corner names in the direction its spec was stated.
-/// Greedy: struts along face cycles, a face closed by `mef` once one
-/// edge of it is missing and its run is contiguous in the seed face's
-/// loop.
-fn topology(
-    corners: &[(&'static str, P)],
-    faces: &Faces,
-    spec: &Spec<'_>,
-) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let t = tol();
-    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
-    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::new();
-    let f0 = faces[0].1;
-    let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
-    let big = seed.face;
-    let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
-    verts.insert(f0[0], seed.vertex);
-    let m = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            pt(pos[f0[1]]),
-            spec(f0[0], f0[1]),
-            t,
-        )
-        .unwrap();
-    made.push((m.edge, f0[0], f0[1]));
-    verts.insert(f0[1], m.vertex);
-    let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
-    edges.insert(ek(f0[0], f0[1]));
-    let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let mut guard = 0;
-    while closed.len() < faces.len() - 1 {
-        guard += 1;
-        assert!(guard < 1000, "builder stuck: closed {:?}", closed.keys());
-        // A face with one edge missing and a contiguous run is closed.
-        let mut progressed = false;
-        for &(name, cyc) in faces {
-            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
-            let k = cyc.len();
-            let missing: Vec<usize> = (0..k)
-                .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
-                .collect();
-            if missing.len() != 1 {
-                continue;
-            }
-            let r = (missing[0] + 1) % k;
-            let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
-            let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
-                continue;
-            };
-            let mut he = he1;
-            let mut ok = true;
-            for corner in &rot[..k - 1] {
-                if start(&body, he) != verts[corner] {
-                    ok = false;
-                    break;
-                }
-                he = nxt(&body, he);
-            }
-            if !ok || start(&body, he) != verts[rot[k - 1]] {
-                continue;
-            }
-            let face = body
-                .lifting_rechart_refusals_for_tests(|body| {
-                    body.mef(
-                        MefSite::Chords { he1, he2: he },
-                        spec(rot[0], rot[k - 1]),
-                        FaceSurface::Inherit,
-                        t,
-                    )
-                })
-                .unwrap();
-            made.push((face.edge, rot[0], rot[k - 1]));
-            edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, face.face);
-            progressed = true;
-            break;
-        }
-        if progressed {
-            continue;
-        }
-        // Else a strut along some face: its last edge present, its next
-        // corner new.
-        'outer: for &(name, cyc) in faces {
-            if closed.contains_key(name) {
-                continue;
-            }
-            let k = cyc.len();
-            for i in 0..k {
-                let (a, b, c) = (cyc[(i + k - 1) % k], cyc[i], cyc[(i + 1) % k]);
-                if verts.contains_key(c) || !edges.contains(&ek(a, b)) {
-                    continue;
-                }
-                let Some(inb) = body.find_half_edge(big, verts[a], verts[b]) else {
-                    continue;
-                };
-                let h = nxt(&body, inb);
-                let s = body
-                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
-                    .unwrap();
-                made.push((s.edge, b, c));
-                verts.insert(c, s.vertex);
-                edges.insert(ek(b, c));
-                progressed = true;
-                break 'outer;
-            }
-        }
-        assert!(progressed, "no move: closed {:?}", closed.keys());
-    }
-    let last = faces
-        .iter()
-        .find(|(n, _)| !closed.contains_key(n))
-        .unwrap()
-        .0;
-    closed.insert(last, big);
-    (
-        Built {
-            body,
-            faces: closed,
-        },
-        made,
-    )
-}
+type Built = crate::polyhedron_by_euler_ops::Built<T>;
 
 /// **Where a plane-faced body is built**: its corners are moved before
 /// it is built, so each pose is a body stated at its own coordinates.
@@ -257,6 +115,17 @@ fn poses() -> Vec<Pose> {
 /// A plane-faced body in `pose`: straight edges, a Newell plane on
 /// every face, every edge described as its two faces' intersection.
 fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built {
+    polyhedron_restated(corners, faces, pose, &|_| {})
+}
+
+/// [`polyhedron`], with `restate` run on the body once its faces are
+/// planed and before its edges are described.
+fn polyhedron_restated(
+    corners: &[(&'static str, P)],
+    faces: &Faces,
+    pose: Pose,
+    restate: &dyn Fn(&mut Built),
+) -> Built {
     let corners: Vec<(&'static str, P)> =
         corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
     let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
@@ -278,6 +147,7 @@ fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built
     let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
     let (mut built, _) = topology(&corners, &faces, &spec);
     plane_every_face(&mut built.body, tol());
+    restate(&mut built);
     describe_as_intersections(&mut built.body, tol());
     built
 }
@@ -290,7 +160,7 @@ fn band() -> f64 {
 /// The sine at which `S` leaves `P`: `5e-5`, and more at an ε past
 /// `1e-9`, by the root of the ratio, so that the control's narrow arm
 /// stays narrow.
-fn sine() -> f64 {
+fn wedge_sine() -> f64 {
     5e-5 * (tol().eps() / 1e-9).sqrt().max(1.0)
 }
 
@@ -303,13 +173,13 @@ fn in_band() -> f64 {
 
 /// The control's: its end five bands over `P`.
 fn clear() -> f64 {
-    5.0 * band() / sine()
+    5.0 * band() / wedge_sine()
 }
 
 /// `S`'s slope, its width `a` laid flat, and the height of the wall
 /// that closes the body above the narrow arm.
 fn slope(a_width: f64) -> (f64, f64, f64) {
-    let sine = sine();
+    let sine = wedge_sine();
     let t = sine / (1.0 - sine * sine).sqrt();
     let a = a_width * (1.0 - sine * sine).sqrt();
     (t, a, a * t + (1.0 - a))
@@ -319,32 +189,55 @@ fn slope(a_width: f64) -> (f64, f64, f64) {
 /// the `x` axis, `a` across for `x` in `[0, 1]` and out to `y = 1` for
 /// `x` in `[1, 2]`; `T` rises from `S`'s narrow far edge at 45° to the
 /// back wall.
-fn the_l(a_width: f64, pose: Pose) -> Built {
+const L_CORNERS: fn(f64) -> [(&'static str, P); 10] = |a_width| {
     let (t, a, h) = slope(a_width);
-    polyhedron(
-        &[
-            ("P0", [0.0, 0.0, 0.0]),
-            ("P1", [2.0, 0.0, 0.0]),
-            ("P2", [2.0, 1.0, 0.0]),
-            ("P3", [0.0, 1.0, 0.0]),
-            ("S2", [2.0, 1.0, t]),
-            ("S3", [1.0, 1.0, t]),
-            ("S4", [1.0, a, a * t]),
-            ("S5", [0.0, a, a * t]),
-            ("T0", [0.0, 1.0, h]),
-            ("T1", [1.0, 1.0, h]),
-        ],
-        &[
-            ("S", &["P0", "P1", "S2", "S3", "S4", "S5"]),
-            ("P", &["P0", "P3", "P2", "P1"]),
-            ("T", &["S5", "S4", "T1", "T0"]),
-            ("step", &["S4", "S3", "T1"]),
-            ("end0", &["P0", "S5", "T0", "P3"]),
-            ("end2", &["P1", "P2", "S2"]),
-            ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
-        ],
-        pose,
-    )
+    [
+        ("P0", [0.0, 0.0, 0.0]),
+        ("P1", [2.0, 0.0, 0.0]),
+        ("P2", [2.0, 1.0, 0.0]),
+        ("P3", [0.0, 1.0, 0.0]),
+        ("S2", [2.0, 1.0, t]),
+        ("S3", [1.0, 1.0, t]),
+        ("S4", [1.0, a, a * t]),
+        ("S5", [0.0, a, a * t]),
+        ("T0", [0.0, 1.0, h]),
+        ("T1", [1.0, 1.0, h]),
+    ]
+};
+
+const L_FACES: &Faces = &[
+    ("S", &["P0", "P1", "S2", "S3", "S4", "S5"]),
+    ("P", &["P0", "P3", "P2", "P1"]),
+    ("T", &["S5", "S4", "T1", "T0"]),
+    ("step", &["S4", "S3", "T1"]),
+    ("end0", &["P0", "S5", "T0", "P3"]),
+    ("end2", &["P1", "P2", "S2"]),
+    ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
+];
+
+fn the_l(a_width: f64, pose: Pose) -> Built {
+    polyhedron(&L_CORNERS(a_width), L_FACES, pose)
+}
+
+/// **The first face of a plane-faced body in `pose` whose Newell plane
+/// refuses**, in face order, with the refusal: the plane [`polyhedron`]
+/// puts on that face, read without building the body. `None` where
+/// every face's plane is built.
+fn plane_refusal(
+    corners: &[(&'static str, P)],
+    faces: &Faces,
+    pose: Pose,
+) -> Option<(&'static str, geom_brep::NewellError)> {
+    let pos: BTreeMap<&str, P> = corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
+    faces.iter().find_map(|&(name, cycle)| {
+        let mut cycle: Vec<Point3<T>> = cycle.iter().map(|c| pt(pos[c])).collect();
+        if pose.mirrored {
+            cycle.reverse();
+        }
+        geom_brep::newell_plane(&cycle, cycle[1] - cycle[0], Band::linear(tol()).unwrap())
+            .err()
+            .map(|e| (name, e))
+    })
 }
 
 const NOTCH_CORNERS: fn(f64) -> [(&'static str, P); 12] = |a_width| {
@@ -387,6 +280,11 @@ fn the_notch(a_width: f64, pose: Pose) -> Built {
 /// to `(1, a, a·t)`, so the narrow end meets the shared edge at one
 /// end and hangs over `P` at the other; `T` holds that tapering edge.
 fn the_taper(a_width: f64, pose: Pose) -> Built {
+    the_taper_restated(a_width, pose, &|_| {})
+}
+
+/// [`the_taper`], with `restate` run as [`polyhedron_restated`] runs it.
+fn the_taper_restated(a_width: f64, pose: Pose, restate: &dyn Fn(&mut Built)) -> Built {
     let (t, a, h) = slope(a_width);
     // T's plane through P0, S4, T1; T0 at x = 0, y = 1 on it.
     let s4 = [1.0, a, a * t];
@@ -396,7 +294,7 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
         s4[2] * t1[0] - s4[0] * t1[2],
         s4[0] * t1[1] - s4[1] * t1[0],
     ];
-    polyhedron(
+    polyhedron_restated(
         &[
             ("P0", [0.0, 0.0, 0.0]),
             ("P1", [2.0, 0.0, 0.0]),
@@ -418,6 +316,7 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
             ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
         ],
         pose,
+        restate,
     )
 }
 
@@ -429,6 +328,7 @@ fn the_revolved_notch(a_width: f64, pose: usize) -> Built {
     Built {
         body: built.body,
         faces: built.faces,
+        vertices: built.vertices,
     }
 }
 
@@ -459,31 +359,42 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
 }
 
 /// The pair holding the shared edge refuses of its own reading: a part
-/// of `S` within the band of `P`, by name (the asks beside what the two
-/// share, before the walk); or, where the asks do not decide it, across
-/// the edge at the departure, or on a budget.
-fn refuses_at_the_edge(verdict: &Embedding) -> bool {
-    matches!(
-        verdict,
-        Embedding::Refused(
-            EngineRefusal::Sliver { near: Some(_), .. }
-                | EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                }
-                | EngineRefusal::Budget { .. }
-        )
-    )
+/// of one face within the band of the other, by name (the asks beside
+/// what the two share, before the walk), which is what every body these
+/// rows build gives ([`names_a_part_in_band`]).
+fn refuses_at_the_edge(verdict: &Embedding, built: &Built, meant: InBand) -> bool {
+    names_a_part_in_band(verdict, 0.0, built, meant)
+}
+
+/// **The engine names a part in the band at the pair's own door, in
+/// the fast set**: the L as built with its hanging wall in the band
+/// ([`in_band`]), `S` against `P` alone through `clearance::embedded`
+/// (tier 3, the asks, the walk), refuses as a part of one face within
+/// the band of the other, named ([`names_a_part_in_band`]). Red where
+/// the asks are not wired before the walk, or where their refusal is not
+/// carried to the verdict.
+#[test]
+fn the_engine_names_a_part_in_the_band_of_the_ls_pair() {
+    let built = the_l(in_band(), POSES[0]);
+    let geometric = crate::geometric(&built.body, tol())
+        .unwrap_or_else(|e| panic!("the L: tier 3 passes: {e:?}"));
+    let pair = ["S", "P"].map(|name| built.faces[name]).to_vec();
+    let band = Band::linear(tol()).unwrap();
+    let verdict = crate::clearance::embedded(&geometric, pair, band, budgets()).verdict;
+    assert!(
+        names_a_part_in_band(&verdict, 0.0, &built, L_IN_BAND),
+        "the L in band at {SCALAR}: S, P: {verdict:?}"
+    );
 }
 
 /// `S` against `P` over one body, in band ([`in_band`]) and its control
 /// ([`clear`]): the first never `Embedded`, by the pair's own refusal
 /// across the shared edge, and the whole body never `Embedded`; the
 /// second `Embedded`.
-fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built) {
+fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built, meant: InBand) {
     let (pair, body) = read(what, &build(in_band()));
     assert!(
-        refuses_at_the_edge(&pair),
+        refuses_at_the_edge(&pair, &build(in_band()), meant),
         "{what} at {SCALAR}, in band: S against P refuses across their edge: {pair:?}"
     );
     assert!(
@@ -505,13 +416,21 @@ fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built) {
 #[test]
 fn a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
     for pose in poses() {
-        the_pair_answers(&format!("the L, {}", pose.name), &|a| the_l(a, pose));
-        the_pair_answers(&format!("the notch, {}", pose.name), &|a| {
-            the_notch(a, pose)
-        });
-        the_pair_answers(&format!("the taper, {}", pose.name), &|a| {
-            the_taper(a, pose)
-        });
+        the_pair_answers(
+            &format!("the L, {}", pose.name),
+            &|a| the_l(a, pose),
+            L_IN_BAND,
+        );
+        the_pair_answers(
+            &format!("the notch, {}", pose.name),
+            &|a| the_notch(a, pose),
+            NOTCH_IN_BAND,
+        );
+        the_pair_answers(
+            &format!("the taper, {}", pose.name),
+            &|a| the_taper(a, pose),
+            TAPER_IN_BAND,
+        );
     }
 }
 
@@ -526,9 +445,11 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
         .into_iter()
         .take(poses().len().min(2))
     {
-        the_pair_answers(&format!("the revolved notch, {name}"), &|a| {
-            the_revolved_notch(a, pose)
-        });
+        the_pair_answers(
+            &format!("the revolved notch, {name}"),
+            &|a| the_revolved_notch(a, pose),
+            NOTCH_IN_BAND,
+        );
     }
 }
 
@@ -600,29 +521,34 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
 /// between `P` and a step wall when turned or mirrored
 /// (`work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
 ///
-/// At an ε under `1e-9` only the L and the notch as built are read. At
-/// `1e-12` the L a hundred units out (at `Interval`) and the revolved
-/// notch (at `f64`) are refused at the departure across an edge of two
-/// step walls, and are on this unit's base, with the same message.
+/// At every ε, `1e-12` included: each posed body's planes are built
+/// there ([`plane_refusal`] reads none) and each reads `Embedded`.
 #[test]
 fn the_controls_are_embedded_whole() {
     let holds = |what: &str, built: &Built| {
         let (_, body) = read(what, built);
         assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
     };
-    let tight = tol().eps() < 1e-9;
     for pose in [POSES[0], POSES[2], POSES[4]] {
-        if tight && pose.name != POSES[0].name {
-            continue;
+        for (what, refused) in [
+            ("the L", plane_refusal(&L_CORNERS(clear()), L_FACES, pose)),
+            (
+                "the notch",
+                plane_refusal(&NOTCH_CORNERS(clear()), NOTCH_FACES, pose),
+            ),
+        ] {
+            assert!(
+                refused.is_none(),
+                "{what}, {}, at ε {}: a plane refused: {refused:?}",
+                pose.name,
+                tol().eps()
+            );
         }
         holds(&format!("the L, {}", pose.name), &the_l(clear(), pose));
         holds(
             &format!("the notch, {}", pose.name),
             &the_notch(clear(), pose),
         );
-    }
-    if tight {
-        return;
     }
     holds("the revolved notch", &the_revolved_notch(clear(), 0));
     holds(
@@ -644,10 +570,16 @@ fn the_verdicts_are_the_same_from_two_four_and_eight_pieces() {
     for halvings in [1, 2, 3] {
         geom_brep::with_near_run_start(halvings, || {
             let what = format!("from {} pieces", 1 << halvings);
-            the_pair_answers(&format!("the L, {what}"), &|a| the_l(a, POSES[0]));
-            the_pair_answers(&format!("the revolved notch, {what}"), &|a| {
-                the_revolved_notch(a, 0)
-            });
+            the_pair_answers(
+                &format!("the L, {what}"),
+                &|a| the_l(a, POSES[0]),
+                L_IN_BAND,
+            );
+            the_pair_answers(
+                &format!("the revolved notch, {what}"),
+                &|a| the_revolved_notch(a, 0),
+                NOTCH_IN_BAND,
+            );
             let (low, _) = read_pair(&what, &the_l(width(0.8 * band), POSES[0]), ["T", "end0"]);
             assert!(
                 matches!(
@@ -898,104 +830,121 @@ fn the_sliver(h: f64) -> Built {
     )
 }
 
-/// Measurement only: what the question reads of each fixture, whole and
-/// by the pairs named
-/// (`cargo nextest run -p topo --lib --run-ignored all -E 'test(/probe_the_fixtures/)' --no-capture`).
-#[test]
-#[ignore = "a measurement that asserts nothing"]
-fn probe_the_fixtures() {
-    let band_ = band();
-    type Case = (&'static str, Built, Vec<(&'static str, &'static str)>);
-    let cases: Vec<Case> = vec![
-        (
-            "tongue in band",
-            the_tongue(0.5 * band_, 1e-2, 0.2, 1.5),
-            vec![("A", "B"), ("B", "G"), ("A", "G")],
-        ),
-        (
-            "tongue control",
-            the_tongue(5.0 * band_, 1e-2, 0.2, 1.5),
-            vec![("A", "B"), ("B", "G")],
-        ),
-        (
-            "tongue w 2 in band",
-            the_tongue(0.5 * band_, 1e-2, 2.0, 1.5),
-            vec![("A", "B")],
-        ),
-        (
-            "tongue w 2 lifted",
-            the_tongue(5.0 * band_, 1e-2, 2.0, 1.5),
-            vec![("A", "B")],
-        ),
-        (
-            "flap 5um over A",
-            the_tongue(0.5 * band_, 5e-6, 0.2, 1.5),
-            vec![("A", "B")],
-        ),
-        ("flap 5um cut away", the_flap(5e-6, 5e-9), vec![("A", "B")]),
-        (
-            "notched tongue in band",
-            the_notched_tongue(0.5 * band_),
-            vec![("A", "B")],
-        ),
-        (
-            "notched tongue lifted",
-            the_notched_tongue(5.0 * band_),
-            vec![("A", "B")],
-        ),
-        ("fins 3 mm", the_fins(3.0), vec![("A", "B")]),
-        (
-            "fins 1.5 bands",
-            the_fins(1.5 * band_ * 1e3),
-            vec![("A", "B")],
-        ),
-        ("sliver in band", the_sliver(0.5 * band_), vec![("A", "B")]),
-        ("sliver lifted", the_sliver(5.0 * band_), vec![("A", "B")]),
-        (
-            "fringe 1.5 bands",
-            the_flap(1.5 * band_, 1.5 * band_ * 1e-3),
-            vec![("A", "B")],
-        ),
-    ];
-    for (what, built, pairs) in cases {
-        let geometric = match crate::geometric(&built.body, tol()) {
-            Ok(g) => g,
-            Err(e) => {
-                println!("PROBE {SCALAR} {what}: tier 3 refuses: {e:?}");
-                continue;
-            }
-        };
-        let ask = |faces: Vec<FaceKey>| {
-            crate::clearance::embedded(&geometric, faces, Band::linear(tol()).unwrap(), budgets())
-                .verdict
-        };
-        println!(
-            "PROBE {SCALAR} {what}: whole {:?}",
-            ask(built.body.faces().map(|(k, _)| k).collect())
-        );
-        for (a, b) in pairs {
-            println!(
-                "PROBE {SCALAR} {what}: {a},{b} {:?}",
-                ask(vec![built.faces[a], built.faces[b]])
-            );
-        }
-    }
-}
+/// **The parts a body is built to put in the band of a face it meets**:
+/// each the face a part bounds and the part by its corners (one name a
+/// vertex, `X-Y` the edge between two).
+type InBand = &'static [(&'static str, &'static [&'static str])];
 
-/// The pair `faces` of `built`, and the whole body, as the door reads
-/// them.
-fn read_pair_whole(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
-    read_pair(what, built, faces)
-}
+/// The L's narrow arm: its far end `S4–S5` and the edge `S3–S4` down to
+/// it, of `S`; `S5`, of the end wall it closes.
+const L_IN_BAND: InBand = &[
+    ("S", &["S4", "S5", "S3-S4", "S4-S5"]),
+    ("end0", &["S5", "S5-T0"]),
+];
+
+/// The notch's narrow arm: its far end `N0–N1` and the edges down to it.
+const NOTCH_IN_BAND: InBand = &[("S", &["N0", "N1", "N0-N1", "A1-N0", "N1-B1"])];
+
+/// The taper's tip `S4` and the edge `S3–S4` down to it.
+const TAPER_IN_BAND: InBand = &[("S", &["S4", "S3-S4"])];
+
+/// The tongue's `T` (`Tb–Te`) and the edge down to it, of `B`, of the
+/// wall `F` under it and of the triangle `G` at its start; and `F`'s foot
+/// `Ga–Fa` on `A`, under `B` by `h·(1 + w)`, with the edge `U1–Fa` that
+/// runs into it, of `A` and of the end wall `right` that holds it.
+const TONGUE_IN_BAND: InBand = &[
+    ("B", &["Tb", "Te", "Tb-Te", "Te-K1"]),
+    ("F", &["Tb", "Te", "Tb-Te"]),
+    ("G", &["Tb"]),
+    ("A", &["Ga", "Fa", "Ga-Fa", "U1-Fa"]),
+    ("right", &["Fa", "U1-Fa"]),
+];
+
+/// The notched tongue's: the tongue's, with `N–Tb` reaching `T`'s start
+/// and `W2` closing under it.
+const NOTCHED_TONGUE_IN_BAND: InBand = &[
+    ("B", &["Tb", "Te", "Tb-Te", "Te-K1", "N-Tb"]),
+    ("F", &["Tb", "Te", "Tb-Te"]),
+    ("W2", &["Tb", "N-Tb"]),
+    ("A", &["Ga", "Fa", "Ga-Fa", "U1-Fa", "M-Ga"]),
+    ("right", &["Fa", "U1-Fa"]),
+];
+
+/// The sliver's far edge `P0–P1`, of `B` and of the wall `C` under it,
+/// and its ends, of the end triangles `left` and `right`.
+const SLIVER_IN_BAND: InBand = &[
+    ("B", &["P0", "P1", "P0-P1"]),
+    ("C", &["P0", "P1", "P0-P1"]),
+    ("left", &["P0"]),
+    ("right", &["P1"]),
+];
 
 /// Whether `verdict` refuses a part within the band by name, at a
-/// distance found inside the band and no less than `least`.
-fn names_a_part_in_band(verdict: &Embedding, least: f64) -> bool {
-    matches!(
-        verdict,
-        Embedding::Refused(EngineRefusal::Sliver { near: Some(part), .. })
-            if part.length.1 >= least * (1.0 - 1e-9) && part.length.1 < band()
-    )
+/// distance found inside the band and no less than `least`: a part of
+/// one face off what it shares with the other, and one of the parts the
+/// body is built to put there (`meant`), of the face it bounds.
+fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: InBand) -> bool {
+    let body = &built.body;
+    let Embedding::Refused(EngineRefusal::Sliver {
+        a,
+        b,
+        near: Some(part),
+        ..
+    }) = verdict
+    else {
+        return false;
+    };
+    let ends = |e: EdgeKey| body.edge_vertices(e).map(|(u, v)| [u, v]);
+    let faces_of = |v: VertexKey| body.faces_of_vertex(v).unwrap_or_default();
+    let on = |f: FaceKey, at: &[VertexKey]| at.iter().all(|&v| faces_of(v).contains(&f));
+    let shared: Vec<VertexKey> = match part.shared {
+        crate::clearance::SharedCell::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
+        crate::clearance::SharedCell::Vertex(v) => vec![v],
+        crate::clearance::SharedCell::Face(_) => Vec::new(),
+    };
+    let stranger: Vec<VertexKey> = match part.stranger {
+        StrangerPart::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
+        StrangerPart::Vertex(v) => vec![v],
+        StrangerPart::Face(_) => return false,
+    };
+    let face = if part.of == Which::First { *a } else { *b };
+    let named = |v: &VertexKey| {
+        built
+            .vertices
+            .iter()
+            .find(|(_, k)| *k == v)
+            .map_or("?", |(n, _)| *n)
+    };
+    let names: Vec<&str> = stranger.iter().map(named).collect();
+    let meant_here = meant.iter().any(|(of, parts)| {
+        built.faces.get(of) == Some(&face)
+            && parts.iter().any(|p| {
+                let corners: Vec<&str> = p.split('-').collect();
+                corners.len() == names.len()
+                    && corners.iter().all(|c| names.contains(c))
+                    && names.iter().all(|c| corners.contains(c))
+            })
+    });
+    let ok = !shared.is_empty()
+        && on(*a, &shared)
+        && on(*b, &shared)
+        && !stranger.is_empty()
+        && on(face, &stranger)
+        && stranger.iter().all(|v| !shared.contains(v))
+        && part.length.1 >= least * (1.0 - 1e-9)
+        && part.length.1 < band();
+    if ok && !meant_here {
+        let side = built
+            .faces
+            .iter()
+            .find(|(_, k)| **k == face)
+            .map_or("?", |(n, _)| *n);
+        println!(
+            "named {} of {side}, not one the body is built to give",
+            names.join("-")
+        );
+    }
+    ok && meant_here
 }
 
 /// **A part of one face within the band of the other refuses by name,
@@ -1035,9 +984,9 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)));
     }
     for (what, built) in bodies {
-        let (pair, body) = read_pair_whole(what, &built, ["A", "B"]);
+        let (pair, body) = read_pair(what, &built, ["A", "B"]);
         assert!(
-            names_a_part_in_band(&pair, h),
+            names_a_part_in_band(&pair, h, &built, TONGUE_IN_BAND),
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
         // The set-back tongue's whole body: the walk proves a crossing
@@ -1048,7 +997,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         // `work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`.
         let main_crosses = what == "the tongue set back" && matches!(body, Embedding::Crosses(_));
         assert!(
-            names_a_part_in_band(&body, h) || main_crosses,
+            names_a_part_in_band(&body, h, &built, TONGUE_IN_BAND) || main_crosses,
             "{what} at {SCALAR}: whole: {body:?}"
         );
     }
@@ -1062,14 +1011,14 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
             the_tongue(5.0 * band(), 1e-2, 2.0, 1.5),
         ),
     ] {
-        let (pair, _) = read_pair_whole(what, &built, ["A", "B"]);
+        let (pair, _) = read_pair(what, &built, ["A", "B"]);
         assert!(
             matches!(pair, Embedding::Embedded),
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
     }
     if micro {
-        let (_, body) = read_pair_whole("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
+        let (_, body) = read_pair("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
         assert!(
             matches!(body, Embedding::Embedded),
             "the flap cut away at {SCALAR}: {body:?}"
@@ -1088,7 +1037,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
 #[test]
 fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
     let w = 1.5 * band();
-    let (_, body) = read_pair_whole("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
+    let (_, body) = read_pair("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
     assert!(
         matches!(body, Embedding::Embedded),
         "the fringe at {SCALAR}: {body:?}"
@@ -1107,16 +1056,17 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 #[test]
 fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let h = 0.5 * band();
-    let (pair, body) = read_pair_whole("the notched tongue", &the_notched_tongue(h), ["A", "B"]);
+    let built = the_notched_tongue(h);
+    let (pair, body) = read_pair("the notched tongue", &built, ["A", "B"]);
     assert!(
-        names_a_part_in_band(&pair, h),
+        names_a_part_in_band(&pair, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"
     );
     assert!(
-        names_a_part_in_band(&body, h),
+        names_a_part_in_band(&body, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: whole: {body:?}"
     );
-    let (pair, _) = read_pair_whole(
+    let (pair, _) = read_pair(
         "the notched tongue lifted",
         &the_notched_tongue(5.0 * band()),
         ["A", "B"],
@@ -1138,7 +1088,7 @@ fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
 #[test]
 fn a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin() {
     for (what, gap) in [("3 mm", 3.0), ("1.5 bands", 1.5 * band() * 1e3)] {
-        let (pair, body) = read_pair_whole(what, &the_fins(gap), ["A", "B"]);
+        let (pair, body) = read_pair(what, &the_fins(gap), ["A", "B"]);
         assert!(
             matches!(pair, Embedding::Embedded),
             "the fins {what} apart at {SCALAR}: A, B: {pair:?}"
@@ -1159,7 +1109,8 @@ fn a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin() 
 #[test]
 fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     let h = 0.5 * band();
-    let (pair, body) = read_pair_whole("the sliver", &the_sliver(h), ["A", "B"]);
+    let built = the_sliver(h);
+    let (pair, body) = read_pair("the sliver", &built, ["A", "B"]);
     // At an ε under `1e-9` the walk proves a crossing between `A` and `B`
     // (6.9e-13 at `1e-12`), a valid body convicted: main's P0 defect
     // (`work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`),
@@ -1168,14 +1119,14 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     // there only.
     let main_crosses = |v: &Embedding| tol().eps() < 1e-9 && matches!(v, Embedding::Crosses(_));
     assert!(
-        names_a_part_in_band(&pair, h) || main_crosses(&pair),
+        names_a_part_in_band(&pair, h, &built, SLIVER_IN_BAND) || main_crosses(&pair),
         "the sliver at {SCALAR}: A, B: {pair:?}"
     );
     assert!(
-        names_a_part_in_band(&body, h) || main_crosses(&body),
+        names_a_part_in_band(&body, h, &built, SLIVER_IN_BAND) || main_crosses(&body),
         "the sliver at {SCALAR}: whole: {body:?}"
     );
-    let (pair, body) = read_pair_whole("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
+    let (pair, body) = read_pair("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
     assert!(
         matches!(pair, Embedding::Embedded) && matches!(body, Embedding::Embedded),
         "the sliver lifted at {SCALAR}: {pair:?} / {body:?}"
@@ -1184,6 +1135,7 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
 
 #[path = "no_lever.rs"]
 mod no_lever;
+
 /// **A box whose top is split in one plane**: `A`, the top `[0,1]²` less
 /// the triangle `B`, `(0,0)`, `(1,0)`, `(½, h)`, which `A` holds by both
 /// of its inner edges. `A` and `B` share those two edges and all three of
@@ -1223,8 +1175,8 @@ fn the_split_top(h: f64) -> Built {
 /// asks alone ([`crate::clearance::AsksOf`], no walk: the two faces lie
 /// in one plane, which tier 3 and the walk read as faces to merge): at
 /// `h` half a band no point of `B` stands more than the band from `A`,
-/// and the asks refuse on the run-cut budget (the wholeness refusal's
-/// type today); at `h = 0.3` a point of `B` clears and the asks pass. Red
+/// and the asks refuse as the wholeness search's spent budget
+/// ([`crate::clearance::CellBudget::WitnessCells`]); at `h = 0.3` a point of `B` clears and the asks pass. Red
 /// where wholeness is skipped or asked only of a face that has a part.
 #[test]
 fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
@@ -1239,7 +1191,7 @@ fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
         matches!(
             thin,
             Some(EngineRefusal::Budget {
-                stop: crate::clearance::CellBudget::RunCuts { .. },
+                stop: crate::clearance::CellBudget::WitnessCells { .. },
                 ..
             })
         ),
@@ -1250,4 +1202,169 @@ fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
         open.is_none(),
         "the split top 0.3 open at {SCALAR}: {open:?}"
     );
+}
+
+/// **The taper's control with `P`'s chart turned**: as built, `P`'s
+/// plane restated with its seam turned `turn` radians about its normal
+/// before its edges are described.
+fn the_taper_charted(turn: f64) -> Built {
+    the_taper_restated(clear(), POSES[0], &|built: &mut Built| {
+        let p = built.faces["P"];
+        let Some(geom::Surface::Plane { frame }) =
+            built.body.face(p).unwrap().surface().ok().cloned()
+        else {
+            unreachable!("P is a plane")
+        };
+        let (c, s) = (T::from_f64(turn.cos()), T::from_f64(turn.sin()));
+        let u = frame.u_ref() * c + frame.v_ref() * s;
+        let turned = geom::Frame::new(frame.origin(), frame.axis(), u);
+        built
+            .body
+            .set_face_surface(
+                p,
+                FaceSurface::New {
+                    surface: geom::Surface::Plane { frame: turned },
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .unwrap();
+    })
+}
+
+/// The edge between two named corners.
+fn edge_named(built: &Built, a: &str, b: &str) -> EdgeKey {
+    let (a, b) = (built.vertices[a], built.vertices[b]);
+    built
+        .body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&built.body, e);
+            (s, t) == (a, b) || (s, t) == (b, a)
+        })
+        .expect("an edge between the two")
+}
+
+/// **The head of `S`'s edge from `P0` to `S4` against `P`**: how far
+/// along the edge from `P0` it reached, as a length, with where it
+/// stopped and the cuts it made.
+fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
+    use crate::clearance::RestsOf as _;
+    let edge = edge_named(built, "P0", "S4");
+    let ([reads, _], cuts) = crate::clearance::head_cuts_of(|| {
+        built
+            .body
+            .rests_of([built.faces["S"], built.faces["P"]], band_of())
+            .unwrap()
+    });
+    let read = reads
+        .iter()
+        .find(|r| r.edge == edge)
+        .expect("the edge from P0 is a rest of S against P");
+    let from_p0 = crate::query::edge_ends(&built.body, edge).0 == built.vertices["P0"];
+    let (head, length) = if from_p0 {
+        (
+            read.heads[0],
+            read.heads[0].map(|h| h.reached - read.span.0),
+        )
+    } else {
+        (
+            read.heads[1],
+            read.heads[1].map(|h| read.span.1 - h.reached),
+        )
+    };
+    (length.unwrap_or(0.0), head, cuts)
+}
+
+/// The band as a [`Band`].
+fn band_of() -> Band {
+    Band::linear(tol()).unwrap()
+}
+
+/// **Where the taper's edge from `P0` leaves the head's level**: its
+/// height over `P` is its distance to `P` (its feet lie in `P`), linear
+/// along it, so the level is reached at `level · |S4| / S4.z`.
+fn tapers_leave() -> f64 {
+    let (t, a, _) = slope(clear());
+    let s4 = [1.0, a, a * t];
+    let length = (s4[0] * s4[0] + s4[1] * s4[1] + s4[2] * s4[2]).sqrt();
+    crate::clearance::head_level(band_of()) * length / s4[2]
+}
+
+/// **How far past its leave the taper's head may read, in height**: a
+/// head is a bound from above against the body as stored, so it reads past
+/// the leave of the body as stated by no more than the stored corners and
+/// `P`'s stored plane are off the stated ones, a few roundings of
+/// coordinates no greater than 3.
+const STORED: f64 = 8.0 * f64::EPSILON;
+
+/// **The cuts the taper's head may make**: it makes 314 at most at ε
+/// `1e-9` and 353 at `1e-12`, most of them halving the last piece to the
+/// floor at its leave.
+const TAPER_CUTS: u64 = 400;
+
+/// **The taper's head from `P0` reaches where its edge leaves the level,
+/// in a few cuts** (the rows below): `S`'s edge from `P0` to `S4` in the
+/// taper's control ([`the_taper`] at [`clear`]) runs a thousandth of a
+/// radian in plan from `P`'s edge `P0P1` and rises off `P`, so its feet
+/// on `P` lie in a thin sliver beside that edge, and its distance to `P`
+/// is its height ([`tapers_leave`]). Its head from `P0` is read by the
+/// vertex `P0`, then the edge `P0P1`, then the surface stratum, each
+/// piece's feet decided inside `P` by the placement, and stops at the
+/// cutter's floor. Red where the head stops short of nine tenths of the
+/// leave (the surface stratum not read in the sliver: the head stops near
+/// `1.1e-5`), reads past it by more than the body's own rounding
+/// ([`STORED`]: a point claimed within the level that is not), or makes
+/// more than [`TAPER_CUTS`] (a piece decided only about as long as a
+/// thousandth of its place: the budget, 4096, spent near `0.003`).
+fn the_head_reaches_its_leave(what: &str, built: &Built) {
+    let leave = tapers_leave();
+    let (reached, head, cuts) = tapers_head(built);
+    let what = format!("{what} at {SCALAR}, ε {}", tol().eps());
+    let past = leave * STORED / crate::clearance::head_level(band_of());
+    assert!(
+        (0.9 * leave..=leave + past).contains(&reached),
+        "{what}: the head reached {reached:e}, {:e} past its leave {leave:e}, where {past:e} is \
+         the body's rounding: {head:?}",
+        reached - leave
+    );
+    assert_eq!(
+        head.and_then(|h| h.stop),
+        Some(crate::clearance::RunStop::Floor),
+        "{what}: the head's stop"
+    );
+    assert!(cuts <= TAPER_CUTS, "{what}: the head made {cuts} cuts");
+}
+
+/// **The taper's head reaches where its edge leaves the level**, as
+/// built, and with `P`'s chart turned 45° ([`the_taper_charted`]), where
+/// a chart box about the sliver's feet is as wide as the sliver is long
+/// ([`the_head_reaches_its_leave`]).
+#[test]
+fn the_tapers_head_reaches_where_its_edge_leaves_the_level() {
+    the_head_reaches_its_leave("as built", &the_taper(clear(), POSES[0]));
+    the_head_reaches_its_leave(
+        "P's chart at 45°",
+        &the_taper_charted(core::f64::consts::FRAC_PI_4),
+    );
+}
+
+/// **The turned taper's head reaches where its edge leaves the level**
+/// ([`the_head_reaches_its_leave`]), turned about a generic axis: `P`'s
+/// edge and plane read off the axes. Stands down where [`poses`] holds
+/// the body as built alone, at ε under `1e-9`.
+#[test]
+fn the_turned_tapers_head_reaches_where_its_edge_leaves_the_level() {
+    let turned = POSES[1];
+    if !poses().iter().any(|p| p.name == turned.name) {
+        test_utils::vacuity::stood_down(
+            "the turned taper's head",
+            &format!(
+                "ε is {:e}, and `poses` turns a body only from 1e-9 up",
+                tol().eps()
+            ),
+        );
+        return;
+    }
+    the_head_reaches_its_leave(turned.name, &the_taper(clear(), turned));
 }

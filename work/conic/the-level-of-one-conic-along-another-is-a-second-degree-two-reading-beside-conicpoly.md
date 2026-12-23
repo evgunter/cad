@@ -42,3 +42,19 @@ P2: no wrong verdict follows from it. The bound is sound, held by
 `curve_pair::pose::level_rows` and
 `the_level_fourth_bound_holds_with_the_centres_far_apart`. The two homes
 are a duplication, and `level_on`'s reads are invisible to the census.
+
+## Door three's remaining readers (2026-12-14, from PR 9157)
+
+`two-conics-are-compared-through-three-doors` closed with doors one and
+two built (PR 9157). Door three, one's level along the other's position,
+is this row's once `Level` moves onto `ConicPoly`. The readers it leaves:
+
+- `curve_pair/pose.rs` `level_on`: its `x₀`, read at four named
+  parameters (S1 above);
+- `curve_pair/pose.rs` `coplanar_circles`, which reads two circles'
+  stored centres;
+- `topo` `ring_path.rs` `coplanar_apart`.
+
+Each reads one conic's distance or level along the other, and none
+compares anything else by centre.
+

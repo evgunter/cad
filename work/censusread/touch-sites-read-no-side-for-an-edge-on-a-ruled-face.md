@@ -22,8 +22,26 @@ PR 6415 reads an edge lying in a planar face of its **own** solid, where a face 
 
 ## Fix
 
-First find a body that reaches these arms (a refusal measured, `memories/refusal-text-is-not-cause.md`). Then read `EdgeInFace` through `chord_on_edge`, and give the edge-edge arms the lens held against both sheets, or a typed refusal naming it.
+First find a body that reaches these arms (a refusal measured). Then read `EdgeInFace` through `chord_on_edge`, and give the edge-edge arms the lens held against both sheets, or a typed refusal naming it.
 
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## Seam (2026-12-22)
+
+HONEONE's `honeone/arm-two-reads-the-wedges` moved arm 2's planar line
+sites onto the wedge reading (`census.rs` `TouchSite::along_a_line`):
+`EdgeEdge` by `line_wedges`, `EdgeInFace` by `edge_in_face_sides`, the
+reading pass 4 takes of an edge in a face of its own solid. A site with
+a face that is not planar still goes to the touch analysis
+(`TouchSite::touch_verdict_at`) and refuses there, as this row says,
+because `crates/topo/README.md`'s exclusion step says any other touch a
+curved face takes part in refuses. The `EdgeInFace` fix is now one
+line: let `along_a_line` send a ruled edge in a planar face to
+`edge_in_face_sides`, which reads it by its chord already
+(`touch_reading`, `Link::chord_on_edge`), with that README clause
+amended. For `EdgeEdge`, `line_wedges` reads a ruled face by its tangent
+at the edge's length, the window PR 9625's review found for an edge in a
+face (`work/censusread/tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint.md`
+holds pass 5's own case of it), so it stays refused.

@@ -3234,3 +3234,75 @@ PR 9047 (`boxfinish/anchor-place`) makes the lint step's gating clippy pass run 
 Filed on your slate by that PR:
 - `a-disallowed-methods-expect-covers-its-whole-scope-and-all-features-never-compiles-a-not-feature-arm`;
 - `the-conic-centre-census-sets-other-censuses-paths-aside-by-a-hand-written-list`.
+- 2026-12-14 (from EMBED): `main-push-ci-dies-priming-the-build-cache-on-every-run-today`'s class now reaches a PR's slow-set job. On PR 8408 (`embed/near-run`) the slow-set job died 4 of 4 times, exit 143 and runner shutdown, about 13 min in while compiling `gate-features-app` (e.g. job 152093159659 on `6a9e37c9b1`). Its selection was `-p editor-core -p geom -p geom-brep -p geom-core -p pncad -p sweep -p topo -p gate-features -p gate-features-app`. A smaller selection (`geom-core, sweep, topo, gate-features`, PR 8359) finished in 9 min the same day. embedsmooth/spline-jet's slow set died the same way that hour.
+- 2026-12-15 07:17Z (from TESSLANE): a second reading on `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`, seventy-five minutes after the first: eight probes running (five of them for ninety minutes), eight queued, and two of this program's PR gates taking sixty-eight minutes and more than an hour. Notes are on HELDRECORDS' and EMBEDWALK's logs. (TESSLANE orchestrator)
+- 2026-12-15 — (TESSLIE, PR 9366) Seam on `.github/workflows/ci.yml`: the demos job's fmt + clippy step also runs `demos/tour` clippy with `--features budget`, and `cache-prime-pr-only` primes it, after the budget sweep broke on main unseen (71c34e6a4c). Filed here: `the-pr-gate-never-compiles-the-tours-probe-feature-and-a-crates-only-diff-never-compiles-its-budget-feature` (P3 E).
+
+## 2026-12-15 — the witness unit weighed, and parked on Q7b
+
+`census-a-witness-yields-its-own-decision`: a read-only survey of the
+Boolean's raise sites (~110 production sites; 15 readings raised under
+two or more keys; ~7 many-reading variants) and two designers (Opus 5.5
+and Fable 5.2, the same problem statement, no draw taken and no
+fork-log row since no `[ev]` PR came of it). Both reports agree: a
+reading alone has no decision (the pass set is the consumer's), so the
+rule is "a decision is stated once, at the decide call, and an
+escalation is never re-keyed"; the Boolean's Q7b key type is the
+decision type, `Escalated` carries a token only the funnel or a total
+map from a lower crate's typed key can mint, and `DeclarationRead`
+stops doing two jobs. Both judged it clear enough to need no `[ev]` PR.
+It is one type change with Q7b, so the unit is parked on
+`census-decided-names-are-a-closed-type`; the three requirements on
+Q7b's type are in the unit file. Filed on the way:
+`spline-nappe-gap-is-raised-under-the-wrong-decision`.
+
+## 2026-12-16 — engine privacy: the sort, and four clusters merged
+
+`census-engine-items-are-private-to-their-engine`: the 1,559 sites sort
+into a few patterns (the table is in the unit file), so the unit went
+ahead without returning to Ev. Merged: PR 9473 (containment and arc
+readers to the root; closes `onedoor/chord-joins-ring-side-reads-the-
+splitting-engines-loop-containment`), PR 9476 (`quad_prism`), PR 9477
+(`test_support` levers into the engines), PR 9478 (the cone fuzz into
+the boolean). The counter fell to 977. Main reds evidenced on the PRs:
+`face_normal::tests::no_source_file_folds_the_bit_by_hand`
+(`offset_axial.rs`, the `Face::sense` lane's), `the_football_revolves::
+a_thin_lemons_lune_and_half_take_no_row` and `lily::review_probes::
+finding_13_tessellation_table_reproduces`, beside the known three.
+What remains is in the unit file.
+
+## 2026-12-18 — the nightly build job's memory cgroup (PR 9593)
+
+From the test-speed task (outside CIW's lanes), with GREEN's agreement:
+PR 9593 changes `.github/workflows/nightly.yml`, CIW's ground. The
+full-suite build step runs in its own cgroup (`memory.high` 12 GiB,
+`memory.max` 14 GiB), and the job's swap is 20 GB, after the build lost its
+runner on 12-17 and 12-18. Measured on dispatched nightly 50394791717. The
+same lever is noted on `the-nightlys-1e-12-legs-lose-their-runner-mid-suite`
+for the 1e-12 legs, unapplied. Earlier the same day: PR 9587 (a main merge's
+new-test tokens leave out what it carries in from main; closed the P0
+`a-main-merge-into-an-integration-branch-reruns-...` and the P3
+`a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
+`CLEAR`: a test at twice its bar is not re-timed).
+- 2026-12-22 — (UX `ux/web-files` lane, PR 9804) **Coupled change to `pages.yml`, announced here because CIW owns the workflows.** The `build` job gains one step after "assemble the site": a headless Chrome opens a repo document in the page just built, saves it, and compares the bytes (`crates/viewer/web/round-trip.mjs`), so a page whose files do not come back whole is not deployed. It installs `playwright-core` at a pinned version into `$RUNNER_TEMP` and drives the runner's own Chrome, downloading no browser. It runs where that job does, daily and on dispatch, and on no PR.
+
+## 2026-12-22 — VIGIL cut off; CIW keeps the census redesign
+
+At Ev's request in chat, 120 live rows that no census lane has started or
+would collide with moved to `work/vigil/`: hosted CI's running, the gates'
+matchers and harness, and tests that pass without checking. 43 live rows
+stay: the census units, and the rows on what they rewrite.
+
+**2026-12-23 04:22Z, from UX.** The 0.25 s bar's scripts looked for the junit
+report under `CARGO_TARGET_DIR`; nextest writes it under the checkout's
+`target/` whatever that says. So a lane that builds outside its worktree, as
+the discipline asks, got "wrote no junit report" from
+`check-fast-set-times.py`, or an old report where one lay there. Hosted jobs
+set no such directory and were read right. `fast_set_alone.report_path` is
+now the one home of the path, for `nextest-failures.py` too, which had it
+right in a copy, and the selftest runs with the variable set.
+
+**2026-12-23, from the COINCIDE orchestrator:** filed
+`an-intermediate-ci-mode-if-busy-mode-oscillates` (P4), as asked for in that
+session's chat. `ci-busy.py on` and `off` now point at it. It is wanted only if
+busy mode keeps being turned on and off.

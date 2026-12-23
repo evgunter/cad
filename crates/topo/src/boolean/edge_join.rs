@@ -308,6 +308,7 @@ impl JoinUndecided {
     /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
     pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
         match self.escalation() {
+            // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
         }
@@ -802,6 +803,8 @@ fn joinable<T: geom_brep::ScalarLanes>(
     let regularity = |diag| undecided(JoinReading::Regularity(diag));
     let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
     for s in [surf_f, surf_g] {
+        // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
+        // joinable's regularity read over the two surfaces, either of which answers None.
         if singular_at(s, p, band).map_err(regularity)? {
             return Ok(None);
         }
@@ -915,13 +918,17 @@ impl<'b, T: Decide> Piece<'b, T> {
     }
 
     /// `other` walked onto this carrier from `w` ([`walk`]).
-    fn walk(&self, other: &Piece<'_, T>) -> Option<Vec<(geom::Foot<'b, T>, T)>> {
+    fn walk(&self, other: &Piece<'_, T>, band: Band) -> Option<Vec<(geom::Foot<'b, T>, T)>>
+    where
+        T: geom::StoresFoot,
+    {
         walk(
             self.carrier(),
             self.at_w,
             other.carrier(),
             (other.at_w, other.at_far),
             other.far,
+            band,
         )
     }
 }
@@ -937,12 +944,13 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// ([`joined_spec`]) take. `None` on a clamped spline, whose run on past
 /// its domain no foot reads
 /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
-fn walk<'c, T: Decide>(
+fn walk<'c, T: geom::StoresFoot>(
     carrier: &'c geom::Curve3<T>,
     tw: T,
     gone: &geom::Curve3<T>,
     (gw, gx): (T, T),
     far: geom_core::Point3<T>,
+    band: Band,
 ) -> Option<Vec<(geom::Foot<'c, T>, T)>> {
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return None;
@@ -956,7 +964,7 @@ fn walk<'c, T: Decide>(
         } else {
             gone.eval(geom_brep::sample_param(gw, gx, i))
         };
-        let foot = carrier.foot(q, from);
+        let foot = carrier.foot(q, from, band);
         from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
         feet.push((foot, from));
     }
@@ -998,7 +1006,7 @@ enum OneCarrier<T> {
 ///
 /// A station's reading the band leaves undecided, or a spline's walk
 /// that could not run, where no station reads off.
-fn one_carrier<T: Decide>(
+fn one_carrier<T: geom::StoresFoot>(
     kept: &Piece<'_, T>,
     gone: &Piece<'_, T>,
     band: Band,
@@ -1006,7 +1014,7 @@ fn one_carrier<T: Decide>(
     if let (Some(far), Some(_)) = (kept.carried(gone), gone.carried(kept)) {
         return Ok(OneCarrier::Same(far));
     }
-    let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone), gone.walk(kept)) else {
+    let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone, band), gone.walk(kept, band)) else {
         return Ok(OneCarrier::Unread);
     };
     let mut zero: Option<geom_core::MarginDiag> = None;
@@ -1152,10 +1160,7 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
 /// or a join's) drops the killed edges' ([`record_killed_lineage`]).
 pub(crate) fn split_records<T: Real>(body: &Body<T>) -> BTreeMap<EdgeKey, EdgeKey> {
     body.edges()
-        .filter_map(|(e, _)| match body.edge_provenance_of(e) {
-            Some(crate::provenance::Provenance::SplitEdge { edge }) => Some((e, *edge)),
-            _ => None,
-        })
+        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
         .collect()
 }
 
@@ -1322,6 +1327,10 @@ geom_brep::ended_by_write!(JoinRefusal);
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — kills through `kev_describing`, on that entry's terms, drops the
+    // dead cells' rows, and derives the faces the joined edge bounds whole again
+    // (`complete_kept_faces`): the description's site rows can stand over the interval the kept
+    // edge had
     pub(crate) fn join_edges(
         &mut self,
         band: Band,
@@ -1347,6 +1356,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
 
     /// The door [`Construct::join_edges_within`](crate::construction::Construct::join_edges_within) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — `join_edges` over the vertices it is handed, on the same terms
     pub(crate) fn join_edges_within(
         &mut self,
         band: Band,
@@ -1385,6 +1395,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         let pass = Pass::of(body, free);
         let mut next = None;
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
+            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
+            // the last one left.
             if let Some(j) = joinable(body, w, &pass, band).map_err(BooleanError::JoinUndecided)? {
                 next = Some((w, j));
                 break;
@@ -1403,6 +1415,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         if let Some(gone) = body.get_edge(join.gone) {
             dead.extend([gone.he_plus, gone.he_minus]);
         }
+        // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
+        // last one left.
         join_one(body, w, &join, band, tol)?;
         complete_kept_faces(body, join.kept, tol);
         // A closed join's survivor is conventional unless another edge
@@ -1540,7 +1554,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             }
             None => {
                 let read = kp
-                    .walk(&gp)
+                    .walk(&gp, band)
                     .and_then(|feet| feet.last().map(|&(_, t)| t))
                     .ok_or(BooleanError::JoinCarrierUnsupported {
                         edge: join.kept,
@@ -1760,7 +1774,7 @@ mod crease {
                 .unwrap();
         let upper = geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(c),
+                geom_core::spline::Knots::from(kv).fixture_at(c),
                 vec![
                     p3(1.0, 0.0),
                     p3(1.0, 1.0),
@@ -1779,7 +1793,9 @@ mod crease {
             Vec3::new(c(1.0), c(0.0), c(0.0)),
         );
         let mut body = fresh_keyed_body::<T>();
-        let seed = body.mvfs(p3(1.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(p3(1.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -1792,7 +1808,7 @@ mod crease {
                         ),
                         radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -1835,7 +1851,7 @@ mod crease {
                 ),
                 FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -2030,7 +2046,15 @@ mod carry {
                     panic!("{kind}: [{g0}, {g1}] on the kept carrier carries");
                 };
                 let far = kept.eval(gx);
-                match walk(&kept, tw, &kept, (g0, g1), far).and_then(|f| f.last().map(|&(_, t)| t))
+                match walk(
+                    &kept,
+                    tw,
+                    &kept,
+                    (g0, g1),
+                    far,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .and_then(|f| f.last().map(|&(_, t)| t))
                 {
                     Some(read) => assert!(
                         (read - gx).abs() <= 1e-12 * (1.0 + gx.abs()),
@@ -2124,7 +2148,9 @@ mod conventional {
     fn only_a_lone_self_loops_vertex_is_conventional() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let born = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert!(!is_conventional_vertex(&body, born.vertex), "a lone vertex");
         let closed = body
             .mef_chord(
@@ -2794,7 +2820,7 @@ mod class_zero_rows {
             Vec3::unit_x(),
         );
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(p3(east), true).unwrap();
+        let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -2802,7 +2828,7 @@ mod class_zero_rows {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3463,12 +3489,12 @@ mod pair_carrier {
             geom_brep::EdgeCurveSpec::arc_of_circle(k, c(u1), c(u0 + TAU)).unwrap()
         };
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(p3(east), true).unwrap();
+        let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: unit_sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3491,7 +3517,7 @@ mod pair_carrier {
                 geom_brep::EdgeCurveSpec::arc_of_circle(lower, c(t0), c(t1)).unwrap(),
                 FaceSurface::New {
                     surface: unit_sphere(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

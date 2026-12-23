@@ -42,22 +42,31 @@ pub enum PinRefusal {
     },
 }
 
-impl core::fmt::Display for PinRefusal {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for PinRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::NoNode => f.write_str("the copy is read through no node of the document"),
-            Self::Unevaluated { node } => write!(f, "{node} did not evaluate"),
-            Self::NotABody { node } => write!(f, "{node}'s value is no body"),
-            Self::AlreadyPlaced { node } => write!(
+            Self::Unevaluated { node } => crate::say!(f, by.node(*node), " did not evaluate"),
+            Self::NotABody { node } => crate::say!(f, by.node(*node), "'s value is no body"),
+            Self::AlreadyPlaced { node } => crate::say!(
                 f,
-                "{node} is already placed, so its geometry is not its own coordinates'"
+                by.node(*node),
+                " is already placed, so its geometry is not its own coordinates'"
             ),
-            Self::NoFrame { node } => write!(
+            Self::NoFrame { node } => crate::say!(
                 f,
-                "{node} has no line edge between the corners named and no vertex at the \
-                 third, so no frame is read off it there; read a frame off corners it has"
+                by.node(*node),
+                " has no line edge between the corners named and no vertex at the third, so no \
+                 frame is read off it there; read a frame off corners it has"
             ),
         }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for PinRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 

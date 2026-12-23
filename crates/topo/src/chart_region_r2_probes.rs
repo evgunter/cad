@@ -85,7 +85,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let mut bb = Body::<f64>::new();
@@ -97,7 +97,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane_rotated(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     match chart_region_overlap(&ba, fa, &bb, fb, band()) {
@@ -115,7 +115,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let got = chart_region_overlap(&ba, fa, &bc, fc, band());
@@ -361,7 +361,7 @@ fn probe_ring_swallowing_the_overlap_never_answers_empty() {
 }
 
 #[test]
-fn probe_bit_identical_fast_path_is_rotation_stable() {
+fn a_near_copy_is_matched_under_any_rotation() {
     let a = face_of(rect(0.0, 0.0, 1.0, 1.0), &[]);
     // Same cycle, rotated start vertex.
     let b = face_of(
@@ -373,19 +373,54 @@ fn probe_bit_identical_fast_path_is_rotation_stable() {
         ],
         &[],
     );
-    assert!(bit_equal_cyclic(&a.outer, &b.outer));
     assert_eq!(
         overlap_of_regions(&a, &b, false, band()).unwrap(),
         ChartOverlap::PositiveArea
     );
-    // One coordinate perturbed by 1 ulp: the fast path must NOT fire,
-    // and the honest fallthrough is a touching boundary.
-    let eps = f64::from_bits(1.0_f64.to_bits() + 1);
-    let c = face_of(rect(0.0, 0.0, eps, 1.0), &[]);
-    assert!(!bit_equal_cyclic(&a.outer, &c.outer));
+    // One coordinate an ulp off, and one half the band's zero off. Red
+    // where the match is read by bits.
+    for x1 in [
+        f64::from_bits(1.0_f64.to_bits() + 1),
+        1.0 + 0.5 * band().zero(),
+    ] {
+        let c = face_of(rect(0.0, 0.0, x1, 1.0), &[]);
+        assert_eq!(
+            overlap_of_regions(&a, &c, false, band()),
+            Ok(ChartOverlap::PositiveArea)
+        );
+    }
+    // Three zeros off, in band: no match, and the walk cannot serve it.
+    let c = face_of(rect(0.0, 0.0, 1.0 + 3.0 * band().zero(), 1.0), &[]);
     let got = overlap_of_regions(&a, &c, false, band());
-    println!("1-ulp-perturbed twin => {got:?}");
-    assert!(matches!(got, Err(ChartRegionError::TouchingBoundary)));
+    assert!(
+        matches!(
+            got,
+            Err(ChartRegionError::Escalated(_) | ChartRegionError::TouchingBoundary)
+        ),
+        "{got:?}"
+    );
+}
+
+/// **The matched area pays for the gap.** A strip `1.05` escalations
+/// wide against its copy `0.9` zeros along: the strip's own mean width is
+/// past the band, and less the gap it is in it, so the pair refuses on
+/// the area. Red where the nominal area is read.
+#[test]
+fn a_matched_regions_area_is_read_less_the_gap() {
+    let width = 1.05 * band().escalate();
+    let a = face_of(rect(0.0, 0.0, 1.0, width), &[]);
+    let gap = 0.9 * band().zero();
+    let b = face_of(rect(gap, 0.0, 1.0 + gap, width), &[]);
+    assert_eq!(
+        overlap_of_regions(&a, &a, false, band()),
+        Ok(ChartOverlap::PositiveArea),
+        "with no gap the strip is past the band"
+    );
+    let got = overlap_of_regions(&a, &b, false, band());
+    assert!(
+        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some("chart_region_area")),
+        "{got:?}"
+    );
 }
 
 // ---------------------------------------------------------------
@@ -403,7 +438,7 @@ fn probe_replay_determinism() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let key = body.get_face(f1).unwrap().surface;
@@ -413,7 +448,10 @@ fn probe_replay_determinism() {
         1.0,
         3.0,
         3.0,
-        FaceSurface::Shared { key, sense: true },
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
     );
     let first = chart_region_overlap(&body, f1, &body, f2, band()).unwrap();
     for _ in 0..64 {
@@ -439,6 +477,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
+    // period: fixture — a test oracle or fixture compiled for test support
     let tau = std::f64::consts::TAU;
     // Same branch: fine.
     let a = uv(rect(0.1, 0.0, 1.0, 1.0), vec![]);

@@ -76,7 +76,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
         )
     };
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -88,7 +88,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
                 ),
                 radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -221,7 +221,10 @@ fn the_remint_admits_every_gap_the_certifying_doors_build() {
             };
             let face = body.face_of_half_edge(he)?;
             let sphere = body.face_surface(face).ok()?;
-            let shifted = row.pcurve().translate(0.0, 100.0 * eps / RS);
+            let shifted = row
+                .pcurve()
+                .translate(0.0, 100.0 * eps / RS)
+                .expect("a closed form takes the map");
             let (t0, t1) = row.params();
             Some(geom_brep::PcurveCache::certify(
                 shifted,

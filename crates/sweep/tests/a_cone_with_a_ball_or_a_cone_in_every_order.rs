@@ -28,6 +28,16 @@
 //! `|A ∪ B| + |A ∩ B| = |A| + |B|` and `|A ∖ B| = |A| − |A ∩ B|`, within
 //! the measured pads. A desync or a broken invariant is red whatever the
 //! pin says.
+//!
+//! Four rows put the partner's surface through `K`'s apex. Where the
+//! section is noded there, in general pose the apex corner reads the node,
+//! the cone chart images the arc leaving it and coming back, and every run
+//! builds, its intersection held to an oracle where one is written; with
+//! the node's rays on `K`'s seams the seam refuses first, at its touch;
+//! with `K` moved and the rod's axis off its own, the section's ruling
+//! read escalates before any pierce. A ball centred on `K`'s axis meets
+//! it in circles the section value reads elsewhere, and the apex corner
+//! refuses typed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -91,13 +101,25 @@ fn pad_ceiling(tol: Tol) -> f64 {
     if tol.eps() >= 1e-6 { 5e-6 } else { 1e-6 }
 }
 
-/// A body's measured volume and pad, the pad within [`pad_ceiling`].
-fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
+/// The pad a body through the apex may carry whatever its volume, read
+/// by the apex rows alone ([`through_the_apex_builds`]): `2·ε` over a
+/// square metre. A small body's pad does not shrink with its volume: the
+/// intersections through the apex below, `2.4e-5` to `9.2e-5` m³, carry
+/// `1.1e-10` to `1.7e-10` at ε 1e-9 (`7e-6` of the smallest), the same
+/// pad their unions carry. Every other row's bodies are held to
+/// [`pad_ceiling`] alone (a floor of zero).
+fn apex_pad_floor(tol: Tol) -> f64 {
+    2.0 * tol.eps()
+}
+
+/// A body's measured volume and pad, the pad within [`pad_ceiling`] of
+/// its volume and `floor` (zero but on the apex rows, [`apex_pad_floor`]).
+fn volume(body: &AtRestBody<f64>, tol: Tol, floor: f64) -> (f64, f64) {
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap_or_else(|e| panic!("the body does not measure: {e:?}"))
         .enclosure;
     assert!(
-        m.volume_pad <= pad_ceiling(tol) * m.volume.abs(),
+        m.volume_pad <= pad_ceiling(tol) * m.volume.abs() + floor,
         "the volume {} carries a pad {} past its ceiling",
         m.volume,
         m.volume_pad
@@ -113,13 +135,14 @@ fn outcome(
     label: &str,
     got: Result<topo::BooleanResult<f64>, topo::BooleanError>,
     tol: Tol,
+    floor: f64,
 ) -> (Option<(f64, f64)>, String) {
     match got {
         Ok(got) => (
             Some(got.body().map_or((0.0, 0.0), |b| {
                 topo::validate_geometric(&b.body, tol)
                     .unwrap_or_else(|e| panic!("{label}: the built body is invalid: {e:?}"));
-                volume(&b.body, tol)
+                volume(&b.body, tol, floor)
             })),
             "built".to_owned(),
         ),
@@ -137,17 +160,18 @@ fn outcome(
 
 /// Every op in both orders of `k` and `other`, each run's outcome against
 /// `pinned` (∪, ∩, ∖ with the cone first, then with the other first), the
-/// volumes closed where an order builds, `∩` a part of each.
+/// volumes closed where an order builds, `∩` a part of each, each result's
+/// pad within its ceiling and `floor` ([`volume`]).
 fn every_order(
     what: &str,
     (k, other): (&AtRestBody<f64>, &AtRestBody<f64>),
     v_other: f64,
     pinned: [&str; 6],
-    tol: Tol,
+    (tol, floor): (Tol, f64),
 ) {
     let v_cone = 2.0 * PI / 3.0;
-    let (vk, pk) = volume(k, tol);
-    let (vo, po) = volume(other, tol);
+    let (vk, pk) = volume(k, tol, 0.0);
+    let (vo, po) = volume(other, tol, 0.0);
     assert!(
         (vk - v_cone).abs() <= pk + 1e-9 && (vo - v_other).abs() <= po + 1e-9,
         "{what}: the operands measure as their closed forms: {vk} ± {pk}, {vo} ± {po}"
@@ -157,16 +181,23 @@ fn every_order(
         ("the cone first", k, other, vk, pk),
         ("the other first", other, k, vo, po),
     ] {
-        let (u, ou) = outcome(&format!("{what}, {name}: ∪"), topo::union(a, b, tol), tol);
+        let (u, ou) = outcome(
+            &format!("{what}, {name}: ∪"),
+            topo::union(a, b, tol),
+            tol,
+            floor,
+        );
         let (i, oi) = outcome(
             &format!("{what}, {name}: ∩"),
             topo::intersect(a, b, tol),
             tol,
+            floor,
         );
         let (d, od) = outcome(
             &format!("{what}, {name}: ∖"),
             topo::subtract(a, b, tol),
             tol,
+            floor,
         );
         got.extend([ou, oi, od]);
         let (Some((vu, pu)), Some((vi, pi)), Some((vd, pd))) = (u, i, d) else {
@@ -208,7 +239,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
         (&k, &ball),
         4.0 * PI * 0.4f64.powi(3) / 3.0,
         PINNED,
-        tol,
+        (tol, 0.0),
     );
     // The ball's part of the cone, slice by slice across the cone's axis:
     // the ball's slice a disc about a centre `0.9` off the axis at height
@@ -242,7 +273,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
                 "{name}, {op}: the certificate"
             );
             if op == "∩" {
-                let (v, pad) = volume(&out.body, tol);
+                let (v, pad) = volume(&out.body, tol, 0.0);
                 println!(
                     "[oracle] {name}: |K ∩ ball| = {v} ± {pad:e}, slices {want} ± {error:e}, off {:e}",
                     v - want
@@ -264,6 +295,426 @@ fn two_cones_in_general_pose_build_in_every_order() {
         (&cone(Affine3::identity(), tol), &crossing_cone(tol)),
         2.0 * PI / 3.0,
         PINNED,
+        (tol, 0.0),
+    );
+}
+
+/// **A ball whose sphere runs through the cone's apex with both seam
+/// meridians tangent to it** (the ball of radius `0.4` about
+/// `(0.4, 2, 0)`, its normal at the apex square to `K`'s axis and to
+/// its seams on `±z`): the section is noded at the apex, its two
+/// rulings in the sphere's tangent plane `x = 0` the cone's two seam
+/// meridians. Each run refuses `CurvedPierceUnsupported` with the cone as
+/// the piercing operand, never a desync or a misbuilt body; the face
+/// and edge it names are arena keys, not asserted. Read in a run, the
+/// edge is a seam of the cone, which leaves the apex along a node ray
+/// tangent to the ball's face: the sweep reads that as a touch at its
+/// span's end on a curved face and does not settle it. The general pose
+/// builds
+/// (`a_ball_through_the_cones_apex_builds_in_every_order`);
+/// this pose waits on the seam's touch
+/// (`work/sectcone/a-cone-seam-along-a-node-ray-on-a-curved-face-is-an-unsettled-touch.md`).
+#[test]
+fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let ball = finished(
+        "the ball",
+        ball_poled_z(0.4, Vec3::new(0.4, 2.0, 0.0), tol),
         tol,
     );
+    // The refusal by its variant and the operand whose edge pierces, the
+    // cone's: its face and edge keys are the arenas', not the geometry's.
+    for (name, a, b, seam) in [
+        ("the cone first", &k, &ball, topo::Operand::A),
+        ("the ball first", &ball, &k, topo::Operand::B),
+    ] {
+        for (op, r) in [
+            ("∪", topo::union(a, b, tol)),
+            ("∩", topo::intersect(a, b, tol)),
+            ("∖", topo::subtract(a, b, tol)),
+        ] {
+            let label = format!("{name}, {op}");
+            match r {
+                Err(topo::BooleanError::CurvedPierceUnsupported { operand, .. }) => assert_eq!(
+                    operand, seam,
+                    "{label}: the cone's seam pierces the ball's face"
+                ),
+                other => {
+                    let (_, shown) = outcome(&label, other, tol, 0.0);
+                    panic!("{label}: {shown}, not the cone's pierce of the ball's face");
+                }
+            }
+        }
+    }
+}
+
+/// The ball of radius `0.4` whose sphere runs through `K`'s apex, moved
+/// by `pose`, its centre along `n` from the apex (in `K`'s rest frame):
+/// the sphere's outward normal there is `−n`.
+fn ball_on_the_apex(pose: Affine3<f64>, n: Vec3<f64>, tol: Tol) -> AtRestBody<f64> {
+    let apex = pose.transform_point(Point3::new(0.0, 2.0, 0.0));
+    let centre = apex + pose.transform_vec(n).normalize() * 0.4;
+    finished(
+        "the ball",
+        ball_poled_z(0.4, centre - Point3::origin(), tol),
+        tol,
+    )
+}
+
+/// The slice-by-slice volume of the rod of radius `r` along `z` about
+/// `(cx, cy)` inside `K` at rest: at height `y` the cone's slice is the
+/// disc of radius `(2 − y)/2` about the axis, and the rod's the strip
+/// `|x − cx| ≤ √(r² − (y − cy)²)` across it (the rod runs past the disc
+/// in `z`), so the slice is the disc between two chords, in closed form.
+/// Integrated in `y = y₀ + s²` from the rod's lowest height in `K`
+/// `y₀ = cy − r`, which takes the strip's square root out of the
+/// integrand, by the midpoint rule at `2n` panels, with the difference
+/// from the rule at `n` as its error estimate. An oracle that reads
+/// neither body.
+fn rod_in_the_cone(r: f64, (cx, cy): (f64, f64), n: u32) -> (f64, f64) {
+    // The disc of radius `radius`'s area left of the chord at `x`.
+    let left = |radius: f64, x: f64| {
+        if x <= -radius {
+            0.0
+        } else if x >= radius {
+            PI * radius * radius
+        } else {
+            radius * radius * (-x / radius).acos() + x * (radius * radius - x * x).sqrt()
+        }
+    };
+    let y0 = cy - r;
+    let top = (2.0 - y0).max(0.0).sqrt().min((2.0 * r).sqrt());
+    let rule = |panels: u32| {
+        let h = top / f64::from(panels);
+        (0..panels)
+            .map(|k| {
+                let s = (f64::from(k) + 0.5) * h;
+                let y = y0 + s * s;
+                let w = (r * r - (y - cy).powi(2)).max(0.0).sqrt();
+                let radius = ((2.0 - y) / 2.0).max(0.0);
+                (left(radius, cx + w) - left(radius, cx - w)) * 2.0 * s * h
+            })
+            .sum::<f64>()
+    };
+    let (coarse, fine) = (rule(n), rule(2 * n));
+    (fine, (fine - coarse).abs())
+}
+
+/// `K` turned about `(0.3, 0.2, 1)` by `2` and moved so that its side's
+/// point at height `1` and azimuth `0.4` (at rest) stands on `K`'s
+/// apex: a second cone whose side holds `K`'s apex, off every axis.
+fn a_cone_whose_side_holds_the_apex(tol: Tol) -> AtRestBody<f64> {
+    let turn =
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, 0.2, 1.0).normalize(), 2.0);
+    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+    // `cone` builds `pose · spin · K₀`, so the side point is spun first.
+    let side = spin.transform_point(Point3::new(0.5 * 0.4_f64.cos(), 1.0, 0.5 * 0.4_f64.sin()));
+    let to = Point3::new(0.0, 2.0, 0.0) - turn.transform_point(side);
+    cone(Affine3::translation(to) * turn, tol)
+}
+
+/// One pose through the apex: its name, `K`, the partner, the partner's
+/// closed-form volume, and the oracle's `|K ∩ partner|` with its error
+/// estimate, where one is written.
+type ApexPose = (
+    String,
+    AtRestBody<f64>,
+    AtRestBody<f64>,
+    f64,
+    Option<(f64, f64)>,
+);
+
+/// The one pose through the apex that stops short of building, and only
+/// at ε 1e-12: the ball within one face mirrored through the apex, `K`
+/// moved, with the cone first. Its section edge's rung-3 tube probe is
+/// silent at every rung, so the join refuses the minted edge's
+/// description, before any pcurve is minted
+/// (`work/sectcone/a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12.md`);
+/// the other order builds. The same three runs refuse the same way with
+/// the cone's stated apex ends switched off, main's reading before the
+/// apex image (measured by PR 9745's review), so the wall is not the
+/// image's.
+const TUBE_SILENT: &str = "Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: \
+    AnalyticRung3(Tube(ProbeSilent { rungs: 20, refused: 20 })) })))";
+
+/// Each run's pinned outcome of the pose `what` through the apex at the
+/// run's ε: [`PINNED`], but [`TUBE_SILENT`]'s pose at 1e-12.
+fn apex_pins(what: &str, tol: Tol) -> [&'static str; 6] {
+    if what == "the ball within one face, mirrored, moved" && tol.eps() <= 1e-12 {
+        [
+            TUBE_SILENT,
+            TUBE_SILENT,
+            TUBE_SILENT,
+            "built",
+            "built",
+            "built",
+        ]
+    } else {
+        PINNED
+    }
+}
+
+/// **Every op and order of each pose through the apex reaches its pin**
+/// ([`apex_pins`]; `every_order`, its volumes closed where an order
+/// builds), and the intersection, in each order that builds it, is the
+/// oracle's within its pad and ten times the oracle's error estimate.
+fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
+    for (what, k, other, v_other, oracle) in poses {
+        let pins = apex_pins(what, tol);
+        every_order(what, (k, other), *v_other, pins, (tol, apex_pad_floor(tol)));
+        let Some((want, error)) = *oracle else {
+            continue;
+        };
+        for (name, a, b, pin) in [
+            ("the cone first", k, other, pins[1]),
+            ("the other first", other, k, pins[4]),
+        ] {
+            if pin != "built" {
+                continue;
+            }
+            let r = topo::intersect(a, b, tol)
+                .unwrap_or_else(|e| panic!("{what}, {name}: ∩ builds: {e:?}"));
+            let out = r
+                .body()
+                .unwrap_or_else(|| panic!("{what}, {name}: ∩ is a body"));
+            let (v, pad) = volume(&out.body, tol, apex_pad_floor(tol));
+            println!(
+                "[oracle] {what}, {name}: |∩| = {v} ± {pad:e}, the slices {want} ± {error:e}, \
+                 off {:e}",
+                v - want
+            );
+            assert!(
+                (v - want).abs() <= pad + 10.0 * error,
+                "{what}, {name}: |∩| = {v} ± {pad:e}, the slices give {want} ± {error:e}"
+            );
+        }
+    }
+}
+
+/// The four balls on `K`'s apex moved by `pose` (named `where_`): the
+/// ball of radius `0.4`, its normal there off the seams, within one face
+/// (`(1, 0.3, 0.5)`) and across a seam meridian (`(0.3, 0.2, 1)`), each
+/// with its centre along that direction from the apex and mirrored
+/// through it. Their oracle is the ball's part of `K` at rest, slice by
+/// slice (`sweep::test_support::lens`), which a rigid motion keeps.
+fn balls_on_the_apex(where_: &str, pose: Affine3<f64>, tol: Tol) -> Vec<ApexPose> {
+    let (one_face, across) = (Vec3::new(1.0, 0.3, 0.5), Vec3::new(0.3, 0.2, 1.0));
+    // The ball's centre `0.4·n̂` from the apex, `e` off the axis at
+    // height `h`.
+    let oracle = |n: Vec3<f64>| {
+        let c = n.normalize() * 0.4;
+        sweep::test_support::lens::ball_in_revolved(
+            0.4,
+            (c.x.hypot(c.z), 2.0 + c.y),
+            (
+                |y: f64| (0.0..=2.0).contains(&y).then_some((0.0, (2.0 - y) / 2.0)),
+                &[],
+            ),
+            4000,
+        )
+    };
+    let mut poses = Vec::new();
+    for (what, n) in [("within one face", one_face), ("across a seam", across)] {
+        for (side, n) in [("", n), (", mirrored", -n)] {
+            poses.push((
+                format!("the ball {what}{side}, {where_}"),
+                cone(pose, tol),
+                ball_on_the_apex(pose, n, tol),
+                4.0 * PI * 0.4f64.powi(3) / 3.0,
+                Some(oracle(n)),
+            ));
+        }
+    }
+    poses
+}
+
+/// `K` turned `0.9` about `(1, 0.4, −0.7)` through its apex, then moved
+/// by `(0.3, −0.2, 0.5)`: off every axis.
+fn moved() -> Affine3<f64> {
+    let apex = Point3::new(0.0, 2.0, 0.0);
+    Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(apex, Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9)
+}
+
+/// **A ball whose sphere runs through the cone's apex builds in every op
+/// and order**, `K` in place: the four balls of [`balls_on_the_apex`]. In
+/// each the sphere's tangent plane at the apex cuts the cone in two
+/// rulings, the section's node (C5), and the section arc's fitted carrier
+/// leaves the apex along one ray and comes back along the other. Its
+/// image on the cone's chart reads its azimuth at each apex end off the
+/// end span's reduced radial (`geom_brep::ProjectedImage::apex`), so it
+/// certifies, and every run builds, each body valid at tier 3, its
+/// volumes closed and its intersection the oracle's
+/// ([`through_the_apex_builds`]). Not every pose through the apex gets
+/// here (the rows below).
+#[test]
+fn a_ball_through_the_cones_apex_builds_in_every_order() {
+    let tol = Tol::witness();
+    through_the_apex_builds(
+        &balls_on_the_apex("in place", Affine3::identity(), tol),
+        tol,
+    );
+}
+
+/// **The same four balls build with `K` moved off every axis**
+/// ([`moved`]), as
+/// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them,
+/// but for one pose's one order at ε 1e-12, which refuses typed at the
+/// join ([`TUBE_SILENT`]) and is pinned there.
+#[test]
+fn a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+    let tol = Tol::witness();
+    through_the_apex_builds(&balls_on_the_apex("moved", moved(), tol), tol);
+}
+
+/// **A rod or a second cone whose surface runs through the cone's apex
+/// builds in every op and order**: the rod of radius `0.4` along `z`
+/// whose wall runs through the apex, its axis `0.4` from the apex along
+/// `(cos 0.2, sin 0.2, 0)`, its intersection held to the slice-by-slice
+/// oracle ([`rod_in_the_cone`]); and a second cone whose side holds the
+/// apex ([`a_cone_whose_side_holds_the_apex`]), its volumes closed. As
+/// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them.
+#[test]
+fn a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+    let tol = Tol::witness();
+    let (phi, rho) = (0.2_f64, 0.4);
+    let rod_at = (rho * phi.cos(), 2.0 + rho * phi.sin());
+    through_the_apex_builds(
+        &[
+            (
+                "the rod".to_owned(),
+                cone(Affine3::identity(), tol),
+                finished(
+                    "the rod",
+                    crate::common::cavity::rod(Point2::new(rod_at.0, rod_at.1), rho, -1.5, 1.5),
+                    tol,
+                ),
+                PI * rho * rho * 3.0,
+                Some(rod_in_the_cone(rho, rod_at, 20_000)),
+            ),
+            (
+                "the second cone".to_owned(),
+                cone(Affine3::identity(), tol),
+                a_cone_whose_side_holds_the_apex(tol),
+                2.0 * PI / 3.0,
+                None,
+            ),
+        ],
+        tol,
+    );
+}
+
+/// **A rod through the moved cone's apex escalates its section's ruling
+/// read, in every op and order.** `K` moved as above (its apex at
+/// `(0.3, 1.8, 0.5)`), and the rod of radius `0.4` along `z` whose wall
+/// runs through that apex, its axis `0.4` from it along
+/// `(cos −0.5, sin −0.5, 0)`: the wall's tangent plane there cuts `K` in
+/// two rulings, a node, as in the rod above. Every run stops before any
+/// pierce, on the section: whether the ruling's branch straddles the
+/// cut is read in band (`ruling_branch_cut_straddle`), so the apex's node
+/// is never reached. A desync, a broken invariant or a misbuilt body is
+/// red; so is a run that gets past that read, which this row then no
+/// longer describes.
+#[test]
+fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order() {
+    let tol = Tol::witness();
+    let apex = Point3::new(0.0, 2.0, 0.0);
+    let moved = Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(apex, Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let at = moved.transform_point(apex);
+    let (phi, rho) = (-0.5_f64, 0.4);
+    let k = cone(moved, tol);
+    let rod = finished(
+        "the rod",
+        crate::common::cavity::rod(
+            Point2::new(at.x + rho * phi.cos(), at.y + rho * phi.sin()),
+            rho,
+            at.z - 1.5,
+            at.z + 1.5,
+        ),
+        tol,
+    );
+    for (name, a, b) in [("the cone first", &k, &rod), ("the rod first", &rod, &k)] {
+        for (op, r) in [
+            ("∪", topo::union(a, b, tol)),
+            ("∩", topo::intersect(a, b, tol)),
+            ("∖", topo::subtract(a, b, tol)),
+        ] {
+            let label = format!("{name}, {op}");
+            match r {
+                Err(topo::BooleanError::Escalated { diag, .. })
+                    if diag.predicate == Some("ruling_branch_cut_straddle") => {}
+                other => {
+                    let (_, shown) = outcome(&label, other, tol, 0.0);
+                    panic!("{label}: {shown}, not the ruling's straddle read in band");
+                }
+            }
+        }
+    }
+}
+
+/// **A ball centred on the cone's axis, its sphere through the apex,
+/// refuses typed in every op and order**; so does a second cone whose
+/// side holds the apex, `K` moved up one of its own rulings. The ball of
+/// radius `0.4` about `(0, 1.6, 0)`, with `K` in place and moved as
+/// above: the sphere meets `K` in circles about the axis, which the
+/// section value reads elsewhere (a closed form), so no node of a carried
+/// section lists the apex, and its pierce refuses
+/// `CurvedBooleanUnsupported` on the sphere, the face the apex stands on
+/// (`topo::boolean::node::apex_node`). The second cone, `K` moved `0.5`
+/// up its ruling at azimuth `0.7`, has `K`'s aperture on a parallel axis,
+/// a pair the value leaves unclassified; it shares that ruling with `K`,
+/// and every run refuses that ruling's pierce, `CurvedPierceUnsupported`,
+/// before the apex. A desync, a broken invariant or a misbuilt body is red.
+#[test]
+fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order() {
+    let tol = Tol::witness();
+    let apex = Point3::new(0.0, 2.0, 0.0);
+    let moved = Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(apex, Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let ruling = Vec3::new(0.7_f64.cos(), -2.0, 0.7_f64.sin()).normalize();
+    for (where_, pose) in [("in place", Affine3::identity()), ("moved", moved)] {
+        let k = cone(pose, tol);
+        let centre = pose.transform_point(Point3::new(0.0, 1.6, 0.0));
+        let ball = finished(
+            "the ball",
+            ball_poled_z(0.4, centre - Point3::origin(), tol),
+            tol,
+        );
+        let up = Affine3::translation(pose.transform_vec(ruling * -0.5));
+        let parallel = cone(up * pose, tol);
+        for (what, other, sphere) in [
+            ("the ball", &ball, true),
+            ("the parallel cone", &parallel, false),
+        ] {
+            for (name, a, b, other_op) in [
+                ("the cone first", &k, other, topo::Operand::B),
+                ("the other first", other, &k, topo::Operand::A),
+            ] {
+                for (op, r) in [
+                    ("∪", topo::union(a, b, tol)),
+                    ("∩", topo::intersect(a, b, tol)),
+                    ("∖", topo::subtract(a, b, tol)),
+                ] {
+                    let label = format!("{what} {where_}, {name}, {op}");
+                    match r {
+                        Err(topo::BooleanError::CurvedBooleanUnsupported {
+                            operand,
+                            kind: geom::SurfaceKind::Sphere,
+                            ..
+                        }) if sphere => assert_eq!(
+                            operand, other_op,
+                            "{label}: the apex stands on the ball's face"
+                        ),
+                        Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if !sphere => {}
+                        other => {
+                            let (_, shown) = outcome(&label, other, tol, 0.0);
+                            panic!("{label}: {shown}, not the typed refusal");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -259,8 +259,9 @@ pub enum PathSweepError {
         /// The loop.
         loop_index: usize,
     },
-    /// A joint between two slabs does not certify as a row of both its
-    /// walls' charts at this tolerance.
+    /// A joint between two slabs is not read as a row of both its walls'
+    /// charts at this tolerance (the pick). A row that is read and whose
+    /// certificate refuses is the restating door's refusal instead.
     JointUnstated {
         /// The first authored leg after the joint.
         leg: usize,
@@ -283,7 +284,7 @@ pub enum PathSweepError {
     SmoothJoinRefuted {
         /// The rim.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         mixed: geom_brep::MixedStations,
     },
     /// The built body is not a finished body at its scalar.
@@ -425,7 +426,7 @@ impl PathSweepError {
             } => write!(
                 f,
                 "the joint before {} along loop {loop_index} segment {segment_index} \
-                 does not certify as a row of both walls it joins. {}",
+                 is not read as a row of both walls it joins. {}",
                 label(*leg),
                 geom_core::MOVE_RECOURSE
             ),
@@ -441,8 +442,8 @@ impl PathSweepError {
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
-                "along the rim {edge:?}, {mixed}. {}",
-                geom_core::MOVE_RECOURSE
+                "along the rim {edge}, {mixed}. {}",
+                mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::NotFinished { findings } => {
                 write!(f, "the swept body is not a finished body: {findings}")
@@ -695,7 +696,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         |li| unreachable!("loop {li} is no one-segment loop: those refused above"),
         FaceSurface::New {
             surface: cap_plane(start, false, CapEnd::Start),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         |_, li, _, _| -> Result<(swept::FullTurn, ()), PathSweepError> {
             unreachable!("loop {li} is no one-segment loop: those refused above")
@@ -773,7 +774,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         lamina.seed.face,
         FaceSurface::New {
             surface: cap_plane(end, false, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 

@@ -245,7 +245,7 @@ fn a_joined_line_splits_back_into_the_notices_it_was_made_from() {
     let dashes = frame::Message::new(
         frame::Subject::Document,
         AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(3))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(3))).into(),
             space: Box::new(spoken_space(9)),
         }
         .to_string(),
@@ -382,47 +382,47 @@ fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
 fn every_cause() -> Vec<AdmissionFault> {
     vec![
         AdmissionFault::NoSuchNode {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))).into(),
         },
         AdmissionFault::DrawsNothing {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))).into(),
         },
         AdmissionFault::NotASpace {
             space: Box::new(spoken_space(19)),
         },
         AdmissionFault::NotDrawn {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(20))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(20))).into(),
         },
         AdmissionFault::InTheWorld {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(6))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(6))).into(),
         },
         AdmissionFault::NotEvaluated {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))).into(),
         },
         AdmissionFault::DrawnOnAFrame {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))).into(),
             into: Some(Box::new(spoken_space(25))),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))).into(),
             spaces: vec![spoken_space(23), spoken_space(24)],
         }),
         AdmissionFault::NoSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))).into(),
         },
         AdmissionFault::Stranded {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))).into(),
         },
         AdmissionFault::MovedSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))).into(),
             into: Box::new(spoken_space(10)),
         },
         AdmissionFault::NoSuchSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(15))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(15))).into(),
             space: Box::new(spoken_space(16)),
         },
         AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(17))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(17))).into(),
             space: Box::new(spoken_space(18)),
         },
     ]
@@ -463,7 +463,7 @@ fn a_withdrawn_cause_never_carries_the_list_mark() {
     assert_eq!(
         covered.len(),
         cause_ordinal(&AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))).into(),
             space: Box::new(spoken_space(2)),
         }) + 1,
         "the vocabulary is bigger than this row covers — see `cause_ordinal`'s obligation",
@@ -495,10 +495,10 @@ fn a_withdrawn_cause_never_carries_the_list_mark() {
 fn a_space_not_known_yet_ranks_below_a_space_that_refuses() {
     let admission = |fault| Refusal::Display(DisplayFault::Admission(fault));
     let waiting = admission(AdmissionFault::NotEvaluated {
-        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))),
+        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))).into(),
     });
     let refused = admission(AdmissionFault::InTheWorld {
-        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(2))),
+        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(2))).into(),
     });
     assert!(waiting.rank() > refused.rank());
     let kept = Refusal::preferred(Some(waiting), refused);
@@ -857,12 +857,13 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     findings: vec![CheckFinding {
                         check: CheckId::Connectedness,
                         subject: editor_core::FindingSubject::Output {
-                            placement: RecipeNodeId::new(0, tagged(3)),
-                            output_ix: 0,
+                            read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                            member: Vec::new(),
                         },
                         evidence: CheckEvidence::Connectedness {
                             actual: 2,
                             expected: 1,
+                            answer: editor_core::PiecesAnswer::None,
                         },
                         quiet: None,
                     }],
@@ -1111,7 +1112,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     // screen nowhere else. Built here as a placement added after the
     // run the index is read against, which that run never saw.
     let (landed, evaluation) = session.landed_pair().expect("landed");
-    let (later, unrun) = common::placed(landed, healthy, tol);
+    let (later, _) = common::placed(landed, healthy, tol);
     let index = pickindex::PickIndex::build(
         &later,
         evaluation,
@@ -1127,14 +1128,11 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         .expect("the unrun copy badges");
     assert_eq!(badge.tone(), frame::Tone::Actionable);
     assert_eq!(
-        badge.label(),
-        format!(
-            "picture: Place {} is not drawn: pick: this node is not a node of the document \
-             this evaluation ran over. Recourse: ask about one of that document's nodes, or \
-             evaluate the document the node is in",
-            test_utils::refusal::tag(unrun.0.digest())
-        ),
-        "the copy, by name, and its build's own words; the failed copy is still not badged"
+        viewer::tree::said_in(&later, badge.said()),
+        "picture: copy 2 of Extrude is not drawn: pick: this node is not a node of the document \
+         this evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
+         document the node is in",
+        "the copy, by what it copies, and its build's own words; the failed copy is still not badged"
     );
 
     // The refusals that are the index's own are loud, in their own
@@ -1422,10 +1420,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 11, "the badge family");
+    assert_eq!(badge_doors, 12, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -1469,6 +1467,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet,
         )
@@ -1507,7 +1506,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
                 Vec::new(),
                 Vec::new(),
             )),
-            "checks: 1 warning, 2 notes",
+            "checks: 1 caution, 2 notes",
         ),
         (
             "a finding an assertion quiets is a note, whatever its check",
@@ -1566,6 +1565,19 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         frame::check_severity(&unused()),
         frame::CheckSeverity::Note,
         "and unused is the lowest there is"
+    );
+    let uncounted = finding(
+        CheckId::Connectedness,
+        CheckEvidence::NotAtRest { errors: Vec::new() },
+        None,
+    );
+    assert_eq!(
+        (
+            frame::check_severity(&split(None)),
+            frame::check_severity(&uncounted)
+        ),
+        (frame::CheckSeverity::Caution, frame::CheckSeverity::Warning),
+        "a body in pieces holds at today's values; one that cannot be counted is unchecked"
     );
 }
 
@@ -1820,12 +1832,13 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         findings: vec![CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(3)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                member: Vec::new(),
             },
             evidence: CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet: None,
         }],
@@ -1834,7 +1847,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
     };
     let badge = frame::checks_badge(Some(&report), None);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
-    assert_eq!(badge.label(), "checks: 1 warning");
+    assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
         badge.detail().is_some(),
         "and it says what opening it does — the hover is the invitation, \
@@ -2218,11 +2231,11 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         .text()
         .to_owned();
     let rendered = |name: &StableName| {
-        editor_core::test_support::text(
+        viewer::tree::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
-                .name(name),
-        )
+                .name(name)
+        ))
     };
     assert!(
         text.contains("of Extrude"),
@@ -2403,7 +2416,10 @@ fn an_unnamed_patch_is_said_as_its_id_and_its_own_refusal() {
     assert_eq!(
         sentence,
         format!(
-            "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {error}, ray nothing"
+            "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {}, ray nothing",
+            viewer::tree::said(
+                &pncad::document::Said(&error, pncad::document::Speaker::TAG).sentence()
+            )
         )
     );
     assert!(!sentence.contains("hit test"), "{sentence}");
@@ -2573,17 +2589,42 @@ fn a_twin_copys_face_wears_the_same_name_and_the_cross_check_tells_the_copies_ap
     ) else {
         panic!("an id on the other copy is a disagreement");
     };
+    let (left_node, right_node) = (on_left.node, on_right.node);
     assert_eq!(report.from_gpu, idpass::IdAnswer::Named(on_left));
     assert_eq!(report.from_ray, vec![on_right]);
-    let sentence = report.to_string();
-    let (gpu, ray) = sentence
-        .split_once(", ray ")
-        .expect("the sentence says both sides");
-    assert_ne!(
-        gpu.trim_start_matches("picking paths disagree at the cursor: id buffer "),
-        ray,
-        "the two sides are said apart, by their copies: {sentence}"
+    // Said with no document, each copy is words, the two told apart
+    // by the tag each carries to its hover (G4).
+    let sentence = pncad::document::Said(&report, pncad::document::Speaker::TAG).sentence();
+    let copies: Vec<RecipeNodeId> = sentence
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            pncad::document::Run::ByTag(pncad::document::ByTag::Absent(_, id)) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_ne!(left_node, right_node, "premise: two copies");
+    assert!(
+        copies.contains(&left_node) && copies.contains(&right_node),
+        "the two sides are said apart, by their copies: {sentence:?}"
     );
+    // Each run hovers its own copy: the hovers tell apart what the words
+    // say alike.
+    let hovers: Vec<String> = sentence
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            pncad::document::Run::ByTag(tagged) => Some(viewer::tree::by_tag_hover(tagged)),
+            _ => None,
+        })
+        .collect();
+    for node in [left_node, right_node] {
+        let tag = test_utils::refusal::tag(node.0.digest());
+        assert!(
+            hovers.iter().any(|hover| hover.contains(&tag)),
+            "a run's hover names the copy {tag}: {hovers:?}"
+        );
+    }
 }
 
 fn face_of(hit: &pncad::select::PickHit) -> FaceSelection {
@@ -3766,11 +3807,8 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         panic!("a discarded placement is news, not silence: {verdict:?}");
     };
     assert!(
-        message.text().contains(&format!(
-            "InstantiatePart {}",
-            test_utils::refusal::tag(bench.post_b.0.digest())
-        )),
-        "the line names which of the user's placements went: {message}"
+        message.text().contains("Instance's free-move moves"),
+        "the line names the user's placement that went, by its kind: {message}"
     );
     assert_eq!(
         message.subject(),
@@ -3814,21 +3852,11 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // Two faults, once as why the drag refused and once as why the
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
-    let post = test_utils::refusal::tag(bench.post_b.0.digest());
-    let (space_node, _) = session
-        .doc()
-        .defined_by(own)
-        .expect("a `new_space()` defines the post's own space");
-    let space_tag = test_utils::refusal::tag(space_node.0.digest());
-    let in_the_world = format!(
-        "InstantiatePart {post} is in the world, the product's space, so the free-move \
-         probe refuses. Free-move moves another shown space"
-    );
-    let not_shown = format!(
-        "InstantiatePart {post}'s free-move moves Space {space_tag}, which is not shown — \
-         every body in it is read by an operation and drawn there — so there is no picture \
-         of it to move"
-    );
+    // The space is named by its kind, never its tag (GUI-DESIGN G4).
+    let in_the_world = "Instance is in the world, so the free-move \
+         probe refuses. Free-move moves another shown space";
+    let not_shown = "Instance's free-move moves Space, which is not shown — every body \
+         in it is read by an operation and drawn there — so there is no picture of it to move";
     assert_eq!(
         line.text(),
         format!(
@@ -3885,10 +3913,10 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
     };
     assert_eq!(
         all.text(),
-        "blend tool: the held edges are on node 000000000003, so the edge of node 000000000005 \
-         was not taken; cancel to start on another body \u{2022} split tool: the split target \
-         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} Place: \
-         no landed evaluation to derive frames from"
+        "blend tool: the held edges are on a node not in this document, so the edge of a node \
+         not in this document was not taken; cancel to start on another body \u{2022} split \
+         tool: the split target pick (a node not in this document) is no longer in the document; \
+         the tool dropped it \u{2022} Place: no landed evaluation to derive frames from"
     );
 
     // A refusal: it, then the drop, and neither of the other two.
@@ -3902,8 +3930,8 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} split tool: the split target pick (node 000000000004) is no longer \
-         in the document; the tool dropped it"
+        "nothing to undo \u{2022} split tool: the split target pick (a node not in this document) \
+         is no longer in the document; the tool dropped it"
     );
 }
 
@@ -4188,10 +4216,6 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
 
     let why = "the distance is not a number";
     let forms = [
-        (
-            FormKind::ProfileOnFace,
-            "profile on a face: the distance is not a number",
-        ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),
@@ -4237,7 +4261,7 @@ fn every_withdrawal_kind_rides_beside_a_refusal() {
     let gone = |node: u64| Withdrawn {
         held: viewer::display::Held::Node(RecipeNodeId::new(0, tagged(node))),
         cause: AdmissionFault::NoSuchNode {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(node))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(node))).into(),
         },
     };
     let report = PruneReport {
@@ -4269,11 +4293,10 @@ fn every_withdrawal_kind_rides_beside_a_refusal() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} free move: a committed placement was discarded — node 000000000004 is \
-         not in the document \u{2022} hide: a hide was dropped with what it was on — \
-         node 000000000005 is not in the document \u{2022} show: a show was dropped with what \
-         it was on — node 000000000007 is not in the document \u{2022} free move: the drag in flight was ended — node \
-         000000000006 is not in the document"
+        "nothing to undo \u{2022} free move: a committed placement was discarded — node is not \
+         in the document \u{2022} hide: a hide was dropped with what it was on — node is not in \
+         the document \u{2022} show: a show was dropped with what it was on — node is not in the \
+         document \u{2022} free move: the drag in flight was ended — node is not in the document"
     );
 }
 

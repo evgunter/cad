@@ -174,7 +174,9 @@ mod tests {
         ] {
             for loops in [&[][..], &[empty][..], &[empty, empty][..]] {
                 for sense in [true, false] {
-                    let got = curved_face_loops(s, loops, sense, band).unwrap();
+                    let got =
+                        curved_face_loops(s, loops, crate::FaceSense::of_same_sense(sense), band)
+                            .unwrap();
                     assert!(
                         (got.flux.abs() - flux).abs() <= 1e-12 * flux && (got.flux > 0.0) == sense,
                         "{what}, sense {sense}, {} loops: flux {} against ±{flux}",
@@ -206,7 +208,7 @@ mod tests {
         for s in &open {
             assert!(
                 matches!(
-                    curved_face_loops(s, &[empty], true, band),
+                    curved_face_loops(s, &[empty], crate::FaceSense::ALONG, band),
                     Err(PropsError::DegenerateFace)
                 ),
                 "{:?}: an empty image on an open surface bounds nothing",

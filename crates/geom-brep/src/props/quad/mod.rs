@@ -27,8 +27,9 @@
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
 //!   second Green-form boundary integral, on the image's chord polygon,
-//!   on a polynomial chart or on a rational one whose weights are
-//!   constant along `v`.
+//!   on a polynomial chart or on a rational one: exactly in `v` where
+//!   its weights are constant along `v` (or, transposed, along `u`), by
+//!   a composite inner rule where they vary both ways.
 //!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
@@ -89,11 +90,11 @@ pub use rotational::{
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK,
-    LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldArea,
+    KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };
-pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
+pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
 
 /// Test vocabulary for the lanes' callers in this crate.

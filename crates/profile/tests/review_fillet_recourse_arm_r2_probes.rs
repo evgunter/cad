@@ -6,9 +6,8 @@
 //! its own sentence and no shared coincidence recourse, and the request
 //! its sentence endorses is then built and validated.
 //!
-//! Second, the reachability question the arm rests on. Two gates
-//! recorded as having no in-band witness through the public door have
-//! one:
+//! Second, the reachability question the arm rests on. A gate recorded
+//! as having no in-band witness through the public door has one:
 //!
 //! - **`fillet_corner_turn`** is levered: its margin is `sin(phi) * arm`
 //!   with `arm = min(leg extent, carrier radius)`, so a corner at a
@@ -17,23 +16,16 @@
 //!   pre-empted by `path_carrier_meet`, because the raw carriers cross
 //!   at 64 degrees. Every length-shaped gate on the same request reads
 //!   the arm itself, which is above the band.
-//! - **`fillet_offset_lever`** compares `|rho|` against
-//!   `C*u*R2*scale^2/(d*eps)`, a threshold that GROWS with the scene
-//!   while `|rho|` does not have to, so a scene large enough for the
-//!   run's eps reaches the gate with both clearances definite and the
-//!   carriers meeting transversally.
 //!
-//! Both witnesses are written in units of the run's eps (the lever
-//! row's scene scale is solved from eps), so they hold at every
-//! tolerance row.
+//! The witness is written in units of the run's eps, so it holds at
+//! every tolerance row.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_OFFSET_LEVER_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile,
-    ProfileLoop, SketchPlane, Start,
+    FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
 };
 
 fn tol() -> Tol {
@@ -231,85 +223,6 @@ fn r2_a_definite_turn_on_a_short_leg_renders_the_turn_sentence() {
         corner_out(3.0, 0.9, 1.0, 0.25, 0.001),
         "the same corner with a real leg extent",
     );
-}
-
-/// **The conditioning gate is reachable in band through the public
-/// door** at a scene scale solved from the run's eps: its threshold is
-/// `C*u*R2*scale^2/(d*eps)`, which grows with the scene, so there is a
-/// scale at which it meets `|rho|` with both clearances definite. The
-/// scale is solved here and then bisected against the door's own
-/// verdict, so the row is not pinned to a tolerance.
-#[test]
-fn r2_a_scene_scaled_to_eps_renders_the_offset_lever_sentence() {
-    let eps = tol().eps();
-    let c_u = 128.0 * f64::EPSILON;
-    let d = 10.0;
-    // |rho| = R - r, clear of the external clearance's zero at d/2.
-    let rho = 0.5 * d + 1e-3 * d;
-    // least_lever(R) = c_u * R * (d^2 + 2 rho^2) / (d * eps); the scale
-    // that puts |rho| - least_lever at 5 eps.
-    let analytic = (rho - 5.0 * eps) * d * eps / (c_u * (d * d + 2.0 * rho * rho));
-    let (mut lo, mut hi) = (analytic * 0.5, analytic * 2.0);
-    let mut found = None;
-    for _ in 0..80 {
-        let mid = 0.5 * (lo + hi);
-        let outcome = lobes(mid, d, mid - rho);
-        match &outcome {
-            Err(e) if predicate_of(e) == Some("fillet_offset_lever") => {
-                found = Some((mid, outcome.expect_err("in band")));
-                break;
-            }
-            // Above the solution the lever is short and the gate refuses
-            // definitely; below it the corner resolves some other way.
-            Err(e) if format!("{e}").contains("offset lever") => hi = mid,
-            _ => lo = mid,
-        }
-    }
-    let (r_carrier, err) = found.expect("a scene scale reaching the conditioning gate in band");
-    carries_its_own_recourse(
-        &err,
-        "fillet_offset_lever",
-        FILLET_OFFSET_LEVER_RECOURSE,
-        "the conditioning gate at scene scale",
-    );
-    // The sentence's first lever, followed: the radius moved away from
-    // the leg's carrier radius. The door takes it — but only over a
-    // NARROW window, because the threshold grows as rho^2 once rho
-    // dominates the scene, so the row pins both ends. (What the door
-    // emits at this scale does not `validate`: the lens is so shallow
-    // that `arc_span` is itself in band. The lever sentence therefore
-    // has no builds-and-validates follow-through at its own site.)
-    lobes(r_carrier, d, r_carrier - 1.2 * rho)
-        .expect("the radius moved away from the carrier radius builds");
-    let far = lobes(r_carrier, d, r_carrier - 2.0 * rho)
-        .expect_err("the same lever, moved twice as far, refuses again");
-    assert!(
-        format!("{far}").contains("offset lever"),
-        "the lever sentence's request reverses beyond a narrow window: {far}"
-    );
-}
-
-/// Exploration only: which radii at the lever site build AND validate.
-#[test]
-#[ignore = "exploration"]
-fn r2_lever_follow_window() {
-    let eps = tol().eps();
-    let c_u = 128.0 * f64::EPSILON;
-    let d = 10.0;
-    let rho = 0.5 * d + 1e-3 * d;
-    let r_carrier = (rho - 5.0 * eps) * d * eps / (c_u * (d * d + 2.0 * rho * rho));
-    for mult in [1.001, 1.01, 1.05, 1.1, 1.2, 1.5, 1.8, 1.95, 1.99] {
-        let radius = r_carrier - mult * rho;
-        let outcome = lobes(r_carrier, d, radius);
-        let verdict = match &outcome {
-            Ok(lp) => match Profile::new(SketchPlane::xy(), vec![lp.clone()]).validate(tol()) {
-                Ok(_) => "BUILT+VALIDATES".to_string(),
-                Err(e) => format!("built, validate: {e}"),
-            },
-            Err(e) => format!("refused: {:?}", predicate_of(e)),
-        };
-        eprintln!("R2 lever follow mult={mult}: {verdict}");
-    }
 }
 
 /// **The arm gate stays pre-empted, and this is why.** Its margin IS the

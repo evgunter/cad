@@ -23,7 +23,7 @@ use topo::{AtRestPolicy, Body, FaceKey};
 
 /// The convexity verdict that puts the ball on `side` of a face of
 /// stored sense `sense`: the one whose `ball_side` answers it.
-fn putting_ball(sense: bool, side: SurfaceSide) -> Convexity {
+fn putting_ball(sense: geom_brep::FaceSense, side: SurfaceSide) -> Convexity {
     [Convexity::Convex, Convexity::Concave]
         .into_iter()
         .find(|&c| ball_side(c, sense) == side)

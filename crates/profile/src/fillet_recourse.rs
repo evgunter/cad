@@ -7,13 +7,11 @@
 //! So no sentence here names the tolerance: where it is a lever, its
 //! value comes from the margin. At the two exact-order gates
 //! (`fillet_leg_fit`, `fillet_leg_reach`, classified against
-//! `Band::least()`) it is none, and so it is at `fillet_offset_lever`,
-//! whose least lever grows as ε shrinks.
+//! `Band::least()`) it is none.
 //!
 //! The definite sibling refusals spell their own recourse
-//! ([`crate::PathError::NoCornerOfPair`],
-//! [`crate::PathError::FilletOffsetLeverTooShort`]), except where a
-//! sentence below says it is read by one.
+//! ([`crate::PathError::NoCornerOfPair`]), except where a sentence
+//! below says it is read by one.
 
 /// The lever of an undecided corner **turn** (`fillet_corner_turn`).
 ///
@@ -79,19 +77,13 @@ pub const FILLET_ANCHOR_TURN_RECOURSE: &str = "if the angle is real, move both a
 pub const FILLET_NO_CORNER_RECOURSE: &str =
     "use a smaller radius, or move the legs so a circle of that radius can sit in the corner";
 
-/// The lever of an undecided offset lever (`fillet_offset_lever`), with
-/// its direction and its bound.
-///
-/// ρ = R − σ·τ·r collapses as the fillet radius nears the leg's own
-/// carrier radius on the side the corner turns toward, so the direction
-/// is away from it. The threshold `C·u·R₂·scale²/(d·ε)`
-/// (`sugar::ArcCarrier::offset_circles`) carries ρ² in its `scale²`, so
-/// where ρ dominates the corner's magnitude a larger move refuses again,
-/// definitely, and the sentence says so. Reached in band through the
-/// public door by
-/// `the_offset_lever_recourse_reaches_the_caller_at_its_own_site` and
-/// the two reviewer rows it cites.
-/// Gates: `fillet_offset_lever`.
+/// The lever where a fillet turns so nearly a half turn that its legs
+/// do not place it (`fillet_half_turn`): the radius whose offset curves
+/// touch builds through the decided-tangent arm, and a radius well
+/// below it turns the fillet clear of the half turn. Followed to a
+/// build by `the_half_turn_refusals_largest_radius_builds` and
+/// `the_half_turn_radius_builds_when_followed_on_the_reviews_bodies`.
+/// Gates: `fillet_half_turn`.
 #[cfg_attr(
     not(any(test, feature = "test-support")),
     allow(
@@ -100,8 +92,8 @@ pub const FILLET_NO_CORNER_RECOURSE: &str =
      `test-support`; interior in every other build"
     )
 )]
-pub const FILLET_OFFSET_LEVER_RECOURSE: &str = "move the fillet radius away from that leg's carrier radius (a large move can \
-     refuse again), or bring the corner's carriers closer together";
+pub const FILLET_HALF_TURN_RECOURSE: &str =
+    "use the largest radius that fits the corner, or one well below it";
 
 /// The lever where the fillet radius sits within the band of a leg's
 /// own carrier radius (`fillet_enclosing_carrier`): the sign of ρ, and
@@ -220,7 +212,7 @@ pub const FILLET_STORED_FORM_INBAND_RECOURSE: &str = "drop the fillet; or, if th
 /// a smooth joint or a real angle over a short arm, so it names both.
 pub(crate) const JUNCTION_TURN_LEVER: &str = "if the angle is real, lengthen the shorter leg (or \
      grow an arc's radius); if smooth, declare it: .tangent() (.tangent().tangent_arc_to(p) for an \
-     arc), or line(len) for a straight continuation; otherwise move the geometry";
+     arc), or, to continue straight, .continue_to(p) or line(len); otherwise move the geometry";
 
 /// The same reading at the SEAM, undecided
 /// ([`crate::EscalatedAt::Seam`]) or zero at tolerance

@@ -2,10 +2,11 @@
 id: the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls
 kind: issue
 title: klein/klein_loop's tess-budget rows want a re-cut: face 2 is half the wall it was since PR 7478 cut the loop's walls at their sub-arc joints (nu 44 -> 22)
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+closed: 2026-12-15
 ---
 
 

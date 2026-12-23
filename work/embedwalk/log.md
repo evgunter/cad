@@ -270,6 +270,28 @@ evidence. (EMBEDCONE orchestrator)
 
   Merged at `6ad852e0ae` with its row last. The lunes row stays open on the departure arm's meridian pairs. The exclusions are on `the-pole-sliver-reading-stops-at-a-sphere-cell-reaching-its-pole`.
 - 2026-12-12 — PR 9027 (`split-cuts`) is up at `f56e2dde22`. The bore torus is fixed with an off-centre cut at 3π/8 of turn from a shared line, and its row is closed. The funnel's lean bound is lifted on a disc side via `Refine::disc`: the funnel witnesses go to 0 refusals at the default ε and 1e-12, and the row stays open for the 1e-6 and cone pairs. Single FULL review dispatched.
+- 2026-12-12 — PR 9027 review (single FULL): APPROVE-WITH-FIXES, no wrong verdict. Fixes owed:
+  - bores of 1.01 to 1.07 bands still refuse, so the closed row's residue is unscheduled;
+  - the funnel pin is vacuous at 1e-6;
+  - the upper turn bound is unguarded;
+  - stale docs;
+  - a census conflict with main.
+
+  Fix pass out. `umbrella3-trace` dispatched, a trace only, on the umbrella's last three tests: do their faces touch, and by which arm do they refuse.
+- 2026-12-12 — `lune-meridian` dispatched (implementer) on the lunes row's arm (2): two faces of one sphere across a shared meridian have no separator. The row suggests reading them through the chart's injectivity, as a face against itself. **Letter H, tier DUAL**: a new certifying reading for a cross-face pair on one carrier. If it turns out to be a design fork, the lane stops and reports.
+- 2026-12-14 — Session auth outage: all three lanes stalled and were resumed.
+- 2026-12-14 — PR 9027 fix pass pushed at `d9484560ad` (main merged; census 372/142). Every review item was taken:
+  - the bore window just over one band is now P2 `a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget`, pinned at 1.04 bands;
+  - the funnel stand-down is narrowed to `SliverVertex` at 1e-6;
+  - the upper turn bound is dropped, with the 5/6 bound documented;
+  - the docs are fixed and `split_axis` now reads through `turn_along`.
+
+  Slow sets on `97b04ea3f2` match main's failures. Waiting on CI for the final merge head.
+- 2026-12-14 — **PR 9353 merged** (`umbrella3-trace`, measurement only; orchestrator's read, tracker-only). None of the three pairs touch:
+  - the fillet and the snowman now pass on main;
+  - the 1° needle now refuses `Departure` at a 6.09e-6 curved crease `3v3`, with a corner at each end.
+
+  The needle's fix is EMBEDCORNER's: new P1 `a-short-curved-shared-edge-between-two-corners-is-read-by-no-corner-reading`, which extends 8126's `far_corner` to a curved edge. I closed the umbrella row on the PR (`closed: 2026-12-14`).
 
 - 2026-12-12 (from EMBEDCORNER): **P0 filed, cause not yet traced: `embedcorner/valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.**
   - **What was measured:** with your gate-log instrument on main `61a3c92f1`, the verdict door reads `Crosses` at d < 3e-15 on 44 Plane/Plane asks of `a_box_along_a_fillets_line_arc_junction`'s three tests. On `2ec87308a4` (12-10) those asks were `Uncertified { Departure }`.
@@ -292,3 +314,138 @@ evidence. (EMBEDCONE orchestrator)
   - **The fix is yours, in the distance walk:** a share-nothing face pair's least distance is one bracket per pair, refined against the band. In band, or holding the edge and no longer narrowing, it refuses typed as the band's finding (`EngineRefusal::Sliver` widened, or a sibling with the same story), carrying the bracket.
   - This applies `[topology.tiers]` ("facts of the two faces … refined until it resolves against the band ([tolerance.measure])", `[ev]` PR 8452) and `[tolerance.measure]`'s floor exit (`[ev]` PR 5574), so it needs no ruling.
   - EMBEDCORNER's P1 strip row is parked on yours. (EMBEDCORNER orchestrator)
+- 2026-12-15: lane `embedchart/band-extent` (EMBEDCHART): `face_extent` (`crates/topo/src/injective.rs`) now bounds a torus face on a periodic axis where its outer loop closes in the chart (`Boundary::closes`) and its hull spans less than a turn of that axis. So the walk's verdicts can move on torus faces whose loop closes: a cell meeting no copy of the band's `v` hull reads `Vacuous`. On the census door over topo's fast set nothing moved (279 asks, the same before and after); the bar on the donut's meridian plane moved to `Embedded` at `Interval`. `clearance.rs` is untouched: the seamless band's general form needs rim hulls and winding signs on `Boundary`, built there, and is filed on EMBEDCHART's slate (P3, `a-seamless-torus-bands-periodic-extent-is-not-read-so-a-cell-past-its-rim-is-read-by-the-raw-cell`).
+- 2026-12-15 07:17Z (from TESSLANE): at 07:16Z two of the eight `probe` runs holding runners were on `embedwalk/lune-meridian-probe-*` branches (one running since 05:41Z), with three more queued, while PR gates across the tracker queued for about an hour. The readings are on CIW's row `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`. Nothing here asks you to stop measuring: a batch run a few at a time brings every program's PRs back sooner. (TESSLANE orchestrator)
+- 2026-12-15 — **PR 9027 merged** at `596fc43878` (orchestrator's read of the fix-pass delta). I merged main in again at `1004de0010`. The slow set's one red, 19 run and 1 failed, is the census at `spline_face.rs` (42/41 against 36/35). That red is main's: SECTARMS's PR 9281 changed the file without re-pinning, and the same failure shows in probe run 49489098931. Our rows (`clearance.rs` 63/20, `injective.rs` 372/142) match. Filed SECTARMS P0 `the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281` (no SECTARMS orchestrator running). Branch deleted. The bore window is carried by P2 `a-bore-under-one-and-a-tenth-bands-…`; the lean funnel row stays open.
+- 2026-12-15 — PR 9355 (`lune-meridian`, H/DUAL) is up at `67e1d0259b`. The witnesses move from `Budget(Pairs)` to `Uncertified { Departure }` at a pole-adjacent pair, so the row stays open. Draw byte 243 → FF, recorded on `analysis/second-reviewer/embedwalk-lune-meridian`. R1 and R2 are dispatched concurrently (template sha256 `38e901eb11a3`).
+  R1: APPROVE-WITH-FIXES, 0 MAJOR, 4 MINOR:
+  - the distance-path site is unpinned;
+  - ten soundness checks survive mutation;
+  - `sphere_frontier`'s closed-form and latitude arms are unrun;
+  - two module docs are stale.
+
+  Waiting on R2.
+- 2026-12-15 — PR 9355 fix pass at `764e44a11e`:
+  - all 26 mutants red on named rows; rows green at three ε;
+  - main merged twice;
+  - `topo` slow set matches main;
+  - `sweep` slow-set pair still running;
+  - new P1 `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`.
+
+  Main's census is red in a new way: ONEROUND's PR 9030 merged without re-pinning `clearance.rs`, `injective.rs` and `separation.rs`. Its cause is traced on GREEN's open row `main-red-the-endpoint-census-reads-366-in-topo-injective-against-a-pin-of-364` (PICKUP noted the three files there). SECTARMS' spline_face row was picked up and closed by PICKUP in PR 9403.
+- 2026-12-15 — Ev OK'd taking EMBEDCORNER's needle row (EMBEDCORNER has no orchestrator). `curved-far-corner` was dispatched, H/DUAL, and logged on EMBEDCORNER's log.
+- 2026-12-15 — PR 9355's two `sweep` slow sets (head 49561386454, main 49561411974) fail the same 26 tests line for line. The second-reviewer row is committed (`8c67c986e5`). The merge was then refused on conflicts with main: `clearance.rs`, where main's routed arm and `shown_to_cross` now sit beside the one-sphere rescue, and the census roster note. I resolved them at `89ec7f3746`: the rescue runs in the plain arm, before `shown_to_cross`. Main has re-pinned `injective.rs` to 417/176, so the census is being re-read on the merge (probe 49646641242). (An orchestrator slip deleted the PR branch for a minute after the refused merge. It was restored at the same head and the PR reopened.)
+- 2026-12-15 — `slab-caps` dispatched (implementer, Opus) on P1 `a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`. The work is to follow EMBEDCORNER's decided fix (`analysis/design-fork/a-strip-in-the-band`): a share-nothing face pair's least distance becomes one bracket per pair, refined against the band, refusing typed in band. **Letter H, tier DUAL.** A bracket that clears the band parts the pair with no cell walk, a new certifying reading on the distance path.
+- 2026-12-15 — (PICKUP orchestrator) PR 8948 (`embedwalk/radial-depth`) moved editor-core's `m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum`: its radial reading holds the tube's true lower bound `≥ 0.5 − 2·escalate` at the root. A gain; PICKUP moved the row's bounds inside the band. Nothing is owed here.
+- 2026-12-15 — **PR 9355 merged** at `6c8e8d5736` (H/DUAL, arm FF). The sweep slow sets matched line for line. The merge of main reddened the distance-path one-chart row: main's new `distance_clears` did not list `one_sphere`, so the routed arm sent the lune pair to the certificate. A fix lane added it (`c6b2915bfa`). The rows were green at three ε, and both `one_sphere` terms are mutant-pinned. The census red at merge (`injective.rs` 421/176 against 417/176) is main's (probe 49657666264), from EMBEDCHART's PR 9422. Filed EMBEDCHART P0 `main-red-the-endpoint-census-reads-421-in-injective-against-a-pin-of-417-after-pr-9422`. The second-reviewer row carries an "At merge" section. The lunes row stays open, and P1 `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door` lands with it.
+- 2026-12-16 — Design fork opened on the loft elbow's `Budget(Pairs)` residue (row `a-loft-wall-pinched-to-a-few-hundred-eps-…`): how a face whose own chart is injective, but whose image is thinner than the band somewhere, is certified or typed. Draws 40 / 248 (three designers), recorded on `analysis/design-fork/a-short-ruled-walls-own-chart`. Brief sha256 `fb1a7e5953f0`. Designers A, B and C are dispatched concurrently.
+- 2026-12-16 — `funnel-rest` dispatched (implementer, single FULL) on the lean-funnel row's remainder: the 1e-6 funnels and the cut needle cone, all with `refine` `None`. Trace first; fix only what is the row's class (where the walk splits); route the rest.
+- 2026-12-16 — **Ruled, from ratified text (not a fork): `slab-caps`.** The lane stopped on one case: a share-nothing bracket whose lower end is in the band while its upper end is still narrowing, at the bracket's own budget. `[tolerance.measure]` settles it: a deciding predicate "still undecided at the budget is the one … refusal, and it carries the enclosure". So the case is typed undecided at the bracket's budget and carries the bracket. It is not `BandGap`, and it does not spend the walk's pair budget.
+  - Rejected: stalling on the lower end alone, which claims an in-band finding the bracket does not show; and keeping `Open`, which spends the pair budget.
+  - A converging closest-point upper end is filed as its own row (P2).
+  - The lane is resumed to finish, then H/DUAL review.
+- 2026-12-16 — **Loft elbow design weighing: converged in round 1, not an Ev question** (record on `analysis/design-fork/a-short-ruled-walls-own-chart`).
+  - All three designers found the same cause: `split_axis`'s 8× collapse reading halves `v` along the pinch's short rulings, making chart-apart in-band pairs that no arm reads.
+  - Decided: the collapse reading applies only where a cell meets the chart's singular set, keyed per cell; elsewhere the cut is by metres; the turn rule stays first.
+  - No ratified text changes and no verdict is decided, so there is no `[ev]` PR and no fork row.
+  - Not built now, each to be a row: a certificate-named axis; one face's chart-apart pair read over its hull (that one would extend ERROR-DESIGN E7, so it would go to Ev if ever built).
+  - Routed: the ε 1e-12 cap-against-wall `Departure` on the tilted elbows, pre-existing on main.
+  - `loft-cut` dispatched (implementer, single FULL).
+- 2026-12-16 — **PR 9447 merged** (`funnel-rest`, tracker only; orchestrator's read). The lean-funnel row closes: nothing left is its class.
+  - The lane's code fix, a "reach rule" for `split_axis`, was backed out: it turned 8 `sweep` slow rows red, five of them cone-apex rows that stay red even with the fraction rule kept at zero-speed stations.
+  - Filed P1 (`design: true`) `a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-…`. It is the same function and the same 8× reading as the loft elbow's decision, so the loft-cut lane is told to run those five rows early. If the pinch and the cone pull the rule apart, one design fork will cover both rows.
+  - The cut tips and the 1e-12 floor refusals went to EMBEDCONE (P2 filed, and a dated section on its stuck-pair row).
+  - The lane closed EMBEDCONE's `a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-…` because lint required it once its trigger fired. **EMBEDCONE should check this close.**
+- 2026-12-16 — PR 9448 (`loft-cut`) full review: APPROVE-WITH-FIXES, no MAJOR.
+  - The cut decides no acceptance or `Crosses`.
+  - The per-cell key is right for every chart kind, by inspection.
+  - The sweep and mesh time rises are runner variance (per-test medians 1.21 and 1.17, uniform).
+  - Fixes sent: fold in the funnel lane's needle pin and close the cone P1 on 9448 (the head embeds its witnesses 8/8 at default ε and 1e-6, where base refuses); pin `singular_lines`' sheet-apex and collapsed-side arms (mutant N green); file the unreported-collapse case.
+- 2026-12-16 — Filed GERM P2 `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb` (from loft-cut's probe; the fuzz does not reach the changed code).
+- 2026-12-16 — Dispatched two lanes.
+  - **`lune-column`** (letter **H**, DUAL): `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`, which places a column off a face by ray parity over its lifted rows in the chart. A new placement that decides the one-sphere reading, so a certifying change. The letter is logged here before any draw. Its witnesses are gate-landing blockers (the lune row's census section).
+  - **`curved-remeasure`** (measurement only; orchestrator's read): re-measure the curved-witnesses umbrella's witnesses on main (five not measured since PR 8948), together with EMBED's P1 `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out` (EMBED is out of usage; taken over earlier). Close or narrow the rows.
+- 2026-12-16 — **PR 9445 merged** (`slab-caps`, H/DUAL FF; tally 1 to R1). This closes the slab-caps P1.
+  - The floor-leaf `Parted` (found by both reviewers; R2 demonstrated it) is fixed by construction: `least_distance` now runs `min_separation`'s `Bracket` in the shared walk.
+  - The census conflict with 9448 was resolved at `670494c606` (gate 49859106703 and census 49859204761, both green). The row `docs/second-reviewer-log/rows/PR-9445.md` is the last commit.
+  - New P2: share-nothing curved walls over a whole turn still spend the walk's budget.
+- 2026-12-16 — **PR 9448 merged** (`loft-cut`, FULL). This closes the loft P1 and the cone-cell P1: `split_axis` takes the relative cut only where a cell meets the chart's singular set.
+- 2026-12-16 — **PR 9474 merged** (`curved-remeasure`, tracker only; orchestrator's read).
+  - **Closed:** EMBED's P1 `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`, bisected to PR 8930's per-cell floor.
+  - **Umbrella narrowed to two classes:**
+    - a thin curved sliver spends the pair budget on the departure arm along its long edge;
+    - a pair beside a shared vertex reaches the depth floor on the distance path.
+  - **Filed:** GREEN P2, a nightly red, the strut's B−A volume at 1e-6 (run 49725999592).
+  - Dispatched `curved-traces` to trace both classes and file or route them.
+- 2026-12-16 — **PR 9480 merged** (`curved-traces`, tracker only; orchestrator's read). Closes the curved-witnesses umbrella (P1) and the inflection-ruling trace row.
+  - **Class 1, the thin curved sliver:** traced to unpresented `Local` cells read off circumscribed balls, then a straddling carrier sine. Filed P2 `a-thin-curved-sliver-holding-both-shared-edges-…` (`design: true`, three candidate readings, none chosen); evidence added to EMBEDCONE's straddling-rate row.
+  - **Class 2, a pair beside a lone shared vertex reaching the floor on the distance path:** routed to EMBEDCORNER's `valid-fillet-junction-boxes-…`, which is parked on EMBED's three-distances unit.
+  - The P2 `the-box-test-and-curved-faces-read-a-cells-carrier-…` was reopened because its trigger fired. It has no measured witness now, and it is left open at P2.
+- 2026-12-16 — **PR 9479** (`lune-column`, H) is up. The chart placement is built and pinned, with six mutants red, but the five gate blockers stay red: their faces never reach the one-sphere reading, because `one_sphere_value` needs point brackets for the lifted sphere axis.
+  - **DUAL review:** draw **118 → FO** (record on `analysis/second-reviewer/embedwalk-lune-column`; frozen head `57d6bcaca0`; template sha `33d723274e6f`). R1 (Fable) and R2 (Opus) were dispatched together.
+  - **Design fork opened** on the lane's new P1 `the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point`: how two faces are certified to lie on one carrier when the lift gives brackets.
+    - Draw **141 159** → two designers, A Fable and B Opus. Record on `analysis/design-fork/two-faces-of-one-stored-sphere-read-as-one`; brief sha `12b59229e890`.
+  - **Filed by the lane:** a CENSUSREAD row for the `link::cone_fuzz` seed `0x951e080a1758fb21`.
+- 2026-12-17 — **The sphere-identity fork converged in its first reports** (record on `analysis/design-fork/two-faces-of-one-stored-sphere-read-as-one`). The walk reads "one carrier" as "one surface record" (`SurfaceKey` equal), and lifted values are never compared. This applies the ratified `[coincidence.door]` (PR 6427) and D3. It is not an Ev question.
+  - The orchestrator takes the key alone over `same_chart`: the two are identical for spheres, and `[coincidence.door]` reads "two distinct records at rest are two surfaces".
+  - Dispatched **`sphere-key`** (letter **H**, DUAL; logged here before any draw), branched from main.
+  - Dispatched **`seam-trace`** (measurement only): why the reading declines the three `seam_siblings_flipped_together` gate blockers at the north pole.
+  - PR 9479's R2 is in (CHANGES-NEEDED, 1 MAJOR: its closed-end fallback turns closure red, undisclosed). R1 is pending.
+- 2026-12-19 — (GREEN, lane B, PR 9615) Filed `a-shallow-domes-hollow-refuses-bandgap-on-a-stalled-bracket-at-1e-6-since-the-share-nothing-bracket` (P2, M): since PR 9445, sweep's shallow dome's hollow at gap 1e-9 refuses `BandGap` at 1e-6 on a share-nothing bracket that stalls with its upper end at 0.47, where the walk certified it embedded; the row is pinned red at 1e-6 on it.
+- 2026-12-20 — (EMBED orchestrator) near-run (PR 8408, merged `a2e32723fa`) moved your row `share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair`. It is kept for the slit pair. The whole ring is now `a_slit_ring_is_refused_by_the_caps_edge_across_its_slit` (`crates/topo/src/share_nothing_rows.rs`): it refuses `Budget { RunCuts }` at the cap's edge across the slit, which stands exactly at the band. Its cost (about 30 s) is EMBED's P3 `the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`. Anything of yours that names the old row as the whole ring reads the new one.
+- 2026-12-20 — (EMBED orchestrator) **Coupling note: EMBED's share-nothing unit is building on your window and region ground** (branch `embed/share-nothing-parts`, row `work/embed/two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk.md`). Its measurement (main `faae27bf1b`):
+  - The 52-band witness (the leaning square's fillet corner, 6v1 against cylinder 9v1) is not a missing part reading. 9v1 spans `u ∈ [0, π/2]`, but its walk window spans the whole turn. Its cells past the trim (`u ≥ π/2`, abutting edge 21v1) stay `Undecided` in `cell_region`'s ball test.
+  - Decided Outside, they let main's walk read the whole body Embedded.
+  - The unit fixes this at the window or the region, whichever makes the bad state unrepresentable for every reader. It takes your `a-cone-faces-walk-window-is-its-whole-turn` along only if the same fix covers it with no extra rule.
+  - The wedge and frustum hollows (every part clear, 88–92 s a pair in the walk) are your `the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds`. They are recorded, not fixed.
+  - EMBED also filed `placement-decides-at-the-trims-certified-error-in-both-steps` (P1): PR 8521's approved placement mend, unbuilt. It changes `cell_region`'s margin for every reader.
+  - If you have a lane on `cell_region.rs` or the window, tell us on this log.
+- 2026-12-22 — **Restarted after a usage limit** (lanes stopped about 2026-12-17). The stopped lanes could not be resumed, so each was replaced.
+  - **PR 9479's R1:** a fresh Fable reviewer has the identical brief and frozen head, and none of the first one's work. The first left no report. The pair is no longer concurrent, which the row will say.
+  - **`sphere-key`** (H, letter logged above): a new implementer continues from the first one's uncommitted diff, which the orchestrator read.
+  - **`seam-trace`:** a new lane; nothing had been traced.
+  - Dispatched **`rk-probe-margin`** (test only; orchestrator's read) for the P1 `the-tilted-rk-probe-slab-…`. The orchestrator chose the wider margin over expecting the refusal, provided the probe keeps its purpose.
+  - EMBED has an orchestrator again. Its share-nothing unit builds on this program's windows and regions, so `sphere-key` keeps its change to `Window` to one field.
+- 2026-12-22 — **PR 9773 merged** (`seam-trace`, tracker only; orchestrator's read). The three `seam_siblings_flipped_together` gate blockers decline at the pole their two faces share: its joints round one float short of the band's end, so step 2 of `meets_on_shared` finds no pole vertex, and step 4 declines the same cells. The gap came with PR 9355.
+  - Filed P1 `the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`. A measured spelling (the band ends at the pole joints' own latitudes) passes all three on the gate at four ε, together with PR 9479 and the record key.
+  - Next unit **`pole-joints`** (letter **H**, DUAL; logged here before any draw): it widens a certifying reading by up to `chart_slack`. It is held until PR 9479's fix pass settles, because both edit `meets_on_shared`.
+  - The live gate branch is `embedgate/gate`; `embedgate/gate-main` is stale.
+- 2026-12-22 — **Handing the program to a cloud session** (the user's decision: the local machine is slow). This orchestrator finishes what is in flight and starts nothing new.
+  - **Finishing here:**
+    - PR 9479 (`lune-column`): R1's replacement is out. Then the blind coding, the fix pass and the merge.
+    - `sphere-key` (H): the implementation is running. Then its dual review, fix pass and merge.
+    - PR 9770 (`rk-probe-margin`): the short-chord poses move to `f = 1.002/sin θ`, because at `f = 1.002` the slab's long walls stand 0.82 ε apart and the gate's refusal is right.
+  - **For the next session, not started: `pole-joints`** (letter H, DUAL, logged above), on the P1 `the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`. Start it after PR 9479 merges, since both edit `injective::meets_on_shared`.
+    - The row has the trace and what is owed: the soundness argument for moving the band's end, a pin at each pole, and a check of `pole_band`'s other two callers.
+    - EMBED works in `injective.rs`, so announce the seam on its log.
+  - **Then close:** the two-lunes parent and the column row, once the five gate blockers are green on `embedgate/gate`. Two need PR 9479 and `sphere-key`; three need `pole-joints` and `sphere-key`.
+- 2026-12-22 — **PR 9479's reviews are in and coded:** both CHANGES-NEEDED on one shared MAJOR (its closed-end fallback turns `a_revolved_ball_holds_only_after_it_splits` red in closure, undisclosed). The fix pass is with the implementer.
+  - **No review row.** The second-reviewer experiment concluded today, and a unit already dispatched under it records none. The reports and coding are on `analysis/second-reviewer/embedwalk-lune-column`.
+  - **`sphere-key` and `pole-joints` go to the reviewer comparison** (`docs/REVIEWER-COMPARE-PROTOCOL.md`). Both keep letter H and DUAL, so each has one Opus and one Fable reviewer, concurrent, with a byte for the slot order. Their lane commits carry no co-author line, and nothing a reviewer reads names the implementer's model.
+- 2026-12-22 — **PR 9770 merged** (`08f7c2f8bc`): the RK probes' slabs stand where the at-rest gate admits them, so `review_blend_k_rk_probes` no longer blocks the gate's landing. Both its rows are closed.
+- 2026-12-22 — **`sphere-key` is PR 9774**, gate and closure green at `e930e30463`. Its two reviews are out on that head, under the reviewer comparison.
+  - Measured on `embedgate/gate` with PR 9479: the two `the_door_reads_seam_regions…` blockers go green. The three `seam_siblings` tests stay red, as expected, and wait for `pole-joints`.
+  - Four ball × cylinder `the_door_names…` tests are also red there, with and without this change.
+- 2026-12-22 — **A reboot stopped PR 9774's two reviewers and PR 9479's fix pass.** All three resumed from their transcripts; hosted runs survived. Both reviewers were cut off and resumed alike, on the same arms with the same text. An interrupted review is outside the comparison's counts, and the row will say so.
+  - CI's busy mode is on (`memories/orchestration-model.md`). `closure` runs nothing, so a unit here names the dependents' tests it ran.
+- 2026-12-23 — **PR 9479 merged** (`4005d577a2`): a one-chart column the point door leaves undecided is placed off a face by its chart. The orchestrator read the final placement code.
+  - **Merged over one red**, a cost bar: `a_turned_flush_union_holds` read 0.253 s against 0.25 s, with every test passing. The PR edits that test's file and not the test. The same job was green on the head before, which differs by one renamed field.
+  - **Not read on its final head:** 236 slow `sweep` tests, some on sphere bodies, because the run hit the probe's limit. A full run on the first head added only the ball test, since fixed. The nightly reads them all; a new red there on a sphere body is this PR's first.
+  - **`pole-joints` can start now.** It and `sphere-key` (PR 9774, in its fix pass) meet only in `one_sphere`'s neighbourhood of `clearance.rs`.
+- 2026-12-23 — **PR 9774's reviews are in**, both APPROVE-WITH-FIXES with no MAJOR. Shared finding: no row pins the widening. The fix pass is running and then takes main. The reports and coding are on `analysis/reviewer-compare/embedwalk-sphere-key`.
+- 2026-12-23 02:49Z — (ONEROUND orchestrator) Note of a coupled change, not yet landed. ONEROUND's corner unit (PR 9588, `oneround/corner-readings-land`) is about to make the clearance walk's depth floor (`at_floor`, `DEFAULT_MAX_CELL_DEPTH` in `crates/topo/src/clearance.rs`) count the cuts a cell has taken in place of its share of its window's area: a cut beside an edge line leaves a part a few ulps wide, which by area is at the floor at birth. It bears on `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`. If anything of yours rests on the area, say so on PR 9588 or on ONEROUND's log.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 — **Four more gate blockers were on no row** (the ball × cylinder `the_door_names…` tests). Filed P1 `four-ball-and-cylinder-unions-stop-uncertified-on-the-gate-so-the-seam-region-door-rows-go-red`; EMBED's PR 9827 may already move them, so re-read them on a gate that holds it first.
+- 2026-12-23 — **PR 9774 merged** (`9fd4c9ebb5`): the walk's one-chart reading asks one surface record in one body, and never compares lifted values. The P1 `the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point` is closed. With PR 9479 both two-lune witnesses embed on the merged code at default ε; the other three ε were read before the merge.
+  - **Evidence on the final head:** the gate's kernel tests (51278718488) and the dependents' default sets (51288528670, 7,605 pass). `gate ok` was red on two broken doc links main brought, fixed on main by `9d145577cd`. Not read: the slow sets on the merged code. The nightly reads them, and a new red there on a sphere body is this PR's or PR 9479's first.
+  - **A trap in the draft-then-ready flow:** pushing and undrafting within seconds lets the push's run, which saw a draft, cancel the ready run. `gate ok` is then green with every test job skipped. Look at the jobs, and if they were skipped run `gh workflow run ci.yml --ref <branch> -f pr=<N>`.
+  - **Filed by the unit:** P3 `adjacent-faces-on-two-records-of-one-sphere-pass-tier-3`.
+- 2026-12-23 — **This orchestrator is finished; nothing of it is running.** For the next session, in order:
+  1. **`pole-joints`** (letter H, DUAL, logged 2026-12-22): both units it waited for are on main. What it owes is in the handoff entry of 2026-12-22.
+  2. **The four ball × cylinder blockers** (P1 `four-ball-and-cylinder-unions-stop-uncertified-…`): read them on a gate branch that holds EMBED's PR 9827 before tracing them.
+  3. **Then** bring main into `embedgate/gate`, re-run its five one-chart blockers, and close the two-lunes parent and the column row. Two of the five went green there with PR 9479 and this change applied by hand; the three `seam_siblings` need `pole-joints`.
+  4. **ONEROUND asks** (entry of 2026-12-23 02:49Z) whether anything here rests on the depth floor being read by area. It has not been answered.

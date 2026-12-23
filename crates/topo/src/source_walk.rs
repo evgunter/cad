@@ -446,8 +446,6 @@ fn param_list_start(b: &[u8], from: usize) -> Option<usize> {
 /// One public mutation door into a [`crate::Body`], as the guards that
 /// walk the mutation surface see it.
 pub(crate) struct MutationDoor {
-    /// The source file the door is declared in.
-    pub(crate) file: std::path::PathBuf,
     /// The door's name.
     pub(crate) name: String,
     /// The door's own body, blanked by [`CodeOnly`], with every `use`
@@ -456,19 +454,12 @@ pub(crate) struct MutationDoor {
 }
 
 impl MutationDoor {
-    /// The door `item` declares in `file`, read by its
-    /// [`FnItem::own_body`].
-    pub(crate) fn of(file: &std::path::Path, item: &FnItem<'_>) -> Self {
+    /// The door `item` declares, read by its [`FnItem::own_body`].
+    pub(crate) fn of(item: &FnItem<'_>) -> Self {
         MutationDoor {
-            file: file.to_path_buf(),
             name: item.name.to_string(),
             code: uses_blanked(item.own_body()),
         }
-    }
-
-    /// `file::name`, the spelling the guards report an offender by.
-    pub(crate) fn site(&self) -> String {
-        format!("{}::{}", self.file.display(), self.name)
     }
 
     /// Whether the door's own code names the function `name` — calls
@@ -630,23 +621,6 @@ fn in_inherent_body_impl(code: &str, at: usize) -> bool {
     enclosing_impl(code, at).is_some_and(|h| h.contains("Body<") && !h.contains(" for "))
 }
 
-/// The body of the fn named `name` in the crate source whose file
-/// stem is `stem`, with the items it hosts blanked
-/// ([`FnItem::own_body`]): for a guard that pins a call one door down
-/// from the public one the walk visits. `None` where no such file or
-/// fn is found.
-pub(crate) fn fn_body(stem: &str, name: &str) -> Option<String> {
-    let path = crate_sources()
-        .into_iter()
-        .find(|f| f.file_stem().is_some_and(|s| s == stem))?;
-    let text = std::fs::read_to_string(&path).expect("a readable source file");
-    let code = CodeOnly::of(&text);
-    code.fns()
-        .into_iter()
-        .find(|f| f.name == name)
-        .map(|f| f.own_body().to_owned())
-}
-
 /// Every public mutation door into a [`crate::Body`] declared in this
 /// crate's `src/`: a public `fn` whose parameter list takes
 /// `&mut self` or `&mut Body<T>`. A door is read by its
@@ -654,18 +628,13 @@ pub(crate) fn fn_body(stem: &str, name: &str) -> Option<String> {
 /// is a door only as [`CodeOnly::public_fns`] admits it — never when it
 /// is [`FnItem::fn_local`], `pub` or not.
 ///
-/// **This is the shared concept.** Two guards classify this one
-/// population by two different properties — the tier-1 postcondition
-/// surface ([`crate::review_m1_pr5_internal`]) and the pcurve-staleness
-/// posture ([`crate::pcurves`]) — and each used to carry its own copy
-/// of the walk and of the predicate. **The classifications stay in
-/// their own guards**: they are two properties of one set, not one
-/// property, and a merged table would make an edit about either
-/// concern able to red the other's guard. That the two tables still
-/// range over this one set is asserted, not assumed —
-/// `review_m1_pr5_internal::the_two_door_tables_cover_the_same_surface`.
-/// **This paragraph is the one statement of that decision**; the two
-/// guards point here rather than restating it.
+/// **This is the shared concept.** `scripts/gates/mutation-doors.sh`
+/// classifies this one population by two different properties — the
+/// tier-1 postcondition (`// tier1:`) and the pcurve-staleness posture
+/// (`// pcurve-posture:`) — over `mutation_doors.py`, which is this walk
+/// made over the gate's lexer; the rows below pin the reading both
+/// share. **The classifications stay apart**: they are two properties of
+/// one set, not one property, each with its own marker.
 ///
 /// **The test-support fixture builders are in this population, and
 /// stated here once for the same reason.** `crate::test_support_fixtures`
@@ -733,7 +702,7 @@ pub(crate) fn mutation_doors() -> Vec<MutationDoor> {
             if !item.params.contains("&mut self") && !item.params.contains("&mut Body") {
                 continue;
             }
-            out.push(MutationDoor::of(&file, &item));
+            out.push(MutationDoor::of(&item));
         }
     }
     // The walk's floor, and the only one: a walk that lost doors to a
@@ -872,7 +841,7 @@ pub fn not_a_door(&self) {}
     /// which calls they make.**
     ///
     /// [`MutationDoor::surgery_posture`] is what stands between
-    /// `review_m1_pr5_internal`'s guard and a door that opens a scope
+    /// `mutation-doors.sh`'s tier-1 check and a door that opens a scope
     /// and closes nothing — the one failure in this area that is
     /// silent at runtime, because the body still validates and every
     /// operator after it has simply stopped checking. `left_open`
@@ -899,7 +868,7 @@ pub fn unbacked(&mut self) { let s = self.begin_surgery(); s.close_already_check
             .public_fns()
             .iter()
             .map(|i| {
-                let door = MutationDoor::of(std::path::Path::new("x.rs"), i);
+                let door = MutationDoor::of(i);
                 (i.name, door.surgery_posture())
             })
             .collect();
@@ -927,7 +896,7 @@ pub fn unbacked(&mut self) { let s = self.begin_surgery(); s.close_already_check
             .public_fns()
             .iter()
             .map(|i| {
-                let door = MutationDoor::of(std::path::Path::new("x.rs"), i);
+                let door = MutationDoor::of(i);
                 (i.name, door.debug_asserts_the_whole_body())
             })
             .filter(|(n, _)| *n == "backed" || *n == "unbacked" || *n == "own_assert")
@@ -966,7 +935,7 @@ pub fn capture(&mut self) { let f: (impl Sized + use<'a>, _) = (g, mint_pcurves)
         let doors: Vec<MutationDoor> = code
             .public_fns()
             .iter()
-            .map(|i| MutationDoor::of(std::path::Path::new("x.rs"), i))
+            .map(|i| MutationDoor::of(i))
             .collect();
         let door = |name: &str| {
             doors

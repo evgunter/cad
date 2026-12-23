@@ -187,7 +187,7 @@ fn twin_net(
 /// [`Parts::ByTurn`] reads it in.
 fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
     let (net, _, form) = twin_net(carrier, surface);
-    let net = net.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>);
+    let net = net.fixture_at(geom_core::Interval::from_certified::<geom_core::Interval>);
     let Curve3::Nurbs(n) = carrier else {
         panic!("the rows' carriers are nets")
     };
@@ -323,7 +323,7 @@ fn a_long_span_and_one_by_the_pole_decide_at_the_first_reading() {
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let (read, composed) = limb2(&carrier, &surface, band);
         assert_eq!(composed, 1, "{what}: decided at the first reading");
-        let projected::Offset::Bound(bound) = read.offset else {
+        let projected::Offset::Bound(bound, _) = read.offset else {
             panic!("{what}: clears")
         };
         assert!(
@@ -352,7 +352,7 @@ fn a_short_span_on_a_cone_or_a_torus_decides_at_the_first_reading() {
         let (read, composed) = limb2(&c, &s, band);
         assert_eq!(composed, 1, "{what}: decided at the first reading");
         assert!(
-            matches!(read.offset, projected::Offset::Bound(b) if b <= 4.0 * one),
+            matches!(read.offset, projected::Offset::Bound(b, _) if b <= 4.0 * one),
             "{what}: clears"
         );
     }
@@ -373,7 +373,7 @@ fn a_chord_of_short_spans_reads_one_part_a_span() {
     let (read, composed) = limb2(&c, &s, band);
     assert_eq!(composed, 1, "decided at the first reading");
     assert!(
-        matches!(read.offset, projected::Offset::Bound(b) if b <= 4.0 * one),
+        matches!(read.offset, projected::Offset::Bound(b, _) if b <= 4.0 * one),
         "clears"
     );
 }
@@ -390,7 +390,7 @@ fn a_first_reading_that_does_not_clear_is_the_rounds() {
     let band = Band::new(0.25 * eight, 2.5 * eight).unwrap();
     let (read, composed) = limb2(&c, &s, band);
     assert!(composed > 1, "the rounds read after the first reading");
-    let cleared = matches!(read.offset, projected::Offset::Bound(b) if b <= band.zero());
+    let cleared = matches!(read.offset, projected::Offset::Bound(b, _) if b <= band.zero());
     assert!(
         !cleared,
         "a span off the chart by more than the band does not clear"
@@ -411,11 +411,13 @@ fn the_rounds_start_at_eight_parts_a_span() {
     let band = Band::new(0.25 * eight, 2.5 * eight).unwrap();
     let (_, composed) = limb2(&c, &s, band);
     assert!(composed > 1, "the rounds read after the first reading");
-    let key = limb2_memo::Key::of(&c, (0.0, 1.0), &s, band)
-        .on(projected::Locus::Carrier)
-        .with(Parts::Each(projected::INCIDENCE_CUTS));
+    let key = limb2_memo::Key::of(
+        &limb2_memo::operands(&c, &s, projected::Locus::Carrier),
+        (0.0, 1.0),
+        band,
+    );
     let computed = core::cell::Cell::new(false);
-    let round = limb2_memo::read(&key, &[], || {
+    let round = limb2_memo::read(&key, Parts::Each(projected::INCIDENCE_CUTS), &[], || {
         computed.set(true);
         Err(PcurveCertifyError::UnsupportedChart { chart: s.kind() })
     });
@@ -482,8 +484,8 @@ fn check_4(
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(at)),
-        surface.map_scalar(geom_core::lift::Stated(&at)),
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
     span_memo::clear();
@@ -517,9 +519,9 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     assert!(envelope <= 1e-4, "the envelope {envelope:e} clears");
     assert_eq!(composed, 1, "check 4 composes once");
     let at = Interval::from_f64;
-    let twin = orthonormal_chart(&s.map_scalar(geom_core::lift::Stated(&at)));
+    let twin = orthonormal_chart(&s.fixture_at(geom_core::lift::Stated(&at)));
     let (o, e) = projected::chart_frame(&twin).unwrap();
-    let Curve3::Nurbs(n) = c.map_scalar(geom_core::lift::Stated(at)) else {
+    let Curve3::Nurbs(n) = c.fixture_at(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
     };
     let twin_net = projected::framed_net(&n, o, &e);
@@ -540,8 +542,8 @@ fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts:
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(at)),
-        surface.map_scalar(geom_core::lift::Stated(&at)),
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
     let (t0, t1) = (at(0.0), at(1.0));
@@ -629,8 +631,8 @@ fn trail(
 ) {
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(at)),
-        surface.map_scalar(geom_core::lift::Stated(&at)),
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
     let (read, recorded) = geom_core::k_stats::detached(|| {
@@ -711,8 +713,8 @@ fn sym_decisions(
     let ((read, decisions), _) = with_session(budget, || {
         let at = Sym::<f64>::from_f64;
         let (c, s) = (
-            carrier.map_scalar(geom_core::lift::Stated(at)),
-            surface.map_scalar(geom_core::lift::Stated(&at)),
+            carrier.fixture_at(geom_core::lift::Stated(at)),
+            surface.fixture_at(geom_core::lift::Stated(&at)),
         );
         let image = projected::project(&c, None, &s, band).unwrap();
         record(|| {
