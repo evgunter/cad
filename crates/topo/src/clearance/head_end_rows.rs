@@ -279,7 +279,8 @@ fn a_head_ends_at_its_first_leave_where_the_edge_comes_back() {
     let high = 1e3 * eps;
     // The knees in `(x, height)`, and whether the edge comes back within the
     // band past its first leave.
-    let courses: [(&str, &[(f64, f64)], bool); 5] = [
+    type Course<'a> = (&'a str, &'a [(f64, f64)], bool);
+    let courses: [Course<'_>; 5] = [
         (
             "a bump",
             &[
