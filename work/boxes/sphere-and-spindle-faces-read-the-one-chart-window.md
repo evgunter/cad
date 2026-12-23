@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P1
 cost: H
 branch: boxes/one-chart-window
+pr: 10081
 ---
 
 
