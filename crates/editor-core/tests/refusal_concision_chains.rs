@@ -6927,7 +6927,7 @@ test_utils::f6_variants! {
     /// `coincide::Recourse`'s arms, for the `Check/UnprovenCoincidence(…)`
     /// rows.
     const COINCIDENCE_RECOURSE: Recourse = [
-        OneConstruction, OneVariable, Assert, Budget, ReadTheAxis, MemberBudget,
+        Mate, OneConstruction, OneVariable, Assert, Budget, ReadTheAxis, MemberBudget,
     ];
 }
 
@@ -7139,6 +7139,7 @@ fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFind
                 ],
                 replay: Unreplayed::Numeric,
                 axes: None,
+                untried: Vec::new(),
             }),
             recourse,
             restated: Vec::new(),
@@ -7322,6 +7323,34 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     };
     let undecided = || topo::ValidationError::CensusEscalated { cause: diag() };
     use editor_core::coincide::Recourse as R;
+    // Each kind of pose in its longest words: a face onto a face, and an
+    // axis onto a pose another copy reads.
+    let mated = |kind| {
+        use editor_core::coincide::{MateEdit, MatePose};
+        let face = |body, node| MatePose::Face {
+            body: read(body),
+            face: Box::new(editor_core::StableName {
+                kind: editor_core::EntityKind::Face,
+                node: RecipeNodeId::new(0, tagged(node)),
+                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+            }),
+        };
+        let plane = kind == editor_core::VarKind::Plane;
+        R::Mate(Box::new(MateEdit {
+            placement: RecipeNodeId::new(0, tagged(5)),
+            copy: read(8),
+            kind,
+            on: face(6, 8),
+            to: if plane {
+                face(7, 7)
+            } else {
+                MatePose::Read(read(3))
+            },
+            sense: editor_core::MateSense::Same,
+            reader: (!plane).then(|| read(7)),
+            drops: Vec::new(),
+        }))
+    };
     vec![
         (
             "NotAtRest",
@@ -7335,6 +7364,14 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         (
             "UnprovenCoincidence(OneConstruction)",
             one_coincidence(R::OneConstruction, 7, 7),
+        ),
+        (
+            "UnprovenCoincidence(Mate, plane)",
+            one_coincidence(mated(editor_core::VarKind::Plane), 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(Mate, axis)",
+            one_coincidence(mated(editor_core::VarKind::Axis), 7, 8),
         ),
         (
             "UnprovenCoincidence(OneVariable)",

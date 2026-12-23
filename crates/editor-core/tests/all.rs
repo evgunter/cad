@@ -920,6 +920,8 @@ mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
+#[path = "a_finding_names_an_edit_it_checked.rs"]
+mod a_finding_names_an_edit_it_checked;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
