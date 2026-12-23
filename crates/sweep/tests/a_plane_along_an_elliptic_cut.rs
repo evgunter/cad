@@ -108,11 +108,12 @@ fn lands_whole_below(
 
 /// A plane through the major end, turned about the ellipse's tangent
 /// there by `±0.4·ε/a` off the cap: every point of the cap lies within
-/// `0.8·ε` of it, so both elliptic edges lie in the plane to the band
-/// and read On. The ellipse's curvature at its major end is `a/b² =
-/// 10`, so its curvature alone, levered at the edge's extent (the
-/// major diameter), stands `0.8·ε·(a/b)² = 20·ε` off the plane; read
-/// that way the edges would take a side the cap does not have.
+/// `0.8·ε` of it, so the cap is proved in the plane and both elliptic
+/// edges are On by that claim, no bend of theirs read. The ellipse's
+/// curvature at its major end is `a/b² = 10`, so its curvature alone,
+/// levered at the edge's extent (the major diameter), stands
+/// `0.8·ε·(a/b)² = 20·ε` off the plane; read that way the edges would
+/// take a side the cap does not have.
 #[test]
 fn a_plane_within_the_band_of_an_elliptic_cap_reads_its_edges_on() {
     let tol = Tol::witness();
@@ -129,22 +130,17 @@ fn a_plane_within_the_band_of_an_elliptic_cap_reads_its_edges_on() {
             Vec3::new(-phi.sin(), 0.0, phi.cos()),
             tol,
         );
-        let flat = verdicts
-            .iter()
-            .filter(|v| v.predicate == "conic_flat" && v.sign == Sign::Zero)
-            .count();
         assert!(
-            flat >= 2,
-            "{label}: both elliptic edges at the major end read within the band ({flat} did)"
+            verdicts
+                .iter()
+                .any(|v| v.predicate == "split_sector_coplanar" && v.sign == Sign::Zero),
+            "{label}: the cap is proved in the plane"
         );
-        let sided: Vec<_> = verdicts
+        let bent: Vec<_> = verdicts
             .iter()
-            .filter(|v| v.predicate == "conic_bend_side")
+            .filter(|v| v.predicate.starts_with("conic_"))
             .collect();
-        assert!(
-            sided.is_empty(),
-            "{label}: no elliptic edge takes a side: {sided:?}"
-        );
+        assert!(bent.is_empty(), "{label}: no edge's bend is read: {bent:?}");
     }
 }
 
