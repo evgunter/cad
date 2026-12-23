@@ -1106,7 +1106,7 @@ impl ProfileEdit {
     /// a held program the document does not hold and that is not landing,
     /// or a blank row.
     pub(crate) fn discardable(&self) -> bool {
-        self.differs_from_base() || self.has_blank()
+        self.differs_from_base() && self.offer.landing().is_none() || self.has_blank()
     }
 
     /// **A change was made to the draft**: it waits to be offered.
