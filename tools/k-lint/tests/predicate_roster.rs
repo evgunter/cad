@@ -109,7 +109,7 @@ struct MintSpelling {
 /// The lanes' spelling: `props/quad/run.rs`'s funnel wrapper over
 /// `geom_core::k_stats::decide`.
 const LANE_MINTS: MintSpelling = MintSpelling {
-    call: "classify_len_as::<T>(",
+    call: "classify_len_as::<_, T>(",
     bare: "classify_len_as",
     decl: Some("fn classify_len_as"),
 };
@@ -204,7 +204,7 @@ fn mint_files() -> &'static [(usize, String, String)] {
 /// [`mint_sites`] parses a source's call exactly; its bare name and
 /// declaration head are what make that parse's COVERAGE checkable.
 /// Every occurrence of the bare name in a source must be a parsed call
-/// or the declaration itself, so a site respelled `classify_len_as:: <T>(`
+/// or the declaration itself, so a site respelled `classify_len_as:: <_, T>(`
 /// — still a call, no longer the spelling — reds rather than silently
 /// leaving the population the other pins quantify over.
 const MINT_CALL: &str = LANE_MINTS.call;
@@ -559,12 +559,12 @@ fn no_production_door_states_an_eps_derived_resolution() {
 #[test]
 fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     let decoyed = concat!(
-        "/// classify_len_as::<T>(\"decoy_doc\", Margin::of(target_len - w), band)\n",
-        "const Q: &str = \"classify_len_as::<T>(\\\"decoy_str\\\", Margin::of(x), band)\";\n",
+        "/// classify_len_as::<_, T>(\"decoy_doc\", Margin::of(target_len - w), band)\n",
+        "const Q: &str = \"classify_len_as::<_, T>(\\\"decoy_str\\\", Margin::of(x), band)\";\n",
         "fn classify_len_as<T: Decide>(n: &str, m: Margin, b: Band) -> R { decide(n, m, b) }\n",
-        "    if classify_len_as::<T>(\n        \"props_quad_converged\",\n",
+        "    if classify_len_as::<_, T>(\n        \"props_quad_converged\",\n",
         "        Margin::of(target_len - width_len),\n        band,\n    )? == Sign::Positive\n",
-        "    { classify_len_as::<T>(\"props_quad_face_extent\", Margin::over_lever(a, p), band)?; }\n"
+        "    { classify_len_as::<_, T>(\"props_quad_face_extent\", Margin::over_lever(a, p), band)?; }\n"
     );
     assert_eq!(
         decoyed.matches(MINT_CALL).count(),
@@ -591,7 +591,10 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     );
 
     // A call the parse cannot read is a refusal, not an absence.
-    let respelled = decoyed.replace("if classify_len_as::<T>(", "if classify_len_as:: <T>(");
+    let respelled = decoyed.replace(
+        "if classify_len_as::<_, T>(",
+        "if classify_len_as:: <_, T>(",
+    );
     let refused = std::panic::catch_unwind(|| {
         mint_sites(
             LANE_MINTS,
@@ -612,7 +615,7 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     // A mint short a rostered name reds the roster check, and the
     // refusal names what WAS minted — so a fixture minting some other
     // name is not interchangeable with this one.
-    let short = "let x = classify_len_as::<T>(\"other_name\", Margin::of(m), b);";
+    let short = "let x = classify_len_as::<_, T>(\"other_name\", Margin::of(m), b);";
     let minted = mint_sites(
         LANE_MINTS,
         &source::code_only(short),
@@ -647,19 +650,19 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
 #[test]
 fn the_test_module_exclusion_blanks_the_module_and_no_kernel_mint() {
     let fixture = concat!(
-        "fn before<T: Decide>() { classify_len_as::<T>(\"before_tests\", Margin::of(a), band); }\n",
+        "fn before<T: Decide>() { classify_len_as::<_, T>(\"before_tests\", Margin::of(a), band); }\n",
         "fn hooked<T: Decide>() {\n",
         "    #[cfg(test)]\n",
         "    tests::HOOK.with(|h| h.set(true));\n",
-        "    classify_len_as::<T>(\"after_a_test_hook\", Margin::of(b), band);\n",
+        "    classify_len_as::<_, T>(\"after_a_test_hook\", Margin::of(b), band);\n",
         "}\n",
         "#[cfg(test)]\n",
         "#[allow(clippy::unwrap_used)]\n",
         "mod tests {\n",
         "    fn pins() { classify_len_as::<f64>(\"a_test_call\", Margin::of(c), band); }\n",
-        "    fn nested() { if x { classify_len_as::<T>(\"in_tests\", Margin::of(d), band); } }\n",
+        "    fn nested() { if x { classify_len_as::<_, T>(\"in_tests\", Margin::of(d), band); } }\n",
         "}\n",
-        "fn after<T: Decide>() { classify_len_as::<T>(\"after_tests\", Margin::of(e), band); }\n",
+        "fn after<T: Decide>() { classify_len_as::<_, T>(\"after_tests\", Margin::of(e), band); }\n",
     );
 
     // Unexcluded, the test's concrete-scalar call is what reds the
