@@ -199,6 +199,12 @@ pub(crate) fn cases() -> Vec<(String, ProfileDoc)> {
             crate::m10_derived_frame_tilted_interval::boss_on_tilted(tol.eps(), d),
         ));
     }
+    for bore in [false, true] {
+        let doc = crate::gap_reads_a_cell_against_a_round_face::zz_round_gap(bore);
+        let ids: Vec<VarId> = vars(&doc).iter().map(|x| x.0).collect();
+        out.push((format!("round_gap_{bore}_eps16"), boxed(&doc, &ids, h)));
+        out.push((format!("round_gap_{bore}"), doc));
+    }
     for cd in crate::corpus::documents() {
         let ids: Vec<VarId> = vars(&cd.doc).iter().map(|x| x.0).collect();
         if ids.is_empty() {

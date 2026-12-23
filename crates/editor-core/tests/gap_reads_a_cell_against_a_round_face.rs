@@ -472,3 +472,28 @@ fn the_dual_pass_reads_the_radius_where_a_cell_meets_the_axis() {
         }
     }
 }
+
+/// Harness: the row's driven document, its claims included.
+pub(crate) fn zz_round_gap(bore: bool) -> ProfileDoc {
+    let (doc, wall_ref, edge, _) = round_wall(bore, corner(bore));
+    let (doc, m) = gap_node(&doc, &wall_ref, &edge);
+    let nominal = value::<f64>(&doc, m).expect("f64 reads");
+    let read = crate::fixture::value_of(&doc, m);
+    let (doc, _) = insert(
+        doc,
+        Node::Assertion(editor_core::Claim::Value {
+            value: read.clone(),
+            bound: len(nominal + 2.0 * H),
+            relation: AssertionRelation::AtMost,
+        }),
+    );
+    let (doc, _) = insert(
+        doc,
+        Node::Assertion(editor_core::Claim::Value {
+            value: read,
+            bound: len(nominal - 2.0 * H),
+            relation: AssertionRelation::AtLeast,
+        }),
+    );
+    doc
+}
