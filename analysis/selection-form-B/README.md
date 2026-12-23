@@ -75,3 +75,6 @@ for each to `crates/geom-brep/Cargo.toml`.
   lines Form A's `zz_probe` prints.
 - `zz_c.rs`: each pose through `geom_brep::pair_section` and its
   `carry` with the march, under today's gap and under Form A's.
+- `repose-on-form-A.diff`: Form A's `gap.rs` (b74507d13) with this
+  probe's re-posing behind `GAP_REPOSE=1`, as run on
+  `sectarms/graze-row-reference` (1cb56be2a) with `GAP_MODE=wp`.

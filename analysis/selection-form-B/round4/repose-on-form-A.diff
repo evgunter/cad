@@ -1,0 +1,27 @@
+diff --git a/crates/geom-brep/src/pair_section/gap.rs b/crates/geom-brep/src/pair_section/gap.rs
+index 93514f300..45157713e 100644
+--- a/crates/geom-brep/src/pair_section/gap.rs
++++ b/crates/geom-brep/src/pair_section/gap.rs
+@@ -929,6 +929,22 @@ pub(crate) fn critical_gap<T: Decide>(
+             Ok(Gap::Tangent { margin, .. }) => Ok(Gap::Tangent { margin, at: core.circle.frame().origin() }),
+             Err(e) => Err(e),
+         }
++    } else if std::env::var_os("GAP_REPOSE").is_some() {
++        // B's re-posing: the spine's anchor to the origin, the core centre to
++        // its offset from it (a line's anchor slid to the centre's foot).
++        let zero = Point3::origin();
++        let c = core.circle.frame().origin();
++        let (e, sp) = match spine {
++            Spine::Line(l) => {
++                let e = c - l.origin;
++                let d = l.dir.get();
++                (e - d * e.dot(d), Spine::Line(geom::Line { origin: zero, dir: l.dir }))
++            }
++            Spine::Circle { axis, radius } => (c - axis.origin, Spine::Circle { axis: geom::Line { origin: zero, dir: axis.dir }, radius }),
++            Spine::Cone { axis, cos, sin } => (c - axis.origin, Spine::Cone { axis: geom::Line { origin: zero, dir: axis.dir }, cos, sin }),
++        };
++        let core2 = Core { circle: core.circle.placed(|f| f.with_origin(zero + e)) };
++        critical_gap_at(core2, sp, radii, rows, band)
+     } else {
+         critical_gap_at(core, spine, radii, rows, band)
+     };
