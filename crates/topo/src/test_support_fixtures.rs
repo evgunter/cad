@@ -2871,7 +2871,8 @@ pub(crate) fn whole_period_gap_over_a_box<R>(
 /// that does not certify lifts to through
 /// `geom_core::Interval::from_certified`.
 pub fn trv(x: f64) -> geom_core::Interval {
-    use geom_core::{Bounds, Real};
+    use geom_core::Real;
+    use geom_core::test_support::RawEnds as _;
     let refused =
         geom_core::Interval::from_bounds(x, x) + geom_core::Interval::from_bounds(-1.0, 0.0).sqrt();
     assert!(

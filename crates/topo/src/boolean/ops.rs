@@ -2827,7 +2827,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         evented,
         |s| path.names(s),
         stop,
-        &crate::separating::OperandAxes::new(boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
     )
 }
 
@@ -7650,7 +7650,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     let pad = boxes::sweep_pad(band);
-    let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
@@ -7933,10 +7933,16 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             }
                         }
                     }
-                    // `Approx` joins the no-wired-arm refusal, not the
-                    // section pass: the pair-scoped operand gate refuses
-                    // it by kind before this scan runs.
-                    geom::Surface::Approx(_) => {
+                    // The section pass's: never an escape face, so the one
+                    // question is disjointness. [`section_pass_takes`] names
+                    // every kind, so a new one is placed there or does not
+                    // compile.
+                    other if section_pass_takes(other) => {}
+                    // Neither the scan nor the section pass has a section
+                    // for the rest: an approximated face (the pair-scoped
+                    // operand gate refuses it by kind before this scan
+                    // runs) and a spindle.
+                    _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
                         // a face whose box cannot meet the ball's
@@ -7959,17 +7965,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             face: yf,
                             kind: y_row.surface.kind(),
                         });
-                    }
-                    // Every other kind's pairs with a sphere are the
-                    // section pass's ([`section_pass_takes`]): never an
-                    // escape face, so the one question is disjointness.
-                    other => {
-                        if !section_pass_takes(other) {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "extent scan: a surface kind neither the scan nor the \
-                                       section pass takes",
-                            });
-                        }
                     }
                 }
             }
@@ -8101,14 +8096,14 @@ fn sphere_pair_cut<T: Decide>(
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
 fn ball_may_reach<T: geom_brep::ScalarLanes>(
-    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
+    // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
 ) -> bool {
-    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
+    // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     face_box.overlaps(ball_box)
         && !crate::separating::apart(
             (y, crate::separating::Item::Face(yf)),
@@ -11773,7 +11768,7 @@ mod tests {
         ] {
             let other = brick::<f64>(x, y, z, tol);
             // Each brick its own cell: the axes are read off this pair.
-            let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+            let axes = crate::separating::OperandAxes::new();
             for (yf, _) in other.faces() {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");

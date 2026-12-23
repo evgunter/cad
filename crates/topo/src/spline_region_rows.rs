@@ -2149,7 +2149,7 @@ fn a_halving_is_the_kernels_cut_at_the_half_bit_for_bit() {
             .iter()
             .map(|h| {
                 h.map(|c| {
-                    c.structure_bracket()
+                    c.unasked_ends()
                         .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
                 })
             })

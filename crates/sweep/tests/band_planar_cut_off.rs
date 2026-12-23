@@ -18,6 +18,7 @@ use core::f64::consts::PI;
 
 use geom::{Curve3, Surface};
 use geom_core::RigidMotion;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Real, Tol};
 use profile::SketchPlane;
 use sweep::blend::END_FACE_CURVED;
