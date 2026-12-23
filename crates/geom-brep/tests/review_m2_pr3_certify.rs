@@ -1082,7 +1082,8 @@ fn fixed_n3_near_collinear_normal_documented_under_determination() {
 // =====================================================================
 mod interval_lane {
     use super::*;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use crate::shared::point::{p3, v3};
 

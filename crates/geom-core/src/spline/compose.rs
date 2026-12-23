@@ -217,7 +217,7 @@ impl<'a> CurveCertData<'a> {
                 n.iter()
                     .zip(w)
                     .try_fold(None, |acc: Option<Interval>, (n, w)| {
-                        (w.lo() > 0.0).then(|| {
+                        w.ends().is_some_and(|w| w.lo() > 0.0).then(|| {
                             let ratio = *n / *w;
                             Some(acc.map_or(ratio, |a| Interval::hull(a, ratio)))
                         })
@@ -1546,11 +1546,10 @@ fn torus_by_span(
 }
 
 /// A bracket's middle: the `f64` control data a span's torus pose is read
-/// from ([`TorusPose::of`]). The pose's anchor is built from it, and the
+/// from ([`TorusPose::of`]), NaN where it has none. The pose's anchor is built from it, and the
 /// form is the same polynomial whichever pose and anchor are read.
 fn mid(x: Interval) -> f64 {
-    use crate::real::Bounds;
-    crate::mid_param(x.lo(), x.hi())
+    crate::interval::middle_of(x)
 }
 
 /// The exact-rational oracle the containment rows below compare against,
@@ -1565,10 +1564,10 @@ pub(crate) mod exact_q;
 mod tests {
     use super::exact_q::{Q, QInt};
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::algebra::insert_knot_plan;
     use crate::spline::basis;
     use crate::spline::knots::{InteriorKnot, find_span_in};
+    use crate::test_support::RawEnds as _;
     use num_bigint::BigInt;
 
     /// **A row squared is the general product, bit for bit**: rows of
@@ -1610,8 +1609,8 @@ mod tests {
             r.iter()
                 .map(|c| {
                     (
-                        Bounds::lo(*c).to_bits(),
-                        Bounds::hi(*c).to_bits(),
+                        crate::test_support::RawEnds::lo(*c).to_bits(),
+                        crate::test_support::RawEnds::hi(*c).to_bits(),
                         c.is_certified(),
                     )
                 })

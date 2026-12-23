@@ -495,7 +495,7 @@ fn a_parts_controls_are_the_nets_restricted_to_it() {
             assert_eq!(got.len(), want.len(), "part {j}");
             for ((g, gw), (c, cw)) in got.iter().zip(&want) {
                 let ends = |x: Interval| {
-                    use geom_core::Bounds;
+                    use geom_core::test_support::RawEnds;
                     (x.lo().to_bits(), x.hi().to_bits(), x.is_certified())
                 };
                 let of = |c: &geom_core::Vec3<Interval>, w: Interval| [c.x, c.y, c.z, w].map(ends);
@@ -608,7 +608,7 @@ fn check_4(
     ProjectedImage<geom_core::Interval>,
     u64,
 ) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -666,7 +666,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
 /// its whole domain at `Interval`, its spans read in `parts`
 /// ([`projected::check_4_terms`]): its upper end.
 fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts: Parts) -> f64 {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),

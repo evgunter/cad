@@ -22,6 +22,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::band_open_mixed_chain::chamfer_row;
 use crate::common::interval::iv;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::fillet_edges;

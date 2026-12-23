@@ -454,7 +454,8 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
 /// sliver, and r = 0.201 refuses with an enclosure about −0.001.
 mod interval_lane {
     use crate::common::interval::{iv, p2, v3};
-    use geom_core::{Bounds, Interval, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Tol};
     use sweep::blend::BlendError;
     use sweep::blend::build::fillet_edges;
     use sweep::test_support::{cube, finished, prism};

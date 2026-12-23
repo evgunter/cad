@@ -1113,8 +1113,8 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
 /// has no bracket or the clipped span is empty: the caller reads the
 /// whole net.
 fn net_span_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> Option<ChartWindow<T>> {
-    let (a, _) = t0.structure_bracket()?;
-    let (_, b) = t1.structure_bracket()?;
+    let (a, _) = t0.structure_ends().map(geom_core::Ends::pair)?;
+    let (_, b) = t1.structure_ends().map(geom_core::Ends::pair)?;
     let (lo, hi) = image.domain();
     let range = geom_core::spline::ParamRange::new(a.max(lo), b.min(hi))?;
     point_hull(projected::image_controls_over(image, range)?)
@@ -2060,7 +2060,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// projected one), it is a [`Pcurve::Fitted`] fit, which nothing
     /// maps, or its scaled knots collapse.
     pub fn stretched(&self, k: T) -> Result<Self, Unstretched> {
-        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let zero = |x: T| x.point_value() == Some(0.0);
         let channel = |c: &Channel<T>| match *c {
             Channel::Angle { phase, winding: 0 } => Ok(Channel::Angle { phase, winding: 0 }),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
@@ -4175,21 +4175,17 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
 /// interval is not the edge's.
 fn certified_lower(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.lo()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::lo)
 }
 
 /// [`certified_lower`]'s upper end.
 fn certified_upper(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.hi()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::hi)
 }
 
 /// Whether a control of `n` whose support meets `(a, b)` does not
@@ -4236,6 +4232,17 @@ pub(crate) enum Parts {
 /// A Bézier part's control points and weights, in order.
 type Controls = Vec<(geom_core::Vec3<geom_core::Interval>, geom_core::Interval)>;
 
+/// The least and the greatest end of `xs`, `(∞, −∞)` over none; `None`
+/// where one does not certify.
+fn ends_hull(xs: impl IntoIterator<Item = geom_core::Interval>) -> Option<(f64, f64)> {
+    use geom_core::Bounds as _;
+    xs.into_iter()
+        .try_fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            let x = x.ends()?;
+            Some((lo.min(x.lo()), hi.max(x.hi())))
+        })
+}
+
 impl Parts {
     /// The memo keys' one spelling of the rule.
     fn key(self) -> u64 {
@@ -4280,18 +4287,16 @@ impl Parts {
                         let extent = |at: fn(
                             &geom_core::Vec3<geom_core::Interval>,
                         ) -> geom_core::Interval| {
-                            let (lo, hi) = controls
-                                .iter()
-                                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (c, _)| {
-                                    (lo.min(at(c).lo()), hi.max(at(c).hi()))
-                                });
-                            hi - lo
+                            ends_hull(controls.iter().map(|(c, _)| at(c)))
+                                .map_or(f64::NAN, |(lo, hi)| hi - lo)
                         };
                         let size = libm::hypot(
                             libm::hypot(extent(|c| c.x), extent(|c| c.y)),
                             extent(|c| c.z),
                         );
-                        size <= crate::props::taylor::PIECE_TURN * axis.lo()
+                        axis.ends().is_some_and(|axis| {
+                            size <= crate::props::taylor::PIECE_TURN * axis.lo()
+                        })
                     },
                 )
             }
@@ -4713,7 +4718,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         if let Surface::Spindle { frame, sheet, .. } = *surface {
             let minor_radius = sheet.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
-            let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+            let mid = |x: T| x.middle().unwrap_or(f64::NAN);
             let on_axis = |t: T| {
                 let d = carrier.eval(t) - center;
                 let rho2 = mid(d.dot(d)) - mid(d.dot(axis).powi(2)) / mid(axis.dot(axis));
@@ -5642,13 +5647,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         FittedChart::Patch(surface, class) => {
             let window = |lane: &[geom_core::Interval]| {
-                lane.iter()
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-                        (
-                            lo.min(geom_core::Bounds::lo(*c)),
-                            hi.max(geom_core::Bounds::hi(*c)),
-                        )
-                    })
+                ends_hull(lane.iter().copied()).unwrap_or((f64::NAN, f64::NAN))
             };
             let chart = geom_core::scalar_map::Reads::read_brackets(surface);
             held = patch::patch(
@@ -8543,7 +8542,7 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     // Squared once, as `orthonormal_chart` squares the stated frame, and
     // then held.
     let (origin, axis) = (stated.origin(), stated.square().axis);
-    let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
+    let size = |x: T| x.middle().unwrap_or(f64::NAN).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
     let (zero, one) = (T::zero(), T::one());
     let basis = if ax <= ay && ax <= az {
@@ -11196,10 +11195,10 @@ pub fn iso_arc_spans(breaks: &KnotVector) -> usize {
 /// chart parameter `g` is the arc's own monotone map, not clamped.
 pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T) -> bool {
     match (
-        t0.structure_bracket(),
-        t1.structure_bracket(),
-        start.structure_bracket(),
-        (start + angle).structure_bracket(),
+        t0.structure_ends().map(geom_core::Ends::pair),
+        t1.structure_ends().map(geom_core::Ends::pair),
+        start.structure_ends().map(geom_core::Ends::pair),
+        (start + angle).structure_ends().map(geom_core::Ends::pair),
     ) {
         (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
         _ => false,
@@ -16818,7 +16817,8 @@ mod tests {
     /// of the image's is a miss; the near ends may cross by rounding.
     #[test]
     fn the_harmonic_span_box_encloses_its_image_at_interval() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         for row in &SPAN_BOX_ROWS {
             let (pcurve, t0, t1) = harmonic_row::<Interval>(row);
             let b = pcurve.chart_box(t0, t1);
@@ -19307,7 +19307,7 @@ mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, Point3, Real, Vec3};
+    use geom_core::{Band, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.
@@ -19342,7 +19342,13 @@ mod limb2_memo_rows {
         use geom_core::spline::SpanLocate as _;
         let x = geom_core::Interval::from_bounds(-1.0, 2.0 * hi * hi);
         let x = x.sqrt().clip_to(lo, hi);
-        assert!(!x.is_certified() && (Bounds::lo(x), Bounds::hi(x)) == (lo, hi));
+        assert!(
+            !x.is_certified()
+                && (
+                    geom_core::test_support::RawEnds::lo(x),
+                    geom_core::test_support::RawEnds::hi(x)
+                ) == (lo, hi)
+        );
         x
     }
 
@@ -19469,13 +19475,16 @@ mod limb2_memo_rows {
                 cuts,
             };
             let knots = n.knot_values().runs().flat_map(|(k, m)| {
-                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, |(lo, _)| lo), m)
+                core::iter::repeat_n(
+                    k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo),
+                    m,
+                )
             });
             let knots = KnotVector::clamped(knots.collect(), n.knot_values().degree()).unwrap();
             let weights: Vec<f64> = n
                 .weights()
                 .iter()
-                .map(|w| w.certified_bracket().map_or(f64::NAN, |(lo, _)| lo))
+                .map(|w| w.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo))
                 .collect();
             let channel = (&knots, &weights[..]);
             let computed = core::cell::Cell::new(false);
@@ -19840,10 +19849,10 @@ mod limb2_memo_rows {
         assert!(apart, "two frames that state the same and read apart");
     }
 
-    /// **An uncertified scalar is keyed with its ends**, which the rounds
-    /// read: a window's end and a spline's weight, each read after another
-    /// that does not certify either. Red under a key that writes every
-    /// uncertified scalar as one word.
+    /// **An uncertified scalar is keyed with its ends**: two write two keys,
+    /// and a window's end and a spline's weight, each read after another
+    /// that does not certify either, read what they read alone. Red under a
+    /// key that writes every uncertified scalar as one word.
     #[test]
     fn two_uncertified_scalars_share_no_round() {
         use geom_core::scalar_map::Included;
@@ -19854,20 +19863,37 @@ mod limb2_memo_rows {
             by_rounds(|| limb2_offset_sup(c, window, &s, super::Limb2Locus::Face, band))
         };
         let window = |hi: f64| read(&c, (lift(0.2), uncertified(hi, hi)));
-        let apart = differ_and_do_not_share("window", || window(2.9), || window(0.5));
-        assert!(apart, "the two windows read apart");
+        differ_and_do_not_share("window", || window(2.9), || window(0.5));
+        let written = |x: f64| {
+            let mut words = crate::memo::Words::new();
+            words.scalars(&[uncertified(x, x)]);
+            words
+        };
+        assert_ne!(written(2.9), written(0.5), "two scalars, two keys");
         let spline = |weight: f64| {
             let control = [1.5, 4.0, 1.5, 1.5, 1.5];
             let control = control.map(|x| Point3::new(lift(x), lift(0.0), lift(0.5)));
             let mut weights = vec![lift(1.0); 5];
-            weights[1] = uncertified(weight, weight);
+            // The mint refuses an uncertified weight, so a walk puts it in.
+            let stand_in = 3.0;
+            weights[1] = lift(stand_in);
             let on = geom_core::spline::Knots::from(knots(DOUBLE_KNOT)).included();
-            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights);
-            let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights).unwrap();
+            let net = net.fixture_at(|x: geom_core::Interval| {
+                if geom_core::test_support::RawEnds::lo(x) == stand_in {
+                    uncertified(weight, weight)
+                } else {
+                    x
+                }
+            });
+            assert!(
+                !net.weights()[1].is_certified(),
+                "the weight is uncertified"
+            );
+            let c = Curve3::Nurbs(std::sync::Arc::new(net));
             read(&c, (lift(0.0), lift(1.0)))
         };
-        let apart = differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
-        assert!(apart, "the two weights read apart");
+        differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
     }
 
     /// The words of the round over `window` against `locus` in `parts`
@@ -20660,7 +20686,8 @@ mod cylinder_rim_rows {
     use super::{Axial, cylinder_rim_axial};
     use geom_core::interval::Interval;
     use geom_core::predicate::Band;
-    use geom_core::{Bounds, Decide, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Decide, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
@@ -20983,7 +21010,8 @@ mod row_support_rows {
     /// one value. Red under a comparison of the bounds alone.
     #[test]
     fn an_interval_of_another_decoration_is_not_the_same_value() {
-        use geom_core::{Bounds as _, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real};
         let clamped = Interval::from_bounds(-1.0, 4.0).sqrt();
         let plain = Interval::from_bounds(0.0, 2.0);
         assert!(plain.same_value(plain), "itself");

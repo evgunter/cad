@@ -457,7 +457,7 @@ pub fn diagonal_in_span(
         return None;
     }
     let (lo, hi) = (knots[s], knots[s + 1]);
-    if !(t.is_certified() && Bounds::lo(t) >= lo && Bounds::hi(t) <= hi) {
+    if !t.ends().is_some_and(|t| t.lo() >= lo && t.hi() <= hi) {
         return None;
     }
     let ratio = slice_ratio(knots, p, s);
@@ -553,7 +553,7 @@ fn span_restrict_rows<const N: usize>(
 fn whole_bezier_span(span: Span<'_>, (a, b): (Interval, Interval)) -> bool {
     use crate::real::Bounds as _;
     let (p, s, t) = span_knots(span);
-    let point_at = |x: Interval, k: f64| x.is_certified() && x.lo() == k && x.hi() == k;
+    let point_at = |x: Interval, k: f64| x.ends().and_then(crate::Ends::point) == Some(k);
     // Indexing justified as `span_ratio`'s: `p ≤ s` and `s + p < t.len()`.
     point_at(a, t[s])
         && point_at(b, t[s + 1])
@@ -654,8 +654,8 @@ impl Span<'_> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::{KnotVector, SpanLocate};
+    use crate::test_support::RawEnds as _;
 
     fn bits(v: &[Interval]) -> Vec<(u64, u64)> {
         v.iter()
@@ -926,7 +926,7 @@ mod tests {
             let (span, ends) = (kv.span_at(0.1).unwrap(), (0.1, 0.4));
             let held_ends = (lift(ends.0), lift(ends.1));
             let cut = |w: [&[T]; 4]| T::restrict_windows(w, span, &held, ends, held_ends);
-            let read = |x: &Vec<T>| x.iter().map(|c| c.structure_bracket()).collect::<Vec<_>>();
+            let read = |x: &Vec<T>| x.iter().map(|c| c.structure_ends()).collect::<Vec<_>>();
             let whole = &row[..3];
             let alone = cut([whole; 4]);
             assert!(
