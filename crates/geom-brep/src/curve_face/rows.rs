@@ -571,7 +571,3 @@ fn choosing_a_crossings_part_leaves_no_record() {
         );
     });
 }
-
-/// The pose's rows' prefix: the table's own ([`super::TABLE_K_PREFIX`]),
-/// named for the module that decides them.
-const POSE_PREFIX: &str = "curve_face_pose_";
