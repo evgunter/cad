@@ -19,7 +19,7 @@
 //! Either way the pass that saw the change is discarded and drawn
 //! again with the room taken up, so no frame paints a row displaced. A
 //! pointer inside a block is on what changed, and is not held. Once the
-//! pointer leaves the pane's rows, or the selection changes, the
+//! pointer leaves the pane's rows, or what the pane edits changes, the
 //! reserved room and the held scroll are given back: what the person
 //! is not pointing at lays out as it would with no hold. That pass too
 //! is drawn again, so the frame the pointer leaves on shows the rows
@@ -75,7 +75,7 @@
 
 use eframe::egui;
 
-use crate::session::Selection;
+use crate::tools::Edited;
 
 /// **The passes a frame may take: three.** egui's default is two: the
 /// hold asks for the second when a block above the pointer changed on
@@ -104,9 +104,9 @@ type Placed = (f32, f32);
 /// **The hold the pane carries between frames.**
 #[derive(Clone, Debug, Default)]
 struct Hold {
-    /// The selection the blocks were measured under: a new one is a
+    /// What the pane edited when the blocks were measured: another is a
     /// new layout, and is not held to the last one's.
-    selection: Selection,
+    edited: Edited,
     /// Each block as the last frame's last pass placed it: the layout
     /// this frame started from, which every pass of it is judged
     /// against.
@@ -258,8 +258,8 @@ pub(crate) fn outstanding(ctx: &egui::Context) -> (f32, f32) {
 }
 
 /// **Take up what the blocks did this pass**, at the pane's foot, under
-/// `selection`. Pads the foot while a held scroll is outstanding.
-pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
+/// `edited`. Pads the foot while a held scroll is outstanding.
+pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
     let mut hold = load(ui.ctx());
     let now = core::mem::take(&mut hold.now);
     // A frame's first pass starts from where the last frame ended; a
@@ -301,7 +301,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     let (reserved, scrolled) = (hold.reserved, hold.scrolled);
     let was = hold.base.clone();
     let pointer = hold.pointer;
-    if hold.selection != *selection || pointer.is_none() {
+    if hold.edited != *edited || pointer.is_none() {
         // Given back: nothing the person points at is held. The pass is
         // drawn again with the room given back, so what the person aims
         // at from this frame is where the pointer arrives.
@@ -316,7 +316,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         hold.base = shifted(now, hold.scrolled - hold.reserved);
         hold.reserved = 0.0;
         hold.scrolled = 0.0;
-        hold.selection = selection.clone();
+        hold.edited = edited.clone();
         hold.taken = 0.0;
     } else if let Some(pointer) = pointer.filter(|_| !was.is_empty()) {
         // (A first pass has no layout before it to hold to.)
@@ -557,7 +557,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(600.0);
-                        settle(ui, &Selection::None);
+                        settle(ui, &Edited::default());
                     });
             });
             frame.set(frame.get() + 1);
@@ -626,7 +626,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(600.0);
-                        settle(ui, &Selection::None);
+                        settle(ui, &Edited::default());
                     });
             });
             frame.set(frame.get() + 1);
@@ -794,7 +794,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(if tall { 600.0 } else { 20.0 });
-                        settle(ui, &Selection::None);
+                        settle(ui, &Edited::default());
                     });
             });
             output.textures_delta.clear();
@@ -880,7 +880,7 @@ mod tests {
                                 .order(egui::Order::Foreground)
                                 .fixed_pos(row.rect.left_bottom() + egui::vec2(0.0, 60.0))
                                 .show(ui.ctx(), |ui| item.set(ui.label("ITEM").rect));
-                            settle(ui, &Selection::None);
+                            settle(ui, &Edited::default());
                         });
                 });
                 output.textures_delta.clear();
@@ -937,7 +937,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(600.0);
-                        settle(ui, &Selection::None);
+                        settle(ui, &Edited::default());
                     });
             });
             output.textures_delta.clear();
@@ -1172,7 +1172,7 @@ mod reviewer_tests {
                             }
                             ui.add_space(scene.tail);
                             foot.set(ui.min_rect().bottom());
-                            settle(ui, &Selection::None);
+                            settle(ui, &Edited::default());
                         });
                 });
                 if let Some((order, rect)) = scene.foreign {

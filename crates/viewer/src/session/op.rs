@@ -2168,9 +2168,6 @@ impl SessionOp {
             // A finding's button (`crate::recourse`): the person is
             // reading the finding, and asked for no node.
             Self::AssertQuieting { .. } => false,
-            // Selected as well, its rows would stand twice in the pane:
-            // in the editor, and under it as the selected node's.
-            Self::Place { .. } => false,
             op => op.creates_a_node(),
         }
     }

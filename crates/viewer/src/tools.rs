@@ -18,6 +18,10 @@
 //! written down. A tool added to the set cannot be forgotten by an
 //! exclusivity rule that no longer exists.
 //!
+//! The Properties pane would be a second reader of the same click, were
+//! it to edit the selection a tool's pick moves, so what it edits is one
+//! value here too: [`Edited`], the open tool or else the selection.
+//!
 //! **The four per-tool rules here are policy and name every tool** —
 //! the pick routing, the survival step, the cursor narrowing, the
 //! close-on-commit edit. The READ door is not one of them: each typed
@@ -736,6 +740,35 @@ fn placement_dropped(said: &pncad::document::SpokenNode, why: DropWhy) -> Droppe
     }
 }
 
+/// **What the Properties pane edits**: one thing, so a click has one
+/// reader. Derived from the open tool and the selection
+/// ([`Tools::edited`]) and held by nothing that outlives a frame, but
+/// for the pane's hold, which compares it with the last frame's.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edited {
+    /// The open tool, whatever is selected: a click is its pick.
+    Tool(ToolKind),
+    /// With no tool open, the selection.
+    Selection(Selection),
+}
+
+impl Default for Edited {
+    fn default() -> Self {
+        Self::Selection(Selection::None)
+    }
+}
+
+impl Edited {
+    /// The node whose own values the pane edits: the selection's, and
+    /// none under a tool.
+    pub fn node(&self) -> Option<RecipeNodeId> {
+        match self {
+            Self::Tool(_) => None,
+            Self::Selection(selection) => selection.node(),
+        }
+    }
+}
+
 impl Tools {
     /// No tool open.
     pub fn new() -> Self {
@@ -858,6 +891,14 @@ impl Tools {
     /// Which tool is open, if any.
     pub fn open_kind(&self) -> Option<ToolKind> {
         self.open.as_ref().map(OpenTool::kind)
+    }
+
+    /// **What the Properties pane edits**, with `selection` selected.
+    pub fn edited(&self, selection: &Selection) -> Edited {
+        match self.open_kind() {
+            Some(kind) => Edited::Tool(kind),
+            None => Edited::Selection(selection.clone()),
+        }
     }
 
     /// The open placement editor, by reference (the read-door rule on

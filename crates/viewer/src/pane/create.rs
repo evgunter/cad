@@ -1220,32 +1220,21 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The open tool, in the inspector's first rows**: its prompt, its
-    /// picks and its commit — one dispatch on which tool is open
-    /// ([`crate::tools::Tools::open_kind`]), then the part chooser where
-    /// it is open. Nothing at all while none is.
-    pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui) {
-        let open = self.tools.open_kind();
+    /// picks and its commit — one dispatch on which tool is open.
+    pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui, open: ToolKind) {
         match open {
-            Some(ToolKind::Place) => self.place_tool_ui(ui),
-            Some(ToolKind::Boolean) => self.boolean_tool_ui(ui),
-            Some(ToolKind::Split) => self.split_tool_ui(ui),
-            Some(ToolKind::Pattern) => self.pattern_tool_ui(ui),
-            Some(ToolKind::Blend) => self.blend_tool_ui(ui),
-            Some(ToolKind::Part) => self.projection_tool_ui(ui),
-            Some(ToolKind::Mirror) => self.mirror_tool_ui(ui),
-            Some(ToolKind::Assertion) => self.assertion_tool_ui(ui),
-            Some(ToolKind::Loft) => self.loft_tool_ui(ui),
-            Some(ToolKind::Shell) => self.shell_tool_ui(ui),
-            Some(ToolKind::Repick) => self.repick_tool_ui(ui),
-            Some(ToolKind::ProfileOnFace) => self.profile_on_face_ui(ui),
-            None => {}
-        }
-        if open != Some(ToolKind::Place) {
-            self.drafts.sync_placement_edits(None, &[]);
-        }
-        self.add_part_ui(ui);
-        if open.is_some() {
-            ui.separator();
+            ToolKind::Place => self.place_tool_ui(ui),
+            ToolKind::Boolean => self.boolean_tool_ui(ui),
+            ToolKind::Split => self.split_tool_ui(ui),
+            ToolKind::Pattern => self.pattern_tool_ui(ui),
+            ToolKind::Blend => self.blend_tool_ui(ui),
+            ToolKind::Part => self.projection_tool_ui(ui),
+            ToolKind::Mirror => self.mirror_tool_ui(ui),
+            ToolKind::Assertion => self.assertion_tool_ui(ui),
+            ToolKind::Loft => self.loft_tool_ui(ui),
+            ToolKind::Shell => self.shell_tool_ui(ui),
+            ToolKind::Repick => self.repick_tool_ui(ui),
+            ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
         }
     }
 

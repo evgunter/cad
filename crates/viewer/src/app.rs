@@ -3135,13 +3135,13 @@ impl eframe::App for ViewerApp {
         // for another, so the picture catches up on the next one
         // rather than waiting for the next input event.
         //
-        // The edit draft is brought up to the document FIRST: a
-        // selection that left its node drops it, and an undo that
+        // The edit draft is brought up to the document FIRST: the pane
+        // editing something else drops it, and an undo that
         // changed its program reloads it — so the preview taken below
         // is of the draft the pane is about to show, not last frame's.
         self.drafts.sync_profile_edit(
             self.session.committed_doc(),
-            self.session.selection().node(),
+            &self.tools.edited(self.session.selection()),
         );
         let held = self
             .drafts

@@ -513,17 +513,17 @@ fn every_way_out_of_a_held_draft_says_it() {
         (
             "a tool's menu entry",
             Box::new(|tools| tools.open(ToolKind::Boolean)),
-            "another tool was opened",
+            "a tool was opened",
         ),
         (
             "the profile-on-a-face entry",
             Box::new(|tools| tools.open(ToolKind::ProfileOnFace)),
-            "another tool was opened",
+            "a tool was opened",
         ),
         (
             "a finding's assertion",
             Box::new(|tools| tools.open_assertion(viewer::combine::AssertionTool::new())),
-            "another tool was opened",
+            "a tool was opened",
         ),
         (
             "edit placement on another node",

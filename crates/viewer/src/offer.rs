@@ -151,7 +151,7 @@ pub enum DropWhy {
     Undo,
     /// The editor was closed by its own button.
     Closed,
-    /// Another tool was opened in the editor's place.
+    /// A tool was opened in the editor's place.
     ToolOpened,
     /// The editor was opened on another placement.
     OtherPlacement,
@@ -188,7 +188,7 @@ impl std::fmt::Display for Dropped {
         let why = match self.why {
             DropWhy::Undo => "undo took them back first; undo again to step the history",
             DropWhy::Closed => "the editor was closed",
-            DropWhy::ToolOpened => "another tool was opened",
+            DropWhy::ToolOpened => "a tool was opened",
             DropWhy::OtherPlacement => "the editor was opened on another placement",
             DropWhy::Reopened => "the editor was opened again",
             DropWhy::SelectionLeft => "the selection left the profile",

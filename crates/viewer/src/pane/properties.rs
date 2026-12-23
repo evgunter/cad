@@ -21,6 +21,7 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
+use crate::tools::{Edited, ToolKind};
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
@@ -71,20 +72,62 @@ pub(crate) const RENAME_COMMIT: &str = "Rename";
 pub(crate) const NEW_VARIABLE_COMMIT: &str = "Create variable";
 
 impl ViewerBehavior<'_> {
-    /// **The inspector of the focus**, top to bottom: the open tool, if
-    /// one is open ([`Self::open_tool_ui`]); the selection's name,
-    /// status and Delete; the acts that take it;
-    /// what edits it ([`EditSurface`]); then, folded, what it reads and
-    /// what reads it, and its display. What can be made is the create
-    /// bar's (`pane::create`), and the document's variables are their
-    /// own pane ([`Self::variables_pane_ui`]).
+    /// **What the pane edits, and nothing else** ([`Edited`]): the open
+    /// tool ([`Self::open_tool_ui`]), and under it the selected node's
+    /// failure where it failed; or, with no tool open, the selection
+    /// ([`Self::selection_ui`]). The part chooser is a window of its
+    /// own. What can be made is the create bar's (`pane::create`), and
+    /// the document's variables are their own pane
+    /// ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
         // The room the hold reserves (`pane::hold`) heads the pane: the
         // open tool's lines that change are blocks of their own, as
         // what is said about the selection is, so a pointer on one is
         // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
-        self.open_tool_ui(ui);
+        let edited = self.tools.edited(self.session.selection());
+        if edited != Edited::Tool(ToolKind::Place) {
+            self.drafts.sync_placement_edits(None, &[]);
+        }
+        match &edited {
+            Edited::Tool(tool) => {
+                self.open_tool_ui(ui, *tool);
+                self.failure_under_tool_ui(ui);
+            }
+            Edited::Selection(selection) => self.selection_ui(ui, selection),
+        }
+        self.add_part_ui(ui);
+        super::hold::settle(ui, &edited);
+    }
+
+    /// **The selected node's failure under an open tool**: its name and
+    /// its status, with the offers it carries, and nothing that edits
+    /// it. Nothing where the node did not fail. This pane is the one
+    /// place a failure is read whole (GUI-DESIGN G6).
+    fn failure_under_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Standing::Node {
+            node,
+            present: true,
+        } = self.session.standing()
+        else {
+            return;
+        };
+        if self.failed_row(node).is_none() {
+            return;
+        }
+        let name = crate::tree::node_label(self.session.doc(), node, self.session.part_files());
+        super::hold::block(ui, "failed name", |ui| {
+            ui.separator();
+            ui.strong(name);
+        });
+        self.node_status_ui(ui, node);
+    }
+
+    /// **The inspector of `selection`**, top to bottom: its name, status
+    /// and Delete; the acts that take it; what edits it
+    /// ([`EditSurface`]); then, folded, what it reads and what reads it,
+    /// and its display.
+    fn selection_ui(&mut self, ui: &mut egui::Ui, selection: &Selection) {
         // First the selection's name and verdict, then its status, then
         // its Delete.
         let standing = self.session.standing();
@@ -124,11 +167,12 @@ impl ViewerBehavior<'_> {
         super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
         self.product_ui(ui);
         self.placement_ui(ui);
-        match self.session.selection().clone() {
+        match selection {
             Selection::None => {
                 ui.weak("select a feature");
             }
             Selection::Node(node) => {
+                let node = *node;
                 // `live()`: a deleted node has no surface because it
                 // has no node, and the header has already said which.
                 if standing.live() {
@@ -145,11 +189,11 @@ impl ViewerBehavior<'_> {
             // same way a face does. The placement drawn is the one the
             // ray met ([`Selection::seat_node`]), where that is another.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                if let Some(feature) = self.session.selection().node()
+                if let Some(feature) = selection.node()
                     && standing.live()
                 {
                     let surface = self.edit_surface(feature);
-                    let placed_apart = self.session.selection().seat_node() != Some(feature);
+                    let placed_apart = selection.seat_node() != Some(feature);
                     self.edit_surface_ui(ui, feature, surface);
                     if placed_apart {
                         self.placement_editing_ui(ui);
@@ -167,11 +211,9 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if let Some(node) = self.session.selection().node() {
+        if let Some(node) = selection.node() {
             self.display_fold_ui(ui, node);
         }
-        let selection = self.session.selection().clone();
-        super::hold::settle(ui, &selection);
     }
 
     /// **The Variables pane**: the document's variables, each its own

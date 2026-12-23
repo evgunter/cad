@@ -2428,8 +2428,7 @@ press replaced, and its redo selects what the press made again, unless
 something else was selected in between. The session keeps this with the
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
-selection, as does Place, which opens the placement editor on the
-placement it made. A default is the
+selection. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;

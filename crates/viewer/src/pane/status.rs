@@ -613,7 +613,7 @@ mod tests {
                         crate::pane::hold::reserved(ui);
                         drawn(ui, &row(message));
                         ui.add_space(800.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default());
                     });
             });
             let mut output = output;
@@ -788,7 +788,7 @@ mod tests {
                         link_bottom.set(ui.cursor().top());
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default());
                     });
             });
             output.textures_delta.clear();
@@ -854,7 +854,7 @@ mod tests {
                         drawn(ui, row);
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default());
                     });
             });
             output.textures_delta.clear();
@@ -905,7 +905,7 @@ mod tests {
                         drawn(ui, row);
                         ui.label("ROW");
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default());
                     });
             });
             output.textures_delta.clear();
