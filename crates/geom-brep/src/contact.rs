@@ -2235,6 +2235,10 @@ pub(crate) fn contact_over<T: Decide>(
 }
 
 #[cfg(test)]
+#[path = "contact_review_rows.rs"]
+mod review_rows;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

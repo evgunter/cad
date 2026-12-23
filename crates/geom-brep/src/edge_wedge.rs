@@ -2802,6 +2802,41 @@ mod tests {
         assert!(crease(creased).is_some(), "{creased:?}");
     }
 
+    /// Reviewer row, never merge as it stands. **A plain crease reads as
+    /// one however far apart its two rows stand**: `z = y²` against `z = y`
+    /// along the x axis, the second wall's row off the first's by up to
+    /// twelve ε. Main reads the crease at every gap (the turn bound). Red
+    /// where a distance in the band ends the reading of a crease that needs
+    /// no identity.
+    #[test]
+    fn review_a_crease_is_read_whatever_the_distance_between_its_rows() {
+        let edge = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let left = ruled_patch([[-1.0, 1.0], [-0.5, 0.0], [0.0, 0.0]]);
+        let row = |v: f64| SideImage::of_edge(crate::Pcurve::iso_row(v, (0.0, 1.0), (0.0, 1.0)));
+        let mut unread = Vec::new();
+        for gap in [0.0, 0.5, 2.0, 5.0, 9.0, 12.0] {
+            let d = gap * band().zero();
+            let right = ruled_patch([[0.0, d], [0.5, 0.5 + d], [1.0, 1.0 + d]]);
+            let walk = WedgeWalk::along_edge(
+                face(&left, crate::FaceSense::ALONG),
+                face(&right, crate::FaceSense::ALONG),
+                &edge,
+                0.0,
+                1.0,
+            )
+            .on_charts(Some(row(1.0)), Some(row(0.0)))
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            if crease(edge_wedge_over(&walk, reach, band())).is_none() {
+                unread.push(gap);
+            }
+        }
+        assert!(
+            unread.is_empty(),
+            "a 45 degree crease unread at gaps of {unread:?} eps"
+        );
+    }
+
     /// **A spline wall's row on a plane reads its class over the whole
     /// row.** The half `z = y²`, `y ∈ [0, 1]`, starts at its row `v = 0`
     /// along the x axis tangent to the plane `z = 0`: the plane's one

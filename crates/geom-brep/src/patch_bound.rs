@@ -101,6 +101,10 @@ use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 #[cfg(test)]
+#[path = "patch_bound_review_rows.rs"]
+mod review_rows;
+
+#[cfg(test)]
 use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
