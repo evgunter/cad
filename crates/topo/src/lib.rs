@@ -1875,7 +1875,8 @@ pub use query::{
 };
 pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]
@@ -1920,3 +1921,5 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+#[cfg(test)]
+mod stand_rows;

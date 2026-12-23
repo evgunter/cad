@@ -76,14 +76,18 @@ meets the leg.
   slender cone, a circle near a great one) that sphere
   is large and the plane stands for them. It leaves up to `m/8`, and the
   meeting's reach holds that share of the root's own offset from the leg
-  (`SurfaceCurve::left`), so a station nearer the foot reads a straddle and
+  (`Square::reach`), so a station nearer the foot reads a straddle and
   no side. The band alone does not settle it: an edge that stands `0.999`
   of the tolerance off is past the band from a station a few hundredths of
   it from the foot.
-- The cone of the normals, which a torus's leg is read across by an
-  equator, is not used here. Its two nappes merge where the leg's plane
-  nears the normals, and at `Interval` a circle's crossing of it reads
-  nothing on half the small circles past 45°.
+- That plane is sound while an eighth of the edge's stand is under the
+  band's top: past it the plane can miss an edge whose foot meets the leg,
+  and no meeting carries the reach (`LEVEL`'s docs). Tier 3 and the point
+  doors' bands hold it with room.
+- A torus's and a sheet's parallels take the same two surfaces.
+- The cone of the normals is not used. Its two nappes merge where the
+  leg's plane nears the normals, and at `Interval` a circle's crossing of
+  it reads nothing on half the small circles past 45°.
 - A cone's sphere cuts the cone in the leg's mirror on the other nappe too,
   and which one a crossing is on is decided along the axis
   (`Section::Nappe`). Within the band over `cos a` of the apex that is in

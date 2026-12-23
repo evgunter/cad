@@ -31,9 +31,8 @@ before too: the ring composite refuses a crossing whose lever passes the
 session box of 1e3 m (`lever_length`,
 `crates/geom-brep/src/curve_face/composite/walk.rs`).
 
-**Not tried**: the cone of the face's normals along the leg, which a
-torus's parallel reads across by an equator and which holds no radius in
-the lever.
+**Not tried**: the cone of the face's normals along the leg, which holds no
+radius in the lever.
 
 A cone face with a spline edge has a region only since
 `embedgate/cone-spline-region`. Before it no body asks this.

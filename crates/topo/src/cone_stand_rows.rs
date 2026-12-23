@@ -7,12 +7,11 @@
 //! station's ruling.
 
 use super::*;
-use crate::region::{
-    Path, RegionEdge, fixture_spline_of_conic, fixture_turn, fixture_turn_interval, read_path,
-};
+use crate::region::{RegionEdge, fixture_spline_of_conic, fixture_turn};
+use crate::stand_rows::{self, Tally};
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::Curve3;
-use geom_core::{Interval, Point2, Real};
+use geom_core::Interval;
 
 /// The half-angles, in degrees.
 const HALF_ANGLES: [f64; 7] = [5.0, 20.0, 45.0, 70.0, 80.0, 89.0, 89.9];
@@ -35,24 +34,6 @@ struct Pose {
     edges: Edges,
     /// How far the face's cone stands along its normal from the edges'.
     moved: f64,
-}
-
-/// Readings that name the right side, the wrong one, and none.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Tally {
-    right: usize,
-    wrong: usize,
-    unread: usize,
-}
-
-impl Tally {
-    fn note(&mut self, got: Option<bool>, want: bool) {
-        match got {
-            Some(got) if got == want => self.right += 1,
-            Some(_) => self.wrong += 1,
-            None => self.unread += 1,
-        }
-    }
 }
 
 impl Pose {
@@ -220,51 +201,21 @@ fn on<T: geom::StoresFoot>(
 
 /// The region at `Interval`, every number a point.
 fn enclosed(region: &RuledFaceRegion<f64>) -> RuledFaceRegion<Interval> {
-    let edges = region.edges.iter().map(|e| RegionEdge {
-        edge: e.edge,
-        r#loop: e.r#loop,
-        cycle: e.cycle,
-        carrier: e.carrier.fixture_at(geom_core::lift::Embed),
-        t0: Interval::from_f64(e.t0),
-        t1: Interval::from_f64(e.t1),
-        turn: e
-            .turn
-            .as_ref()
-            .and_then(|_| fixture_turn_interval(e.t0, e.t1)),
-        forward: e.forward,
-        slit: e.slit,
-    });
-    on(
-        &region.charted.surface().fixture_at(geom_core::lift::Embed),
-        edges.collect(),
-    )
+    let (charted, edges) = stand_rows::enclosed(&region.charted, &region.edges);
+    RuledFaceRegion {
+        sense: region.sense,
+        ..on(charted.surface(), edges)
+    }
 }
 
-/// One region's stations, read by the door, and by each of the two
-/// parallel legs alone.
+/// One region's stations ([`stand_rows::read`]).
 fn read<T: geom::StoresFoot + geom_brep::ScalarLanes>(
     region: &RuledFaceRegion<T>,
     stations: &[((f64, f64), bool)],
     band: Band,
 ) -> [Tally; 2] {
-    let [mut door, mut legs] = [Tally::default(); 2];
-    let surface = region.charted.surface();
-    for &((u, v), want) in stations {
-        let (u, v) = (T::from_f64(u), T::from_f64(v));
-        door.note(
-            region.contains(surface.eval(u, v), band).ok().flatten(),
-            want,
-        );
-        let foot = QueryFoot::of_chart(surface, Point2::new(u, v));
-        for forward in [true, false] {
-            let path = Path::Single {
-                parallel: true,
-                forward,
-            };
-            legs.note(read_path(region, foot, path, band).ok(), want);
-        }
-    }
-    [door, legs]
+    let door = |p| region.contains(p, band).ok().flatten();
+    stand_rows::read(region, door, stations, band)
 }
 
 /// The two bands a region is handed at the tolerance `eps`: the trim's,

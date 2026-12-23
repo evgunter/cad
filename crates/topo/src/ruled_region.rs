@@ -5,7 +5,8 @@
 //! ([`crate::contain::curved_face_containment`]). It is
 //! [`crate::torus_region`]'s method on the two ruled quadrics, and their
 //! easy case: every edge of such a face is a line, a circle or a planar
-//! section, so it lies in a plane.
+//! section, which lies in a plane, or a spline, which is crossed piece by
+//! piece.
 //!
 //! # Method: the closest crossing along a path of rulings and parallels
 //!
@@ -29,12 +30,13 @@
 //!    apex at a small angle, where no crossing's place is told, and an edge
 //!    that stands clear crosses nothing. Every other edge meets a leg where
 //!    it crosses a surface through the leg square to the face
-//!    ([`region::landings`]), so an edge that stands off the face is met
+//!    ([`region::meetings`]), so an edge that stands off the face is met
 //!    where its foot meets the leg. For a cylinder's parallel that is the
 //!    parallel's plane, which cuts the surface in it alone; for a cone's it
 //!    is the sphere about the apex, which cuts the cone in the parallel and
 //!    its mirror on the other nappe (on a cone slender enough that its
-//!    parallels' planes are all but square to it, the plane). A ruling's is
+//!    parallels' planes are all but square to it, the plane, what it leaves
+//!    of the edge's stand held in the meeting's reach). A ruling's is
 //!    its plane, through the axis, which cuts a cylinder in two rulings,
 //!    the leg's and the opposite one, and a cone in two lines through the
 //!    apex, each a generator on either nappe: four half-generators, of
@@ -64,7 +66,10 @@
 //! on both nappes. A `p` on a nappe on which no edge of the face lies is
 //! outside the face: the face is bounded, so a part of it on that nappe
 //! would have a boundary there, and every path from `p` stays on its
-//! nappe.
+//! nappe. A spline edge may run on either nappe or through the apex onto
+//! both, so it is read piece by piece, each off `p`'s nappe where it rises
+//! no farther than the band's zero onto it: what lies there is the apex to
+//! `p`, whose own nappe is decided.
 //!
 //! # The boundary first
 //!
@@ -92,6 +97,9 @@
 //! - `bool_ruled_region_nappe`: which side of a cone's apex a point lies
 //!   along the axis — `p`'s, a generator's target, a conic edge's middle,
 //!   a line edge's end.
+//! - `bool_ruled_region_spline_nappe`: how far onto `p`'s nappe a spline
+//!   edge's piece rises over the apex, less the band's zero and
+//!   escalation, so `Negative` says no farther than the zero.
 //! - `bool_ruled_region_at`: a crossing's place along its leg, or an end
 //!   of an edge on the leg's line, from the leg's start: arc length on a
 //!   parallel, metres on a ruling.
@@ -138,10 +146,11 @@ use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
-    self, End, Fault, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
-    circle_edge_hit, in_band, spline_edge_hit, targets,
+    self, End, Fault, LegFamily, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal,
+    Round, circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::spline_arc::SplineArc;
 use crate::stands::Strict;
 use crate::validate::decide;
 
@@ -272,8 +281,16 @@ impl<T: geom_core::Real> RuledReach<T> {
     }
 }
 
-/// One boundary edge: a line, a circle or an ellipse.
+/// One boundary edge: a line, a circle, an ellipse or a spline.
 type Edge<T> = RegionEdge<T>;
+
+/// The edge kinds the region reads, on a cylinder and on a cone.
+const ADMITS: [geom::CurveKind; 4] = [
+    geom::CurveKind::Line,
+    geom::CurveKind::Circle,
+    geom::CurveKind::Ellipse,
+    geom::CurveKind::Nurbs,
+];
 
 /// The row a place is read against a leg's end on.
 const END: &str = "bool_ruled_region_end";
@@ -344,12 +361,11 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
 type Leg<T> = region::Leg<T, LegShape<T>>;
 
 /// `face`'s region on its cylinder or cone, or `None` when an edge of it
-/// is not a line, a circle or an ellipse, nor on a cylinder a spline: a
-/// spiric, or a spline on a cone, whose nappe the reading does not place.
+/// is not a line, a circle, an ellipse or a spline: a spiric.
 /// A line, circle or ellipse is taken as a ruling, a parallel or a plane
 /// section of the surface, and a spline as a curve on it, unchecked; a
-/// spline is crossed with a leg's plane by the curve × face table's ring
-/// composite ([`region::landings`]). The premise is that every edge lies on the face's
+/// spline is crossed by the curve × face table's ring composite
+/// ([`region::meetings`]). The premise is that every edge lies on the face's
 /// surface, as a line on a cylinder or a cone is then a ruling and a
 /// conic a plane section: tier 3 places each edge on both its faces'
 /// carriers at rest (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual"), and on the
@@ -383,22 +399,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
         .surface()
         .map_err(|_| PointInSolidError::PendingFace { face })?;
     let surface = Ruled::of(stored).ok_or_else(corrupt)?;
-    let conics = [
-        geom::CurveKind::Line,
-        geom::CurveKind::Circle,
-        geom::CurveKind::Ellipse,
-    ];
-    let walls = [
-        geom::CurveKind::Line,
-        geom::CurveKind::Circle,
-        geom::CurveKind::Ellipse,
-        geom::CurveKind::Nurbs,
-    ];
-    let ruled: &[geom::CurveKind] = match surface {
-        Ruled::Cylinder { .. } => &walls,
-        Ruled::Cone { .. } => &conics,
-    };
-    let Some(edges) = region::boundary(body, face, ruled)? else {
+    let Some(edges) = region::boundary(body, face, &ADMITS)? else {
         return Ok(None);
     };
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
@@ -542,7 +543,8 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 
     /// Whether any edge may lie on `p`'s nappe of the cone: one not
-    /// definitely on the other. A conic edge, a bounded plane section,
+    /// definitely on the other. A spline is read over its whole run
+    /// ([`Self::rises_onto`]). A conic edge, a bounded plane section,
     /// lies on one nappe and is read at its middle. A line edge, a
     /// generator, may run through the apex onto both and is read at its
     /// two ends: a segment lies on its ends' nappes and the apex, which
@@ -553,6 +555,12 @@ impl<T: Decide> RuledFaceRegion<T> {
     fn reaches_nappe(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         let own = self.nappe(p, band)?;
         for edge in &self.edges {
+            if let geom::Curve3::Nurbs(ref spline) = edge.carrier {
+                if self.rises_onto(spline, edge, own, band) {
+                    return Ok(true);
+                }
+                continue;
+            }
             let (points, at_apex_says_nothing) = if edge.carrier.is_curved() {
                 (vec![edge.at(geom::mid_param(edge.t0, edge.t1))], false)
             } else {
@@ -572,6 +580,30 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         }
         Ok(false)
+    }
+
+    /// Whether the spline edge may run on the nappe `own` past the band's
+    /// zero of the apex: `false` only where every piece's control net,
+    /// which holds the piece, rises no farther onto it. An edge of the
+    /// other nappe that ends at the apex rises to it and no farther, so
+    /// the margin is the height less the zero and the escalation, which
+    /// decides `Negative` there and on every piece beside it; the height
+    /// alone reads those in band. An edge the reading does not place may
+    /// run there: the paths are sound with no word from here, and only
+    /// the answer "outside" rests on this one.
+    fn rises_onto(
+        &self,
+        spline: &std::sync::Arc<geom::NurbsCurve3<T>>,
+        edge: &Edge<T>,
+        own: bool,
+        band: Band,
+    ) -> bool {
+        let axis = self.surface.axis();
+        let up = if own { axis } else { -axis };
+        let slack = band.zero_width().at::<T>() + band.escalate_width().at::<T>();
+        let ceiling = self.surface.base() + up * slack;
+        SplineArc::new(spline, (edge.t0, edge.t1))
+            .is_none_or(|arc| !arc.short_of_as("bool_ruled_region_spline_nappe", ceiling, up, band))
     }
 
     /// Which nappe of the cone `a`, a point clear of the apex, lies on:
@@ -664,10 +696,10 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     /// A cone's rulings first: a conic edge is read across a ruling's
     /// plane in closed form, and across the sphere square to the cone
     /// along a parallel by a walk.
-    fn families(&self) -> [bool; 2] {
+    fn families(&self) -> [LegFamily; 2] {
         match self.surface {
-            Ruled::Cylinder { .. } => [true, false],
-            Ruled::Cone { .. } => [false, true],
+            Ruled::Cylinder { .. } => [LegFamily::Parallels, LegFamily::Crossing],
+            Ruled::Cone { .. } => [LegFamily::Crossing, LegFamily::Parallels],
         }
     }
 
@@ -675,19 +707,18 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     fn single(
         &self,
         p: QueryFoot<T>,
-        parallel: bool,
+        family: LegFamily,
         forward: bool,
         band: Band,
     ) -> Result<Leg<T>, Fault> {
-        if parallel {
-            self.parallel(p, forward)
-        } else {
-            self.ruling(p, self.opening(p, band)?, forward)
+        match family {
+            LegFamily::Parallels => self.parallel(p, forward),
+            LegFamily::Crossing => self.ruling(p, self.opening(p, band)?, forward),
         }
     }
 
     /// A first leg from `p` to a corner on `target`'s ruling
-    /// (`parallel_first`, round `p`'s parallel) or parallel (along `p`'s
+    /// (`first` the parallels, round `p`'s) or parallel (along `p`'s
     /// ruling), then the other family's leg through the corner: the
     /// corner at `target`'s azimuth and `p`'s height, or `p`'s azimuth
     /// and `target`'s height (a cone's on `p`'s nappe at `target`'s reach
@@ -696,7 +727,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
         &self,
         p: QueryFoot<T>,
         target: Point3<T>,
-        parallel_first: bool,
+        first: LegFamily,
         first_forward: bool,
         then_forward: bool,
         band: Band,
@@ -707,7 +738,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
         let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
         // Both corners lie on `p`'s nappe, so the path does too, wherever
         // the target lies: it only steers.
-        let (first, end, corner) = if parallel_first {
+        let (leg, end, corner) = if first == LegFamily::Parallels {
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp));
             let LegShape::Parallel(round) = self.parallel(p, first_forward)?.course else {
                 unreachable!("a parallel leg is round")
@@ -737,15 +768,12 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             // The corner lies short of the apex: the leg ends there.
             (self.ruling(p, opening, outward)?.course, gap.abs(), corner)
         };
-        let then = move || {
-            if parallel_first {
-                self.ruling(corner, opening, then_forward)
-            } else {
-                self.parallel(corner, then_forward)
-            }
+        let then = move || match first {
+            LegFamily::Parallels => self.ruling(corner, opening, then_forward),
+            LegFamily::Crossing => self.parallel(corner, then_forward),
         };
         Ok((
-            first,
+            leg,
             End {
                 place: end,
                 row: END,

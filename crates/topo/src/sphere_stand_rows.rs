@@ -7,36 +7,17 @@
 //! edge.
 
 use super::*;
-use crate::region::{
-    Path, fixture_spline_of_conic, fixture_turn, fixture_turn_interval, read_path,
-};
+use crate::region::{LegFamily, Path, fixture_spline_of_conic, fixture_turn, read_path};
+use crate::stand_rows::{self, Tally};
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::Curve3;
-use geom_core::{Interval, Real};
+use geom_core::Interval;
 
 /// The rim's plane's height over the centre.
 const LEVEL: f64 = 0.3;
 
 /// The angular radii of the paths' second legs.
 const RADII: [f64; 9] = [0.005, 0.02, 0.1, 0.5, 0.78, 0.79, 1.2, 1.5, FRAC_PI_2];
-
-/// Readings that name the right side, the wrong one, and none.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Tally {
-    right: usize,
-    wrong: usize,
-    unread: usize,
-}
-
-impl Tally {
-    fn note(&mut self, got: Option<bool>, want: bool) {
-        match got {
-            Some(got) if got == want => self.right += 1,
-            Some(_) => self.wrong += 1,
-            None => self.unread += 1,
-        }
-    }
-}
 
 /// The cap's axis and two directions square to it.
 fn axes() -> [Vec3<f64>; 3] {
@@ -94,28 +75,8 @@ fn cap(size: f64, moved: f64, spline: bool) -> SphereFaceRegion<f64> {
 
 /// The region at `Interval`, every number a point.
 fn enclosed(region: &SphereFaceRegion<f64>) -> SphereFaceRegion<Interval> {
-    let edges = region.edges.iter().map(|e| RegionEdge {
-        edge: e.edge,
-        r#loop: e.r#loop,
-        cycle: e.cycle,
-        carrier: e.carrier.fixture_at(geom_core::lift::Embed),
-        t0: Interval::from_f64(e.t0),
-        t1: Interval::from_f64(e.t1),
-        turn: e
-            .turn
-            .as_ref()
-            .and_then(|_| fixture_turn_interval(e.t0, e.t1)),
-        forward: e.forward,
-        slit: e.slit,
-    });
-    SphereFaceRegion::on(
-        Charted::record(
-            crate::SurfaceKey::default(),
-            &region.charted.surface().fixture_at(geom_core::lift::Embed),
-        ),
-        region.sense,
-        edges.collect(),
-    )
+    let (charted, edges) = stand_rows::enclosed(&region.charted, &region.edges);
+    SphereFaceRegion::on(charted, region.sense, edges)
 }
 
 /// A two-leg path from a point beside the rim: the query, its target on
@@ -193,7 +154,7 @@ fn read<T: geom::StoresFoot + geom_brep::ScalarLanes>(
         for then_forward in [true, false] {
             let path = Path::Aimed {
                 target: lift(target),
-                parallel_first: false,
+                first: LegFamily::Crossing,
                 first_forward,
                 then_forward,
             };

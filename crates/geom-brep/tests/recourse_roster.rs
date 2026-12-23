@@ -42,7 +42,7 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
-    // Which surface a torus's parallel leg reads an edge across
+    // Which surface a parallel leg reads an edge across
     // (`curve_pair/on_surface.rs`, `SurfaceCurve::square`).
     NameCarrier::Const("SQUARE_ARM"),
     NameCarrier::Const("WEIGHT"),
@@ -108,6 +108,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_TOUCH_STRADDLE"),
     NameCarrier::Const("CONTACT_END_ORDER"),
     NameCarrier::Const("CONTACT_ROW_ON_PLANE"),
+    NameCarrier::Const("CONTACT_ROW_WAY"),
+    NameCarrier::Const("CONTACT_ROW_SPAN"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
