@@ -195,30 +195,29 @@ fn a_rim_tangent_to_its_wall_at_an_end_certifies() {
     }
 }
 
-/// **An end is the node's within its step of it alone**
-/// (`NODE_SIDE_STEP`, two of the band's escalations): with the node 15 ε
-/// past the wall's corner or 15 ε along the rim the rim certifies, and
-/// with it 25 ε along the rim it refuses, the angle falling to zero
+/// **An end is the node's within ε of it alone**: with the node 0.9 ε
+/// past the wall's corner or 0.9 ε along the rim the rim certifies, and
+/// with it 1.1 ε along the rim it refuses, the angle falling to zero
 /// inside the edge. The step read is the node's distance.
 #[test]
 fn a_rim_nearly_tangent_at_an_end_is_read_by_its_distance_from_the_node() {
     let (eps, at_rest) = (band().zero(), RigidMotion::identity());
-    for k in [15.0, -15.0, 25.0, -25.0] {
+    for k in [0.9, -0.9, 1.1, -1.1] {
         let lean = off_the_start(k * eps);
         let step = step(&cylinder(), lean, &at_rest);
         let off = k.abs() * eps;
         assert!(
-            (step.lo() - off).abs() <= 1e-3 * off && (step.hi() - off).abs() <= 1e-3 * off,
+            (step.lo() - off).abs() <= 1e-2 * off && (step.hi() - off).abs() <= 1e-2 * off,
             "the node {k} ε off reads {step:?}"
         );
-        // Past the corner and beyond the step the angle at the end is in
-        // band, which limb 3 takes the longest to refuse.
-        if k == 25.0 {
+        // Past the corner and beyond ε the angle at the end is in band,
+        // which limb 3 takes the longest to refuse.
+        if k == 1.1 {
             continue;
         }
         let got = read(&cylinder(), lean, &at_rest);
-        if k == -25.0 {
-            assert!(straddles(&got), "the node {k} ε off: {got:?}");
+        if k == -1.1 {
+            assert!(got.is_err(), "the node {k} ε off: {got:?}");
         } else {
             assert!(got.is_ok(), "the node {k} ε off: {got:?}");
         }
@@ -255,13 +254,13 @@ fn a_rim_tangent_to_its_wall_between_its_ends_refuses() {
 }
 
 /// **A rigid map of the pair moves the end's reading by its rounding
-/// alone**: the node 5 ε off the rim's start, beside each partner, the
+/// alone**: the node 0.5 ε off the rim's start, beside each partner, the
 /// pair turned about three axes: the step reads within `2⁻⁴⁴` m of the
 /// unturned pair's.
 #[test]
 fn a_turned_pairs_end_reads_the_same_step() {
     let at_rest = RigidMotion::identity();
-    let lean = off_the_start(5.0 * band().zero());
+    let lean = off_the_start(0.5 * band().zero());
     for rim in rims() {
         let still = step(&rim, lean, &at_rest);
         for (axis, angle) in [

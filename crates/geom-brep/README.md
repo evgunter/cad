@@ -317,8 +317,8 @@ reading: `∇φ`'s one zero there by the Krawczyk operator, within the
 band of the carrier's end, its Hessian indefinite and its value decided
 Zero, re-read about the edge's end vertex at rest and stored nowhere.
 Where a side or a corner of the wall cuts the box, nothing past it is
-read: the same is decided at the end itself, the zero's distance by the
-Newton step to it, and the part of the box on the wall holds no other
+read: the same is decided at the end itself, the zero within ε of it by
+the Newton step to it, and the part of the box on the wall holds no other
 zero, `∇φ` being one-to-one over it.
 The chain stops about `√(εR)` from the node, `R` the surfaces' relative
 curvature radius, by a fixed rule: the arc's samples settle toward the

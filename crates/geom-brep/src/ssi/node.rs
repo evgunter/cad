@@ -476,12 +476,6 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
-/// How many of the band's escalations the Newton step to the node may
-/// be from a chain's end that lies too near a side of the wall for the
-/// box about it to be read ([`end_at_side`]): half of [`NODE_END_SEED`],
-/// since the node stands at most twice the step off ([`alone_in`]).
-const NODE_SIDE_STEP: f64 = 0.5 * NODE_END_SEED;
-
 /// The most a node box's Hessians may differ from the end's, as a share
 /// of it ([`alone_in`]).
 const NODE_SIDE_TURN: f64 = 0.5;
@@ -556,8 +550,8 @@ fn strictly_inside(r: UvRect, domain: UvRect) -> bool {
 /// `φ` there is decided Zero and its Hessian `H` indefinite
 /// ([`read_point`]), and `∇φ`, the sine of the surfaces' angle there, is
 /// conceded as a distance: the Newton step `δ = H⁻¹·∇φ`, how far off
-/// `∇φ`'s zero stands to first order, moves the wall's point at most
-/// [`NODE_SIDE_STEP`] escalations, `‖S_u·δu + S_v·δv‖` in space. No
+/// `∇φ`'s zero stands to first order, moves the wall's point at most ε,
+/// `‖S_u·δu + S_v·δv‖` in space. No
 /// reading here is over a box, so a rigid map of the pair moves the
 /// step by its rounding alone.
 fn end_at_side(
@@ -575,7 +569,7 @@ fn end_at_side(
         .decided()
         .filter(|d| d.kind == Kind::Node)?;
     let step = newton_step(jets, phi, end, &at)?;
-    (step.hi() <= NODE_SIDE_STEP * band.escalate()).then_some(at)
+    (step.hi() <= band.zero()).then_some(at)
 }
 
 /// How far in space the Newton step from `end` to `∇φ`'s zero moves the
