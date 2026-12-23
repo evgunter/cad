@@ -344,8 +344,9 @@ pub(super) struct Replay(ReadEvaluation<Lane>);
 
 impl Open<'_> {
     /// `doc`, the replayed document with an edit made, replayed as far as
-    /// `readers` and what they read; `None` where the document itself never was, so an edit costs no replay
-    /// its check did not.
+    /// `readers` and what they read, served what `held`, an earlier such
+    /// replay of it, holds; `None` where the document itself never was,
+    /// so an edit costs no replay where its check had none.
     ///
     /// # Errors
     ///
@@ -354,6 +355,7 @@ impl Open<'_> {
         &self,
         doc: &crate::doc::Doc<ProfileProgram>,
         readers: &[RecipeNodeId],
+        held: Option<&Replay>,
     ) -> Result<Option<Replay>, Canceled> {
         let Some(before) = self.before else {
             return Ok(None);
@@ -361,7 +363,7 @@ impl Open<'_> {
         let replayed = crate::eval::evaluate_reads(
             doc,
             readers,
-            Some(before),
+            Some(held.map_or(before, |held| &held.0)),
             self.cancel,
             self.opts,
             self.tol,

@@ -643,7 +643,11 @@ impl Edited {
         }
         let asked: Vec<RecipeNodeId> = readers.iter().copied().collect();
         self.replayed = open
-            .replay(&self.doc, &asked)?
+            .replay(
+                &self.doc,
+                &asked,
+                self.replayed.as_ref().map(|(_, held)| held),
+            )?
             .map(|replay| (readers, replay));
         Ok(self.replayed.is_some())
     }

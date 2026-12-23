@@ -881,26 +881,33 @@ fn two_copies_at_one_level() -> ProfileDoc {
 /// **A mate that would unprove a coincidence is not named**: of two slabs
 /// of equal typed height, the second placed by values at zero, a mate of
 /// their tops leaves their bottoms, one by the zeros, on two heights; of
-/// two blocks on one named `level`, a mate of either to the floor leaves
-/// the pair on two. The slabs' tops are sent to one variable for both
-/// heights, which unproves nothing.
+/// two blocks on one named `level`, a mate of either's base to the floor
+/// leaves the two bases on two. Both rows are sent to one variable, and
+/// [`every_edit_a_driven_scene_is_offered_settles_its_finding`] holds
+/// that no edit of either scene unproves a row.
 ///
-/// Red if either scene is offered an edit that unproves a row.
+/// Red if such a mate is named.
 #[test]
 fn a_mate_that_would_unprove_a_row_is_not_named() {
-    let slabs = two_slabs_under_a_third();
-    let findings = unproven(&slabs);
-    assert!(
-        findings
+    for (scene, doc, relation) in [
+        ("slabs", two_slabs_under_a_third(), Relation::SameOriented),
+        ("level", two_copies_at_one_level(), Relation::SameOpposite),
+    ] {
+        let findings = unproven(&doc);
+        let caps: Vec<&CheckFinding> = findings
             .iter()
-            .any(|f| matches!(found(f).1, Recourse::OneVariable { .. })),
-        "the two tops are sent to one height: {findings:?}"
-    );
-    for (scene, doc) in [("slabs", &slabs), ("level", &two_copies_at_one_level())] {
-        let findings = unproven(doc);
-        assert!(!findings.is_empty(), "{scene}");
-        for f in &findings {
-            assert_ne!(settled(doc, f), Some(false), "{scene}: {f}");
+            .filter(|f| {
+                let (row, _, _) = found(f);
+                row.relation == relation
+                    && row.cells.iter().all(|c| format!("{c:?}").contains("Cap("))
+            })
+            .collect();
+        assert!(!caps.is_empty(), "{scene}: {findings:?}");
+        for f in caps {
+            assert!(
+                matches!(found(f).1, Recourse::OneVariable { .. }),
+                "{scene}: {f}"
+            );
         }
     }
 }
@@ -982,9 +989,9 @@ fn a_variable_with_a_tolerance_is_not_the_one_to_leave() {
 fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 4] {
     [
         ("a slope", on_a_slope([0.8, 0.6]), [0, 0]),
-        ("one level", two_copies_at_one_level(), [0, 0]),
+        ("one level", two_copies_at_one_level(), [2, 7]),
         ("a lift", lifted(), [0, 0]),
-        ("two slabs", two_slabs_under_a_third(), [0, 0]),
+        ("two slabs", two_slabs_under_a_third(), [2, 6]),
     ]
 }
 

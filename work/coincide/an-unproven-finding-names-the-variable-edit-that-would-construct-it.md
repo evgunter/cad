@@ -70,3 +70,7 @@ several slots", "read only through a definition") is offered an edit;
 each is still a wider edit nothing names. A row at rest is now read for
 the pair too. And the search has a home for further cases: a candidate
 is made through the edit door and the row is asked again.
+
+A variable that carries a tolerance is never the one to leave, since its
+declaration goes with it; where both carry one, no variable edit is
+named.
