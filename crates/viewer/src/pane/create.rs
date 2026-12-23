@@ -29,7 +29,7 @@ use crate::session::{
     CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
 };
 use crate::theme::Theme;
-use crate::tools::{FormKind, ToolKind, ToolNotice, Way};
+use crate::tools::{FormKind, ToolKind, Way};
 use crate::widgets::{
     CANCEL, FieldRoom, FieldVocabulary, GestureVocabulary, count_field, door, value_field_ops,
 };
