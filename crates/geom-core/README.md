@@ -427,9 +427,10 @@ Each of these is read from below and from above.
 
 **One predicate asks whether the region that geometry occupies is in the
 box**, never whether a carrier's stored terms are. The box bounds each
-coordinate, so it is a cube. A region is in it only where its cover is.
-One with a point known to be outside is refused as past the box, and one
-whose cover alone reaches outside is refused as a limit.
+coordinate, so it is a cube. A region is in it only where a bound that
+holds it is: its cover, and toward a wall that cover passes, its own
+support that way. One with a point known to be outside is refused as past
+the box, and one whose bound alone reaches outside is refused as a limit.
 
 It is asked by the door at which the region comes to exist, before
 anything is decided on it: certification, of an edge and its ends; the

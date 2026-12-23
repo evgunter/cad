@@ -213,6 +213,34 @@ fn spline(curve: geom::NurbsCurve3<f64>) -> LoopArc<f64> {
     )
 }
 
+/// **An arc read on its value channel keeps its carrier's own view**: at
+/// `f64` the carrier's own net, at a dual one image however many paths
+/// read the arc, so what the net remembers of its rates serves them all.
+/// Red where a read copies the net, whose memos start empty.
+#[test]
+fn an_arcs_value_channel_reads_its_carriers_own_net() {
+    fn net<T: geom_core::Decide>(arc: &SplineArc<T>) -> &Arc<geom::NurbsCurve3<T>> {
+        match &arc.carrier {
+            geom::Curve3::Nurbs(net) => net,
+            _ => unreachable!("a clamped spline's arc is on its net"),
+        }
+    }
+    let LoopArc::Spline(arc) = segment(Point3::origin(), Point3::new(1.0, 2.0, 3.0)) else {
+        unreachable!("the fixture is a spline arc")
+    };
+    assert!(Arc::ptr_eq(net(&arc), net(&arc.values())), "at f64");
+    let dual = SplineArc::on_by_construction(
+        &arc.carrier.fixture_at(geom_core::lift::Embed),
+        (
+            geom_core::Dual64::constant(0.0),
+            geom_core::Dual64::constant(1.0),
+        ),
+    )
+    .unwrap();
+    let (first, second) = (dual.values(), dual.values());
+    assert!(Arc::ptr_eq(net(&first), net(&second)), "at a dual");
+}
+
 /// The straight spline arc from `a` to `b`.
 fn segment(a: Point3<f64>, b: Point3<f64>) -> LoopArc<f64> {
     spline(

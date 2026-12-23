@@ -8,10 +8,11 @@
 use crate::fixture;
 
 use editor_core::{
-    Attr, BifurcationKind, BranchCertification, BranchMarginEvidence, CancelToken, CapEnd,
-    Diagnosis, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Implicated, Node,
-    ProfileDoc, RecipeNodeId, Resolution, Rgba8, RoleSeg, RunCtx, StableName, WitnessAge,
-    WitnessBifurcation, WitnessDatum, evaluate,
+    CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
+    RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, appearance::Attr, appearance::Rgba8,
+    evaluate, resolve::Diagnosis, witness::BifurcationKind, witness::BranchCertification,
+    witness::BranchMarginEvidence, witness::Implicated, witness::WitnessAge,
+    witness::WitnessBifurcation, witness::WitnessDatum,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;

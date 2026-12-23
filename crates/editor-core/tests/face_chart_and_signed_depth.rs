@@ -23,7 +23,7 @@ use editor_core::pose::{PoseConstruction, PoseDef};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, Coord, Dimension, DocEdit, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
-    NodeResult, OnFace, Operand, OperandSlot, Orientation, Placed, PoseValue, ProfileDoc,
+    NodeStanding, OnFace, Operand, OperandSlot, Orientation, Placed, PoseValue, ProfileDoc,
     RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis, ValuePayload, VarName, draw_on_face,
     evaluate,
 };
@@ -139,21 +139,33 @@ fn written(doc: &ProfileDoc, profile: RecipeNodeId) -> PoseDef {
 /// The face's chart the profile is drawn on, as the profile's own
 /// carriage decides it (over its loops' reach), or the profile's refusal.
 fn chart(doc: &ProfileDoc, profile: RecipeNodeId) -> Result<RigidMotion<f64>, NodeErrorKind> {
-    chart_in(&mut eval(doc), profile)
+    chart_in(&eval(doc), profile)
 }
 
 /// [`chart`], taken out of an evaluation.
 fn chart_in(
-    ev: &mut Evaluation<f64>,
+    ev: &Evaluation<f64>,
     profile: RecipeNodeId,
 ) -> Result<RigidMotion<f64>, NodeErrorKind> {
-    match ev.nodes.remove(&profile) {
-        Some(NodeResult::Ok(value)) => match &value.payload {
+    match ev.usable(profile) {
+        Ok(value) => match &value.payload {
             ValuePayload::Profile(drawn) => Ok(*drawn.drawn_frame().expect("drawn on a frame")),
             other => panic!("a profile's value, not {}", other.kind_name()),
         },
-        Some(NodeResult::Failed(refused)) => Err(refused.kind),
+        Err(NodeStanding::Failed { .. }) => Err(fixture::own_failure(ev, profile)
+            .expect("a failed node's own error")
+            .kind
+            .clone()),
         other => panic!("the profile runs: {other:?}"),
+    }
+}
+
+/// `node`'s outcome taken out of `ev`: built, its own refusal, or `None`
+/// for any other standing (poisoned, or no result).
+fn built_or_refused(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), Option<NodeErrorKind>> {
+    match ev.usable(node) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(fixture::own_failure(ev, node).map(|e| e.kind.clone())),
     }
 }
 
@@ -191,7 +203,7 @@ fn bits(f: &RigidMotion<f64>) -> Vec<u64> {
 /// vertices' heights, distinct and ascending.
 fn heights(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<f64> {
     let value = ev.value(node).unwrap_or_else(|| {
-        panic!("{node:?} evaluates: {:?}", ev.nodes.get(&node));
+        panic!("{node:?} evaluates: {:?}", ev.stand(node));
     });
     let body = match &value.payload {
         ValuePayload::Body(body) | ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body,
@@ -609,15 +621,20 @@ fn carried(tilt: f64, height: f64, side: f64) -> Carried {
             distance: len(side),
         },
     );
-    let mut ev = eval(&drawn_doc);
-    let boss = match ev.nodes.remove(&boss) {
-        Some(NodeResult::Ok(_)) => Ok(()),
-        Some(NodeResult::Failed(refused)) => Err(Some(refused.kind)),
-        Some(NodeResult::Poisoned { through }) if through == profile => Err(None),
+    let ev = eval(&drawn_doc);
+    let boss = match ev.usable(boss) {
+        Ok(_) => Ok(()),
+        Err(NodeStanding::Failed { .. }) => Err(Some(
+            fixture::own_failure(&ev, boss)
+                .expect("a failed node's own error")
+                .kind
+                .clone(),
+        )),
+        Err(NodeStanding::Poisoned { through, .. }) if through == profile => Err(None),
         other => panic!("the boss runs: {other:?}"),
     };
     Carried {
-        profile: chart_in(&mut ev, profile),
+        profile: chart_in(&ev, profile),
         boss,
         placed: placed_on(doc, (copy, top), backwards, (ang(0.0), [0.0, 0.0]), side),
     }
@@ -803,7 +820,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
                 distance: len(-depth),
             },
         );
-        let mut ev = eval(&drawn_doc);
+        let ev = eval(&drawn_doc);
         let outline = editor_core::ProfileProgram {
             loops: vec![disc(radius)],
             ids: Vec::new(),
@@ -816,12 +833,12 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
             (ang(0.0), [0.0, 0.0]),
             (outline, -depth),
         );
-        (chart_in(&mut ev, profile), ev.nodes.remove(&tool), twin)
+        (chart_in(&ev, profile), built_or_refused(&ev, tool), twin)
     };
     let mut outcomes = Vec::new();
     for tilt in [between, under] {
         let (profile, tool, twin) = tool(tilt);
-        let built = matches!(tool, Some(NodeResult::Ok(_)));
+        let built = tool.is_ok();
         assert!(
             profile.is_ok(),
             "the disc charts at tilt {tilt}: {:?}",
@@ -830,7 +847,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
         assert!(
             built == twin.is_ok()
                 && (built
-                    || matches!(&tool, Some(NodeResult::Failed(e)) if refuses_backwards(&e.kind, backwards))
+                    || matches!(&tool, Err(Some(e)) if refuses_backwards(e, backwards))
                         && matches!(twin, Err(MateFault::Backwards { .. }))),
             "the tool and its placed twin agree at tilt {tilt}, backwards where they refuse: {tool:?} / {twin:?}"
         );
@@ -1211,8 +1228,8 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), at, steps);
-        let mut drawn_ev = eval(&drawn_doc);
-        let drawn = chart_in(&mut drawn_ev, profile);
+        let drawn_ev = eval(&drawn_doc);
+        let drawn = chart_in(&drawn_ev, profile);
         let outline = editor_core::ProfileProgram {
             loops: vec![outline(&[
                 ([0.0, y0], None),
@@ -1347,9 +1364,9 @@ fn a_tilted_face_through_its_spaces_origin_charts_at_zero_slides() {
     );
     let ev = eval(&doc);
     assert!(
-        matches!(ev.nodes.get(&boss), Some(NodeResult::Ok(_))),
+        ev.usable(boss).is_ok(),
         "its boss builds: {:?}",
-        ev.nodes.get(&boss)
+        ev.stand(boss)
     );
 }
 
@@ -1366,7 +1383,7 @@ fn a_face_chart_read_outside_a_frame_seat_refuses() {
         panic!("a profile")
     };
     let frame = program.on.as_ref().expect("drawn on a frame").frame;
-    let mut ev = eval(&doc);
+    let ev = eval(&doc);
     for slot in [OperandSlot::Tool, OperandSlot::Frame] {
         let read = bound_pose(&doc, &ev, slot, frame, Tol::witness());
         assert!(
@@ -1387,7 +1404,7 @@ fn a_face_chart_read_outside_a_frame_seat_refuses() {
         text.contains("Recourse: draw a profile on the chart itself"),
         "{text}"
     );
-    chart_in(&mut ev, profile).unwrap_or_else(|e| panic!("the profile charts: {e:?}"));
+    chart_in(&ev, profile).unwrap_or_else(|e| panic!("the profile charts: {e:?}"));
 }
 
 /// **An un-swept profile on a face stands in a decided frame**: nothing
@@ -1490,8 +1507,9 @@ fn a_zero_depth_refuses() {
             distance: Formula::zero(Dimension::Length),
         },
     );
-    match eval(&doc).nodes.get(&flat) {
-        Some(NodeResult::Failed(e)) => assert!(
+    let ev = eval(&doc);
+    match fixture::own_failure(&ev, flat) {
+        Some(e) => assert!(
             matches!(
                 e.kind,
                 NodeErrorKind::Extrude(sweep::ExtrudeError::DegenerateExtrusion)
@@ -1499,7 +1517,7 @@ fn a_zero_depth_refuses() {
             "{:?}",
             e.kind
         ),
-        other => panic!("a zero depth refuses, got {other:?}"),
+        None => panic!("a zero depth refuses, got {:?}", ev.stand(flat)),
     }
 }
 

@@ -368,7 +368,7 @@ pub(crate) fn body_of<T: geom_core::Decide + topo::AtRestPolicy>(
         };
         Arc::new(crate::fixture::in_space(b))
     };
-    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+    if let Ok(editor_core::Stand::Family(_)) = ev.stand(id) {
         return one(&crate::fixture::gathered(ev, id));
     }
     match &ev

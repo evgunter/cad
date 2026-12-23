@@ -503,7 +503,7 @@ impl CheckEvidence {
                 row,
                 &d::Proof::Unproven {
                     residual: (**residual).clone(),
-                    recourse: *recourse,
+                    recourse: recourse.clone(),
                 },
                 &self.1,
             )
@@ -527,7 +527,7 @@ impl CheckEvidence {
                         row,
                         &d::Proof::Unproven {
                             residual: residual.clone(),
-                            recourse: *recourse,
+                            recourse: recourse.clone(),
                         },
                         &self.1,
                     )
@@ -696,6 +696,16 @@ impl CheckFinding {
     #[getter]
     fn quiet(&self) -> Option<NodeId> {
         self.finding.quiet.map(NodeId)
+    }
+
+    /// What a person acts on, in one line: what was found, of which cells
+    /// or bodies, and what to do. `str()` is the whole, with what it
+    /// stands on.
+    #[getter]
+    fn headline(&self) -> String {
+        self.finding
+            .headline(d::Speaker::of(&*self.doc))
+            .to_string()
     }
 
     /// The finding as the library renders one: its subject, then the

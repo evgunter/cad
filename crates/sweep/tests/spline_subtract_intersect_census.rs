@@ -788,7 +788,7 @@ fn flipped<T: topo::AtRestPolicy>(
 
 /// **A cavity whose spline walls carry the wrong `sense` is refused at
 /// the at-rest gate, by each wall** (adopted from PR 6476's review;
-/// `work/verdict/m6-sense-gate-recorded-residuals.md`, residual 3).
+/// `work/boxfinish/a-spline-faces-material-side-is-read-by-no-sense-gate.md`).
 /// `brick ∖ prism` builds a cavity with sense-false NURBS walls; flipping
 /// each back — what a reversal that ignored `sense` on spline faces would
 /// build — leaves every wall's bit disagreeing with its loops' traversal

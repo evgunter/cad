@@ -16,7 +16,7 @@
 //! hands on ([`Reach`]) is the enclosure's: its length along, the band's
 //! zero across. The value leaves with that bound ([`Admitted`]), so a
 //! reader that decides where the value stands decides for every
-//! candidate ([`decide_reaching`], [`Reach::bands`]) and not for the one
+//! candidate ([`decide_reaching`]) and not for the one
 //! drawn. What it does not hold: that the residual measures the
 //! candidate's point (a residual that ignores its argument admits
 //! anything inside the enclosure), that the enclosure is one its search
@@ -94,7 +94,7 @@
 //! (`test_utils::source::predicate_census`).
 
 use crate::decision::Names;
-use crate::predicate::{Band, BandError, Decide, Decided, Indeterminate, Margin, Sign};
+use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
@@ -144,30 +144,6 @@ impl Reach {
     #[must_use]
     pub const fn along(self) -> f64 {
         self.along
-    }
-
-    /// **The bands a reading taken at the admitted point is decided
-    /// against, for a reader that takes a band and not a margin**: under
-    /// the first a length decided past the band is past `band` at every
-    /// candidate's point, a length moving by at most [`Self::along`]
-    /// between them; under the second a length decided zero is zero at
-    /// every candidate's too. The second is `None` where the reach is
-    /// not inside the band's zero: no zero reading there is every
-    /// candidate's.
-    ///
-    /// # Errors
-    ///
-    /// [`Band::new`]'s, for a reach that takes the escalation past the
-    /// finite range.
-    pub fn bands(self, band: Band) -> Result<(Band, Option<Band>), BandError> {
-        let escalate = band.escalate() + self.along;
-        let clear = Band::new(band.zero(), escalate)?;
-        let on = if self.along < band.zero() {
-            Some(Band::new(band.zero() - self.along, escalate)?)
-        } else {
-            None
-        };
-        Ok((clear, on))
     }
 }
 

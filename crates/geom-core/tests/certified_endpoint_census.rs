@@ -262,6 +262,7 @@ const HOLDERS: &[&str] = &[
     "crates/geom-brep/src/ssi/certify.rs",
     "crates/geom-brep/src/ssi/enclose.rs",
     "crates/geom-brep/src/ssi/exhaust.rs",
+    "crates/geom-brep/src/ssi/implicit_chart.rs",
     "crates/geom-core/src/interval.rs",
     "crates/geom-core/src/lib.rs",
     "crates/geom-core/src/real.rs",
@@ -603,18 +604,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        40,
+        38,
         10,
         "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
          which only select an apex or a link to try, each cube then held to \
          `contained_in` and claimed by `apex_alone` or the crossing's own reading; and the \
-         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 30, `NodeCubes::pad`'s 4 select a link's pad, the \
+         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 28, `NodeCubes::pad`'s 4 select a link's pad, the \
          middle of the node's point and the gap of the link's hull from it: the limbs are read \
          over the padded box itself, so any pad is sound and a gap read wrong only narrows or \
-         widens the tube. 18 are `T: Bounds` reads on the evaluation scalar and not \
-         certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
+         widens the tube. 16 are `T: Bounds` reads on the evaluation scalar and not \
+         certification endpoints at all — blind spot 1: `nurbs_limbs`' 3 are its projection \
          seeds, limb 1's at each sample and the image-miss tell's at a refusing break, a \
          parameter the foot search starts from (structure; the carried distance stays honest \
          whatever the seed), `probe_tube_chart`'s 3 are its reads of the pcurve's tangent, which \
@@ -631,7 +632,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`. \
          `hull_limb`'s 1 is the upper end of the hull's sup plus the knot-rectangle reach, two \
          exact points summed and rounded outward: an upper bound on the limb, decided at the \
-         band, where a NaN reads `Indeterminate`. `chart_domain_limb`'s 3 meter an image's \
+         band, where a NaN reads `Indeterminate`. `escape_meter`'s 3 meter an image's \
          escape past its chart's rectangle: the upper ends of the chart's `stretch_sup` arms \
          (certified upper bounds at `Interval`, poison where the statement refuses), and the \
          upper end of their sum of products with the escape, exact points rounded outward, an \
@@ -651,13 +652,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
-        51,
-        40,
+        61,
+        42,
         "`Box3`'s disjointness, containment, centre, split, reach meet and intersection all \
          refuse by name, and so do a cone's apex standing alone (`apex_alone`, 3), the mignitude (`zero_free_lower_bound`, 4), `a_positive` \
          and the cone's gate (`Elevation::gate`, 3: `h`'s sign and `ρ²`'s floor, each read \
          only after its enclosure is certified, a box it cannot decide refused), `tube_margin` \
-         (2) and `norm_inf` (1). Of the 11 that do not ask, `chart_transverse_margin` reads 3: \
+         (2), `norm_inf` (1) and `seated_at` (2), whose key for a frame it keeps holds each \
+         enclosure's certification beside its ends. Of the 19 that do not ask, `Seat::at`'s 2, \
+         `Seat::on`'s 2 and `frame_at`'s 2 are midpoints that choose a frame's directions, \
+         where any frame is sound, and the axes built on them carry their own enclosures' \
+         refusals; `along_at_corners`' 2 choose whether a slope is read again, after \
+         `excludes_zero` has asked, and every reading is met through `meet_sound`; `chart_transverse_margin` reads 3: \
          the upper end of the stretch times the gradient's supremum, two finite positive points \
          (each refused otherwise above it), so the product certifies; the lower end of the \
          stretch's infimum times `norm_inf`'s, two points, so the product refuses only on a \
@@ -740,7 +746,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reading it. The other 2, `mid`'s, select the fold's centre and the preconditioner's \
          point, where any point is sound",
     ),
-    ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
+    ("crates/geom-brep/src/ssi/residual.rs", 10, 10, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
         "crates/geom-brep/src/within_band.rs",
@@ -814,7 +820,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
+    ("crates/geom-core/src/spline/compose/tensor.rs", 18, 18, ""),
     (
         "crates/geom-core/src/sym.rs",
         2,
@@ -947,7 +953,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        471,
+        469,
         193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \

@@ -4,8 +4,8 @@
 
 use crate::fixture::{insert, len, slid};
 use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, NodeResult,
-    ProfileDoc, RecipeNodeId, ValuePayload, evaluate,
+    BooleanValue, CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc,
+    RecipeNodeId, ValuePayload, evaluate,
 };
 use geom_core::Tol;
 
@@ -28,10 +28,7 @@ pub(crate) fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 
 /// The refusal `id` evaluated to, if it refused.
 pub(crate) fn failure(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<&NodeErrorKind> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => Some(&e.kind),
-        _ => None,
-    }
+    crate::fixture::own_failure(ev, id).map(|e| &e.kind)
 }
 
 /// A block's x span, y span, base z and height, as [`block_of`] and

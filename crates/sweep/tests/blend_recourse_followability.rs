@@ -60,7 +60,6 @@ use crate::common::operands::half_round_end;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::battery::corner_independence;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{
     ALL_RECOURSES, BlendDecision, BlendError, BlendSizeRefusal, CHAMFER_ARM_RECOURSE,
@@ -69,7 +68,7 @@ use sweep::blend::{
     FILLET3_CORNER_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE,
     FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
     FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal,
-    UnbuiltEnd,
+    UnbuiltEnd, corner_independence,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -303,7 +302,7 @@ fn lune_slit_plate() -> (Body<f64>, EdgeKey, EdgeKey) {
 ///
 /// The dome's equator is a plane through the centre of a unit sphere,
 /// and the ball rests inside the sphere: no ball of `R/2` or more rolls
-/// along the rim touching both (`fillet3_ball_room`, room `R − 2r`). At `r = 0.6` it
+/// along the rim touching both (`sweep::blend::BlendDecision::BallRoom`, room `R − 2r`). At `r = 0.6` it
 /// refuses so, and the reduced radius builds and validates.
 #[test]
 fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
@@ -315,7 +314,7 @@ fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
         matches!(
             err,
             BlendError::BallDoesNotFit { margin, .. }
-                if margin.predicate == "fillet3_ball_room" && margin.sign == Sign::Negative
+                if margin.predicate == sweep::blend::BlendDecision::BallRoom.key() && margin.sign == Sign::Negative
         ),
         "a ball past half the sphere does not fit, got {err:?}"
     );
@@ -327,7 +326,7 @@ fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
 /// ball fits in the crescent".**
 ///
 /// The lune's crescent opens to `R_big − R_small = 1`, so the slit's
-/// ball does not exist at `r = 1.2` (`fillet3_knife_room`), and the
+/// ball does not exist at `r = 1.2` (`sweep::blend::BlendDecision::KnifeRoom`), and the
 /// reduced radius the sentence names builds and validates.
 #[test]
 fn the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent() {
@@ -340,7 +339,7 @@ fn the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent() {
                 margin,
                 refusal: KnifeRefusal::NoRoom { .. },
                 ..
-            } if margin.predicate == "fillet3_knife_room" && margin.sign == Sign::Negative
+            } if margin.predicate == sweep::blend::BlendDecision::KnifeRoom.key() && margin.sign == Sign::Negative
         ),
         "a ball wider than the crescent has no room, got {err:?}"
     );
@@ -738,7 +737,7 @@ fn fillet_turn_recourse_at_a_box_corner() {
 /// **`FILLET3_CORNER_INDEPENDENCE_RECOURSE` — followed by each of its
 /// levers, at the corner classifier itself.**
 ///
-/// **No fixture in this suite reaches `fillet3_corner_independence` in
+/// **No fixture in this suite reaches `sweep::blend::BlendDecision::CornerIndependence` in
 /// band through a door.** The PREMISE: an in-band determinant at a
 /// uniform trivalent corner needs three faces all nearly parallel to
 /// one line — two faces nearly coplanar, or the apex of a tall, sharp
@@ -1225,7 +1224,7 @@ fn a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of() {
 /// one closed-form curved spine these fixtures can build — a
 /// plane–sphere rim — the clearance screen answers at every radius from
 /// the one that builds to `R/2`, and past it the ball does not fit
-/// (`fillet3_ball_room`), so `SpineIrregular` is not what this caller
+/// (`sweep::blend::BlendDecision::BallRoom`), so `SpineIrregular` is not what this caller
 /// reads.
 ///
 /// **The premise, stated as one:** on a plane–sphere rim the spine's

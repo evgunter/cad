@@ -7,10 +7,9 @@
 //!
 //! # Method: in-plane ray parity with a deterministic retry schedule
 //!
-//! [`point_in_loop`] first certifies its plane: the normal is a unit
-//! vector, and the loop and `q` lie in the plane through the loop's
-//! first vertex with that normal (the `point_in_loop_{normal,plane,
-//! query}` rows below). It then reads the loop on its edges' own
+//! [`point_in_loop`] first certifies its plane: the loop and `q` lie
+//! in the plane through the loop's first vertex square to the frame's
+//! axis (the `point_in_loop_{plane,query}` rows below). It then reads the loop on its edges' own
 //! carriers. A loop of lines is the polygon through its vertices, and
 //! its walk — the boundary pre-pass and one ray's parity count — is
 //! [`crate::ray_walk`], shared with the 2-D chart-space consumer. A
@@ -106,9 +105,9 @@
 //!   else is an arc, a whole turn included (its two ends coincide).
 //! - **A boundary point against a conic arc** ([`ConicArc::hit`]) is
 //!   read by the two readings at the point's foot on the carrier:
-//!   `geom`'s on-carrier reading (`curve_carrier_gap`, and off only on the
-//!   lower bound `curve_carrier_clear`, the ellipse's Hessian-bounded
-//!   root, the two straddling on `curve_carrier_straddle`), and the span's
+//!   `geom`'s on-carrier reading (`geom::CarrierRead::Gap`, and off only on the
+//!   lower bound `geom::CarrierRead::Clear`, the ellipse's Hessian-bounded
+//!   root, the two straddling on `geom::CarrierRead::Straddle`), and the span's
 //!   reading of its ends (`curve_pair_span_end_*`).
 //! - **A ray's crossing of a conic or a spiric arc** ([`arc_crossings`])
 //!   is a co-surface pair's (C5): the arc across the ray's square plane
@@ -410,8 +409,6 @@ pub struct OffPlane {
 /// What lies off the plane [`point_in_loop`] was handed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OffPlaneCause {
-    /// The normal is not a unit vector.
-    NormalNotUnit,
     /// The loop does not lie in the plane through its first vertex with
     /// that normal — it is not planar, or the normal is not its plane's.
     /// `edge` is the first, in cycle order, with a vertex or carrier off
@@ -427,12 +424,6 @@ pub enum OffPlaneCause {
 impl core::fmt::Display for OffPlane {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self.cause {
-            OffPlaneCause::NormalNotUnit => {
-                write!(
-                    f,
-                    "the plane normal given for the loop is not a unit vector"
-                )
-            }
             OffPlaneCause::Loop { .. } => write!(
                 f,
                 "the loop does not lie in the plane given for it: it is not planar, or the \
@@ -1720,8 +1711,8 @@ enum Boundary<'a> {
 /// over: the axis is read only to recover the PLANE. The derivation is
 /// this walk's property, and it holds over lines and conics alike.
 ///
-/// - **The preconditions.** The unit row reads `|n|`; a conic's tilt
-///   reads `|axis × n|` — both unchanged. Every plane offset
+/// - **The preconditions.** A conic's tilt reads `|axis × n|`, which
+///   is unchanged. Every plane offset
 ///   `(p − o)·n` is negated, and the band's classifier is symmetric
 ///   about zero, so each decides `Zero` or not the same way.
 /// - **The schedule.** Each member is projected as `r − n̂(n̂·r)`, which
@@ -1825,14 +1816,13 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
 }
 
 /// The names [`certify_plane`]'s data are decided under.
-const POINT_IN_LOOP_NORMAL: &str = "point_in_loop_normal";
 const POINT_IN_LOOP_PLANE: &str = "point_in_loop_plane";
 const POINT_IN_LOOP_QUERY: &str = "point_in_loop_query";
 
-/// **[`point_in_loop`]'s preconditions, certified**: `normal` is a unit
-/// vector, the whole loop lies in the plane through its first vertex
-/// with that normal, and so does `q` (the module docs' three rows). A
-/// wrong plane is a different region, so anything but a definite
+/// **[`point_in_loop`]'s preconditions, certified**: the whole loop lies
+/// in the plane through its first vertex with the unit vector `normal`
+/// (a frame's axis, unit by type), and so does `q` (the module docs' two
+/// rows). A wrong plane is a different region, so anything but a definite
 /// `Zero` refuses. An edge is read at its cover's range along the
 /// normal (`crate::cover::edge_cover`); null scaffolding at its vertex.
 fn certify_plane<T: Decide>(
@@ -1847,13 +1837,11 @@ fn certify_plane<T: Decide>(
     let off_plane = |cause| PointInLoopError::OffPlane(OffPlane { r#loop, cause });
     let steps = cycle_steps(body, lp.first());
     let origin = steps.first().ok_or_else(corrupt)?.point;
-    let (_, reach) = loop_reach(lp)?;
-    let unit = Margin::levered(normal.norm() - T::one(), reach);
-    // One identity over every datum ([`read_identity`]): the normal is
-    // unit, every point and axis of the loop's carriers lies on the
-    // plane, and so does `q`. Any datum decided apart answers "off the
-    // plane", whatever an earlier one read; its cause only names which.
-    let mut data = vec![(POINT_IN_LOOP_NORMAL, unit, OffPlaneCause::NormalNotUnit)];
+    // One identity over every datum ([`read_identity`]): every point and
+    // axis of the loop's carriers lies on the plane, and so does `q`. Any
+    // datum decided apart answers "off the plane", whatever an earlier
+    // one read; its cause only names which.
+    let mut data = Vec::new();
     let off = |p: Point3<T>| Margin::of(geom::plane_offset(origin, normal, p));
     // Each edge's region off the plane, either way: its cover's range
     // along the normal, from the plane's own offset.
@@ -2005,27 +1993,6 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         Strict::In => WalkSide::In,
         Strict::Out => WalkSide::Out,
     })
-}
-
-/// **A ball holding the whole loop**, `(center, radius)`: the loop's
-/// first vertex and the reach [`point_in_loop`] confines its
-/// refusal with ([`extent_from`] of [`loop_hull`]). Nothing here needs the loop to
-/// be planar — each edge is bounded on its own carrier — so a curved
-/// face's outer loop is served the same way.
-///
-/// # Errors
-///
-/// [`PointInLoopError::CorruptLoop`] — an edge with no cover, or a
-/// poisoned extent.
-pub(crate) fn loop_reach<T: Decide>(
-    lp: CycleLoop<'_, T>,
-) -> Result<(Point3<T>, Lever<T>), PointInLoopError> {
-    let r#loop = lp.key();
-    let (verts, covers) = loop_hull(lp)?;
-    let anchor = *verts
-        .first()
-        .ok_or(PointInLoopError::CorruptLoop { r#loop })?;
-    Ok((anchor, extent_from(r#loop, anchor, &verts, &covers)?))
 }
 
 /// **The plane square to a ray, at its start**: on the loop's unit
@@ -2473,7 +2440,7 @@ mod tests {
     /// the arc ([`AtFoot::On`]), the whole conic's question is already
     /// decided, so `hit` does not ask it again. A point off a circle arc's carrier, inside and outside it,
     /// is `Off`, and a point on the carrier past the arc is `Carrier`,
-    /// each on one `curve_carrier_gap` verdict. Red where `hit` asks the
+    /// each on one `geom::CarrierRead::Gap` verdict. Red where `hit` asks the
     /// whole carrier on every `Off`, or on an `AtFoot::On`: that point
     /// reads two.
     ///
@@ -2503,7 +2470,7 @@ mod tests {
             let read = recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "curve_carrier_gap")
+                .filter(|v| v.predicate == geom::CarrierRead::Gap.key())
                 .count();
             assert_eq!(read, 1, "{q:?}: the carrier read once");
         }
@@ -2959,10 +2926,10 @@ mod tests {
     /// the arc's span clears the point, an `Off` stands on that
     /// certificate: the point is truly off (`distance` past the band's
     /// zero), the reading's record holds no escalation but the walk's own
-    /// pieces refined on the way to its `Clear` (`curve_carrier_piece` and
-    /// `curve_carrier_piece_clear`;
+    /// pieces refined on the way to its `Clear` (`geom::CarrierRead::Piece` and
+    /// `geom::CarrierRead::PieceClear`;
     /// the carrier's straddle superseded), and the closed-form lower bound
-    /// (`curve_carrier_clear`) is not what decided it. Otherwise the
+    /// (`geom::CarrierRead::Clear`) is not what decided it. Otherwise the
     /// straddle stands
     /// ([`assert_straddle`]). Never `On`.
     fn assert_straddle_or_walked_off(
@@ -2975,7 +2942,7 @@ mod tests {
             Err(got) => assert_straddle(
                 got,
                 recorded,
-                (LoopDecision::Boundary, "curve_carrier_straddle"),
+                (LoopDecision::Boundary, geom::CarrierRead::Straddle.key()),
                 bounds,
                 label,
             ),
@@ -2986,15 +2953,16 @@ mod tests {
                 );
                 assert!(
                     recorded.escalations.iter().all(|e| matches!(
-                        e.source.predicate,
-                        Some("curve_carrier_piece" | "curve_carrier_piece_clear")
+                        e.source.decided(),
+                        Some(geom::CarrierRead::Piece | geom::CarrierRead::PieceClear)
                     )),
                     "{label}: an Off resting on an undecided reading: {:?}",
                     recorded.escalations
                 );
                 assert!(
                     !recorded.verdicts.iter().any(|v| {
-                        v.predicate == "curve_carrier_clear" && v.sign == geom_core::Sign::Positive
+                        v.predicate == geom::CarrierRead::Clear.key()
+                            && v.sign == geom_core::Sign::Positive
                     }),
                     "{label}: an Off on the closed-form lower bound"
                 );

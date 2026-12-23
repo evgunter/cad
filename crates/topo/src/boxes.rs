@@ -206,10 +206,12 @@
 //! - `session_box` reads a body two ways. From outside, each face's
 //!   region bounded by its carrier and boundary alone
 //!   (`face_cover_unproven`), and where that reaches past the box each
-//!   face's own [`face_cover`]: a looser cover refuses a body that lies
+//!   face's own [`face_cover`], met toward each face of the box it reaches
+//!   past with the face's support that way (`face_reach_along`): a looser
+//!   cover refuses a body that lies
 //!   in the box, and only as a limit (`SessionBoxUnshown`). A cover that
-//!   held less than its face would admit a body past the box, since stage
-//!   2 admits on it alone: that is the soundness the torus window's open
+//!   or support that held less than its face would admit a body past the
+//!   box, since stage 2 admits on the lesser of the two: that is the soundness the torus window's open
 //!   row bears on (`work/boxes/torus-box-window-does-not-bound-a-clockwise-face.md`,
 //!   latent while no door mints a clockwise torus face at rest). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
@@ -278,7 +280,7 @@ use crate::entity::{EdgeKey, FaceKey};
 ///   within `band.zero()` (`bool_vertex_face_side`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
-///   certification (`Certificate::max_residual ≤ ε`, the same run
+///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
 ///   tolerance the linear band's `zero` is built from) — one more
 ///   `zero` per side for vertex-extent honesty;
 /// - `band.escalate()` on top keeps a point the band leaves undecided
@@ -431,7 +433,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::cover::*;
     use geom::cover::BoxAxes;
-    use geom::cover::{Cover, ParamWindow};
+    use geom::cover::{Cover, CoverSpan, ParamWindow};
     use geom_core::UnitVec3;
     use geom_core::exact::Dd;
 
@@ -2643,7 +2645,7 @@ pub(crate) mod tests {
                 Cover::patch(
                     &geom::Frame::new(center, axis, u_ref),
                     (major, minor),
-                    Some(ParamWindow::new(u.0, u.1)),
+                    ParamWindow::new(u.0, u.1),
                     ParamWindow::new(v.0, v.1),
                 )
                 .unwrap(),
@@ -3168,7 +3170,9 @@ pub(crate) mod tests {
                     && (b.min_y..=b.max_y).contains(&p.y)
                     && (b.min_z..=b.max_z).contains(&p.z)
             };
-            let edge = edge_cover_over(&carrier, span, ends).unwrap().aabb(0.0);
+            let edge = edge_cover_over(&carrier, ParamWindow::new(span.0, span.1), ends)
+                .unwrap()
+                .aabb(0.0);
             let bare = arc_cover(&carrier, span).unwrap().aabb(0.0);
             for p in [ends.0, ends.1] {
                 assert!(
@@ -3305,7 +3309,7 @@ pub(crate) mod tests {
             .unwrap();
             let (t0, t1) = (-0.3, 3.3);
             let ends = (carrier.eval(t0), carrier.eval(t1));
-            let cover = edge_cover_over(&carrier, (t0, t1), ends).unwrap();
+            let cover = edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends).unwrap();
             let bracketed = cover.aabb(0.0);
             let (lo, hi) = cover.box_in(&geom::cover::BoxAxes::World);
             let census = Aabb {
@@ -3406,7 +3410,7 @@ pub(crate) mod tests {
                     boxed += 1;
                     let (t0, t1) = (2.0, 4.2);
                     let ends = (carrier.eval(t0), carrier.eval(t1));
-                    let (lo, hi) = edge_cover_over(&carrier, (t0, t1), ends)
+                    let (lo, hi) = edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends)
                         .unwrap()
                         .box_in(&frame);
                     let at_f64 = Aabb {
@@ -3418,10 +3422,13 @@ pub(crate) mod tests {
                         max_z: hi.z,
                     };
                     let icarrier = carrier.fixture_at(geom_core::lift::Stated(iv));
-                    let (lo, hi) =
-                        edge_cover_over(&icarrier, (iv(t0), iv(t1)), (ivp(ends.0), ivp(ends.1)))
-                            .unwrap()
-                            .box_in(&iframe);
+                    let (lo, hi) = edge_cover_over(
+                        &icarrier,
+                        ParamWindow::new(iv(t0), iv(t1)),
+                        (ivp(ends.0), ivp(ends.1)),
+                    )
+                    .unwrap()
+                    .box_in(&iframe);
                     let at_interval = Aabb {
                         min_x: lo.x.lo(),
                         min_y: lo.y.lo(),
@@ -3532,7 +3539,7 @@ pub(crate) mod tests {
         };
         let (t0, t1) = (2.0, 4.2);
         let ends = (carrier.eval(t0), carrier.eval(t1));
-        let boxed = edge_cover_over(&carrier, (t0, t1), ends)
+        let boxed = edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends)
             .unwrap()
             .aabb(pad());
 
@@ -3799,7 +3806,6 @@ pub(crate) mod tests {
         let r = 1e3;
         let origin = Point3::origin();
         let band = witness_band();
-        let turn = || ParamWindow::new(0.0, core::f64::consts::TAU);
         for t in [1e-12f64, 1e-9, 1e-8, 1e-7, 1e-4, 1e-2] {
             let tilted = Vec3::new(t.sin(), 0.0, t.cos());
             let unit = UnitVec3::new(tilted, "boxes_test_axis", band).unwrap();
@@ -3812,7 +3818,7 @@ pub(crate) mod tests {
             let cone = Cover::frustum(origin, unit, 1.0, ParamWindow::new(r, r)).unwrap();
             let frame = geom::Frame::new(origin, tilted, u_ref);
             let tube = Cover::tube(&frame, r, 0.0).unwrap();
-            let patch = Cover::patch(&frame, (r, 0.0), Some(turn()), turn()).unwrap();
+            let patch = Cover::patch(&frame, (r, 0.0), CoverSpan::Whole, CoverSpan::Whole).unwrap();
             for (what, reach, slack) in [
                 ("the slab", slab.support(z), 0.0),
                 (
@@ -3976,7 +3982,7 @@ mod rect_extent_rows {
         let patch = Cover::patch(
             &geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
             (major, minor),
-            Some(ParamWindow::new(u0, u1)),
+            ParamWindow::new(u0, u1),
             ParamWindow::new(v0, v1),
         )
         .unwrap();

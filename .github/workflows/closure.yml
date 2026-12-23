@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     # The quoted word is the busy-mode switch, `normal` or `busy`: set it with
     # `scripts/ci-busy.py on|off`, whose header says what the mode does.
-    if: github.event.pull_request.draft != true && 'busy' != 'busy'
+    if: github.event.pull_request.draft != true && 'normal' != 'busy'
     timeout-minutes: 120
     # At most ten of these hold or wait for a runner at once, across every
     # PR, so the runs no merge waits for queue behind each other and not in

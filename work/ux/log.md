@@ -3908,6 +3908,14 @@ row flaked there once at 1e-6 and then passed 6 of 6:
 `undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
 panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
 
+- 2026-12-23 — GRAPH closed (`docs/doc-ledger/graph-leaves-the-tracker.md`)
+  and its four live rows moved here: `the-graph-pane-starts-as-a-sliver`,
+  `graph-node-thumbnails`, `space-reads-drawn-as-their-own-arrow-class`
+  (parked) and `a-long-solid-arrow-from-a-chains-base-bends-the-chain`.
+  The same PR renames the viewer's `tree` module to `nodes`, `TreeRow`
+  to `NodeRow`, `tree_rows` to `node_rows` and `tests/tree_badges.rs` to
+  `tests/node_badges.rs`: a branch that merges main past it re-spells
+  its own new uses.
 **04:44Z. Where the six out stand.** Read, nothing to change:
 9873 at f7e4d2b771 (the coincidence door reads its replay only through
 checked reads, and both of its callers take the parts the run read), 9837 at
@@ -4166,3 +4174,330 @@ a person asks for comes in front of the **View** tab: a tool, a new node, and
   reviewer also found that a press lands its number on the release, so the
   button acted on the document from before it.
 - **In flight**: 9997's and 9994's fixes, and 10006 in review.
+
+**11:02Z. 9997 and 10031 land: numbers behave, and a fast second press no
+longer deletes a body.** A drag moves a value by a share of itself and lands
+on round numbers. Undo is live wherever it would do something. A press on a
+button under a field lands the number and does what the button says. New
+sizes are read off what is there. 10031 is two tests that asked more of a
+tolerance of 1e-12 than it can tell.
+
+- **How it was checked**: one full review and a second look at the P1's fix. I
+  read both deltas. On the merge with main, the lane ran the whole fast viewer
+  suite (2395) and its slow rows, with clippy and the gates. My own run over
+  the merge before main's rename of `tree` to `nodes` had 2549 of 2551 pass;
+  the two red looked for the product button's old words, and pass now.
+- **Two runs of one merge**: I took over the landing while the lane was
+  merging, and our messages crossed twice, so both of us ran the suite. A
+  message that takes work back from a lane should wait for its answer.
+- **10006's review**: moving the words "showing A in place of B" under the
+  body made them vanish in everyday views, where main always said them. Ruled:
+  a stand-in is always said in the picture, under its body or else in the
+  corner line that holds the failures with no place.
+- **9994**: its review's fixes are in and read; it lands next.
+- **The nightly begun at 05:23Z**: in the shards that have finished, the
+  viewer's reds are the display budget table (fixed by 9987) and one of
+  10031's two rows.
+
+**11:23Z. 9994 lands: a tool opens on what is selected, and a commit shows what
+it made.** After `Extrude`, joining a boss to its plate is
+`Boolean tool…`, `Pick Extrude 1 too`, `Commit boolean`, with nothing
+picked again, and the union's box comes into the graph strip. That was the
+last P1 that this sitting could dispatch. What is left at P1 needs a Mac
+(`quit-on-a-mac-may-close-the-window-without-asking`) or waits on the sketch
+program (`the-revolve-axis-is-not-drawn`).
+
+- **How it was checked**: one full review, whose findings are in, and I read
+  the delta. On the merge with 9997: the whole fast viewer suite and the
+  driven rows of the four files it touches, 2479 run and one red, which
+  clicked a box in the strip that is now out of view after the strip follows
+  the new node. It presses `Fit` first, as others do, and its file is green.
+  Clippy, wasm32 clippy, the gates and the census are clean.
+- **Two mechanisms became one.** 9994 let a removing button give up the
+  keyboard, and 9997 gave it an id of its own. The second does both, so the
+  four buttons that both had touched keep only that.
+- **Two rows closed because their question was answered**: 9782 made an open
+  tool the only thing in the pane, so a form no longer pushes rows down
+  (`a-repick-form-opens-at-the-panes-top`,
+  `edit-placement-opens-its-form-out-of-view`).
+- **The nightly begun at 05:23Z**, now finished: the viewer's only reds are
+  the display budget table (fixed by 9987) and two `one_mate` rows at 1e-12
+  (fixed by 10031).
+- **Dispatched** to the two lanes that know the code: the toolbar menus by
+  keyboard with the driver's disabled controls (`ux/keyboard-menu`), and a
+  typed zero read as computed with the path rows' verb menu
+  (`ux/typed-zero`). Both are easy rows, and I read them myself.
+
+**11:27Z. The closing drives are out.** The plan's exit check asks for a fresh
+drive of the first parts, so three people-like drives run side by side, by the
+brief `briefs/explore-3.md` on `ux/briefs`. They make parts from the screen
+alone and read the source only afterwards. Their rows are taken in from their
+branches.
+
+- `ux/drive-first-parts` (session_013mPGJ5dNgiQK8e7Hj3ycm8): plate, boss,
+  variable, knob.
+- `ux/drive-assembly` (session_013mPGJ6Kb8nVspDe8YMDRKp): bracket and pin, a
+  part used in another document, a row of holes, a mirrored half.
+- `ux/drive-mistakes` (session_013mPGJ3JRcWw8nqzCFsD1zZ): shell, loft, path
+  profile, tilted plane, a requirement, keyboard alone, a small window.
+
+A finding as bad as what the program was opened for is dispatched in this
+sitting. The rest goes to the next one.
+
+**12:13Z. Two of the three closing drives are in, and they do not read clean.**
+The old findings did not come back on the parts they drove. What they found
+instead is on the slate, 23 new rows and evidence on 10. Two pairs were the
+same finding met twice, and are one row each.
+
+- **A P0 for the shell program**: a box rounded along its bottom edges cannot
+  be shelled open at the top
+  (`work/shell/a-box-with-rounded-bottom-edges-cannot-be-shelled-open.md`).
+  Two P1s went to `encl` and `clear`.
+- **P1s here, all dispatched**: a variable made from a number field is not
+  joined to it (`ux/variable-offer`); nothing shows how to add a path's next
+  step (`ux/path-steps`); a broken requirement is seen only on its own row
+  (`ux/requirement-broken`); a distance or gap requirement has no field for its
+  bound (`ux/requirement-bound`); an unfinished outline is lost to one click
+  on empty space (`a-door-refused-draft-has-three-stale-behaviours`, raised
+  from P3). The last changes a sentence that Ev approved with PR 9782, so two
+  designers weigh it first.
+- **Easy P2s and P3s, dispatched in the same bundles** or in
+  `ux/undo-keys` and `ux/small-ends`.
+- **Left for the next sitting**: `a-plane-at-an-angle-to-a-face-has-no-visible-way`
+  (a design question), `two-blends-too-big-for-a-face-are-told-to-be-made-one-after-another`.
+- **Decided for `a-broken-requirement-is-seen-only-on-its-own-row`**: it is
+  counted in the `checks:` badge, first and by name, and not in a badge of its
+  own. The row has the reason.
+
+**12:29Z. The assembly drive is in, and the unfinished outline is with Ev.**
+
+- **All three closing drives have reported.** The assembly drive made its four
+  parts and filed nine rows. Two are P1: a new mate opens in the sense that
+  contradicts the mate before it (`ux/mate-sense`, with the placement
+  editor's small ends), and an assembly opened after its part changed says
+  nothing (`ux/part-version`, with how a face of an added part is said). It
+  added evidence to rows of `msolve`, `atrest`, `chrome` and `doors`, and
+  changed no band there.
+- **The outline**: `[ev]` PR 10075 asks whether the document should hold an
+  outline that is not finished yet. Two designers came to the same answer and
+  the same runner-up on their own, so no round was run. The row is parked on
+  the PR.
+- **A gap in the drives**: the first-parts drive did not try a hole through
+  the rounded plate with its boss joined on, because the background check
+  takes 14 to 15 s after each edit there. That is
+  `work/coincide/the-wasm-viewer-runs-the-door-inside-the-landing-pump`,
+  which now has the measurement.
+
+**12:33Z. The recipe graph opens at a size that can be read** (PR 10059, my own
+work and my own read: a layout constant and a camera fit, with the pictures
+looked at). The strip has a steady 0.28 of the side panel, and never zooms out
+by itself past the size at which a name reads; **Fit** shows all of it. Two
+notes for whoever moves it again:
+
+- 0.35 pushed a twelve-row outline's verdict off a 1280×800 window. Six tests
+  had measured the old strip's height or a box's place in it, and now look the
+  box up by its label (`box_in_strip`, `crates/viewer/tests/common/mod.rs`).
+- What the pane fits by itself has to be one kind of fit. For a while the
+  "Around the selection" toggle fitted the whole graph and the next selection
+  fitted readably, and boxes moved under a resting pointer.
+
+**12:34Z. A zero is a number to the profile editor** (PR 10058; my own read of the
+diff, since each change is one predicate asked where a hand-written one stood).
+A constant `0` that a document held was taken for an expression, so a dragged
+zero snapped back unsaid, and a side with one could not be re-aimed.
+`Formula::literal_or_zero` is the one question now, for four callers.
+
+`a-verb-picked-on-a-new-path-row-may-not-take` was the script's doing: it
+clicked an entry that was greyed out. A person sees that it is greyed. The
+driver says so once `ux/keyboard-menu` lands.
+
+**12:52Z. A stand-in is always said on the picture** (PR 10006). A body drawn
+because the operation that reads it failed has its caption under it, clear of
+the failure callouts. Where there is no such place, a line in the top right
+corner says it. One review found that the first version could leave a failed
+union looking like one that worked, so the line is its answer; I read the
+round after the review myself. The report is `reviews/10006.md` on
+`ux/briefs`.
+
+- Every operation that failed over the body is named, not the first alone.
+- A failure callout near that corner stands about 55 points lower while the
+  picture has a stand-in, whether the line is drawn or not, so that nothing
+  moves when it comes or goes.
+- New rows: `a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar`,
+  `split-and-mirror-do-not-draw-the-plane-they-take`.
+
+**13:19Z. The menus by keyboard, and a driver that refuses a greyed control**
+(PR 10089; my own read of the diff: every menu goes through one door, and a
+test over the source holds that). `Tab` reaches a menu's first entry,
+`Enter` on it closes the menu, and taking a tool's offer from the keyboard
+puts the keyboard on the commit.
+
+- The script driver's `click` now fails on a greyed control, and says why it
+  is greyed. Three tests had pressed one unnoticed. One of them undid with
+  Ctrl+Z, which the app did not have, so that arm had tested nothing.
+- A menu inside a menu still has the empty stop
+  (`a-menu-in-a-menu-has-an-empty-tab-stop`).
+- The hand to the commit has no test of its own for a pattern's member, nor
+  for a split's half outside the Boolean tool. They use the same door.
+
+**13:23Z. Tiers for the bundles from the closing drives.** Each of these has one
+full review, since each changes what a press or a typed text does, and a read
+of the diff alone would not show a lost text or a stray press: PR 10080 (a
+path's next step), 10087 (the keys), 10088 (a requirement's bound, which also
+reaches the document model), 10092 (a variable from a field), 10093 (mating
+added parts), 10094 (a broken requirement).
+
+- PR 10080's review found no major problem and is answered. A verb changed on
+  an arc kept its centre and its end and turned the other way, so the rule for
+  what two verbs share now has to hold the side as well.
+- **A broken requirement makes the `checks:` badge loud** (PR 10094). Ev asked
+  on 2026-12-10 that most checks be visible at a glance and not loudly, and no
+  finding is loud still. A requirement is something the author asked for, so a
+  part that does not have it is told as a failure is. The other choice was a
+  quiet count. Ev is told, and the change back is one tone.
+**14:10Z. A path's next step is one press** (PR 10080, one full review, and my own
+read of the round after it). Landed on a full local run of the viewer's suite
+merged with main. The report is `reviews/10080.md` on `ux/briefs`.
+
+- **The rule for a button that loses something** now covers the pointer that
+  was there first. Such a button waits until the pointer has left it and come
+  back, whether the button arrived or what covered it closed. The review
+  found that a menu closing under a hand that moves a little let the press
+  through.
+- **What two verbs share has one home** (`Shared`, `crates/viewer/src/sketch.rs`).
+  The first version kept the numbers and lost the way an arc turns, since a
+  second rule knew about sides.
+- **The end that is kept is where the step ended**, since the next row starts
+  there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
+- An end that is kept can be one the new verb refuses. The row then says so,
+  with the typed numbers still in it.
+
+**14:46Z. Mating two added parts** (PR 10093, one full review, and my own read of
+the round after it). Landed on a full local run of the viewer's suite merged
+with main. The report is `reviews/10093.md` on `ux/briefs`.
+
+- **One answer to "did the editor take this pick"**, and it is the tool's own.
+  The first version asked again by what was selected, so closing the editor
+  left another part selected whenever the copy had been reached by its face,
+  with **Delete** beside it.
+- **A sense is named only after it was asked and agrees.** Turning a frame over
+  is a turn about its own x, so it says nothing of a direction along x.
+- **A space's number is a position**, so it can change when another space goes.
+- A layout saved before today marks no frame as an insert's, so its frames count
+  as a person's and are still said.
+- New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
+- 2026-12-23, from ONEROUND: the red you reported on PR 9907 (the browser build's clippy, `lever` and `ends` in `crates/topo/src/props.rs`) is fixed by the PR that brings this note: `SignReading::Exact` holds the volume alone and `ends` is gone. Your command runs clean on it. The row is closed, so nothing needs adding to it.
+
+**15:39Z. A test over the limit on main, from PR 10093.** The gate's time check read
+`one_mate::rv_the_sense_named_is_one_that_agrees` at 2.36 s against 1.0 s, on
+every PR that runs the viewer's tests. It is in the slow set now. **Class:** a
+landing on a local run never has its new tests' hosted times read, since that
+check is a step of the hosted run alone. From now on I read the local times of a
+landing's new tests too, at about a sixth of what they cost here.
+
+**16:08Z. A broken requirement is said without being selected** (PR 10094, one
+full review). Landed on a full local run of the viewer, editor-core and pncad
+suites, merged with main and with PRs 10087 and 10088. The report is
+`reviews/10094.md` on `ux/briefs`.
+
+- **The badge is red for a broken requirement, and for that alone.** Ev asked on
+  2026-12-10 for checks that are "not loudly" said, of findings, and those stay
+  quiet. A requirement is what a person asked for, so a broken one is loud. To
+  turn it back is one tone in `frame::checks_badge`.
+- **Class:** an `_ => None` over a family of values hid a broken requirement
+  from three surfaces. Each match over a verdict now names its arms.
+- New rows: `a-part-with-a-broken-requirement-says-nothing-where-it-is-used`,
+  `a-clearance-between-two-bodies-names-the-faces-beside-the-gap`,
+  `a-failure-put-away-comes-back-over-a-rename`.
+
+**16:09Z. A requirement's bound is typed on its row** (PR 10088, one full
+review). Landed on the same local run as PR 10094. The report is
+`reviews/10088.md` on `ux/briefs`.
+
+- **A new requirement opens at zero, with its bound's field selected.** I had
+  ruled that it open on the measured value, and took that back: zero holds for
+  any real gap, and only a gap read through material is broken by it, which is
+  true of it.
+- **Class:** refused text was kept at one slot's field and dropped at every other
+  one. Text of the wrong kind now stays wherever a value is typed, with the
+  reason under it (`Refusal::keeps_text`).
+- New rows: `a-tools-other-choices-say-nothing-of-themselves`,
+  `a-count-field-cuts-the-fraction-off-what-is-typed`,
+  `a-gap-or-distance-is-offered-on-faces-that-are-not-parallel`,
+  `a-gap-through-material-does-not-point-at-a-distance`.
+
+**16:15Z. The document will hold an outline that is not finished** (Ev,
+PR 10075). Fifty presses of a knob's outline were lost to one click on empty
+space, because the outline was held beside the document until it closed. Each
+step of it will be an ordinary edit: saved, undone and redone.
+
+- **Ev's one question was whether steps out of order would still type check
+  when they are loaded.** They do, since the steps as written and the finished
+  outline are two types already, and only evaluation makes the second from the
+  first. The profile page now says so.
+- **The price that Ev took**: while the outline of a finished part is reworked,
+  the part's solid is off the screen until the outline closes again.
+- The build is `ux/outline-held`: the doors and evaluation first, and the
+  profile editor once the three branches that are in `drafts.rs` have landed.
+
+**17:07Z. Two more lanes, while the outline lane works.** No P0 or P1 row is
+left to dispatch, but the sitting has `ux/outline-held` to wait for, so the
+easy rows that this sitting knows best go out now: `ux/planes-drawn` (the plane
+that split and mirror take, a plane's circle on its own outline, callouts over
+the axes) and `ux/narrow-window` (what a narrow window cuts, a file dropped on
+the window, the unit picker's `mixed`). One full review each, since both are
+judged by what a person sees. Also out, with one full review each:
+`ux/measure-faces` and `ux/frame-cost`.
+
+**17:36Z. The keys, and the subtraction's click** (PR 10087, one full review and
+a narrow second look). Landed on a full local run of the viewer's suite merged
+with main. The reports are `reviews/10087.md` on `ux/briefs`.
+
+- **One queue for everything a person did.** The first version read keys, typing
+  and clicks by three paths, so a slow frame could do them out of order and
+  lose typed text. A second look was worth its cost here, since the queue is
+  what every later reader of input stands on.
+- **A click that waited behind a key is dropped, and said**, where what it was
+  aimed at has changed, and never lands on something else.
+- **Eight of nine mechanisms broken one at a time turned no test red** in the
+  first version. Now each is held by a test, or gone.
+- The second look found four small faults more, each with a test that was red:
+  all fixed (`reviews/10087-second.md`).
+- New rows: `a-save-that-worked-says-nothing`,
+  `what-is-refused-in-a-drag-is-said-until-the-next-move`,
+  `which-keys-were-never-pressed-in-a-real-browser`.
+
+**17:36Z. The keyboard at a value field, and the re-pick tool** (PR 10098, one
+full review, and my own read of the rounds after it). Landed on the same local
+run as PRs 10087 and 10092. The report is `reviews/10098.md` on `ux/briefs`.
+
+- **One record of the text field with the keyboard**, and one answer to whether
+  a person has typed in it (`widgets::typing`). Undo, Escape, a value field
+  and Tab each had their own, and they disagreed about an input method's empty
+  report and about a modifier pressed alone.
+- **Class:** what a tool holds of the document was copied as it opened and
+  compared with later, so an Undo under it made it say something false. The
+  re-pick tool asks the document each time now.
+- **Class:** a lane that ran only its own new tests did not see an existing
+  guard go red. A lane runs the whole suite of each crate that it touches.
+- New rows: `a-pattern-members-edges-cannot-be-re-picked-since-the-old-index-is-left-unread`,
+  `a-sweeps-path-cannot-be-re-picked`,
+  `an-edge-a-blend-tool-lets-go-of-stays-lit-as-the-selection`,
+  `a-profiles-outline-covers-the-held-edges-it-lies-on`,
+  `a-refusal-calls-a-lofts-height-section-2-slide`.
+
+**17:36Z. A variable made from a field's text is joined to it** (PR 10092, one
+full review, and my own read of the rounds after it). Landed on the same local
+run as PRs 10087 and 10098. The report is `reviews/10092.md` on `ux/briefs`.
+
+- **Which refused text stays is one rule** (`Refusal::keeps_text`), and one door
+  holds it (`Drafts::hold`), for a slot's field and a variable's row.
+- **Class:** an offer remembered its field by position (an index in the draft, a
+  slot with no placement), so it could enter the text on another row, another
+  copy, or a node made since. An offer names its field by identity, and asks
+  whether the text still stands there.
+- **A value that is not known was taken as 0 or 1**, so a name typed over a
+  pattern's count left one copy. The form now says what the variable starts at,
+  and why.
+- New rows: `a-kernel-refusal-writes-glyphs-the-viewer-cannot-draw`,
+  `a-placement-values-refused-text-goes-unsaid-with-its-row`.

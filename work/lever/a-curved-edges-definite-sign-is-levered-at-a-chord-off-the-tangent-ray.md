@@ -139,6 +139,8 @@ Both designers weighing what the link's readers decide at raised it unprompted, 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
 - 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.
 
+**Counts for which extent a corner's reading owes** (2026-12-22): how often a gathered cone's plane side, read at the probe's own extent, is not the side at the end of a shorter face is on `a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs`.
+
 ## A second-order side is kept as a fact (2026-12-23)
 
 Read, not run, by a designer weighing the question this row waits on: at
@@ -155,3 +157,5 @@ Ev approved the reading on PR 9905, decision 2. The specification is
 `crates/geom-core/README.md`, "*Two edges out of one point*", and
 `docs/DESIGN.md` `[topology.tiers]` item 3, both on `lever/ev-one-sided`.
 The brief is `briefs/corner-side.md` on `lever/briefs`.
+
+- 2026-12-23: the same false side at a vertex pair's cone, with its tables and rows, is dated on `the-bound-side-reading-takes-the-departure-record`.
