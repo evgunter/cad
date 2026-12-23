@@ -1012,3 +1012,48 @@ fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_goes_by_the_flat() {
         }
     }
 }
+
+/// **A plane that leans off a bore's wall into the material cuts it.** A
+/// washer of bore radius 1 mm, 3 mm outside and 0.1 long, cut through a
+/// point of its bore's rim by the plane tangent to the bore there, leant
+/// along the axis by `5ε`, `100ε` and `1e3·ε` over the radius into the
+/// material: it touches the wall at that point and leaves no edge on it.
+/// The thin wedge between them holds no edge that tier 3 would read, so
+/// it is no knife edge, and both parts stand. Leant the other way, by
+/// `100ε` and `1e3·ε`, the plane goes into the open bore and cuts too.
+///
+/// Red at `5ε`, in the band at the bore's radius, where a wedge is read
+/// in a sector whose bounds are both read off the plane on one side. The
+/// reduction is what asks, at every ε; at 1e-12 the section, an ellipse up
+/// to 1e8 times as long as the bore is wide, does not close at the join to
+/// rounding, and the parts are not measured there.
+#[test]
+fn a_plane_leaning_off_a_bores_wall_leaves_no_edge_on_it() {
+    let tol = Tol::witness();
+    let (r, l) = (1e-3, 0.1);
+    let ring = [(r, 0.0), (3.0 * r, 0.0), (3.0 * r, l), (r, l)];
+    let washer = sweep::test_support::revolved_about_y(
+        ring.iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let washer = sweep::test_support::finished("the washer", washer, tol);
+    let whole = std::f64::consts::PI * 8.0 * r * r * l;
+    for k in [-5.0, -100.0, -1e3, 100.0, 1e3] {
+        let lean = k * tol.eps() / r;
+        let label = format!("leant {k}·ε over the radius");
+        let by = plane((r, 0.0), (1.0, lean));
+        topo::split_reduce(&washer, &by, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        if tol.eps() < 1e-9 {
+            continue;
+        }
+        let got = split(&washer, &by, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let parts = [&got.above, &got.below].map(|p| volume(&label, p).expect("two parts"));
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= 1e-6 * whole,
+            "{label}: {parts:?} against {whole}"
+        );
+    }
+}

@@ -16,7 +16,7 @@
 
 use std::f64::consts::PI;
 
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::{AtRestBody, BooleanResult, SplitPart};
@@ -213,10 +213,10 @@ fn a_wall_with_a_slanted_rim_is_cut_through_its_apex() {
 }
 
 /// **A ruling that crosses a hole in the wall is read short of it.** The
-/// 45° pit with a window through its wall, 0.4 round the axis, at heights
-/// 0.1 to `top` over the apex, cut through the axis and the window: for
-/// `top` 0.7 the window holds the middle of the ruling and most of its
-/// length.
+/// 45° pit with a window through its wall opposite its seam, 0.4 round the
+/// axis, at heights 0.1 to `top` over the apex, cut through the seam and
+/// the middle of the window: for `top` 0.7 the window holds the middle of
+/// the ruling and most of its length.
 #[test]
 fn a_wall_with_a_hole_the_ruling_crosses_is_cut_through_its_apex() {
     let tol = Tol::witness();
@@ -231,6 +231,10 @@ fn a_wall_with_a_hole_the_ruling_crosses_is_cut_through_its_apex() {
             .map(|&(x, y)| (Point2::new(x, y), 0.0))
             .collect();
         let window = revolved_about_y(window, Revolution::Partial(0.4), tol);
+        // The revolve turns `+x` toward `−z` from the seam.
+        let to = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), PI - 0.2);
+        let window = topo::transform_rigid(&window, &geom_core::test_support::rigid(&to, tol))
+            .unwrap_or_else(|e| panic!("the window to {top}: {e:?}"));
         let window = finished("the window", window, tol);
         let holed = topo::subtract(&body, &window, tol)
             .unwrap_or_else(|e| panic!("the window to {top}: {e:?}"));
@@ -239,15 +243,12 @@ fn a_wall_with_a_hole_the_ruling_crosses_is_cut_through_its_apex() {
         };
         let holed = holed.body;
         let whole = topo::test_support::pinned_volume("the holed pit", &holed, tol).volume;
-        for az in [0.1f64, 0.2] {
-            let label = format!("the window to {top}, azimuth {az}");
-            // The revolve turns `+x` toward `−z`.
-            let n = Vec3::new(az.sin(), 0.0, az.cos());
-            let parts = halves(&label, &holed, (apex, n), tol);
-            assert!(
-                (parts[0] + parts[1] - whole).abs() <= 1e-7 * whole,
-                "{label}: {parts:?} against {whole}"
-            );
-        }
+        let label = format!("the window to {top}");
+        let parts = halves(&label, &holed, (apex, Vec3::unit_z()), tol);
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= 1e-7 * whole
+                && (parts[0] - parts[1]).abs() <= 1e-7 * whole,
+            "{label}: {parts:?} against {whole}"
+        );
     }
 }
