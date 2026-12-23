@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are thirty-one — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are thirty-three — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -33,8 +33,8 @@
 //! memory, and [`clicked_away`], which lets a button that goes give the
 //! focus up, noting when under `let_go_id`, with `hand_keyboard` and
 //! `take_keyboard`, which pass it to the commit the press leads to;
-//! `context_menu`, which hangs a menu on a `Response`; [`type_over`], which opens a value field to be typed over, and
-//! `select_all`, which selects its text;
+//! `context_menu`, which hangs a menu on a `Response`; [`type_over`],
+//! which opens a value field to be typed over, and `select_all`, which selects its text;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
@@ -42,10 +42,12 @@
 //! with `working_notation`, which leave the frame's working notation in
 //! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under; and [`text_in_the_field`], which answers what is typed in the
+//! under; [`text_in_the_field`], which answers what is typed in the
 //! focused value field and nowhere else, with `untaken_slot`, which names
-//! where that text is kept; and [`entered`], which reads the Enter that
-//! left a one-line field.
+//! where that text is kept; [`entered`], which reads the Enter that left
+//! a one-line field; `under`, which answers the widget at a point of the
+//! last frame; and `begins_at`, which reads a frame's time before it
+//! begins.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -3404,6 +3406,8 @@ mod roster_tests {
             "text_in_the_field",
             "untaken_slot",
             "entered",
+            "under",
+            "begins_at",
         ];
         found.sort_unstable();
         let mut named_sorted = named;

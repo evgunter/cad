@@ -2557,7 +2557,17 @@ pub fn test_only_cfg(predicate: &str) -> bool {
 /// one: each is test code, with everything under it.
 fn test_mounted(files: &[(String, String)]) -> Vec<String> {
     let mut out = Vec::new();
-    for (rel, text) in files {
+    // Lexing is the cost, and a file that ends no line's `mod <name>` in
+    // `;` mounts nothing.
+    let may_mount = |text: &str| {
+        text.contains("#[cfg")
+            && (text.lines()).any(|line| {
+                after_visibility(line.trim())
+                    .strip_prefix("mod ")
+                    .is_some_and(|rest| rest.contains(';'))
+            })
+    };
+    for (rel, text) in files.iter().filter(|(_, text)| may_mount(text)) {
         let bare = code_only(text);
         let code = code_and_literals(text);
         // A `mod` declared in `a/b.rs` mounts `a/b/<name>`; one in a
@@ -2657,9 +2667,14 @@ fn production_hits(
             (rel, text)
         })
         .collect();
-    let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
-    // Blanking every file is the cost; a tree that spells none of the
-    // needles anywhere has no site to read.
+    // Blanking a file is the cost, so one that spells the needles nowhere,
+    // or on lines that are comments alone, is not read as Rust. A line of a
+    // string that runs over several and itself opens `//` counts as one.
+    let spelled = |text: &str| {
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .any(|line| needles.iter().any(|needle| line.contains(needle)))
+    };
     if !files.iter().any(|(_, text)| spelled(text)) {
         return Vec::new();
     }

@@ -3578,11 +3578,11 @@ impl eframe::App for ViewerApp {
     /// controls taken out ([`Self::read_keys`]), so that every reader
     /// after it, egui's own included, sees one frame's input and no more.
     /// Then what egui holds that takes an Escape is settled
-    /// ([`crate::widgets::escape::between_frames`]), and a held Escape's
+    /// ([`crate::widgets::escape::between_frames`]), where the pointer
+    /// rested is noted ([`crate::widgets::arrival`]), and a held Escape's
     /// repeats go, before the question on screen looks for the Escape that
     /// answers it, and with it each press aimed at what is no longer there
-    /// ([`crate::pane::hold::judge`]). Where the pointer rested is noted
-    /// for the frame ([`crate::widgets::arrival`]).
+    /// ([`crate::pane::hold::judge`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);
