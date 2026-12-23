@@ -42,7 +42,7 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeResult, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName, evaluate,
 };
 use geom_core::{Interval, SymRules, Tol};
 
@@ -105,11 +105,12 @@ fn sym_failures_in(
 fn failures<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>) -> Vec<String> {
     ev.order
         .iter()
-        .filter_map(|id| match ev.result(*id) {
-            Some(NodeResult::Failed(e)) => {
+        .filter_map(|id| match ev.usable(*id) {
+            Err(editor_core::NodeStanding::Failed { .. }) => {
+                let e = crate::fixture::own_failure(ev, *id)?;
                 Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
             }
-            Some(NodeResult::Poisoned { through }) => {
+            Err(editor_core::NodeStanding::Poisoned { through, .. }) => {
                 Some(format!("node {} poisoned through {}", id.0, through.0))
             }
             _ => None,
