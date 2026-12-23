@@ -66,7 +66,8 @@ fn turned(from: (f64, f64), to: (f64, f64), bulge: f64) -> Body<f64> {
 }
 
 /// The partner's face of `kind`, ended `short` of the graze (or past it,
-/// where `short` is negative), and the graze: its point and the partner's
+/// where `short` is negative), in metres or, round a circle of its section,
+/// in radians, and the graze: its point and the partner's
 /// outward normal there.
 fn partner(kind: Partner, short: f64) -> (Body<f64>, Vec3<f64>, Vec3<f64>) {
     let round = |c: f64, r: f64, a: f64| (c + r * a.cos(), r * a.sin());
@@ -100,7 +101,7 @@ fn partner(kind: Partner, short: f64) -> (Body<f64>, Vec3<f64>, Vec3<f64>) {
             let at = 0.9;
             let elbow = revolved_about_y(
                 vec![(Point2::new(1.0, -0.3), 1.0), (Point2::new(1.0, 0.3), 1.0)],
-                Revolution::Partial(at - short),
+                Revolution::Partial(at - short / 1.3),
                 tol(),
             );
             // A turn about `y` takes `x` toward `−z`.

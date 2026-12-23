@@ -465,6 +465,17 @@ fn stage_beside_the_edge(depths: &[f64]) {
 /// partner's tangent plane at `p` and curves up past it, so it meets the
 /// partner in one loop within `s` of `p`.
 fn over(p: [f64; 3], n: [f64; 3], t: [[f64; 3]; 2], s: f64, frame: &Frame<f64>) -> Surface<f64> {
+    cup(p, n, t, (s, 4.0, s * s), frame)
+}
+
+/// [`over`], `bend·d² − dip` over the tangent plane `d` from `p`.
+fn cup(
+    p: [f64; 3],
+    n: [f64; 3],
+    t: [[f64; 3]; 2],
+    (s, bend, dip): (f64, f64, f64),
+    frame: &Frame<f64>,
+) -> Surface<f64> {
     let along = Along::new(2, &[]);
     let (x, x2) = (
         along.poly(&[-s, 2.0 * s]),
@@ -473,7 +484,7 @@ fn over(p: [f64; 3], n: [f64; 3], t: [[f64; 3]; 2], s: f64, frame: &Frame<f64>) 
     let mut points = Vec::new();
     for i in 0..3 {
         for j in 0..3 {
-            let up = 4.0 * (x2[i] + x2[j]) - s * s;
+            let up = bend * (x2[i] + x2[j]) - dip;
             let c = |k: usize| p[k] + t[0][k] * x[i] + t[1][k] * x[j] + n[k] * up;
             points.push(placed(frame)(Point3::new(c(0), c(1), c(2))));
         }
@@ -486,8 +497,7 @@ const Y: [f64; 3] = [0.0, 1.0, 0.0];
 const Z: [f64; 3] = [0.0, 0.0, 1.0];
 
 fn sized(r: f64) -> Radius<f64> {
-    let site = geom::RadiusMint::RevolveVertex.site();
-    Radius::of(r, geom_core::SizeRole::Given, site, band()).unwrap()
+    Radius::fixture(r, Tol::witness())
 }
 
 /// Asserts that a loop over `p` is not cleared of the face `holds`, and is
@@ -612,35 +622,74 @@ fn a_torus_face_is_read_by_its_angles() {
 }
 
 /// **A torus's face reaches past its edges' images to the angles that hold
-/// it**: a loop that crosses an image within them is not cut off there. Red
-/// with the images read as the face's ends.
+/// it**: a loop of radius sixteen ε about an image is not cut off there, ten
+/// ε past the image, where the angles that hold the face pass it by eight.
+/// The wall is steep enough to be off the partner inside the loop. Red with
+/// the images read as the face's ends.
 #[test]
 fn a_torus_face_reaches_to_the_angles_that_hold_it() {
     let [frame, _] = frames();
-    let wall = over([1.3, 0.0, 0.0], X, [Y, Z], 0.01, &frame);
+    let (wide, e) = ((-1.0, 1.0), band().zero());
+    let steep = (41.0 * e, 0.3 / e, 0.3 * 256.0 * e);
+    let wall = cup([1.3, 0.0, 0.0], X, [Y, Z], steep, &frame);
     let partner = torus(frame);
-    let wide = (-1.0, 1.0);
-    for (short, past) in [
-        (
-            ring(wide, (-1.0, -0.007), 0.0),
-            ring(wide, (-1.0, -0.007), 0.1),
-        ),
-        (
-            ring((-1.0, -0.0015), wide, 0.0),
-            ring((-1.0, -0.0015), wide, 0.1),
-        ),
-    ] {
-        let cut = read(&partner, &wall, &short);
-        assert!(matches!(cut, FacesRead::Clear(_)), "{short:?}: {cut:?}");
-        assert!(declines(read(&partner, &wall, &past)), "{past:?}");
+    // The tube's own circle, and the least a turn about the axis takes a
+    // point along.
+    for (least, tube) in [(0.3, true), (0.7, false)] {
+        let end = (-1.0, 0.0);
+        let face = |slack: f64| {
+            if tube {
+                ring(wide, end, slack)
+            } else {
+                ring(end, wide, slack)
+            }
+        };
+        let cut = read(&partner, &wall, &face(0.0));
+        assert!(matches!(cut, FacesRead::Clear(_)), "tube {tube}: {cut:?}");
+        let held = read(&partner, &wall, &face(8.0 * e / least));
+        assert!(declines(held), "tube {tube}: {held:?}");
+    }
+}
+
+/// **The angles that hold a torus's face hold its edges' images, and pass
+/// them by no more than the band**, or the reading declines: a loop past the
+/// images and far inside those angles is at no edge, and one past them is
+/// the control. Red with the two ranges not compared: the loop clears.
+#[test]
+fn a_torus_face_held_far_past_its_images_declines() {
+    let [frame, _] = frames();
+    let wall = over([1.3, 0.0, 0.0], X, [Y, Z], 0.1, &frame);
+    let (partner, wide) = (torus(frame), (-1.0, 1.0));
+    let face = |edges: [(f64, f64); 2], holds: [(f64, f64); 2]| {
+        let [edges, holds] = [edges, holds].map(|[turn, tube]| RingAngles { turn, tube });
+        FaceEnds::Ring { edges, holds }
+    };
+    // The loop is within 0.2 of the angle zero, both ways.
+    let far = |k: usize, end: (f64, f64), held: (f64, f64)| {
+        let with = |r| if k == 0 { [r, wide] } else { [wide, r] };
+        face(with(end), with(held))
+    };
+    for k in [0, 1] {
+        for (end, held) in [((0.5, 1.0), (-1.0, 1.0)), ((-1.0, -0.5), (-1.0, 1.0))] {
+            let off = read(&partner, &wall, &far(k, end, end));
+            assert!(clears(off), "{k} {end:?}: {off:?}");
+            let read = read(&partner, &wall, &far(k, end, held));
+            assert!(declines(read), "{k} {end:?} in {held:?}: {read:?}");
+        }
+        // Held to less than the images span.
+        for held in [(0.7, 1.0), (0.5, 0.8)] {
+            let read = read(&partner, &wall, &far(k, (0.5, 1.0), held));
+            assert!(declines(read), "{k} {held:?}: {read:?}");
+        }
     }
 }
 
 /// **A face's range that is not two finite ends in order declines**, on a
-/// wall that meets the partner in a loop. Red with the ranges not checked: a
-/// fold drops the end that is no number and sets the wall aside, for a
-/// torus's wedge by its other half-plane, and a crossed range has all the
-/// wall past one end or the other.
+/// wall that meets the partner in a loop. Red with the ranges not checked,
+/// for each kind of partner: a fold drops the end that is no number and sets
+/// the wall aside, for a torus's wedge by its other half-plane; a crossed
+/// range has all the wall past one end or the other; and all of it is short
+/// of an endless one.
 #[test]
 fn a_range_that_does_not_read_declines() {
     let [frame, _] = frames();
@@ -651,9 +700,24 @@ fn a_range_that_does_not_read_declines() {
         radius: sized(1.0),
     };
     let on_cylinder = over(X, X, [Y, Z], 0.1, &frame);
-    for ends in [(nan, 1.0), (-1.0, nan), (0.5, -0.5)] {
+    let endless = f64::INFINITY;
+    for ends in [
+        (nan, 1.0),
+        (-1.0, nan),
+        (0.5, -0.5),
+        (endless, endless),
+        (-endless, -endless),
+    ] {
         let read = read(&cylinder, &on_cylinder, &FaceEnds::Axial(ends));
         assert!(declines(read), "{ends:?}: {read:?}");
+    }
+    let plane = Surface::Plane { frame };
+    let on_plane = over([0.0; 3], Z, [X, Y], 0.1, &frame);
+    for bad in [(nan, -0.5), (0.5, nan), (0.5, -0.5), (endless, endless)] {
+        for sides in [[bad, wide], [wide, bad]] {
+            let read = read(&plane, &on_plane, &FaceEnds::Plane(sides));
+            assert!(declines(read), "{sides:?}: {read:?}");
+        }
     }
     let on_torus = over([1.3, 0.0, 0.0], X, [Y, Z], 0.1, &frame);
     for face in [

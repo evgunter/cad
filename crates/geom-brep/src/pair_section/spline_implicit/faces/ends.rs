@@ -18,7 +18,8 @@ pub enum FaceEnds<T: Real> {
         /// The angles its edges' images span. An edge stands within the
         /// band's zero of its image.
         edges: RingAngles<T>,
-        /// Angles that hold the face, no narrower.
+        /// Angles that hold the face: the images', and no more past them
+        /// than the edges may sit off, or the reading declines.
         holds: RingAngles<T>,
     },
 }

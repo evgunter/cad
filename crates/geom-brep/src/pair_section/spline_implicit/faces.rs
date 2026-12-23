@@ -172,9 +172,10 @@ struct Beyond {
     /// How far past `at` the face may still reach.
     slack: f64,
     /// Metres along the partner's coordinate to a metre along the
-    /// direction, at the end; `None` where the face has no edge there. An
-    /// edge stands within the band's zero of `at` all along it, so a point
-    /// of the face past `at` is as near the edge as one at `at`.
+    /// direction, at the end; `None` where the face has no edge there. The
+    /// face reaches no farther past `at` than its edges do, so what of it
+    /// lies past `at` is as near an edge as what lies at `at`, though a
+    /// curved edge is at `at` only where it reaches farthest.
     edge: Option<f64>,
 }
 
@@ -190,9 +191,10 @@ struct Ends {
 impl Ends {
     /// The ends of `face` on `partner`. It declines where a range stated is
     /// not two finite ends in order ([`FaceEnds::reads`]), since a fold over
-    /// the ends drops what is no number, on a partner the face is not stated
-    /// for, and where it is not decided whether the face has an edge at an
-    /// end.
+    /// the ends drops what is no number; on a partner the face is not stated
+    /// for; where the angles that hold a torus's face leave out an edge's
+    /// image, or pass it by more than the band reaches; and where it is not
+    /// decided whether the face has an edge at an end.
     fn of(partner: &Surface<f64>, face: &FaceEnds<f64>, band: Band) -> Result<Self, FacesDeclined> {
         if !face.reads() {
             return Err(FacesDeclined::Unread);
@@ -267,6 +269,24 @@ impl Ends {
                 };
                 // Both angles have it.
                 let whole = period.length();
+                // A point past an image and within the angles that hold the
+                // face is taken as at the edge there, so those angles may
+                // pass the images by no more than the band reaches, on the
+                // least circle each turns a point along. An angle held a
+                // whole turn ends nowhere.
+                let beside = |(edge, held): ((f64, f64), (f64, f64)), r: f64| {
+                    let room = [edge.0 - held.0, held.1 - edge.1];
+                    let most = Margin::of(r * room[0].max(room[1]));
+                    held.1 - held.0 >= whole
+                        || room.iter().all(|&x| x >= 0.0)
+                            && !matches!(decide(PAST_AN_END, most, band), Ok(Sign::Positive))
+                };
+                let nearest = ring.major_radius() - minor;
+                if !(beside((edges.turn, holds.turn), nearest)
+                    && beside((edges.tube, holds.tube), minor))
+                {
+                    return Err(FacesDeclined::Unread);
+                }
                 let mut dirs = [frame.axis(), zero, zero];
                 let mut ends = Vec::new();
                 // How far the face may reach past an edge's image at an angle
