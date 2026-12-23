@@ -8,7 +8,7 @@ use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DocEdit, DrawnOn, EditError, Maintenance, MateFault, Node, NodeErrorKind,
-    NodeResult, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SplitSide, TargetAxis,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SplitSide, TargetAxis,
     ValuePayload, VarId,
 };
 use geom_core::Tol;
@@ -64,8 +64,8 @@ fn corners_of(body: &editor_core::Framed<f64>) -> Vec<[f64; 3]> {
 
 fn corners(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
     let ev = fixture::run(doc, &editor_core::EvalOptions::default());
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&node) else {
-        panic!("node {node:?} did not build: {:?}", ev.nodes.get(&node))
+    let Ok(v) = ev.usable(node) else {
+        panic!("node {node:?} did not build: {:?}", ev.stand(node))
     };
     corners_of(v.payload.output_body(0).expect("one body"))
 }
@@ -84,8 +84,8 @@ fn review_b_a_split_reads_a_datums_xy_plane() {
         },
     );
     let ev = fixture::run(&doc, &editor_core::EvalOptions::default());
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&split) else {
-        panic!("the split did not build: {:?}", ev.nodes.get(&split))
+    let Ok(v) = ev.usable(split) else {
+        panic!("the split did not build: {:?}", ev.stand(split))
     };
     let ValuePayload::Split {
         above: SplitSide::Body(above),
@@ -338,12 +338,15 @@ fn review_b_deleting_a_datum_strands_its_mirror() {
         applied.maintenance
     );
     let ev = fixture::run(&applied.doc, &editor_core::EvalOptions::default());
-    match ev.nodes.get(&mirror) {
-        Some(NodeResult::Failed(e)) => assert!(
+    match crate::fixture::own_failure(&ev, mirror) {
+        Some(e) => assert!(
             matches!(e.kind, NodeErrorKind::UnresolvedRead { .. }),
             "unresolved: {e:?}"
         ),
-        other => panic!("the mirror refuses once its datum is gone: {other:?}"),
+        None => panic!(
+            "the mirror refuses once its datum is gone: {:?}",
+            ev.stand(mirror)
+        ),
     }
 }
 
@@ -418,7 +421,7 @@ fn rest_row_proof(doc: &ProfileDoc, union: RecipeNodeId) -> editor_core::Proof {
     let ev = fixture::run(doc, &editor_core::EvalOptions::default());
     let rows = ev
         .value(union)
-        .unwrap_or_else(|| panic!("the union: {:?}", ev.nodes.get(&union)))
+        .unwrap_or_else(|| panic!("the union: {:?}", ev.stand(union)))
         .coincidences
         .to_vec();
     let row = rows

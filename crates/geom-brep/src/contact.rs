@@ -136,6 +136,55 @@ impl core::fmt::Display for CoverPoint {
     }
 }
 
+/// **The order a crease's faces close at, at an end of its edge** (C7).
+///
+/// It is decided as a distance between the faces, over the stretch of the
+/// edge at that end that the reader settled: what the lower orders of the
+/// dihedral's sine carry there is within ε, and with them set aside the
+/// sine has the crease's sign over the whole stretch, one factor of the
+/// distance from the end taken out for each order.
+///
+/// So a reader may take the crease's own sign at this order, to within ε.
+/// It may not take the sine's derivative at the vertex: a slope that leans
+/// the other way by less than ε over the stretch is conceded, and its size
+/// is not kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseOrder {
+    /// The sine's value at the end is conceded.
+    First,
+    /// Its value and its slope there are conceded. Pinned on stated forms
+    /// alone: no pair of faces is known to close so.
+    Second,
+}
+
+/// **Where a crease's faces close toward its edge's ends** (C7), where
+/// both ends were read: at each, the order they close at with the crease's
+/// own sign, or `None` where they are decided apart up to that end. Closed
+/// there, the two faces are tangent at that vertex, flat or folded, to
+/// within ε.
+///
+/// Both ends are read of every crease between two analytic faces along a
+/// line or a conic, whose cover runs from the span's start to its end. They
+/// are not of a crease beside a spline face, whose cover may run against
+/// the edge, or of one its faces' turn bound carried
+/// ([`crate::WedgeWalk`]), which no cover read: that crease holds no
+/// `CreaseCloses` at all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CreaseCloses {
+    /// At the span's start.
+    pub start: Option<CloseOrder>,
+    /// At the span's end.
+    pub end: Option<CloseOrder>,
+}
+
+/// A crossing along the whole edge ([`Contact::Crossing`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Crossed {
+    pub(crate) sign: NonzeroSign,
+    /// `None` where the cover does not name the edge's ends.
+    pub(crate) closes: Option<CreaseCloses>,
+}
+
 /// What the reader decided of the contact along the whole edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Contact<T> {
@@ -143,7 +192,7 @@ pub(crate) enum Contact<T> {
     /// throughout, in the faces' chart normals and the carrier's
     /// direction, or closes at an end read one order down there
     /// ([`end_read`]) with that sign.
-    Crossing(NonzeroSign),
+    Crossing(Crossed),
     /// The faces touch along all of it.
     Touching,
     /// The contact turns inside the edge: between `from` and `to` (carrier
@@ -642,13 +691,24 @@ enum End {
     Finish,
 }
 
+/// What a piece read one order down at an end of the edge
+/// ([`end_read`]).
+#[derive(Clone, Copy, Debug)]
+struct EndRead {
+    /// The crossing's.
+    sign: NonzeroSign,
+    /// The order the faces close at there; `None` where only a cone's arm
+    /// closes, at its apex, and the faces stay apart.
+    order: Option<CloseOrder>,
+}
+
 /// One piece's reading.
 #[derive(Clone, Copy, Debug)]
 enum PieceRead {
     Crossing(NonzeroSign),
     /// A crossing read one order down at an end of the edge
     /// ([`end_read`]).
-    Closing(NonzeroSign, End),
+    Closing(End, EndRead),
     Touching,
     Undecided(Indeterminate),
 }
@@ -657,7 +717,7 @@ impl PieceRead {
     /// The crossing's sign, read whole or one order down.
     fn crossing(self) -> Option<NonzeroSign> {
         match self {
-            Self::Crossing(sign) | Self::Closing(sign, ..) => Some(sign),
+            Self::Crossing(sign) | Self::Closing(_, EndRead { sign, .. }) => Some(sign),
             Self::Touching | Self::Undecided(_) => None,
         }
     }
@@ -923,23 +983,26 @@ fn classify<T: Decide>(
 /// and the quotient by the next order decided off zero
 /// (`"contact_end_order"`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
-/// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. `None` where
-/// the lower orders are not conceded or the quotient is not decided by
-/// order two.
+/// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. Answers the
+/// sign and the order it was read at; `None` where the lower orders are not
+/// conceded or the quotient is not decided by order two.
 fn end_read_factor<T: Decide>(
     f: &Factor<'_, T>,
     conceding: crate::ReachBounds<'_, T>,
     (least, most): (T, T),
     end: End,
     band: Band,
-) -> Option<NonzeroSign> {
+) -> Option<(NonzeroSign, CloseOrder)> {
     let arm = f.crossing.get()?;
     let coefficients: Vec<T> = match end {
         End::Start => f.form.0.clone(),
         End::Finish => f.form.0.iter().rev().copied().collect(),
     };
     let n = coefficients.len() - 1;
-    for order in 1..=2_usize.min(n) {
+    for (order, named) in [(1, CloseOrder::First), (2, CloseOrder::Second)] {
+        if order > n {
+            break;
+        }
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
@@ -982,8 +1045,8 @@ fn end_read_factor<T: Decide>(
             },
         );
         match read {
-            Ok(Ok(Sign::Positive)) => return Some(NonzeroSign::Positive),
-            Ok(Ok(Sign::Negative)) => return Some(NonzeroSign::Negative),
+            Ok(Ok(Sign::Positive)) => return Some((NonzeroSign::Positive, named)),
+            Ok(Ok(Sign::Negative)) => return Some((NonzeroSign::Negative, named)),
             // Neither sign answered at this order: the next order is read,
             // or the piece stays undecided.
             _ => {}
@@ -1005,7 +1068,7 @@ fn end_read<T: Decide>(
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
-) -> Option<NonzeroSign> {
+) -> Option<EndRead> {
     let norms = norm_bounds(p);
     // The sine's lower orders are conceded at the edge's arms, not the
     // piece's: an arm alone closes no end but a ruling's at its apex, so
@@ -1015,24 +1078,30 @@ fn end_read<T: Decide>(
         Some(Some((_, Some(hi)))) => arms.touching.folded(hi),
         _ => arms.touching,
     };
-    let mut sign = None;
+    let (mut sign, mut order) = (None, None);
     for f in &factors(p, arms, faces) {
         let conceding = match f.closes {
             Closes::EitherEnd => edge_touching,
             Closes::Apex(_) => f.touching,
         };
-        let closing = f
+        let one_down = f
             .closes_at(end)
             .then(|| end_read_factor(f, conceding, norms, end, band));
-        let read = closing
-            .flatten()
-            .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band))?;
+        let read = match one_down.flatten() {
+            Some((read, at)) => {
+                if matches!(f.closes, Closes::EitherEnd) {
+                    order = Some(at);
+                }
+                read
+            }
+            None => crossing_sign(core::slice::from_ref(f), norms, band)?,
+        };
         if sign.is_some_and(|s| s != read) {
             return None;
         }
         sign = Some(read);
     }
-    sign
+    sign.map(|sign| EndRead { sign, order })
 }
 
 /// **What a piece's verdict is recorded by**: the margin its crossing is
@@ -1078,7 +1147,7 @@ fn record<T: Decide>(
     // recorded here, its outcome is that reading's.
     let norms = norm_bounds(p);
     match got {
-        PieceRead::Closing(_, end) => {
+        PieceRead::Closing(end, _) => {
             let _recorded = end_read(p, end, arms, faces, band);
         }
         PieceRead::Crossing(sign) => {
@@ -1151,7 +1220,7 @@ pub(crate) fn decide_cover<T: Decide>(
             let closing = ends(&piece).into_iter().flatten().find_map(|end| {
                 geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
                     .0
-                    .map(|sign| PieceRead::Closing(sign, end))
+                    .map(|read| PieceRead::Closing(end, read))
             });
             got = closing.unwrap_or(got);
         }
@@ -1248,7 +1317,21 @@ pub(crate) fn decide_cover<T: Decide>(
             Some(k) => Contact::Crossings {
                 at: read[k].0.start(),
             },
-            None => Contact::Crossing(sign),
+            None => {
+                let at = |end: End| {
+                    read.iter().find_map(|(_, got)| match *got {
+                        PieceRead::Closing(e, EndRead { order, .. }) if e == end => order,
+                        _ => None,
+                    })
+                };
+                // A spline row's cover may run against the carrier, so only
+                // a cover between analytic faces names the edge's ends.
+                let closes = faces.map(|_| CreaseCloses {
+                    start: at(End::Start),
+                    end: at(End::Finish),
+                });
+                Contact::Crossing(Crossed { sign, closes })
+            }
         });
     }
     match *verdict {
@@ -2307,13 +2390,97 @@ mod tests {
             "the bracket [{from}, {to}] holds π/2"
         );
         assert!(
-            matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
+            matches!(
+                short,
+                Ok(Contact::Crossing(Crossed {
+                    sign: NonzeroSign::Negative,
+                    ..
+                }))
+            ),
             "{short:?}"
         );
         let (_, short) = case::<Interval>();
         assert!(
-            matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
+            matches!(
+                short,
+                Ok(Contact::Crossing(Crossed {
+                    sign: NonzeroSign::Negative,
+                    ..
+                }))
+            ),
             "{short:?}"
+        );
+    }
+
+    /// **A factor names the order it closes at.** Over `[0, 1]` the forms
+    /// `x`, `x²` and `x³` close at the start at orders one, two and past
+    /// what is read; each mirrored closes so at the finish, and each
+    /// negated so with the other sign. Red if the order is not the first
+    /// that is decided, on either sign, or either end is read as the other.
+    #[test]
+    fn a_factor_names_the_order_it_closes_at() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let reach = crate::ReachBounds::exact(arm);
+        for (form, order) in [
+            (vec![0.0, 1.0], Some(CloseOrder::First)),
+            (vec![0.0, 0.0, 1.0], Some(CloseOrder::Second)),
+            (vec![0.0, 0.0, 0.0, 1.0], None),
+        ] {
+            let mirrored: Vec<f64> = form.iter().rev().copied().collect();
+            let negated = |form: &[f64]| form.iter().map(|b| -b).collect::<Vec<f64>>();
+            let (above, below) = (NonzeroSign::Positive, NonzeroSign::Negative);
+            for (form, end, other, sign) in [
+                (negated(&form), End::Start, End::Finish, below),
+                (negated(&mirrored), End::Finish, End::Start, below),
+                (form, End::Start, End::Finish, above),
+                (mirrored, End::Finish, End::Start, above),
+            ] {
+                let f = Factor {
+                    form: Bern(form.clone()),
+                    crossing: CrossingArm::Folded(LazyArm::known(arm), None),
+                    touching: reach,
+                    closes: Closes::EitherEnd,
+                };
+                let read = |end| end_read_factor(&f, reach, (1.0, 1.0), end, band());
+                assert_eq!(
+                    read(end),
+                    order.map(|order| (sign, order)),
+                    "{form:?} at {end:?}"
+                );
+                assert_eq!(read(other), None, "{form:?} at {other:?}");
+            }
+        }
+    }
+
+    /// **A cover with no analytic faces names no end**, though its sine
+    /// closes at one: it may run against the edge's carrier, as a spline
+    /// row's can, and its start is then the edge's end. The form `x` read as
+    /// such a cover's one piece is a crossing that says nothing of the ends.
+    /// Red if the ends are named without the faces.
+    #[test]
+    fn a_cover_that_may_run_against_its_edge_names_no_end() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let one = || vec![Bern::constant(1.0)];
+        let piece = Piece::first(
+            0,
+            ParamMap::Affine(1.0, 0.0),
+            Bern(vec![0.0, 1.0]),
+            (one(), one()),
+        );
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let got = decide_cover(vec![piece], arms, None, band());
+        assert!(
+            matches!(
+                got,
+                Ok(Contact::Crossing(Crossed {
+                    sign: NonzeroSign::Positive,
+                    closes: None,
+                }))
+            ),
+            "{got:?}"
         );
     }
 
