@@ -98,9 +98,9 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
 }
 
 /// **A menu behind a button**: every menu of the chrome is drawn here, or
-/// is a [`context_menu`]; a profile step's own closes as its entries say. A `Tab` into it reaches its first entry, and an
-/// entry picked by a key closes it as one picked by a click does
-/// ([`closing_on_a_key`]).
+/// is a [`context_menu`]; a profile step's own closes as its entries say.
+/// A `Tab` into it reaches its first entry, and an entry picked by a key
+/// closes it as one picked by a click does ([`closing_on_a_key`]).
 pub(crate) fn menu<R>(
     ui: &mut egui::Ui,
     label: impl Into<egui::WidgetText>,
