@@ -47,12 +47,7 @@ fn slit_cap_with(
     let tol = Tol::witness();
     let v0 = 0.5;
     let mut body = Body::<f64>::new();
-    // Off the slit's own great circle where the slit is doubled, so the
-    // faces beside it have a boundary that stands away from it.
-    let start = if doubled { 0.5 } else { 0.0 };
-    let seed = body
-        .mvfs(at(start, v0), geom_brep::FaceSense::ALONG)
-        .unwrap();
+    let seed = body.mvfs(at(0.0, v0), geom_brep::FaceSense::ALONG).unwrap();
     let sphere = body
         .set_face_surface(
             seed.face,
@@ -96,9 +91,9 @@ fn slit_cap_with(
                 r#loop: seed.r#loop,
             },
             at(PI, v0),
-            // A period below the azimuth it covers, `[start, π]`: its
+            // A period below the azimuth it covers, `[0, π]`: its
             // image's base sits a period below the slit's.
-            rim(start - 2.0 * PI * periods, PI - 2.0 * PI * periods),
+            rim(-2.0 * PI * periods, PI - 2.0 * PI * periods),
             tol,
         )
         .unwrap();
@@ -108,7 +103,7 @@ fn slit_cap_with(
                 he1: first_arc.he_minus,
                 he2: first_arc.he_plus,
             },
-            rim(PI, 2.0 * PI + start),
+            rim(PI, 2.0 * PI),
             FaceSurface::Shared {
                 key: sphere,
                 sense: geom_brep::FaceSense::ALONG,
@@ -159,39 +154,45 @@ fn slit_cap_with(
     if doubled {
         // Down the same meridian, from the pole: the great circle
         // in the plane `y = 0` again, run the other way.
-        let sliver = body
-            .mef(
-                MefSite::Chords {
-                    he1: strut.he_minus,
-                    he2: strut.he_plus,
+        body.mef(
+            MefSite::Chords {
+                he1: strut.he_minus,
+                he2: strut.he_plus,
+            },
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(sphere, meridian_plane),
+                    selector: geom_brep::CurveSelector::Witness(at(PI, 0.5 * (v0 + FRAC_PI_2))),
                 },
-                EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::Intersection {
-                        pair: SurfacePair::new(sphere, meridian_plane),
-                        selector: geom_brep::CurveSelector::Witness(at(PI, 0.5 * (v0 + FRAC_PI_2))),
-                    },
-                    carrier: Curve3::circle(
-                        Point3::new(0.0, 0.0, 0.0),
-                        Vec3::new(0.0, -1.0, 0.0),
-                        geom_core::Size::fixture(1.0),
-                        Vec3::unit_z(),
-                    ),
-                    param_start: 0.0,
-                    param_end: FRAC_PI_2 - v0,
-                },
-                FaceSurface::Shared {
-                    key: sphere,
-                    sense: geom_brep::FaceSense::ALONG,
-                },
-                tol,
-            )
-            .unwrap();
+                carrier: Curve3::circle(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, -1.0, 0.0),
+                    geom_core::Size::fixture(1.0),
+                    Vec3::unit_z(),
+                ),
+                param_start: 0.0,
+                param_end: FRAC_PI_2 - v0,
+            },
+            FaceSurface::Shared {
+                key: sphere,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol,
+        )
+        .unwrap();
         // The sliver between the two is a ring of the face below the
         // rim, as a parted rider's is, so each edge has a face with a
         // width on both sides.
-        let below = body.get_half_edge(first_arc.he_minus).unwrap().parent_loop;
-        let below = body.get_loop(below).unwrap().face;
-        body.kfmrh(below, sliver.face).unwrap();
+        let loop_of = |he| body.get_half_edge(he).unwrap().parent_loop;
+        let face_of = |r#loop| body.get_loop(r#loop).unwrap().face;
+        let cap_loop = loop_of(first_arc.he_plus);
+        let between = [strut.he_plus, strut.he_minus]
+            .map(loop_of)
+            .into_iter()
+            .find(|&r#loop| r#loop != cap_loop)
+            .expect("the strut parts the cap from the sliver");
+        let (below, sliver) = (face_of(loop_of(first_arc.he_minus)), face_of(between));
+        body.kfmrh(below, sliver).unwrap();
     }
     let cap_loop = body.get_half_edge(first_arc.he_plus).unwrap().parent_loop;
     let cap = body.get_loop(cap_loop).unwrap().face;
