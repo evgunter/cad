@@ -1334,10 +1334,10 @@ impl Boundary {
 #[cfg(test)]
 impl Boundary {
     /// Whether each end of `rim` holds the end pin a composed corner read
-    /// takes ([`Facts::pin`]).
-    pub(crate) fn pins_held(&self, rim: &Rim) -> [bool; 2] {
-        let facts = self.facts.as_ref().expect("the boundary's facts");
-        rim.ends.map(|v| facts.pin(rim, v).is_some())
+    /// takes ([`Facts::pin`]); `None` for a boundary with no facts.
+    pub(crate) fn pins_held(&self, rim: &Rim) -> Option<[bool; 2]> {
+        let facts = self.facts.as_ref()?;
+        Some(rim.ends.map(|v| facts.pin(rim, v).is_some()))
     }
 
     /// **A fixture's boundary with the runs tier 3 keeps on every
