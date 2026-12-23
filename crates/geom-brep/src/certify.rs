@@ -4890,33 +4890,79 @@ pub fn line_holds<T: Decide>(
     pick == geom_core::k_stats::Pick::Positive
 }
 
-/// **A straight edge's line through its two vertices `ends`, and its
-/// length**: what a reader of the edge that meets its vertices reads it on.
+/// **A straight edge read through its two vertices** ([`line_through`]).
+#[derive(Clone, Copy, Debug)]
+pub struct StraightEdge<T: Real> {
+    /// The line, from the first vertex.
+    pub line: geom::Line<T>,
+    /// The vertices' separation along it: the second vertex's parameter.
+    pub length: T,
+    /// The most the line may miss the second vertex by, sideways. Zero on a
+    /// chord, and never past the rounding of the vertices' coordinates. A
+    /// reading charged by the edge's own length, and not by where it lies,
+    /// owes it beside that charge.
+    pub miss: T,
+}
+
+/// The greatest tilt between a held direction and the chord
+/// [`line_through`] takes one for the other at. Over `D` metres it moves a
+/// projection by at most `D·tilt²/2`, one unit of roundoff of `D`, which
+/// [`geom_core::one_line`]'s charge has room for beside its own ten.
+const HELD_TILT: f64 = 1.0 / 67_108_864.0;
+
+/// **A straight edge's line through its two vertices**, `dir` the direction
+/// its held line has: what a reader that meets the edge's vertices reads it
+/// on.
 ///
-/// Where the edge's held line passes both vertices to rounding
-/// (`edge_line_at_vertices`, a choice, ledger row F60), the line runs from
-/// the first along the held direction, and the length is the vertices'
-/// separation along it. It is then the edge's own line to rounding, which
-/// a reader charges as it charges a chord's.
+/// The line runs from the first vertex, along the held direction where that
+/// passes the second vertex to rounding, and along the chord otherwise.
 ///
-/// Where the held line stands off a vertex by more, no one line is both the
-/// edge's and through its vertices. The line is the chord of the two: it
-/// passes both, as the readings at the edge's ends do, and stands within
-/// the band of the held one between them.
+/// **The held direction is the better one where both pass.** A chord's is
+/// worth its ends' rounding over its length, and over a box the box's width
+/// over it.
+///
+/// **The question is one length**, `|(b − a) × dir|`, how far the line from
+/// the first vertex misses the second (`edge_line_at_vertices`, a choice,
+/// ledger row F60). The held line's own place does not enter: two vertices
+/// that stand off it alike are joined by its parallel. The miss is asked
+/// against the rounding of the two vertices' coordinates, one short chain
+/// at `|a| + |b|` ([`geom_core::rounding_charge`]: a vertex carried by a
+/// rigid motion is three products and three sums a coordinate, and the
+/// line's direction another), and against [`HELD_TILT`] of the length.
+///
+/// **Nothing rests on that constant.** The miss is handed on
+/// ([`StraightEdge::miss`]) for a reader to charge, and it only sets how
+/// often the held direction is taken. It is kept at rounding because a
+/// vertex may legally stand off its edge's line by the band's zero, and a
+/// reader charged that much would leave contacts open that the chord
+/// decides.
 pub fn line_through<T: Decide>(
-    held: &geom::Line<T>,
+    dir: geom_core::UnitVec3<T>,
     (a, b): (Point3<T>, Point3<T>),
-) -> (geom::Line<T>, T) {
-    let off = held.distance(a).max(held.distance(b));
+) -> StraightEdge<T> {
+    let across = b - a;
+    let off = across.cross(dir.get()).norm();
     let scale = (a - Point3::origin()).norm() + (b - Point3::origin()).norm();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let spare = geom_core::rounding_charge(scale) - off;
-    let pick = geom_core::k_stats::choose("edge_line_at_vertices", Margin::of(spare), "F60");
+    let bound = geom_core::rounding_charge(scale).min(across.norm() * T::from_f64(HELD_TILT));
+    let pick = geom_core::k_stats::choose("edge_line_at_vertices", Margin::of(bound - off), "F60");
+    if std::env::var("BF_COUNT").is_ok() {
+        println!("LT {} {}", if core::any::type_name::<T>() == "f64" { "f64" } else { "box" }, if pick == geom_core::k_stats::Pick::Positive { "held" } else { "chord" });
+    }
     if pick == geom_core::k_stats::Pick::Positive {
-        let dir = held.dir.turned_toward(b - a);
-        (geom::Line { origin: a, dir }, (b - a).dot(dir.get()))
+        let dir = dir.turned_toward(across);
+        StraightEdge {
+            line: geom::Line { origin: a, dir },
+            length: across.dot(dir.get()),
+            miss: off.min(bound),
+        }
     } else {
-        geom::Line::chord(a, b)
+        let (line, length) = geom::Line::chord(a, b);
+        StraightEdge {
+            line,
+            length,
+            miss: T::zero(),
+        }
     }
 }
 
@@ -8164,6 +8210,51 @@ mod tests {
             !kept(0.4 * eps, &floor),
             "a line past the zero of the plane"
         );
+    }
+
+    /// **A straight edge is read along the direction it holds where that
+    /// passes both vertices to rounding, and through both vertices always.**
+    ///
+    /// - A millimetre edge 600 m out, its second vertex rounded where it
+    ///   lies: the held direction, bit for bit, where the chord's is off it
+    ///   by its ends' rounding over a millimetre. Red with the chord drawn.
+    /// - Vertices off the line by nearly half the band's zero to opposite
+    ///   sides: the chord. Red with the held direction taken regardless.
+    /// - The same two to one side: the held direction, whose parallel
+    ///   passes both. Red with each vertex asked against the held line.
+    #[test]
+    fn a_straight_edge_is_read_through_both_vertices_on_the_line_it_holds() {
+        let held = geom_core::UnitVec3::squared(Vec3::new(3.0, 4.0, 1.2));
+        let side = geom_core::UnitVec3::squared(Vec3::new(4.0, -3.0, 0.0)).get();
+        let through = |(a, b): (Point3<f64>, Point3<f64>)| {
+            let read = line_through(held, (a, b));
+            let past = (read.line.at(read.length) - b).norm();
+            let rounding = f64::EPSILON * ((a - Point3::origin()).norm() + read.length);
+            assert!(
+                past <= read.miss + 4.0 * rounding,
+                "{past:e} past {:e}",
+                read.miss
+            );
+            assert!(read.miss <= 1e-3 * band().zero(), "{:e}", read.miss);
+            (
+                read.line.dir.get(),
+                read.line.dir.get().cross(held.get()).norm(),
+            )
+        };
+        let far = Point3::new(301.7, 411.3, 306.1);
+        let short = (far, far + held.get() * 1e-3);
+        let chord = geom::Line::chord(short.0, short.1).0.dir.get();
+        assert!(chord.cross(held.get()).norm() > 1e-12, "the chord is off");
+        assert!(through(short).0.equals_exactly(held.get()), "held");
+
+        let near = Point3::new(0.3, 0.7, 0.2);
+        let off = side * (0.45 * band().zero());
+        let run = held.get() * 2.0;
+        let (_, tilt) = through((near + off, near + run - off));
+        let want = 0.45 * band().zero();
+        assert!((tilt - want).abs() < 1e-3 * want, "the chord: {tilt:e}");
+        let (dir, _) = through((near + off, near + run + off));
+        assert!(dir.equals_exactly(held.get()), "held, on its parallel");
     }
 
     /// **The box is asked before the span, whatever the span**: an edge
