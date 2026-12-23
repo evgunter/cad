@@ -7,6 +7,7 @@ opened: 2026-11-20
 priority: P1
 cost: M
 design: true
+pr: 10000
 refs: [a-certificate-is-read-by-its-support]
 ---
 
