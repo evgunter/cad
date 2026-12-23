@@ -109,13 +109,10 @@ impl AtRestEvidence {
         depth: Depth,
     ) -> core::fmt::Result {
         let (unread, error) = match self {
-            Self::NoLane(error) => (
-                "two of its bodies could not be checked for touching or overlapping",
-                error,
-            ),
+            Self::NoLane(error) => ("whether two of its bodies overlap is undecided", error),
             Self::Malformed(error) => ("the body it puts together does not pass validation", error),
             Self::InsideArrival(error) => (
-                "one of its bodies could not be checked for touching or overlapping itself",
+                "whether one of its bodies overlaps itself is undecided",
                 error,
             ),
             Self::NotGathered(refusal) => {
