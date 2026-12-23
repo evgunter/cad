@@ -39,8 +39,13 @@ Not the seamless band's row
 (`a-seamless-torus-bands-periodic-extent-is-not-read-so-a-cell-past-its-rim-is-read-by-the-raw-cell`):
 there the extent is known and free on `v`; here it is not known at all.
 
+**Confirmed** (the torus-meridian lane, 2026-12-23): with the `may_wind` guard
+deleted, this pair, asked alone, goes from `Departure` to `Embedded` on both
+sides of the cut.
+
 ## What to build
 
-Weigh reading the two axes apart: a row that may wind `u` leaves `u` free and
-keeps the hull's `v`. What `injective::face_extent` and `lines_within` ask of a
-half-known extent is to be settled first.
+`embedgate/torus-extent` deletes the guard, with its argument. Whichever of that
+branch and `embedgate/edge-on-its-surfaces` lands second closes this row, once
+the whole body has been asked: its torus and plane pairs were not asked with the
+guard gone.
