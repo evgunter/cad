@@ -2,8 +2,10 @@
 id: the-torus-gaps-rounding-charge-is-first-order-and-reads-the-world-origin
 kind: issue
 title: The torus gap's rounding charge is a first-order estimate measured from the world origin, so a pose decides by where it sits, and G1 near-miss saddles escalate
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-23
+branch: sectarms/graze-row-reference
 priority: P2
 cost: M
 refs: [each-torus-pair-decides-tangency-on-one-pose]
@@ -142,3 +144,24 @@ What this row still holds is the undecided poses, all at tight ε:
   `the_recorded_pipes_along_the_tangent_read_transverse`);
 - the verdict turns on `u_ref`, which
   `a_tube_circle_tangency_refuses_at_each_door` reads at four seams.
+
+## Closed (2026-12-23, SECTARMS)
+
+`critical_gap` holds no rounding charge: each cell asks how far the
+partner must move for the surfaces to be tangent, a length that is decided
+on its value as read. The pose is read from the partner's own anchor, so
+the world origin does not enter it.
+
+- The 126 pipes read transverse at ε 1e-12
+  (`the_recorded_pipes_along_the_tangent_read_transverse`), and the four
+  seams of `u_ref` decide alike
+  (`a_tube_circle_tangency_refuses_at_each_door`).
+- A pose moved `10⁶` m out reads as it does near the origin
+  (`a_pose_reads_alike_a_thousand_kilometres_out`).
+- The first review's 61 near-miss saddles were a probe that is not in the
+  tree, and were not re-run. The family is drawn by
+  `no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts`, where every
+  undecided pose lies in the ambiguity band.
+- No proof bounds the `f64` rounding. The rows allow four ulps of the
+  pose's own size at an edge of the band (`tests/shared/spine_gap.rs`,
+  `rounding`), and the most seen is `0.44`.

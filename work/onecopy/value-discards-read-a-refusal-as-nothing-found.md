@@ -79,3 +79,9 @@ a refusal as nothing found:
   Ok(None)` on `bool_conic_face_plane_offset`, a decide folded into
   "no factored crossing" (named by `two-boolean-normal-readers-absorb-a-normals-refusal-as-no-normal`,
   added here by `onecopy/normal-refusals`).
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+`turn` is gone. `Sweep::turn_in` reads a slope with no proved sign as no
+turn found, and that loses no refusal: the cell stays open, is halved, and
+escalates at the floor.

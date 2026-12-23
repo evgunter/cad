@@ -2,8 +2,10 @@
 id: the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12
 kind: issue
 title: section_cert's square-wall search at ε 1e-12: a pipe along the core's tangent reads Tangent(ct_critical_gap) 8.4e-10 from the degeneracy, five times past the reach the row allows a tangent, on one seed
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-23
+branch: sectarms/graze-row-reference
 priority: P1
 cost: M
 ---
@@ -58,3 +60,11 @@ is not at fault. The poses, stated without the draw order, are
 `crates/geom-brep/tests/torus_gap_near_tangent.rs`
 `the_recorded_pipes_along_the_tangent_read_transverse`. The form the fix
 takes is being settled on PR 9892.
+
+## Closed (2026-12-23, SECTARMS)
+
+The row's allowance was right and the sweep was wrong: its rounding charge
+is gone (`crates/geom-brep/src/pair_section/gap.rs`), and at ε 1e-12 the
+search passes on all 102 recorded seeds, `0x96ec838c8a0d073e` among them,
+at `CAD_FUZZ_EFFORT=1`, and on the four seeds above at effort 20. The
+poses are pinned in `the_recorded_pipes_along_the_tangent_read_transverse`.

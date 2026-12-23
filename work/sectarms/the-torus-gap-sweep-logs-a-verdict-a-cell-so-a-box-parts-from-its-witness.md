@@ -2,8 +2,10 @@
 id: the-torus-gap-sweep-logs-a-verdict-a-cell-so-a-box-parts-from-its-witness
 kind: issue
 title: The torus gap's sweep logs one verdict a cell, so a box of no width logs otherwise than the f64 build at the same pose
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: sectarms/graze-row-reference
 ---
 
 A drive certifies a box by comparing its leaf's log of verdicts with the
@@ -29,3 +31,9 @@ depend on the scalar's rounding, and that row passes. `within_band`
 stages' readings back on a refusal. No committed K data
 (`docs/k-report-data`, `m4` to `m7`) holds a sample of the gap's
 rows.
+
+## Closed (2026-12-23)
+
+The gap logs one verdict where it answers, and puts its cells' readings
+back where it refuses. The row is `a_box_logs_what_the_f64_build_logs`,
+and reads boxes of width 0, 1e-6 and 1e-3 m in the pipe's radius and place.
