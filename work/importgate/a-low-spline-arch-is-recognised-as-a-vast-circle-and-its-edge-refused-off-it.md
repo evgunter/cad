@@ -4,6 +4,7 @@ kind: issue
 title: A spline edge arching a few ε over metres is recognised as a circle hundreds of kilometres in radius, and the import refuses the edge as off it
 status: open
 opened: 2026-12-23
+priority: P1
 ---
 
 ## Finding
