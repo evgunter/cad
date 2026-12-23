@@ -344,11 +344,12 @@ pub fn settled_outside(
         .filter(|&r| on_arc((t0, t1), r))
         .map(near)
         .collect();
+    // The copy nearest a window's middle is in it where any copy is.
     let unread = |t: f64| {
-        let turn = core::f64::consts::TAU;
-        windows
-            .iter()
-            .any(|&(lo, hi)| [t - turn, t, t + turn].iter().any(|t| lo <= *t && *t <= hi))
+        windows.iter().any(|&(lo, hi)| {
+            let t = by_angle(t, geom::mid_param(lo, hi));
+            lo <= t && t <= hi
+        })
     };
     let mut met = vec![false; on.len()];
     for m in meetings {
