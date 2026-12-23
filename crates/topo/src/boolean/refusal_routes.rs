@@ -1449,14 +1449,12 @@ impl BooleanDecision {
                 DeclarationRead::Spent(GlueClass::Rest | GlueClass::Continuation),
             ) => Ending::Sized(CORNER_SENSE),
             Self::Coincidence(which, _) => which.ending(),
-            // The margin is the normals' sine over the shared edge's
-            // extent, and a definitely positive one (a clear angle)
-            // passes.
-            Self::Neighbours(PlaneRung::Parallel) => sized(
-                NEIGHBOUR_LEVER,
-                "bend across their shared edge",
-                SizedPass::Positive,
-            ),
+            // The ladder's angle rung, which the gate no longer asks: it
+            // reads a bend by the claims over each face's region, which
+            // answer one plane, two, or in band, and in band is
+            // `CoplanarNeighbours`, offered on the claims' own margin. So
+            // no tolerance is offered on this arm.
+            Self::Neighbours(PlaneRung::Parallel) => Ending::Lever(NEIGHBOUR_LEVER),
             // Asked only once the angle read flat over the extent; either
             // definite orientation then leaves the faces coplanar, which
             // the gate refuses, so no sign of this margin passes and no
@@ -2469,11 +2467,7 @@ pub(in crate::boolean) mod tests {
                 "whether a point lies on a curved face, so the face's normal can be read there",
                 Ending::Defect,
             ),
-            BooleanDecision::Neighbours(PlaneRung::Parallel) => (
-                NEIGHBOURS,
-                Ending::Sized(NEIGHBOUR_ENDING, SizedPass::Positive),
-            ),
-            BooleanDecision::Neighbours(PlaneRung::Orientation) => {
+            BooleanDecision::Neighbours(PlaneRung::Parallel | PlaneRung::Orientation) => {
                 (NEIGHBOURS, Ending::Lever(NEIGHBOUR_ENDING))
             }
             BooleanDecision::Neighbours(PlaneRung::Norm) => (NEIGHBOURS, Ending::Defect),
@@ -3082,7 +3076,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Coincidence,
-            "plane_eq_offset",
+            "carrier_pair_every_point",
             "the coincidence of two faces of the first operand is measured on a datum that is \
              not finite",
         );
@@ -3105,7 +3099,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Normal,
-            "plane_eq_parallel",
+            "plane_eq_orient",
             "two faces of the first operand are compared on a plane normal that is not finite",
         );
     }
@@ -3114,10 +3108,12 @@ pub(in crate::boolean) mod tests {
     /// its own lever, on a real raise** (F7): a brick's top face split
     /// along its diagonal, one half re-described on a plane bent about
     /// that diagonal by an angle whose sine over the diagonal lands in
-    /// the ambiguity band. The gate's parallelism rung escalates, and
-    /// the refusal names the gate's decision and lever with the
-    /// tolerance its margin gives, not the declare menu, which no
-    /// declaration between two faces of one operand could settle.
+    /// the ambiguity band. The face-pair door proves no claim that every
+    /// point of a half lies on the other's plane, and no known point
+    /// stands past the band, so the gate refuses the pair as coplanar
+    /// neighbours, its text ending in the merge and the tolerance its
+    /// margin gives, not the declare menu, which no declaration between
+    /// two faces of one operand could settle.
     #[test]
     fn the_maximal_faces_gate_ends_near_flat_neighbours_in_its_own_lever() {
         let b = band();
@@ -3139,23 +3135,22 @@ pub(in crate::boolean) mod tests {
             geom_core::Tol::witness(),
         )
         .expect_err("the bent neighbours are too flat to call");
-        let BooleanError::Escalated { decision, diag } = err else {
-            panic!("the gate escalates: {err:?}");
+        let BooleanError::CoplanarNeighbours {
+            offset: refused, ..
+        } = err
+        else {
+            panic!("the gate's own refusal: {err:?}");
         };
-        assert_eq!(decision, BooleanDecision::Neighbours(PlaneRung::Parallel));
-        let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+        let text = err.render(geom_brep::recourse::Reading::Build);
         let problems = short_of_the_guard(&text, &[]);
         assert!(problems.is_empty(), "{problems:?}: {text}");
         assert!(
-            text.starts_with(NEIGHBOURS)
-                && text.contains(NEIGHBOUR_ENDING)
-                && !text.contains("declare"),
+            text.contains(NEIGHBOUR_ENDING) && !text.contains("declare"),
             "{text}"
         );
         assert_eq!(
             offered_below(&text),
-            offer_at(Some(point_margin(&diag))),
+            offer_at(Some(point_margin(&refused))),
             "{text}"
         );
     }
@@ -3282,11 +3277,11 @@ pub(in crate::boolean) mod tests {
     /// faces** (F7): a disc on a block's top, its circle split into arcs
     /// of 270° and 90°, the disc bent about its diameter along `x` by an
     /// angle whose sweep reads just past the zero band over the circle's
-    /// diameter. The pair is read over the ball enclosing the disc and
-    /// the top, wider still, so the gate reads the bend in band and
-    /// refuses it as its own escalation, where the arc's chord or
-    /// sagitta (1.71 r) would read it zero and call the two faces one
-    /// plane.
+    /// diameter. Each face is held against the other's plane over its
+    /// own cover: the top, wider than the disc, reads the bend in band,
+    /// so the gate refuses the pair as coplanar neighbours, where the
+    /// arc's chord or sagitta (1.71 r) would read it zero and call the
+    /// two faces one plane.
     #[test]
     fn the_maximal_faces_gate_reads_an_arc_past_a_half_turn_at_its_diameter() {
         let (b, tol) = (band(), Tol::witness());
@@ -3326,14 +3321,8 @@ pub(in crate::boolean) mod tests {
         )
         .expect_err("a bend in band refuses");
         assert!(
-            matches!(
-                err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::Neighbours(PlaneRung::Parallel),
-                    ..
-                }
-            ),
-            "the bend reads in band over the arc's diameter: {err:?}"
+            matches!(err, BooleanError::CoplanarNeighbours { .. }),
+            "the bend reads in band over the top: {err:?}"
         );
     }
 
@@ -3467,6 +3456,47 @@ pub(in crate::boolean) mod tests {
             crate::validate_geometric(&body, geom_core::Tol::witness())
                 .is_err_and(|all| all.iter().any(|f| f == &found[0])),
             "and tier 3 carries it"
+        );
+    }
+
+    /// **A point inside the bent half, in band off its cover, answers**:
+    /// the bent half's own corner stands in band off its re-described
+    /// plane, so the point the placement door decides inside the half,
+    /// on that plane, stands in band off the half's cover. That gap is no
+    /// evidence two readings of the face disagree: the region is the hull
+    /// of the cover and the point, and the door answers the pair in band
+    /// with a point inside each face known, not refused. (Tier 3 escalates
+    /// that corner, `PlanarFaceEscalated`; the door reads the pair as any
+    /// reader meets it, mid-operation too.) Red where a gap in band
+    /// refuses ([`crate::boolean::PairUnread::InsideDisagrees`]).
+    #[test]
+    fn a_point_inside_the_bent_half_in_band_off_its_cover_answers() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (body, half) = top_split_redescribed_face(|p0, along, diagonal| {
+            let theta = mid / (diagonal / 2.0);
+            crate::Surface::Plane {
+                frame: geom::Frame::new(
+                    p0,
+                    up * theta.cos() + along.cross(up) * theta.sin(),
+                    along,
+                ),
+            }
+        });
+        let (fa, fb) = crate::readback::edge_sides(&body, the_diagonal(&body, half))
+            .expect("a live edge")
+            .faces();
+        let read = crate::boolean::carrier_pair_decided(&body, fa, &body, fb, b);
+        assert!(
+            matches!(
+                read,
+                Ok(Err(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Undecided(_),
+                    ..
+                }))
+            ),
+            "in band, a point inside each face known: {read:?}"
         );
     }
 
@@ -3770,8 +3800,7 @@ pub(in crate::boolean) mod tests {
                     && !text.contains("declare"),
                 "{rung:?}: {text}"
             );
-            let offer = (rung == PlaneRung::Parallel).then(|| point_margin(&diag));
-            assert_eq!(offered_below(&text), offer_at(offer), "{rung:?}: {text}");
+            assert_eq!(offered_below(&text), None, "{rung:?}: {text}");
         }
     }
 

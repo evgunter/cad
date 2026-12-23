@@ -80,13 +80,6 @@ fn pierces(errors: &[ValidationError]) -> usize {
         .count()
 }
 
-fn escalations(errors: &[ValidationError]) -> usize {
-    errors
-        .iter()
-        .filter(|e| matches!(e, ValidationError::CensusEscalated { .. }))
-        .count()
-}
-
 /// Every placement refusal's `what`, cut to its reason: the text before
 /// the recourse. A decided overlap is no refusal of this kind, and a row
 /// that meets one reads it on its own.
@@ -116,7 +109,6 @@ fn interfering(
     pairs.dedup();
     pairs
 }
-const UNEXAMINED: &str = "another finding left their boundaries unchecked";
 
 /// **Two cubes side by side, face to face.** `[0, 2]³` and `[2, 4] ×
 /// [0, 2]²` share the face `x = 2` with opposite normals, every edge of
@@ -204,16 +196,24 @@ fn a_beam_sunk_into_its_supports_refuses() {
     assert_eq!(refusals(&body, &errors), [] as [&str; 0], "{errors:?}");
 }
 
-/// **A beam tilted in band about one bottom edge.** The beam pivots on
-/// its bottom edge `y = 0.1` so its other bottom edge rises by a height
-/// inside the run band: whether that edge's line meets the supports'
-/// top edges is too close to call, so the sweep escalates there. The
-/// pivot edge's crosses are meetings, so each beam × support pair is
-/// probed; the raised corners are in band of the supports' tops and the
-/// probe cannot place them, so the findings are read in its place, and
-/// they name the escalation: each pair refuses as left unchecked.
+/// **A beam tilted in band about one bottom edge reads thin on its
+/// supports.** The beam pivots on its bottom edge `y = 0.1` so its other
+/// bottom edge rises by a height inside the run band. Every point of the
+/// beam's bottom lies within the band of each support's top, so nothing
+/// shows two planes over the area the two share; the supports' far
+/// corners (at `y = 0.5`) stand past the band off the beam's plane, but
+/// they lie outside that area. So each beam × support face pair is read
+/// as in band on the beam's own reading: opposed, no corner sunk past the
+/// band, thin. The pivot edge's crosses are meetings, so each beam ×
+/// support solid pair is probed, and the census cannot clear the touch:
+/// each refuses as touching, overlap undecided. The at-rest gate refuses
+/// the body, and no escalation is left: the raised edge's in-band
+/// question, which the sweep once escalated, is the thin pair's. (Before
+/// the census asked about the shared area, the pair was read as two
+/// carriers off the supports' far corners, and each solid pair refused as
+/// left unchecked beside the sweep's escalation.)
 #[test]
-fn a_beam_tilted_in_band_escalates() {
+fn a_beam_tilted_in_band_reads_thin_on_its_supports() {
     let band = Band::linear(Tol::witness()).unwrap();
     let rise = (band.zero() * band.escalate()).sqrt();
     let beam = parallelepiped(
@@ -227,16 +227,38 @@ fn a_beam_tilted_in_band_escalates() {
         block((3.0, 3.1), (0.0, 0.5), (0.0, 1.0)),
         beam,
     ]);
+    assert!(
+        validate_pseudomanifold(&body, &ContactRecords::default(), Tol::witness()).is_err(),
+        "the at-rest gate refuses the body"
+    );
     let errors = errors_of(&body);
-    assert!(escalations(&errors) > 0, "{errors:?}");
+    let thin = errors
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: topo::EntityId::Face(_),
+                    b: topo::EntityId::Face(_),
+                    reason: topo::Undecidable::ThinInBand,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(thin, 2, "each beam × support face pair is thin: {errors:?}");
     assert!(
         crosses(&errors) > 0,
         "the pivot edge still crosses: {errors:?}"
     );
-    assert_eq!(
-        refusals(&body, &errors),
-        [UNEXAMINED, UNEXAMINED],
-        "{errors:?}"
+    let touching = refusals(&body, &errors);
+    assert!(
+        touching.len() == 2
+            && touching
+                .iter()
+                .all(|what| what
+                    .starts_with("they touch, and whether they overlap there is undecided")),
+        "each solid pair refuses as touching, overlap undecided: {errors:?}"
     );
     assert!(
         !errors

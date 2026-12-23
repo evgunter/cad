@@ -2415,6 +2415,9 @@ pub struct InlineOutcome {
 /// split and the inline apply to the names they carry, and has to come
 /// out spelled the way theirs do.
 ///
+/// Interior (the pncad façade does not carry it): the names a split or an
+/// inline carries reach a façade caller already rewritten.
+///
 /// # Errors
 ///
 /// [`RemapError::Unmapped`] at the first local id the maps lack.
@@ -2448,7 +2451,7 @@ pub fn remap_name(
 /// # Errors
 ///
 /// The first id the maps lack that `source` minted.
-pub(crate) fn remap_name_keeping<P: crate::ProfilePayload>(
+pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
     name: &StableName,
     map: &NodeMap,
     steps: &StepMap,
@@ -4500,7 +4503,7 @@ pub fn split(
         else {
             continue;
         };
-        let onto = crate::AppearanceKey::new(copies, in_part(&key.name, Some(at))?);
+        let onto = crate::appearance::AppearanceKey::new(copies, in_part(&key.name, Some(at))?);
         reattach_appearance(
             &mut |edit| rem_apply(&mut remainder, edit),
             &key,
@@ -4568,7 +4571,7 @@ pub fn split(
 /// anonymous definition (a seat's own source, a pick written in place)
 /// every reader of which is cut in turn. Nothing reading it is no cut
 /// reader, nor is the product slot.
-fn read_only_by_cut<P: crate::ProfilePayload>(
+fn read_only_by_cut<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     cut: &BTreeSet<RecipeNodeId>,
     going: &BTreeSet<VarId>,
@@ -4734,7 +4737,7 @@ fn selection_kind<P>(doc: &Doc<P>, var: VarId) -> crate::VarKind {
 ///
 /// If `node` holds no read at `slot`: every caller asks right after
 /// writing it.
-fn read_at<P: crate::ProfilePayload>(
+fn read_at<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: RecipeNodeId,
     slot: crate::OperandSlot,
@@ -5369,7 +5372,7 @@ pub fn inline(
             &mut |edit| step(&mut current, edit),
             &key,
             &record,
-            &crate::AppearanceKey::new(placed, name),
+            &crate::appearance::AppearanceKey::new(placed, name),
         )?;
     }
     step(&mut current, DocEdit::DeleteNode { id: instance })?;
@@ -5594,7 +5597,7 @@ impl core::error::Error for FlattenError {}
 /// appearance key together (`None`, which rewrites all of them). `to`
 /// answers each held name at its site: its new name, or `None` to
 /// leave it. Each (site, from, to) is written once, in that order.
-pub(crate) fn rebinds_at_sites<P: crate::ProfilePayload>(
+pub(crate) fn rebinds_at_sites<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     mut to: impl FnMut(Option<VarId>, &StableName) -> Option<StableName>,
 ) -> Vec<DocEdit<P>> {
@@ -5917,7 +5920,7 @@ pub fn flatten(
             &mut |edit| step(&mut current, edit),
             &key,
             &record,
-            &crate::AppearanceKey::new(shape, name),
+            &crate::appearance::AppearanceKey::new(shape, name),
         )?;
     }
     // Every other carrier of a name of the copy holds its source's name
@@ -6038,9 +6041,9 @@ fn seat_write(
 /// read away re-attaches the key this way, as an author would.
 fn reattach_appearance<E>(
     apply: &mut dyn FnMut(DocEdit<ProfileProgram>) -> Result<(), E>,
-    from: &crate::AppearanceKey,
-    record: &crate::AppearanceRecord,
-    onto: &crate::AppearanceKey,
+    from: &crate::appearance::AppearanceKey,
+    record: &crate::appearance::AppearanceRecord,
+    onto: &crate::appearance::AppearanceKey,
 ) -> Result<(), E> {
     if from == onto {
         return Ok(());

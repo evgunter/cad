@@ -47,6 +47,14 @@ pub fn mid_param<T: Real>(t0: T, t1: T) -> T {
     (t0 + t1) * T::from_f64(0.5)
 }
 
+/// **The point of `[lo, hi]` nearest zero**: `lo` above zero, `hi`
+/// below it, zero where the interval holds zero; its magnitude is the
+/// least `|x|` over the interval. Signed, so a floor read off an interval
+/// keeps its side.
+pub fn nearest_to_zero<T: Real>(lo: T, hi: T) -> T {
+    lo.max(T::zero()) + hi.min(T::zero())
+}
+
 /// The middle of the bracket `(lo, hi)`, spelled `lo + ½(hi − lo)`.
 ///
 /// **The form is load-bearing at an infinite point** `(∞, ∞)`, where it

@@ -83,13 +83,18 @@ use geom_brep::CarrierEqError;
 /// The carrier ladder reports that honestly as `SameOriented`, a
 /// legitimate and exercised answer at the classification/merge site
 /// (flush walls); only a claim of contact rules it out. Two carriers
-/// ([`RestRow::TwoCarriers`]) carry the datum decided apart where one
-/// was; a sense is a bit, and two kinds decide no datum.
+/// ([`RestRow::TwoCarriers`]) carry the reading of the point known on a
+/// face that stands past the band from the other's carrier, where one
+/// was read, with its side where its reading is signed (one read by an
+/// unsigned distance has none, and the ruling quotes no decision); a
+/// sense is a bit, and two kinds decide no point.
 ///
 /// # Errors
 ///
-/// [`ContactRefusal`] — escalation, or a configuration outside the
-/// class's certificate lane.
+/// [`ContactRefusal`] — escalation (a pair read in band), not
+/// certifiable where no point inside either face is known
+/// ([`PAIR_INSIDE_UNREAD`]), or a configuration outside the class's
+/// certificate lane.
 pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
@@ -113,6 +118,14 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
                     what: crate::merge_faces::extent_unread!("a recorded face's"),
                     reach: crate::contact::ContactReach::Unread,
                 },
+                super::carrier_pair::PairUnread::InsideDisagrees { .. } => {
+                    ContactRefusal::NotCertifiable {
+                        what: "a point placed inside a recorded face stands past the band off \
+                               the face's own cover: two readings of the face disagree (its sense \
+                               against its loops, or its boundary off its own carrier)",
+                        reach: crate::contact::ContactReach::Unread,
+                    }
+                }
             }
         })?;
     let ruled = |row, by| Ok(RestVerdict::Ruled(RestRuling { row, by }));
@@ -121,14 +134,40 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
             Ok(RestVerdict::Rest(verdict.margin()))
         }
         Ok(PairVerdict::One(_)) => ruled(RestRow::SensesAligned, None),
-        Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
+        // A point past the band read by an unsigned distance has no
+        // side: the ruling then quotes no decision.
+        Ok(PairVerdict::Two(parted)) => ruled(
+            RestRow::TwoCarriers,
+            parted.side().map(|side| Decided {
+                sign: match side {
+                    geom_core::NonzeroSign::Negative => Sign::Negative,
+                    geom_core::NonzeroSign::Positive => Sign::Positive,
+                },
+                margin: parted.margin(),
+            }),
+        ),
         Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
+        // No point inside either face is known: nothing was read that a
+        // move of the faces would decide, so this is no escalation.
+        Err(CarrierEqError::Undecided {
+            coincidence: geom_brep::CoincidenceMeasure::Unread(_),
+            ..
+        }) => Err(ContactRefusal::NotCertifiable {
+            what: PAIR_INSIDE_UNREAD,
+            reach: crate::contact::ContactReach::Unread,
+        }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
         }),
     }
 }
+
+/// What the `Rest` door says of a pair the face-pair door left unread
+/// ([`geom_brep::CoincidenceMeasure::Unread`]).
+const PAIR_INSIDE_UNREAD: &str = "no point is known inside either face of the pair: \
+     their boundaries read in band against each other's carriers, and the placement door placed \
+     no point inside either face (a face too thin or degenerate for one is a common reason)";
 
 /// **The Tangent verify door** — C4's `Tangent` table run over the
 /// jet schedule.

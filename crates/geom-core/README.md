@@ -299,7 +299,20 @@ smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
 
 **A divisor that can vanish** (a sine, a radius, a determinant) is a
 pose decided first, and the formula divides only on the arm where it is
-definite. Some questions are singular at the pose however they are put,
+definite.
+
+**An arm of a pose is owed what its reader acts on it as.**
+
+- An arm read as *where geometry stands* (parallel, so nothing meets
+  inside; tangent; in the plane; crossing) is a claim over the extent it
+  is used over, and is decided as one.
+- An arm that *only lets the formula divide* is the band's verdict on
+  the divisor, and what the quotient yields is proved by its own reading
+  where it is used. Today the divisor is held at the quotient's budget,
+  read from below. A loss of digits in it is re-posed away, and an arm
+  that fails the budget is refused in band and names no pose.
+
+**A question that is singular at the pose** needs more. Some questions are singular at the pose however they are put,
 as the least turn is at its pole. There the pose's band also reaches as
 far as the quotient's lever passes the **rounding reach**, `R = box · (K
 − 1)·ε / ADMISSION_FLOOR`. That is the admission rule read as a length,
@@ -383,13 +396,14 @@ displacement is what is held against the tolerance.
 
 - **What is not a lever:** a length that is itself the reading, such as
   a residual, is the margin. A length that places geometry is a read of
-  that geometry. A rate goes through `levered_inv` or the metric doors,
+  that geometry. A length that a quotient's result must stay within is
+  its budget, read from below off the geometry consumed: it is no arm of
+  a width, and proves nothing about a point. A rate goes through `levered_inv` or the metric doors,
   and a pure number belongs to the reading.
-- **Which side it errs on** follows from the verdict. A lever is no
-  shorter than the region governed and no longer than the site's own
-  measure of it. A verdict that claims a definite sign reads the extent
-  from below, one that acts on Zero reads it from above, and one that
-  acts on every sign reads both and acts only where they agree.
+- **How long it is**: no shorter than the region governed, and no longer
+  than the site's own measure of it.
+- **What it proves**: a tilt times a lever is a width. It is a value at
+  a point only where the consumed extent says so (below).
 
 ### The consumed extent
 
@@ -397,30 +411,107 @@ displacement is what is held against the tolerance.
 used over.** It is built only from the geometry consumed (a bounded
 carrier, an edge over its span, a face's region, the meet of two faces,
 each as its cover), never from a length a caller vouches for. It holds
-the region and no carrier.
+the region and the points known on it, and no carrier.
+
+**A point is known on it** only where what places the point shows that
+it lies there, and never on a caller's word: a vertex, a point of an
+edge's carrier inside its span, a point of the whole carrier of a face
+with no boundary, or a point of a face's carrier decided to lie in the
+face.
 
 **Where a verdict reads its datum follows from the extent.** A datum
 fixed by the carrier's form, as an apex, is read there. One that is free
-along an axis is read at the middle of the extent's window. The lever is
-the extent's far distance *from that point*, and any point is sound
-provided the datum and its lever are read at the same one. The least
-over all points is not owed. A lever read from another point is known
-only to within the distance between them, and the datum's offset is then
-a term of its reading, in metres. So a record whose verdicts share a
-point and an extent may hold the lever, and any other holds the region.
+along an axis is read at the middle of the extent's window. A lever read
+from another point is known only to within the distance between them, and
+the datum's offset is then a term of its reading, in metres.
 
-- *Two directions out of one point*, compared over the part where both
-  run, are levered at the lesser of their far distances. A verdict used
-  over more or less reads what it is used over.
-- *A direction between two such directions* has no extent of its own,
-  and reads what it is used over, as far as that runs along it. Inside
-  their wedge that is the segment joining the two far points, and not
-  the lesser distance. Outside it, at a corner past half a turn, it is
-  the region the verdict is used over, as far as that runs along the
-  direction, or else the face it lies in, or for a cone's axis the
-  rulings.
+**A verdict over an extent is a claim about its points, and its name
+says which.** What is claimed is each point's **stand-off**: its
+distance from the other carrier, the plane, surface or line that the
+extent is held against.
 
-Each of these is read from below and from above.
+| Claim | It says that | It is proved by |
+|---|---|---|
+| `AllZero` | every point's stand-off is Zero | a bound from above over the cover, decided Zero |
+| `AllOnSide` | every point's is past the band on one side | a bound from below over the cover, decided past it |
+| `AllOnSideOrZero` | every point's is on one side or Zero, so none stands off the other way by more than ε | a bound from above over the cover on how far the extent stands the other way, decided Zero or on the side |
+| `SomeNonzero` | a known point's is past the band | a bound from below on that point's stand-off |
+
+- **A claim about every point** is proved on the cover, by any bound
+  that holds there, and stands over any part of the extent. **A claim
+  about some point** is proved at a point known on the extent, and
+  stands over any extent that holds that point.
+- **Each is a type that holds what proves it**: an All claim its cover,
+  `AllOnSideOrZero` its side besides, and `SomeNonzero` its point and
+  the bound there. That a known point's stand-off is Zero (`SomeZero`)
+  refutes `AllOnSide`, proves no All claim, and is no type of its own.
+- **What follows from what.** `AllZero` is `AllOnSideOrZero` of both
+  sides. `AllOnSide` proves it of its own side, and proves `SomeNonzero`
+  at any known point. `SomeNonzero` proves no All claim, refutes
+  `AllZero`, and refutes an `AllOnSideOrZero` of the other side. An
+  `AllOnSideOrZero` alone proves neither a contact nor a definite sign.
+- **A number decided past the band** that is neither a bound from below
+  over the cover nor a known point's stand-off proves none of them.
+- Zero and a definite sign are what one number decides, so at one point
+  the claims are the band's own.
+- **Where no claim that a verdict acts on is proved, the reading is
+  refused**, and the refusal says which: *in band* where a number that
+  it read lies in the band, *unread* where no point that it needs is
+  known.
+
+**What a tilt proves.** A tilt moves a point by the tilt times its
+distance from the line it turns about, which passes through the site the
+datum is read at. Only the part of that motion across the other carrier
+is stand-off.
+
+- *Every point.* Either of two bounds over the cover proves such a
+  claim. One is the cover's own range of the stand-off, read without the
+  tilt. The other, coarser, is the tilt times the cover's far distance
+  from the site, whichever site that is: the half-width of an interval
+  about what the datum reads there.
+- *One point.* Its stand-off is what the datum reads at the line plus
+  the tilt times a length, only where the point is known to stand at
+  that length from the line and to move squarely across the other
+  carrier. That is so straight out of a corner, against another
+  direction out of it, and in a plane face, against a plane through a
+  line edge of it.
+- *A record* holds a lever in place of its region, read from below and
+  from above, only where its verdicts all read from one site over one
+  extent. Any other holds the region.
+
+**Two edges out of one point.** One lies on the side of the other, about
+the normal of the face they are read in, on which it first stands clear
+of it, going out over the part where both run: as far as the lesser of
+their two far distances from the point. Two vertices within ε of each
+other are one point here, and each edge is read where it stands.
+
+- *The side* is proved on a part of that, from the point out to a point
+  known on the shorter edge. The known point is `SomeNonzero` off the
+  other edge on that side, and the part is `AllOnSideOrZero` there. Such
+  parts are nested, so no two can disagree, and the verdict says nothing
+  past its part.
+- *They run together* only where the whole part where both run is
+  `AllZero`. A shorter one says nothing, since any two curves out of one
+  point are within ε near it.
+- *Where the two bound no common face*, what is read is that they stand
+  clear, and in which direction.
+- *The stand-off is from the other edge itself.* A surface through that
+  edge stands in for it only where it is shown to cut the face squarely
+  enough.
+- *The tilt between their tangents* proves a side only where the edges'
+  bend is bounded over the part. Between straight edges the known point
+  is the shorter one's far end, and its stand-off is the tilt times that
+  length.
+
+**A direction drawn between two such edges** has no extent of its own.
+It is a line that an edge out of the point is held against. A verdict on
+the direction itself, against a surface, reads what it is used over, as
+far as that runs along it, from below and from above. Inside the wedge
+of the two extents that is the segment joining their far points, and not
+the lesser distance. Outside it, at a corner past half a turn, it is the
+region the verdict is used over, as far as that runs along the
+direction, or else the face it lies in, or for a cone's axis the
+rulings.
 
 ## The session box
 
@@ -625,3 +716,14 @@ vectors from compiling, so review has to.
 `InteriorKnot` holds a value proved interior without its vector. It
 guards only together with the privacy of its two consumers, so it stays
 private to the crate.
+
+## Open
+
+- What a dihedral along a curved edge holds each face against (the other
+  face's tangent plane at a station, or its carrier), and the site and
+  region of the joint turn at a pole. Both are levered from the span's
+  middle, which proves only claims about every point.
+- What a section's class holds its reach against, where a tilt's
+  definite arm decides the class (a plane and a cylinder's rulings or
+  conic, two cylinders' parallel or crossing axes, a plane through a
+  cone's apex), and which points of it are known.

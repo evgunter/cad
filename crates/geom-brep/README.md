@@ -31,7 +31,7 @@ the header of the module that meets it.
 | C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/` |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
-| Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
+| Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs`, on the claims over each face's region (`src/claim.rs`) |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
@@ -996,7 +996,7 @@ they are independent, the implicit function theorem makes the section
 one smooth curve there. A branch may end at a *node*, where another
 branch crosses it. There the two surfaces touch, or one of them is a
 cone at its apex (C5). The margin then holds on the open edge, which is
-where it is sampled.
+where it is read.
 
 **A tangency is well conditioned, once it is asked the right question.**
 Two touching surfaces are within ε of each other over a wide strip, so

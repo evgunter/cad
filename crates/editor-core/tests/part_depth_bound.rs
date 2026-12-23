@@ -28,9 +28,8 @@ use editor_core::{Dimension, Formula};
 use std::collections::BTreeMap;
 
 use editor_core::{
-    CapEnd, ContentPin, Coord, DocRef, DocumentId, EvalOptions, Node, NodeErrorKind, NodeResult,
-    PartFault, PartResolver, ProfileDoc, RecipeNodeId, ResolveFailure, ResolveFault, TargetAxis,
-    product,
+    CapEnd, ContentPin, Coord, DocRef, DocumentId, EvalOptions, Node, NodeErrorKind, PartFault,
+    PartResolver, ProfileDoc, RecipeNodeId, ResolveFailure, ResolveFault, TargetAxis, product,
 };
 use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, run, square};
@@ -170,10 +169,10 @@ fn resolving(store: PartStore) -> EvalOptions {
 
 /// The refusal a failed node raised. A value is not printed: its
 /// names nest as deep as the chain, and this runs on a small stack.
-fn failed(result: Option<&NodeResult<f64>>) -> &NodeErrorKind {
-    match result {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        Some(NodeResult::Ok(_)) => panic!("expected a failed node, got a value"),
+fn failed(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
+    match (ev.usable(id), crate::fixture::own_failure(ev, id)) {
+        (_, Some(e)) => &e.kind,
+        (Ok(_), None) => panic!("expected a failed node, got a value"),
         _ => panic!("expected a failed node, got none"),
     }
 }
@@ -201,7 +200,7 @@ fn a_chain_one_past_the_bound_refuses_depth_exceeded_on_the_smallest_stack() {
         let opts = resolving(store);
 
         let ev = run(&top, &opts);
-        let (levels, last, line) = deepest(failed(ev.result(instance)));
+        let (levels, last, line) = deepest(failed(&ev, instance));
         assert_eq!(
             levels, BOUND,
             "the refusal is raised by the document at the bound, carried up through every \
@@ -240,7 +239,7 @@ fn the_refused_chain_flattened_by_one_level_evaluates_at_the_bound() {
         let (top, instance) = instantiating_pinned("part-depth-flattened-top", flattened_ref);
         let ev = run(&top, &opts);
         assert!(
-            matches!(ev.result(instance), Some(NodeResult::Ok(_))),
+            ev.usable(instance).is_ok(),
             "a chain at the bound evaluates"
         );
 
@@ -348,7 +347,7 @@ fn a_loop_closing_at_the_bound_is_named_as_a_loop_and_one_past_it_is_too_deep() 
             }
             let (top, ids) = instantiating_all("part-depth-loop-top", &[refs[0]]);
             let ev = run(&top, &store.options());
-            let (levels, last, line) = deepest(failed(ev.result(ids[0])));
+            let (levels, last, line) = deepest(failed(&ev, ids[0]));
             if expect_loop {
                 let NodeErrorKind::Part {
                     fault: PartFault::ReferenceCycle { cycle },
@@ -427,13 +426,13 @@ fn below_the_top_a_documents_rows_are_the_ones_its_own_evaluation_produces() {
     let opts = store.options();
 
     let ev = run(&top, &opts);
-    let refused = failed(ev.result(ids[0]));
+    let refused = failed(&ev, ids[0]);
     let level = refused
         .carried_chain()
         .next()
         .expect("the instance carries the part's failed piece");
     let own = run(&mixed_doc, &opts);
-    let at_the_top = failed(own.result(level.node));
+    let at_the_top = failed(&own, level.node);
     assert_eq!(
         drawn(level.refusal.kind()),
         drawn(at_the_top),
@@ -561,14 +560,14 @@ fn below_the_top_the_mate_solve_and_the_instances_find_the_rows_the_descent_ente
     let own = run(&assembly, &opts);
     for id in &ids {
         assert!(
-            matches!(own.result(*id), Some(NodeResult::Ok(_))),
+            own.usable(*id).is_ok(),
             "the mated instances place at the top: {:?}",
             own.node_error(*id)
         );
     }
     let ev = run(&top, &opts);
     assert!(
-        matches!(ev.result(top_ids[0]), Some(NodeResult::Ok(_))),
+        ev.usable(top_ids[0]).is_ok(),
         "the mated assembly evaluates below the top"
     );
     let volume = |doc: &ProfileDoc, ev| {
@@ -651,7 +650,7 @@ fn a_part_no_instance_asks_for_is_evaluated_and_its_failure_reaches_nothing() {
             ev.part_evaluations, evaluated,
             "below the top the holder and the whole unasked subtree are evaluated"
         );
-        let refused = failed(ev.result(top_ids[0]));
+        let refused = failed(&ev, top_ids[0]);
         let level = refused
             .carried_chain()
             .next()
@@ -662,7 +661,7 @@ fn a_part_no_instance_asks_for_is_evaluated_and_its_failure_reaches_nothing() {
         );
         assert_eq!(
             drawn(level.refusal.kind()),
-            drawn(failed(own.result(level.node))),
+            drawn(failed(&own, level.node)),
             "the top carries the refusal the holder's own evaluation raises"
         );
         seen.push(drawn(refused));

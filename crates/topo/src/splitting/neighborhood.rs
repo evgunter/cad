@@ -23,13 +23,14 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide, Indeterminate};
+use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
+use super::parallel_face::FaceClaims;
 use super::rules;
 use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
+use crate::bound_side::{BoundSide, BoundSupport, Descent, Side, Unread};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
@@ -120,19 +121,23 @@ pub(super) fn split_star<T: Decide>(
 }
 
 /// Why [`bound_side`] read no side: the far vertex's (`far`'s), or an
-/// escalated reading, which the caller names its sector for.
+/// bound's own ([`Unread`]), which the caller names its sector for.
 #[derive(Debug)]
 pub(crate) enum EntryFault<E> {
     /// The far vertex's side did not read.
     Far(E),
-    /// A curved edge's or a divider's reading lies in the band.
-    Undecided(Indeterminate),
+    /// The bound's own reading gave no side.
+    Unread(Unread),
 }
 
 /// **Which side of the plane a bound of `vertex`'s star leaves into**:
 /// its class before rules (a) and (b), the one reading the split's
 /// neighbourhood and [`crate::vertex_section`] both take.
 ///
+/// - A bound beside a face proved in the plane (`in_plane`, asked by
+///   `FaceClaims::beside`): On, every point of it being a point of that
+///   face. An edge's far vertex is one too, so one recorded off the plane
+///   (`far`) disagrees, and refuses ([`Unread::EndsOff`]).
 /// - A LINE edge: its far vertex's side (`far`); a straight edge's
 ///   interior is the chord.
 /// - Every other bound, a curved edge or a divider: through the one
@@ -148,11 +153,11 @@ pub(crate) enum EntryFault<E> {
 pub(crate) fn bound_side<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
+    (reference, in_plane): (geom_brep::ReferenceNormal<T>, bool),
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<PlaneSide, EntryFault<E>> {
-    bound_reading(body, bound, reference, far, band).map(|(side, _)| side)
+    bound_reading(body, bound, (reference, in_plane), far, band).map(|(side, _)| side)
 }
 
 /// [`bound_side`], and whether an `On` is a descent that read nothing
@@ -162,10 +167,19 @@ pub(crate) fn bound_side<T: Decide, E>(
 fn bound_reading<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
+    (reference, in_plane): (geom_brep::ReferenceNormal<T>, bool),
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<(PlaneSide, bool), EntryFault<E>> {
+    if in_plane {
+        if bound.real() {
+            let end = body.proven_half_edge_end(bound.he);
+            if far(end).map_err(EntryFault::Far)? != PlaneSide::On {
+                return Err(EntryFault::Unread(Unread::EndsOff(end)));
+            }
+        }
+        return Ok((PlaneSide::On, false));
+    }
     if let BoundSupport::Chord { .. } = bound.support() {
         return far(body.proven_half_edge_end(bound.he))
             .map(|side| (side, false))
@@ -180,7 +194,7 @@ fn bound_reading<T: Decide, E>(
         }
         Ok(BoundSide::Tied(Descent::Rides)) => Ok((PlaneSide::On, false)),
         Ok(BoundSide::Tied(Descent::Unresolved(_))) => Ok((PlaneSide::On, true)),
-        Err(fault) => Err(EntryFault::Undecided(fault.diag())),
+        Err(fault) => Err(EntryFault::Unread(Unread::InBand(fault.diag()))),
     }
 }
 
@@ -226,7 +240,9 @@ pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
     vertex: VertexKey,
     band: Band,
 ) -> Result<Vec<BoundClass>, SplitReduceError> {
-    let hood = classify(body, plane, sides, vertex, &SlitTips::of(body), band)?;
+    let mut claims = FaceClaims::new(plane, band);
+    let tips = SlitTips::of(body);
+    let hood = classify(body, plane, sides, vertex, (&tips, &mut claims), band)?;
     Ok(hood
         .star
         .bounds
@@ -241,13 +257,13 @@ pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
 }
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
-/// tips.
+/// tips and `claims` its faces against `plane`.
 pub(super) fn classify<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
     vertex: VertexKey,
-    tips: &SlitTips,
+    (tips, claims): (&SlitTips, &mut FaceClaims<T>),
     band: Band,
 ) -> Result<Classified<T>, SplitReduceError> {
     if body.get_vertex(vertex).is_none() {
@@ -259,26 +275,32 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
     let mut classes = Vec::with_capacity(n);
     let mut unresolved = Vec::with_capacity(n);
     for (k, bound) in star.bounds.iter().enumerate() {
+        // The bound lies between sector `k` and the one before it.
+        let beside = [k, (k + n - 1) % n].map(|j| star.sectors[j].face);
+        let in_plane = claims.beside(body, beside).is_some();
         let far = |far| {
             sides
                 .get(far)
                 .copied()
                 .ok_or(SplitReduceError::UnrecordedSide { vertex: far })
         };
+        let refuse = |reading| SplitReduceError::SliverSector {
+            vertex,
+            face: star.sectors[k].face,
+            reading,
+        };
         let (class, tie) =
-            bound_reading(body, bound, reference, far, band).map_err(|fault| match fault {
-                EntryFault::Far(e) => e,
-                EntryFault::Undecided(diag) => SplitReduceError::SliverSector {
-                    vertex,
-                    face: star.sectors[k].face,
-                    reading: SectorReading::Escalated(diag),
-                },
+            bound_reading(body, bound, (reference, in_plane), far, band).map_err(|fault| {
+                match fault {
+                    EntryFault::Far(e) => e,
+                    EntryFault::Unread(why) => refuse(why.into()),
+                }
             })?;
         classes.push(class);
         unresolved.push(tie);
     }
     let in_plane: Vec<bool> = classes.iter().map(|&c| c == PlaneSide::On).collect();
-    let readings = rules::apply_rule_a(body, plane, &star, &mut classes, band)?;
+    let readings = rules::apply_rule_a(body, plane, &star, (&mut classes, claims), band)?;
     rules::apply_rule_b(body, &star, (&mut classes, &unresolved), &readings, band)?;
     Ok(Classified {
         star,
@@ -319,7 +341,7 @@ mod tests {
             let side = bound_side(
                 &body,
                 &star.bounds[k],
-                geom_brep::ReferenceNormal::of_split_plane(n),
+                (geom_brep::ReferenceNormal::of_split_plane(n), false),
                 |_| Err::<PlaneSide, ()>(()),
                 band,
             )

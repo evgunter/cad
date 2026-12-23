@@ -92,7 +92,7 @@ pub enum HeldRefusal {
     },
     /// Whether a member face a row says the face holds lies on its
     /// carrier could not be read: the carriers' coincidence is in band,
-    /// or a carrier is one the ladder has no description for. The
+    /// or a carrier is one the face-pair door has no description for. The
     /// member face.
     CarrierUnread {
         /// The member face.

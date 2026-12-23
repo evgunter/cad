@@ -285,10 +285,11 @@ pub use crate::solid_contain::{
     point_in_solid_of,
 };
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
+pub use carrier_pair::{FacesParted, UnpartedReading, carrier_pair_faces_parted};
 pub use carrier_pair::{
-    PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
-    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
-    seated_planes_over_ball,
+    InsideGap, InsideWitness, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm,
+    carrier_pair_decided, carrier_pair_relation, cylinder_pair_data, flush_pair_relation,
+    seated_pair_decided, seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -337,6 +338,17 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
+        // The face-pair door's claims (`carrier_pair::verdict`).
+        "carrier_pair_every_point" => "whether every point of a face lies on another face's carrier",
+        "carrier_pair_every_floor" => {
+            "whether every point of a face stands clear of another face's carrier"
+        }
+        crate::contain::CARRIER_PAIR_INSIDE_POINT => {
+            "whether a point looked for inside a plane face lies on the face's plane"
+        }
+        "carrier_pair_some_point" => {
+            "whether a point known on a face stands clear of another face's carrier"
+        }
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
@@ -2216,12 +2228,15 @@ pub(crate) fn readable_coincidence(
     pair: [(Operand, FaceKey); 2],
 ) -> Result<Indeterminate, BooleanError> {
     match coincidence {
-        CoincidenceMeasure::Unreadable(diag) => Err(BooleanError::PoisonedCarrierDatum {
+        CoincidenceMeasure::Poisoned(diag) => Err(BooleanError::PoisonedCarrierDatum {
             pair,
             datum: PoisonedDatum::Coincidence,
             diag,
         }),
-        CoincidenceMeasure::Undecided(diag) => Ok(diag),
+        // No point inside either face known: the maximal-faces gate
+        // routes it before this ([`crate::merge_faces::ContinuationUnread::Inside`]),
+        // so here it quotes the boundary's in-band reading.
+        CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag) => Ok(diag),
     }
 }
 
@@ -3666,7 +3681,7 @@ pub enum PoisonedDatum {
     Normal,
     /// A datum the pair's coincidence is measured on: a plane's offset,
     /// or a curved carrier's axis, centre or radius
-    /// ([`geom_brep::CoincidenceMeasure::Unreadable`]).
+    /// ([`geom_brep::CoincidenceMeasure::Poisoned`]).
     Coincidence,
 }
 
@@ -3869,7 +3884,9 @@ pub enum BooleanError {
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the
-    /// face included. A refusal read in the band escalates instead.
+    /// face included. From an edge's meeting with a spline face's boundary:
+    /// the two curves are parallel there, at a dual (`FlatSlope`). A
+    /// refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {
@@ -10350,7 +10367,7 @@ pub fn rim_door(
             // outside the carrier inventory (`glue::decided_glue`).
             if !matches!(
                 carrier_pair::carrier_pair_decided(a, fa, b, fb, band),
-                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                Ok(Ok(PairVerdict::Two(_) | PairVerdict::TwoKinds))
                     | Err(PairUnread::OutsideInventory)
             ) {
                 continue;
@@ -13015,7 +13032,7 @@ mod tests {
         let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) = &poisoned else {
             panic!("the reading is the poisoned datum: {coincidence:?}");
         };
-        assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
+        assert_eq!(diag.predicate, Some("carrier_pair_every_point"), "{diag:?}");
         let text = poisoned
             .expect_err("the poisoned datum")
             .render(geom_brep::recourse::Reading::Build);

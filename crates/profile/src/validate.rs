@@ -183,21 +183,29 @@ use geom_core::{
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
 };
 
-/// The recourse of [`ProfileError::ArcBelowSceneResolution`], and of
-/// the path door's [`crate::PathError::ArcMissBelowSceneResolution`]:
-/// the arc's carrier is stored, or was read back, at a magnitude whose
-/// `f64` rounding the tolerance cannot see past, so bring the magnitude
-/// down or the tolerance up.
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(
-        unreachable_pub,
-        reason = "re-exported by the crate root only under \
-     `test-support`; interior in every other build"
-    )
-)]
-pub const ARC_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or author the \
-     arc with a smaller radius (a flatter arc stores its centre farther out)";
+pub(crate) use scene::ARC_SCENE_RESOLUTION_RECOURSE;
+
+/// The scene-resolution lever, in a module of its own so this module's
+/// public path does not carry it: the crate root re-exports it under
+/// `test-support` alone.
+pub(crate) mod scene {
+    /// The recourse of [`crate::ProfileError::ArcBelowSceneResolution`],
+    /// and of the path door's
+    /// [`crate::PathError::ArcMissBelowSceneResolution`]: the arc's
+    /// carrier is stored, or was read back, at a magnitude whose `f64`
+    /// rounding the tolerance cannot see past, so bring the magnitude
+    /// down or the tolerance up.
+    #[cfg_attr(
+        not(any(test, feature = "test-support")),
+        allow(
+            unreachable_pub,
+            reason = "re-exported by the crate root only under \
+         `test-support`; interior in every other build"
+        )
+    )]
+    pub const ARC_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or author \
+         the arc with a smaller radius (a flatter arc stores its centre farther out)";
+}
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
@@ -636,6 +644,9 @@ pub enum ProfileError {
 /// **Where in the profile a refusal is** ([`ProfileError::places`]):
 /// the segments it names, and the loops it names whole. Indices are the
 /// refused profile's own.
+///
+/// Interior (the pncad façade does not carry it): the document layer reads
+/// it to light a failed profile's loops, and a modeller reads those loops.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ErrorPlaces {
     /// Each segment named, in the refusal's order.
@@ -2598,7 +2609,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     // canonical.
     let canonical = |j: usize| {
         if reversed {
-            crate::reversed_joint(j, n)
+            crate::structure::reversed_joint(j, n)
         } else {
             j
         }

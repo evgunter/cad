@@ -332,7 +332,7 @@ pub(crate) struct Classified<T: Real, S> {
 
 /// Builds and classifies segment `k` of the loop `vertices` /
 /// `segments` ([`build_seg`] with the loop's arity in hand): a loop of
-/// one vertex holding an arc is D1's full turn ([`crate::is_full_turn`]),
+/// one vertex holding an arc is D1's full turn ([`crate::validate::is_full_turn`]),
 /// read by [`full_turn`]; every other segment runs from vertex `k` to
 /// vertex `k + 1 (mod n)` through [`build_seg`] — a one-vertex LINE
 /// included, whose zero chord `vertex_separation` refuses.
@@ -360,7 +360,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
 ) -> Result<Seg<T>, SegIssue<T>> {
     let a = vertices[k];
     match segments[k].segment() {
-        Segment::Arc(arc) if crate::is_full_turn(segments) => match consistency {
+        Segment::Arc(arc) if crate::validate::is_full_turn(segments) => match consistency {
             Consistency::Decide => full_turn(a, arc, band, |arc| {
                 check_carrier(arc, a, a, band)?;
                 sweep_range(arc, Range::FullTurn, band)

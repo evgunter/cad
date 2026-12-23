@@ -652,14 +652,15 @@ fn wedge_on_the_top(rise: f64, lift: f64) -> Result<topo::RestVerdict, topo::Con
 /// The pair's consumed-extent radius ([`wedge_on_the_top`]).
 const REACH: f64 = 16.655;
 
-/// **The offset and the tilt in band refuse.** The wedge's bottom
-/// stands `0.9·Kε` off the top at the extent's centre (`x = 2.5`), and
-/// tilts so that the tilt levered at the extent's radius reads another
-/// `0.9·Kε`, while the far corner stands `0.9·Kε + 7.5 m·tilt ≈ 1.3·Kε`
-/// off. Each is in band, so the door decides no carrier and nothing is
-/// bridged: it escalates.
+/// **An offset and a tilt each in band are two carriers where a corner
+/// stands past the band.** The wedge's bottom stands `0.9·Kε` off the
+/// top at the extent's centre (`x = 2.5`), and tilts so that the tilt
+/// levered at the extent's radius reads another `0.9·Kε`: each in band,
+/// and neither bridges their sum. The far corner stands
+/// `0.9·Kε + 7.5 m·tilt ≈ 1.3·Kε` off, a known point of the wedge's face
+/// past the band, so the door rules the pair two carriers there.
 #[test]
-fn a_declared_offset_and_tilt_each_in_band_do_not_bridge_their_sum() {
+fn a_declared_offset_and_tilt_each_in_band_are_two_carriers_at_a_corner_past_the_band() {
     let k = Band::linear(Tol::witness()).unwrap().escalate();
     let slope = 0.9 * k / REACH;
     let lift = 0.9 * k - 2.5 * slope;
@@ -667,26 +668,32 @@ fn a_declared_offset_and_tilt_each_in_band_do_not_bridge_their_sum() {
     assert!(far > 1.25 * k, "the far corner stands past the band: {far}");
     let door = wedge_on_the_top(10.0 * slope, lift);
     assert!(
-        matches!(door, Err(topo::ContactRefusal::Escalated { .. })),
-        "the pair in band escalates: {door:?}"
+        matches!(
+            door,
+            Ok(topo::RestVerdict::Ruled(topo::RestRuling {
+                row: topo::RestRow::TwoCarriers,
+                by: Some(_),
+            }))
+        ),
+        "the far corner stands past the band: {door:?}"
     );
 }
 
 /// **A tilt in band escalates, and a tilt past it is two carriers.** The
 /// wedge pivots on its near edge so its far corner stands `d` off the
-/// top, for `d` across `0.3…1.5·Kε`. The door reads the tilt levered at
-/// the extent's radius, `d·16.655/10 ≈ 1.67·d`: in band, so the pair
-/// escalates, below `d ≈ 0.6·Kε`, and past it, two carriers on the datum
-/// decided apart, above.
+/// top, for `d` across `0.3…1.5·Kε`. The door holds each face against
+/// the other's plane over its own cover: the wedge's far corner, and the
+/// top's corner as far the other side of the pivot, stand `d` off, the
+/// farthest of either face's points. In band, so the pair escalates,
+/// below `d = Kε`; past it, two carriers at a corner, above.
 #[test]
 fn a_wedge_sweep_bridges_then_escalates_then_contradicts() {
     let k = Band::linear(Tol::witness()).unwrap().escalate();
     for (d, expect) in [
         (0.3, "escalated"),
-        (0.4, "escalated"),
         (0.5, "escalated"),
-        (0.75, "apart"),
-        (0.9, "apart"),
+        (0.75, "escalated"),
+        (0.9, "escalated"),
         (1.1, "apart"),
         (1.5, "apart"),
     ] {

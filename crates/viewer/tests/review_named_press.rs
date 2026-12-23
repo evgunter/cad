@@ -328,7 +328,7 @@ fn spelled(
 /// `node`'s bodies' points, a family's members' in order; none for an
 /// empty or red one.
 fn points(session: &DocSession, node: RecipeNodeId) -> Vec<[f64; 3]> {
-    use pncad::document::NodeResult;
+    use pncad::document::Stand;
     let of = |value: &pncad::document::NodeValue<f64>| -> Vec<[f64; 3]> {
         match value.payload.one_body().flatten() {
             Some(body) => crate::fixture::in_space(body)
@@ -338,9 +338,9 @@ fn points(session: &DocSession, node: RecipeNodeId) -> Vec<[f64; 3]> {
             None => Vec::new(),
         }
     };
-    match session.evaluation().and_then(|run| run.result(node)) {
-        Some(NodeResult::Ok(value)) => of(value),
-        Some(NodeResult::Members(family)) => family
+    match session.evaluation().and_then(|run| run.stand(node).ok()) {
+        Some(Stand::Value(value)) => of(value),
+        Some(Stand::Family(family)) => family
             .members
             .members
             .iter()

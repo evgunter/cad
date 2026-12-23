@@ -808,16 +808,20 @@ promises, and holds the tier before it.
    - The **material wedge** at every edge is in (0, 2π), but for an end
      (below).
    - **The side is settled, once for every reader**, on which the faces
-     and edges meeting at an edge or vertex lie of one another. First
-     order settles it wherever they leave along different directions.
-     Where two leave along a common tangent direction, tier 3 reads one
-     order down; the body is legal there only where that reading decides
-     (the tangency is *jet-determinate*), and the side is kept as a fact
-     of the edge (an **end**: a cusp or a knife slit) or of the vertex
-     (a **tied vertex**). Two edges leaving a vertex along one carrier
-     part at no order, so tier 3 keeps no side for them: they are a
-     **coincidence**, a touch that only a contact record backs and whose
-     sides the gate reads.
+     and edges meeting at an edge or vertex lie of one another: the side
+     on which one first stands clear of the other, going out from what
+     they share (`crates/geom-core/README.md`, "The consumed extent").
+     Save for a coincidence, below, the body is legal there only where
+     that is decided. Where the directions they leave along decide it,
+     nothing more is kept. Otherwise they leave along a common tangent
+     direction to within ε, and the side is kept as a fact: of the edge
+     (an **end**: a cusp or a knife slit), read one order down and
+     decided only where the tangency is *jet-determinate*; or of the
+     vertex (a **tied vertex**), read off the two edges themselves and
+     kept with its direction and the part it was read over. Two edges
+     leaving a vertex along one carrier part at no order, so tier 3
+     keeps no side for them: they are a **coincidence**, a touch that
+     only a contact record backs and whose sides the gate reads.
    - **One region per face.** A face covers no point of its surface
      twice. Its loops, with the edges it lies on both sides of dropped,
      are its **surface boundary**, and that bounds one region (an empty

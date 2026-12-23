@@ -2,11 +2,13 @@
 id: a-press-on-add-loop-lands-remove-loop-under-the-pointer
 kind: issue
 title: pressing Add circle loop puts the new loop's Remove loop under the pointer, so a second press takes the loop off again
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/path-steps
+closed: 2026-12-23
+pr: 10080
 ---
 
 
@@ -50,3 +52,7 @@ The press's own place holds nothing that takes back what it did: the add
 row above the loops, or `Remove loop` at a loop's right end. README,
 *Nothing moves under the pointer* (`crates/viewer/README.md`) is the rule.
 The button is `REMOVE_LOOP` in `crates/viewer/src/pane/profile.rs`.
+
+## Closed (2026-12-23)
+
+PR 10080. The add-loop buttons stand above the loops, so a new loop does not move them. A button that loses something waits, faded, where it came to stand under a pointer that was there already (`widgets::losing`, `widgets::arrival`), and a press on it says why.

@@ -8,17 +8,17 @@
 use geom_brep::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, PairSide,
 };
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Band, Decide};
 
 use crate::Seat;
 use crate::body::Body;
-use crate::entity::{EntityId, FaceKey};
+use crate::entity::FaceKey;
 use crate::face_normal::{face_plane, seated_carrier_desc};
-use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
+pub use verdict::{FacesParted, UnpartedReading};
 pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
@@ -37,7 +37,7 @@ pub use verdict::{PairVerdict, SameCarrier};
 /// `Err`: a face that is not a plane, which this door has no
 /// description for ([`PairUnread::OutsideInventory`];
 /// [`carrier_pair_relation`] is where a caller asks the same question
-/// of any carrier the ladder names), or whose extent cannot be read.
+/// of any carrier the door reads), or whose extent cannot be read.
 ///
 /// # Errors
 ///
@@ -62,10 +62,10 @@ pub fn flush_pair_relation<T: geom_brep::ScalarLanes>(
 
 /// Why a face pair has no carrier reading: the door's input, not a
 /// verdict.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PairUnread {
-    /// A face's surface kind is outside the ladder's
-    /// [`geom_brep::carrier_eq::INVENTORY`], or its key does not resolve:
+    /// A face's surface kind is outside the kinds the door describes
+    /// ([`geom_brep::carrier_eq::INVENTORY`]), or its key does not resolve:
     /// there is no description to compare.
     OutsideInventory,
     /// The face's consumed extent cannot be read ([`pair_extent`]): its
@@ -73,6 +73,153 @@ pub enum PairUnread {
     /// face, a net that is not finite, a boundary edge with no sound box), or the ball
     /// around it does not read.
     Extent(PairSide),
+    /// Two of the door's own readings of one face disagree: a point the
+    /// placement door decided inside `face` (on `side`) stands past the
+    /// band off the face's cover, which holds every point of the face
+    /// ([`geom_brep::InsideRefused`]), or it or its gap is not a number. A body in
+    /// mid-operation can hold such a face, so this is refused, not a
+    /// panic. Two causes are known: a face whose sense and loop disagree,
+    /// and a face whose boundary stands off its own carrier by more than
+    /// the band.
+    InsideDisagrees {
+        /// The seat the face is on.
+        side: PairSide,
+        /// The face.
+        face: FaceKey,
+        /// How the two readings disagree.
+        gap: Box<InsideGap>,
+    },
+}
+
+/// How a point decided inside a face disagrees with the face's cover
+/// ([`PairUnread::InsideDisagrees`]): the decision the refusal is, with
+/// what it was decided on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InsideGap {
+    /// The gap from the cover to the point is decided past the band: the
+    /// one gap that is evidence the readings disagree.
+    Past {
+        /// The gap's margin, as its decision read it.
+        gap: geom_core::MarginDiag,
+        /// The point, with how it was placed.
+        point: InsideWitness,
+    },
+    /// The gap is not a number.
+    GapNotANumber {
+        /// The refused reading of the gap.
+        cause: geom_core::Indeterminate,
+        /// The point, with how it was placed.
+        point: InsideWitness,
+    },
+    /// The point is not a number: its coordinates as read.
+    NotAPoint([geom_core::Told; 3]),
+}
+
+/// **A point the placement door decided inside a face**, as a refusal
+/// quotes it ([`InsideGap`]): its coordinates, how it was placed, and the
+/// margin that decided it on its plane, `None` on a curved face, whose
+/// interior placement decides under its own rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InsideWitness {
+    /// The point's coordinates, as lengths.
+    pub at: [geom_core::Told; 3],
+    /// How it was placed in the face.
+    pub placed: geom_brep::Placed,
+    /// The margin that decided it on its plane.
+    pub on_plane: Option<geom_core::MarginDiag>,
+}
+
+/// A point's coordinates, as a refusal tells them.
+fn told_point<T: geom_core::Real>(p: geom_core::Point3<T>) -> [geom_core::Told; 3] {
+    let length = |x: T| geom_core::Told::computed(&x, geom_core::Dimension::Length);
+    [length(p.x), length(p.y), length(p.z)]
+}
+
+impl InsideGap {
+    /// The refusal [`geom_brep::Reach::with_inside`] gave, as the pair's
+    /// refusal quotes it.
+    fn of<T: geom_core::Real>(refused: &geom_brep::InsideRefused<T>) -> Self {
+        let witness = |point: &geom_brep::InsidePoint<T>| InsideWitness {
+            at: told_point(point.point()),
+            placed: point.how(),
+            on_plane: point.margin(),
+        };
+        match refused {
+            geom_brep::InsideRefused::NotAPoint(p) => Self::NotAPoint(told_point(*p)),
+            geom_brep::InsideRefused::OffCover {
+                point,
+                gap: Ok(gap),
+            } => Self::Past {
+                gap: *gap,
+                point: witness(point),
+            },
+            geom_brep::InsideRefused::OffCover {
+                point,
+                gap: Err(cause),
+            } => Self::GapNotANumber {
+                cause: *cause,
+                point: witness(point),
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for InsideWitness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use geom_core::Tell;
+        let n = geom_core::Notation::CANONICAL;
+        let [x, y, z] = &self.at;
+        write!(
+            f,
+            "the point ({}, {}, {})",
+            x.told_in(n),
+            y.told_in(n),
+            z.told_in(n)
+        )?;
+        match (self.placed, self.on_plane) {
+            (geom_brep::Placed::PlaneTrim, Some(margin)) => write!(
+                f,
+                ", decided on the face's plane at a margin of {margin} and held inside its boundary"
+            ),
+            (geom_brep::Placed::PlaneTrim, None) => {
+                f.write_str(", decided on the face's plane and held inside its boundary")
+            }
+            (geom_brep::Placed::CurvedInterior, _) => {
+                f.write_str(", placed by the curved face's interior placement")
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for InsideGap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use geom_core::Tell;
+        match self {
+            Self::Past { gap, point } => {
+                write!(
+                    f,
+                    "{point}, stands off the face's cover by a gap decided past the band at {gap}"
+                )
+            }
+            Self::GapNotANumber { cause, point } => {
+                write!(
+                    f,
+                    "{point}: its gap to the face's cover is not a number ({cause})"
+                )
+            }
+            Self::NotAPoint(at) => {
+                let n = geom_core::Notation::CANONICAL;
+                let [x, y, z] = at;
+                write!(
+                    f,
+                    "the point ({}, {}, {}) is not a number",
+                    x.told_in(n),
+                    y.told_in(n),
+                    z.told_in(n)
+                )
+            }
+        }
+    }
 }
 
 /// **A face's consumed extent**: a ball enclosing every point of it,
@@ -103,58 +250,6 @@ fn seated_ball<T: geom_brep::ScalarLanes>(
 ) -> Option<ExtentBall<T>> {
     let ball = face_ball(seat.body(), face, band)?;
     Some(seat.motion().map_or(ball, |m| ball.moved(m)))
-}
-
-/// **A face's region as the face-pair door reads two planes over it**
-/// ([`geom_brep::plane_gap::FacesReach`]), in its body's frame: a planar
-/// face by its boundary's pieces ([`crate::one_record::boundary_pieces`]);
-/// a face of any other kind (a face a glue moves beside the pair) as its
-/// whole cover ([`crate::cover::face_cover`]). `None` where neither
-/// reads: a boundary edge with no cover, or a face with no cover.
-fn face_pieces<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    band: Band,
-) -> Option<Vec<geom_brep::plane_gap::RegionPiece<T>>> {
-    let record = body.proven_face(face).record().surface;
-    let planar = matches!(body.get_surface(record).ok()?, geom::Surface::Plane { .. });
-    if planar {
-        let mut pieces = Vec::new();
-        crate::one_record::boundary_pieces(
-            body,
-            face,
-            &mut std::collections::BTreeSet::new(),
-            |_, piece| pieces.push(piece),
-        )
-        .ok()?;
-        Some(pieces)
-    } else {
-        // cover-reader: refuses — a non-planar face a glue moves beside a plane pair is one piece of the faces' region the face-pair door reads two planes' gap over, as its whole cover (geom_brep::plane_gap::FacesReach): a looser cover reads the gap farther off, which leaves Zero sooner and refuses the pair (the gap decides only Zero or an undecided straddle), never glues one the face leaves
-        let cover = crate::cover::face_cover(body, face, band).ok()?;
-        Some(vec![geom_brep::plane_gap::RegionPiece::cover(cover)])
-    }
-}
-
-/// The face's boundary vertex positions (outer loop then rings; an
-/// empty loop contributes its lone vertex): points known to lie on the
-/// face. `None` where `face`, the caller's key, does not resolve.
-///
-/// Every hop past the face is a link (its loops, their walks, each
-/// member's edge, start vertex and its point, a lone vertex's point; a null strut's half-edges walk
-/// like any other), and a miss panics (on an at-rest body by tier 1,
-/// mid-operation by [`crate::live::OPERATORS_KEEP_LINKS`]).
-pub(crate) fn face_witnesses<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Point3<T>>> {
-    let f = body.face(face)?;
-    Some(
-        f.boundary()
-            .map(|member| match member {
-                BoundaryMember::Isolated { point, .. } => point,
-                BoundaryMember::Edge { he, half, .. } => {
-                    body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start")
-                }
-            })
-            .collect(),
-    )
 }
 
 /// **A face pair's consumed extent** ([`geom_brep::ConsumedExtent`]), as
@@ -219,17 +314,17 @@ fn seated_extent<T: geom_brep::ScalarLanes>(
 /// **The one carrier-pair door**: [`flush_pair_relation`] for every
 /// carrier kind the `Rest` table names.
 ///
-/// Descriptions through [`face_carrier_desc`](crate::face_normal::face_carrier_desc) and the pair's consumed
-/// extent through [`pair_extent`]: a coincidence is one whose
-/// displacement's bound decides Zero at every point of both faces
-/// ([`geom_brep::carrier_eq::pair_door_reading`]). The operation's glue
-/// door reads its pairs here, and so do the census and the merge.
+/// Descriptions through [`face_carrier_desc`](crate::face_normal::face_carrier_desc), and each face's
+/// region through [`crate::face_reach::face_region`]: a coincidence is
+/// one where every point of each face is decided Zero against the other
+/// face's carrier ([`verdict`]'s door). The operation's glue door reads
+/// its pairs here, and so do the census and the merge.
 ///
 /// # Errors
 ///
-/// [`PairUnread`]: a face whose surface kind is outside the ladder's
+/// [`PairUnread`]: a face whose surface kind is outside the door's
 /// inventory — there is no description to compare — or whose extent
-/// cannot be read. The ladder's own refusals ride inside the `Ok`.
+/// cannot be read. The door's own refusals ride inside the `Ok`.
 ///
 /// # Panics
 ///
@@ -290,9 +385,37 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
+/// **[`FacesParted`] of two plane faces of one body or two**: whether
+/// each is parted from the other's carrier by a corner, read face by
+/// face, for a reader whose question is the area the two faces share (the
+/// census's planar pair arm), which is part of each face. A plane's
+/// stand-off from another plane is farthest at a corner, so the boundary
+/// alone answers. Read after [`carrier_pair_decided`] answered
+/// [`PairVerdict::Two`], which stops at the first point past the band:
+/// the second face's reading is paid only here.
+///
+/// # Errors
+///
+/// As [`carrier_pair_relation`].
+///
+/// # Panics
+///
+/// Where either face's carrier is not a plane; otherwise as
+/// [`carrier_pair_relation`].
+pub fn carrier_pair_faces_parted<T: geom_brep::ScalarLanes>(
+    a: &Body<T>,
+    fa: FaceKey,
+    b: &Body<T>,
+    fb: FaceKey,
+    band: Band,
+) -> Result<FacesParted, PairUnread> {
+    verdict::faces_parted((Seat::own(a), fa), (Seat::own(b), fb), band)
+}
+
 /// **The glue's reading of a one-carrier pair**: [`carrier_pair_decided`]
-/// over the faces the verdict moves as well as the two it decides
-/// ([`glue_extent`]), so it is read once over everything it acts on
+/// over the faces the verdict moves as well as the two it decides, each
+/// held against the other side's carrier over its own region, so it is
+/// read once over everything it acts on
 /// (`[coincidence.door]`). `moved` is the moving side and its faces
 /// ([`super::glue::GlueCensus`]).
 ///
@@ -316,38 +439,6 @@ pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
     verdict::read((Seat::own(a), fa), (Seat::own(b), fb), &over, band)
 }
 
-/// **The extent a glue verdict is read over**: one ball enclosing the
-/// two decided faces and every face the verdict moves ([`face_ball`]).
-///
-/// # Errors
-///
-/// The side whose face's extent cannot be read.
-pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
-    a: &Body<T>,
-    fa: FaceKey,
-    b: &Body<T>,
-    fb: FaceKey,
-    (side, moved): (super::Operand, &std::collections::BTreeSet<FaceKey>),
-    band: Band,
-) -> Result<PairExtent<T>, PairSide> {
-    let PairExtent { reach, .. } = pair_extent(a, fa, b, fb, band)?;
-    let (body, blame) = match side {
-        super::Operand::A => (a, PairSide::First),
-        super::Operand::B => (b, PairSide::Second),
-    };
-    let mut parts = vec![reach];
-    for &f in moved {
-        parts.push(face_ball(body, f, band).ok_or(blame)?);
-    }
-    let reach = ExtentBall::enclosing(&parts)
-        .and_then(ExtentBall::readable)
-        .ok_or(blame)?;
-    Ok(PairExtent {
-        reach,
-        across: None,
-    })
-}
-
 /// The two faces' carrier descriptions, each read from its seat
 /// ([`seated_carrier_desc`]), read before their extent: a kind outside the
 /// inventory has no extent to read.
@@ -362,8 +453,8 @@ fn seated_carriers<T: Decide>(
 }
 
 /// **Two planar faces' verdict over the ball enclosing them**, each
-/// read from its seat: [`seated_pair_decided`]'s ladder with no face
-/// read ([`geom_brep::carrier_eq::pair_door_reading`]), so the two
+/// read from its seat: the carrier ladder with no face read
+/// ([`geom_brep::carrier_eq::pair_door_reading`]), so the two
 /// planes' displacement is bounded over the ball by
 /// `‖n₁ × n₂‖·R + |e|`. `None` where either face is not on a plane.
 ///
@@ -386,12 +477,14 @@ pub fn seated_planes_over_ball<T: geom_brep::ScalarLanes>(
     ))
 }
 
-/// **The arm [`carrier_pair_decided`] levers the pair's angular data
-/// at**: the reach of the ball enclosing both faces, from the pivot the
-/// ladder reads the pair's position datum at (two cylinders: the foot of
-/// the ball's centre on the second axis). A reader deciding the same
-/// tilt on its own reading of the two carriers levers it here, so the
-/// two judge one tilt alike. Each face is read from its seat
+/// **The arm the carrier ladder levers the pair's angular data at**
+/// ([`geom_brep::carrier_eq::consumed_arm`]): the reach of the ball
+/// enclosing both faces, from the pivot the ladder reads the pair's
+/// position datum at (two cylinders: the foot of the ball's centre on
+/// the second axis). A reader deciding the same tilt on its own reading
+/// of the two carriers levers it here, so the two judge one tilt alike.
+/// The face-pair door ([`carrier_pair_decided`]) levers no datum: it
+/// holds each face against the other's carrier over its own region. Each face is read from its seat
 /// ([`Seat`]): its body as it stands, its carrier and boundary through
 /// the seat's motion, so no operand is moved to read it.
 ///
@@ -408,13 +501,13 @@ pub fn carrier_pair_arm<T: geom_brep::ScalarLanes>(
     Ok(geom_brep::carrier_eq::consumed_arm(&ca, &cb, extent.reach))
 }
 
-/// **Two cylinder faces' data, as [`carrier_pair_decided`]'s ladder
-/// reads them**: the tilt levered at the pair's arm ([`carrier_pair_arm`]),
+/// **Two cylinder faces' data, as the carrier ladder reads them**: the tilt levered at the pair's arm ([`carrier_pair_arm`]),
 /// the second axis's offset at the foot of the pair's extent, and the
-/// radii's difference, from the one computation the ladder decides them
-/// on. A reader deciding one cylinder under its own names reads them
-/// here, so it and the kernel decide one cylinder's data alike, each
-/// face read from its seat ([`seated_pair_decided`]). `None` where
+/// radii's difference, from the one computation the ladder reads them
+/// by. A reader deciding one cylinder under its own names reads them
+/// here, so it reads the ladder's data, each face read from its seat
+/// ([`seated_pair_decided`]); the face-pair door decides by its claims,
+/// not these data. `None` where
 /// either face is not on a cylinder.
 ///
 /// # Errors
@@ -434,121 +527,14 @@ pub fn cylinder_pair_data<T: geom_brep::ScalarLanes>(
     ))
 }
 
-/// The row a torus face's witness of two carriers is decided on
-/// ([`torus_pair_witnessed`]).
-const TORUS_WITNESS: &str = "carrier_torus_witness";
-
-/// The row a torus face's witness decided `Zero` straddles the band on,
-/// beside the ring's bound decided past it ([`torus_pair_witnessed`]).
-const TORUS_WITNESS_STRADDLE: &str = "carrier_torus_witness_straddle";
-
-/// **Two torus faces the ring reads apart are apart over their extent
-/// only where a point of one stands past the band from the other's
-/// carrier.** The torus coincidence reads the whole ring
-/// ([`geom_brep::tori_coincide`]): a datum past the band moves the ring
-/// by that much somewhere, which the faces need not hold, and where
-/// they do not the two may stand in band of each other over every point
-/// they span. Each face's boundary vertices ([`face_witnesses`]) and
-/// boundary edges' midpoints ([`edge_midpoints`]) lie on it, and a
-/// point's distance to a torus is exact in closed form, so
-/// the farthest of them bounds from below how far the faces themselves
-/// stand apart, which the ring's data, read over the whole carriers, do
-/// not: past the band it witnesses two carriers here. The ring's `upper`
-/// bounds that distance from above at every point of both tori, and is
-/// decided past the band wherever the ring reads apart; so a witness
-/// decided `Zero` straddles the band with it, and one in band is
-/// undecided on its own reading. `relation` is the orientation the two
-/// faces' senses make.
-///
-/// # Panics
-///
-/// Where `ca` or `cb` is not a torus, or a face's boundary does not
-/// read: the door reads both faces' carriers first.
-fn torus_pair_witnessed<T: Decide>(
-    (a, fa, ca): (Seat<'_, T>, FaceKey, &CarrierDesc<T>),
-    (b, fb, cb): (Seat<'_, T>, FaceKey, &CarrierDesc<T>),
-    (relation, upper): (CarrierRelation, geom_core::Decided),
-    band: Band,
-) -> Result<CarrierVerdict, CarrierEqError> {
-    use geom_brep::CoincidenceMeasure;
-    use geom_core::{Margin, Sign};
-    let on = |seat: Seat<'_, T>, f: FaceKey| {
-        face_witnesses(seat.body(), f)
-            .unwrap_or_else(|| unreachable!("{f:?}'s carrier read, so its boundary does"))
-            .into_iter()
-            .chain(edge_midpoints(seat.body(), f))
-            .map(|p| seat.point(p))
-            .collect::<Vec<_>>()
-    };
-    let distances = on(a, fa)
-        .into_iter()
-        .map(|p| torus_distance(cb, p))
-        .chain(on(b, fb).into_iter().map(|p| torus_distance(ca, p)));
-    let farthest = distances.fold(T::zero(), |m, d| m.max(d));
-    let coincidence = match CoincidenceMeasure::decide(TORUS_WITNESS, Margin::of(farthest), band) {
-        Ok(witness) if witness.sign == Sign::Positive => return Ok(CarrierVerdict::Apart(witness)),
-        Ok(witness) => CoincidenceMeasure::not_zero(geom_core::k_stats::straddle(
-            TORUS_WITNESS_STRADDLE,
-            witness,
-            upper,
-            band,
-        )),
-        Err(coincidence) => coincidence,
-    };
-    Err(CarrierEqError::Undecided {
-        coincidence,
-        relation,
-    })
-}
-
-/// The midpoint of each certified edge of `face`'s boundary
-/// ([`geom_brep::EdgeCurve::mid_point`], as `crate::stands` takes them):
-/// a point on the face, inside its boundary edge, where two faces whose
-/// vertices all lie on circles both carriers hold part
-/// (`work/splitdoor/the-torus-witness-reads-only-vertices-two-tori-share.md`).
-fn edge_midpoints<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<Point3<T>> {
-    body.face(face)
-        .map(|f| {
-            f.boundary()
-                .filter_map(|member| match member {
-                    BoundaryMember::Edge { edge, .. } => {
-                        edge.certified().map(geom_brep::EdgeCurve::mid_point)
-                    }
-                    BoundaryMember::Isolated { .. } => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The distance from `p` to the torus `c`: from its core circle, less
-/// the minor radius.
-///
-/// # Panics
-///
-/// Where `c` is not a torus.
-fn torus_distance<T: Decide>(c: &CarrierDesc<T>, p: Point3<T>) -> T {
-    let CarrierDesc::Torus {
-        center, axis, ring, ..
-    } = *c
-    else {
-        unreachable!("a torus distance reads a torus")
-    };
-    let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
-    let (z, rho) = geom::Line {
-        origin: center,
-        dir: axis,
-    }
-    .height_and_distance(p);
-    (((rho - major_radius).powi(2) + z.powi(2)).sqrt() - minor_radius).abs()
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::entity::EntityId;
     use crate::entity::LoopBoundary;
     use crate::face_normal::face_carrier_desc;
+    use crate::face_reach::face_witnesses;
     use geom_core::Tol;
 
     /// **The carrier reads answer a caller's stale face `None` and panic
@@ -646,7 +632,7 @@ mod lever_rows {
     fn kind(read: &Result<Result<PairVerdict<f64>, CarrierEqError>, PairUnread>) -> &'static str {
         match read {
             Ok(Ok(PairVerdict::One(_))) => "one",
-            Ok(Ok(PairVerdict::Apart(_))) => "apart",
+            Ok(Ok(PairVerdict::Two(_))) => "apart",
             Ok(Ok(PairVerdict::TwoKinds)) => "two kinds",
             Ok(Err(CarrierEqError::Undecided { .. })) => "undecided",
             Ok(Err(_)) => "refused",
@@ -730,6 +716,96 @@ mod lever_rows {
                 "{k}·Kε: the premise, the witnessed tilt's two verdicts"
             );
         }
+    }
+
+    /// Whether `two`'s point is a point known on `face` of `body`'s own
+    /// region ([`crate::face_reach::face_region`]).
+    fn known_on(two: &geom_brep::claim::SomeNonzero<f64>, body: &Body<f64>, face: FaceKey) -> bool {
+        two.over(&crate::face_reach::face_region(body, face, band()).unwrap())
+    }
+
+    /// **Two torus faces apart are a point of one inside or outside the
+    /// other, with its side.** The patch of the 2 × 0.5 torus against the
+    /// same patch of a torus whose tube is `20·Kε` fatter: every point of
+    /// the first stands inside the second's tube. The door reads two
+    /// carriers at a point known on the first face, on the inside
+    /// (negative), and its bound from below past the band. Red where the
+    /// point's stand-off is read as a magnitude (its side lost), or the
+    /// point is one of neither face.
+    #[test]
+    fn two_torus_faces_apart_keep_the_point_and_its_side() {
+        let fat = 20.0 * band().escalate();
+        let (u, v) = ((0.3, 1.9), (-0.7, 0.8));
+        let wall = |minor| {
+            torus_wall(
+                Point3::origin(),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                2.0,
+                minor,
+                u,
+                v,
+            )
+        };
+        let ((a, fa), (b, fb)) = (wall(0.5), wall(0.5 + fat));
+        let read = carrier_pair_decided(&a, fa, &b, fb, band());
+        let Ok(Ok(PairVerdict::Two(two))) = &read else {
+            panic!("two carriers: {read:?}")
+        };
+        assert_eq!(
+            two.side(),
+            Some(geom_core::NonzeroSign::Negative),
+            "inside the fatter tube"
+        );
+        assert!(
+            two.floor() > band().escalate(),
+            "past the band: {}",
+            two.floor()
+        );
+        assert!(known_on(two, &a, fa), "a point known on the first face");
+    }
+
+    /// **Two carriers are a known point of either face past the band.** A
+    /// unit square on `z = 0` and a rectangle 20 along `y` on the plane
+    /// through its centre line turned `1.5·ε` per unit about `x`: every
+    /// point of the square stands within `0.75·ε` of the rectangle's
+    /// plane, and the rectangle's far corners `15·ε` off the square's. The
+    /// door reads two carriers at a point known on the rectangle. Red where
+    /// it asks the first face's points only (the pair reads in band), or
+    /// hands a point of neither face.
+    #[test]
+    fn two_carriers_are_a_known_point_of_either_face() {
+        let tol = Tol::witness();
+        let theta = 1.5 * band().zero();
+        let square = crate::test_support_fixtures::mapped_cube::<f64>(
+            |x, y, z| Point3::new(x - 0.5, y - 0.5, z - 1.0),
+            tol,
+        );
+        let rectangle = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |x, y, z| {
+                let (y, z) = (20.0 * y - 10.0, z);
+                Point3::new(x - 0.5, y, theta * y + z)
+            },
+            tol,
+        );
+        let (fa, fb) = (
+            crate::test_support_fixtures::face_facing(&square, 1.0),
+            crate::test_support_fixtures::face_facing(&rectangle, -1.0),
+        );
+        let read = carrier_pair_decided(&square, fa, &rectangle, fb, band());
+        let Ok(Ok(PairVerdict::Two(two))) = &read else {
+            panic!("two carriers: {read:?}")
+        };
+        assert!(
+            known_on(two, &rectangle, fb) && !known_on(two, &square, fa),
+            "a point known on the rectangle: {:?}",
+            two.point()
+        );
+        assert!(
+            two.floor() > band().escalate(),
+            "past the band: {}",
+            two.floor()
+        );
     }
 
     /// **A face's extent read through its seat encloses the placed face**:
@@ -861,24 +937,25 @@ mod lever_rows {
     /// **The pair's arm is the one the ladder levers the cylinder tilt
     /// at** ([`carrier_pair_arm`]). A 2 m cylinder wall against its twin
     /// tilted about `y` through the shared axis point, by the angle the
-    /// arm puts in the middle of the band (`√(zero·escalate) / arm`), so
-    /// the tilt escalates and the ladder's margin is read back off its
-    /// refusal: `|a1 × a2|` times exactly the door's arm. A door that read
-    /// another length (the radius, the session box, a pivot the ladder
-    /// does not use) reads a different margin here.
+    /// arm puts in the middle of the band (`√(zero·escalate) / arm`): the
+    /// tilt levered at the arm is in band, and the face-pair door, holding
+    /// each wall against the other's cylinder over its own cover, reads
+    /// the pair in band too.
     #[test]
     fn the_pair_arm_is_the_arm_the_cylinder_tilt_is_levered_at() {
+        use super::verdict::PAIR_EVERY_POINT;
         use geom_brep::CoincidenceMeasure;
-        use geom_brep::carrier_eq::CARRIER_CYL_AXIS_PARALLEL;
         let tol = Tol::witness();
         let (u, v) = ((0.2, 1.6), (0.0, 2.0));
         let mut a = Body::<f64>::new();
         let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), u, v, tol);
-        let sense = a.get_face(fa).unwrap().sense;
+        // Each sheet sided by its loop, so each face holds its own patch.
+        crate::test_support_fixtures::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
+        let sense = geom_brep::FaceSense::ALONG;
         let twin = |theta: f64| {
             let mut b = Body::<f64>::new();
             let fb = cyl_wall_sheet(&mut b, CylFrame::tilted(1.0, theta), u, v, tol);
-            b.set_face_sense(fb, !sense).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut b, fb, !sense, tol);
             (b, fb)
         };
         let (b, fb) = twin(0.0);
@@ -906,14 +983,7 @@ mod lever_rows {
             Ok(Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            })) => {
-                assert_eq!(diag.predicate, Some(CARRIER_CYL_AXIS_PARALLEL), "{diag:?}");
-                assert_eq!(
-                    diag.margin,
-                    geom_core::MarginDiag::value(levered),
-                    "the ladder's tilt is levered at the door's arm: {diag:?}"
-                );
-            }
+            })) => assert_eq!(diag.predicate, Some(PAIR_EVERY_POINT[0]), "{diag:?}"),
             other => panic!("the tilt in band escalates at the face-pair door: {other:?}"),
         }
     }
@@ -924,12 +994,14 @@ mod lever_rows {
     /// `1.2·zero` along the diagonal of `x` and `y`, its radius `0.4·zero`
     /// larger. The tilt and the radius decide Zero, so the ladder reads
     /// the offset, finds it in band, and escalates on it: the refusal's
-    /// margin is the door's `offset`, bit for bit. The door's `tilt` is
+    /// margin is the door's `offset`, bit for bit; the face-pair door,
+    /// holding each wall against the other's cylinder, reads it in band. The door's `tilt` is
     /// `|a1 × a2|` at the door's own arm ([`carrier_pair_arm`]), and its
     /// `radius` is the radii's difference, both nonzero, so a door read at
     /// another arm or another extent reads other numbers here.
     #[test]
     fn the_cylinder_pair_data_are_the_ladders() {
+        use super::verdict::PAIR_EVERY_POINT;
         use geom_brep::CoincidenceMeasure;
         use geom_brep::carrier_eq::CARRIER_CYL_AXIS_OFFSET;
         let tol = Tol::witness();
@@ -937,7 +1009,9 @@ mod lever_rows {
         let (u, v) = ((0.2, 1.6), (0.0, 1.0));
         let mut a = Body::<f64>::new();
         let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), u, v, tol);
-        let sense = a.get_face(fa).unwrap().sense;
+        // Each sheet sided by its loop, so each face holds its own patch.
+        crate::test_support_fixtures::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
+        let sense = geom_brep::FaceSense::ALONG;
         let twin = |theta: f64| {
             let tilted = CylFrame::tilted(1.0 + 0.4 * e, theta);
             let mut b = Body::<f64>::new();
@@ -946,7 +1020,7 @@ mod lever_rows {
                 ..tilted
             };
             let fb = cyl_wall_sheet(&mut b, frame, u, v, tol);
-            b.set_face_sense(fb, !sense).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut b, fb, !sense, tol);
             (b, fb)
         };
         let (b, fb) = twin(0.0);
@@ -985,11 +1059,16 @@ mod lever_rows {
             data.tilt.value() != 0.0 && data.radius.value() != 0.0,
             "every datum nonzero: {data:?}"
         );
-        match carrier_pair_decided(&a, fa, &b, fb, band()) {
-            Ok(Err(CarrierEqError::Undecided {
+        let (ca, cb) = (
+            face_carrier_desc(&a, fa).unwrap(),
+            face_carrier_desc(&b, fb).unwrap(),
+        );
+        let extent = pair_extent(&a, fa, &b, fb, band()).unwrap();
+        match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band()) {
+            Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            })) => {
+            }) => {
                 assert_eq!(diag.predicate, Some(CARRIER_CYL_AXIS_OFFSET), "{diag:?}");
                 assert_eq!(
                     diag.margin,
@@ -997,7 +1076,14 @@ mod lever_rows {
                     "the ladder's offset is the door's: {diag:?}"
                 );
             }
-            other => panic!("an offset in band escalates at the face-pair door: {other:?}"),
+            other => panic!("an offset in band escalates on the ladder: {other:?}"),
+        }
+        match carrier_pair_decided(&a, fa, &b, fb, band()) {
+            Ok(Err(CarrierEqError::Undecided {
+                coincidence: CoincidenceMeasure::Undecided(diag),
+                ..
+            })) => assert_eq!(diag.predicate, Some(PAIR_EVERY_POINT[0]), "{diag:?}"),
+            other => panic!("the face-pair door reads the pair in band: {other:?}"),
         }
     }
 
@@ -1123,15 +1209,16 @@ mod lever_rows {
         );
     }
 
-    /// **The offset and the tilt in band refuse.** A 1 m band of
-    /// cylinder wall at `9 ≤ v ≤ 10` against its twin tilted by
-    /// `0.105·K·ε` about `y` through the axis' foot at the origin: the
-    /// axis offset at the patch's middle reads `≈ 1.0·Kε` (just in band),
-    /// the tilt over the patch's extent another fraction of it, each in
-    /// band, while the rim stands `1.05·Kε` off. The door decides no
-    /// carrier, and bridges nothing: it escalates.
+    /// **An offset and a tilt each in band are two carriers where the rim
+    /// stands past the band.** A 1 m band of cylinder wall at
+    /// `9 ≤ v ≤ 10` against its twin tilted by `0.105·K·ε` about `y`
+    /// through the axis' foot at the origin: the axis offset at the
+    /// patch's middle reads `≈ 1.0·Kε` (just in band), the tilt over the
+    /// patch's extent another fraction of it, each in band, and neither
+    /// bridges their sum. The rim stands `1.05·Kε` off, a known point of
+    /// a face past the band, so the door rules the pair two carriers there.
     #[test]
-    fn an_offset_and_a_tilt_in_band_each_do_not_bridge_their_sum() {
+    fn an_offset_and_a_tilt_in_band_are_two_carriers_at_a_rim_past_the_band() {
         let tol = Tol::witness();
         let theta = 0.105 * band().escalate();
         let (u, v) = ((-0.3, 0.3), (9.0, 10.0));
@@ -1141,10 +1228,10 @@ mod lever_rows {
         let fb = cyl_wall_sheet(&mut b, CylFrame::tilted(1.0, theta), u, v, tol);
         let sense = a.get_face(fa).unwrap().sense;
         b.set_face_sense(fb, !sense).unwrap();
-        let read = door(&a, fa, &b, fb);
+        let (parted, _) = parted((&a, fa), (&b, fb), band());
         assert!(
-            matches!(read, Err(ContactRefusal::Escalated { .. })),
-            "the pair in band escalates: {read:?}"
+            parted.point().point().z > 9.5 && parted.floor() > band().escalate(),
+            "a point of the upper rim stands past the band: {parted:?}"
         );
     }
 
@@ -1168,20 +1255,46 @@ mod lever_rows {
         }
     }
 
-    /// **A cylinder pair each of whose data decides `Zero` and whose
-    /// reach decides past the band straddles it**, at an escalation factor
-    /// of 1.5, which two data just inside the zero band reach (at a factor
-    /// of 2 or more their sum is in band): a 1 m band of cylinder wall
-    /// against its opposed twin, the axis slid `0.9ε` and the radius
-    /// `0.9ε` wider. The axis offset and the radius decide `Zero`; their
-    /// sum, the reach, `1.8ε`, decides past `1.5ε`. The face-pair door
-    /// and the contact door both read the straddle on
-    /// `carrier_cyl_reach_straddle`, the enclosure from the first datum's
-    /// `Zero` to the reach. The first datum is the tilt, and the axes
-    /// agree exactly, so the low end is 0 and the ending subdivides and,
-    /// for this pair, offers no tolerance.
+    /// The face-pair door's two carriers, at the point it read past
+    /// `band`, and the contact door's ruling of the same pair, which
+    /// quotes that point's side and margin.
+    fn parted(
+        (a, fa): (&Body<f64>, FaceKey),
+        (b, fb): (&Body<f64>, FaceKey),
+        band: Band,
+    ) -> (geom_brep::claim::SomeNonzero<f64>, geom_core::Decided) {
+        let parted = match carrier_pair_decided(a, fa, b, fb, band) {
+            Ok(Ok(PairVerdict::Two(parted))) => parted,
+            other => panic!("the face-pair door: {other:?}"),
+        };
+        match crate::boolean::rest_pair_verdict(a, fa, b, fb, band) {
+            Ok(crate::RestVerdict::Ruled(crate::RestRuling {
+                row: crate::RestRow::TwoCarriers,
+                by: Some(by),
+            })) => {
+                assert_eq!(
+                    by.margin,
+                    parted.margin(),
+                    "the contact door quotes the point"
+                );
+                (parted, by)
+            }
+            other => panic!("the contact door: {other:?}"),
+        }
+    }
+
+    /// **A cylinder pair each of whose data decides `Zero` is two
+    /// carriers where a known point stands past the band**, at an
+    /// escalation factor of 1.5, which two data just inside the zero band
+    /// reach (at a factor of 2 or more their sum is in band): a 1 m band of
+    /// cylinder wall against its opposed twin, the axis slid `0.9ε` and the
+    /// radius `0.9ε` wider. The axis offset and the radius each decide
+    /// `Zero`; the wall faces `+x`, the way the axis slid, where the slide
+    /// and the radius add: its points stand up to `1.8ε` off, past `1.5ε`, so the
+    /// face-pair door reads two carriers there, holding the point's side,
+    /// and the contact door rules the pair on it.
     #[test]
-    fn a_cylinder_pair_zero_by_its_data_and_past_the_band_by_its_reach_straddles() {
+    fn a_cylinder_pair_zero_by_its_data_is_two_carriers_where_a_point_stands_past_the_band() {
         let tol = Tol::witness();
         let e = band().zero();
         let pinned = Band::new(e, 1.5 * e).unwrap();
@@ -1197,41 +1310,22 @@ mod lever_rows {
         let fb = cyl_wall_sheet(&mut b, twin, u, v, tol);
         let sense = a.get_face(fa).unwrap().sense;
         b.set_face_sense(fb, !sense).unwrap();
-        let reach = (1.0 + 0.9 * e - 1.0) + 0.9 * e;
-        let (at_door, at_contact) = straddled((&a, fa), (&b, fb), pinned);
-        assert_eq!(
-            at_door, at_contact,
-            "the contact door quotes the face-pair door"
-        );
-        assert_eq!(
-            at_door.predicate,
-            Some("carrier_cyl_reach_straddle"),
-            "{at_door:?}"
-        );
-        assert_eq!(
-            at_door.margin,
-            geom_core::MarginDiag::enclosure(0.0, reach),
-            "from the data's Zero to the reach: {at_door:?}"
-        );
-        let ending = at_door.ending(geom_core::COINCIDENCE_RECOURSE);
+        let (parted, _) = parted((&a, fa), (&b, fb), pinned);
         assert!(
-            !at_door.offers_tolerance() && ending.contains("subdivide"),
-            "a straddle from a tilt of exactly 0 subdivides and offers no tolerance: {ending}"
+            parted.floor() > pinned.escalate() && parted.point().point().x > 0.9,
+            "a point of the wall, which faces the slide, stands past the band: {parted:?}"
         );
     }
 
-    /// **A sphere pair each of whose data decides `Zero` and whose reach
-    /// decides past the band straddles from its first datum**, at an
-    /// escalation factor of 1.5: a zone of the unit sphere against its
-    /// opposed twin, the centre slid `0.9ε` and the radius `0.9ε` larger.
-    /// The centre and the radius decide `Zero`; the reach, `1.8ε`, decides
-    /// past `1.5ε`. Both doors read `carrier_sphere_reach_straddle`, the
-    /// enclosure from the centre datum, the identity ladder's first, to
-    /// the reach. Its low end is `0.9ε`, so besides subdividing the ending
-    /// offers the tolerance below which that datum reads the spheres
-    /// apart, wherever a run admits it (not at `ε = 10⁻¹²`).
+    /// **A sphere pair each of whose data decides `Zero` is two carriers
+    /// where a known point stands past the band**, at an escalation factor
+    /// of 1.5: a zone of the unit sphere against its opposed twin, the
+    /// centre slid `0.9ε` and the radius `0.9ε` larger. The centre and the
+    /// radius each decide `Zero`; the zone faces the slide, where the two
+    /// add, and a point of it stands past `1.5ε`, so the face-pair door
+    /// reads two carriers there, and the contact door rules the pair on it.
     #[test]
-    fn a_sphere_pair_straddles_from_its_first_datum_and_offers_its_tolerance() {
+    fn a_sphere_pair_zero_by_its_data_is_two_carriers_where_a_point_stands_past_the_band() {
         use crate::boxes::sphere_rect_rows::sphere_zone_sheet;
         let tol = Tol::witness();
         let e = band().zero();
@@ -1250,47 +1344,26 @@ mod lever_rows {
         };
         let sense = a.get_face(fa).unwrap().sense;
         b.set_face_sense(fb, !sense).unwrap();
-        let (centre, reach) = (0.9 * e, (1.0 + 0.9 * e - 1.0) + 0.9 * e);
-        let (at_door, at_contact) = straddled((&a, fa), (&b, fb), pinned);
-        assert_eq!(
-            at_door, at_contact,
-            "the contact door quotes the face-pair door"
-        );
-        assert_eq!(
-            at_door.predicate,
-            Some("carrier_sphere_reach_straddle"),
-            "{at_door:?}"
-        );
-        assert_eq!(
-            at_door.margin,
-            geom_core::MarginDiag::enclosure(centre, reach),
-            "from the centre datum to the reach: {at_door:?}"
-        );
-        // The offer is the tolerance that reads the centre datum past the
-        // band, made only where a run at this K admits it.
-        let offered = pinned.offer_deciding(centre).is_some();
-        let ending = at_door.ending(geom_core::COINCIDENCE_RECOURSE);
+        let (parted, _) = parted((&a, fa), (&b, fb), pinned);
         assert!(
-            at_door.offers_tolerance() == offered
-                && ending.contains("tighten the tolerance") == offered
-                && ending.contains("subdivide"),
-            "a straddle from a centre datum of 0.9ε offers its tolerance where a run admits it \
-             ({offered}): {ending}"
+            parted.floor() > pinned.escalate(),
+            "a point stands past the band: {parted:?}"
         );
     }
 
-    /// **Two torus faces the ring reads apart, whose witness decides
-    /// `Zero`, straddle the band** at the run's own factor: a patch of a
+    /// **Two torus faces the ring reads apart, whose corners decide
+    /// `Zero`, are in band** at the run's own factor: a patch of a
     /// `R = 2`, `r = 0.5` torus `0.02` wide about the outer equator's
     /// point on `+y`, against its opposed twin tilted by `2·Kε` about `y`.
     /// The tilt levered at the major radius reads the rings apart, and the
     /// ring's bound with it; the tilt moves a corner of the patch by about
-    /// `θ·R·|cos u|·|sin v|`, `4·10⁻⁴·Kε`, so the corners' witness decides
-    /// `Zero`. Both doors read the straddle on
-    /// `carrier_torus_witness_straddle`, the enclosure from the witness to
-    /// the ring's bound, whose ending subdivides.
+    /// `θ·R·|cos u|·|sin v|`, `4·10⁻⁴·Kε`, so no known point stands past
+    /// the band, while each patch's cover, read against the other torus,
+    /// bounds its stand-off past it from above and at zero from below. The
+    /// face-pair door reads the pair in band on that floor, and the
+    /// contact door quotes it.
     #[test]
-    fn a_torus_pair_the_ring_reads_apart_and_its_witness_zero_straddles() {
+    fn a_torus_pair_the_ring_reads_apart_and_its_corners_zero_is_in_band() {
         let theta = 2.0 * band().escalate();
         let quarter = core::f64::consts::FRAC_PI_2;
         let (u, v) = ((quarter - 0.01, quarter + 0.01), (-0.01, 0.01));
@@ -1336,9 +1409,6 @@ mod lever_rows {
             witness <= band().zero(),
             "the corners read Zero: {witness:e}"
         );
-        // The ring's bound: the tilt alone, its chord `2·sin(θ/2)` levered
-        // at the major radius.
-        let upper = 2.0 * (2.0 * (theta / 2.0).sin()).max(sin);
         let (at_door, at_contact) = straddled((&a, fa), (&b, fb), band());
         assert_eq!(
             at_door, at_contact,
@@ -1346,22 +1416,8 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some("carrier_torus_witness_straddle"),
+            Some(super::verdict::PAIR_EVERY_POINT[1]),
             "{at_door:?}"
-        );
-        let geom_core::ErrorTextReading::Enclosure { lo, hi } =
-            at_door.margin.diagnostic_f64_for_error_text()
-        else {
-            panic!("a straddle's margin is an enclosure: {at_door:?}");
-        };
-        assert!(
-            (lo - witness).abs() <= 1e-14 && (hi - upper).abs() <= 1e-6 * upper,
-            "from the witness {witness:e} to the ring's bound {upper:e}: {at_door:?}"
-        );
-        let ending = at_door.ending(geom_core::COINCIDENCE_RECOURSE);
-        assert!(
-            ending.contains("subdivide"),
-            "a straddle's ending subdivides: {ending}"
         );
     }
 }

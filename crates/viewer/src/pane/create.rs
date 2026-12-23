@@ -1616,7 +1616,7 @@ impl ViewerBehavior<'_> {
     /// opened on the node ([`Self::edit_profile_ui`]).
     pub(crate) fn create_bar_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.menu_button(ADD_FEATURE, |ui| {
+            crate::widgets::menu(ui, ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
                 self.tool_door(ui, ToolKind::ProfileOnFace);
                 self.sweep_buttons(ui);
@@ -1628,7 +1628,7 @@ impl ViewerBehavior<'_> {
             });
             // Everything above makes a body out of nothing; everything
             // here takes bodies that exist and makes another one.
-            ui.menu_button(COMBINE_BODIES, |ui| {
+            crate::widgets::menu(ui, COMBINE_BODIES, |ui| {
                 self.tool_door(ui, ToolKind::Boolean);
                 self.tool_door(ui, ToolKind::Split);
                 self.tool_door(ui, ToolKind::Mirror);
@@ -1639,19 +1639,19 @@ impl ViewerBehavior<'_> {
             });
             // A body that exists, reshaped where its picks say — the
             // blend at its edges, the shell at the faces it opens.
-            ui.menu_button(RESHAPE_BODY, |ui| {
+            crate::widgets::menu(ui, RESHAPE_BODY, |ui| {
                 self.tool_door(ui, ToolKind::Blend);
                 self.tool_door(ui, ToolKind::Shell);
             });
             // The tools that place a body: an instance of a part, and
             // the Place tool, the placement editor.
-            ui.menu_button(ASSEMBLE_PARTS, |ui| {
+            crate::widgets::menu(ui, ASSEMBLE_PARTS, |ui| {
                 self.add_part_door(ui);
                 self.tool_door(ui, ToolKind::Place);
             });
             // A recorded claim the geometry is checked against, which
             // makes no body.
-            ui.menu_button(REQUIREMENTS, |ui| {
+            crate::widgets::menu(ui, REQUIREMENTS, |ui| {
                 self.tool_door(ui, ToolKind::Assertion);
             });
         });
@@ -1943,7 +1943,6 @@ impl ViewerBehavior<'_> {
                 let struck = super::hold::block(ui, "place strike", |ui| {
                     crate::widgets::losing(ui, "strike", old, |ui| {
                         ui.button(format!("strike the {reading} that read {space}"))
-                            .clicked()
                     })
                 });
                 if struck {
@@ -2213,7 +2212,6 @@ impl ViewerBehavior<'_> {
                 }
                 removing = crate::widgets::losing(ui, "remove row", key, |ui| {
                     ui.small_button(crate::pane::properties::REMOVE_CONSTRAINT)
-                        .clicked()
                 });
                 if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
@@ -3257,10 +3255,12 @@ impl ViewerBehavior<'_> {
         );
         if let Some((pick, half)) = half_rows(ui, boolean_waiting(&tool), &self.theme) {
             self.tools.choose_half(pick, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
         if let Some((pick, at)) = member_rows(ui, waiting) {
             self.tools.choose_members(pick, at);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
         let Some(tool) = self.tools.boolean() else {
             return;
@@ -3300,19 +3300,18 @@ impl ViewerBehavior<'_> {
         let taken = super::hold::block(ui, "combine stands on", |ui| {
             let (under, over) = (under?, self.tools.boolean()?.picks().first().copied()?);
             let said = crate::nodes::said_in(doc, &Said(&under, Speaker::of(doc)).sentence());
-            ui.button(format!("Pick {said} too"))
-                .on_hover_text({
-                    let over = crate::nodes::name_of(doc, over);
-                    format!(
-                        "{over} stands on {said}. {said} goes first: a subtraction keeps {said} \
+            let offer = ui.button(format!("Pick {said} too")).on_hover_text({
+                let over = crate::nodes::name_of(doc, over);
+                format!(
+                    "{over} stands on {said}. {said} goes first: a subtraction keeps {said} \
                          and cuts {over} from it"
-                    )
-                })
-                .clicked()
-                .then_some(under)
+                )
+            });
+            crate::widgets::clicked_away(&offer).then_some(under)
         });
         if let Some(under) = taken {
             self.tools.pick_under(doc, under);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
     }
 
@@ -3494,6 +3493,7 @@ impl ViewerBehavior<'_> {
             .then(|| (0, Seat::SplitTarget.name().to_owned()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
         self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
     }
@@ -3545,6 +3545,7 @@ impl ViewerBehavior<'_> {
         let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Repick));
         }
         self.tool_commit_row_as(
             ui,
@@ -3582,6 +3583,7 @@ impl ViewerBehavior<'_> {
             .then(|| (0, Seat::MirrorBody.name().to_owned()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
         self.tool_commit_row(ui, ToolKind::Mirror, None, formed(tool.op()));
     }
@@ -3610,6 +3612,7 @@ impl ViewerBehavior<'_> {
             self.ops,
         ) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Pattern));
         }
         ui.horizontal(|ui| {
             ui.label("rule");
@@ -3675,6 +3678,7 @@ impl ViewerBehavior<'_> {
             self.ops,
         ) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Part));
         }
         part_selector_rows(ui, &self.theme, &mut self.drafts.part_instance);
         let work = formed(tool.instance_op(self.drafts.part_instance));
@@ -3977,6 +3981,7 @@ impl ViewerBehavior<'_> {
                 }
             },
         );
+        crate::widgets::take_keyboard(ui.ctx(), commit_of(kind), closing.live);
         if closing.commit
             && let Some(work) = work
         {
@@ -3996,6 +4001,13 @@ impl ViewerBehavior<'_> {
         }
         clear
     }
+}
+
+/// What the commit of tool `kind` is called where the keyboard is handed
+/// to it ([`crate::widgets::hand_keyboard`]), by a press that settles what
+/// it waited for.
+fn commit_of(kind: ToolKind) -> egui::Id {
+    egui::Id::new("a tool's commit").with(kind.name())
 }
 
 /// What the blend tool asks for, in the order it is done: the size is

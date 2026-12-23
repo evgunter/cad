@@ -1,10 +1,10 @@
 ---
 id: main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890
 kind: issue
-title: "Main red (slow set): a mirrored thin slab's loose pair spends its run cuts where a bracket is pinned, in both slab tests, since PR 9890"
+title: Main red (slow set): a mirrored thin slab's loose pair spends its run cuts where a bracket is pinned, in both slab tests, since PR 9890
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 ---
 
 ## Finding
@@ -56,3 +56,13 @@ Find why the pair spends its cuts now. `Row::spent` already pins three pairs
 that spend theirs, so re-pinning this one is possible, but only
 once it is known that the finer placement is right to cost it. Then run both
 rows at the three `ε`.
+
+## The bracket is back; the cuts are not (PR 9959)
+
+A part's spent budget now carries its bracket
+(`EngineRefusal::BracketBudget`), and this pair's is `[9.9999993e-9,
+1.00404e-8]`: its high end is the pair's true distance. So both tests judge the
+bracket, whichever refusal shows it, and no pair is pinned as spent.
+
+What is left here is the cost: the pair takes 4,096 cuts where it stalled
+sooner before PR 9890, and why is still not traced.

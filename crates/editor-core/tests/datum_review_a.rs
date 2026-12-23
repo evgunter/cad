@@ -6,8 +6,8 @@
 use crate::fixture::{self, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocEdit, EditError, Formula, MateFault, Node, NodeResult, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, TargetAxis, VarId,
+    CapEnd, Coord, DocEdit, EditError, Formula, MateFault, Node, Operand, ProfileDoc, RecipeNodeId,
+    RoleSeg, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -45,16 +45,16 @@ fn datum_at(doc: ProfileDoc, space: VarId, xyz: [f64; 3]) -> (ProfileDoc, Recipe
 
 fn origin(doc: &ProfileDoc, datum: RecipeNodeId) -> [f64; 3] {
     let ev = fixture::run(doc, &editor_core::EvalOptions::default());
-    match ev.nodes.get(&datum) {
-        Some(NodeResult::Ok(v)) => v.motion.map_or([0.0; 3], |m| m.origin().to_array()),
+    match ev.usable(datum) {
+        Ok(v) => v.motion.map_or([0.0; 3], |m| m.origin().to_array()),
         other => panic!("the datum did not evaluate: {other:?}"),
     }
 }
 
 fn corners(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
     let ev = fixture::run(doc, &editor_core::EvalOptions::default());
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&node) else {
-        panic!("node {node:?} did not build: {:?}", ev.nodes.get(&node))
+    let Ok(v) = ev.usable(node) else {
+        panic!("node {node:?} did not build: {:?}", ev.stand(node))
     };
     let body = v.payload.output_body(0).expect("one body").body();
     let mut out: Vec<[f64; 3]> = body.points().map(|(_, p)| p.to_array()).collect();

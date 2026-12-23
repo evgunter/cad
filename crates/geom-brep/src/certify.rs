@@ -929,10 +929,12 @@ fn row_crossing_verdict<T: Decide>(
 /// the certificate's samples read, `tangency` or a crease, checked
 /// against the one reading of the faces' contact over the edge
 /// ([`crate::dihedral::pair_contact_class`]). A reading that does not
-/// decide the class over the whole edge (one the edge's geometry gives no
-/// means, or a crease or touch that leaves the band only short of an
-/// end) refutes nothing, and the certificate stands on its samples as an
-/// unread edge does.
+/// decide the class over the whole edge proves nothing about the span:
+/// one the edge's geometry gives no means for, or one in band (a crease
+/// or touch that leaves the band only short of an end reads in band).
+/// The class is then known only at the samples, which C7 says does not
+/// establish it, and this answers `Ok`, so the edge certifies
+/// (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
 ///
 /// # Errors
 ///
@@ -3017,7 +3019,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    the branch the modeler intended.
     /// 6. `Intersection` of two analytic surfaces, over a carrier of
     ///    any kind, through `lane`: C2's limbs over `[t₀, t₁]`
-    ///    ([`crate::analytic_edge_limbs`]).
+    ///    ([`crate::analytic_edge_limbs`]), then the faces' contact over
+    ///    the whole edge ([`CertifyError::ContactTurns`],
+    ///    [`CertifyError::ContactContrary`]); a contact it leaves unread
+    ///    or in band certifies (`edge_contact`).
     ///
     /// # Errors
     ///
@@ -4446,7 +4451,8 @@ impl<T: Real> EdgeCurve<T> {
     /// encloses: then the data encloses the edge's image under each
     /// member, every member keeps the distance and the turn, and the
     /// carried certificate is each image's. Keeping that is the caller's,
-    /// and `topo`'s data map (`map_isometry`) is the one caller.
+    /// and `topo` has two callers: its data map (`map_isometry`) and the
+    /// placed edge a boxed motion reads (`session_box::placed_edge`).
     #[must_use]
     pub fn carried(
         &self,
@@ -6958,7 +6964,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
     // ---- Intersection of two analytic surfaces: the samples and the
     // limbs above refute; the one reading of the faces' contact over the
-    // whole edge establishes the crease (C7, `edge_contact`). ----
+    // whole edge establishes the crease where it reads one (C7,
+    // `edge_contact`). ----
     if let Resolved::Intersection {
         surfs: [(_, surf1), (_, surf2)],
         ..
@@ -12429,8 +12436,13 @@ mod edge_contact_tests {
     /// certificate** (C7): two planes square to each other along the y
     /// axis cross along all of it, so a `TangentIntersection` there is
     /// refused; a unit sphere and a unit cylinder touch along all of their
-    /// equator, so an `Intersection` there is refused. Neither stands on
-    /// its samples as an unread edge does.
+    /// equator, so an `Intersection` there is refused.
+    ///
+    /// The samples read the normals' sine; this reads whether the normals'
+    /// cross runs along the edge. At the certificate the contrary arm is
+    /// `an_analytic_edge_across_the_crossing_refuses_as_the_other_class`
+    /// and the turning one
+    /// `a_villarceau_arc_through_the_planes_touch_refuses_as_turning`.
     #[test]
     fn a_contrary_contact_refuses_the_certificate() {
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));

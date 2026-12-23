@@ -63,6 +63,7 @@ pub mod carrier_resolution;
 pub mod certify;
 pub mod chart_image;
 pub mod chart_singularity;
+pub mod claim;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
 pub mod contact;
@@ -221,13 +222,14 @@ pub use enters::{
     OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
     WallBendError, bends_into_material, departure_arm, departure_side_reported, enters_material,
     enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
-    parting, parting_arm, parting_side, rise, tied_germ_turn,
+    parallel_sense, parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use extent::with_near_run_start;
 pub use extent::{
-    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
+    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets,
+    INSIDE_ON_COVER, InsidePoint, InsideRefused, KnownPoint, LeverBounds, LeverSide, NearRun,
+    NotAPoint, Placed, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
     Spread, anchored_at, centre_line, cover_diameter, decide_at_lever, decide_at_lever_off,
     decide_at_levers, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
     edge_reach_bounds, edges_extent_inf, face_run_lever, oval_clearance, points_diameter,

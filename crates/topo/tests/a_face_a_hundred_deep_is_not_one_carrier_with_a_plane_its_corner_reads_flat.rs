@@ -36,7 +36,8 @@ use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead}
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
-/// `splitting/parallel_face_rows.rs` (the split's mint),
+/// `splitting/parallel_face_rows.rs` (the split's mint, and the face's
+/// line in `splitting/join.rs`, which builds it there),
 /// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
 /// (the face-pair door) and
 /// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
@@ -83,7 +84,7 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
             band,
         );
         assert!(
-            matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
+            matches!(door, Ok(Ok(PairVerdict::Two(_)))),
             "{label}: over the two faces the door reads them apart: {door:?}"
         );
         // Today's outcome of a pose with an answer (module docs).

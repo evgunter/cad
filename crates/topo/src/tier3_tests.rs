@@ -2127,6 +2127,103 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
     }
 }
 
+/// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
+/// of `A ∖ B`, two equal cylinders with meeting axes, the walls are tangent
+/// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
+/// node and closes at both ends, at order one; the other ellipse's is split
+/// midway, so of its two arcs one closes at its start alone and one at its
+/// end. The rim closes at neither, and the seam, no crease, has no ends
+/// read. Red if an end is not kept, is kept of an edge that does not close
+/// there, or is taken for the other.
+#[test]
+fn tier_3_keeps_the_ends_a_crease_closes_at() {
+    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    let tol = Tol::witness();
+    let r = 1.0;
+    let body = crate::node_lens::node_lens(r, core::f64::consts::FRAC_PI_2, 0.0);
+    let geometric = crate::geometric(&body, tol).expect("the piece passes tier 3");
+    let facts = geometric.facts();
+    let mut closing = Vec::new();
+    for (key, edge) in body.edges() {
+        let at_node = |he| {
+            let v = body.get_half_edge(he).unwrap().start;
+            let p = crate::readback::vertex_point(&body, v).unwrap();
+            (p.x.abs() - r).abs() < 1e-9 && p.y.abs() < 1e-9 && p.z.abs() < 1e-9
+        };
+        let ellipse = matches!(
+            body.edge(key).unwrap().certified().unwrap().carrier(),
+            geom::Curve3::Ellipse(_)
+        );
+        let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
+        let want = CreaseCloses {
+            start: end(edge.he_plus),
+            end: end(edge.he_minus),
+        };
+        let crease = matches!(facts.class(key), Some(crate::EdgeClass::Crease(_)));
+        assert_eq!(facts.closes(key), crease.then_some(want), "{key:?}");
+        closing.push((want.start.is_some(), want.end.is_some()));
+    }
+    closing.sort_unstable();
+    assert_eq!(
+        closing,
+        [
+            (false, false),
+            (false, false),
+            (false, true),
+            (true, false),
+            (true, true)
+        ],
+        "the rim, the seam and the three arcs"
+    );
+}
+
+/// **Row: the ends a crease closes at go with the body.** The piece of
+/// [`tier_3_keeps_the_ends_a_crease_closes_at`] as built, mirrored, turned,
+/// and gathered beside its moved mirror image: on every edge, what is kept
+/// is what tier 3 derives on that body, and creases that close at one end
+/// alone are among them, so a start taken for an end shows. Red if a graft,
+/// the gathering of two, a turn or a mirror drops the ends or swaps them.
+#[test]
+fn the_ends_a_crease_closes_at_go_with_the_body() {
+    use crate::FinishedBody as _;
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = lens.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = lens
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned piece");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&lens, None, tol).expect("the piece");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    assert!(both.carries_its_arrivals(), "the gathering carries");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, pieces) in [
+        ("as built", &lens, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let kept = body.geometric();
+        let mut one_ended = 0;
+        for (edge, _) in body.edges() {
+            let closes = kept.facts().closes(edge);
+            assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
+            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+        }
+        assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
+    }
+}
+
 /// **Row: a horn whose arcs curve alike within the band refuses typed,
 /// naming its vertex.** The cusp prism with its outer arc's radius
 /// `1/(1 − κ)`, `κ = 1e-2`, and its inner arc cut short where the arcs'
@@ -2285,7 +2382,12 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
 fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
     let tol = Tol::witness();
     let eps = tol.get().eps;
-    let (determinate, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
+    let (determinate, [seg, split], unread) = kissing_cylinder_pillow(tol, 2.0);
+    assert_eq!(
+        unread,
+        [seg, split],
+        "zero-area faces: no point known inside either, unread at each edge"
+    );
     assert_eq!(
         determinate,
         vec![
@@ -2293,14 +2395,19 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::TangentNotIntrinsic { edge: split },
         ]
     );
-    let (osculating, _) = kissing_cylinder_pillow(tol, 1.0);
+    let (osculating, _, unread) = kissing_cylinder_pillow(tol, 1.0);
+    assert!(
+        unread.is_empty(),
+        "one carrier: the claims decide it, no point inside is asked for: {unread:?}"
+    );
     assert!(
         osculating
             .iter()
             .all(|e| matches!(e, ValidationError::LaminaWedge { .. })),
         "{osculating:?}"
     );
-    let (in_band, _) = kissing_cylinder_pillow(tol, 1.0 / (1.0 - 24.0 * eps));
+    let (in_band, edges, unread) = kissing_cylinder_pillow(tol, 1.0 / (1.0 - 24.0 * eps));
+    assert_eq!(unread, edges, "zero-area faces: unread at each edge");
     assert!(
         in_band.iter().all(|e| matches!(
             e,
@@ -2478,7 +2585,8 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         )
     };
 
-    let (tier3, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
+    let (tier3, [seg, split], unread) = kissing_cylinder_pillow(tol, 2.0);
+    assert_eq!(unread, [seg, split], "zero-area faces: unread at each edge");
     assert_eq!(
         (rule(2.0), tier3),
         (
@@ -2491,7 +2599,8 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         "determinate: the rule demands the intrinsic tangency and tier 3 refuses its absence"
     );
 
-    let (tier3, _) = kissing_cylinder_pillow(tol, 1.0);
+    let (tier3, _, unread) = kissing_cylinder_pillow(tol, 1.0);
+    assert!(unread.is_empty(), "one carrier: {unread:?}");
     assert_eq!(
         rule(1.0),
         MustCarryVerdict::UnderDetermined,
@@ -2506,7 +2615,8 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
     );
 
     let r2 = 1.0 / (1.0 - 24.0 * eps);
-    let (tier3, _) = kissing_cylinder_pillow(tol, r2);
+    let (tier3, edges, unread) = kissing_cylinder_pillow(tol, r2);
+    assert_eq!(unread, edges, "zero-area faces: unread at each edge");
     assert!(
         matches!(
             rule(r2),
@@ -2618,10 +2728,54 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
 /// arm. The body is deliberately degenerate (zero-area faces): what it
 /// is for is the SECOND-ORDER band, which needs only two tangent
 /// surfaces and an edge between them.
+///
+/// Zero-area faces have no point inside them the placement door can
+/// place, so where the merge scan reads the two carriers in band along
+/// the chord it refuses the pair as unread
+/// ([`MergeCoplanarError::PairInsideUnknown`](crate::merge_faces::MergeCoplanarError::PairInsideUnknown)),
+/// an honest refusal of the degenerate body and no reading of the band
+/// the rows ask about. Those refusals are returned apart, as the edges
+/// they name, with every other finding as tier 3 reads it.
 fn kissing_cylinder_pillow(
     tol: Tol,
     r2: f64,
-) -> (Vec<ValidationError>, [crate::entity::EdgeKey; 2]) {
+) -> (
+    Vec<ValidationError>,
+    [crate::entity::EdgeKey; 2],
+    Vec<crate::entity::EdgeKey>,
+) {
+    let (flipped, _, edges) = kissing_cylinder_pillow_body(tol, r2);
+    let (unread, kept): (Vec<_>, Vec<_>) = validate_geometric(&flipped, tol)
+        .unwrap_err()
+        .into_iter()
+        .partition(|e| {
+            matches!(
+                e,
+                ValidationError::MergeUndecidedAtRest { refusal, .. }
+                    if matches!(**refusal, crate::merge_faces::MergeCoplanarError::PairInsideUnknown { .. })
+            )
+        });
+    let unread = unread
+        .into_iter()
+        .map(|e| match e {
+            ValidationError::MergeUndecidedAtRest { edge, .. } => edge,
+            _ => unreachable!("partitioned on the merge scan's unread refusal"),
+        })
+        .collect();
+    (kept, edges, unread)
+}
+
+/// The digon pillow [`kissing_cylinder_pillow`] reads, its second face's
+/// material side flipped: the body, its two faces (radius 1, then `r2`),
+/// and its two edges.
+pub(crate) fn kissing_cylinder_pillow_body(
+    tol: Tol,
+    r2: f64,
+) -> (
+    Body<f64>,
+    [crate::entity::FaceKey; 2],
+    [crate::entity::EdgeKey; 2],
+) {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
@@ -2676,10 +2830,7 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    (
-        validate_geometric(&flipped, tol).unwrap_err(),
-        [seg.edge, split.edge],
-    )
+    (flipped, [seed.face, split.face], [seg.edge, split.edge])
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it
@@ -2706,7 +2857,11 @@ fn wedge_reading_table() {
         .0;
     let read = |verdict, wrap, conventional| wedge_reading(verdict, edge, wrap, conventional);
     let margin = geom_core::MarginDiag::value(1e-3);
-    let crease = |convexity| V::Crease { convexity, margin };
+    let crease = |convexity| V::Crease {
+        convexity,
+        margin,
+        closes: None,
+    };
     let settled = [
         (crease(Convexity::Convex), M::Transverse),
         (crease(Convexity::Concave), M::Transverse),

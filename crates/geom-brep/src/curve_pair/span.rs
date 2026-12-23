@@ -937,13 +937,13 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
-    /// **A parameter of this span where it comes close to `other`**,
-    /// searched from `near`: the closest pair's polish
+    /// **A parameter of this span where it comes close to `other`, and
+    /// `other`'s there**, searched from `near`: the closest pair's polish
     /// ([`super::polish`]), held to the two spans. It is a place to read,
     /// never a decision: a reader that finds the span's point there on
     /// `other` holds a point of both, and one that does not has learnt
     /// nothing.
-    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> T
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> (T, T)
     where
         T: geom::StoresFoot,
     {
@@ -962,7 +962,6 @@ impl<'a, T: Decide> Span<'a, T> {
             |_| true,
             (hold(self), hold(other)),
         )
-        .0
     }
 
     /// **Whether a foot inside the span is no place of `q` on it**: a

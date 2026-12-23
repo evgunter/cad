@@ -76,6 +76,8 @@ mod a_shared_row_is_certified_per_wall;
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
+#[path = "an_intersections_crossing_between_samples_is_read_over_its_span.rs"]
+mod an_intersections_crossing_between_samples_is_read_over_its_span;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]

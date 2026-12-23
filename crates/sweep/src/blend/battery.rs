@@ -1315,7 +1315,9 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
     let n_a = geom_brep::implicit_outward_normal(&sa, senses.0, p).vec();
     let n_b = geom_brep::implicit_outward_normal(&sb, senses.1, p).vec();
     let (convexity, convexity_margin, branch) = match wedge {
-        geom_brep::WedgeVerdict::Crease { convexity, margin } => (
+        geom_brep::WedgeVerdict::Crease {
+            convexity, margin, ..
+        } => (
             convexity,
             decided_as(geom_brep::DIHEDRAL_SIGN, convexity, margin, band),
             Branch::Rim,

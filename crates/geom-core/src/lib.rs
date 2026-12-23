@@ -90,7 +90,7 @@ pub use linalg::{
     UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
 };
 pub use line2::{Line2, LineMeet};
-pub use param::{bracket_mid, mid_param};
+pub use param::{bracket_mid, mid_param, nearest_to_zero};
 pub use predicate::{
     Allowance, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
     DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,

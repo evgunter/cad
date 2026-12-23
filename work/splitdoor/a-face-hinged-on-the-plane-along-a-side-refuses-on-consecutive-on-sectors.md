@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by the first review of PR 7931 (ONEROUND's `a-whole-face-verdict-is-minted-only-from-the-face`), finding m-6, on its probe `probe_hinged_slabs`; pinned by `crates/topo/tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`, `a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split` (the "slab 2 × 100" pose). Base and head read alike.
+Found by the first review of PR 7931 (ONEROUND's `a-whole-face-verdict-is-minted-only-from-the-face`), finding m-6, on its probe `probe_hinged_slabs`; pinned by `crates/topo/tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`, `a_strip_within_the_band_of_the_plane_over_its_whole_top_splits_in_the_plane` (renamed by U2a; the "slab 2 × 100" pose). Base and head read alike.
 
 A slab whose top face (`z = 1`) is 2 along a side and 100 deep, with a vertex in the middle of that side (the side bent in 1/100 there, so the corner is cut at a divider). The split plane is hinged on the side through that vertex and turned `k·ε` per unit of depth.
 

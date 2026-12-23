@@ -2,10 +2,11 @@
 id: spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter
 kind: issue
 title: the spline lanes lever each sample's transversality at the span's diameter from below, not at its reach from that sample
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
+closed: 2026-12-22
 ---
 
 
@@ -48,3 +49,9 @@ What the row does not land:
 Ev approved PR 9594 on 2026-12-19. The unit is `oneround/spline-tube-check`, off PR 7948's branch: an audit of what each lane's whole-span transversality rests on, then the pins.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+**Closed by `oneround/spline-tube-check` (2026-12-22).** The audit read each lane's whole-span reading with that reading disabled.
+- **Two analytic surfaces with a NURBS carrier** rest on `tube_bounds`, else `certify_branch`'s `Limbs::Tube`; a row already pinned both.
+- **Residual × NURBS** (the chart tube) and **NURBS × NURBS** (the two-chart tube) rest on their tubes. `an_intersections_crossing_between_samples_is_read_over_its_span` pins both with an edge whose samples all read transversal (slow set: each refusal walks limb 3's rungs).
+- **A shared row** rests on its row reading; nine rows pin it.
+- **Two analytic surfaces with a closed-form carrier** rest on `edge_contact`'s whole-edge reading where it decides, and the same file pins its `ContactTurns` arm at the certificate. Where the reading is in band or unread, the edge rests on its samples alone. That is the ratified refusal `work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md` waits on (PR 9374, question 2), not a new row; the audit's witness, a plane and a nearly upright cylinder, was handed to it.

@@ -96,8 +96,9 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
     if let Some(e) = ev.node_error(node) {
         panic!("{node:?} builds: {:?}", e.kind);
     }
-    ev.result(node)
-        .and_then(|r| r.verdicts())
+    ev.stand(node)
+        .ok()
+        .map(|r| r.verdicts())
         .map(|log| log.iter().map(|v| format!("{v:?}")).collect())
         .expect("the node holds a record")
 }

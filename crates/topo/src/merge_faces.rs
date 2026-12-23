@@ -1,7 +1,8 @@
 //! `merge_coplanar_faces` — the maximal-faces normalization (M3 PR 1,
 //! fork F7; Ev's PR 7891 ruling): merge maximal runs of adjacent faces
-//! that are one carrier — by one key, or by the margins the ladder
-//! reads — killing the shared edges and re-homing rings.
+//! that are one carrier — by one key, or as the face-pair door reads
+//! their carriers over both faces — killing the shared edges and
+//! re-homing rings.
 //!
 //! **What it leaves is the definition of maximal faces.** Tier 3's
 //! check 12 refuses at rest exactly the pairs this merge would glue
@@ -507,6 +508,33 @@ pub enum MergeCoplanarError {
         /// The face whose extent does not read.
         face: FaceKey,
     },
+    /// Two faces either side of a shared edge whose boundaries' points
+    /// read in band against each other's carriers, with no point known
+    /// inside either face: the placement door placed no point inside it
+    /// ([`geom_brep::CoincidenceMeasure::Unread`]; a face too thin or
+    /// degenerate for it is one common reason), so whether they lie on
+    /// one carrier is unread.
+    PairInsideUnknown {
+        /// The two faces, as the scan met them.
+        faces: [FaceKey; 2],
+        /// The boundary's in-band reading.
+        diag: Indeterminate,
+    },
+    /// A point the placement door decided inside `face` stands past the
+    /// band off the face's own cover (or it or its gap is not a number):
+    /// two readings of one face disagree
+    /// ([`crate::boolean::PairUnread::InsideDisagrees`]), so its carrier
+    /// is not compared with its neighbour's. Two causes are known, neither
+    /// a valid body: a face whose sense and loops disagree (the inside-out
+    /// bicylinder, `node_probe_rows`), and a face whose boundary stands off
+    /// its own carrier by more than the band.
+    PairInsideDisagrees {
+        /// The face.
+        face: FaceKey,
+        /// How the two readings disagree.
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        gap: Box<crate::boolean::InsideGap>,
+    },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
@@ -968,11 +996,18 @@ impl MergeCoplanarError {
 /// edge ([`Body::faces_continue`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ContinuationUnread {
-    /// The carrier ladder's refusal of the pair.
+    /// The face-pair door's refusal of the pair.
     Carrier(CarrierEqError),
+    /// The pair's boundaries read in band and no point inside either face
+    /// is known.
+    Inside([FaceKey; 2], Indeterminate),
     /// The face whose consumed extent does not read, so the pair has
     /// no reach to settle its margins over.
     Extent(FaceKey),
+    /// The face a point placed inside of stands past the band off its own
+    /// cover ([`crate::boolean::PairUnread::InsideDisagrees`]).
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+    Disagrees(FaceKey, Box<crate::boolean::InsideGap>),
 }
 
 impl ContinuationUnread {
@@ -982,6 +1017,8 @@ impl ContinuationUnread {
         match self {
             Self::Carrier(error) => carrier_refusal(error),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
+            Self::Inside(faces, diag) => MergeCoplanarError::PairInsideUnknown { faces, diag },
+            Self::Disagrees(face, gap) => MergeCoplanarError::PairInsideDisagrees { face, gap },
         }
     }
 }
@@ -1167,7 +1204,8 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
     found.into_iter().map(|(_, pair)| pair).collect()
 }
 
-/// The merge's refusal of the ladder's `error` on the pair `faces`.
+/// The merge's refusal of the face-pair door's `error` on the pair
+/// `faces`.
 fn carrier_refusal(error: CarrierEqError) -> MergeCoplanarError {
     match error {
         CarrierEqError::Undecided { coincidence, .. } => MergeCoplanarError::Escalated {
@@ -1221,11 +1259,10 @@ pub enum MergeDecision {
     /// ([`crate::boolean::BooleanDecision::Neighbours`]).
     Neighbours(PlaneRung),
     /// Whether two unglued faces either side of an edge lie on one
-    /// carrier: their coincidence margin, or the bound of their
-    /// displacement over both faces (two planes' gap over the faces'
-    /// boundaries, any other kind's over a ball enclosing both), lies in
-    /// band, where the face-pair door decides neither one carrier nor
-    /// two.
+    /// carrier: no claim that every point of each lies on the other's
+    /// carrier is proved, and no point known on either stands past the
+    /// band from the other's, so the face-pair door decides neither one
+    /// carrier nor two.
     NeighbourCoincidence,
     /// Which way a loop of the merged face winds about its normal,
     /// which decides the outline among its loops.
@@ -1386,6 +1423,27 @@ impl MergeCoplanarError {
                     Unsized::Defect.recourse(RefusedArm::SignCertain(None), at)
                 ))
                 .unwrap_or_default()
+            ),
+            Self::PairInsideUnknown {
+                faces: [a, b],
+                diag,
+            } => write!(
+                f,
+                "merge_coplanar_faces: no point is known inside face {a} or face {b}: their \
+                 boundaries read in band against each other's carriers ({}), and the placement \
+                 door placed no point inside either face (a face too thin or degenerate for one \
+                 is a common reason), so whether the two lie on one carrier is unread. Recourse: \
+                 give each face an area a point can be placed in, or join the two into one face",
+                diag.payload()
+            ),
+            Self::PairInsideDisagrees { face, gap } => write!(
+                f,
+                "merge_coplanar_faces: in face {face}, the placement door decided a point inside \
+                 the face that its own cover does not hold: {gap}. So two readings of the face \
+                 disagree, and its carrier is not compared with its neighbour's. Two causes are \
+                 known, neither a valid body: a face whose sense and loops disagree (its \
+                 material on the side its sense does not say), and a face whose boundary stands \
+                 off its own carrier by more than the band"
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
@@ -2861,16 +2919,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         )
     }
 
-    /// **The merge test** (the coincidence ladder, D10): the two faces
-    /// share a `sense` and one surface key, or their carriers' margins decide
-    /// them one carrier facing the same way across it — a continuation.
+    /// **The merge test** (D10): the two faces share a `sense` and one
+    /// surface key, or the face-pair door decides their carriers one
+    /// carrier facing the same way across them — a continuation.
     /// A pair whose margin lies in band refuses, since two faces whose
     /// carriers decide neither one nor two may not stand either side of
     /// an edge unread.
     ///
     /// Two records are read by the face-pair door
-    /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
-    /// ladder holds; a kind outside it (NURBS, `Approx`) glues on one key
+    /// ([`crate::boolean::carrier_pair_decided`]) on every kind it
+    /// describes; a kind outside them (NURBS, `Approx`) glues on one key
     /// only.
     ///
     /// **Shared sense is a precondition of the one-key rung** (S10). Two
@@ -2921,9 +2979,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// `records`: the test itself, which check 12 asks of a body at rest
     /// ([`unmerged_pairs`]). One surface continues where its two faces
     /// share a sense and is a slit where they do not; two surfaces are
-    /// read by the face-pair door where both kinds are in the ladder's
-    /// inventory ([`crate::boolean::carrier_pair_decided`]), and do not
-    /// glue where either is outside it.
+    /// read by the face-pair door where both kinds are in its inventory
+    /// ([`crate::boolean::carrier_pair_decided`]), and do not glue where
+    /// either is outside it.
     fn pair_continues(
         &self,
         faces: [FaceKey; 2],
@@ -2936,10 +2994,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let [f1, f2] = faces;
         match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
             Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
+            Ok(Err(CarrierEqError::Undecided {
+                coincidence: geom_brep::CoincidenceMeasure::Unread(diag),
+                ..
+            })) => Err(ContinuationUnread::Inside(faces, diag)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
+            }
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+            Err(crate::boolean::PairUnread::InsideDisagrees { face, gap, .. }) => {
+                Err(ContinuationUnread::Disagrees(face, gap))
             }
         }
     }
@@ -3945,8 +4011,9 @@ mod tests {
     /// door's entry gate refuses each of these tears first
     /// (`the_entry_gate_refuses_every_tear_the_adjacency_scan_reads`).
     /// The first row is the control: the intact pair, two keys of one
-    /// plane, reads one plane, so each torn row pins its tear and not the
-    /// fixture.
+    /// plane description, reads without a panic (two carriers, each face
+    /// lying off the plane its record describes, as the door reads a pair
+    /// where it lies), so each torn row pins its tear and not the fixture.
     #[test]
     fn a_torn_adjacency_lookup_panics_naming_its_key() {
         let tol = Tol::witness();
@@ -4007,7 +4074,7 @@ mod tests {
                 );
             }));
             match (want, panicked) {
-                (None, None) => assert_eq!(got, Some(Ok(true)), "tearing {what}"),
+                (None, None) => assert_eq!(got, Some(Ok(false)), "tearing {what}"),
                 (Some(want), Some(message)) => {
                     assert!(message.contains(&want), "tearing {what}: {message}");
                 }
@@ -5133,29 +5200,41 @@ mod tests {
     }
 
     /// **Two records continue on the face-pair door's aligned verdict
-    /// alone.** Two adjacent faces of the declared planar cube, each its
-    /// own record of one plane description, facing one way: they
-    /// continue on the door's one-carrier verdict, read over both faces.
-    /// The same pair with one sense turned is one carrier opposed, a
-    /// slit, and does not continue.
+    /// alone.** The split ringed top's two halves, each given its own
+    /// record of the plane they lie on, facing one way: they continue on
+    /// the door's one-carrier verdict, read over both faces. The same
+    /// pair with one sense turned is one carrier opposed, a slit, and
+    /// does not continue.
     #[test]
     fn two_records_continue_on_the_doors_aligned_verdict_alone() {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness tolerance forms a band");
-        let (mut body, _) = declared_planar_cube(tol);
-        let (_, hp, hm) = body
-            .adjacent_pairs()
-            .next()
-            .expect("an edge between two faces");
-        let faces = [hp.face, hm.face];
+        let mut body = split_ringed_top(tol);
+        let halves: Vec<FaceKey> = body
+            .faces()
+            .map(|(k, _)| k)
+            .filter(|&k| {
+                body.faces()
+                    .filter(|(_, f)| f.surface == body.faces[k].surface)
+                    .count()
+                    == 2
+            })
+            .collect();
+        let faces: [FaceKey; 2] = halves.try_into().expect("the two halves share a key");
+        for f in faces {
+            body.set_face_surface(
+                f,
+                crate::euler::FaceSurface::New {
+                    surface: flat_plane_at(1.0),
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .expect("a live face takes a surface");
+        }
         let read = |body: &Body<f64>| {
             body.pair_continues(faces, faces.map(|f| body.proven_face(f).record()), band)
                 .expect("the pair reads")
         };
-        for f in faces {
-            body.set_face_sense(f, geom_brep::FaceSense::ALONG)
-                .expect("a live face");
-        }
         let continued = read(&body).expect("one plane facing one way continues");
         let verdict = continued
             .verdict()

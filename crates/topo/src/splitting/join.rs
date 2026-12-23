@@ -505,39 +505,85 @@ fn crossing_reach<T: Decide>(crossings: &[Crossing<T>], from: Point3<T>) -> geom
         })
 }
 
-/// A planar face's crossings paired along its section line: keyed by
-/// their along-line coordinate `(p − origin)·d̂`, `d = n_face × n_plane`,
-/// ordered by [`super::order::sort_along_line`], each taking the first
-/// unpaired one before it of opposite sense. A crossing left unpaired
-/// on its line keeps the book's rule.
+/// A planar face's crossings paired along its section line, the face
+/// read against the split plane over its region
+/// ([`crate::face_reach::face_region`]) by the claims
+/// (`geom_brep::claim`):
 ///
-/// **A face whose line the band cannot certify keeps the book's rule,
-/// silently** (**`split_join_face_line`**: `|d|` levered by the
-/// crossings' spread is Zero). That is a face lying in the plane, or
-/// within the band of it, whose crossings are the plane's contact with
-/// it rather than a section line; its pairing is the sweep order's.
+/// - **every point of it within the band of the plane** (the All door,
+///   **`split_join_face_line`** its far row): the crossings are the
+///   plane's contact with the face rather than a section line, and keep
+///   the book's rule, their pairing the sweep order's;
+/// - **a point known on it past the band** (the Some door): the face
+///   crosses the plane along a line, and its crossings are keyed by their
+///   along-line coordinate `(p − origin)·d̂`, `d = n_face × n_plane`
+///   ([`face_line`]), ordered by [`super::order::sort_along_line`], each
+///   taking the first unpaired one before it of opposite sense. A
+///   crossing left unpaired on its line keeps the book's rule;
+/// - neither: in band, and refused.
 ///
 /// # Errors
 ///
-/// [`JoinError::Escalated`] naming the face, where its line or
-/// the order of two of its crossings along it is undecided.
-fn line_pairs<T: Decide>(
+/// [`JoinError::Escalated`] naming the face, where it is in band or the
+/// order of two of its crossings along its line is undecided;
+/// [`JoinError::SectionInvariant`] where the face has no region, or is
+/// read clear with a normal parallel to the plane's.
+fn line_pairs<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     face: FaceKey,
     normal: geom_core::Vec3<T>,
     crossings: &[Crossing<T>],
     band: Band,
 ) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
-    let spread = crossing_reach(crossings, crossings[0].point);
-    let d = normal.cross(red.plane.normal.get());
-    match decide(
-        "split_join_face_line",
-        Margin::levered(d.norm(), spread),
+    let region = crate::face_reach::face_region(&red.body, face, band).map_err(|_| {
+        JoinError::SectionInvariant {
+            face,
+            what: "a plane face the split crosses has no region",
+        }
+    })?;
+    let against = red.plane.surface();
+    match geom_brep::claim::all_points_as(
+        &region,
+        &against,
+        ["split_join_face_line", "split_join_face_line_floor"],
         band,
     ) {
-        Ok(Sign::Positive) => {}
-        Ok(_) => return Ok(Vec::new()),
-        Err(diag) => return Err(JoinError::Escalated { face, diag }),
+        Ok(geom_brep::claim::All::Zero(_)) => return Ok(Vec::new()),
+        Ok(geom_brep::claim::All::Nonzero(_)) => {}
+        Err(geom_brep::claim::AllRefused::InBand(diag)) => {
+            let clear = region.known().iter().find_map(|&point| {
+                geom_brep::claim::some_point_as(
+                    &region,
+                    point,
+                    &against,
+                    "split_join_face_line_clear",
+                    band,
+                )
+                .ok()
+            });
+            if clear.is_none() {
+                return Err(JoinError::Escalated { face, diag });
+            }
+        }
+        Err(geom_brep::claim::AllRefused::Disjoint(_)) => {
+            unreachable!("all_points_as reads the cover's own range alone, with no tilt to miss it")
+        }
+        Err(geom_brep::claim::AllRefused::NoRegion | geom_brep::claim::AllRefused::NoBound) => {
+            unreachable!(
+                "a face's region holds its cover, and a plane's stand-off has a range over any \
+                 cover"
+            )
+        }
+    }
+    let d = face_line(normal, red.plane.normal.get());
+    if ![d.x, d.y, d.z]
+        .into_iter()
+        .any(geom_core::structure_nonzero)
+    {
+        return Err(JoinError::SectionInvariant {
+            face,
+            what: "a plane face read clear of the split plane has a normal parallel to its",
+        });
     }
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
@@ -545,6 +591,29 @@ fn line_pairs<T: Decide>(
         dir: UnitVec3::squared(d),
     };
     Ok(pair_along_line(face, &along, line, band)?.0)
+}
+
+/// **The direction of a plane face's line in the split plane**,
+/// `a × b` for the face's normal `a` and the plane's `b`, each component
+/// a difference of two products read to its own digits
+/// ([`geom_core::Real::difference_dot`]: at a value scalar an error-free
+/// transformation, each product exact and their sum compensated). The
+/// plain products of two nearly parallel unit normals cancel to `|d|`,
+/// turning `d̂` by about `u/|d|`, and a crossing standing up to `ε/|d|`
+/// across the line would move its key along it by that turn times its
+/// offset: past the band, for `|d|` below about `√(4u/K)`, where no
+/// gap between two crossings decided apart is safe from it.
+fn face_line<T: geom_core::Real>(
+    a: geom_core::Vec3<T>,
+    b: geom_core::Vec3<T>,
+) -> geom_core::Vec3<T> {
+    let z = T::zero();
+    let difference = |p: T, q: T, r: T, s: T| T::difference_dot([p, z, z], [z, r, z], [q, s, z]);
+    geom_core::Vec3::new(
+        difference(a.y, b.z, a.z, b.y),
+        difference(a.z, b.x, a.x, b.z),
+        difference(a.x, b.y, a.y, b.x),
+    )
 }
 
 /// Crossings on one line (its `dir` unit), paired along it: keyed by
@@ -2097,5 +2166,230 @@ mod curved_section_rows {
             vec![geom_brep::props::chord_bulge(span)]
         });
         assert_eq!(found.laundered, 0, "{found:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod face_line_rows {
+    use geom_core::exact::{Expansion, two_sum};
+    use geom_core::{Point3, Vec3};
+
+    use super::face_line;
+
+    /// `v` over its length.
+    fn unit(v: Vec3<f64>) -> Vec3<f64> {
+        v / v.norm()
+    }
+
+    /// The exact `a × b` of the stored numbers, each component an
+    /// expansion.
+    fn exact_cross(a: Vec3<f64>, b: Vec3<f64>) -> [Expansion; 3] {
+        let difference = |p: f64, q: f64, r: f64, s: f64| {
+            let mut e = Expansion::product(p, q);
+            e.add_expansion(&Expansion::product(r, s).negated());
+            e
+        };
+        [
+            difference(a.y, b.z, a.z, b.y),
+            difference(a.z, b.x, a.x, b.z),
+            difference(a.x, b.y, a.y, b.x),
+        ]
+    }
+
+    /// The exact `(p − q)·d`, rounded once: its sign is the exact one.
+    fn exact_gap(p: Point3<f64>, q: Point3<f64>, d: &[Expansion; 3]) -> f64 {
+        let mut out = Expansion::default();
+        for (k, dk) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)].into_iter().zip(d) {
+            let (hi, lo) = two_sum(k.0, -k.1);
+            let mut w = Expansion::product(hi, 1.0);
+            w.add(lo);
+            out.add_expansion(&w.times(dk));
+        }
+        out.estimate()
+    }
+
+    /// **A plane face nearly parallel to the split plane keys its
+    /// crossings along its line in their true order.** Eight poses of a
+    /// face whose normal is `1e-10` off the plane's (`|d| ≈ 1e-10`), at
+    /// ε = 1e-12 and K = 10. Its crossings lie on the line where the two
+    /// planes meet, `3e-12` to `1e-8` apart along it, each standing ε off
+    /// both planes: `ε/|d| = 1e-2` across the line in the face, on
+    /// alternate sides. Every pair whose gap along the line is past `Kε`,
+    /// read exactly from the stored numbers, is keyed in that order by
+    /// [`face_line`] and [`geom::Line::height`], as `line_pairs` keys them.
+    ///
+    /// The plain cross product of the two normals turns `d̂` by about
+    /// `u/|d| = 1e-6`, moving a key by that times `1e-2`: on these poses
+    /// it reverses decided gaps, which the row also shows, so the poses
+    /// reach what the posing is for. Red where `face_line` is the plain
+    /// cross product.
+    #[test]
+    fn a_nearly_parallel_faces_crossings_are_keyed_in_their_true_order() {
+        let (eps, k) = (1e-12, 10.0);
+        let sine = 1e-10;
+        let seeds = [
+            ((0.3, -0.7, 0.648), (0.9, 0.2, -0.1)),
+            ((-0.41, 0.123, 0.9), (0.05, 1.0, 0.3)),
+            ((0.577, 0.577, 0.577), (1.0, -1.0, 0.0)),
+            ((0.1, 0.2, -0.97), (0.7, -0.3, 0.2)),
+            ((-0.8, -0.35, 0.2), (0.33, -0.9, 0.61)),
+            ((0.25, 0.95, -0.15), (-0.6, 0.1, 0.8)),
+            ((0.62, -0.13, -0.77), (0.2, 0.9, -0.4)),
+            ((-0.05, 0.71, 0.70), (0.99, 0.02, 0.11)),
+        ];
+        let gaps = [3e-12, 1e-8, 2e-11, 4e-10, 7e-12, 3e-9, 1.5e-11, 6e-11];
+        let (mut decided, mut plain_reversed) = (0, 0);
+        for (pose, ((ax, ay, az), (bx, by, bz))) in seeds.into_iter().enumerate() {
+            let e3 = unit(Vec3::new(ax, ay, az));
+            let v = Vec3::new(bx, by, bz);
+            let e1 = unit(v - e3 * v.dot(e3));
+            let e2 = e3.cross(e1);
+            let plane = e3;
+            let face = unit(e3 + e2 * sine);
+            let exact = exact_cross(face, plane);
+            let d = Vec3::new(
+                exact[0].estimate(),
+                exact[1].estimate(),
+                exact[2].estimate(),
+            );
+            let across = unit(face.cross(d));
+            let lateral = eps / d.norm();
+            let origin = Point3::new(0.31, -0.22, 0.17);
+            let mut t = 0.0;
+            let points: Vec<Point3<f64>> = (0..=gaps.len())
+                .map(|i| {
+                    if i > 0 {
+                        t += gaps[i - 1];
+                    }
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    origin + unit(d) * t + across * (side * lateral)
+                })
+                .collect();
+            let posed = geom::Line {
+                origin,
+                dir: geom_core::UnitVec3::squared(face_line(face, plane)),
+            };
+            let plain = geom::Line {
+                origin,
+                dir: geom_core::UnitVec3::squared(face.cross(plane)),
+            };
+            for i in 0..points.len() {
+                for j in 0..i {
+                    let truth = exact_gap(points[i], points[j], &exact);
+                    if truth.abs() <= k * eps * d.norm() {
+                        continue;
+                    }
+                    decided += 1;
+                    let key =
+                        |line: &geom::Line<f64>| line.height(points[i]) - line.height(points[j]);
+                    assert!(
+                        key(&posed).signum() == truth.signum(),
+                        "pose {pose}: crossings {j} and {i}, {:e} apart along the line, keyed \
+                         {:e} apart",
+                        truth / d.norm(),
+                        key(&posed)
+                    );
+                    if key(&plain).signum() != truth.signum() {
+                        plain_reversed += 1;
+                    }
+                }
+            }
+        }
+        assert!(decided > 100, "the poses decide their gaps: {decided}");
+        assert!(
+            plain_reversed > 0,
+            "the plain cross product reverses a decided gap on these poses ({decided} decided)"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod line_claim_rows {
+    use super::*;
+    use crate::splitting::parallel_face_rows::{BEND, bent_slab};
+    use geom_core::{Tol, Vec3};
+
+    /// The top face's crossings paired along its line by [`line_pairs`],
+    /// for a slab `len` along its bent side and `deep` deep, against the
+    /// plane hinged on that side through its middle vertex and turned
+    /// `theta` per unit of depth: four crossings on the hinge line, at
+    /// tenths of the side's length, in and out by turns.
+    fn top_pairs(len: f64, deep: f64, theta: f64) -> Result<usize, JoinError> {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let fx = bent_slab(len, deep, tol);
+        let top = fx.top_face;
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(len / 2.0, BEND, 1.0),
+            Vec3::new(0.0, -theta, 1.0),
+            tol,
+        );
+        let body = crate::test_support::finished("the slab", fx.body, tol);
+        let body = Body::clone(&body);
+        let halves: Vec<HalfEdgeKey> = body.half_edges.keys().take(4).collect();
+        let crossings: Vec<Crossing<f64>> = [0.1, 0.4, 0.6, 0.9]
+            .into_iter()
+            .zip(halves)
+            .enumerate()
+            .map(|(i, (at, half))| Crossing {
+                half,
+                point: Point3::new(at * len, BEND, 1.0),
+                down: i % 2 == 0,
+                leave: Vec3::unit_x(),
+                germ: None,
+            })
+            .collect();
+        let red = SplitReduction {
+            body,
+            plane,
+            sides: SecondaryMap::new(),
+            on_vertices: Vec::new(),
+            null_edges: Vec::new(),
+            apex_germs: SecondaryMap::new(),
+            coincidences: crate::splitting::ReducedRows {
+                rows: Vec::new(),
+                on_margins: SecondaryMap::new(),
+                lies: std::collections::BTreeMap::new(),
+                one_run: Vec::new(),
+            },
+            edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+                crate::lineage::LineageRows::EdgeDivisions(None),
+            ),
+        };
+        line_pairs(&red, top, Vec3::unit_z(), &crossings, band).map(|pairs| pairs.len())
+    }
+
+    /// **A plane face's line is read off its region, not off its
+    /// crossings' spread.** The plane hinged on a slab's side turned
+    /// `0.5ε` per unit of depth:
+    ///
+    /// - the strip 100 along its side and 1 deep lies within `0.5ε` of the
+    ///   plane at every point: the crossings are the plane's contact with
+    ///   it, and keep the book's rule (no pair), though `|d|` times their
+    ///   spread (`0.5ε × 80`) is past the band;
+    /// - the slab 2 along its side and 100 deep stands `50ε` off at its
+    ///   far corners: it crosses the plane along a line, and its crossings
+    ///   pair along it, though `|d|` times their spread (`0.5ε × 1.6`) is
+    ///   within the band.
+    ///
+    /// Red where the line is read off `|d|` levered at the crossings'
+    /// spread.
+    #[test]
+    fn a_plane_faces_line_is_read_off_its_region_not_its_crossings_spread() {
+        let eps = Band::linear(Tol::witness()).unwrap().zero();
+        for k in [0.5, -0.5] {
+            assert_eq!(
+                top_pairs(100.0, 1.0, k * eps).ok(),
+                Some(0),
+                "the strip, {k}·ε per unit: in the plane, the book's rule"
+            );
+            assert_eq!(
+                top_pairs(2.0, 100.0, k * eps).ok(),
+                Some(2),
+                "the slab, {k}·ε per unit: clear, paired along its line"
+            );
+        }
     }
 }

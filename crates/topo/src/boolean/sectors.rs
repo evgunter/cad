@@ -5282,7 +5282,7 @@ mod tests {
                     let split = crate::splitting::bound_side(
                         &body,
                         edge,
-                        geom_brep::ReferenceNormal::of_split_plane(n),
+                        (geom_brep::ReferenceNormal::of_split_plane(n), false),
                         |_| Err::<crate::splitting::PlaneSide, ()>(()),
                         b,
                     )

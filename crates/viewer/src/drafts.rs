@@ -830,13 +830,29 @@ impl ProfileEdit {
         })
     }
 
+    /// **`notation`, in the units the author writes in**
+    /// ([`Self::authored_unit`]).
+    pub(crate) fn authored_notation(&self, notation: Notation) -> Notation {
+        let unit = |arg| self.authored_unit(arg, notation);
+        Notation {
+            length: (unit(StepArg::TargetX).and_then(UnitDef::as_length))
+                .unwrap_or(notation.length),
+            angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
+        }
+    }
+
     /// Apply a row edit to held loop `loop_`, and to what each of its
-    /// rows was loaded as; a row it makes is written in `notation`.
+    /// rows was loaded as; a row it makes is written in `notation`, but one
+    /// inserted with its step already made, which no field has shown, is
+    /// written in the author's units ([`Self::authored_unit`]).
     ///
     /// The edit names rows as the editor draws them, blank rows
     /// included ([`Self::rows`]). A blank row is the editor's alone:
     /// adding, moving or removing one changes no held step, and
-    /// replacing one inserts its step where the row stands.
+    /// replacing one inserts its step where the row stands. A step that
+    /// replaces another is written over it ([`HeldStep::written`]), so
+    /// what both verbs have keeps its formula: its unit, or the variable
+    /// it reads.
     ///
     /// # Errors
     ///
@@ -849,8 +865,16 @@ impl ProfileEdit {
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
         let made = match &edit {
-            RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
-                Some(HeldStep::fresh(*step, notation, &|_| None)?)
+            RowEdit::Replace { index, step }
+                if self.rows[loop_].get(*index) == Some(&Row::Step) =>
+            {
+                let was = &self.loops[loop_][steps_before(&self.rows[loop_], *index)];
+                Some(was.written(*step, notation, &|_| None)?)
+            }
+            RowEdit::Replace { step, .. } => Some(HeldStep::fresh(*step, notation, &|_| None)?),
+            RowEdit::Insert { step, .. } => {
+                let authored = |arg| self.authored_unit(arg, notation);
+                Some(HeldStep::fresh(*step, notation, &authored)?)
             }
             RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
@@ -1312,7 +1336,7 @@ fn program_index(i: usize) -> u32 {
 #[derive(Clone, Debug)]
 pub(crate) enum RowEdit {
     /// Row `index` becomes `step`: a fresh step of the verb the row's
-    /// picker chose, with no number carried across.
+    /// picker chose, written over the step it replaces.
     Replace {
         /// The row.
         index: usize,
@@ -3747,7 +3771,7 @@ mod tests {
             assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
             let placed = sketch::placed_step(
-                Verb::LineTo,
+                (Verb::LineTo, None),
                 None,
                 (&steps[..at], &steps[at..]),
                 None,
@@ -3833,7 +3857,7 @@ mod tests {
         );
         let steps = drawn_steps(edit, &before);
         let placed = sketch::placed_step(
-            Verb::LineTo,
+            (Verb::LineTo, None),
             None,
             (&steps[..4], &steps[4..]),
             None,

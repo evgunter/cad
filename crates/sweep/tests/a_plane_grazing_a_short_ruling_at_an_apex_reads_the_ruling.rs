@@ -19,7 +19,9 @@
 //! The table is what the split returns for each pose at ε = 1e-9 and
 //! 1e-12, by the refusal's arm. It pins the door's outcomes, not their
 //! merit: the convex cone's refusals off `c = 0` are of bodies with an
-//! answer, and two of them are the join's invariant arm.
+//! answer. Turned along the ruling, the cone is clear of the plane at a
+//! known point only on its material's side, and rule (b), which needs the
+//! other, refuses it (`SectorReading::ClearOnItsNeighboursSide`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -108,8 +110,8 @@ fn arm(got: &Result<topo::splitting::SplitResult<f64>, topo::splitting::SplitErr
 }
 
 /// The arm the table holds for `body` in pose `how` at turn `c` under
-/// normal sign `s`, at `eps`.
-fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
+/// normal sign `s`; it is the same at both ε.
+fn tabled(body: &str, how: &str, c: f64, s: f64) -> &'static str {
     let in_band = c.abs() == 0.05;
     match (body, how) {
         ("cone", _) if c == 0.0 => {
@@ -120,14 +122,9 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
             }
         }
         ("cone", _) if in_band => "Reduce(SliverSector",
-        ("cone", "along") if c > 0.0 => {
-            if eps == 1e-9 {
-                "Join(Section"
-            } else {
-                "Join(OpenConicChord"
-            }
-        }
-        ("cone", "along") => "Join(SectionInvariant",
+        // Rule (a) reads the wall clear at a known point on the material's
+        // side only, and rule (b) refuses the side it was not shown.
+        ("cone", "along") => "Reduce(SliverSector",
         ("cone", _) => "Join(UnpairedLooseEnds",
         ("pit", "about") if in_band => "Reduce(SliverSector",
         _ => "Reduce(KnifeEdge(KnifeEdge",
@@ -166,7 +163,7 @@ fn reads_its_table(
                 let got = split(&body, &plane, tol);
                 assert_eq!(
                     arm(&got),
-                    tabled(name, how, c, s, eps),
+                    tabled(name, how, c, s),
                     "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
                     format!("{got:?}")
                 );

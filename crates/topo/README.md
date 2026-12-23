@@ -241,8 +241,12 @@ record at rest is held to the same facts. A reading against it is
 has no record contradicts nothing. If its sides are wrong the *body* is
 at fault (`CuspEdgesMissing`, `MaterialOnBothSides`).
 
-- *`Rest`*: one surface over the whole extent used, senses opposed, and
-  an overlap that is definitely positive (C3).
+- *`Rest`*: one surface, every point of each face Zero against the
+  other's carrier over the face's own region (`AllZero`,
+  `crates/geom-core/README.md`, "The consumed extent"), senses opposed,
+  and an overlap that is definitely positive (C3). A point known on a
+  face past the band from the other's carrier (`SomeNonzero`) rules it
+  out.
 - *`Tangent`*: the surfaces within ε along the curve, normals parallel,
   and `κ_rel` clear of zero. Two samples whose normals agree at one and
   oppose at the other have a crossing between them.
@@ -677,7 +681,9 @@ Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
 is decided again.** An edge's class, a tied vertex, a pole: the question
-reads them from the verdict.
+reads them from the verdict. At a tied vertex of two edges that is the
+side, its direction and the part it was read over, and the question
+reads the bends over its own cells against it.
 
 **Faces that share nothing** are more than K·ε apart.
 
@@ -851,6 +857,49 @@ inside both proves it (`interior_witness`). Where to look is a hint, and
 each point is certified, so the choice of hints changes only what
 declines. Declining never means that there is no overlap.
 
+## What a split reads of a face at a vertex on its plane `[topo.split-face]`
+
+**A split acts on a claim about the face's own points**
+(`crates/geom-core/README.md`, "The consumed extent"), **or on the wedge
+of an edge**: one that lies on the plane, or the one that the cut would
+leave. How the plane stands to the face's tangent plane at the vertex
+licenses no act by itself. The acts, in order:
+
+- **The face lies in the plane** where its region is `AllZero` against
+  the plane, whatever its kind. It goes whole with its material.
+- **The cut leaves a knife edge** where the material between the plane
+  and the face has a wedge of angle zero at the vertex.
+  - This is the reading that tier 3 makes of an edge, taken across the
+    edge that the cut leaves, over the face's own run from the vertex.
+    Where the plane does not lean across the face, it is a tangency. At
+    a cone's apex it is taken along each ruling on the plane that bounds
+    a sector of the face there. It refuses in band where neither a
+    crease nor a tangency is decided.
+  - A split leaves on a tangent line what any operation does (C7): one
+    cusp edge for each crescent of material, legal where tier 3 decides
+    it. The rest of that edge is tier 3's to read, on the result.
+  - *Not yet*: no split builds the cusp edges, so a tangency refuses as
+    unbuilt
+    (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+    Today only the face of a cylinder or a cone with its material
+    outside can leave one.
+- **An edge on the plane with a corner goes by its own wedge.**
+- **An edge on the plane without one goes to the side that its
+  neighbours about the vertex both lie on**, where every face beside it
+  is `AllOnSideOrZero` there over its region. So does a direction drawn
+  in a face whose own side is not decided. Otherwise the split refuses:
+  as two readings that disagree where a known point of the face stands
+  on the other side, and else in band or unread.
+
+Two acts that give one thing two sides are a disagreement, and refuse.
+So is a face `AllOnSideOrZero` of one side with an edge at the vertex
+read on the other. Nothing else is asked of a face, so one that only
+crosses the plane owes no claim.
+
+*Not yet*: the split still reads a curved face by its tangent plane at
+the vertex
+(`work/lever/parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex.md`).
+
 ## One record per coincidence verdict `[topo.one-record]`
 
 **Faces decided to be on one surface end on one surface record** (DESIGN
@@ -919,5 +968,6 @@ comes from structure is one record already.
 ## Open
 
 - A tangent line whose thin wedges are material, inside one result,
-  should be two knife edges. No operation builds them
+  should be two knife edges. No operation builds them yet, a split
+  tangent to a hole's wall included
   (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).

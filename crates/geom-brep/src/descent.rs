@@ -27,8 +27,9 @@
 //! keeps a bracket of two ends, not one bound, and its round cuts one
 //! pair of a frontier, so a round that moves neither end is the common
 //! case while pairs tied at the least low are worked through. Its stall
-//! counts cuts that take no pair off those, at a patience measured in
-//! cuts rather than this module's [`PATIENCE`].
+//! counts cuts whose halves do not rise off their pair's low (by a share
+//! of it, where it is below zero), at a patience measured in cuts rather
+//! than this module's [`PATIENCE`].
 //!
 //! - **Paying** is measured against the LOWEST certified bound any
 //!   round reached ([`Descent`]): a round that does not lower it is

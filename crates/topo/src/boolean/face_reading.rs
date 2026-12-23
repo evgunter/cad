@@ -47,7 +47,7 @@
 
 use geom_brep::curve_face::{
     CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan, Place, Pose, StoreRefusal,
-    Stored, StoresCrossing, TrimMember, Undecided, stored_beside,
+    Stored, StoresCrossing, Undecided,
 };
 use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
@@ -58,6 +58,7 @@ pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distanc
 use super::BooleanDecision;
 use super::BooleanError;
 use super::TrimUnread;
+use super::carrier_cross::MetMember;
 use super::carrier_touch::{edge_clear_of_ball, gap_clears};
 use super::stretch_reading::RunOutcome;
 use crate::body::Body;
@@ -365,7 +366,7 @@ enum TrimSide<T: Real> {
     /// Neither one with a boundary member nor shown apart from every one.
     Unresolved(TrimWhy),
     /// One with a member, at a parameter this scalar does not store
-    /// ([`stored_beside`]).
+    /// ([`geom_brep::curve_face::stored_beside`]).
     Unstored(StoreRefusal),
 }
 
@@ -439,12 +440,21 @@ enum OnTheTrim<T: Real> {
     /// At this one place: its parameter, its point, and the member there.
     At(T, Point3<T>, super::reduce::Placed),
     /// At one whose parameter this scalar does not store
-    /// ([`stored_beside`]).
+    /// ([`geom_brep::curve_face::stored_beside`]).
     Unstored(StoreRefusal),
     /// At none.
     Apart,
     /// The span does not say.
     Unread(TrimWhy),
+}
+
+/// A point of a crossing's span on a face's boundary: its parameter, the
+/// point, the cell it is placed on, and the member it was found on.
+struct OnMember<T: Real> {
+    t: T,
+    p: Point3<T>,
+    placed: super::reduce::Placed,
+    met: MetMember<T>,
 }
 
 /// **The boundary member of `face` the crossing `stored` is one meeting
@@ -457,9 +467,10 @@ enum OnTheTrim<T: Real> {
 /// The span is read over the part that can hold such a point
 /// ([`geom_brep::curve_face::Stored::near`]). The points are the boundary
 /// pass's meetings and, where the pass could not read a member, the
-/// span's closest to each edge. They go in one list, each asked the same two
-/// questions (is it on the crossing's stretch, which member holds it), and
-/// one answer is read off the list:
+/// span's closest to each edge, where the edge's own closest point there is
+/// not decided apart from it. They go in one list, each with the member it
+/// was found on and asked the same two questions (is it on the crossing's
+/// stretch, which member holds it), and one answer is read off the list:
 ///
 /// - two places decided apart cannot both be the crossing, nor can a place
 ///   whose stretch is undecided be left out: the span does not say;
@@ -520,7 +531,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             .map(|on| on.map(|(at, margin)| Placed::At(at, Some(margin))))
             .map_err(|e| super::reduce::esc(e, face_is, face))
     };
-    let mut places: Vec<(T, Point3<T>, Placed)> = Vec::new();
+    let mut places: Vec<OnMember<T>> = Vec::new();
     let mut stretch = None;
     for m in located.meetings() {
         let Hit::On { t, .. } = m.on_span else {
@@ -536,7 +547,12 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         }
         let p = span.carrier().eval(t);
         match on_member(p)? {
-            Some(placed) => places.push((t, p, placed)),
+            Some(placed) => places.push(OnMember {
+                t,
+                p,
+                placed,
+                met: MetMember::of(&boundary, m.on_boundary),
+            }),
             None => return Err(super::reduce::disagree()),
         }
     }
@@ -547,9 +563,9 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         !matches!(until(stored.at().max(lo).min(hi)), Between::Leaves)
     });
     if unread.is_some() {
-        for edge in &boundary.edges {
-            let edge = Span::new(edge.curve.carrier(), edge.curve.params());
-            let t = near.beside(&edge, stored.at(), band);
+        for member in &boundary.edges {
+            let edge = Span::new(member.curve.carrier(), member.curve.params());
+            let (t, u) = near.beside(&edge, stored.at(), band);
             let p = span.carrier().eval(t);
             if !matches!(span.place_param(t, band), Ok(Place::Inside)) {
                 continue;
@@ -557,19 +573,28 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             let Ok(Some(placed)) = on_member(p) else {
                 continue;
             };
+            // On the boundary, but by another point than the pair's.
+            if gap_clears((p - edge.carrier().eval(u)).norm(), T::zero(), band) {
+                continue;
+            }
             match until(t) {
                 Between::Leaves => {}
                 Between::Undecided(diag) => {
                     stretch.get_or_insert(diag);
                 }
-                Between::Stays => places.push((t, p, placed)),
+                Between::Stays => places.push(OnMember {
+                    t,
+                    p,
+                    placed,
+                    met: MetMember::on(member, u),
+                }),
             }
         }
     }
-    let apart = |(i, a): (usize, &(T, Point3<T>, Placed))| {
+    let apart = |(i, a): (usize, &OnMember<T>)| {
         places[..i]
             .iter()
-            .any(|b| gap_clears((a.1 - b.1).norm(), T::zero(), band))
+            .any(|b| gap_clears((a.p - b.p).norm(), T::zero(), band))
     };
     if places.iter().enumerate().any(apart) {
         return Ok(OnTheTrim::Unread(TrimWhy::Unread(TrimUnread::TwoPlaces)));
@@ -579,27 +604,19 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             diag.map_or(TrimWhy::Unread(TrimUnread::Stretch), TrimWhy::InBand),
         ));
     }
-    if let Some((t, _, placed)) = places.into_iter().next() {
+    if let Some(OnMember { t, placed, met, .. }) = places.into_iter().next() {
         // The body stores this parameter, so it leaves with the tangent of
         // the meeting it is: a search's own iterate has none at a dual over
         // an enclosure.
-        let edge;
-        let member = match placed {
-            Placed::At(FaceContainment::OnEdge(key), _) => {
-                let on = boundary.edges.iter().find(|e| e.key == key);
-                let on = on.ok_or_else(super::reduce::disagree)?;
-                edge = Span::new(on.curve.carrier(), on.curve.params());
-                TrimMember::Edge(&edge)
-            }
-            Placed::At(FaceContainment::OnVertex(v), _) => TrimMember::Vertex(
-                super::ops::vertex_point(y, v).ok_or_else(super::reduce::disagree)?,
-            ),
-            _ => return Err(super::reduce::disagree()),
+        let Placed::At(at, _) = placed else {
+            return Err(super::reduce::disagree());
         };
-        return Ok(match stored_beside(t, span, member, band) {
-            Ok(t) => OnTheTrim::At(t, span.carrier().eval(t), placed),
-            Err(why) => OnTheTrim::Unstored(why),
-        });
+        return Ok(
+            match super::carrier_cross::stored_at(y, span, (t, at), met)? {
+                Ok(t) => OnTheTrim::At(t, span.carrier().eval(t), placed),
+                Err(why) => OnTheTrim::Unstored(why),
+            },
+        );
     }
     Ok(unread.map_or(OnTheTrim::Apart, |u| OnTheTrim::Unread(boundary_why(u.why))))
 }

@@ -130,7 +130,7 @@ Read against origin/main `2f10bc9a4d` (2026-10-09). Read-only lane.
 | 11c | `solid_contain.rs:2770` | same fn | `bool_wall_trim` decided Zero on the azimuth margin (on the window edge) | D/U | Retired (PR 4607): not a graze; the nonzero gate's rejection, as `PointInSolidError::NarrowWindowUnread` (cause on INSIDE's `wall-piece-coverage-reads-a-collapsing-cosine-margin`) |
 | 12 | `solid_contain.rs:3530` | `latitude_extremes` | No boundary levels: a structural empty | P(k) | Retired (PR 4607): the empty set is a whole sphere, answered as the unconstrained trim; `latitude_extremes` takes a non-empty set by type |
 | 13 | `boolean/plane_eq.rs:363` | `unreadable_norm` | A norm decided negative: operand poison | P | Ending is owned by TOPO's `boolean-unreadable-norm-ends-as-a-kernel-defect` (released from the D10 hold) |
-| 14 | `boolean/carrier_eq.rs:190` | `CoincidenceMeasure::decide` | Datum not finite | P | `Unreadable` arm: fine |
+| 14 | `boolean/carrier_eq.rs:190` | `CoincidenceMeasure::decide` | Datum not finite | P | `Poisoned` arm: fine |
 | 15 | `carrier_eq.rs:729` | `definite` (3 callers: `:812`, `:849`, `:888`) | A declared pair **definitely** distinct → `Contradicted{fact, diag}`. The doc says "the rung keeps no measure" | **D** | **D10** (declared pairs) |
 | 16 | `boolean/mod.rs:5195` | `sense_contradiction` | A structural sense bit contradicts the class; no `decide` ran. The `INVALID` is only a predicate label | D (label) | **D10** |
 | 17 | `boolean/mod.rs:5522` | `verify_tangency_declaration` (`label`) | Labels on findings that `decide` calls under their own names decided definitely | D (label) | **D10** |

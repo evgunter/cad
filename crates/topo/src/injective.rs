@@ -2482,7 +2482,7 @@ fn vec_hull(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
 
 /// The chart's partials `(Φ_u, Φ_v, Φ_uv)` enclosed over a chart
 /// rectangle ([`rect_jet`]): a rectangle's jet.
-type RectJet = (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>);
+pub(crate) type RectJet = (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>);
 
 /// **`(S_u, S_v, S_uv)` over the chart rectangle `u × v`**, enclosed: a
 /// spline chart's off its restricted net
@@ -2496,7 +2496,7 @@ type RectJet = (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>);
 /// so it reads such a gap as one point (one chart point being one image
 /// point), while `crate::order_two::depth_within` refuses a lever that is not
 /// finite, zero depth or not.
-fn rect_jet(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> RectJet {
+pub(crate) fn rect_jet(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> RectJet {
     match s {
         Surface::Nurbs(net) => net.rect_jet(u, v).unwrap_or_else(|| {
             let whole = whole_space();

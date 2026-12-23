@@ -54,28 +54,25 @@ fn rest_two_peg_reaches_downstream_of_classification() {
     let out = topo::union(&bored, &peg, Tol::witness());
     let log = bracket.finish();
     let v = log.verdicts;
-    // The carrier ladder's cylinder reading ran — the glued descent
-    // executed rather than being skipped past (telemetry from birth) —
-    // and read every glued wall pair coincident: the peg
-    // fills the bore exactly, so each reach decides zero, and none
-    // escalates.
-    let reach: Vec<_> = v
+    // The face-pair door's claims ran — the glued descent executed
+    // rather than being skipped past (telemetry from birth) — and read
+    // the glued wall pairs coincident: the peg fills the bore exactly, so
+    // every point of each wall decides zero against the other's carrier,
+    // and no claim escalates.
+    let every: Vec<_> = v
         .iter()
-        .filter(|x| x.predicate == "carrier_cyl_reach")
+        .filter(|x| x.predicate == "carrier_pair_every_point")
         .collect();
     assert!(
-        !reach.is_empty(),
-        "carrier_cyl_reach never reached the funnel — the glued descent did not run"
+        every.iter().any(|x| x.sign == geom_core::Sign::Zero),
+        "carrier_pair_every_point never read a pair coincident — the glued descent did not run"
     );
     assert!(
-        reach.iter().all(|x| x.sign == geom_core::Sign::Zero),
-        "every glued wall pair reads coincident: {reach:?}"
-    );
-    assert!(
-        !log.escalations
-            .iter()
-            .any(|e| e.source.predicate == Some("carrier_cyl_reach")),
-        "no glued wall pair's reach escalates: {:?}",
+        !log.escalations.iter().any(|e| matches!(
+            e.source.predicate,
+            Some("carrier_pair_every_point" | "carrier_pair_every_floor")
+        )),
+        "no glued wall pair's claim escalates: {:?}",
         log.escalations
     );
     match out {

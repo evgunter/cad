@@ -67,15 +67,53 @@ fn want(theta: f64, about: About) -> f64 {
     }
 }
 
+/// What a pose answers at one of the suite's ε rows: a body, or the
+/// typed refusal, by the predicate that escalated or the refusal's name.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Want {
+    Builds,
+    Escalates(&'static str),
+    Refuses(&'static str),
+}
+
+/// **What each pose answers at each ε the suite runs at**, the same in
+/// both orders. At `1e-6` the hair `1e-8` is a hundredth of the zero
+/// band and the union builds; `1e-6` turns the axes by one zero band and
+/// the cylinders' parallelism escalates. At `1e-9`, turned `1e-8` about x
+/// (ten zero bands, the escalate edge), the face-pair door reads the
+/// walls' tilt in band and the curve meeting the face grazes its belly in
+/// band; about y the pierce is a kind the curved lane does not read. At
+/// `1e-12` the bisector's side (about x) and the material's entry (about
+/// y) escalate. `None` at any other ε: there the row asks only for a body
+/// at the closed form or a typed refusal.
+fn pinned_at_eps(theta: f64, about: About) -> Option<Want> {
+    let eps = geom_core::Band::linear(tol())
+        .expect("the witness band")
+        .zero();
+    let bisector = Want::Escalates("bool_sector_bisector_side");
+    let entry = Want::Escalates("enters_material");
+    Some(match (eps, theta, about) {
+        (1e-6, 1e-8, _) => Want::Builds,
+        (1e-6, 1e-6, _) => Want::Escalates("cc_axes_parallel"),
+        (1e-9, 1e-8, About::X) => Want::Escalates("curve_face_pose_belly_graze"),
+        (1e-9, 1e-8, About::Y) => Want::Refuses("CurvedPierceUnsupported"),
+        (1e-9 | 1e-12, 1e-6, About::X) | (1e-12, 1e-8, About::X) => bisector,
+        (1e-9 | 1e-12, 1e-6, About::Y) | (1e-12, 1e-8, About::Y) => entry,
+        _ => return None,
+    })
+}
+
 /// The union in both orders: a body is a legal operand at the closed
 /// form's volume; anything else is a typed refusal, which a `Result` is by
-/// construction, so what the row catches is a panic or a wrong body.
+/// construction, so what the row catches is a panic or a wrong body; and
+/// at the suite's ε rows each order answers as [`pinned_at_eps`] pins it.
 fn unions_or_refuses(theta: f64, about: About) {
     let (a, b) = (rod(SketchPlane::xy(), (0.0, 0.0)), turned_rod(theta, about));
+    let pinned = pinned_at_eps(theta, about);
     let mut fails = Vec::new();
     for (order, (p, q)) in [("rod, turned", (&a, &b)), ("turned, rod", (&b, &a))] {
         let what = format!("θ={theta:e} about {about:?}, {order}");
-        match topo::union(p, q, tol()) {
+        let got = match topo::union(p, q, tol()) {
             Ok(BooleanResult::Body(r)) => {
                 assert_legal_operand(&what, &r.body, tol());
                 let (got, want) = (volume(&what, &r.body), want(theta, about));
@@ -83,9 +121,29 @@ fn unions_or_refuses(theta: f64, about: About) {
                     fails.push(format!("{what}: volume {got}, want {want}"));
                 }
                 eprintln!("{what}: builds, volume {got}");
+                Some(Want::Builds)
             }
-            Ok(BooleanResult::Empty) => fails.push(format!("{what}: empty")),
-            Err(e) => eprintln!("{what}: refuses {e:?}"),
+            Ok(BooleanResult::Empty) => {
+                fails.push(format!("{what}: empty"));
+                None
+            }
+            Err(e) => {
+                eprintln!("{what}: refuses {e:?}");
+                Some(match &e {
+                    topo::BooleanError::Escalated { diag, .. } => {
+                        Want::Escalates(diag.predicate.unwrap_or("?"))
+                    }
+                    topo::BooleanError::CurvedPierceUnsupported { .. } => {
+                        Want::Refuses("CurvedPierceUnsupported")
+                    }
+                    _ => Want::Refuses("another refusal"),
+                })
+            }
+        };
+        if let Some(pin) = pinned
+            && got != Some(pin)
+        {
+            fails.push(format!("{what}: {got:?}, pinned {pin:?}"));
         }
     }
     report(&format!("θ={theta:e} about {about:?}"), &fails);

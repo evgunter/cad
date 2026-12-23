@@ -352,10 +352,13 @@ fn aligned_tops_over_a_wide_box_sharing_no_area_read_thin_and_name_the_span() {
 /// `x ↦ x - d - t (z - ½)`: `d` a box of both signs reaching `0.99 e`, `t`
 /// a box of both signs half the zero edge wide, so Door 1 reads the walls'
 /// tilt zero and their offset undecided, while the deepest member sinks a
-/// corner `0.99 e + t/4` past the band's edge. At `f64`, that member:
-/// the corner is decided sunk past the band. Both may overlap. Red where
-/// the pair is read thin off Door 1's offset at the wall's middle, which
-/// does not see the tilt's lever to the corner.
+/// corner `0.99 e + t/4` past the band's edge: the box may overlap. At
+/// `f64`, that member: the corner is decided sunk past the band, so each
+/// wall is parted from the other's plane and the census decides the
+/// overlap, a vertex inside the other solid and two edges piercing its
+/// wall, which is stronger than may. Red where the pair is read thin off
+/// Door 1's offset at the wall's middle, which does not see the tilt's
+/// lever to the corner, or where the member's overlap goes unreported.
 #[test]
 fn a_corner_sinking_past_the_band_under_walls_in_band_may_overlap() {
     let (e, z) = (band().escalate(), band().zero());
@@ -389,20 +392,35 @@ fn a_corner_sinking_past_the_band_under_walls_in_band_may_overlap() {
         describe_as_intersections(&mut body, tol);
         body
     };
-    let geo = snapshot(&member);
-    let cands = Candidates::build(&member, &geo, band(), CensusStrategy::Realized, None);
+    // At f64 each wall holds a corner decided past the band from the
+    // other's plane (the brick's sinks 0.99e + z/8, just past e), so the
+    // two carriers answer for the area the walls share and the planar arm
+    // leaves the pair to the sweeps. They decide what the pair's finding
+    // only said may be: a vertex of the brick inside the cube's material,
+    // and its edges piercing the cube's wall.
+    let unread = unread_of(&member);
+    assert!(unread.is_empty(), "f64: each wall is parted: {unread:?}");
     let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
-    let unread = planar_face_pairs(&member, &geo, band(), lane, &cands).unread;
+    let findings = census_and_certify(&member, &Default::default(), band(), tol, lane);
+    let pierces = findings
+        .iter()
+        .filter(|f| {
+            matches!(
+                f,
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeFacePierce { .. },
+                    ..
+                }
+            )
+        })
+        .count();
     assert!(
-        matches!(
-            unread[..],
-            [UnreadPair {
-                reason: Undecidable::MayOverlap,
-                read: UnreadOf::Sunk,
-                ..
-            }]
-        ),
-        "f64, the deepest member: the walls' pair, a corner sunk past the band: {unread:?}"
+        pierces == 2
+            && findings
+                .iter()
+                .any(|f| matches!(f, ValidationError::InstanceInterference { .. })),
+        "f64, the deepest member: a vertex of the brick decided inside the cube, two edges \
+         piercing its wall: {findings:?}"
     );
 }
 
@@ -453,4 +471,89 @@ fn a_face_inside_the_band_reads_thin_beside_one_sunk_past_it() {
         ),
         "the brick's corners sink inside the band: the walls' pair is thin: {unread:?}"
     );
+}
+
+/// Two prisms in one body at `f64`: the unit cube, and `profile`
+/// extruded over `z` and placed by `map`, every face described as the
+/// intersection of its neighbours.
+fn cube_and(
+    profile: &[(f64, f64)],
+    z: (f64, f64),
+    map: impl Fn(f64, f64, f64) -> Point3<f64>,
+) -> Body<f64> {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        (0.0, 1.0),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    prism_ops(&mut body, profile, z, map, FaceGeometry::Certified, tol);
+    describe_as_intersections(&mut body, tol);
+    body
+}
+
+/// The planar arm's unread pairs over `body` at `f64`.
+fn unread_of(body: &Body<f64>) -> Vec<UnreadPair> {
+    let geo = snapshot(body);
+    let cands = Candidates::build(body, &geo, band(), CensusStrategy::Realized, None);
+    let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
+    planar_face_pairs(body, &geo, band(), lane, &cands).unread
+}
+
+/// **Two carriers answer for the shared area where each face is parted,
+/// and these good bodies gain no finding.** Each pair below is two
+/// carriers, and each face of it holds a point decided past the band
+/// from the other's carrier, so the planar arm leaves it to the sweeps,
+/// as it did: a wedge resting on the cube's top by an edge; a plank
+/// tilted 10° about its own edge on the cube's top, crossing it; walls
+/// standing `2e` apart; and a second cube meeting the first at a face,
+/// for its perpendicular pairs (its flush walls are one carrier). Red
+/// where every two-carrier pair is read on a face's own reading, as the
+/// wedge and the plank then read thin.
+#[test]
+fn good_bodies_whose_two_carriers_are_each_parted_gain_no_finding() {
+    let e = band().escalate();
+    let (s, c) = 10.0_f64.to_radians().sin_cos();
+    let bodies: [(&str, Body<f64>); 4] = [
+        (
+            "a wedge resting on the top by an edge",
+            cube_and(
+                &[(0.5, 0.0), (0.8, 0.5), (0.2, 0.5)],
+                (-0.75, -0.25),
+                |x, y, z| Point3::new(x, -z, 1.0 + y),
+            ),
+        ),
+        (
+            "a plank tilted 10° about its edge on the top, crossing it",
+            cube_and(
+                &[(0.0, 0.0), (1.0, 0.0), (1.0, 0.2), (0.0, 0.2)],
+                (-1.5, 0.5),
+                |u, h, z| Point3::new(0.2 + u * c - h * s, -z, 1.0 + u * s + h * c),
+            ),
+        ),
+        (
+            "walls 2e apart",
+            cube_and(
+                &[(0.0, 0.25), (1.0, 0.25), (1.0, 0.75), (0.0, 0.75)],
+                (0.25, 0.75),
+                |x, y, z| Point3::new(x + 1.0 + 2.0 * e, y, z),
+            ),
+        ),
+        (
+            "two cubes meeting at a face",
+            cube_and(
+                &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                (0.0, 1.0),
+                |x, y, z| Point3::new(x + 1.0, y, z),
+            ),
+        ),
+    ];
+    for (name, body) in &bodies {
+        let unread = unread_of(body);
+        assert!(unread.is_empty(), "{name}: no unread pair: {unread:?}");
+    }
 }

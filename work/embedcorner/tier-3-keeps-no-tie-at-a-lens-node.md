@@ -56,8 +56,11 @@ What the unit makes true:
   whose reading this is). It shares its form with the link's lens reading
   (`link::second_order`) and does not make a second one.
 - Where a rim is a shared crease, tier 3 takes the sign of check 4's
-  closing reading (`geom_brep::contact::end_read`, which today drops the
-  end and the order it closed at) and does not decide that number again.
+  closing reading (`geom_brep::contact::end_read`, kept with its end and
+  order as `Tier3Facts::closes`) and does not decide that number again. It
+  is the crease's sign at that order to within ε, as a distance between the
+  faces, and not the sine's derivative at the vertex
+  (`geom_brep::contact::CloseOrder`).
 - `injective::pencil` and its one-arc form keep the factors' signs and the
   rest within ε, look the fact up, hold the side they prove to it, and lose
   every rate levered at an extent. With no fact the question refuses,

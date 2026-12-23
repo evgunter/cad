@@ -397,8 +397,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   [`geom::cover::Cover::range_along`]), a sound bound on the whole edge
 ///   whatever its kind. An affine function's largest magnitude over a
 ///   planar region is reached on its boundary, so that bounds it on the
-///   face's whole region ([`boundary_pieces`], the reader the
-///   face-pair door reads two planes' gap by). An edge with no cover
+///   face's whole region ([`boundary_pieces`]). An edge with no cover
 ///   reads nothing ([`ClassUnread::EdgeUnbounded`]).
 /// - **Two descriptions of one curved kind** (sphere, cylinder, cone,
 ///   torus). The displacement's closed-form upper bound between them over
@@ -595,9 +594,7 @@ impl<T: Decide> Worst<T> {
 /// An affine function's largest magnitude over a planar region is
 /// reached on its boundary, so these pieces bound one over the face's
 /// whole region ([`PlaneGap::at`]). The class reading reads a moved
-/// face's own plane against the kept one by them ([`worst_cell`]), and
-/// the face-pair door two planes' gap over the faces it decides
-/// ([`crate::boolean::carrier_pair_decided`]).
+/// face's own plane against the kept one by them ([`worst_cell`]).
 ///
 /// # Errors
 ///
@@ -629,7 +626,7 @@ pub(crate) fn boundary_pieces<T: geom_brep::ScalarLanes>(
             }
             continue;
         }
-        // cover-reader: refuses — a planar face's curved boundary edge is a piece of the face's region as its cover (geom_brep::plane_gap::RegionPiece), over which the class reading and the face-pair door read one plane gap (geom_brep::plane_gap::PlaneGap): a looser cover reads the edge farther off, so the class refuses sooner and the door's gap leaves Zero sooner, which refuses the pair (the gap decides only Zero or an undecided straddle), never holds either the edge leaves
+        // cover-reader: refuses — a planar face's curved boundary edge is a piece of the face's region as its cover (geom_brep::plane_gap::RegionPiece), over which the class reading reads one plane gap (geom_brep::plane_gap::PlaneGap): a looser cover reads the edge farther off, so the class refuses sooner (the gap decides only Zero or an undecided straddle), never holds one the edge leaves
         match crate::cover::edge_cover(body, edge) {
             Ok(cover) => visit(EntityId::Edge(edge), RegionPiece::cover(cover)),
             Err(crate::cover::EdgeUncovered::Scaffold) => {}
@@ -643,8 +640,8 @@ pub(crate) fn boundary_pieces<T: geom_brep::ScalarLanes>(
 /// anywhere over its region**: the displacement's closed-form upper
 /// bound between the two descriptions over the ball holding the face
 /// ([`geom_brep::carrier_eq::displacement_over`]), the ball its
-/// cover's ([`crate::cover::face_cover`]), as a face-pair verdict reads
-/// it.
+/// cover's ([`crate::cover::face_cover`]): the carrier ladder's sum
+/// bound, a bound from above, so it holds a class only where it holds.
 ///
 /// # Errors
 ///

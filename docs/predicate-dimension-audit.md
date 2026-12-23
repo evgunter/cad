@@ -763,11 +763,11 @@ which is what actually moves the number.
 | splitting/order.rs (`lex_cmp`) | split_join_order_u/v | coordinate difference (m) vs the EXACT bit-level band (deliberate total-order device, documented) | m | OK (note N6) |
 | splitting/order.rs (`sort_along`) | split_join_line_order | how far one of a face's crossings lies past another along its section (m) vs the run's band: a real distance apart or one point. A planar face's is the difference of along-line coordinates; a curved face's is the eccentric-anomaly difference times the conic's speed halfway, the arc length to second order | m | OK (CLEAVE) |
 | splitting/order.rs (`group_coincident`), splitting/join.rs (`conic_pairs`) | split_join_line_gap | the same gap between successive sorted crossings of one face (m), and across a conic's branch cut, vs the run's band: Zero is one point, Positive two | m | OK (CLEAVE) |
-| splitting/join.rs (`line_pairs`) | split_join_face_line | `|n_face × n_plane|` levered by the face's crossings' spread (m): the face's section line exists | m | OK (CLEAVE) |
+| splitting/join.rs (`line_pairs`) | split_join_face_line / split_join_face_line_floor / split_join_face_line_clear | the plane face's stand-off from the split plane over its region (`geom_brep::claim::all_points_as`: the range of the plane's signed distance over the face's cover, m), and where that range is in band, a point known on the face read past the band (`claim::some_point_as`: its signed distance, m): the face's section line exists | m | OK (CLEAVE; U2a) |
 | splitting/join.rs (`ruling_pairs`) | split_join_ruling_side | a crossing's distance from one section ruling less its distance from the other (m): which ruling it lies on, Zero where the rulings meet (a cone's apex) | m | OK (CLEAVE) |
 | splitting/join.rs (`ruling_pairs`) | split_join_ruling_germ | a germ's sine from one section ruling less its sine from the other, levered by the face's farthest crossing from the apex (m): which ruling an apex crossing leaves along | m | OK (SPLITDOOR) |
 | splitting/join.rs (`conic_pairs`) | split_join_conic_heading | the sine `(n_plane × n_out)·Ĉ′` between the section's heading into the face and the conic's unit tangent, levered by the wall's `curvature_lever_arm` (the cylinder's or sphere's radius) (m): how far the section runs from tangent to the wall, and so which way along the conic enters the face | m | OK (CLEAVE) |
-| splitting/rules.rs (`apply_rule_a`; the coplanar read through `geom_brep::normal_alignment`) | split_sector_extent / coplanar / enters arm | extent; sin×extent, each face over its own face extent (D4 ¶1's parallelism arm). At a smooth edge in the plane the two faces read one tilt over two arms, so one can decide zero and the other past the band: `rules::wall_graze` refuses that as two decided readings that disagree (`SectorReading::SmoothEdgeDisagrees`), carrying both | m | OK |
+| splitting/rules.rs (`apply_rule_a`; the coplanar read through `splitting::parallel_face`) | split_sector_extent / coplanar / coplanar_floor / clear / enters arm | extent; a plane face's stand-off from the split plane over its region (`geom_brep::claim::all_points_as`, m); a curved wall's sin×extent over its own face extent (D4 ¶1's parallelism arm, through `geom_brep::normal_alignment`); either face, a point known on it read past the band (`claim::some_point_as`: its signed distance, m) before it is clear. At a smooth edge in the plane the two faces read one tilt over two arms, so one can decide zero and the other past the band: `rules::wall_graze` refuses that as two decided readings that disagree (`SectorReading::SmoothEdgeDisagrees`), carrying both | m | OK |
 | splitting/rules.rs:179 | tangent_sector_osculation | κ(1/m) × face-extent²/2 | m | FLAG F11 |
 | chord_join.rs:1114 | split_tangent_chord_forward | dimensionless param diff × ‖dir‖ | m | OK (metered door; a line's ‖dir‖ is its exact speed and so an `InfSpeed`) |
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_germ | a boolean germ's unit direction against the conic's unit tangent at the chord's start, `dir·Ĉ′(θ₁)` (the cosine between them), levered by the semi-major axis | m | OK (REACH) |
@@ -2621,6 +2621,30 @@ Flagged, NOT fixed here (dispositions):
   certification arithmetic. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
+
+- **F59** (added by ONEROUND's face-pair door, PR 9767)
+  `geom-brep/src/extent.rs` `Reach::with_inside`, under
+  `reach_inside_on_cover` (`INSIDE_ON_COVER`): the gap from a face's
+  cover to a point the placement door decided inside the face, in
+  metres (the cover's distance range from the point, its lower end). A
+  length, so `Margin::of` would fit it dimensionally. What keeps it off
+  the logged doors is WHAT it decides: it is asked only for evidence
+  that two readings of one face disagree.
+  - Decided past the band, the reach refuses as `OffCover`, quoting the
+    gap's margin; a gap that is no number refuses the same way.
+  - Zero, or in the band, nothing is concluded: the region becomes the
+    hull of the cover and the point, which holds both, and the face-pair
+    door's claims over that region decide on their own names
+    (`carrier_pair_every_point`, `carrier_pair_some_point`), which stay
+    on the log.
+  - Logged, an in-band reading would leave an escalation where the
+    claims later answered, though no answer rests on it.
+
+  **Carried as `k_stats::check_unlogged(.., "F59")`**, read at the
+  reach's `T`. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move. Row: `geom-brep`
+  `extent::tests::a_point_inside_a_face_is_refused_only_past_the_band_off_its_cover`
+  (its gap leaves nothing on the log, in band and past it).
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

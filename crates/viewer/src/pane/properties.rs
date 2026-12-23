@@ -1275,7 +1275,7 @@ impl ViewerBehavior<'_> {
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {
-                        ui.add(egui::Button::new(label).wrap()).clicked()
+                        ui.add(egui::Button::new(label).wrap())
                     })
                 })
                 .then_some(SessionOp::TakeFromProduct { node, body });
@@ -1853,7 +1853,7 @@ impl ViewerBehavior<'_> {
             } else {
                 format!("{tag} ▾")
             };
-            ui.menu_button(label, |ui| {
+            crate::widgets::menu(ui, label, |ui| {
                 for offer in offered {
                     let named = self.session.committed_doc().var_name(offer.var).is_some();
                     let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
@@ -2399,7 +2399,7 @@ pub(crate) fn placement_controls(
         ui.horizontal(|ui| {
             ui.label(&mate.said);
             let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
-                ui.small_button(REMOVE_CONSTRAINT).clicked()
+                ui.small_button(REMOVE_CONSTRAINT)
             });
             if removes {
                 clicks.remove = Some(mate.mate);
@@ -4294,7 +4294,7 @@ mod verdict_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use editor_core::RecipeEditRef;
+    use editor_core::resolve::RecipeEditRef;
     use pncad::document::{
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
@@ -4441,7 +4441,7 @@ mod verdict_tests {
         let gone = face(Resolution::Failed(ResolutionFailure {
             error: ResolveError::Vanished {
                 name: name.clone(),
-                diagnosis: editor_core::Diagnosis::BorderDelta {
+                diagnosis: editor_core::resolve::Diagnosis::BorderDelta {
                     node: block,
                     gone: Vec::new(),
                     new: Vec::new(),

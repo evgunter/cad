@@ -821,12 +821,20 @@ fn vertex_refusal(
             kind,
         },
         VertexRefusal::Star(fault) => super::sectors::star_fault(fault, x_is, vertex, band),
-        VertexRefusal::Side { diag, .. } => {
-            BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-        }
+        VertexRefusal::Side {
+            why: crate::bound_side::Unread::InBand(diag),
+            ..
+        } => BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag),
         VertexRefusal::Walk(_) => BooleanError::ClassificationInvariant {
             what: "the vertex section asked the split's record for a far vertex's side, which \
                    the Boolean's reading does not keep",
+        },
+        VertexRefusal::Side {
+            why: crate::bound_side::Unread::EndsOff(_),
+            ..
+        } => BooleanError::ClassificationInvariant {
+            what: "the vertex section read an edge in the plane by a face's claim, which the \
+                   Boolean's reading does not make",
         },
         VertexRefusal::Plane(what) => BooleanError::ClassificationInvariant { what },
         VertexRefusal::Reach { .. } => BooleanError::ClassificationInvariant {
@@ -894,6 +902,19 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
                 crate::merge_faces::extent_unread!("a face's"),
                 ", so whether it continues its neighbour's carrier is unread"
             ),
+        },
+        UnmergedReading::Unread(ContinuationUnread::Inside(..)) => BooleanError::InvalidInput {
+            operand,
+            what: "no point is known inside either face of a pair whose boundaries read in band \
+                   against each other's carriers (the placement door placed none in either; a \
+                   face too thin or degenerate for one is a common reason), so whether it \
+                   continues its neighbour's carrier is unread",
+        },
+        UnmergedReading::Unread(ContinuationUnread::Disagrees(..)) => BooleanError::InvalidInput {
+            operand,
+            what: "a point the placement door decided inside a face stands past the band off \
+                   the face's own cover, so two readings of the face disagree and whether it \
+                   continues its neighbour's carrier is unread",
         },
         UnmergedReading::Refused(error) => error.into(),
     })
@@ -4247,7 +4268,10 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 ///
 /// - A meeting strictly inside the edge is a meeting on the face's
 ///   boundary: a [`CurvedEvent::Pierce`] the sweep splits both edges at,
-///   placed on the boundary entity it lands on by the boundary pre-pass.
+///   placed on the boundary entity it lands on by the boundary pre-pass,
+///   each parameter with the tangent of the equation it solves
+///   ([`super::carrier_cross::stored_meeting`]), or refused where the two
+///   curves are parallel there at a dual.
 /// - An edge along a boundary edge is a coincidence the curve-pair
 ///   reading decided: its ends are placed on the boundary and recorded
 ///   against the vertices there (a boundary edge an end lands inside is
@@ -4274,8 +4298,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
-    use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary};
-    use geom_brep::curve_face::Boundary;
+    use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary, stored_meeting};
     use geom_brep::curve_pair::Span;
     let unbuilt = || BooleanError::CurvedBooleanUnsupported {
         operand: x_is.other(),
@@ -4284,40 +4307,36 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     };
     let swept = Span::new(curve.carrier(), curve.params());
     match read_boundary(y, face, &swept, band)? {
-        Some(Ok(HeldBoundary {
-            boundary: Boundary::Meets { t, .. },
-            held,
-        })) => {
+        Some(Ok(HeldBoundary::Meets { t, met })) => {
             let p = curve.carrier().eval(t);
             match crate::contain::curved_boundary_containment(y, face, p, band)
                 .map_err(|e| esc(e, x_is.other(), face))?
             {
-                Some((at, margin)) => Ok(CurvedEvent::Pierce {
-                    t,
-                    p,
-                    at,
-                    on: Some(margin),
-                    plane: None,
-                    chart: None,
-                    on_edge: super::carrier_cross::held_on(at, held),
-                    node: None,
-                }),
+                Some((at, margin)) => match stored_meeting(y, &swept, (t, at), met)? {
+                    Ok((t, on_edge)) => Ok(CurvedEvent::Pierce {
+                        t,
+                        p: curve.carrier().eval(t),
+                        at,
+                        on: Some(margin),
+                        plane: None,
+                        chart: None,
+                        on_edge,
+                        node: None,
+                    }),
+                    Err(why) => crossing_unstored(why, (x_is.other(), face), &|decision, diag| {
+                        Err(BooleanError::Escalated { decision, diag })
+                    }),
+                },
                 None => Err(disagree()),
             }
         }
-        Some(Ok(HeldBoundary {
-            boundary: Boundary::Along { .. },
-            ..
-        })) => {
+        Some(Ok(HeldBoundary::Along)) => {
             for end in ends {
                 along_boundary(x_is, y, end, face, contacts, band, tol)?;
             }
             Ok(CurvedEvent::Along { recorded: true })
         }
-        Some(Ok(HeldBoundary {
-            boundary: Boundary::Clear,
-            ..
-        })) => {
+        Some(Ok(HeldBoundary::Clear)) => {
             if !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
                 return spline_interior(
                     (x, x_is, edge_key),
@@ -6169,14 +6188,11 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
 /// # Errors
 ///
 /// As above.
-fn crossing_unstored<T: geom_core::Real>(
+fn crossing_unstored<V>(
     why: geom_brep::curve_face::StoreRefusal,
     (operand, face): (Operand, FaceKey),
-    escalate: &impl Fn(
-        BooleanDecision,
-        geom_core::Indeterminate,
-    ) -> Result<SpanVerdict<T>, BooleanError>,
-) -> Result<SpanVerdict<T>, BooleanError> {
+    escalate: &impl Fn(BooleanDecision, geom_core::Indeterminate) -> Result<V, BooleanError>,
+) -> Result<V, BooleanError> {
     use geom_brep::curve_face::StoreRefusal;
     use geom_core::solved::Unadmitted;
     match why {

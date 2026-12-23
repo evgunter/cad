@@ -314,6 +314,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SINGULAR_TURN"),
     // Whether a cover holds a face's stored vertex (`cover::holds_points`).
     NameCarrier::Const("COVER_HOLDS_POINT"),
+    // Whether a point looked for inside a plane face lies on the face's
+    // plane (`contain::inside_point`).
+    NameCarrier::Const("CARRIER_PAIR_INSIDE_POINT"),
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
@@ -462,8 +465,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
     NameCarrier::Const("SPLIT_GATE_BOX_SIDE"),
-    NameCarrier::Const("TORUS_WITNESS"),
-    NameCarrier::Const("TORUS_WITNESS_STRADDLE"),
     NameCarrier::Const("TRACE_CROSSING_SENSE"),
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
@@ -508,6 +509,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("enclosure_reading"),
     NameCarrier::Call("face_placement"),
     NameCarrier::Call("face_placement_charted"),
+    NameCarrier::Call("face_placement_passed"),
     NameCarrier::Call("gap_zero_reading"),
     NameCarrier::Call("interval_sign_as"),
     NameCarrier::Call("lever_periods"),
@@ -1164,7 +1166,8 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_FIRST,
     ),
     ("contain.rs: face_placement: body", NOT_FIRST),
-    ("contain.rs: face_placement_charted: on_plane", FORWARDS),
+    ("contain.rs: face_placement_charted: body", NOT_FIRST),
+    ("contain.rs: face_placement_passed: on_plane", FORWARDS),
     ("link/second_order.rs: thorns: j", SAME_NAMED_AHEAD),
     ("solid_contain.rs: ray_crossings: ray", NOT_FIRST),
     ("torus_region.rs: aimed: apex.place - end.place", NOT_FIRST),
