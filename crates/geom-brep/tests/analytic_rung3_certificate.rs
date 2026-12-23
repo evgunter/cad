@@ -981,8 +981,7 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 /// attached with its parent's certificate, reads it once and derives
 /// nothing, at `f64` and over a box; its frame at the two is one list of
 /// verdicts, and a child of a child reads the first proof. Red under a
-/// child that derives, whose tube over a box and at a value scalar can
-/// climb another rung near an end, and under a read that replays nothing.
+/// child that derives, and under one that holds a proof of its own piece.
 #[test]
 fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
     use geom_brep::Certified;
