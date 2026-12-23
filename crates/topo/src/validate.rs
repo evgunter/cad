@@ -7660,11 +7660,12 @@ pub trait ConstructionFacts: geom_core::Real {
 
 /// **Which planar faces of `body` stand within the band of themselves**:
 /// whether some corner of a loop stands in the band's gap off an edge of
-/// it that does not end there, but for a corner both of whose edges run
-/// straight from an end of that straight edge (a triangle's across a
-/// needle: two lines from one point meet nowhere again), `None` where that gap is within a
-/// thousandth of the band of either bound. Lengths by `value`, a curved
-/// edge by bisection from 256 points.
+/// it that does not end there, `None` where that gap is within a
+/// thousandth of the band of either bound. A corner is not read against a
+/// straight edge where both its own edges run straight from an end of that
+/// edge, as a triangle's does across its needle: two lines from one point
+/// meet nowhere again. Lengths by `value`, a curved edge by bisection from
+/// 256 points.
 #[cfg(any(test, feature = "test-support"))]
 fn near_themselves<T: geom_core::Decide>(
     body: &Body<T>,

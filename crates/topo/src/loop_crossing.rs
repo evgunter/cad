@@ -19,10 +19,10 @@
 //! two **cross**, and refuse. The corner arm asks more at a pinch on one
 //! point key, that the sectors themselves lie apart: there the loop can
 //! always take its corners in turn about the point, and a loop through an
-//! edge's interior has no such choice. Along a run two edges share, their two half-discs lie on
-//! one side of it (a crossing) or on its two sides (a touch), which the
-//! ways the loop runs them say; the run's ends are read as the meetings
-//! they are.
+//! edge's interior has no such choice. Along a run two edges share, their
+//! two half-discs lie on one side of it (a crossing) or on its two sides
+//! (a touch), which the ways the loop runs them say; the run's ends are
+//! read as the meetings they are.
 //!
 //! **A touch is handed to the at-rest gate** ([`SelfTouch`],
 //! [`crate::rest_facts::Coincidences`]), which refuses one no record
