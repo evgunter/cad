@@ -1393,3 +1393,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 22:30Z The lofted cylinder less a ball: edge-on-its-surfaces frees its first pair; four more refuse, each two spline walls across a tangent ruling, at the ruling's cut end. JUNCTION traces it, with the slab round the prism (cause G) if it is the same fault. PR 10229: 30 of 329 slow rows, no red.
 
 2026-12-23 22:34Z PR 10100: seven of its eight awaited rows pass, 761 of 780 read, still five reds, all main's. It merges when the eighth (the grazing cone, which spends the whole pair budget by design) ends.
+
+2026-12-23 22:35Z **PR 10028's hosted run, so far:** two failing tests, neither new. The seam in a running wall's strip still refuses at φ + 64ε over [0, 0.6] (Departure on the shared arc), the P1 row its body names; the mesh collapsed side runs out of pairs (COLLAPSED). Lint is red on the gate's own `probes/revalue-period-mark/bodies.py` (ruff E703), sent to merge 3. The closure job is red on test times only. The kernel job is still running; it merges when that is placed.
