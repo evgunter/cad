@@ -29,6 +29,7 @@ fn marks(s: f64) -> editor_core::TraceMarks {
     let face = editor_core::trace::TracedFace {
         surface: Ok(surface),
         sense: true,
+        nappe: Ok(None),
         cover: Ok(geom::cover::Cover::points(corners.to_vec()).unwrap()),
         sketch_to_body: RigidMotion::identity(),
         body_to_sketch: RigidMotion::identity(),
