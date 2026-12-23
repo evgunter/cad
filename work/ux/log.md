@@ -3940,3 +3940,15 @@ the 03:08Z rulings unchanged (a body's bottom read from the drawn triangles; one
 place for a caption) and takes main for its last merge, which merges without
 textual conflicts. `captions.rs` goes to its reviewer's sweep before the gate.
 Messages to lanes go with priority `next`; `now` is only to stop one.
+
+**04:57Z. 9887's change read by its reviewer** (`reviews/9887-delta.md`
+on `ux/briefs`): one MAJOR, and it was a ruling of mine. "What opens after yes
+is what was read" is wrong for a file on disk: with the document's own file
+chosen, Save under the question lands and yes then opens the copy from before
+it. The rule is now that what opens is what the file holds when it opens; the
+read before asking only makes sure that it does open. I also took back that a
+write between the question and yes is accepted: yes looks again, and asks again
+only where a loss has appeared that the question did not name. A change counts
+as kept only where its state can be read, not its node alone. New row, from
+winit's source and not run: `quit-on-a-mac-may-close-the-window-without-asking`
+(P1; it needs a Mac). 9818's lane is building again.
