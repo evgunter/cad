@@ -26,7 +26,7 @@ use pncad::geom_core::Point3;
 use crate::camera::Camera;
 use crate::display::DisplayView;
 use crate::input::ViewportSize;
-use crate::pickindex::PickIndex;
+use crate::pickindex::{DrawnFace, PickIndex};
 use crate::spaces::Stands;
 
 /// The gap a caption keeps from everything it stands clear of and from
@@ -37,11 +37,19 @@ const GAP: f32 = 8.0;
 /// author made it.
 const WIDTH: f32 = 260.0;
 
-/// **What is drawn, as the viewport sees it**: a box about each drawn
-/// face, in points, with the space its body stands in, and the spaces
+/// **A drawn face as the viewport sees it**: the space its body stands
+/// in and a box about it, in points.
+#[derive(Clone, Copy)]
+struct Face {
+    space: Option<VarId>,
+    held: egui::Rect,
+    of: DrawnFace,
+}
+
+/// **What is drawn, as the viewport sees it**: its faces, and the spaces
 /// other than the world, each with the box about its bodies.
 struct Seen {
-    faces: Vec<(Option<VarId>, egui::Rect)>,
+    faces: Vec<Face>,
     spaces: BTreeMap<VarId, egui::Rect>,
 }
 
@@ -83,6 +91,35 @@ impl Eye<'_> {
         Some([from, to])
     }
 
+    /// The triangles of `face` ([`Outlines`]), each by the ends of its
+    /// sides past the near plane.
+    fn outlines(
+        &self,
+        index: &PickIndex,
+        display: &DisplayView,
+        face: &Face,
+        each: &mut dyn FnMut(&[egui::Pos2]) -> bool,
+    ) {
+        for [a, b, c] in index.drawn_triangles(face.of, display) {
+            let more = if [a, b, c].iter().all(|&p| self.past(p) >= 0.0) {
+                match [a, b, c].map(|p| self.at(p)) {
+                    [Some(a), Some(b), Some(c)] => each(&[a, b, c]),
+                    _ => true,
+                }
+            } else {
+                let ends: Vec<egui::Pos2> = [(a, b), (b, c), (c, a)]
+                    .into_iter()
+                    .filter_map(|(from, to)| self.leg(from, to))
+                    .flatten()
+                    .collect();
+                each(&ends)
+            };
+            if !more {
+                return;
+            }
+        }
+    }
+
     /// What the view shows of the box with these corners, bit `k` of a
     /// corner's place its side along axis `k`. With every corner past the
     /// near plane they are its ends, eight projections in place of its
@@ -120,13 +157,20 @@ fn seen(index: &PickIndex, display: &DisplayView, eye: Eye<'_>) -> Option<Seen> 
         spaces: BTreeMap::new(),
     };
     for part in index.drawn_boxes(display) {
-        for face in part.faces.iter().filter_map(|face| eye.boxed(face)) {
-            seen.faces.push((part.space, face));
+        for face in &part.faces {
+            let Some(held) = eye.boxed(&face.corners) else {
+                continue;
+            };
+            seen.faces.push(Face {
+                space: part.space,
+                held,
+                of: face.of,
+            });
             if let Some(space) = part.space.filter(|&space| space != VarId::WORLD) {
                 seen.spaces
                     .entry(space)
-                    .and_modify(|held| *held = held.union(face))
-                    .or_insert(face);
+                    .and_modify(|about| *about = about.union(held))
+                    .or_insert(held);
             }
         }
     }
@@ -143,13 +187,12 @@ fn on_screen(rect: egui::Rect, px: [f64; 2], pixels_per_point: f64) -> egui::Pos
         )
 }
 
-/// **What a caption stands clear of**: the drawn faces, each with the
-/// space its body stands in, boxes about what else is written over the
+/// **What a caption stands clear of**: the drawn faces, boxes about what else is written over the
 /// picture, and legs (the drawn profiles and datums, which a person
 /// clicks), in points.
 #[derive(Default)]
 struct Taken {
-    faces: Vec<(Option<VarId>, egui::Rect)>,
+    faces: Vec<Face>,
     boxes: Vec<egui::Rect>,
     legs: Vec<[egui::Pos2; 2]>,
 }
@@ -159,7 +202,7 @@ impl Taken {
     fn clears(&self, at: egui::Rect) -> bool {
         // A hair inside, so a box exactly a gap away is clear.
         let clear = at.expand(GAP - 0.5);
-        let faces = self.faces.iter().map(|(_, face)| face);
+        let faces = self.faces.iter().map(|face| &face.held);
         !faces
             .chain(&self.boxes)
             .any(|taken| taken.intersects(clear))
@@ -171,21 +214,74 @@ impl Taken {
     /// width reaches down to within the caption's own height of it, or
     /// lower. A person reads a caption as the body's it is under, and
     /// between two nearly level either may be read.
-    fn under(&self, at: egui::Rect, space: VarId) -> bool {
-        let lowest = |own: bool| {
-            self.faces
-                .iter()
-                .filter(|(of, face)| {
-                    (*of == Some(space)) == own
-                        && face.bottom() <= at.top()
-                        && face.right() > at.left()
-                        && face.left() < at.right()
-                })
-                .map(|(_, face)| face.bottom())
-                .reduce(f32::max)
+    ///
+    /// A body's bottom is what is drawn of it over the caption's width,
+    /// read off its triangles (`outlines`): the box about an L reaches
+    /// down where the L does not. Only the faces whose boxes could
+    /// decide it are read, and its own only as far as the first triangle
+    /// that reaches low enough.
+    fn under(&self, at: egui::Rect, space: VarId, outlines: Outlines<'_>) -> bool {
+        let over = |own: bool| {
+            self.faces.iter().filter(move |face| {
+                (face.space == Some(space)) == own
+                    && face.held.bottom() <= at.top()
+                    && face.held.right() > at.left()
+                    && face.held.left() < at.right()
+            })
         };
-        lowest(true).is_some_and(|own| lowest(false).is_none_or(|other| other < own - at.height()))
+        let mut other = f32::NEG_INFINITY;
+        for face in over(false) {
+            if face.held.bottom() > other {
+                outlines(face, &mut |ends| {
+                    other = other.max(bottom_over(ends, at.x_range()));
+                    true
+                });
+            }
+        }
+        over(true).any(|face| {
+            let mut lower = false;
+            // What is out of the view above it is not over the caption.
+            let enough = (other + at.height()).max(face.held.top());
+            if face.held.bottom() > enough {
+                outlines(face, &mut |ends| {
+                    lower = bottom_over(ends, at.x_range()) > enough;
+                    !lower
+                });
+            }
+            lower
+        })
     }
+}
+
+/// **The drawn triangles of a face**, each as the points it is the hull
+/// of on the window, handed over until one is answered `false`.
+type Outlines<'a> = &'a dyn Fn(&Face, &mut dyn FnMut(&[egui::Pos2]) -> bool);
+
+/// The lowest point over `width` of the hull of `ends`, which is on a
+/// line between two of them; minus infinity where it is not over it.
+fn bottom_over(ends: &[egui::Pos2], width: egui::Rangef) -> f32 {
+    let mut lowest = f32::NEG_INFINITY;
+    for (i, &a) in ends.iter().enumerate() {
+        for &b in &ends[i + 1..] {
+            let (left, right) = if a.x <= b.x { (a, b) } else { (b, a) };
+            let (from, to) = (left.x.max(width.min), right.x.min(width.max));
+            if from > to {
+                continue;
+            }
+            for x in [from, to] {
+                let along = if right.x > left.x {
+                    (x - left.x) / (right.x - left.x)
+                } else {
+                    0.0
+                };
+                lowest = lowest.max(left.y + (right.y - left.y) * along);
+            }
+            if left.x == right.x {
+                lowest = lowest.max(right.y);
+            }
+        }
+    }
+    lowest
 }
 
 /// Whether any of the leg `from`–`to` is in `held`: what is left of it
@@ -211,42 +307,43 @@ fn crosses(held: egui::Rect, [from, to]: [egui::Pos2; 2]) -> bool {
 }
 
 /// **Where each caption stands**: under the box of what it captions,
-/// centred on it and slid inside `rect`; where that would run into a
-/// caption placed before it, under that one. `None`, and not drawn,
-/// where the place is outside `rect` or not a gap clear of `taken`, or
-/// where it would not be read as naming a body of its own space
-/// ([`Taken::under`]): there is no second place to jump to.
+/// centred on it and slid inside `rect`. `None`, and not drawn, where
+/// that place is outside `rect`, not a gap clear of `taken` or of the
+/// place of a caption before it, or where it would not be read as naming
+/// a body of its own space ([`Taken::under`]); nor where all the view
+/// shows of that space is a sliver at its top, thinner than the caption.
+///
+/// There is no second place to jump to, and a place counts whether or
+/// not its caption is drawn, so none comes, goes or moves for another.
 fn place(
     rect: egui::Rect,
     wanted: &[(egui::Vec2, VarId, egui::Rect)],
     taken: &Taken,
+    outlines: Outlines<'_>,
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(GAP);
-    let mut placed: Vec<egui::Rect> = Vec::new();
-    wanted
+    let places: Vec<egui::Rect> = wanted
         .iter()
-        .map(|&(size, space, about)| {
+        .map(|&(size, _, about)| {
             let left = (about.center().x - size.x / 2.0)
                 .min(room.right() - size.x)
                 .max(room.left());
-            let under =
-                |bottom: f32| egui::Rect::from_min_size(egui::pos2(left, bottom + GAP), size);
-            let mut at = under(about.bottom());
-            // Each step goes under a caption lower than the last, so
-            // each caption is passed at most once.
-            while let Some(earlier) = placed
-                .iter()
-                .find(|held| held.intersects(at.expand(GAP - 0.5)))
-            {
-                at = under(earlier.bottom());
-            }
-            let stands = rect.shrink(GAP - 0.5).contains_rect(at)
+            egui::Rect::from_min_size(egui::pos2(left, about.bottom() + GAP), size)
+        })
+        .collect();
+    wanted
+        .iter()
+        .enumerate()
+        .map(|(i, &(size, space, about))| {
+            let at = places[i];
+            let clear = at.expand(GAP - 0.5);
+            let sliver = about.top() <= rect.top() && about.height() < size.y;
+            let stands = !sliver
+                && rect.shrink(GAP - 0.5).contains_rect(at)
+                && !places[..i].iter().any(|earlier| earlier.intersects(clear))
                 && taken.clears(at)
-                && taken.under(at, space);
-            stands.then(|| {
-                placed.push(at);
-                at
-            })
+                && taken.under(at, space, outlines);
+            stands.then_some(at)
         })
         .collect()
 }
@@ -300,7 +397,10 @@ impl crate::app::ViewerBehavior<'_> {
                 .filter_map(|leg| eye.leg(point(leg[0]), point(leg[1])))
                 .collect(),
         };
-        for (galley, at) in galleys.into_iter().zip(place(rect, &wanted, &taken)) {
+        let placed = place(rect, &wanted, &taken, &|face, each| {
+            eye.outlines(index, display, face, each);
+        });
+        for (galley, at) in galleys.into_iter().zip(placed) {
             if let Some(at) = at {
                 painter.galley(at.min, galley, ink);
             }
@@ -311,7 +411,7 @@ impl crate::app::ViewerBehavior<'_> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{Eye, GAP, Taken, place};
+    use super::{Eye, Face, GAP, Taken};
     use eframe::egui::{Rect, Vec2, pos2, vec2};
     use pncad::document::VarId;
 
@@ -331,9 +431,26 @@ mod tests {
     /// Bodies of [`SPACE`], drawn.
     fn boxes(bodies: &[Rect]) -> Taken {
         Taken {
-            faces: bodies.iter().map(|&body| (Some(SPACE), body)).collect(),
+            faces: bodies.iter().map(|&body| drawn(SPACE, body)).collect(),
             ..Taken::default()
         }
+    }
+
+    /// A body of `space` drawn as the whole of its box.
+    fn drawn(space: VarId, held: Rect) -> Face {
+        Face {
+            space: Some(space),
+            held,
+            of: crate::pickindex::DrawnFace::default(),
+        }
+    }
+
+    /// [`super::place`] in [`view`], every body the whole of its box.
+    fn place(view: Rect, wanted: &[(Vec2, VarId, Rect)], taken: &Taken) -> Vec<Option<Rect>> {
+        super::place(view, wanted, taken, &|face, each| {
+            let Rect { min, max } = face.held;
+            each(&[min, pos2(max.x, min.y), max, pos2(min.x, max.y)]);
+        })
     }
 
     /// Reds if a caption is centred on its body, or stood on it with no
@@ -347,22 +464,31 @@ mod tests {
         assert_eq!(placed.center().x, own.center().x);
     }
 
-    /// Spaces side by side: where two captions would overlap, the later
-    /// stands under the earlier. Reds if a caption reads none of the
-    /// captions before it, or moves aside instead of down.
+    /// **A caption whose place overlaps an earlier one's is not drawn,
+    /// whether or not the earlier is**, so none comes, goes or moves for
+    /// another; clear of it, both are drawn where they would be alone.
+    /// Reds if a later caption moves down, or takes the place of one that
+    /// is not drawn.
     #[test]
-    fn a_later_caption_stands_under_the_one_it_would_overlap() {
-        let bodies = [250.0, 300.0, 350.0].map(|x| body(x, 150.0, 40.0, 80.0));
-        let wanted: Vec<_> = bodies.iter().map(|&own| (SIZE, SPACE, own)).collect();
-        let placed: Vec<Rect> = place(view(), &wanted, &boxes(&bodies))
-            .into_iter()
-            .map(|at| at.expect("there is room for three"))
-            .collect();
-        for (i, at) in placed.iter().enumerate() {
-            assert_eq!(at.center().x, bodies[i].center().x, "{placed:?}");
-            let above = if i == 0 { bodies[0] } else { placed[i - 1] };
-            assert_eq!(at.top(), above.bottom() + GAP, "{placed:?}");
-        }
+    fn a_caption_gives_way_to_an_earlier_ones_place() {
+        const LATER: VarId = VarId(pncad::document::MintId::new(1, 8));
+        let own = body(300.0, 150.0, 60.0, 60.0);
+        let both = |x: f32, taken_too: &[Rect]| {
+            let other = body(x, 150.0, 60.0, 60.0);
+            let mut taken = boxes(&[own]);
+            taken.faces.push(drawn(LATER, other));
+            taken.boxes = taken_too.to_vec();
+            place(view(), &[(SIZE, SPACE, own), (SIZE, LATER, other)], &taken)
+        };
+        let far = both(500.0, &[]);
+        assert!(far.iter().all(Option::is_some), "{far:?}");
+        let first = far[0].expect("just asked");
+        // The second runs from 390; the first ends there.
+        let near = both(420.0, &[]);
+        assert_eq!(near, [Some(first), None]);
+        // What takes the first's place is clear of the second's.
+        let gone = both(420.0, &[body(275.0, first.top(), 5.0, 5.0)]);
+        assert_eq!(gone, [None, None]);
     }
 
     /// **Where its one place is taken, a caption is not drawn**: by
@@ -409,46 +535,84 @@ mod tests {
             body(440.0, 150.0, 60.0, 60.0),
         ];
         let about = sides[0].union(sides[1]);
-        let drawn = |size: Vec2, other: Rect| {
+        let stands = |size: Vec2, other: Rect| {
             let mut taken = boxes(&sides);
-            taken.faces.push((Some(VarId::WORLD), other));
+            taken.faces.push(drawn(VarId::WORLD, other));
             place(view(), &[(size, SPACE, about)], &taken)[0].is_some()
         };
         // The caption runs from 340 to 460, under all three.
         let middle = |down: f32| body(370.0, 150.0 + down, 60.0, 60.0);
         for down in [5.0, 1.0, 0.0, -1.0, 1.0 - SIZE.y] {
-            assert!(!drawn(SIZE, middle(down)), "{down} lower than its own");
+            assert!(!stands(SIZE, middle(down)), "{down} lower than its own");
         }
-        assert!(drawn(SIZE, middle(-1.0 - SIZE.y)), "clearly higher");
-        assert!(drawn(SIZE, body(600.0, 150.0, 60.0, 60.0)), "aside");
+        assert!(stands(SIZE, middle(-1.0 - SIZE.y)), "clearly higher");
+        assert!(stands(SIZE, body(600.0, 150.0, 60.0, 60.0)), "aside");
         let narrow = vec2(60.0, 14.0);
-        assert!(!drawn(narrow, middle(-40.0)), "none of its own is over it");
+        assert!(!stands(narrow, middle(-40.0)), "none of its own is over it");
     }
 
-    /// **A caption moved down under an earlier one is judged where it
-    /// ends**: a body in the world stands between where it starts and
-    /// where it ends, so it ends under that body and is not drawn. Reds
-    /// if the place it starts from is the one judged.
+    /// **A body reaches down as far as it is drawn over the caption's
+    /// width, not as far as the box about it.** An L in [`SPACE`] with a
+    /// body of the world in its corner: over the caption the L is only
+    /// its upper bar, above the world's body, and its foot is aside.
+    /// With the world's body gone the L is over the caption, and it is
+    /// drawn; and with the foot over it too, the world's body is not the
+    /// nearest. Reds if a body's bottom is its box's.
     #[test]
-    fn a_caption_under_another_is_judged_where_it_ends() {
-        const EARLIER: VarId = VarId(pncad::document::MintId::new(1, 8));
-        let (own, beside) = (
-            body(300.0, 150.0, 100.0, 60.0),
-            body(410.0, 150.0, 100.0, 60.0),
-        );
-        let wanted = [(SIZE, EARLIER, beside), (SIZE, SPACE, own)];
-        let mut taken = boxes(&[own]);
-        taken.faces.push((Some(EARLIER), beside));
-        let placed = place(view(), &wanted, &taken);
-        let (first, second) = (
-            placed[0].expect("there is room"),
-            placed[1].expect("there is room under it"),
-        );
-        assert_eq!(second.top(), first.bottom() + GAP);
-        let between = body(300.0, own.bottom() + GAP + 2.0, 30.0, 4.0);
-        assert!(between.bottom() + GAP < second.top());
-        taken.faces.push((Some(VarId::WORLD), between));
-        assert_eq!(place(view(), &wanted, &taken), [Some(first), None]);
+    fn a_body_is_as_low_as_it_is_drawn_over_the_caption() {
+        let ell = body(300.0, 100.0, 300.0, 100.0);
+        let corner = drawn(VarId::WORLD, body(420.0, 130.0, 60.0, 50.0));
+        let stands = |foot: f32, others: &[Face]| {
+            let mut taken = boxes(&[ell]);
+            taken.faces.extend(others);
+            let (bar, foot) = (
+                body(300.0, 100.0, 300.0, 10.0),
+                body(300.0, 100.0, foot, 100.0),
+            );
+            let wanted = [(SIZE, SPACE, ell)];
+            super::place(view(), &wanted, &taken, &|face, each| {
+                let parts = if face.space == Some(SPACE) {
+                    vec![bar, foot]
+                } else {
+                    vec![face.held]
+                };
+                for Rect { min, max } in parts {
+                    if !each(&[min, pos2(max.x, min.y), max, pos2(min.x, max.y)]) {
+                        break;
+                    }
+                }
+            })[0]
+                .is_some()
+        };
+        // The caption runs from 390 to 510.
+        assert!(!stands(20.0, &[corner]), "the foot is aside");
+        assert!(stands(20.0, &[]), "nothing else is over it");
+        assert!(stands(95.0, &[corner]), "the foot is over its end");
+    }
+
+    /// **The lowest of a triangle over a width is on its sides, cut
+    /// there**: not a corner aside of the width, nor the corners alone.
+    #[test]
+    fn a_triangles_bottom_is_cut_at_the_width() {
+        let corners = [pos2(0.0, 0.0), pos2(100.0, 0.0), pos2(100.0, 100.0)];
+        let over = |from: f32, to: f32| super::bottom_over(&corners, (from..=to).into());
+        assert_eq!(over(20.0, 50.0), 50.0);
+        assert_eq!(over(50.0, 200.0), 100.0);
+        assert_eq!(over(-50.0, 0.0), 0.0);
+        assert_eq!(over(101.0, 200.0), f32::NEG_INFINITY);
+    }
+
+    /// **All the view shows of a body is a sliver at its top**, thinner
+    /// than the caption: it is not captioned. As thin inside the view, it
+    /// is seen whole and is. Reds if either is not asked.
+    #[test]
+    fn a_sliver_at_the_top_of_the_view_is_not_captioned() {
+        let at = |top: f32| {
+            let own = body(300.0, top, 100.0, SIZE.y - 1.0);
+            place(view(), &[(SIZE, SPACE, own)], &boxes(&[own]))[0].is_some()
+        };
+        assert!(!at(view().top()));
+        assert!(at(view().top() + 1.0));
     }
 
     /// A part running off every edge leaves no caption rather than one
@@ -575,7 +739,10 @@ mod tests {
                             })
                         })
                     };
-                    for at in place(rect, &wanted, &taken).into_iter().flatten() {
+                    let at = super::place(rect, &wanted, &taken, &|face, each| {
+                        eye.outlines(&index, &display, face, each);
+                    });
+                    for at in at.into_iter().flatten() {
                         placed += 1;
                         if covers(at) {
                             over.push((distance, yaw, pitch, at));

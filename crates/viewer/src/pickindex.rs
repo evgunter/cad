@@ -1415,7 +1415,7 @@ pub struct PickIndex {
     spaces: BTreeMap<RecipeNodeId, VarId>,
     /// Per part, the corners of the box about each of its faces, in the
     /// mesh's own coordinates ([`PickIndex::drawn_boxes`]).
-    face_boxes: std::sync::OnceLock<Vec<Vec<[Point3<f64>; 8]>>>,
+    face_boxes: std::sync::OnceLock<Vec<Vec<FaceBox>>>,
     /// The drawn bodies the product slot does not reach
     /// ([`crate::world::Picture::product`]), by node and body: drawn
     /// tinted as outside the product.
@@ -1946,7 +1946,7 @@ impl PickIndex {
     pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes> {
         let boxes = self
             .face_boxes
-            .get_or_init(|| self.parts.iter().map(face_boxes).collect());
+            .get_or_init(|| self.parts.iter().enumerate().map(face_boxes).collect());
         self.parts
             .iter()
             .zip(boxes)
@@ -1957,11 +1957,40 @@ impl PickIndex {
                     space: self.spaces.get(&part.node()).copied(),
                     faces: faces
                         .iter()
-                        .map(|corners| corners.map(|p| map.map_or(p, |map| map.transform_point(p))))
+                        .map(|face| FaceBox {
+                            of: face.of,
+                            corners: face
+                                .corners
+                                .map(|p| map.map_or(p, |map| map.transform_point(p))),
+                        })
                         .collect(),
                 }
             })
             .collect()
+    }
+
+    /// **The triangles of `face`**, where the picture draws them under
+    /// `display`: what a box about it ([`Self::drawn_boxes`]) says too
+    /// much of. None for a face this index has no part for.
+    pub fn drawn_triangles(
+        &self,
+        face: DrawnFace,
+        display: &DisplayView,
+    ) -> impl Iterator<Item = [Point3<f64>; 3]> {
+        self.parts
+            .get(face.part)
+            .and_then(|part| Some((part, part.mesh().patches.get(face.patch)?)))
+            .into_iter()
+            .flat_map(|(part, patch)| {
+                let map = display_map(display, part);
+                patch.triangles.iter().filter_map(move |corners| {
+                    let at = |i: u32| {
+                        let p = *part.mesh().positions.get(i as usize)?;
+                        Some(map.map_or(p, |map| map.transform_point(p)))
+                    };
+                    Some([at(corners[0])?, at(corners[1])?, at(corners[2])?])
+                })
+            })
     }
 
     /// **Where the patch `id` is drawn**: the mean of its triangles'
@@ -3508,18 +3537,35 @@ fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a>
 pub struct DrawnBoxes {
     /// The space it stands in, `None` where it is in none.
     pub space: Option<VarId>,
-    /// Per face, the eight corners of a box holding it, where the
-    /// picture draws it.
-    pub faces: Vec<[Point3<f64>; 8]>,
+    /// Per face, a box holding it, where the picture draws it.
+    pub faces: Vec<FaceBox>,
 }
 
-/// Per face of `part`, the corners of the axis-aligned box about its
+/// One face of one part of an index, by position.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DrawnFace {
+    part: usize,
+    patch: usize,
+}
+
+/// A face, and the eight corners of a box holding it.
+#[derive(Debug, Clone, Copy)]
+pub struct FaceBox {
+    /// The face.
+    pub of: DrawnFace,
+    /// Bit `k` of a corner's place is its side along axis `k` of the
+    /// mesh's own coordinates.
+    pub corners: [Point3<f64>; 8],
+}
+
+/// Per face of the part at `at`, the axis-aligned box about its
 /// triangles, in the mesh's own coordinates.
-fn face_boxes(part: &NodePick) -> Vec<[Point3<f64>; 8]> {
+fn face_boxes((at, part): (usize, &NodePick)) -> Vec<FaceBox> {
     let mesh = part.mesh();
     mesh.patches
         .iter()
-        .filter_map(|patch| {
+        .enumerate()
+        .filter_map(|(face, patch)| {
             let mut corners = patch
                 .triangles
                 .iter()
@@ -3532,7 +3578,7 @@ fn face_boxes(part: &NodePick) -> Vec<[Point3<f64>; 8]> {
                     Point3::new(high.x.max(p.x), high.y.max(p.y), high.z.max(p.z)),
                 )
             });
-            Some(core::array::from_fn(|corner| {
+            let corners = core::array::from_fn(|corner| {
                 let of = |bit: usize, low: f64, high: f64| {
                     if corner >> bit & 1 == 0 { low } else { high }
                 };
@@ -3541,7 +3587,14 @@ fn face_boxes(part: &NodePick) -> Vec<[Point3<f64>; 8]> {
                     of(1, low.y, high.y),
                     of(2, low.z, high.z),
                 )
-            }))
+            });
+            Some(FaceBox {
+                of: DrawnFace {
+                    part: at,
+                    patch: face,
+                },
+                corners,
+            })
         })
         .collect()
 }

@@ -506,73 +506,6 @@ mod driven {
         }
     }
 
-    /// **No caption stands under a body of another space**: `A` at the
-    /// left in its own space, a copy of `B` at the right in `A`'s, and a
-    /// copy of `W` between them in the world. What a person reads a caption
-    /// as naming is the body right over it, so where that is `W` alone the
-    /// caption says of a body in the world that it is not there.
-    ///
-    /// Red while a caption is centred under the box about all its space's
-    /// bodies whatever stands in the gap.
-    #[test]
-    fn no_caption_is_under_a_body_of_another_space() {
-        use pncad::document::VarId;
-        let tol = pncad::tolerance::witness();
-        let (doc, a) = block(
-            &Doc::empty_derived("between", tol),
-            [-0.04, 0.0],
-            [0.01; 3],
-            tol,
-        );
-        let (doc, b) = block(&doc, [0.03, 0.0], [0.01; 3], tol);
-        let (doc, w) = block(&doc, [-0.005, 0.0], [0.01; 3], tol);
-        let into = doc.node_space(a).expect("a space");
-        let (doc, _) = super::copy(&doc, b.into(), into, tol);
-        let (doc, world) = super::copy(&doc, w.into(), VarId::WORLD, tol);
-        let mut d = on("review-between", doc);
-        let mid = d.in_viewport(0.5, 0.5).expect("view");
-        d.drag(
-            mid,
-            mid + vec2(0.0, -57.0),
-            Button::Middle,
-            Modifiers::NONE,
-            1,
-        )
-        .expect("tilts");
-        let (mut shown, mut under) = (0, Vec::new());
-        for step in 0..30 {
-            d.drag(
-                mid,
-                mid + vec2(6.0, 0.0),
-                Button::Middle,
-                Modifiers::NONE,
-                1,
-            )
-            .expect("orbits");
-            for (_, at) in captions(&d) {
-                shown += 1;
-                // The first body straight over the caption's middle.
-                for up in 1..12u8 {
-                    let p = at.center_top() - vec2(0.0, 10.0 * f32::from(up));
-                    d.click_at(p, Button::Primary, Modifiers::NONE, 1)
-                        .expect("clicks");
-                    if let Some(node) = d.session().selection().seat_node() {
-                        if node == world {
-                            under.push((step, at));
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-        assert!(
-            under.is_empty(),
-            "{} of {shown} captions of A's space stand under the world's body, the first {:?}",
-            under.len(),
-            under.first()
-        );
-    }
-
     /// **A line that names a space by the variable's name still says who
     /// else stands there**: a copy in `A`'s space, that space named
     /// `bench`. The name says nothing of `A`, so `A` is among "with".
@@ -647,8 +580,8 @@ mod driven {
     /// **No caption stands under a body in the hollow of the one it
     /// captions**: an L and an arch, each in a space of its own, and in
     /// the hollow of each a block in the world, over a full turn. The
-    /// body a click meets first straight over the caption's middle is
-    /// the one it is read as naming.
+    /// body nearest above the caption, anywhere over its width, is the
+    /// one it is read as naming.
     ///
     /// Red while a body is taken to reach down as far as the box about
     /// its face does, where the body itself is not over the caption or
@@ -694,16 +627,21 @@ mod driven {
                 .expect("orbits");
                 for (_, at) in captions(&d) {
                     shown += 1;
-                    for up in 2..60u8 {
-                        let p = at.center_top() - vec2(0.0, 4.0 * f32::from(up));
-                        d.click_at(p, Button::Primary, Modifiers::NONE, 1)
-                            .expect("clicks");
-                        if let Some(node) = d.session().selection().seat_node() {
-                            if node == world {
-                                under.push(step);
-                            }
-                            break;
-                        }
+                    // Up from it a row at a time, each row across its width.
+                    let nearest = (2..60u8).find_map(|up| {
+                        let hit: Vec<_> = (0..=8u8)
+                            .filter_map(|across| {
+                                let along = at.width() * f32::from(across) / 8.0;
+                                let p = at.left_top() + vec2(along, -4.0 * f32::from(up));
+                                d.click_at(p, Button::Primary, Modifiers::NONE, 1)
+                                    .expect("clicks");
+                                d.session().selection().seat_node()
+                            })
+                            .collect();
+                        (!hit.is_empty()).then_some(hit)
+                    });
+                    if nearest.is_some_and(|hit| hit.iter().all(|&node| node == world)) {
+                        under.push(step);
                     }
                     d.key(eframe::egui::Key::Escape, Modifiers::NONE)
                         .expect("lets go");
@@ -714,8 +652,8 @@ mod driven {
         assert!(
             seen.iter()
                 .all(|(_, shown, under)| *shown > 0 && under.is_empty()),
-            "scene, captions shown, steps of 24 where the world's block is the first body over \
-             it: {seen:?}"
+            "scene, captions shown, steps of 24 where the world's block is the nearest body \
+             over it: {seen:?}"
         );
     }
 

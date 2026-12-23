@@ -3156,16 +3156,18 @@ in the world stands as it looks, so neither has a caption
 (`PickIndex::mixes_spaces`).
 
 **A caption has one place, or it is not drawn**: under what it captions,
-as the view shows it past the near plane, and under an earlier caption
-where the two would overlap. Its place is clear of every drawn body, of
-the drawn profiles and datums, which a person clicks, and of what else
-is written over the picture; and one of the bodies it captions stands over its
-width with no other space's body as low, or higher by less than the
-caption is tall, since a caption is read as the words of the body it is
-under. Where that does not hold, or the place is out of the
-view, the caption goes, and the Properties still say the space. It is
-read off the frame alone, so nothing moves a caption but the camera and
-the picture. It takes no pointer.
+as the view shows it past the near plane. Its place is clear of every
+drawn body, of the drawn profiles and datums, which a person clicks, of
+what else is written over the picture, and of an earlier caption's
+place, whether or not that one is drawn, so none comes, goes or moves
+for another. One of the bodies it captions stands over its width with no
+other space's body as low, or higher by less than the caption is tall,
+since a caption is read as the words of the body it is under; how low a
+body reaches is read off its drawn triangles over that width. Where that
+does not hold, or the place is out of the view, the caption goes, and
+the Properties still say the space. It is read off the frame alone, so
+nothing moves a caption but the camera and the picture. It takes no
+pointer.
 
 **A profile is drawn on the frame it is drawn on.** Its loops stand on
 its own `xy` carried by the frame its evaluation stood it on — a face's
