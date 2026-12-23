@@ -2,10 +2,13 @@
 id: a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided
 kind: issue
 title: Over a box of any width a loft's finish leaves wedge_chart_span undecided beside every moved spline wall: the span's turn bound is read only off a net of points
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
+branch: boxfinish/a-boxed-loft-certifies
+closed: 2026-12-23
+pr: 9843
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`), measured on
@@ -41,5 +44,11 @@ on main the same row is red already, at the loft's build
 how it refuses: main's one leaf ends `flip_crossing` in 0.3 s, and here the finish's undecided
 reading makes the drive bisect to its budget.
 
-**Fix, not designed:** bound a moving net's normal turn over its box (the cells' quotients read on
-the coordinates' brackets).
+**Fix.** A chart's cells are read on its net's brackets (`geom-brep`'s `patch_bound::cells`). The
+arithmetic is inclusion isotone, so the turn and the arm bound every member's. Measured on the
+finish alone, at `Sym<Interval>`, the loft held on one wall as main holds it, half-widths from `6.25e-11` to `1e-2` m:
+42 `wedge_chart_span` escalations before with the width boxed, 84 with the height boxed (at `6.25e-11`), none after.
+`a_boxed_lofts_finish_reads_every_crease` (`crates/sweep/tests/`) holds it.
+
+The loft does not certify yet: its build still parts from its witness, which is
+`main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`.
