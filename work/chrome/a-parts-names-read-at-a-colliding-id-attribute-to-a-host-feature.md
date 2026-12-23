@@ -14,7 +14,7 @@ A mint chain starts empty in every document (`crates/editor-core/src/mint.rs`,
 (both open with the same profile and extrude) mint the same node and
 step ids. An instance's copy carries its part's names verbatim, and a
 host union of that copy names its faces `From { read: <the instance>,
-of: <the part's name> }`. `tree::feature_of` (`crates/viewer/src/tree.rs`)
+of: <the part's name> }`. `tree::feature_of` (`crates/viewer/src/nodes.rs`)
 reads the feature off `role_leaf(name).node`, which for such a face is
 the part's extrude id, equal to the host's extrude id. So:
 

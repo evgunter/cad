@@ -83,10 +83,56 @@ pub fn stretch<T: geom::StoresFoot>(
     }
 }
 
+/// **A run of `span` that holds every point of it joined to `at` near
+/// `surface`**: joined by points of the span within twice the band's
+/// escalation of the surface. It may hold more, so a point's place in it
+/// says nothing of whether the span stayed near the surface on the way
+/// there ([`super::carrier_distance::between`] says that).
+///
+/// Each end of the run is an end of the span, or a point decided past
+/// twice the escalation from the surface (`curve_face_near_surface`), read
+/// at the probes of a stretch ([`reach_toward`]), which step over what lies
+/// between them.
+///
+/// On a surface with no distance here (a spindle's sheet, a spline) it is
+/// the whole span.
+#[must_use]
+pub(super) fn near_surface<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    at: T,
+    band: Band,
+) -> (T, T) {
+    let (t0, t1) = super::ascending(span.params());
+    let far = |q: Point3<T>| {
+        super::carrier_distance::height(surface, q).is_some_and(|(dist, _)| {
+            decided_past(
+                "curve_face_near_surface",
+                Margin::of(dist.abs()).less(band.escalate()),
+                band,
+            )
+        })
+    };
+    (
+        reach_toward(span, &far, at, t0, band).1,
+        reach_toward(span, &far, at, t1, band).1,
+    )
+}
+
 /// A point decided past the band from the vertex at `v`.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
+    decided_past("curve_face_stretch_chord", Margin::norm3(q - v), band)
+}
+
+/// Whether a probe's `margin` is decided past the band: an undecided one is
+/// not, and the probe steps on.
+fn decided_past<T: Decide, A: geom_core::MarginTerms>(
+    name: &'static str,
+    margin: Margin<T, A>,
+    band: Band,
+) -> bool {
     matches!(
-        geom_core::k_stats::decide("curve_face_stretch_chord", Margin::norm3(q - v), band),
+        geom_core::k_stats::decide(name, margin, band),
         Ok(Sign::Positive)
     )
 }

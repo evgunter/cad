@@ -247,12 +247,11 @@ fn r1_e2e_four_solids_hollowed_then_one_opened() {
 }
 
 /// **A direct `offset_charts_together` naming ONE solid of two, on a
-/// body whose OTHER solid carries a chart the whole-body mint refuses**
-/// — the acceptance-row shape, from a consumer's seat in `sweep` rather
-/// than through the crate's internals.
-///
-/// Red at the merge base (the door's closing `mint_pcurves` refuses the
-/// neighbour's chart) and green at the head.
+/// body whose OTHER solid carries a chart the whole-body mint refuses**:
+/// the door leaves that solid alone, deeply. The door mints no pcurve
+/// row (the finish completes them), so the unmintable chart is not what
+/// is at stake here, only a reason a reader of the other solid would
+/// have to refuse.
 #[test]
 fn r1_e2e_direct_door_over_one_of_two_with_an_unmintable_neighbour() {
     let mut pair = beside(
@@ -285,7 +284,7 @@ fn r1_e2e_direct_door_over_one_of_two_with_an_unmintable_neighbour() {
     let mut probe = pair.clone();
     let refusal = topo::mint_pcurves(&mut probe, tol())
         .expect_err("a whole-body mint refuses the neighbour's chart");
-    println!("[r1e2e-c] the base's refusal: {refusal:?}");
+    println!("[r1e2e-c] the whole-body mint's refusal: {refusal:?}");
 
     let before = deep_dump(&pair, bx);
     let mut work = pair.clone();
@@ -303,23 +302,15 @@ fn r1_e2e_direct_door_over_one_of_two_with_an_unmintable_neighbour() {
     assert_eq!(deep_dump(&work, bx), before, "the neighbour, deep");
 }
 
-/// **The doors no longer launder an out-of-scope solid's HALF-MINTED
-/// face, and tier 3 sees the difference.**
+/// **The door does not launder an out-of-scope solid's HALF-MINTED
+/// face, and tier 3 sees the missing row.**
 ///
-/// At the merge base both doors closed with `mint_pcurves`, which
-/// cleared and re-derived every row of the clone: a door handed an
-/// operand whose out-of-scope solid was missing one row returned a body
-/// tier 3 accepted. At the head the row is outside the scope and stays
-/// missing, so the same call returns a body tier 3 REFUSES
-/// (`StoredPcurve { MissingCache }`).
+/// An operand whose out-of-scope solid is missing one row comes back
+/// missing it, so tier 3 REFUSES the result
+/// (`StoredPcurve { MissingCache }`): the defect is the operand's, and
+/// the door neither repairs nor hides it.
 ///
-/// That is the intended semantics — the defect is the operand's — but
-/// it is a postcondition a direct caller of the door had and no longer
-/// has, and the PR's docs state it only as "as fresh as they were
-/// found". `shell` is unaffected: its own closing whole-body mint
-/// (SHELL-9) still launders.
-///
-/// Red the day the door re-derives out-of-scope rows again.
+/// Red the day the door re-derives out-of-scope rows.
 #[test]
 fn r1_the_door_no_longer_launders_a_half_minted_out_of_scope_face() {
     let mut pair = beside(&vessel(1.0, 2.0), &vessel(1.0, 2.0), 10.0);
@@ -356,8 +347,7 @@ fn r1_the_door_no_longer_launders_a_half_minted_out_of_scope_face() {
     println!("[r1p3] tier 3 on the door's result: {after:?}");
     assert!(
         after.is_err(),
-        "FINDING: at the base the closing whole-body mint re-derived this row \
-         and the result was tier-3 clean; at the head it is not"
+        "the operand's missing row stays missing: the door mints none"
     );
 }
 
