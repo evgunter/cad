@@ -2,10 +2,11 @@
 id: the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim
 kind: issue
 title: The end arm refuses a tangent rim at once when a face is stuck at a vertex off the rim, so a plane disc against a horn sheet refuses SecondOrder at the root
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: E
+pr: 9876
 refs: [a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts, the-depth-floor-names-departure-where-a-face-is-stuck-at-an-unread-corner]
 ---
 
