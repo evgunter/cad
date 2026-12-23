@@ -100,7 +100,7 @@ fn a_typed_value_is_offered_the_variables_of_equal_value_and_kind() {
         said,
         &format!(
             "the distance of {}",
-            viewer::tree::spelled(&session.committed_doc().spoken(b))
+            viewer::nodes::spelled(&session.committed_doc().spoken(b))
         ),
         "an anonymous variable is said by the slot that reads it (VR2)"
     );

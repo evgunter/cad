@@ -29,12 +29,12 @@ pub struct Related(Sentence);
 
 impl Related {
     /// The node `node`, said as its row says it (its spelling, then
-    /// which one of its kind it is, [`crate::tree::node_label`]), a
+    /// which one of its kind it is, [`crate::nodes::node_label`]), a
     /// mention in `doc`.
     pub(crate) fn node(doc: &Doc<ProfileProgram>, node: RecipeNodeId, files: &PartFiles) -> Self {
         let which = doc
             .node(node)
-            .and_then(|held| crate::tree::part_file(held, files));
+            .and_then(|held| crate::nodes::part_file(held, files));
         let mut said = pncad::document::sentence!(Speaker::of(doc).mention(&doc.spoken(node)));
         if let Some(which) = which {
             let _ = pncad::document::say!(&mut said, format_args!(" — {which}"));
@@ -107,7 +107,7 @@ pub enum Seat {
     Operand(OperandSlot),
     /// A seat of the constraint at 1-based position `at` in its
     /// placement's bundle, as the Properties pane numbers it
-    /// (`tree::constraint_said`): its minted id is an arena key, no word
+    /// (`nodes::constraint_said`): its minted id is an arena key, no word
     /// a person can find.
     Constraint {
         /// The constraint's position in its bundle, from 1.
@@ -138,7 +138,7 @@ impl Seat {
         // constraint is in it; a seat said without its number would
         // spell its arena key.
         let Some((at, _)) =
-            crate::tree::numbered_constraints(node).find(|(_, held)| held.id == constraint)
+            crate::nodes::numbered_constraints(node).find(|(_, held)| held.id == constraint)
         else {
             unreachable!("a constraint seat of a node reads a constraint of its own bundle")
         };
@@ -214,7 +214,7 @@ pub fn relations(
     let Some(held) = doc.node(node) else {
         return Relations::default();
     };
-    let part = crate::tree::part_file(held, files).map(|file| RelationRow {
+    let part = crate::nodes::part_file(held, files).map(|file| RelationRow {
         seat: Seat::Part,
         entries: vec![Related::plain(file)],
         through: None,
