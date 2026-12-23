@@ -102,6 +102,6 @@ Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged int
 The mismatches this row collects at "a pipe along the core's tangent" were
 `ct_critical_gap` left undecided by the sweep's rounding charge, which is
 gone (`germ/the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12`).
-SEEDNOTE
+The six seeds recorded above pass at ε 1e-12, and the last three at 1e-9.
 They are no evidence for the claim above: `square_pose` still reads the
 trace as if the axis stood exactly square, and that is unchanged.
