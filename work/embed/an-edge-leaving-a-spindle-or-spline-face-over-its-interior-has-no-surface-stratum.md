@@ -5,7 +5,7 @@ title: An edge that leaves a spindle sheet's or a spline's face over its interio
 status: open
 opened: 2026-12-23
 priority: P1
-cost: L
+cost: H
 ---
 
 Found while mending `a-head-stops-at-its-vertex-on-a-carrier-whose-chart-has-a-singular-point`, read in the code and not measured on a body.
