@@ -55,3 +55,8 @@ register's per-file counts lower as they go. (BOXFINISH reader-door
 lane)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-23 — one more caller of a counted catch, which the per-file count
+  does not show: `topo/src/spline_arc.rs`'s `all_as` is also what
+  `SplineArc::short_of_as` reads a net by (PR 9891). An undecided net there
+  is halved, or answers "not short" and the paths decide, so its
+  escalation stays beside an answer, as `clear`'s and `cross`'s do.
