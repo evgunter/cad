@@ -6,6 +6,7 @@ status: closed
 opened: 2026-10-29
 closed: 2026-12-23
 branch: trace/cone-face-nappe
+pr: 10106
 priority: P1
 cost: M
 ---
