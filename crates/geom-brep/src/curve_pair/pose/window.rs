@@ -286,15 +286,18 @@ impl<T: Decide> Window<'_, T> {
         if self.off_by((l, r), h.least, z) {
             return Some(Read::Off);
         }
-        // Unless the middle's foot on `b`'s carrier is read inside `b`'s
-        // span, the span is read instead of the carrier.
+        // Unless the middle is read inside `b`'s span, the span is read
+        // instead of the carrier. The middle is a point of `a`, on `b`'s
+        // carrier or not, and either reading is sound of it: off the
+        // carrier is off the span, and the span's own walk reads the span.
+        // So this chooses what is read, and answers nothing.
         let past = || {
             !matches!(
                 self.span_b.place(q, self.foot_seed(q), band),
                 Ok(Place::Inside)
             )
         };
-        // Only off certifies an arc no ring bounds: where the middle's foot
+        // Only off certifies an arc no ring bounds: where the middle
         // is not read inside the span, a piece that does not read off the
         // span is halved, unless its middle itself is not read off it,
         // which no halving mends.

@@ -592,11 +592,8 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            3,
-            "`Span::place` reads the ends' sides at the seed, and whether the foot over \
-             the span was held at an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
-             closest pair's polish at it",
+            1,
+            "`Span::beside` starts the closest pair's polish at it",
         ),
         (
             "geom-brep/src/curve_face/store.rs",
@@ -1502,6 +1499,21 @@ fn a_restart_does_not_run_back_past_its_piece() {
     };
     assert!(from(0.08 - step), "the foot is ahead of the start");
     assert!(!from(0.08 + step), "the foot is behind the start");
+}
+
+/// **A restart is taken where the carrier turns by up to a quarter on the
+/// way** ([`Curve3::one_way`]): on an ellipse near a circle, a point a
+/// fifth of a radian past its piece's start is taken, and one three tenths
+/// past is not. Red where the check is made much stricter than its proof
+/// needs, or looser.
+#[test]
+fn a_restart_is_taken_up_to_a_quarter_turned() {
+    let c = ellipse(1.01, 1.0);
+    for (along, taken) in [(0.05, true), (0.2, true), (0.3, false)] {
+        let p = c.eval(1.0 + along);
+        let got = c.restart(p, piece(&c, p, (1.0, 1.0 + 0.5 * along)), band());
+        assert_eq!(got.is_some(), taken, "{along} along");
+    }
 }
 
 /// **A carrier no walk can read says so on the record**

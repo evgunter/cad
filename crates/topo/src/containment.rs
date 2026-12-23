@@ -2075,6 +2075,9 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
                     band,
                 )? {
                     Sign::Negative => continue,
+                    // Ahead or beside, the ray passes the loop's vertex,
+                    // which its side row has set it aside on: a graze all
+                    // the same, never a count.
                     Sign::Positive | Sign::Zero => return Ok(None),
                 }
             }
