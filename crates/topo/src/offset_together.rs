@@ -219,7 +219,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 .ok_or(ReplaceFaceError::StaleFace { face })?;
             let surface = data
                 .surface()
-                .map_err(|_| ReplaceFaceError::PlaceholderSurface { face })?;
+                .map_err(|_| ReplaceFaceError::PendingSurface { face })?;
             let Surface::Plane { frame, .. } = surface else {
                 return Err(ReplaceFaceError::TogetherNonPlanar {
                     face,
