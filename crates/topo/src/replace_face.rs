@@ -4997,6 +4997,10 @@ fn corner_of_root<T: Decide>(
 /// on both sides of the edge it was rooted along, and every MOVED
 /// surface at the corner must lie under at least one candidate, or the
 /// corner refuses naming it ([`ReplaceFaceError::CornerSection`]).
+///
+/// Where no surface cuts any edge, because the charts share one normal at
+/// the corner, the corner is where its edges cross each other
+/// ([`crate::offset_derive::line_crossing`]), each crossing read on both.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn solve_corners<T: Decide>(
     body: &Body<T>,
@@ -5201,6 +5205,44 @@ fn solve_corners<T: Decide>(
                         }
                         if !inc.boundary {
                             corners.solved.push((edge, is_start, t, d));
+                        }
+                    }
+                }
+            }
+            // Every surface here touches every edge it does not hold: the
+            // charts share one normal at the corner, as a floor does with
+            // two rounds that meet on it. No surface cuts an edge there,
+            // but the edges cross each other, and the corner is where.
+            if points.is_empty() {
+                let lines = incident.iter().filter_map(|inc| match &inc.carrier {
+                    Curve3::Line(line) => Some((inc, *line)),
+                    _ => None,
+                });
+                for (beside, line) in lines {
+                    for inc in incident.iter().filter(|inc| {
+                        inc.edge != beside.edge && !matches!(inc.carrier, Curve3::Nurbs(_))
+                    }) {
+                        for &(is_start, seed) in &inc.ends {
+                            let crossing = crate::offset_derive::line_crossing(
+                                line,
+                                &inc.carrier,
+                                seed,
+                                inc.span,
+                                band,
+                            );
+                            let Ok(t) = crossing.map_err(esc)? else {
+                                continue;
+                            };
+                            let at = inc.carrier.eval(t);
+                            points.extend([(at, 0.0), (line.foot(at), 0.0)]);
+                            for s in inc.sides.into_iter().chain(beside.sides) {
+                                if !covered.contains(&s) {
+                                    covered.push(s);
+                                }
+                            }
+                            if !inc.boundary {
+                                corners.solved.push((inc.edge, is_start, t, d));
+                            }
                         }
                     }
                 }
@@ -5496,8 +5538,10 @@ fn read_ends<T: Decide>(
             declared: Some(mc), ..
         } => *mc = restated(*mc)?,
         EdgeDescriptionSpec::Scaffold(mc) => *mc = restated(*mc)?,
-        EdgeDescriptionSpec::TangentIntersection { .. }
-        | EdgeDescriptionSpec::OnPair { declared: None, .. }
+        EdgeDescriptionSpec::TangentIntersection { witness, .. } => {
+            *witness = plan.spec.carrier.mid_point(t0, t1);
+        }
+        EdgeDescriptionSpec::OnPair { declared: None, .. }
         | EdgeDescriptionSpec::Chart { declared: None, .. } => {}
     }
     plan.ends = Some((p_start, p_end));
