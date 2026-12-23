@@ -214,3 +214,56 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
     }
     assert_eq!(read, 6, "four poses at f64 and two at Interval");
 }
+
+/// **A line leaving the section beside its ellipse at an ordinary angle is
+/// read out to where its distance to the ellipse leaves the level**: from
+/// the sliver's vertex, at a sine of 0.3, 0.6 and 0.9 to the ellipse there,
+/// outward, in the section's plane and lifted off it by a third of its
+/// length, its feet off the face throughout; the ellipse as built and
+/// re-carried on a spline. The leave is the closed form's
+/// ([`to_ellipse`]). Red where the edge stratum does not read the ellipse
+/// (the head stops at the vertex's reach, the sine times its leave or
+/// less), or reads past the leave.
+#[test]
+fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
+    let p = &every_pose::<f64>("f64", Tol::witness())[0];
+    let body = sliver(p, false, above).expect("this pose builds");
+    let section = |body: &Body<f64>| {
+        let found = sides(p, body)
+            .into_iter()
+            .find(|(_, s)| *s == Side::Section);
+        found.expect("the section").0
+    };
+    let level = crate::clearance::head_level(band());
+    let (sin, cos) = LEAN.sin_cos();
+    let (out, up) = (Vec3::new(cos, 0.0, sin), Vec3::new(-sin, 0.0, cos));
+    for (what, body) in [("ellipse", body.clone()), ("spline", on_a_spline(&body))] {
+        for q in [0.3, 0.6, 0.9] {
+            for lift in [0.0, 1.0 / 3.0] {
+                let flat = out * q + Vec3::unit_y() * f64::sqrt(1.0 - q * q);
+                let dir = (flat + up * lift) / f64::sqrt(1.0 + lift * lift);
+                let at = |t: f64| p.origin + dir * t;
+                let xyz = |p: Point3<f64>| [p.x, p.y, p.z];
+                let (line, _) =
+                    crate::test_support_fixtures::exact_segment(xyz(at(0.0)), xyz(at(0.1)));
+                let head =
+                    crate::clearance::head_of(&body, section(&body), &line, (0.0, 0.1), band());
+                let (mut lo, mut hi) = (0.0, 0.1);
+                for _ in 0..80 {
+                    let mid = 0.5 * (lo + hi);
+                    if far(Side::Section, xyz(at(mid))) <= level {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                assert!(
+                    (0.99 * lo..=lo + 10.0 * ROUNDING).contains(&head.reached),
+                    "{what}, sine {q}, lifted {lift}: the head reached {:e} of a leave at {lo:e}: \
+                     {head:?}",
+                    head.reached
+                );
+            }
+        }
+    }
+}

@@ -1649,18 +1649,22 @@ fn farthest_from_carrier(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> 
 
 /// **A piece's greatest distance to the whole carrier, from above**
 /// ([`farthest_from_carrier`]): `carrier` over `t`, or the point `p`.
+/// `None` where the bound is not finite: it says nothing of the piece, and
+/// a set read at it would hold [`crate::cell_region::Near`]'s premise by an
+/// infinity against itself.
 pub(crate) fn piece_farthest_from_carrier(
     surface: &geom::Surface<Interval>,
     piece: &crate::cell_region::NearPiece,
 ) -> Option<f64> {
     use crate::cell_region::NearPiece;
-    match piece {
+    let far = match piece {
         NearPiece::Point(p) => farthest_from_carrier(surface, &Stretch::point(*p)),
         NearPiece::Span(arc) => {
             let (carrier, (a, b)) = (&arc.0, arc.1);
             farthest_from_carrier(surface, &Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
-    }
+    };
+    far.filter(|d| d.is_finite())
 }
 
 /// **A point of the face near `p`, where the face's point door places it
@@ -2331,7 +2335,7 @@ pub(super) fn ask(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod rows {
+pub(super) mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
@@ -2842,6 +2846,58 @@ mod rows {
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
+    }
+
+    /// The head of `carrier` from the start of `span` against `face`, at
+    /// the head's level.
+    pub(crate) fn head_of(
+        body: &crate::Body<f64>,
+        face: crate::FaceKey,
+        carrier: &Curve3<Interval>,
+        span: (f64, f64),
+        band: geom_core::Band,
+    ) -> super::Within {
+        on_body(body, face, None, band, |w, boundary, regions| {
+            let level = super::head_level(band);
+            super::within_band_from(carrier, span, false, w, boundary, regions, level, band)
+        })
+    }
+
+    /// **A piece whose distance to the carrier does not certify has none**
+    /// (`super::piece_farthest_from_carrier`): a point known nowhere, and a
+    /// segment to it, beside a plane; the same at known places reads its
+    /// height. Red where an unbounded bound is handed on as a distance:
+    /// `Near`'s premise, a piece no farther from the carrier than the set's
+    /// reach, is then an infinity held against itself.
+    #[test]
+    fn a_piece_whose_distance_does_not_certify_has_none() {
+        use super::piece_farthest_from_carrier;
+        use crate::cell_region::NearPiece;
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        }
+        .fixture_at(geom_core::lift::Certified);
+        let far = |piece| piece_farthest_from_carrier(&plane, &piece);
+        let (line, (start, end)) = exact_segment([0.0, 0.0, 0.5], [1.0, 0.0, 0.5]);
+        let nowhere = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let point = |z| NearPiece::Point(Point3::new(at(0.0), at(0.0), z));
+        assert_eq!(far(point(at(0.5))), Some(0.5), "a point known");
+        assert_eq!(far(point(nowhere)), None, "a point known nowhere");
+        let lifted = Curve3::line(
+            Point3::new(at(0.0), at(0.0), nowhere),
+            line.as_line().unwrap().dir,
+        );
+        assert_eq!(
+            far(NearPiece::Span(Box::new((line, (start, end))))),
+            Some(0.5),
+            "a segment known"
+        );
+        assert_eq!(
+            far(NearPiece::Span(Box::new((lifted, (start, end))))),
+            None,
+            "a segment known nowhere"
+        );
     }
 
     /// The described unit cube, and its top face `z = 1`.
