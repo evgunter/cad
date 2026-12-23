@@ -146,6 +146,20 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
     }
 }
 
+/// How many times the census asked its boxes for candidates in `marks`:
+/// once each pass, whatever its pairs read. The two copies stand apart, so
+/// every pair the boxes hand on is read clear and leaves no verdict
+/// (`geom_core::k_stats::read_candidate`): the queries are what shows that
+/// a census ran.
+fn census_queries(marks: &[geom_core::k_stats::Mark]) -> usize {
+    marks
+        .iter()
+        .filter(|m| {
+            m.item == geom_core::k_stats::MarkItem::End && m.site.name.starts_with("census_")
+        })
+        .count()
+}
+
 /// **Two takers of one gather each hold the witness's record, at every
 /// lane**: the gate's record, relogged whole at each, its census once.
 /// Before, the first taker at a box lane held the census twice (its own
@@ -161,26 +175,36 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     let tol = Tol::witness();
     let (doc, _, takers) = gathered(0.01, 2);
     let nominal = EvalOptions::default();
-    let census = |log: &[String]| log.iter().filter(|v| v.contains("pm_census")).count();
     let witness: Evaluation<f64> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
-    let expected: Vec<_> = takers.iter().map(|&t| record(&witness, t)).collect();
+    macro_rules! held {
+        ($ev:expr) => {
+            takers
+                .iter()
+                .map(|&t| {
+                    let marks = $ev.stand(t).expect("the taker builds").marks();
+                    (record($ev, t), census_queries(marks))
+                })
+                .collect::<Vec<_>>()
+        };
+    }
+    let expected = held!(&witness);
     assert!(
-        census(&expected[0]) > 0 && census(&expected[0]) == census(&expected[1]),
-        "f64: each taker holds the gather's census once: {} and {}",
-        census(&expected[0]),
-        census(&expected[1])
+        expected[0].1 > 0 && expected[0].1 == expected[1].1,
+        "f64: each taker holds the gather's census once: {} and {} queries",
+        expected[0].1,
+        expected[1].1
     );
     let interval: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
     let budget = DriveConfig::default().symbolic.budget();
     let (symbolic, _) = geom_core::sym::with_session(budget, || {
         let ev: Evaluation<Sym<Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
-        takers.iter().map(|&t| record(&ev, t)).collect::<Vec<_>>()
+        held!(&ev)
     });
-    for (k, &taker) in takers.iter().enumerate() {
+    let interval = held!(&interval);
+    for k in 0..takers.len() {
         assert_eq!(
-            record(&interval, taker),
-            expected[k],
+            interval[k], expected[k],
             "Interval: taker {k} holds the witness's record"
         );
         assert_eq!(
@@ -217,12 +241,14 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
             let before = topo::gates_on_this_thread();
             let read = geom_core::k_stats::Bracket::open();
             editor_core::product_recorded(&doc, &ev, tol).expect("the product gathers");
-            let read: Vec<String> = read
-                .finish()
-                .verdicts
-                .iter()
-                .map(|v| format!("{v:?}"))
-                .collect();
+            let read = read.finish();
+            let read = (
+                read.verdicts
+                    .iter()
+                    .map(|v| format!("{v:?}"))
+                    .collect::<Vec<_>>(),
+                census_queries(&read.marks),
+            );
             let take = geom_core::k_stats::Bracket::open();
             ev.value(gather)
                 .and_then(|v| v.payload.one_body().flatten())
@@ -230,12 +256,13 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
                 .holding()
                 .finished(tol)
                 .expect("the gather is taken finished");
-            let taken = take.finish().verdicts;
+            let taken = take.finish();
+            let taken = (taken.verdicts.len(), census_queries(&taken.marks));
             #[cfg(debug_assertions)]
             let gates = Some(topo::gates_on_this_thread() - before);
             #[cfg(not(debug_assertions))]
             let gates: Option<u64> = None;
-            (read, taken.len(), gates)
+            (read, taken, gates)
         }};
     }
     // The gate runs counted, where the counter is built.
@@ -252,11 +279,11 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let (read, witness, none) = read_then_take!(f64);
     runs("f64", none, 0);
     assert!(
-        !read.iter().any(|v| v.contains("pm_census")),
+        read.1 == 0 && !read.0.iter().any(|v| v.contains("pm_census")),
         "f64: the census verdict read asks no census question: {read:?}"
     );
     assert!(
-        witness > 0,
+        witness.1 > 0,
         "f64: the taker relogs the door's finish record"
     );
     let (at_interval, taken, gates) = read_then_take!(Interval);
