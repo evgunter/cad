@@ -2,10 +2,11 @@
 id: main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing
 kind: issue
 title: Main red: the search for where a span leaves a surface records its undecided probes on the node, so the tilted cut certifies no leaf
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: scalar/a-searchs-probes-are-not-the-bodys-questions
 ---
 
 

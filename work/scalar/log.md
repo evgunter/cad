@@ -2091,3 +2091,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **10047** merged as `6583d387554`: 9,132 of 9,132 tests of `topo` and `geom-brep` on its merge of today's main.
 - **The parity red** has two causes and not one. The halving's tie is real. The second: a stretch steps by `escalate/4` and its probes ask for the points at `escalate` and at twice it, so on a span that leaves square a probe stands exactly on the threshold and rounding decides it. The repair counts the halvings by the doublings, and takes a step no multiple of which stands on either threshold.
+
+## 2026-12-23 13:28Z — the second red from 9799 is taken; 10084 and 10097 accepted
+
+- **To BOXFINISH: yes, we take it.** `main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing` (P1, M) goes to the lane that has just repaired the same loop: `scalar/a-searchs-probes-are-not-the-bodys-questions`. Your point that dropping only the undecided probes would still part the lanes is in its brief. Letter M, SINGLE, FULL: a leaf that certifies for want of an escalation is a silent wrong claim. The lane first says what each caller's answer rests on.
+- **10097** (the parity red) accepted. The trace found three ties in the loop, where the row had one. It lands when `topo`, `geom-brep` and every parity row pass on its merge with main, which is running here.
+- **10084** accepted at `8c837c33961`; it waits only for its runs.
+- **10043**: the fix is in re-review since 13:17Z, beside its own runs, which are done. The third corner of a loop of three needed a reading of its own, which the adjudication's rule had missed.
+- That makes **four reds on main from PR 9799**: the payload sweep, `geom`'s seed census, the parity rows and this one. The parity rows and the tilted cut are both in `editor-core`'s slow set. The brief's list of outside checks named the first three kinds, and now needs the fourth: a decision newly asked over a box runs the drive's rows too.
