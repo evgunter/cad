@@ -33,7 +33,9 @@ use geom_core::{Band, Interval, Point3, Tol, Vec3};
 use crate::cell_region::{
     CellRegion, Near, NearPiece, cell_region, lift_boundary, near_region_lifted,
 };
-use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
+use crate::clearance::{
+    Within, head_least, head_level, head_on, piece_farthest_from_carrier, piece_off_plane,
+};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
 
@@ -544,8 +546,15 @@ fn heads_reach<
                 // A hundred roundings of a coordinate: at ε 1e-12 the
                 // turned circle's head ends 2.7e-14 short.
                 let rounding = 5e-14;
-                let past = share == 1.0 || patch.off(edge.at(got)) >= band().escalate();
-                if !(past && got >= 0.999 * share * a - rounding && got <= a * 1.000_01) {
+                let stands = patch.off(edge.at(got));
+                let least = if share == 1.0 {
+                    head_least(band())
+                } else {
+                    band().escalate().max(0.98 * share * level)
+                };
+                let there =
+                    stands >= 0.999_9 * least - rounding || got >= 0.999 * a.min(0.05) && a >= 0.05;
+                if !(there && got <= a * 1.000_01) {
                     short.push(format!(
                         "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
                         head.stop

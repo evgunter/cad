@@ -10,7 +10,10 @@ use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::{Band, Interval, Point3, Size, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{carriers, cube_top, on_body};
-use super::{Feet, Foot, Stretch, head_level, hi, path_beside, piece_within, separation};
+use super::{
+    Feet, Foot, HeadStop, Stretch, Within, head_least, head_level, head_to, hi, path_beside,
+    piece_within, separation, within_band_from,
+};
 use crate::cell_region::{FacePath, lift_boundary, path_on_face};
 use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
 use crate::test_support_fixtures::exact_segment;
@@ -250,9 +253,13 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
                 let clear = level * flat / flat.hypot(sine);
                 let reaches = clear > 1.02 * band().escalate();
                 reached += usize::from(reaches);
-                let floor = if reaches { 0.999 * want } else { level };
+                let least = if reaches {
+                    head_least(band())
+                } else {
+                    level * sine
+                };
                 assert!(
-                    (floor..=1.000_01 * want).contains(&got),
+                    off(p + d * got) >= 0.999 * least && got <= 1.000_01 * want,
                     "from {corner:?} along ({a}, {b}) at sine {sine}: {got:e} of {want:e}"
                 );
             }
@@ -278,7 +285,8 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     let level = head_level(band());
     let ends = |what: &str, got: f64, want: f64, over: f64| {
         assert!(
-            (want + 0.99 * over..=want + 1.000_01 * over + 1e-15).contains(&got),
+            (want + 0.999 * over * head_least(band()) / level..=want + 1.000_01 * over + 1e-15)
+                .contains(&got),
             "{what}: {got:e}, {:e} past {want:e}, of {over:e}",
             got - want
         );
@@ -359,4 +367,130 @@ fn a_path_over_another_sheet_than_the_faces_is_not_in_the_face() {
     assert!(!within(level + 0.3 * eps), "over the other sheet");
     assert!(within(0.3 * eps - level), "under the face's");
     assert!(!within(-0.3 * eps - level), "past the level under it");
+}
+
+/// The curve `(t, 1/2, 1 + z)` over `[0, 1]`, `z` the piecewise linear
+/// height through `knees` and level outside them.
+fn over_the_top(knees: &[(f64, f64)]) -> Curve3<Interval> {
+    let mut knots = vec![0.0, 0.0];
+    let mut net = vec![Point3::new(0.0, 0.5, 1.0)];
+    for &(t, z) in knees {
+        knots.push(t);
+        net.push(Point3::new(t, 0.5, 1.0 + z));
+    }
+    let last = knees.last().map_or(0.0, |k| k.1);
+    knots.extend([1.0, 1.0]);
+    net.push(Point3::new(1.0, 0.5, 1.0 + last));
+    let weights = vec![1.0; net.len()];
+    let net = geom::NurbsCurve3::new(KnotVector::clamped(knots, 1).unwrap(), net, weights).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Certified)
+}
+
+/// **A head ends at its first leave whatever is guessed for it**, against
+/// the described cube's top face, from either end:
+/// - an edge that rises off the face, comes back to it and rises again: the
+///   first rise's leave, where the guess is the second's, or the place
+///   between two that stand on the face;
+/// - one that rises once, guessed past its leave, inside the band, at its
+///   start, at no number and off its span.
+///
+/// Red where a guess is taken as the head with nothing certified (the
+/// return is passed over, a guess past the leave is the head), where a
+/// failed guess is not cut, and where a guess inside the band is kept.
+#[test]
+fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
+    let (body, face) = cube_top(Tol::witness());
+    let level = head_level(band());
+    let (rise, high) = (0.02, 100.0 * level);
+    // Each rise from `t` leaves the level at this far past it.
+    let on = rise * level / high;
+    let returns = over_the_top(&[
+        (0.2, 0.0),
+        (0.2 + rise, high),
+        (0.3, high),
+        (0.3 + rise, 0.0),
+        (0.6, 0.0),
+        (0.6 + rise, high),
+    ]);
+    let once = over_the_top(&[(0.2, 0.0), (0.2 + rise, high)]);
+    let down = over_the_top(&[(0.0, high), (0.7 - rise, high), (0.7, 0.0)]);
+    let holds = |what: &str, head: Within, from_end: bool, foot: f64| {
+        let past = if from_end {
+            foot - head.reached
+        } else {
+            head.reached - foot
+        };
+        let least = head_least(band()) / level * on;
+        assert!(
+            past >= 0.999 * least - 1e-15 && past <= 1.000_01 * on + 1e-15 && head.stop.is_some(),
+            "{what}: {past:e} past the foot of the rise, its leave at {on:e}: {head:?}"
+        );
+    };
+    let read = |curve: &Curve3<Interval>, from_end: bool, guess: Option<Option<f64>>| {
+        on_body(&body, face, None, band(), |w, boundary, regions| {
+            let span = (0.05, 0.95);
+            let mut feet = Feet::on(curve, w.surface, level);
+            match guess {
+                None => within_band_from(curve, span, from_end, w, boundary, regions, band()),
+                Some(goal) => head_to(
+                    goal,
+                    &mut feet,
+                    span,
+                    from_end,
+                    w,
+                    boundary,
+                    regions,
+                    band(),
+                ),
+            }
+        })
+    };
+    let leaves = 0.997 * on;
+    for (what, guess) in [
+        ("unforced", None),
+        ("the second leave", Some(Some(0.6 + leaves))),
+        ("on the face between the two", Some(Some(0.5))),
+        ("the end", Some(Some(0.95))),
+    ] {
+        holds(
+            &format!("an edge that returns, {what}"),
+            read(&returns, false, guess),
+            false,
+            0.2,
+        );
+    }
+    for (what, curve, from_end, foot) in [("up", &once, false, 0.2), ("down", &down, true, 0.7)] {
+        let out = |x: f64| if from_end { foot - x } else { foot + x };
+        for (how, guess) in [
+            ("unforced", None),
+            ("no guess", Some(None)),
+            ("at the leave", Some(Some(out(leaves)))),
+            ("just past the leave", Some(Some(out(1.1 * on)))),
+            ("far past the leave", Some(Some(out(0.1)))),
+            ("inside the band", Some(Some(out(0.5 * on)))),
+            ("on the face", Some(Some(out(-0.05)))),
+            (
+                "at its start",
+                Some(Some(if from_end { 0.95 } else { 0.05 })),
+            ),
+            ("no number", Some(Some(f64::NAN))),
+            ("off its span", Some(Some(2.0))),
+        ] {
+            let head = read(curve, from_end, guess);
+            holds(&format!("{what}, {how}"), head, from_end, foot);
+            let kept = matches!(how, "unforced" | "at the leave");
+            assert_eq!(
+                head.stop == Some(HeadStop::Leave),
+                kept,
+                "{what}, {how}: {head:?}"
+            );
+        }
+    }
+    let flat = over_the_top(&[(0.5, 0.0)]);
+    let head = read(&flat, false, None);
+    assert_eq!(
+        (head.reached, head.stop),
+        (0.95, None),
+        "level with the face"
+    );
 }

@@ -1248,7 +1248,7 @@ fn edge_named(built: &Built, a: &str, b: &str) -> EdgeKey {
 fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
     use crate::clearance::RestsOf as _;
     let edge = edge_named(built, "P0", "S4");
-    let ([reads, _], cuts) = crate::clearance::head_cuts_of(|| {
+    let ([reads, _], cuts) = crate::clearance::head_pieces_of(|| {
         built
             .body
             .rests_of([built.faces["S"], built.faces["P"]], band_of())
@@ -1327,7 +1327,7 @@ fn the_head_reaches_its_leave(what: &str, built: &Built) {
     );
     assert_eq!(
         head.and_then(|h| h.stop),
-        Some(crate::clearance::RunStop::Floor),
+        Some(crate::clearance::HeadStop::Leave),
         "{what}: the head's stop"
     );
     assert!(cuts <= TAPER_CUTS, "{what}: the head made {cuts} cuts");

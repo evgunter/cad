@@ -283,7 +283,7 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
             tol(),
         );
         let body: &Body<T> = &finished;
-        let (lines, cuts) = crate::clearance::head_cuts_of(|| {
+        let (lines, cuts) = crate::clearance::head_pieces_of(|| {
             crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
         });
         assert!(
@@ -301,7 +301,7 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
         let unfinished: Vec<_> = lines
             .iter()
             .flat_map(|l| l.heads.iter().flatten())
-            .filter(|h| h.stop != Some(crate::clearance::RunStop::Floor))
+            .filter(|h| h.stop != Some(crate::clearance::HeadStop::Leave))
             .collect();
         assert!(
             unfinished.is_empty(),
@@ -424,7 +424,7 @@ fn report<
 ) {
     let level = head_level(band());
     let start = std::time::Instant::now();
-    let (lines, head_cuts) = crate::clearance::head_cuts_of(|| {
+    let (lines, head_cuts) = crate::clearance::head_pieces_of(|| {
         crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
     });
     let census = start.elapsed().as_secs_f64();

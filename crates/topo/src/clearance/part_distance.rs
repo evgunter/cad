@@ -1075,16 +1075,15 @@ pub(super) fn read_to_face(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Split {
     /// The rest, over `span` of the edge's parameter, and how each head
-    /// before it ended (`None` for an end off what they share): stopped
-    /// at the cutter's floor or at [`RUN_CUTS`] ([`Within::stop`]). A
-    /// rest read within the band after a head that stopped on its cuts,
-    /// or at the floor short of a point decided past the level, is a
-    /// stop of the reading and not a distance found; the ask that reads
-    /// rests refuses it as a budget, and `Sliver` only after heads that
-    /// finished.
+    /// before it ended (`None` for an end off what they share)
+    /// ([`Within::stop`]). A rest read within the band after a head that
+    /// stopped on its cuts, or anywhere at a point not decided past the
+    /// band, is a stop of the reading and not a distance found; the ask
+    /// that reads rests refuses it as a budget, and `Sliver` only after
+    /// heads that finished.
     Rest {
         span: (f64, f64),
-        stops: [Option<RunStop>; 2],
+        stops: [Option<HeadStop>; 2],
     },
     /// The heads hold the whole edge: it has no rest, and refuses.
     NoRest,
@@ -1103,26 +1102,26 @@ pub(crate) fn head_level(band: Band) -> f64 {
     band.escalate() + band.zero()
 }
 
-/// **The heads' cuts, counted on this thread** (test builds).
+/// **The pieces heads read, counted on this thread** (test builds).
 #[cfg(test)]
 pub(crate) mod probe {
     use std::cell::Cell;
 
     std::thread_local! {
-        static HEAD_CUTS: Cell<u64> = const { Cell::new(0) };
+        static HEAD_PIECES: Cell<u64> = const { Cell::new(0) };
     }
 
-    /// A head's cut, counted ([`head_cuts_of`]).
-    pub(crate) fn head_cut() {
-        HEAD_CUTS.with(|c| c.set(c.get() + 1));
+    /// A piece asked of a head, counted ([`head_pieces_of`]).
+    pub(crate) fn head_piece() {
+        HEAD_PIECES.with(|c| c.set(c.get() + 1));
     }
 
-    /// What `f` returns, and the cuts the heads it read made on this
+    /// What `f` returns, and the pieces the heads it read asked on this
     /// thread.
-    pub(crate) fn head_cuts_of<R>(f: impl FnOnce() -> R) -> (R, u64) {
-        let before = HEAD_CUTS.with(Cell::get);
+    pub(crate) fn head_pieces_of<R>(f: impl FnOnce() -> R) -> (R, u64) {
+        let before = HEAD_PIECES.with(Cell::get);
         let r = f();
-        (r, HEAD_CUTS.with(Cell::get) - before)
+        (r, HEAD_PIECES.with(Cell::get) - before)
     }
 }
 
@@ -1145,10 +1144,9 @@ pub(super) fn split(
     region: &mut Regions<'_>,
     band: Band,
 ) -> (Split, [Option<Within>; 2]) {
-    let level = head_level(band);
     let heads = [false, true].map(|from_end| {
         on[usize::from(from_end)]
-            .then(|| within_band_from(carrier, span, from_end, w, boundary, region, level))
+            .then(|| within_band_from(carrier, span, from_end, w, boundary, region, band))
     });
     let start = heads[0].map_or(span.0, |h| h.reached);
     let end = heads[1].map_or(span.1, |h| h.reached);
@@ -1163,10 +1161,10 @@ pub(super) fn split(
     (split, heads)
 }
 
-/// **How far along an edge from one end every point is within a level
-/// of a face** ([`within_band_from`]): the parameter reached, and where
-/// the reading stopped short of the edge's other end (`None` where it
-/// reached it).
+/// **How far along an edge from one end every point is within the head's
+/// level of a face** ([`within_band_from`]): the parameter reached, and
+/// where the reading stopped short of the edge's other end (`None` where
+/// it reached it).
 #[cfg_attr(
     not(test),
     expect(
@@ -1177,21 +1175,50 @@ pub(super) fn split(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Within {
     pub(crate) reached: f64,
-    pub(crate) stop: Option<RunStop>,
+    pub(crate) stop: Option<HeadStop>,
 }
 
-/// **Every point of a stretch of an edge within `level` of a face, read
-/// from above**: the head of an edge that meets what two faces share
-/// ([`split`]). From the end `from_end` names (its start where
-/// `false`), the edge is read in pieces in order; the reading stops at
-/// the first piece it does not decide within the level, cut to the
-/// cutter's floor or to [`RUN_CUTS`] cuts.
+/// **Where a head stopped short of its edge's other end** ([`Within`]).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeadStop {
+    /// At the place guessed for its leave ([`leave`]), certified all the
+    /// way: past the band, by plain values, and within [`SHARE`] of the
+    /// level.
+    Leave,
+    /// At a piece it does not decide, cut to [`SHARE`] of the slack or to
+    /// where the parameter no longer halves.
+    Floor,
+    /// At [`RUN_CUTS`] cuts, its budget.
+    Cuts,
+}
+
+/// **What a head may give up of the slack between the band's top and its
+/// level** ([`head_level`]): it ends where the edge stands no less than the
+/// level less this share of the slack off the face. The rest that starts
+/// there is read from below with the slack left over, so the more is given
+/// up, the shorter the rest's first pieces.
 ///
-/// A piece is within the level where one stratum of the face's closure
-/// decides it ([`piece_within`]): a vertex, a boundary edge's curve, or a
-/// path of the face's chart beside the piece ([`within_by_path`]). Last,
-/// about the piece's middle: the middle's distance to a point decided on
-/// the face plus the piece's reach about it.
+/// At an eighth the rest beside a head has 7/8 of the slack at least.
+const SHARE: f64 = 0.125;
+
+/// **Every point of a stretch of an edge within the head's level
+/// ([`head_level`]) of a face, read from above**: the head of an edge that
+/// meets what two faces share ([`split`]), from the end `from_end` names
+/// (its start where `false`).
+///
+/// Any place will do as a head's end whose head is decided within the level
+/// and whose rest starts clear of the band. So the place where the edge
+/// leaves is guessed by plain values ([`leave`]), and the stretch up to it
+/// is then certified ([`head_to`]). **Nothing rests on the guess**: every
+/// stretch called head is decided by [`piece_within`], and the guess only
+/// picks which stretch to ask.
 #[cfg_attr(
     not(test),
     expect(
@@ -1206,49 +1233,221 @@ pub(super) fn within_band_from(
     w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
     region: &mut Regions<'_>,
-    level: f64,
+    band: Band,
 ) -> Within {
-    let near_end = |(t0, t1): (f64, f64)| if from_end { t1 } else { t0 };
+    let mut feet = Feet::on(carrier, w.surface, head_level(band));
+    let guess = leave(feet.rate_at(span, from_end), span, from_end, band, |t| {
+        feet.apart(boundary, t)
+    });
+    head_to(guess, &mut feet, span, from_end, w, boundary, region, band)
+}
+
+/// **The head certified up to `goal`** ([`within_band_from`]): the edge is
+/// read in pieces from its near end, the first the whole stretch, and a
+/// piece that no one stratum decides is cut. Past `goal` nothing is read.
+///
+/// A goal the edge does not stand past the band at, by plain values, is no
+/// leave: the head would end inside the band and its rest be refused. It
+/// is dropped, as one that is no parameter of the edge is, and the whole
+/// edge is read.
+///
+/// The first cut of a piece is where the trim's strata let the edge go,
+/// then where the vertices alone do ([`leave`] again): up to there one of
+/// them decides it, and past it a path of the chart may. Elsewhere a piece
+/// is halved, until an undecided one is too short to matter
+/// ([`gives_up`]).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the edge and the end read from, the face with its boundary, the goal and the band"
+)]
+fn head_to(
+    goal: Option<f64>,
+    feet: &mut Feet<'_>,
+    span: (f64, f64),
+    from_end: bool,
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Within {
     let far_end = |(t0, t1): (f64, f64)| if from_end { t0 } else { t1 };
+    let near = if from_end { span.1 } else { span.0 };
+    let stretch = |far: f64| if from_end { (far, near) } else { (near, far) };
+    let last = far_end(span);
+    let goal = goal
+        .filter(|&t| span.0 <= t && t <= span.1)
+        .filter(|&t| t == last || feet.apart(boundary, t) >= band.escalate())
+        .unwrap_or(last);
+    let mut cut_at: Option<[Option<f64>; 2]> = None;
     // The pieces still to read, the next on top.
-    let mut stack = vec![span];
-    let mut reached = near_end(span);
+    let mut stack = vec![stretch(goal)];
+    let mut reached = near;
     let mut cuts = 0u32;
-    let mut feet = Feet::on(carrier, w.surface, level);
     while let Some(piece) = stack.pop() {
-        if piece_within(&mut feet, piece, from_end, w, boundary, region) {
+        #[cfg(test)]
+        probe::head_piece();
+        if piece_within(feet, piece, from_end, w, boundary, region) {
             reached = far_end(piece);
             continue;
         }
         let (t0, t1) = piece;
-        let tm = geom::mid_param(t0, t1);
-        if !(t0 < tm && tm < t1) {
-            return Within {
-                reached,
-                stop: Some(RunStop::Floor),
-            };
+        let stop = |stop| Within {
+            reached,
+            stop: Some(stop),
+        };
+        if gives_up(feet, boundary, reached, feet.length_of(piece), band) {
+            return stop(HeadStop::Floor);
         }
         if cuts >= RUN_CUTS {
-            return Within {
-                reached,
-                stop: Some(RunStop::Cuts),
-            };
+            return stop(HeadStop::Cuts);
+        }
+        let strata = cut_at.get_or_insert_with(|| {
+            let speed = feet.rate_at(span, from_end);
+            let trim = leave(speed, stretch(goal), from_end, band, |t| {
+                feet.off_trim(boundary, t)
+            });
+            let vertex = leave(speed, stretch(goal), from_end, band, |t| {
+                feet.off_vertices(boundary, t)
+            });
+            [trim, vertex]
+        });
+        let inside = |t: f64| t0 < t && t < t1;
+        let at = strata
+            .iter()
+            .flatten()
+            .copied()
+            .find(|&t| inside(t))
+            .unwrap_or_else(|| geom::mid_param(t0, t1));
+        if !inside(at) {
+            return stop(HeadStop::Floor);
         }
         cuts += 1;
-        #[cfg(test)]
-        probe::head_cut();
-        let (near, far) = if from_end {
-            ((tm, t1), (t0, tm))
+        let (next, after) = if from_end {
+            ((at, t1), (t0, at))
         } else {
-            ((t0, tm), (tm, t1))
+            ((t0, at), (at, t1))
         };
-        stack.push(far);
-        stack.push(near);
+        stack.push(after);
+        stack.push(next);
     }
     Within {
-        reached: far_end(span),
-        stop: None,
+        reached,
+        stop: (goal != last).then_some(HeadStop::Leave),
     }
+}
+
+/// **Whether a head that reached `reached` gives up the undecided piece
+/// after it, `length` long**. The distance to a face moves no faster than
+/// the point, so all the piece can add to the head's distance is its
+/// length: it is given up at [`SHARE`] of the slack, and of how far the
+/// head's end stands from the band's top, so that no head past the band is
+/// left inside it for the cut, and one that no such piece could bring past
+/// it is cut no further. Where the foot is off the face the trim's
+/// distance is the face's, so both are asked.
+fn gives_up(
+    feet: &mut Feet<'_>,
+    boundary: &Keyed<Interval>,
+    reached: f64,
+    length: f64,
+    band: Band,
+) -> bool {
+    let room = |d: f64| (d - band.escalate()).abs();
+    length <= SHARE * slack(band)
+        && length <= SHARE * room(feet.apart(boundary, reached))
+        && length <= SHARE * room(feet.off_trim(boundary, reached))
+}
+
+/// The room between the band's top and the head's level ([`head_level`]).
+fn slack(band: Band) -> f64 {
+    head_level(band) - band.escalate()
+}
+
+/// How far from the face the edge stands at the least where a head reaches
+/// its leave.
+#[cfg(test)]
+pub(crate) fn head_least(band: Band) -> f64 {
+    head_level(band) - SHARE * slack(band)
+}
+
+/// The most places [`leave`] reads closing in on one.
+const LEAVE_STEPS: u32 = 40;
+
+/// **Where an edge first leaves the head's level of something, guessed**:
+/// a place where `apart`, its plain distance from it, is under the level by
+/// no more than [`SHARE`] of the slack, or the far end of `span` where no
+/// place read is past the level; `None` where no such place is found.
+///
+/// Stepped out from the near end by doubling, the first step the level's
+/// own length at the edge's `speed` there, then closed in between the last
+/// place under the level and the first past it (by false position, a
+/// halving where that stalls). **A guess**: an edge that leaves and is back
+/// between two places read is passed over, and whoever takes the place
+/// certifies the stretch up to it.
+fn leave(
+    speed: f64,
+    span: (f64, f64),
+    from_end: bool,
+    band: Band,
+    mut apart: impl FnMut(f64) -> f64,
+) -> Option<f64> {
+    let level = head_level(band);
+    let give = SHARE * slack(band);
+    let (near, far) = if from_end { (span.1, span.0) } else { span };
+    let long = (far - near).abs();
+    let at = |on: f64| {
+        if on >= long {
+            far
+        } else if from_end {
+            near - on
+        } else {
+            near + on
+        }
+    };
+    // How far past the middle of the places wanted `on` stands.
+    let mut past = |on: f64| apart(at(on)) - (level - 0.5 * give);
+    let first = level / speed;
+    if !(first.is_finite() && first > 0.0) {
+        return None;
+    }
+    let (mut a, mut fa) = (0.0, -level);
+    let mut b = first.min(long);
+    let mut fb = past(b);
+    while fb <= 0.5 * give {
+        if b >= long {
+            return Some(far);
+        }
+        (a, fa) = (b, fb);
+        b = (2.0 * b).min(long);
+        fb = past(b);
+    }
+    for step in 0..LEAVE_STEPS {
+        if fa >= -0.5 * give {
+            return Some(at(a));
+        }
+        let chord = a + (b - a) * (fa / (fa - fb));
+        let mid = if step % 3 == 2 || !(a < chord && chord < b) {
+            0.5 * (a + b)
+        } else {
+            chord
+        };
+        if !(a < mid && mid < b) {
+            return None;
+        }
+        let f = past(mid);
+        if f <= 0.5 * give {
+            (a, fa) = (mid, f);
+        } else {
+            (b, fb) = (mid, f);
+        }
+    }
+    None
 }
 
 /// **Whether every point of the edge over `t` is within the level of the
@@ -1332,6 +1531,9 @@ struct Feet<'a> {
     surface: &'a geom::Surface<Interval>,
     level: f64,
     seen: std::collections::BTreeMap<u64, Option<Foot>>,
+    /// The place of the last foot [`Self::apart`] found, where its next
+    /// search starts.
+    last: Option<(f64, f64)>,
 }
 
 impl<'a> Feet<'a> {
@@ -1345,7 +1547,70 @@ impl<'a> Feet<'a> {
             surface,
             level,
             seen: std::collections::BTreeMap::new(),
+            last: None,
         }
+    }
+
+    /// The edge's speed at the end a head is read from, a plain value.
+    fn rate_at(&self, (t0, t1): (f64, f64), from_end: bool) -> f64 {
+        let near = if from_end { t1 } else { t0 };
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        place_mid(self.carrier.deriv(Interval::from_f64(near)).norm())
+    }
+
+    /// How long the edge is over `t`, from above.
+    fn length_of(&self, t: (f64, f64)) -> f64 {
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        let along = Interval::from_f64(t.1) - Interval::from_f64(t.0);
+        rate_over(self.carrier, t).map_or(f64::INFINITY, |rate| hi(rate.norm() * along))
+    }
+
+    /// The edge's point at `t`.
+    fn point(&self, t: f64) -> Point3<Interval> {
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        self.carrier.eval(Interval::from_f64(t))
+    }
+
+    /// How far the edge's point at `t` stands from the face, by plain
+    /// values: from the nearest of its vertices, its edges and the
+    /// carrier's foot. The foot is taken for a point of the face unasked,
+    /// since placing it is a certified reading that the stretch up to the
+    /// leave makes in any case. Where it is off the face the distance reads
+    /// short, so a guess by it lies too far out, and costs that stretch's
+    /// failure and its cuts.
+    fn apart(&mut self, boundary: &Keyed<Interval>, t: f64) -> f64 {
+        let from = self.last.into_iter().collect::<Vec<_>>();
+        let foot = self.at(t, &from);
+        self.last = foot.map(|f| f.at).or(self.last);
+        let off = foot.map_or(f64::INFINITY, |f| f.off);
+        if off <= self.level {
+            off
+        } else {
+            off.min(self.off_trim(boundary, t))
+        }
+    }
+
+    /// How far the edge's point at `t` stands from the face's trim, by
+    /// plain values, where it is near it.
+    fn off_trim(&self, boundary: &Keyed<Interval>, t: f64) -> f64 {
+        let p = Stretch::point(self.point(t));
+        boundary
+            .edges
+            .values()
+            .filter_map(|part| part.arc.as_ref())
+            .filter_map(|(edge, span)| farthest_from_edge(edge, *span, &p, 2.0 * self.level))
+            .fold(self.off_vertices(boundary, t), f64::min)
+    }
+
+    /// How far the edge's point at `t` stands from the nearest of the
+    /// face's vertices.
+    fn off_vertices(&self, boundary: &Keyed<Interval>, t: f64) -> f64 {
+        let p = Stretch::point(self.point(t));
+        boundary
+            .vertices
+            .values()
+            .map(|v| farthest_from_vertex(v, &p))
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// The feet of a piece's two ends; `None` where one is past the
@@ -3523,6 +3788,7 @@ pub(super) mod rows {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
         let level = band.escalate() + band.zero();
+        let least = super::head_least(band) / level;
         let lift = |c: Curve3<f64>| c.fixture_at(geom_core::lift::Certified);
         let at = |x: f64| Interval::from_bounds(x, x);
         let (cube, top) = cube_top(tol);
@@ -3573,7 +3839,7 @@ pub(super) mod rows {
         assert!(
             [a, pi - b]
                 .iter()
-                .all(|t| (0.99 * leave..=leave + 2.0 * ulps).contains(t)),
+                .all(|t| (0.999_99 * least * leave..=leave + 2.0 * ulps).contains(t)),
             "the half circle: heads to {a:e} and {:e} along, the leave {leave:e} along",
             pi - b
         );
@@ -3613,7 +3879,7 @@ pub(super) mod rows {
             panic!("the shallow segment: no rest, {heads:?}")
         };
         assert!(
-            (0.99 * 0.25..=0.25 + ulps / rise).contains(&a)
+            (0.999_99 * least * 0.25..=0.25 + ulps / rise).contains(&a)
                 && b == span.1
                 && stops[0].is_some()
                 && stops[1].is_none(),
