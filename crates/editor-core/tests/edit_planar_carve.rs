@@ -181,13 +181,16 @@ fn a_bore_vanishes_after_the_size_edit(chamfer: bool) {
     };
     assert!(
         matches!(
-            diagnosis,
-            editor_core::resolve::Diagnosis::PredicateFlip {
-                predicate: "fillet3_face_clearance" | "fillet3_ring_clearance",
-                from: geom_core::Sign::Positive,
-                to: geom_core::Sign::Negative,
-            }
-        ),
+                    diagnosis,
+                    editor_core::resolve::Diagnosis::PredicateFlip {
+                        predicate,
+                        from: geom_core::Sign::Positive,
+                        to: geom_core::Sign::Negative,
+                    } if [
+                        sweep::blend::BlendDecision::FaceClearance.key(),
+                        sweep::blend::BlendDecision::RingClearance.key(),
+        ].contains(&predicate)
+                ),
         "{verb}: the wall vanishes on a flip of the blend's clearance verdicts, got {diagnosis:?}"
     );
 }
