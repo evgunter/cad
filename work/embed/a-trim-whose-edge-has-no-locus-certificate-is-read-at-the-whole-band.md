@@ -46,3 +46,13 @@ opt level 1, before and after): the circle elbows, 24 to 31 s either way,
 216 readings in 2.5 ms, the slowest 40 µs; the pinned corner, 0.43 to
 0.45 s before and 0.38 to 0.39 s after, 120 readings in 3.1 ms, the
 slowest 180 µs. None of them landed in the band's gap.
+
+**A spline carrier is the dear one.** Against a sphere or a torus one
+reading of a section spline takes about 0.24 s at opt level 1, once per
+lift of the face. `EdgeErrors::of` asked a periodic edge's certificate for
+the span's clamped view, where the support holds the stored loop, so every
+periodic section was derived again at rest: 288 readings, 61 s of the 100 s
+of `cell_region_bodies::a_cell_off_a_face_a_spline_section_bounds_is_dropped`,
+which takes 45 s with the stored carrier asked for. What still pays it: a
+moved body's section splines, and a spline edge with no certificate on a
+curved analytic face (none was met).

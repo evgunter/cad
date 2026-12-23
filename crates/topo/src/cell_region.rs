@@ -60,7 +60,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 
 use crate::Body;
-use crate::clearance::piece_farthest_from_carrier;
+use crate::clearance::{piece_farthest_from_carrier, piece_off_plane};
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
 use crate::containment::arc_distance_floor;
 use crate::entity::FaceKey;
@@ -97,7 +97,7 @@ pub(crate) struct FloorRows {
     /// A spiric or spline edge's.
     pub(crate) ball: &'static str,
 }
-/// A carrier's singular set: a cone's apex, a torus's axis.
+/// A carrier's singular set: a cone's apex; a torus's axis.
 const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 
 /// What [`cell_region`] says about one cell of a face's carrier.
@@ -295,17 +295,24 @@ fn place<T: geom_brep::ScalarLanes>(
 /// the trim as the door reads it, and the door's own decision against
 /// the trim falls past the band either way; the bottom (`m/2`) is a
 /// place for the band's zero below its top, which no decision of a
-/// centre so placed reads. A face whose carrier's chart has a singular
-/// point (a cone's apex, a sphere's poles, a torus's or spindle's axis,
-/// a spline's collapsed side) is placed at `band`: the curved door reads
-/// its singular point through its own margins, which this argument does
-/// not cover.
+/// centre so placed reads.
+///
+/// A chart's singular point is no reason for `band` on a sphere, whose
+/// region is read in space, a ring torus, which stays off its axis, or a
+/// cone, whose apex both callers clear at `band` first. A cone's door also
+/// reads which nappe the centre is on, by the sign of its height over the
+/// apex, which on a flat cone may lie in `band` far from the apex. The
+/// centre lies on the carrier, so past any rounding that sign is the nappe,
+/// and the band's bottom is half an edge's certified error, never under
+/// half the `ε` it was certified at. An edge's nappe is read past the
+/// band's top, no less than the edge's own distance from the carrier. The
+/// other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
     band: Band,
 ) -> Band {
-    if chart_singular(surface) {
+    if placed_at_the_band(surface) {
         return band;
     }
     let mut worst = 0.0_f64;
@@ -325,14 +332,21 @@ fn placement_band<T: geom_core::Real>(
     }
 }
 
-/// **Whether a carrier's chart has a singular point**: a sphere's poles,
-/// a torus's or spindle's axis, a cone's apex, a spline's collapsed side
-/// ([`geom_brep::chart_singularity::singular_points`]).
-fn chart_singular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
-    matches!(
-        surface,
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
-    ) || !geom_brep::chart_singularity::singular_points(surface).is_empty()
+/// **Whether a face on this carrier is placed at the band whatever its
+/// trim certifies** ([`placement_band`]): a spindle sheet, and a spline
+/// with a collapsed side.
+fn placed_at_the_band<T: geom_core::Real>(surface: &Surface<T>) -> bool {
+    match surface {
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => false,
+        Surface::Spindle { .. } => true,
+        Surface::Nurbs(_) | Surface::Approx(_) => {
+            !geom_brep::chart_singularity::singular_points(surface).is_empty()
+        }
+    }
 }
 
 /// **A cell's ball**: a station of the cell's patch, and a radius about
@@ -600,7 +614,8 @@ impl EdgeErrors {
     /// **The errors of an edge, whatever its description**. How far its
     /// carrier lies from the face's is read off the edge's locus
     /// certificate where the edge and the face are that certificate's
-    /// support, value for value ([`geom_brep::LocusCertificate::reads`]).
+    /// support, value for value ([`geom_brep::LocusCertificate::reads`]; the
+    /// support holds the carrier as stored, a periodic spline's whole loop).
     /// For every other edge it is derived on the two as they are stored
     /// ([`Self::derived`]; `[topology.tiers]`), and where that does not
     /// certify (a carrier off the face's, a spline face) the error is the
@@ -634,7 +649,7 @@ impl EdgeErrors {
             let [s1, s2] = locus.pair();
             [[surface, s2], [s1, surface]]
                 .into_iter()
-                .any(|pair| locus.reads(curve.carrier(), curve.params(), pair, band))
+                .any(|pair| locus.reads(curve.stored_carrier(), curve.params(), pair, band))
         });
         let (miss, pin) = if let Some(locus) = own {
             (
@@ -750,6 +765,11 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// below, less that distance.
 const CELL_REGION_NEAR: &str = "cell_region_near_gap";
 
+/// A cone's apex plane, through the apex square to the axis, read against
+/// a piece ([`cuts_in_one_piece`]): metres from the piece to the plane,
+/// from below, less the set's reach.
+const CELL_REGION_APEX_PLANE: &str = "cell_region_apex_plane_gap";
+
 /// **The cuts a stop's near run may spend** ([`near_region_lifted`]'s
 /// step 1): each stop's distance to the piece is refined until its low
 /// end clears the stop or these are spent, and the first stop that does
@@ -776,14 +796,14 @@ pub(crate) enum NearPiece {
 /// point of the carrier within `within` metres of `piece`.
 ///
 /// **Premise: every point of the piece lies within `within` of the
-/// carrier**, and `within` is under a quarter of the carrier's reach
-/// ([`one_disc_radius`]). Then each point's ball of radius `within`
-/// meets the carrier, and cuts it in one disc; the discs, moving
-/// continuously along the connected piece, make one connected set. A
-/// piece that leaves the carrier by more than `within` has points whose
-/// ball cuts nothing, and the set can fall into parts on both sides of
-/// the trim. [`near_region_lifted`] checks the premise from above
-/// ([`piece_farthest_from_carrier`]) and is undecided where it is not shown.
+/// carrier, and its ball of radius `within` cuts the carrier in one
+/// piece** ([`cuts_in_one_piece`]). Then the cuts, moving continuously
+/// along the connected piece, make one connected set. A piece that
+/// leaves the carrier by more than `within` has points whose ball cuts
+/// nothing, and the set can fall into parts on both sides of the trim.
+/// [`near_region_lifted`] checks both halves, the first from above
+/// ([`piece_farthest_from_carrier`]), and is undecided where either is
+/// not shown.
 #[derive(Clone, Debug)]
 pub(crate) struct Near {
     pub(crate) piece: NearPiece,
@@ -803,6 +823,47 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
     (r > 0.0).then_some(0.25 * r)
 }
 
+/// **Whether the ball of radius `within` about each point of a piece
+/// cuts the carrier in one piece, clear of the carrier's own singular
+/// points** ([`Near`]'s premise), so that a set clear of the trim lies on
+/// one side of it.
+///
+/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does. The
+///   distance from a point has no local minimum on the carrier but its
+///   least, taken at a point, on a circle or on the whole sphere, and each
+///   piece of a cut holds a local minimum. So none of them needs the check
+///   that `within` is under a quarter of the reach ([`one_disc_radius`]):
+///   it only leaves some sets undecided.
+/// - **A cone**, which has no reach at its apex: the piece is decided
+///   farther than `within`, past the band, from the plane through the
+///   apex square to the axis. No ball then meets that plane, so each lies
+///   on one nappe's side and holds neither the apex nor a point of the
+///   other nappe. Its cut of the nappe is one piece: let the ball's
+///   centre `c` stand at height `h` and `ρ` off the axis, both from the
+///   apex. The nappe's point at slant `t > 0` and angle `θ` from `c`'s
+///   azimuth lies in the ball where `t² − 2t·m(θ) + |c|² ≤ within²`, with
+///   `m(θ) = ρ sin α cos θ + h cos α`. As `|c| > within`, that is one
+///   interval of `t` where `m(θ) ≥ √(|c|² − within²)` and nothing
+///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
+///   are one interval about `0`, or the whole turn: a disc, or a belt
+///   round the nappe, and either is connected.
+/// - **A spindle sheet, a spline, a fitted surface**: not read.
+fn cuts_in_one_piece(
+    surface: &Surface<Interval>,
+    piece: &NearPiece,
+    within: f64,
+    band: Band,
+) -> bool {
+    if surface.kind() != geom::SurfaceKind::Cone {
+        return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
+    }
+    let radius = Interval::from_bounds(within, within);
+    surface
+        .frame()
+        .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+        .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
+}
+
 /// **Where a set of a face's carrier read about a piece lies** ([`Near`]):
 /// the cell reading's two steps with the set's own cover in place of a
 /// cell's ball.
@@ -819,10 +880,9 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
 ///    stored chart says on which side the whole set lies.
 ///
 /// [`CellRegion::Undecided`] where either step does not decide, where
-/// the piece is not shown within `within` of the carrier (`Near`'s
-/// premise), where the reach is not under a quarter of the carrier's,
-/// and on a carrier whose chart has a singular point (its singular set
-/// is not read against a piece here).
+/// the piece is not shown within `within` of the carrier, and where the
+/// carrier is not shown cut in one piece at that reach
+/// ([`cuts_in_one_piece`]): `Near`'s premise.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -834,12 +894,6 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> CellRegion {
     use geom_brep::{NearRun, RunFrom, RunPart};
-    if chart_singular(surface) {
-        return CellRegion::Undecided;
-    }
-    let Some(quarter) = one_disc_radius(surface) else {
-        return CellRegion::Undecided;
-    };
     if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
         return CellRegion::Undecided;
     }
@@ -857,7 +911,7 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return CellRegion::Undecided;
     };
     let within = near.within.max(off);
-    if within.partial_cmp(&quarter) != Some(core::cmp::Ordering::Less) {
+    if !cuts_in_one_piece(surface, &near.piece, within, band) {
         return CellRegion::Undecided;
     }
     let reach = Interval::from_bounds(within, within);
@@ -2122,6 +2176,78 @@ mod margin_rows {
         }
     }
 
+    /// **A periodic spline's certificate is read at rest.** A span of a
+    /// periodic cubic through the unit circle where the plane `z = 0` cuts
+    /// the unit cylinder, certified as their intersection: against either
+    /// face, with no vertex point to measure, its ends carry an error, which
+    /// only the certificate's own residual gives (a derived edge's read the
+    /// band). Red where the certificate is asked for the span's clamped
+    /// view, which is never its support: every such edge is then derived
+    /// again, a composite each time.
+    #[test]
+    fn a_periodic_splines_certificate_is_read_at_rest() {
+        let eps = band().zero();
+        // A cubic loop through `n` points of a circle stands about
+        // `(τ/n)⁴/384` off it: `n` holds that under `ε/20`.
+        let n = (core::f64::consts::TAU / (384.0 * eps / 20.0).powf(0.25)).ceil();
+        let count = (0_u32..).take_while(|&i| f64::from(i) < n);
+        let points: Vec<_> = count
+            .map(|i| {
+                let a = core::f64::consts::TAU * f64::from(i) / n;
+                Point3::new(a.cos(), a.sin(), 0.0)
+            })
+            .collect();
+        let net = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let carrier = geom::Curve3::Periodic(std::sync::Arc::new(net));
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let mut keys = Body::<f64>::new();
+        let faces = [
+            geom::Surface::Plane { frame },
+            geom::Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(1.0, tol()),
+            },
+        ];
+        let [plane, cylinder] = faces.clone().map(|s| keys.add_surface(s));
+        let (t0, t1) = (0.1, 0.1 + 3.0 / n);
+        let curve = geom_brep::EdgeCurve::certify(
+            geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(plane, cylinder),
+                    selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
+                },
+                carrier: carrier.clone(),
+                param_start: t0,
+                param_end: t1,
+            },
+            carrier.eval(t0),
+            carrier.eval(t1),
+            |k| keys.get_surface(k).cloned(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            geom_brep::NurbsLane::certified(),
+        )
+        .expect("the span certifies");
+        assert!(
+            !matches!(curve.carrier(), geom::Curve3::Periodic(_)),
+            "the edge is read on its clamped view"
+        );
+        let at = |t: f64| Interval::from_bounds(t, t);
+        let arc = (
+            geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
+            (at(t0), at(t1)),
+        );
+        for face in &faces {
+            let got = super::EdgeErrors::of(&curve, &arc, face, [None, None], band());
+            assert!(
+                certified_in(got.along, (eps, eps * (1.0 + 3.0 * eps)))
+                    && certified_in(got.at_ends, (eps, 1.2 * eps)),
+                "{:?}: {got:?}",
+                face.kind()
+            );
+        }
+    }
+
     /// **A vertex with no point has no error**: its edge's ends read the
     /// band, and so does a line, whose trim is the chord between them; a
     /// circle, whose trim is its carrier, keeps its bound. On a turned
@@ -2173,11 +2299,13 @@ mod margin_rows {
         }
     }
 
-    /// **A face whose chart has a singular point inside it is placed at the
-    /// band**: a cone cap holding its apex, and a sphere cap over its pole.
-    /// Red where step 2 places either at its trim's certified error.
+    /// **A cone cap holding its apex and a sphere cap over its pole are
+    /// placed at their trim's certified error**, as a plane face is; the
+    /// same trim on a spindle sheet at the band. Red where a chart's
+    /// singular point alone puts a face at the band, or a sheet is not put
+    /// there.
     #[test]
-    fn a_face_with_a_chart_singularity_is_placed_at_the_band() {
+    fn a_face_is_placed_at_its_trims_error_whatever_its_charts_singular_points() {
         let caps = [
             (
                 "cone cap",
@@ -2196,7 +2324,19 @@ mod margin_rows {
             let surface = body.face(face).unwrap().surface().unwrap().clone();
             let stops = lift_boundary(&body, face, band());
             let placed = placement_band(&surface, &stops, band());
-            assert_eq!(placed, band(), "{what}: placed at the band ({stops:?})");
+            assert!(
+                (band().zero()..1.01 * band().zero()).contains(&placed.escalate()),
+                "{what}: placed at the trim's error: {placed:?}"
+            );
+            let sheet = geom::Surface::Spindle {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol()),
+            };
+            assert_eq!(
+                placement_band(&sheet, &stops, band()),
+                band(),
+                "a sheet on the {what}'s trim"
+            );
         }
     }
 }
