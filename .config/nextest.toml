@@ -2643,6 +2643,8 @@ failure-output = "immediate-final"
 #    4.4 s  topo chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate
 # and a split arc's children, certified at both scalars:
 #   0.65 s  geom-brep::all analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars
+# and a cone's boolean with a ball, marched:
+#   11.0 s  sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone
 # Rows in files PR 10147 edits, timed by its gate (hosted runner, alone, on
 # the bar's scale):
 #    0.41 s  sweep::all reach_cone_split::cuts_through_a_cap_and_the_apex_region
@@ -2671,6 +2673,7 @@ default-filter = """
 not (
   (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
   (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
+  (binary_id(sweep::all) & test(=a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone)) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
