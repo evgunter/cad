@@ -160,7 +160,7 @@ fn curve(c: NurbsCurve3<f64>, d: EdgeDescriptionSpec<f64>) -> EdgeCurveSpec<f64>
 }
 
 /// The rod over `z`, its thread's crest at angle `a0` at height 0.
-pub fn rod(section: &[Piece], a0: f64, z: C, fit: Fit, tol: Tol) -> Result<Rod, topo::EulerOpError> {
+pub fn rod(section: &[Piece], at: C, a0: f64, z: C, fit: Fit, tol: Tol) -> Result<Rod, topo::EulerOpError> {
     let n = section.len();
     let mut err: f64 = 0.0;
     let mut walls: Vec<NurbsSurface<f64>> = section.iter().map(|&p| { let (s, e) = wall(p, a0, z, fit); err = err.max(e); s }).collect();
@@ -170,12 +170,18 @@ pub fn rod(section: &[Piece], a0: f64, z: C, fit: Fit, tol: Tol) -> Result<Rod, 
         let col = walls[(j + 1) % n].control()[..nv].to_vec();
         walls[j] = walls[j].map_points_indexed(|i, p| if i >= (nu - 1) * nv { col[i - (nu - 1) * nv] } else { p });
     }
+    let screw = geom::surfaces::Screw { axis: at, rate: TAU / P, z, err };
+    let tag = std::env::var_os("GENERAL").is_none();
+    let walls: Vec<_> = walls.into_iter().map(|w| {
+        let w = w.map_points(|p| Point3::new(p.x + at.0, p.y + at.1, p.z));
+        if tag { w.with_screw(screw) } else { w }
+    }).collect();
     let poles = walls.iter().map(|w| w.control().len()).sum();
     let walls: Vec<Arc<NurbsSurface<f64>>> = walls.into_iter().map(Arc::new).collect();
     let nv = walls[0].control_counts().1;
     let (lo, hi): (Vec<_>, Vec<_>) = walls.iter().map(|w| (w.control()[0], w.control()[nv - 1])).unzip();
     let cap = |z: f64, up: f64| FaceSurface::New {
-        surface: Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::new(0.0, 0.0, up), Vec3::new(1.0, 0.0, 0.0)) },
+        surface: Surface::Plane { frame: geom::Frame::new(Point3::new(at.0, at.1, z), Vec3::new(0.0, 0.0, up), Vec3::new(1.0, 0.0, 0.0)) },
         sense: FaceSense::ALONG,
     };
     let mut body = Body::<f64>::new();

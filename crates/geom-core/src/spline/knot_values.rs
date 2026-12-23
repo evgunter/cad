@@ -650,6 +650,14 @@ impl Included for Knots<f64> {}
 /// no shadow outside its net's read, which states what it lifts to.
 impl<T: Real> Reads<T> for Knots<T> {}
 
+impl<T: Real> Knots<T> {
+    /// PROTOTYPE: a point vector at another scalar.
+    #[must_use]
+    pub fn at_scalar(vector: KnotVector) -> Self {
+        Knots::<f64>::from(vector).carried(T::from_f64)
+    }
+}
+
 impl<'a, T> KnotSpan<'a, T> {
     /// The structural span.
     pub fn span(self) -> Span<'a> {

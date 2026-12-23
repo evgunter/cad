@@ -379,6 +379,9 @@ impl PatchRect {
 #[derive(Clone, Debug)]
 pub struct PatchNet<'a> {
     net: TensorChannels<'a, 4>,
+    /// PROTOTYPE: the screw the net stands for, and the centre its
+    /// points are read about.
+    pub screw: Option<(geom::surfaces::Screw, [f64; 3])>,
 }
 
 impl<'a> PatchNet<'a> {
@@ -417,6 +420,7 @@ impl<'a> PatchNet<'a> {
                 let c = control[k];
                 [c[0], c[1], c[2], pt(weights[k])]
             }),
+            screw: None,
         })
     }
 }
@@ -529,6 +533,7 @@ impl PatchNet<'_> {
     pub(super) fn transposed(&self) -> PatchNet<'_> {
         let [x, y, z, w] = self.net.channels();
         PatchNet {
+            screw: None,
             net: TensorChannels::from_fn(self.knots_v(), self.knots_u(), |i, j| {
                 [
                     x.net().get(j, i),

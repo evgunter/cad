@@ -727,6 +727,9 @@ pub(super) fn classified<T: Decide>(
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let pose = SplineImplicitPose::served(a, b)?;
+    if let Some(known) = known_row(&pose, band) {
+        return Ok(pose.section(Components::Counted(known)));
+    }
     if pose.is_plane() {
         if pose.hull(band)? == Hull::Apart {
             return Ok(pose.section(Components::Counted(Vec::new())));
@@ -735,6 +738,59 @@ pub(super) fn classified<T: Decide>(
     }
     let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
     lane.spline(pose, band)
+}
+
+/// PROTOTYPE. **A screw's section by a plane square to its axis, known
+/// before it is asked for**: the row of the chart at the plane's height,
+/// whole, or none where the plane passes above or below the wall.
+/// Nothing is searched. `None` for any other pose, and for a plane within
+/// the band of an end of the wall, which the general lane reads.
+fn known_row<T: Decide>(
+    pose: &SplineImplicitPose<T>,
+    band: Band,
+) -> Option<Vec<SectionComponent<T>>> {
+    let k = pose.net.screw()?;
+    let Surface::Plane { frame } = &pose.partner else {
+        return None;
+    };
+    let n = frame.axis();
+    let [nx, ny] = [n.x, n.y].map(|c| c.point_value());
+    if nx? != 0.0 || ny? != 0.0 {
+        return None;
+    }
+    let z = frame.origin().z.point_value()?;
+    let clear = 1e3 * band.zero();
+    if z < k.z.0 - clear || z > k.z.1 + clear {
+        return Some(Vec::new());
+    }
+    if z < k.z.0 + clear || z > k.z.1 - clear {
+        return None;
+    }
+    let d = pose.net.knots_v_f64_interim().domain();
+    let row = crate::nurbs_iso::interior_iso_u(&pose.net.transposed(), T::from_f64(k.param(d, z))).ok()?;
+    // The height is the plane's own.
+    let at = T::from_f64(z);
+    let row = row.map_points(|p| Point3::new(p.x, p.y, at));
+    let (t0, t1) = row.knot_values().domain();
+    let side = |end| ChartReach::side(crate::ssi::ChartSide { fixed: crate::ssi::ChartAxis::U, end });
+    let reach = side(crate::ssi::ChartEnd::Low).or(side(crate::ssi::ChartEnd::High));
+    let half = T::from_f64(0.5);
+    Some(vec![SectionComponent {
+        shape: ComponentShape::Open {
+            ends: ComponentEnds {
+                rims: pose.order(ChartReach::default(), reach),
+                ..ComponentEnds::default()
+            },
+        },
+        winds: [false; 2],
+        witness: Some(row.eval((t0 + t1) * half)),
+        pad: 0.0,
+        carrier: ClassCarrier::Span {
+            curve: geom::Curve3::Nurbs(std::sync::Arc::new(row)),
+            span: (t0, t1),
+        },
+        cut_ends: None,
+    }])
 }
 
 /// **The pair's classification, the march door's arm**: for a curved

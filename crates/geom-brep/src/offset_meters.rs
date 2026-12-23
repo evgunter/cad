@@ -1132,6 +1132,26 @@ fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
     key
 }
 
+/// PROTOTYPE: a screw's cell on one `v` span, read as every span's at
+/// once: over the whole `v` domain, its boxes grown to hold each vector
+/// however it is turned about the axis. Its lengths and curvatures are
+/// every span's already.
+fn every_span(c: &PatchCell, v: (f64, f64)) -> PatchCell {
+    let turned = |b: [Interval; 3]| {
+        let r = certified_hi((b[0].powi(2) + b[1].powi(2)).sqrt());
+        [Interval::from_bounds(-r, r), Interval::from_bounds(-r, r), b[2]]
+    };
+    PatchCell {
+        v,
+        s_u: turned(c.s_u),
+        s_v: turned(c.s_v),
+        s_uu: turned(c.s_uu),
+        s_uv: turned(c.s_uv),
+        s_vv: turned(c.s_vv),
+        ..c.clone()
+    }
+}
+
 /// A chart's cells at its knot spans ([`ChartArmCells::spans`]), `None`
 /// where the patch bound refuses it: through a bounded thread-local memo
 /// keyed by the chart ([`chart_key`]), so a chart read beside each of its
@@ -1141,6 +1161,11 @@ fn chart_arm_cells(
     net: &geom::surfaces::NurbsSurface<Interval>,
 ) -> Option<std::rc::Rc<Vec<PatchCell>>> {
     type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
+    if let Some(one) = net.screw_span() {
+        let cells = chart_arm_cells(&one)?;
+        let v = net.knots_v_f64_interim().domain();
+        return Some(std::rc::Rc::new(cells.iter().map(|c| every_span(c, v)).collect()));
+    }
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
             core::cell::RefCell::new(crate::memo::Memo::new());
@@ -1211,7 +1236,16 @@ pub(crate) fn window_normal_turn(
     windows: &[[f64; 4]],
     resolution: CellResolution,
 ) -> Option<f64> {
-    let span_cells = crate::patch_bound::quotient_span_cells(net).ok()?;
+    // A screw's windows are read on one span of `v`, each over all of it.
+    let screw = net.screw_span();
+    let whole = net.knots_v_f64_interim().domain();
+    let net = screw.as_ref().unwrap_or(net);
+    let mut span_cells = crate::patch_bound::quotient_span_cells(net).ok()?;
+    if screw.is_some() {
+        for c in &mut span_cells {
+            c.2 = whole;
+        }
+    }
     let chart = chart_key(net);
     let (crease_u, crease_v) = (
         crease_points(net.knot_values_u()),
@@ -1263,7 +1297,7 @@ pub(crate) fn window_normal_turn(
             for cell in cells
                 .iter()
                 .flat_map(|c| c.iter())
-                .filter(|c| meets(c.u, c.v))
+                .filter(|c| meets(c.u, if screw.is_some() { whole } else { c.v }))
             {
                 let (lo, hi) = cell_curvature(cell)?;
                 bend = max_bound(bend, max_bound(-lo, hi));

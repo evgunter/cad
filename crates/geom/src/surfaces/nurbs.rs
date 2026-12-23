@@ -537,6 +537,37 @@ pub struct NurbsSurface<T: Real> {
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
     rects: Option<Arc<RectMemo>>,
+    /// PROTOTYPE: the exact screw this net stands for.
+    screw: Option<Screw>,
+}
+
+/// PROTOTYPE. **The exact screw a net stands for**: its `v = v0` row
+/// turned about the axis through `axis` along `z` by `rate` per metre of
+/// climb, `z` running linearly over the `v` domain. Every knot span in
+/// `v` is one shape, turned and lifted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screw {
+    /// The axis' `x` and `y`.
+    pub axis: (f64, f64),
+    /// Radians per metre climbed.
+    pub rate: f64,
+    /// The heights at the ends of the `v` domain.
+    pub z: (f64, f64),
+    /// The most the net is off the screw by, in metres.
+    pub err: f64,
+}
+
+impl Screw {
+    /// The height at `v` of a domain `d`.
+    #[must_use]
+    pub fn height(&self, d: (f64, f64), v: f64) -> f64 {
+        if v == d.0 { self.z.0 } else if v == d.1 { self.z.1 } else { self.z.0 + (self.z.1 - self.z.0) * ((v - d.0) / (d.1 - d.0)) }
+    }
+    /// The parameter at height `z`.
+    #[must_use]
+    pub fn param(&self, d: (f64, f64), z: f64) -> f64 {
+        if z == self.z.0 { d.0 } else if z == self.z.1 { d.1 } else { d.0 + (d.1 - d.0) * ((z - self.z.0) / (self.z.1 - self.z.0)) }
+    }
 }
 
 /// A rectangle's bits, `[u.0, u.1, v.0, v.1]`: a key that two
@@ -571,6 +602,7 @@ impl<T: Real> core::fmt::Debug for NurbsSurface<T> {
             axis_floors: _,
             area_floor: _,
             rects: _,
+            screw: _,
         } = self;
         f.debug_struct("NurbsSurface")
             .field("knots_u", knots_u)
@@ -615,6 +647,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
             rects: None,
+            screw: None,
         })
     }
 
@@ -691,6 +724,9 @@ impl<T: Real> NurbsSurface<T> {
     /// ([`geom_core::spline::stretch_pieces`]), with the area element
     /// when `area`.
     fn pieces(&self, area: bool) -> Option<Vec<geom_core::spline::CellQuotients<T>>> {
+        if let Some(one) = self.screw_span() {
+            return one.pieces(area);
+        }
         geom_core::spline::stretch_pieces(
             (&self.knots_u, &self.knots_v),
             &self.point_rows(),
@@ -827,6 +863,7 @@ impl<T: Real> NurbsSurface<T> {
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
             rects: None,
+            screw: None,
         }
     }
 
@@ -852,12 +889,67 @@ impl<T: Real> NurbsSurface<T> {
     #[must_use]
     pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> NurbsSurface<W::To> {
         use geom_core::scalar_map::MapScalar;
-        NurbsSurface::from_validated_parts(
+        let mut out = NurbsSurface::from_validated_parts(
             self.knots_u.walked(walk),
             self.knots_v.walked(walk),
             self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
             self.weights.walked(walk),
-        )
+        );
+        out.screw = self.screw;
+        out
+    }
+
+    /// PROTOTYPE: this net under the screw it stands for.
+    #[must_use]
+    pub fn with_screw(mut self, screw: Screw) -> Self {
+        self.screw = Some(screw);
+        self
+    }
+
+    /// PROTOTYPE: the screw this net stands for.
+    pub fn screw(&self) -> Option<Screw> {
+        self.screw
+    }
+
+    /// PROTOTYPE: a screw's net over one middle knot span of `v`, which
+    /// every other span is a turned and lifted copy of. `None` where the
+    /// net is no screw's.
+    #[must_use]
+    pub fn screw_span(&self) -> Option<Self> {
+        self.screw?;
+        let kv = self.knots_v.structure_f64_interim();
+        let (d0, d1) = kv.domain();
+        let span = kv.span_at(0.5 * (d0 + d1))?;
+        let (a, b) = (kv.knots()[span.index()], kv.knots()[span.index() + 1]);
+        let (nu, nv) = self.control_counts();
+        let p = kv.degree();
+        let mut control = Vec::with_capacity(nu * (p + 1));
+        for iu in 0..nu {
+            let row = &self.control[iu * nv + span.first_control()..][..=p];
+            // Pole `k` of the piece is its blossom at `p - k` of `a`, `k` of `b`.
+            for k in 0..=p {
+                let mut b_: Vec<Point3<T>> = row.to_vec();
+                for r in 1..=p {
+                    let t = if r <= p - k { a } else { b };
+                    for j in (r..=p).rev() {
+                        let i = span.index();
+                        let (lo, hi) = (kv.knots()[j + i - p], kv.knots()[j + 1 + i - r]);
+                        let al = T::from_f64((t - lo) / (hi - lo));
+                        b_[j] = b_[j - 1] + (b_[j] - b_[j - 1]) * al;
+                    }
+                }
+                control.push(b_[p]);
+            }
+        }
+        let mut knots = vec![a; p + 1];
+        knots.extend(vec![b; p + 1]);
+        let n = control.len();
+        Some(Self::from_validated_parts(
+            self.knots_u.clone(),
+            Knots::at_scalar(KnotVector::clamped(knots, p).ok()?),
+            control,
+            self.weights.selected(0..n)?,
+        ))
     }
 
     /// The same surface with every control point carried through `f`,
@@ -1591,6 +1683,7 @@ impl NurbsSurface<Interval> {
     pub fn without_rect_memo(&self) -> Self {
         Self {
             rects: None,
+            screw: None,
             ..self.clone()
         }
     }

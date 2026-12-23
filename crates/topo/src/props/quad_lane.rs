@@ -1324,6 +1324,7 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
 /// walks it, its boundary's metric length and the defect its stored
 /// pcurves leave against the rectangle.
 struct RectanglePatch {
+    centre: Option<[f64; 3]>,
     control: Vec<[Interval; 3]>,
     rect: ChartRect,
     turn: Turn,
@@ -1338,12 +1339,14 @@ impl RectanglePatch {
         &'p self,
         payload: &'p geom::NurbsSurface<T>,
     ) -> Result<PatchNet<'p>, PropsError> {
-        PatchNet::new(
+        let mut net = PatchNet::new(
             payload.knots_u_f64_interim(),
             payload.knots_v_f64_interim(),
             &self.control,
             payload.weights_f64_interim(),
-        )
+        )?;
+        net.screw = payload.screw().map(|s| (s, self.centre.unwrap_or([0.0; 3])));
+        Ok(net)
     }
 }
 
@@ -1469,6 +1472,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         centre,
     );
     Ok(Some(RectanglePatch {
+        centre: centre.map(|c| [c.x, c.y, c.z].map(certified_lo)),
         control,
         rect,
         turn,

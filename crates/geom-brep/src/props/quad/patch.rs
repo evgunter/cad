@@ -308,6 +308,12 @@ fn nurbs_patch<T: Decide, R>(
     // The derivative grids, built once (mixed partials commute on
     // spline nets exactly).
     let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+    if let Some(bounds) = screw_flux(net, (u0, u1, v0, v1), perimeter, boundary_defect) {
+        return drive(PatchLane::Exact {
+            bounds,
+            gate: &move || face_extent::<T>(bounds.area, perimeter, band),
+        });
+    }
     let s = PatchGrid::base(&net.positions());
     let su = s.deriv_u();
     let sv = s.deriv_v();
@@ -719,4 +725,95 @@ mod tests {
             "{run:?}"
         );
     }
+}
+
+/// PROTOTYPE. **A screw rectangle's flux and area from its flat section**:
+/// one walk of the section curve, whatever the turns. With `c` the
+/// section about the axis, `w` the turn per metre and `z` the height,
+/// `S_u x S_z = (c'_y, -c'_x, w c.c')` turned, so the flux about the
+/// centre is `H * int c x c'`, the climb's `w/4 * d|c|^2 * d(z - o)^2` and
+/// the axis' offset times the turned chord.
+fn screw_flux(
+    net: &PatchNet<'_>,
+    (u0, u1, v0, v1): (f64, f64, f64, f64),
+    perimeter: f64,
+    defect: f64,
+) -> Option<FaceCutBounds> {
+    const G: [(f64, f64); 4] = [
+        (0.183_434_642_495_649_8, 0.362_683_783_378_361_98),
+        (0.525_532_409_916_329, 0.313_706_645_877_887_3),
+        (0.796_666_477_413_626_7, 0.222_381_034_453_374_48),
+        (0.960_289_856_497_536_3, 0.101_228_536_290_376_26),
+    ];
+    let (k, o) = net.screw?;
+    let (ku, d) = (net.knots_u(), net.knots_v().domain());
+    let off = (k.axis.0 - o[0], k.axis.1 - o[1]);
+    let row: Vec<(f64, f64)> = (0..ku.control_count())
+        .map(|i| {
+            let (c, _) = net.at(i, 0);
+            let mid = |x: Interval| 0.5 * (geom_core::interval::certified_lo(x) + geom_core::interval::certified_hi(x));
+            (mid(c[0]) - off.0, mid(c[1]) - off.1)
+        })
+        .collect();
+    let (p, t) = (ku.degree(), ku.knots());
+    // The section and its derivative.
+    let at = |s: usize, u: f64| {
+        let mut b: Vec<(f64, f64)> = row[s - p..=s].to_vec();
+        let mut dc = (0.0, 0.0);
+        for r in 1..=p {
+            if r == p {
+                let h = f64::from(u32::try_from(p).unwrap_or(1)) / (t[s + 1] - t[s]);
+                dc = ((b[p].0 - b[p - 1].0) * h, (b[p].1 - b[p - 1].1) * h);
+            }
+            for j in (r..=p).rev() {
+                let (lo, hi) = (t[j + s - p], t[j + 1 + s - r]);
+                let a = (u - lo) / (hi - lo);
+                b[j] = (b[j - 1].0 + a * (b[j].0 - b[j - 1].0), b[j - 1].1 + a * (b[j].1 - b[j - 1].1));
+            }
+        }
+        (b[p], dc)
+    };
+    let (mut swept, mut line, mut reach) = (0.0, 0.0, 0.0_f64);
+    let mut ends = [(0.0, 0.0); 2];
+    let mut first = true;
+    for s in p..t.len() - p - 1 {
+        let (a, b) = (t[s].max(u0), t[s + 1].min(u1));
+        if a >= b {
+            continue;
+        }
+        if first {
+            ends[0] = at(s, a).0;
+            first = false;
+        }
+        ends[1] = at(s, b).0;
+        let (m, h) = (0.5 * (a + b), 0.5 * (b - a));
+        for (x, w) in G.iter().flat_map(|&(x, w)| [(x, w), (-x, w)]) {
+            let (c, dc) = at(s, m + h * x);
+            swept += w * h * (c.0 * dc.1 - c.1 * dc.0);
+            line += w * h * (dc.0 * dc.0 + dc.1 * dc.1 + (k.rate * (c.0 * dc.0 + c.1 * dc.1)).powi(2)).sqrt();
+            reach = reach.max(c.0.hypot(c.1));
+        }
+    }
+    let (za, zb) = (k.height(d, v0), k.height(d, v1));
+    let height = zb - za;
+    let r2 = |c: (f64, f64)| c.0 * c.0 + c.1 * c.1;
+    let chord = (ends[1].0 - ends[0].0, ends[1].1 - ends[0].1);
+    // int R dz over the climb, on the chord.
+    let turned = |z: f64| {
+        let (s, c) = (k.rate * (z - k.z.0)).sin_cos();
+        (s * chord.0 + c * chord.1, -c * chord.0 + s * chord.1)
+    };
+    let (ta, tb) = (turned(za), turned(zb));
+    let run = ((tb.0 - ta.0) / k.rate, (tb.1 - ta.1) / k.rate);
+    let climb = 0.25 * k.rate * (r2(ends[1]) - r2(ends[0])) * ((zb - o[2]).powi(2) - (za - o[2]).powi(2));
+    let flux = height * swept + off.0 * run.1 - off.1 * run.0 + climb;
+    let area = line * height;
+    let lever = reach + off.0.hypot(off.1) + (za - o[2]).abs().max((zb - o[2]).abs());
+    // The net is off the screw by `err`, and the loop off the rectangle by
+    // `defect`; the last term stands for rounding (f64, not bracketed).
+    let pad = 3.0 * k.err * area + (k.err * perimeter + defect) * lever + 1e-13 * lever * area;
+    Some(FaceCutBounds {
+        flux: Interval::from_bounds(flux - pad, flux + pad),
+        area: Interval::from_bounds(area * (1.0 - 1e-6), area * (1.0 + 1e-6)),
+    })
 }

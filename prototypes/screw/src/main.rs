@@ -72,7 +72,7 @@ fn main() {
     let area: f64 = section.iter().map(|p| (p.a.1 - p.a.0) * (p.r.0 * p.r.0 + p.r.0 * p.r.1 + p.r.1 * p.r.1) / 6.0).sum();
     let over = if mode == "rod" { 0.0 } else { arg("over", 0.6) * P };
     let t = Instant::now();
-    let r = rod(&section, a0, (-over, len + over), fit, tol).unwrap_or_else(|e| panic!("{e:?} || {e}"));
+    let r = rod(&section, (0.0, 0.0), a0, (-over, len + over), fit, tol).unwrap_or_else(|e| panic!("{e:?} || {e}"));
     println!("BUILD {:.3}s err={:.2e} poles={} ({} bytes)", secs(t), r.err, r.poles, r.poles * 32);
     let Some(b) = finish(r.body, tol) else { return };
     if mode == "rod" { measure(&b, area * len, tol); return; }
