@@ -189,6 +189,28 @@ class TestTheConnectednessResident(unittest.TestCase):
         assertion = doc.assert_quieting(claim)
         (told,) = run_checks(doc, evaluate(doc)).findings
         self.assertEqual((told.node, told.quiet), (union, assertion))
+        nodes = len(doc)
+        self.assertEqual(doc.assert_quieting(claim), assertion, "it is said already")
+        self.assertEqual(len(doc), nodes)
+
+    def test_a_count_written_since_is_not_said_again(self):
+        """One body has one count: a claim found before another count of
+        the body, or of a copy of it, was written is out of date."""
+        for copied in (False, True):
+            doc, union, _ = disjoint_union()
+            copy = doc.place(union, doc.world)
+            assemble_world_copies(doc)
+            claims = [f.evidence.quieting for f in run_checks(doc, evaluate(doc)).findings]
+            counted = doc.insert(Node.measure(MeasurePrimitive.solids(copy if copied else union)))
+            since = doc.insert(
+                Node.assertion(doc.output(counted), AssertionRelation.Equal, Formula.count(1))
+            )
+            nodes = len(doc)
+            with self.assertRaises(EditError) as caught:
+                doc.assert_quieting(claims[0])
+            self.assertEqual(caught.exception.variant, "count_outdated")
+            self.assertEqual(caught.exception.node, since)
+            self.assertEqual(len(doc), nodes)
 
     def test_a_failing_count_is_changed_and_not_said_again(self):
         """One body has one count: beside a failing `solids(union) = 1`
@@ -216,6 +238,7 @@ class TestTheConnectednessResident(unittest.TestCase):
 
         nodes = len(doc)
         self.assertEqual(doc.recount(change), said)
+        self.assertEqual(doc.recount(change), said, "it says so already")
         self.assertEqual(len(doc), nodes, "nothing is written beside it")
         (told,) = run_checks(doc, evaluate(doc)).findings
         self.assertEqual((told.node, told.quiet), (union, said))
@@ -774,7 +797,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
             self.assertEqual(carried.via, [instance])
             self.assertEqual(carried.pin, pncad.content_pin(part))
             self.assertIn("leaves a coincidence of its own unproven", str(finding))
-            self.assertIn("leaves a coincidence of its own unproven", finding.headline)
+            self.assertIn("in its part, ", finding.headline)
             self.assertLess(len(finding.headline.split()), len(str(finding).split()))
             self.assertNotIn("margin", finding.headline)
 

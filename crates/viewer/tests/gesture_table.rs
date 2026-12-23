@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 81;
+const OP_COUNT: usize = 82;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -229,6 +229,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::Reevaluate,
         SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
+        SessionOp::OpenHanded(viewer::docio::HandedDocument {
+            name: "handed.pncad".to_owned(),
+            doc: std::sync::Arc::new(Doc::empty_derived("handed", Tol::witness())),
+        }),
         SessionOp::Save(save_to.to_path_buf()),
         SessionOp::Overwrite(save_to.to_path_buf()),
         SessionOp::SaveAsNewDocument(save_to.with_file_name("forked.pncad")),
@@ -560,6 +564,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Reads the folder: neither the document nor a preview moves.
         SessionOp::ReadFolder => (65, true),
         SessionOp::Open(_) => (20, false),
+        // The same replacement, from a file with no path.
+        SessionOp::OpenHanded(_) => (81, false),
         // Save writes the COMMITTED history, which a preview is not
         // in. Whether a save under an open drag should be permitted at
         // all is an open question; this row records today's answer and
@@ -1178,6 +1184,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)

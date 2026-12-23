@@ -3124,6 +3124,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &[],
     );
+    carries(&E::CountOutdated { assertion: sp(1) }, &["node"]);
 }
 
 /// The workspace tags `Doc()` publishes. `randomness_unavailable` is
