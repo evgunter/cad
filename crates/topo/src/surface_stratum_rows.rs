@@ -523,13 +523,23 @@ fn heads_reach<
                         }
                     }
                     let got = head.reached / per;
-                    // The share of its leave the head reaches: `x`.
-                    let share = if sine > 0.8 && phi != -FRAC_PI_2 {
-                        sine / (sine * sine + 0.5 * (1.0 - sine * sine)).sqrt()
+                    let ends = if sine > 0.8 {
+                        // The share of its leave the head reaches: `x`, or
+                        // from the pole the whole of it.
+                        let share = if phi == -FRAC_PI_2 {
+                            1.0
+                        } else {
+                            sine / (sine * sine + 0.5 * (1.0 - sine * sine)).sqrt()
+                        };
+                        // A hundred roundings of a coordinate: at ε 1e-12
+                        // the turned circle's head ends 2.7e-14 short.
+                        let rounding = 5e-14;
+                        got >= 0.999 * share * a - rounding
+                            && got <= a * 1.000_01
+                            && patch.off(edge.at(got)) >= band().escalate()
                     } else {
-                        1.0
+                        (0.999 * a..=a * 1.000_01).contains(&got)
                     };
-                    let ends = (0.999 * share * a..=a * 1.000_01).contains(&got);
                     if !ends {
                         short.push(format!(
                             "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
