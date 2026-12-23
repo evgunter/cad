@@ -1,0 +1,3 @@
+test	head	what it skips or allows	what the gate still refuses
+sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume	merge-main-2 with PR 10025 (cd2e8960f0's content), read by the pinned-pair lane	a pose whose split is refused is skipped; one of the eight poses is enough	two valid slivers, on the pair budget, 660 s of its 868 s; on b000da9d4a all eight were refused and the test was red
+sweep::all split_tangent_edge_curved::a_near_graze_of_a_cylinder_never_answers_wrongly	b000da9d4a	a refusal is no wrong answer to it	two bodies, Cylinder against Plane, on the pair budget at 65,535 splits

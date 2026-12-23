@@ -21,6 +21,7 @@ def go(l):
     if t not in B[b][1]:
         with lk: w('GONE',0,''); return
     env=dict(os.environ,NEXTEST='1',NEXTEST_TEST_NAME=t,NEXTEST_BINARY_ID=b,RUST_MIN_STACK='8388608')
+    env['CAD_COUNT_LOG']=out+(sys.argv[4] if len(sys.argv)>4 else '')+'.asks.tsv'
     if len(sys.argv)>4: env['CAD_TOLERANCE_EPS']=sys.argv[4]
     p=subprocess.Popen([B[b][0],'--exact',t],cwd=W+b.split('::')[0],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',preexec_fn=cap)
     q=[]; th=threading.Thread(target=lambda:q.append(p.stdout.read())); th.start()

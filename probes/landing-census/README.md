@@ -29,6 +29,11 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `merged-gate-times.tsv`: the sample on both, taken in turn.
 - `slow-ask-pairs.tsv`: each face pair of the slowest asks, asked alone.
 - `time-bar.tsv`: the fast-set tests over their CI time bar on the merged gate.
+- `hidden.tsv`: tests that pass while the gate refuses a valid body of theirs.
+  Not blockers by their colour, and not evidence that the body is certified.
+  Three of the four found on `9053a00a6d` are not reread yet and are not in it:
+  `a_near_tangent_sliver_is_a_cone_of_its_own` and
+  `a_section_ends_own_rounding…`; nor is `split_through_a_union_pinch`'s.
 - `pinned-pair-2e98bcd281.txt`: what the V-THROUGH tests stop on at PR 10025's
   head. `test:PASS` there means the test ran to its end past its refusals.
 - `witnesses.md`: solids to ask that no test builds.
