@@ -1167,22 +1167,38 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
     op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
 }
 
-/// Whether `r` refuses at the result's gate with every finding a tie
-/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
-/// in band.
+/// Whether `r` refuses at the result's gate with a tie read narrow
+/// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
+/// with nothing else but the same two edges standing in band of each
+/// other between their two ends on one face
+/// (`LoopSelfMeetingUndecided`).
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    use topo::{TieGap, TieRefused, ValidationError};
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
-    !findings.as_slice().is_empty()
+    let pair = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let tied: Vec<_> = findings
+        .as_slice()
+        .iter()
+        .filter_map(|f| match f {
+            ValidationError::TiedVertexUnread {
+                cause: TieRefused::Narrow(gap),
+                edges: [a, b],
+                ..
+            } if matches!(gap, TieGap::Zero) == zero => Some(pair(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    !tied.is_empty()
         && findings.as_slice().iter().all(|f| match f {
-            topo::ValidationError::TiedVertexUnread { cause, .. } => {
-                if zero {
-                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
-                } else {
-                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
-                }
+            ValidationError::TiedVertexUnread { cause, .. } => {
+                matches!(cause, TieRefused::Narrow(gap) if matches!(gap, TieGap::Zero) == zero)
             }
+            ValidationError::LoopSelfMeetingUndecided {
+                parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
+                ..
+            } => tied.contains(&pair(*a, *b)),
             _ => false,
         })
 }
