@@ -1456,6 +1456,18 @@ fn grid_f64(
 /// implicit oracle puts on the other side ([`spline_face_oracle`]).
 #[test]
 fn a_cell_off_a_face_a_spline_section_bounds_is_dropped() {
+    // Pinned red at ε 1e-12: the donut's torus face decides no cell either
+    // way there (`work/embedwalk/the-donuts-torus-face-decides-no-cell-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "the spline section's faces at ε 1e-12",
+        &["FaceKey(3v3) (torus): the face decides cells both ways: inside=0 outside=0"],
+        spline_section_faces_decide_cells_both_ways,
+    );
+}
+
+fn spline_section_faces_decide_cells_both_ways() {
     let body = ball_and_donut();
     let mut read = (0usize, 0usize);
     for (face, _) in body.faces() {
