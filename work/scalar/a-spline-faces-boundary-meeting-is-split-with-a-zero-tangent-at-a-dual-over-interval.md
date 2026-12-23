@@ -37,3 +37,10 @@ gives the model's.
 back from the equation the place solves, and refuses typed where the two
 curves are parallel; the trim side of a crossing takes it. The arm needs
 it for both parameters.
+
+## Re-measured (2026-12-23, the unit's lane)
+
+The premise holds. Two corrections to what is above:
+
+- **The line's model tangent is `−0.064`, and not `−0.048`.** The cubic is `(0.3t − 0.12, 0.03t² − 0.01t³)`, so at `t = 0.4` its speed along `y` is `0.06t − 0.03t² = 0.0192`, and `0.0192 · (−1/0.3) = −0.064`.
+- **A closed form does not save the tangent.** The pose's candidates are polished by the same `pair_held`, so at `Dual<Interval>` a line × circle or a circle × ellipse meeting has a zero tangent too. The arms that read those are on `other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval`.

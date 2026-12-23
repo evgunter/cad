@@ -47,7 +47,7 @@
 
 use geom_brep::curve_face::{
     CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan, Place, Pose, StoreRefusal,
-    Stored, StoresCrossing, TrimMember, Undecided, stored_beside,
+    Stored, StoresCrossing, Undecided,
 };
 use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
@@ -365,7 +365,7 @@ enum TrimSide<T: Real> {
     /// Neither one with a boundary member nor shown apart from every one.
     Unresolved(TrimWhy),
     /// One with a member, at a parameter this scalar does not store
-    /// ([`stored_beside`]).
+    /// ([`geom_brep::curve_face::stored_beside`]).
     Unstored(StoreRefusal),
 }
 
@@ -439,7 +439,7 @@ enum OnTheTrim<T: Real> {
     /// At this one place: its parameter, its point, and the member there.
     At(T, Point3<T>, super::reduce::Placed),
     /// At one whose parameter this scalar does not store
-    /// ([`stored_beside`]).
+    /// ([`geom_brep::curve_face::stored_beside`]).
     Unstored(StoreRefusal),
     /// At none.
     Apart,
@@ -583,23 +583,15 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         // The body stores this parameter, so it leaves with the tangent of
         // the meeting it is: a search's own iterate has none at a dual over
         // an enclosure.
-        let edge;
-        let member = match placed {
-            Placed::At(FaceContainment::OnEdge(key), _) => {
-                let on = boundary.edges.iter().find(|e| e.key == key);
-                let on = on.ok_or_else(super::reduce::disagree)?;
-                edge = Span::new(on.curve.carrier(), on.curve.params());
-                TrimMember::Edge(&edge)
-            }
-            Placed::At(FaceContainment::OnVertex(v), _) => TrimMember::Vertex(
-                super::ops::vertex_point(y, v).ok_or_else(super::reduce::disagree)?,
-            ),
-            _ => return Err(super::reduce::disagree()),
+        let Placed::At(at, _) = placed else {
+            return Err(super::reduce::disagree());
         };
-        return Ok(match stored_beside(t, span, member, band) {
-            Ok(t) => OnTheTrim::At(t, span.carrier().eval(t), placed),
-            Err(why) => OnTheTrim::Unstored(why),
-        });
+        return Ok(
+            match super::carrier_cross::stored_at(y, span, (t, at), band)? {
+                Ok(t) => OnTheTrim::At(t, span.carrier().eval(t), placed),
+                Err(why) => OnTheTrim::Unstored(why),
+            },
+        );
     }
     Ok(unread.map_or(OnTheTrim::Apart, |u| OnTheTrim::Unread(boundary_why(u.why))))
 }

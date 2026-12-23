@@ -4247,7 +4247,10 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 ///
 /// - A meeting strictly inside the edge is a meeting on the face's
 ///   boundary: a [`CurvedEvent::Pierce`] the sweep splits both edges at,
-///   placed on the boundary entity it lands on by the boundary pre-pass.
+///   placed on the boundary entity it lands on by the boundary pre-pass,
+///   each parameter with the tangent of the equation it solves
+///   ([`super::carrier_cross::stored_meeting`]), or refused where the two
+///   curves are parallel there at a dual.
 /// - An edge along a boundary edge is a coincidence the curve-pair
 ///   reading decided: its ends are placed on the boundary and recorded
 ///   against the vertices there (a boundary edge an end lands inside is
@@ -4274,7 +4277,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
-    use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary};
+    use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary, stored_meeting};
     use geom_brep::curve_face::Boundary;
     use geom_brep::curve_pair::Span;
     let unbuilt = || BooleanError::CurvedBooleanUnsupported {
@@ -4292,16 +4295,21 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             match crate::contain::curved_boundary_containment(y, face, p, band)
                 .map_err(|e| esc(e, x_is.other(), face))?
             {
-                Some((at, margin)) => Ok(CurvedEvent::Pierce {
-                    t,
-                    p,
-                    at,
-                    on: Some(margin),
-                    plane: None,
-                    chart: None,
-                    on_edge: super::carrier_cross::held_on(at, held),
-                    node: None,
-                }),
+                Some((at, margin)) => match stored_meeting(y, &swept, (t, at), held, band)? {
+                    Ok((t, on_edge)) => Ok(CurvedEvent::Pierce {
+                        t,
+                        p: curve.carrier().eval(t),
+                        at,
+                        on: Some(margin),
+                        plane: None,
+                        chart: None,
+                        on_edge,
+                        node: None,
+                    }),
+                    Err(why) => crossing_unstored(why, (x_is.other(), face), &|decision, diag| {
+                        Err(BooleanError::Escalated { decision, diag })
+                    }),
+                },
                 None => Err(disagree()),
             }
         }
@@ -6169,14 +6177,11 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
 /// # Errors
 ///
 /// As above.
-fn crossing_unstored<T: geom_core::Real>(
+fn crossing_unstored<V>(
     why: geom_brep::curve_face::StoreRefusal,
     (operand, face): (Operand, FaceKey),
-    escalate: &impl Fn(
-        BooleanDecision,
-        geom_core::Indeterminate,
-    ) -> Result<SpanVerdict<T>, BooleanError>,
-) -> Result<SpanVerdict<T>, BooleanError> {
+    escalate: &impl Fn(BooleanDecision, geom_core::Indeterminate) -> Result<V, BooleanError>,
+) -> Result<V, BooleanError> {
     use geom_brep::curve_face::StoreRefusal;
     use geom_core::solved::Unadmitted;
     match why {

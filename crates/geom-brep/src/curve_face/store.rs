@@ -270,7 +270,8 @@ pub trait StoresCrossing: Decide + sealed::Sealed {
     }
 }
 
-/// A boundary member of a face, for [`stored_beside`].
+/// What a span meets, for [`stored_beside`]: a boundary member of a face,
+/// or, for a boundary edge's own parameter, the span that meets it.
 #[derive(Clone, Copy)]
 pub enum Member<'a, T: geom_core::Real> {
     /// An edge's span.

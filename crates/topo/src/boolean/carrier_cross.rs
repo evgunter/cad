@@ -52,7 +52,10 @@
 //! `sheets_part_on_slanted_rims`, `face_face_touch`) live in
 //! `crates/sweep/tests`.
 
-use geom_brep::curve_face::{self, Boundary, BoundaryRefusal, OnBoundary};
+use geom_brep::curve_face::{
+    self, Boundary, BoundaryRefusal, OnBoundary, StoreRefusal, StoresCrossing, TrimMember,
+    stored_beside,
+};
 use geom_brep::curve_pair::{Hit, MeetKind, Span};
 use geom_core::{Band, Point3};
 
@@ -246,6 +249,66 @@ pub(super) fn held_on<T: Copy>(at: FaceContainment, held: Option<Held<T>>) -> Op
         (FaceContainment::OnEdge(ey), Some(h)) if h.edge == ey => Some(h),
         _ => None,
     }
+}
+
+/// **The parameter `t` of `swept` as a body stores it, where `swept` meets
+/// `y`'s boundary at `at`**: with the tangent of the equation it solves
+/// ([`stored_beside`]).
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] where `at` is no boundary
+/// cell, or a cell with no curve or point; inside, [`stored_beside`]'s.
+pub(super) fn stored_at<T: StoresCrossing + geom::StoresFoot>(
+    y: &Body<T>,
+    swept: &Span<'_, T>,
+    (t, at): (T, FaceContainment),
+    band: Band,
+) -> Result<Result<T, StoreRefusal>, BooleanError> {
+    let edge;
+    let member = match at {
+        FaceContainment::OnEdge(key) => {
+            edge = edge_span(y, key)?;
+            TrimMember::Edge(&edge)
+        }
+        FaceContainment::OnVertex(v) => {
+            TrimMember::Vertex(super::ops::vertex_point(y, v).ok_or_else(super::reduce::disagree)?)
+        }
+        FaceContainment::In | FaceContainment::Out => return Err(super::reduce::disagree()),
+    };
+    Ok(stored_beside(t, swept, member, band))
+}
+
+/// **A meeting's two parameters as the bodies store them**: `t` on `swept`
+/// ([`stored_at`]), and the one held on the boundary edge `at` names
+/// ([`held_on`]), each with the tangent of the equation it solves against
+/// the other curve.
+///
+/// # Errors
+///
+/// [`stored_at`]'s.
+pub(super) fn stored_meeting<T: StoresCrossing + geom::StoresFoot>(
+    y: &Body<T>,
+    swept: &Span<'_, T>,
+    (t, at): (T, FaceContainment),
+    held: Option<Held<T>>,
+    band: Band,
+) -> Result<Result<(T, Option<Held<T>>), StoreRefusal>, BooleanError> {
+    let t = stored_at(y, swept, (t, at), band)?;
+    let Some(Held { edge, t: s }) = held_on(at, held) else {
+        return Ok(t.map(|t| (t, None)));
+    };
+    let s = stored_beside(s, &edge_span(y, edge)?, TrimMember::Edge(swept), band);
+    Ok(t.and_then(|t| Ok((t, Some(Held { edge, t: s? })))))
+}
+
+/// The span of `y`'s edge `edge`.
+fn edge_span<T: geom_core::Decide>(
+    y: &Body<T>,
+    edge: EdgeKey,
+) -> Result<Span<'_, T>, BooleanError> {
+    let curve = super::reduce::certified(y.proven_edge(edge))?;
+    Ok(Span::new(curve.carrier(), curve.params()))
 }
 
 /// A boundary pass's refusal: an escalation is this module's, a meeting
