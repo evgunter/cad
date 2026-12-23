@@ -109,7 +109,10 @@ impl Host {
         match self {
             Host::Rod => over(vec![circle((0.0, 0.0), 1.0, PI / 2.0)], 0.0, 1.0),
             Host::Bore => over(
-                vec![rect(-2.0, -2.0, 2.0, 2.0), circle((0.0, 0.0), 1.0, PI / 2.0)],
+                vec![
+                    rect(-2.0, -2.0, 2.0, 2.0),
+                    circle((0.0, 0.0), 1.0, PI / 2.0),
+                ],
                 0.0,
                 1.0,
             ),
@@ -217,7 +220,8 @@ fn darts_against_the_germ() {
                     (Some(true), Said::Clear) | (Some(false), Said::Crossing)
                 );
                 if bad || (got == Said::Other && truth.is_some()) {
-                    let line = format!("{host:?} {n1}..{n2}: germ {truth:?}, gate {got:?} {found:?}");
+                    let line =
+                        format!("{host:?} {n1}..{n2}: germ {truth:?}, gate {got:?} {found:?}");
                     if bad {
                         wrong.push(line);
                     } else {
@@ -345,7 +349,10 @@ fn tunnel_at(angle: f64) -> AtRestBody<f64> {
 
 /// One line per record kind, and for each edge-face record whether its
 /// face holds the edge's middle and the edge's two ends.
-fn report(what: &str, r: Result<BooleanResult<f64>, topo::BooleanError>) -> Option<AtRestBody<f64>> {
+fn report(
+    what: &str,
+    r: Result<BooleanResult<f64>, topo::BooleanError>,
+) -> Option<AtRestBody<f64>> {
     let b = match r {
         Ok(BooleanResult::Body(b)) => b,
         Ok(BooleanResult::Empty) => {
@@ -433,15 +440,29 @@ fn producer_a4_near_misses() {
         let n = (1.0 + gap, 0.0);
         let section = [n, (n.0 + 0.5, -0.2), (n.0 + 0.5, 0.2)];
         let w = ar(over(vec![bulge_loop(corners(&section))], 0.2, 0.6));
-        report(&format!("A4 gap {gap:e} rod∪w"), topo::union(&rod(), &w, tol()));
-        report(&format!("A4 gap {gap:e} w∪rod"), topo::union(&w, &rod(), tol()));
+        report(
+            &format!("A4 gap {gap:e} rod∪w"),
+            topo::union(&rod(), &w, tol()),
+        );
+        report(
+            &format!("A4 gap {gap:e} w∪rod"),
+            topo::union(&w, &rod(), tol()),
+        );
     }
 }
 
 #[test]
 fn producer_a5_along_the_seam() {
-    all_ops("A5 wedge on the seam", &rod(), &wedge_at(PI / 2.0, 0.2, 0.6));
-    all_ops("A5b long wedge on the seam", &rod(), &wedge_at(PI / 2.0, -0.5, 2.0));
+    all_ops(
+        "A5 wedge on the seam",
+        &rod(),
+        &wedge_at(PI / 2.0, 0.2, 0.6),
+    );
+    all_ops(
+        "A5b long wedge on the seam",
+        &rod(),
+        &wedge_at(PI / 2.0, -0.5, 2.0),
+    );
 }
 
 #[test]
@@ -450,8 +471,16 @@ fn producer_a6_over_a_pocket() {
     let Some(pocketed) = report("A6 rod∖pocket", topo::subtract(&rod(), &pocket, tol())) else {
         return;
     };
-    all_ops("A6 wedge over the pocket", &pocketed, &wedge_at(0.0, 0.1, 0.8));
-    all_ops("A6b long wedge over the pocket", &pocketed, &wedge_at(0.0, -0.5, 2.0));
+    all_ops(
+        "A6 wedge over the pocket",
+        &pocketed,
+        &wedge_at(0.0, 0.1, 0.8),
+    );
+    all_ops(
+        "A6b long wedge over the pocket",
+        &pocketed,
+        &wedge_at(0.0, -0.5, 2.0),
+    );
 }
 
 #[test]
@@ -504,7 +533,10 @@ fn carry_b2_the_parting_crosses_the_line() {
         5.0,
         tol(),
     ));
-    report("B2 (plate∪wedge)∖cross", topo::subtract(&both, &cross, tol()));
+    report(
+        "B2 (plate∪wedge)∖cross",
+        topo::subtract(&both, &cross, tol()),
+    );
     // The same with the tunnel cut first.
     if let Some(cut) = report("B2 plate∖cross", topo::subtract(&plate, &cross, tol())) {
         report("B2 (plate∖cross)∪wedge", topo::union(&cut, &wedge, tol()));
@@ -535,7 +567,12 @@ fn confirm_d_a_true_record_mutated() {
         return;
     };
     let body: Body<f64> = (*both).clone();
-    let rows: Vec<[Cell; 2]> = both.records().rows().iter().map(|r| r.record.cells()).collect();
+    let rows: Vec<[Cell; 2]> = both
+        .records()
+        .rows()
+        .iter()
+        .map(|r| r.record.cells())
+        .collect();
     eprintln!("D rows: {rows:?}");
     let gate = |what: &str, pairs: Vec<[Cell; 2]>| {
         let records = topo::test_support::records(&body, pairs.into_iter().map(|[a, b]| (a, b)));
@@ -625,7 +662,12 @@ fn finding_a_wall_back_through_the_face_within_its_run_reads_clear() {
 fn the_planar_twin_is_not_read_clear() {
     let host = Host::Plate;
     let (tip, normal) = host.tip();
-    let pose = posed(&host.body(), &round(tip, normal + PI + 1e-3, 0.5, false), tip.0).unwrap();
+    let pose = posed(
+        &host.body(),
+        &round(tip, normal + PI + 1e-3, 0.5, false),
+        tip.0,
+    )
+    .unwrap();
     let found = gate(&pose);
     eprintln!("planar twin: {found:?}");
     assert!(!found.is_empty());
@@ -661,7 +703,12 @@ fn finding_a_run_end_inside_the_edge_is_backed_by_any_crossing() {
     )
     .unwrap();
     let body: Body<f64> = (*both).clone();
-    let rows: Vec<[Cell; 2]> = both.records().rows().iter().map(|r| r.record.cells()).collect();
+    let rows: Vec<[Cell; 2]> = both
+        .records()
+        .rows()
+        .iter()
+        .map(|r| r.record.cells())
+        .collect();
     assert!(gate_rows("as recorded", &body, &rows));
     let crossings: Vec<usize> = (0..rows.len())
         .filter(|&i| matches!(rows[i], [Cell::Edge(_), Cell::Edge(_)]))
@@ -679,7 +726,11 @@ fn finding_a_run_end_inside_the_edge_is_backed_by_any_crossing() {
     );
     for &gone in &crossings {
         assert!(
-            !gate_rows(&format!("without {:?}", rows[gone]), &body, &without(&[gone])),
+            !gate_rows(
+                &format!("without {:?}", rows[gone]),
+                &body,
+                &without(&[gone])
+            ),
             "one inner end unbounded, and the gate finished"
         );
     }
@@ -692,10 +743,20 @@ fn runs_c_along_and_touching_a_ring() {
     let pocket = ar(over(vec![rect(0.8, -0.1, 1.2, 0.1)], 0.4, 0.2));
     let pocketed = report("C pocketed", topo::subtract(&rod(), &pocket, tol())).unwrap();
     let side = (0.1_f64).asin();
-    for (name, z0, h) in [("short", 0.1, 0.8), ("long", -0.5, 2.0), ("ending on it", 0.1, 0.4)] {
+    for (name, z0, h) in [
+        ("short", 0.1, 0.8),
+        ("long", -0.5, 2.0),
+        ("ending on it", 0.1, 0.4),
+    ] {
         let w = wedge_at(side, z0, h);
-        report(&format!("C along the ring, {name}, p∪w"), topo::union(&pocketed, &w, tol()));
-        report(&format!("C along the ring, {name}, w∪p"), topo::union(&w, &pocketed, tol()));
+        report(
+            &format!("C along the ring, {name}, p∪w"),
+            topo::union(&pocketed, &w, tol()),
+        );
+        report(
+            &format!("C along the ring, {name}, w∪p"),
+            topo::union(&w, &pocketed, tol()),
+        );
     }
     let plane = sketch_from_axes(
         Point3::new(0.8, 0.0, 0.0),
@@ -710,10 +771,20 @@ fn runs_c_along_and_touching_a_ring() {
         tol(),
     ));
     if let Some(notched) = report("C notched", topo::subtract(&rod(), &notch, tol())) {
-        for (name, z0, h) in [("short", 0.1, 0.8), ("long", -0.5, 2.0), ("ending on it", 0.1, 0.4)] {
+        for (name, z0, h) in [
+            ("short", 0.1, 0.8),
+            ("long", -0.5, 2.0),
+            ("ending on it", 0.1, 0.4),
+        ] {
             let w = wedge_at(0.0, z0, h);
-            report(&format!("C touching the ring, {name}, n∪w"), topo::union(&notched, &w, tol()));
-            report(&format!("C touching the ring, {name}, w∪n"), topo::union(&w, &notched, tol()));
+            report(
+                &format!("C touching the ring, {name}, n∪w"),
+                topo::union(&notched, &w, tol()),
+            );
+            report(
+                &format!("C touching the ring, {name}, w∪n"),
+                topo::union(&w, &notched, tol()),
+            );
         }
     }
 }
@@ -736,8 +807,14 @@ fn producer_a7_a_chord_whose_ends_alone_are_on_the_wall() {
             (p1 - p0).norm(),
             tol(),
         ));
-        report(&format!("A7 sagitta {sagitta:e} rod∪w"), topo::union(&rod(), &w, tol()));
-        report(&format!("A7 sagitta {sagitta:e} w∪rod"), topo::union(&w, &rod(), tol()));
+        report(
+            &format!("A7 sagitta {sagitta:e} rod∪w"),
+            topo::union(&rod(), &w, tol()),
+        );
+        report(
+            &format!("A7 sagitta {sagitta:e} w∪rod"),
+            topo::union(&w, &rod(), tol()),
+        );
     }
 }
 
