@@ -31,4 +31,9 @@ can, `decision_words` in `crates/topo/src/boolean/mod.rs` keeps its arm; if
 not, that goes too. Check `spline_face_root_on` with it: the same commit
 took out a decision under that name.
 
-**Closed 2026-12-23:** main took out both names in `78da75f8e`.
+## Closed (2026-12-23)
+
+Both entries are out (the second in `78da75f8eb`). Both names are still raised to `topo` from
+geom-brep (`curve_face/composite/walk.rs`'s `ROOT_ON` and
+`curve_face/spline_face.rs`'s admission), so `decision_words` keeps its two
+arms. The roster passes with them out.
