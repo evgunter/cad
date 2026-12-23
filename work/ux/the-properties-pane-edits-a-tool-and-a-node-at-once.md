@@ -2,12 +2,13 @@
 id: the-properties-pane-edits-a-tool-and-a-node-at-once
 kind: issue
 title: the Properties pane holds the open tool's editor and the selected node's editable values at once, so a mate and a part are both open for editing
-status: review
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
 pr: 9782
 branch: ux/ev-one-editor
+closed: 2026-12-23
 ---
 
 
@@ -100,3 +101,14 @@ pane in one press, so the button would repeat the close button.
   **Close** is truer.
 - A failure's offer that opens an editor leaves the tool by the same
   leaving rule.
+
+## Closed
+
+PR 9782, as Ev approved it (2026-12-22). `tools::Edited` is the one value the
+pane matches on: the open tool, or with none open what is selected; a selected
+node that failed is drawn whole under the tool. What an open tool holds is
+answered by `Tools::leaving_loses` for each way out of it (`tools::Way`), said
+on the hover of each control that leaves and again once it is gone, the boolean
+tool waiting behind the placement editor among it.
+
+Filed: `a-press-that-lands-a-typed-number-misses-the-button-under-it`.
