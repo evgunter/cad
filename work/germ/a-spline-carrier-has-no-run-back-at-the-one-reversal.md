@@ -7,6 +7,7 @@ opened: 2026-10-28
 priority: P2
 cost: E
 closed: 2026-12-23
+pr: 10227
 branch: importgate/spline-runs-back
 ---
 
