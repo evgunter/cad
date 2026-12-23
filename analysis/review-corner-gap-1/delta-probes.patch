@@ -1,0 +1,163 @@
+diff --git a/crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs b/crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs
+index 0f07dad4d..6d4136d58 100644
+--- a/crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs
++++ b/crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs
+@@ -286,3 +286,45 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open(
+         }
+     }
+ }
++
++/// NEVER-MERGE probe: the tilted cut leaving a short edge `2δ/3` at the
++/// stock's side, driven over a box of real width; `CG_DROP` in the review's
++/// instrumented tree restores the dropped gap. Prints; asserts nothing.
++#[test]
++fn review_a_short_edged_cut_with_and_without_the_gap() {
++    for half in [1e-3, 1e-4, 1e-5] {
++        for ratio in [1.2, 1.5, 2.0, 3.0, 5.0, 10.0] {
++            for door in [true, false] {
++                let doc = tilted_cut(-0.45 + ratio * half, half);
++                let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
++                let mut config = DriveConfig {
++                    max_leaves: 64,
++                    ..DriveConfig::default()
++                };
++                config.symbolic.rules.read_door = door;
++                match drive(
++                    &doc,
++                    &analyzed,
++                    &config,
++                    &editor_core::Stop::default(),
++                    Tol::witness(),
++                ) {
++                    Ok(v) => {
++                        let r = v.receipt();
++                        let (parted, other) = parted_and_other(&v);
++                        println!(
++                            "ROW {half:e} {ratio} door {door}: certified {} splits {} parted {parted} other {}",
++                            r.certified,
++                            r.splits,
++                            other.len()
++                        );
++                    }
++                    Err(e) => println!(
++                        "ROW {half:e} {ratio} door {door}: no drive {:.60}",
++                        format!("{e:?}")
++                    ),
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/geom-brep/src/sector_shape.rs b/crates/geom-brep/src/sector_shape.rs
+index d02caf3a1..6e0c0ab9b 100644
+--- a/crates/geom-brep/src/sector_shape.rs
++++ b/crates/geom-brep/src/sector_shape.rs
+@@ -1243,6 +1243,108 @@ mod tests {
+         assert_eq!(sector_arm(CornerArm::of(side, side), band), Ok(()));
+     }
+ 
++    /// **NEVER-MERGE probe: what a zero-looking gap costs a corner over a
++    /// box.** One stored vertex `p`, two edges out of it (`gap` the
++    /// distance of `p` from itself), beside the same corner with no gap.
++    /// Prints each corner the gap leaves undecided and no gap decides.
++    #[test]
++    fn review_across_against_both_ends() {
++        use geom_core::sym::{ParamSymbol, SymBudget, with_session};
++        use geom_core::{Interval, Sym};
++        type Read = Result<Sign, Indeterminate>;
++        /// (without a gap, with one).
++        fn read<T: geom_core::Decide>(
++            [x, y, t]: [T; 3],
++            (len, sine): (f64, f64),
++            curved: bool,
++        ) -> (Read, Read) {
++            let c = T::from_f64;
++            // A plain vertex, or a point found at parameter `t` along a
++            // direction that turns with the variables.
++            let p = if curved {
++                let d = Vec3::new(c(1.0) + x, y, c(0.3)).normalize();
++                geom_core::Point3::new(x, y, T::zero()) + d * t
++            } else {
++                geom_core::Point3::new(x, y, T::zero())
++            };
++            let reach = |v: Vec3<T>| EdgeReach::of_chord(p, p + v);
++            let (a, b) = (
++                reach(Vec3::new(c(len), T::zero(), T::zero())),
++                reach(Vec3::new(T::zero(), c(len), T::zero())),
++            );
++            let band = Band::new(1e-9, 1e-8).unwrap();
++            let names = ("cost_row", "cost_row_straddle");
++            // Found by a search: the sine is read off the two edges' own
++            // directions, out of `p` to two fixed points `len` off it.
++            let (a, b, sine) = if curved {
++                let d = Vec3::new(c(3.0), c(1.0), c(0.3)).normalize();
++                let base = geom_core::Point3::new(c(2.0), c(1.0), c(0.0)) + d * c(0.7);
++                let far = |v: Vec3<T>| base + v * c(len);
++                let (e, f) = (
++                    far(Vec3::new(c(1.0), c(0.0), c(0.0))),
++                    far(Vec3::new(c((1.0 - sine * sine).sqrt()), c(sine), c(0.0))),
++                );
++                let (ea, eb) = (EdgeReach::of_chord(p, e), EdgeReach::of_chord(p, f));
++                let (ua, ub) = ((e - p).normalize(), (f - p).normalize());
++                (ea, eb, ua.cross(ub).dot(Vec3::new(c(0.0), c(0.0), c(1.0))))
++            } else {
++                (a, b, c(sine))
++            };
++            {
++                // The two sides as a pair that carries its gap.
++                let (sa, sb) = (SideLength::from(a), SideLength::from(b));
++                let gap = sb.gap_to(sa).unwrap();
++                let m = sine * sb.bounds().below().length();
++                let end = |m: T| {
++                    geom_core::k_stats::decide("old_row", Margin::of(m), band)
++                };
++                let old = match (end(m - gap), end(m + gap)) {
++                    (Ok(x), Ok(y)) if x == y => Ok(x),
++                    (Err(e), _) | (_, Err(e)) => Err(e),
++                    _ => unreachable!("one point's gap straddles nothing"),
++                };
++                (old, sb.decide_levered(sa, names, sine, band))
++            }
++        }
++        let budget = SymBudget {
++            max_terms: 4096,
++            max_degree: 64,
++        };
++        let mut lost = [0usize; 2];
++        let mut decided = [[0usize; 2]; 2];
++        for w in [1e-5, 1e-4, 1e-3] {
++            let iv = |m: f64| Interval::from_bounds(m - w, m + w);
++            for len in [1.0, 1e-2, 1e-3] {
++                for sine in [1.0, 0.1, 1e-2, 0.0] {
++                    for curved in [false, true] {
++                        let at = (len, sine);
++                        let plain = read([iv(2.0), iv(1.0), Interval::from_f64(0.7)], at, curved);
++                        let (sym, _) = with_session(budget, || {
++                            let v = |k, m: f64| {
++                                Sym::param_over(ParamSymbol::new(k), iv(m), m - w, m + w)
++                            };
++                            let t = Sym::opaque(Interval::from_f64(0.7));
++                            read([v(1, 2.0), v(2, 1.0), t], at, curved)
++                        });
++                        for (k, (lane, (without, with))) in
++                            [("Interval", plain), ("Sym", sym)].into_iter().enumerate()
++                        {
++                            decided[k][usize::from(curved)] += usize::from(without.is_ok());
++                            if without.is_ok() && with.is_err() {
++                                lost[k] += 1;
++                                println!(
++                                    "{lane} w {w:e} len {len:e} sine {sine:e} curved {curved}: {without:?} -> undecided"
++                                );
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        println!("lost at Interval {}, at Sym<Interval> {}", lost[0], lost[1]);
++        println!("decided with no gap, [plain vertex, searched]: {decided:?}");
++    }
++
+     /// **Two enclosures that read equal are not one point**: two rays out
+     /// of points each known only to within `±5e-9` carry the `1e-8` the
+     /// two may stand apart, so a reading of `1.25e-8`, past a band

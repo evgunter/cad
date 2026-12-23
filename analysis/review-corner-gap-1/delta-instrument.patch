@@ -1,0 +1,37 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 1ad4ae49d..86b5d25d5 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -1297,6 +1297,9 @@ impl<T: Real> Origin<T> {
+     fn gap_to(self, other: Self) -> Option<T> {
+         let read = self.read_at().or(other.read_at())?;
+         let (a, b) = (self.ray().unwrap_or(read), other.ray().unwrap_or(read));
++        if std::env::var_os("CG_DROP").is_some() && same_point(a, b) {
++            return None;
++        }
+         Some(points_lever_from(a, [b]).length())
+     }
+ }
+@@ -1777,7 +1780,21 @@ fn read_off<T: geom_core::Decide>(
+     use geom_core::k_stats::{decide_across_served, decide_reported};
+     match gap {
+         None => decide_reported(names.0, m, band),
+-        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
++        Some(gap) => {
++            let got = decide_across_served([names.0, names.1], m.value(), gap, band);
++            if let Some(p) = std::env::var_os("CG_LOG") {
++                use std::io::Write;
++                let what = match &got {
++                    Ok(d) => format!("{:?}", d.sign),
++                    Err(e) => format!("undecided {:?}", e.predicate),
++                };
++                let line = format!("{}\t{}\t{what}\n", std::any::type_name::<T>(), names.0);
++                if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(p) {
++                    let _ = f.write_all(line.as_bytes());
++                }
++            }
++            got
++        }
+     }
+ }
+ 
