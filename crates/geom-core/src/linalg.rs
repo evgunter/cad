@@ -148,12 +148,12 @@ pub use frame::{FrameError, FrameInput};
 pub use mat::Mat3;
 pub use point::{Point2, Point3};
 pub use rigid_motion::{
-    LEAST_TURN_CONDITIONING, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidMotion,
+    LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidCheck, RigidMotion,
     RigidMotionError, TurnError, not_rigid_reading,
 };
 pub use svd::{Svd, Svd2x3, Svd3x4};
 pub use unit_vec::{
-    LeveredUnitError, UNIT_DIRECTION_ARM, UnitVec3, UnitVec3Error, decide_unit_direction,
+    LeveredUnitError, UnitDirection, UnitVec3, UnitVec3Error, decide_unit_direction,
 };
 pub use unit_vec2::{PlaneUnitTarget, UnitVec2};
 pub use vec::{LengthOutOfFormat, NoDirection, Vec2, Vec3};
