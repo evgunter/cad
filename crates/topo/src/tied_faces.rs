@@ -434,8 +434,8 @@ struct Sector<'a, T: geom_core::Real> {
     facts: &'a Tier3Facts<T>,
 }
 
-/// **A sector cut to wedges no wider than a quarter turn**: the rays between
-/// them, from its first rim on. A sector past half a turn is cut over half a
+/// **A sector cut to wedges under half a turn**: the rays between them, from
+/// its first rim on. A sector past half a turn is cut over half a
 /// turn alone, for the form is one value along a direction and its opposite,
 /// and the rays then do not end at its last rim (`ends`).
 struct Cut<T: geom_core::Real> {
@@ -482,23 +482,16 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         Ok(Some((side, kept)))
     }
 
-    /// The sector cut to wedges no wider than a quarter turn ([`Cut`]);
+    /// The sector cut to wedges under half a turn ([`Cut`]);
     /// `None` where a rim or a turn does not answer.
     fn cut(&self, first: &Rim<T>, last: &Rim<T>) -> Option<Cut<T>> {
         let rims = [self.rim(first)?, self.rim(last)?];
         let (x, y) = (first.ray()?, last.ray()?);
         let quarter = self.normal.cross(x.dir);
-        let ahead = || {
-            sign(
-                "tied_faces_ahead",
-                Margin::levered(x.dir.dot(y.dir), self.arm),
-                self.band,
-            )
-        };
         let (rays, ends) = match turn(x, y, self.normal, self.band)? {
             Turn::Same => return None,
-            Turn::Less if ahead() == Some(Sign::Positive) => (vec![x.dir, y.dir], true),
-            Turn::Less | Turn::Half => (vec![x.dir, quarter, y.dir], true),
+            Turn::Less => (vec![x.dir, y.dir], true),
+            Turn::Half => (vec![x.dir, quarter, y.dir], true),
             Turn::More => (vec![x.dir, quarter, -x.dir], false),
         };
         let inner = rays[1..]
@@ -599,7 +592,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         .map(|d| d.sign)
     }
 
-    /// **The form's sign inside a wedge** no wider than a quarter turn. A
+    /// **The form's sign inside a wedge** under half a turn. A
     /// mixed value with the rims, or Zero, keeps theirs, and one decided
     /// against them is read at the direction the form turns at
     /// ([`WedgeForm::least`]). One in band keeps theirs where the form's
@@ -753,7 +746,7 @@ mod rows {
     #[test]
     fn a_form_of_one_sign_over_the_sector_is_kept() {
         let apart = [SectorRim::Decided; 2];
-        for to in [0.3, 1.2, PI / 2.0, 2.0, PI, 4.0, 5.5] {
+        for to in [0.3, 1.2, PI / 2.0, 2.0, 3.1, PI, 4.0, 5.5] {
             for (q, side) in [
                 ([1.0, 0.0, 1.0], Sign::Positive),
                 ([1.0, 0.0, 0.5], Sign::Positive),
@@ -889,26 +882,27 @@ mod rows {
     }
 
     /// **Between two creases** ([`super::one_side`]): of one class, kept on
-    /// its side; of two, two readings of check 4's that disagree, so no fact
-    /// and no crossing shown; and over more than a quarter turn the ray
-    /// between is read too, a crossing where it is against both. Red if two
-    /// classes are read as a crossing, or that ray is passed over.
+    /// its side, a quarter turn apart as a lens's always are among them; of
+    /// two, two readings of check 4's that disagree, so no fact and no
+    /// crossing shown. Red if two classes are read as a crossing, or a rim's
+    /// own zero as one inside the sector.
     #[test]
-    fn between_two_creases_the_side_is_theirs_and_the_middle_agrees() {
+    fn between_two_creases_the_side_is_theirs() {
         let (concave, convex) = (
             Some((Convexity::Concave, CLOSED)),
             Some((Convexity::Convex, CLOSED)),
         );
-        let to = 2.5_f64;
-        // Zero along both rims, `sign` between them.
-        let q = |sign: f64| [0.0, sign * to.sin(), -sign * 2.0 * to.cos()];
-        let at = |sign, creases| read_between(q(sign), (0.0, to), (1.0, 1.0), creases);
         let rims = [SectorRim::Crease(edge(1)), SectorRim::Crease(edge(2))];
-        assert_eq!(at(1.0, [concave; 2]), Ok(Some((Sign::Positive, rims))));
-        assert_eq!(at(-1.0, [convex; 2]), Ok(Some((Sign::Negative, rims))));
-        assert_eq!(at(-1.0, [concave; 2]), Err(TiedFacesRefused::Cross));
-        let narrow = |creases| read_between(q(1.0), (0.0, 1.0), (1.0, 1.0), creases);
-        assert_eq!(narrow([concave, convex]), Ok(None));
+        for to in [0.7, PI / 2.0, 2.5_f64] {
+            // Zero along both rims, `sign` between them.
+            let at = |sign: f64, creases| {
+                let q = [0.0, sign * to.sin(), -sign * 2.0 * to.cos()];
+                read_between(q, (0.0, to), (1.0, 1.0), creases)
+            };
+            assert_eq!(at(1.0, [concave; 2]), Ok(Some((Sign::Positive, rims))));
+            assert_eq!(at(-1.0, [convex; 2]), Ok(Some((Sign::Negative, rims))));
+            assert_eq!(at(1.0, [concave, convex]), Ok(None), "{to}");
+        }
     }
 
     /// **A direction inside the sector the two read Zero along beside a

@@ -425,10 +425,9 @@ impl<T: Decide> WedgeForm<T> {
     }
 
     /// **A bound of the form over the wedge, from `side`'s side**: with the
-    /// lesser rim value `m` toward `side` and `φ` the wedge's angle, no
-    /// wider than a quarter turn, the form is no less than
-    /// `m − (m·cos φ − b₁)/(1 + cos φ)` there along any unit direction, and
-    /// no less than `m` where `b₁ ≥ m·cos φ`, as it is of a form that bends
+    /// lesser rim value `m` toward `side` and `φ` the wedge's angle, the form
+    /// is no less than `m − (m·cos φ − b₁)/(1 + cos φ)` along any unit
+    /// direction of the wedge, and no less than `m` where `b₁ ≥ m·cos φ`, as it is of a form that bends
     /// alike every way. A bound: a decided one gives the side, and one that
     /// is not says nothing.
     pub(crate) fn floor(&self, side: geom_core::Sign) -> T {
