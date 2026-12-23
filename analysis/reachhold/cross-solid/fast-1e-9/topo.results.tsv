@@ -1,0 +1,2 @@
+count	test	op	scalar	solids	contacts	body	findings	touch	seat	unrecorded	least	buried	records	shared_points	other_findings
+1	split_through_a_union_pinch::no_tilt_in_the_band_reaches_the_cone_corner_escalation	Union	f64	1	2	842a96aea424fbeb	1×BoundaryCrossesItselfUndecided								BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(1.0, 2.0, 1.0)", why: InBand }

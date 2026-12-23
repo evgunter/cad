@@ -41,11 +41,29 @@ FIELDS = [
 ]
 
 
-def run(crate: str, out: str, path: str) -> None:
+NEXTEST = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".config", "nextest.toml"
+)
+
+
+def run(crate: str, out: str, path: str, slow_set: bool) -> None:
     # The meter's sink is compiled in (`option_env!`), so the path rides on
     # the build. One sink per records directory, moved to the crate's own
     # name after its run, keeps a second crate from rebuilding the first's
     # dependencies.
+    slow = []
+    if slow_set:
+        # The slow set is longer than one argument may be, so it is asked for
+        # by the profile's own filter with its `not` taken off.
+        with open(NEXTEST, encoding="utf-8") as f:
+            text = f.read()
+        turned = text.replace('default-filter = """\nnot (', 'default-filter = """\n(')
+        if turned == text:
+            sys.exit(f"{NEXTEST}: no `not (` default-filter to turn")
+        config = os.path.join(out, "slow-set.toml")
+        with open(config, "w", encoding="utf-8") as f:
+            f.write(turned)
+        slow = ["--config-file", config]
     sink = os.path.join(out, "sink.tsv")
     env = dict(os.environ, CAD_DOOR_TIER3_METER_OUT=sink)
     subprocess.run(
@@ -60,6 +78,7 @@ def run(crate: str, out: str, path: str) -> None:
             "--no-fail-fast",
             "--features",
             "topo/door-tier3-meter",
+            *slow,
         ],
         check=False,
         env=env,
@@ -116,6 +135,11 @@ def main() -> None:
         "--records",
         help="the directory the per-crate records go to (default: a fresh one)",
     )
+    parser.add_argument(
+        "--slow-set",
+        action="store_true",
+        help="run the slow set, which the ci profile leaves out, instead of the rest",
+    )
     args = parser.parse_args()
     if args.skip_run and not args.records:
         parser.error("--skip-run reads an earlier run's --records directory")
@@ -131,7 +155,7 @@ def main() -> None:
             if os.path.exists(path):
                 os.remove(path)
             shutil.rmtree(bodies(path), ignore_errors=True)
-            run(crate, os.path.abspath(out), path)
+            run(crate, os.path.abspath(out), path, args.slow_set)
         summarize(crate, path)
 
 

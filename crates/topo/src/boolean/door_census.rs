@@ -15,7 +15,6 @@ use geom_core::{Band, Bounds, Decide, Point3, Tol};
 
 use crate::body::Body;
 use crate::boolean::ContactRecords;
-use crate::live::UncheckedLoop;
 use crate::props::AtRestPolicy;
 use crate::validate::ValidationError;
 
@@ -53,9 +52,8 @@ pub(super) fn read<T: Decide + Bounds + AtRestPolicy>(
         };
         crate::census::census_and_certify(body, contacts, band, tol, T::region_lane())
     };
-    let errors = geom_core::k_stats::trial(&[0x6465_7465_7233], || {
-        catch_unwind(AssertUnwindSafe(run))
-    });
+    let errors =
+        geom_core::k_stats::trial(&[0x6465_7465_7233], || catch_unwind(AssertUnwindSafe(run)));
     match errors {
         Err(_) => CensusReading::Panicked,
         Ok(errors) if errors.is_empty() => CensusReading::Clean,
@@ -116,13 +114,15 @@ fn dump<T: Bounds + AtRestPolicy>(body: &Body<T>, contacts: &ContactRecords) -> 
         let kind = slot
             .and_then(|slot| slot.described().ok())
             .map(geom::Surface::kind);
-        let loops = body.unchecked_face_boundary(face).map(|read| match read {
-            Ok(UncheckedLoop::Cycle(cycle)) => array(cycle.into_iter().filter_map(|he| {
-                let half = body.get_half_edge(he)?;
-                Some(array([name(half.edge), name(half.start)]))
-            })),
-            Ok(UncheckedLoop::Lone(v)) => array([array(["null".to_string(), name(v)])]),
-            Err(_) => "null".to_string(),
+        // The body passed the finish, so its links hold and the checked
+        // walk reads it whole.
+        let loops = body.face(key).into_iter().flat_map(|view| {
+            view.cycles().map(|(_, cycle)| {
+                array(cycle.into_iter().filter_map(|he| {
+                    let half = body.get_half_edge(he)?;
+                    Some(array([name(half.edge), name(half.start)]))
+                }))
+            })
         });
         format!(
             "{{\"key\":{},\"solid\":{},\"shell\":{},\"kind\":{},\"sense\":{},\"surface\":{},\
@@ -153,7 +153,11 @@ fn dump<T: Bounds + AtRestPolicy>(body: &Body<T>, contacts: &ContactRecords) -> 
             "{{\"key\":{},\"kind\":{},\"ends\":{},\"carrier\":{},\"params\":{},\"samples\":{}}}",
             name(key),
             name(curve.map(|c| c.carrier().kind())),
-            array(body.edge_vertices(key).into_iter().flat_map(|(a, b)| [name(a), name(b)])),
+            array(
+                body.edge_vertices(key)
+                    .into_iter()
+                    .flat_map(|(a, b)| [name(a), name(b)])
+            ),
             name(curve.map(|c| c.carrier())),
             array(curve.into_iter().flat_map(|c| {
                 let (t0, t1) = c.params();
@@ -172,9 +176,10 @@ fn dump<T: Bounds + AtRestPolicy>(body: &Body<T>, contacts: &ContactRecords) -> 
             name(vertex.point),
         )
     });
-    let records = contacts.rows().iter().map(|row| {
-        array(row.cells().iter().map(name))
-    });
+    let records = contacts
+        .rows()
+        .iter()
+        .map(|row| array(row.cells().iter().map(name)));
     let mut out = String::from("{");
     let _ = write!(
         out,
