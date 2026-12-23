@@ -318,7 +318,7 @@ pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
 pub(crate) fn mate_picks_row(
     ui: &mut egui::Ui,
     tool: &PlacementEditor,
-    row: usize,
+    (row, key): (usize, crate::placement::RowKey),
     by: Speaker<'_>,
     shown: &dyn Fn(&Referent) -> Shown,
     theme: &Theme,
@@ -327,7 +327,7 @@ pub(crate) fn mate_picks_row(
 ) {
     let seats = tool.seats(row, by);
     let focused = tool.active() == Some(row);
-    super::hold::block(ui, ("tool_picks", ("mate", row)), |ui| {
+    super::hold::block(ui, ("tool_picks", ("mate", key)), |ui| {
         for side in [MateSide::On, MateSide::To] {
             if !seats.iter().any(|seat| seat.side == side) {
                 continue;
@@ -579,6 +579,100 @@ fn pair_swatch(
     response
 }
 
+/// **The place a removed mate row stood, held empty** while the pointer
+/// that removed it is still on it: the row under it would else come up
+/// under the pointer, and a second click take that mate too. Kept
+/// between frames beside the pane's hold.
+#[derive(Clone, Debug)]
+struct RemovedPlace {
+    placement: pncad::document::RecipeNodeId,
+    /// The row removed: a loaded one stands struck out until its removal
+    /// lands, a new one has left the draft.
+    row: crate::placement::RowKey,
+    /// Where the row stood in the draft, and how many rows not removed
+    /// stood before it.
+    at: usize,
+    live_before: usize,
+    /// Where it was last painted.
+    rect: egui::Rect,
+    /// What the row drew there, which the place stands for.
+    blocks: Vec<(egui::Id, super::hold::Placed)>,
+}
+
+impl RemovedPlace {
+    fn id() -> egui::Id {
+        egui::Id::new("removed mate place")
+    }
+
+    /// The place still held for `tool`'s draft: until the pointer leaves
+    /// it, or its row is put back. A frame's later passes draw what its
+    /// first one found, the layout between them being no one's to point
+    /// at.
+    fn held(ctx: &egui::Context, tool: &PlacementEditor) -> Option<Self> {
+        let held = ctx.data(|data| data.get_temp::<Self>(Self::id()))?;
+        let here = tool
+            .door()
+            .is_some_and(|door| door.placement == held.placement);
+        let under = ctx.current_pass_index() > 0
+            || ctx
+                .pointer_hover_pos()
+                .is_some_and(|pointer| held.rect.contains(pointer));
+        let back = tool
+            .rows()
+            .iter()
+            .any(|row| row.key() == held.row && !row.struck());
+        if here && under && !back {
+            return Some(held);
+        }
+        ctx.data_mut(|data| data.remove::<Self>(Self::id()));
+        None
+    }
+
+    fn keep(self, ctx: &egui::Context) {
+        ctx.data_mut(|data| data.insert_temp(Self::id(), self));
+    }
+
+    /// Where the place is among `rows`: at the struck row while it
+    /// stands, else after the rows that stood before it and still do.
+    fn among(&self, rows: &[crate::placement::MateRow]) -> usize {
+        if let Some(at) = rows.iter().position(|row| row.key() == self.row) {
+            return at;
+        }
+        (0..=self.at.min(rows.len()))
+            .rev()
+            .find(|&at| rows[..at].iter().filter(|row| !row.struck()).count() <= self.live_before)
+            .unwrap_or(0)
+    }
+
+    /// Draw the place, empty.
+    fn draw(&self, ui: &mut egui::Ui) {
+        let rect = super::hold::stand_for(ui, &self.blocks, self.rect.height());
+        Self {
+            rect,
+            ..self.clone()
+        }
+        .keep(ui.ctx());
+    }
+}
+
+/// **The frame a mate row is drawn in**: outlined and tinted for the
+/// `focused` row, the one the next pick fills, and unpainted for any
+/// other. Its margin and its stroke's width are one for both, so
+/// focusing a row moves nothing.
+pub(crate) fn mate_row_frame(ui: &egui::Ui, focused: bool) -> egui::Frame {
+    let visuals = ui.visuals();
+    let (fill, stroke) = if focused {
+        (visuals.faint_bg_color, visuals.selection.stroke.color)
+    } else {
+        (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT)
+    };
+    egui::Frame::NONE
+        .inner_margin(4)
+        .corner_radius(2)
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0, stroke))
+}
+
 /// **A held-picks line, drawn**: a sentence in the advisory voice,
 /// each node it names a link, a node `on_screen` does not hold in
 /// words with its tag on hover (G4); a click on a link selects.
@@ -588,7 +682,7 @@ fn pair_swatch(
 /// pointer.
 pub(crate) fn picks_line_ui(
     ui: &mut egui::Ui,
-    key: (&'static str, usize),
+    key: impl std::hash::Hash + core::fmt::Debug,
     line: &Sentence,
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     theme: &Theme,
@@ -604,7 +698,8 @@ pub(crate) fn picks_line_ui(
 /// it shows `shown` while `edits` holds no text under `key`, and the
 /// text typed once it does; the frame it loses focus, the text typed is
 /// taken out of `edits` and answered, the field's commit. A field never
-/// typed in commits nothing. Its text is `width` wide.
+/// typed in commits nothing. Its text is `width` wide. Answers with the
+/// commit whether the caret entered the field, by a click, a drag or Tab.
 fn buffered_field<K: PartialEq>(
     ui: &mut egui::Ui,
     edits: &mut Vec<(K, String)>,
@@ -612,7 +707,7 @@ fn buffered_field<K: PartialEq>(
     shown: String,
     width: f32,
     hover: Option<&str>,
-) -> Option<String> {
+) -> (Option<String>, bool) {
     let held = edits.iter().position(|(k, _)| *k == key);
     let mut text = match held {
         Some(at) => edits[at].1.clone(),
@@ -634,10 +729,11 @@ fn buffered_field<K: PartialEq>(
         }
         held => held,
     };
-    match held {
+    let committed = match held {
         Some(at) if field.lost_focus() => Some(edits.remove(at).1),
         _ => None,
-    }
+    };
+    (committed, field.gained_focus())
 }
 
 /// **What a formula field holds and reads**: the text it shows untyped
@@ -666,7 +762,7 @@ pub(crate) struct FormulaShown<'d, P> {
 /// nothing is said where it does not — its commit says the refusal.
 /// The field is narrowed so the line holds the value beside it, and
 /// keeps its width while text is typed unless a wider value needs the
-/// room. Drawn on a horizontal line; answers the field's commit.
+/// room. Drawn on a horizontal line; answers as [`buffered_field`] does.
 pub(crate) fn formula_field<K: PartialEq>(
     ui: &mut egui::Ui,
     edits: &mut Vec<(K, String)>,
@@ -674,7 +770,7 @@ pub(crate) fn formula_field<K: PartialEq>(
     name: &str,
     field: FormulaShown<'_, impl Fn(&str) -> Option<Formula>>,
     hover: Option<&str>,
-) -> Option<String> {
+) -> (Option<String>, bool) {
     let typed = edits
         .iter()
         .find(|(k, _)| *k == key)
@@ -732,11 +828,11 @@ pub(crate) fn formula_field<K: PartialEq>(
         .min(ui.spacing().text_edit_width)
         .max(ui.spacing().interact_size.x);
     let shown = field.shown.map(|(text, _)| text).unwrap_or_default();
-    let committed = buffered_field(ui, edits, key, shown, width, hover);
+    let answered = buffered_field(ui, edits, key, shown, width, hover);
     if let Some(after) = after {
         ui.label(after);
     }
-    committed
+    answered
 }
 
 /// What a value row whose freedom reads no number says under its field.
@@ -775,7 +871,8 @@ pub(crate) fn placement_value_row(
                 None,
             )
         })
-        .inner;
+        .inner
+        .0;
     if row.from == crate::placement::ValueFrom::Unmeasured {
         crate::widgets::message(ui, NOT_MEASURED);
     }
@@ -821,7 +918,8 @@ pub(crate) fn dropped_equation(
 /// ([`crate::placement::typed_offset`]); left empty, it takes the offset
 /// off. Its value is read under `reading`, the landed document the
 /// proposal is read from. Drawn for a row whose kind takes an offset;
-/// answers the change the field committed. `edits` holds the text typed
+/// answers the change the field committed, and whether the caret entered
+/// it. `edits` holds the text typed
 /// and not yet committed (`Drafts::mate_offset_edits`), keyed by
 /// `placement` and `at`, the row within its draft.
 #[allow(clippy::too_many_arguments)]
@@ -836,16 +934,22 @@ pub(crate) fn mate_offset_row(
     row: &crate::placement::MateRow,
     at: usize,
     edits: &mut Vec<((pncad::document::RecipeNodeId, usize), String)>,
-) -> Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>> {
-    let hover = match crate::placement::offset_role(row.kind())? {
+) -> (
+    Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>>,
+    bool,
+) {
+    let Some(role) = crate::placement::offset_role(row.kind()) else {
+        return (None, false);
+    };
+    let hover = match role {
         pncad::document::pose::PoseRole::Normal => {
             "how far `to` stands off along its face's outward normal; empty for none"
         }
         _ => "how far `to` slides along its frame's z, its edge's line; empty for none",
     };
-    let mut committed = None;
+    let mut answered = (None, false);
     ui.horizontal(|ui| {
-        committed = formula_field(
+        answered = formula_field(
             ui,
             edits,
             (placement, at),
@@ -864,7 +968,11 @@ pub(crate) fn mate_offset_row(
             Some(hover),
         );
     });
-    committed.map(|typed| crate::placement::typed_offset(doc, &typed))
+    let (committed, entered) = answered;
+    (
+        committed.map(|typed| crate::placement::typed_offset(doc, &typed)),
+        entered,
+    )
 }
 
 /// **The "Add part" chooser's window**, as wide as the pane its door
@@ -1163,6 +1271,12 @@ fn not_a_face(selection: &Selection) -> Option<&'static str> {
 /// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
 /// out, so the rest of the draft commits without it.
 pub(crate) const INCOMPLETE_MATE: &str = "incomplete: not part of the placement yet";
+
+/// What a mate row struck out of the draft says until its removal lands.
+pub(crate) const REMOVED: &str = "removed";
+
+/// The label on the button that puts a removed mate row back.
+pub(crate) const PUT_BACK: &str = "put back";
 /// What the loft panel says of its picks.
 const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
      order the skin runs through them: each later one stands a step further up the first one's z. \
@@ -1617,7 +1731,7 @@ impl ViewerBehavior<'_> {
     /// **The Place tool's panel, the placement editor**: what it is
     /// doing ([`PlacementEditor::prompt`]), the half a split picked whole
     /// waits for, the placement it edits, one line per mate row (its
-    /// kind, its sense, its seats, its stroke, and whether it is
+    /// kind, its sense, its seats, whether it is removed, and whether it is
     /// incomplete), the value rows the live mates leave, why a held draft
     /// is pending, and the control that discards it. Each change is offered to the
     /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
@@ -1634,7 +1748,6 @@ impl ViewerBehavior<'_> {
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
         self.drafts.sync_placement_door(tool.door());
-        let by = frame::landed_speaker(self.session.landed_pair());
         let mut edited = tool.clone();
         // What it is doing changes as it is used: a hold block of its own.
         super::hold::block(ui, "tool_prompt", |ui| {
@@ -1694,78 +1807,56 @@ impl ViewerBehavior<'_> {
             .landed_pair()
             .map(|(doc, ev)| tool.off_target(doc, ev))
             .unwrap_or_default();
+        let removed = RemovedPlace::held(ui.ctx(), &tool);
+        let empty = removed.as_ref().map(|removed| removed.among(tool.rows()));
+        // Made once every row is drawn: a new row removed leaves the draft
+        // at once, and each row's change names it by its place.
+        let mut removing = None;
         for (at, row) in tool.rows().iter().enumerate() {
-            ui.horizontal(|ui| {
-                if ui
-                    .radio(tool.active() == Some(at), format!("mate {}", at + 1))
-                    .clicked()
-                {
-                    edited.focus(at);
-                }
-                for (kind, label) in MATE_KINDS {
-                    if ui.selectable_label(row.kind() == kind, label).clicked() {
-                        edited.choose_kind(at, kind);
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                if let Some(senses) = crate::placement::senses(row.kind()) {
-                    for (label, flip) in senses {
-                        if ui.radio(row.flip() == flip, label).clicked() {
-                            edited.set_sense(at, flip);
-                        }
-                    }
-                }
-                let mut struck = row.struck();
-                if ui.checkbox(&mut struck, "struck out").changed() {
-                    edited.strike(at, struck);
-                }
-            });
-            if let Some(door) = tool.door()
-                && let Some(change) = mate_offset_row(
-                    ui,
-                    self.session.committed_doc(),
-                    self.session
-                        .landed_pair()
-                        .map(|(doc, _)| (doc, *self.notation)),
-                    door.placement,
-                    row,
-                    at,
-                    &mut self.drafts.mate_offset_edits,
-                )
-            {
-                match change {
-                    Ok(by) => edited.set_offset(at, by),
-                    Err(error) => self
-                        .notices
-                        .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+            if let Some(removed) = removed.as_ref().filter(|_| empty == Some(at)) {
+                removed.draw(ui);
+                if row.key() == removed.row {
+                    continue;
                 }
             }
-            let on_screen = super::viewport::drawn_index(self.index, self.scene_key.clone());
-            let shown = |what: &Referent| crate::marks::shown(on_screen, self.unseen_display, what);
-            let doc = self.session.doc();
-            mate_picks_row(ui, &tool, at, by, &shown, &self.theme, doc, self.ops);
-            // What the row's picks and the landed run say of it arrive
-            // and leave on their own: each a hold block, keyed by its row.
-            super::hold::block(ui, ("mate incomplete", at), |ui| {
-                if tool.incomplete(at) {
-                    crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
-                }
+            let drawn = mate_row_frame(ui, tool.active() == Some(at)).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                self.mate_row_ui(ui, &tool, &mut edited, (at, row), &off_target)
             });
-            super::hold::block(ui, ("mate off target", at), |ui| {
-                if let Some(&(_, space)) = off_target
-                    .iter()
-                    .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
-                {
-                    self.off_target_row(
-                        ui,
-                        &tool,
-                        &mut edited,
-                        &format!("mate {}'s to", at + 1),
-                        space,
-                    );
-                }
-            });
+            // A click anywhere in the row, on a control of it or between
+            // them, focuses it.
+            if drawn.inner {
+                removing = Some((at, drawn.response.rect));
+            } else if ui.rect_contains_pointer(drawn.response.rect)
+                && ui.input(|input| input.pointer.primary_clicked())
+            {
+                edited.focus(at);
+            }
+        }
+        if let Some(removed) = removed.filter(|_| empty == Some(tool.rows().len())) {
+            removed.draw(ui);
+        }
+        if let (Some((at, rect)), Some(door)) = (removing, tool.door()) {
+            let rows = tool.rows();
+            RemovedPlace {
+                placement: door.placement,
+                row: rows[at].key(),
+                at,
+                live_before: rows[..at].iter().filter(|row| !row.struck()).count(),
+                rect,
+                blocks: super::hold::blocks_in(ui.ctx(), rect),
+            }
+            .keep(ui.ctx());
+            edited.strike(at, true);
+            // The text typed on the rows after one that left moves with
+            // them.
+            if edited.rows().len() < rows.len() {
+                self.drafts.mate_offset_edits.retain_mut(|((_, row), _)| {
+                    let stays = *row != at;
+                    *row -= usize::from(*row > at);
+                    stays
+                });
+            }
         }
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
@@ -1884,6 +1975,11 @@ impl ViewerBehavior<'_> {
                     }
                 });
             }
+            // Said on its row, with what to pick.
+            Some(Err(
+                crate::placement::PlacementError::KindDoesNotRead { row, .. }
+                | crate::placement::PlacementError::SeatEmpty { row, .. },
+            )) if edited.let_go(*row).is_some() => {}
             Some(Err(error)) => {
                 let error = landed.as_ref().map_or_else(
                     || error.clone(),
@@ -2005,6 +2101,136 @@ impl ViewerBehavior<'_> {
             self.tools.close();
         }
         ui.separator();
+    }
+
+    /// **One mate row of the placement editor**, `row` at `at` in the
+    /// draft: its kind; its `remove` and its sense; its offset; its picks;
+    /// and what the draft says of it. A row struck out and not yet landed
+    /// reads as removed, its button putting it back and no other control
+    /// drawn. Each line a hold block of its own
+    /// (`pane::hold`), keyed by the row: a line that arrives or leaves
+    /// moves nothing under a resting pointer. A control that changes the
+    /// row focuses it, however it is worked, and so does the caret
+    /// entering its field. Answers whether the row's `remove` was
+    /// clicked, which focuses nothing: the caller strikes it.
+    fn mate_row_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: &PlacementEditor,
+        edited: &mut PlacementEditor,
+        (at, row): (usize, &crate::placement::MateRow),
+        off_target: &[(crate::placement::Reading, pncad::document::VarId)],
+    ) -> bool {
+        let key = row.key();
+        super::hold::block(ui, ("mate kind", key), |ui| {
+            ui.horizontal(|ui| {
+                let name = format!("mate {}", at + 1);
+                if row.struck() {
+                    let kind = MATE_KINDS
+                        .iter()
+                        .find(|(kind, _)| *kind == row.kind())
+                        .map_or("", |(_, label)| *label);
+                    ui.label(
+                        egui::RichText::new(format!("{name}: {kind}"))
+                            .weak()
+                            .strikethrough(),
+                    );
+                    ui.weak(REMOVED);
+                    return;
+                }
+                ui.label(name);
+                for (kind, label) in MATE_KINDS {
+                    if ui.selectable_label(row.kind() == kind, label).clicked() {
+                        edited.focus(at);
+                        edited.choose_kind(at, kind, self.session.landed_pair());
+                    }
+                }
+            });
+        });
+        let mut removing = false;
+        super::hold::block(ui, ("mate sense", key), |ui| {
+            ui.horizontal(|ui| {
+                // The button stands first, so neither a kind with other
+                // senses nor its own click moves it.
+                if row.struck() {
+                    if ui.small_button(PUT_BACK).clicked() {
+                        edited.strike(at, false);
+                    }
+                    return;
+                }
+                removing = ui
+                    .small_button(crate::pane::properties::REMOVE_CONSTRAINT)
+                    .clicked();
+                if let Some(senses) = crate::placement::senses(row.kind()) {
+                    for (label, flip) in senses {
+                        if ui.radio(row.flip() == flip, label).clicked() {
+                            edited.focus(at);
+                            edited.set_sense(at, flip);
+                        }
+                    }
+                }
+            });
+        });
+        if row.struck() {
+            return false;
+        }
+        if let Some(door) = tool.door() {
+            let edits = &mut self.drafts.mate_offset_edits;
+            let (change, entered) = super::hold::block(ui, ("mate offset", key), |ui| {
+                mate_offset_row(
+                    ui,
+                    self.session.committed_doc(),
+                    self.session
+                        .landed_pair()
+                        .map(|(doc, _)| (doc, *self.notation)),
+                    door.placement,
+                    row,
+                    at,
+                    edits,
+                )
+            });
+            // A commit focuses nothing: the click that made it may be on
+            // another row.
+            if entered {
+                edited.focus(at);
+            }
+            match change {
+                None => {}
+                Some(Ok(by)) => edited.set_offset(at, by),
+                Some(Err(error)) => self
+                    .notices
+                    .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+            }
+        }
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let on_screen = super::viewport::drawn_index(self.index, self.scene_key.clone());
+        let shown = |what: &Referent| crate::marks::shown(on_screen, self.unseen_display, what);
+        let doc = self.session.doc();
+        mate_picks_row(ui, tool, (at, key), by, &shown, &self.theme, doc, self.ops);
+        super::hold::block(ui, ("mate let go", key), |ui| {
+            if let Some(let_go) = tool.let_go(at) {
+                crate::widgets::message_toned(ui, let_go, &self.theme, Tone::Actionable);
+            }
+        });
+        super::hold::block(ui, ("mate offset unused", key), |ui| {
+            if let Some(unused) = tool.unused_offset(at) {
+                crate::widgets::message_toned(ui, unused, &self.theme, Tone::Advisory);
+            }
+        });
+        super::hold::block(ui, ("mate incomplete", key), |ui| {
+            if tool.incomplete(at) {
+                crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
+            }
+        });
+        super::hold::block(ui, ("mate off target", key), |ui| {
+            if let Some(&(_, space)) = off_target
+                .iter()
+                .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
+            {
+                self.off_target_row(ui, tool, edited, &format!("mate {}'s to", at + 1), space);
+            }
+        });
+        removing
     }
 
     /// **What a Place asks before it is made** ([`crate::placement::PlaceAsk`],
@@ -2381,8 +2607,8 @@ impl ViewerBehavior<'_> {
     }
 
     /// **Whether a datum of `kind` is seated on `face` by its first mate
-    /// row**: a plane on a flat face, an axis on a face turned about one
-    /// (a cylinder, a cone, a torus, a spindle), read off the landed
+    /// row**: a plane or an axis on a face whose carrier has one
+    /// ([`pncad::document::pose::Carrier::has`]), read off the landed
     /// evaluation; a frame on none, which a face alone does not fix. A
     /// face it does not read is not fed to the row, so the editor opens
     /// empty rather than holding a pick it cannot measure.
@@ -2391,24 +2617,18 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        use pncad::document::VarKind as K;
-        use pncad::geom::SurfaceKind as S;
         let Some((_, ev)) = self.session.landed_pair() else {
             return false;
         };
         // Read where it is drawn (an instance's face is its part's name),
         // else where it was minted.
-        let carrier = [face.node, face.name.node]
+        [face.node, face.name.node]
             .into_iter()
             // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
             // new datum's first mate row reads, to feed it; a face that does not read is not fed,
             // and the editor opens empty, as it did before
-            .find_map(|at| pncad::select::face_carrier_kind(ev, at, &face.name).ok());
-        matches!(
-            (kind, carrier),
-            (K::Plane, Some(S::Plane))
-                | (K::Axis, Some(S::Cylinder | S::Cone | S::Torus | S::Spindle))
-        )
+            .find_map(|at| pncad::select::face_carrier_kind(ev, at, &face.name).ok())
+            .is_some_and(|carrier| pncad::document::pose::Carrier::Surface(carrier).has(kind))
     }
 
     /// **New ring tube, New elbow tube, and their hollow twins**: the
@@ -3595,7 +3815,16 @@ mod tests {
             painted_text(|ui| {
                 let shown = |_: &crate::marks::Referent| crate::marks::Shown::Drawn;
                 let theme = &Theme::DEFAULT;
-                mate_picks_row(ui, tool, 0, by, &shown, theme, &doc, &mut Vec::new());
+                mate_picks_row(
+                    ui,
+                    tool,
+                    (0, Err(0)),
+                    by,
+                    &shown,
+                    theme,
+                    &doc,
+                    &mut Vec::new(),
+                );
             })
         };
         assert_eq!(painted(&PlacementEditor::new()), "");
