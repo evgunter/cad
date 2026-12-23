@@ -677,7 +677,7 @@ fn first_hit(
         let spec = &solid.edges[&edge];
         let other = Span::new(&spec.carrier, (spec.t0, spec.t1));
         let met = curve_pair::meet(&near, &other, read.band())
-            .map_err(|why| meet_refused(why.fault(), read, face.id))?;
+            .map_err(|why| meet_refused(why.fault, read, face.id))?;
         let (decided, end) = landings(solid, ray, &near, edge, &met, read, face.id);
         if let Some(refusal) = end {
             return Err(refusal);

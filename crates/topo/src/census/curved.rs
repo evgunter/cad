@@ -621,12 +621,12 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, &[], band).0
 }
 
-/// [`meet_unlogged`], with what it could not read past the ends `ends`
-/// the two spans share
-/// ([`geom_brep::curve_pair::MeetRefusal::past_ends`]). Its escalations
-/// are on the log only where something is: a reader whose corner arm reads
-/// the shared end (tier 3's loop arm, `crate::loop_crossing`) rests no
-/// answer on a refusal about that end alone, so it is no cue to refine.
+/// [`meet_unlogged`], with whether a refusal is about more than the ends
+/// `ends` the two spans share, which it is unless they stand apart past
+/// them ([`geom_brep::curve_pair::apart_past_ends`]). Its escalations are
+/// on the log only where it is: a reader whose corner arm reads the shared
+/// end (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a
+/// refusal about that end alone, so it is no cue to refine.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
@@ -636,18 +636,16 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     ends: &[(SpanEnd, SpanEnd)],
     band: Band,
-) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
+) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
+    use geom_brep::curve_pair::apart_past_ends;
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
             let met = geom_brep::curve_pair::meet(a, b, band);
-            let past = match &met {
-                Ok(_) => None,
-                Err(refusal) => refusal.past_ends(a, b, ends),
-            };
-            (met, past)
+            let unread = met.is_err() && (ends.is_empty() || !apart_past_ends(a, b, ends, band));
+            (met, unread)
         },
-        |(_, past)| past.is_some(),
+        |&(_, unread)| unread,
     )
 }
 
@@ -668,9 +666,8 @@ pub(super) fn interiors_meeting<T: geom::StoresFoot>(
 }
 
 /// The first meeting [`meet_unlogged`] places on both
-/// interiors, a decided one standing but where the refusal leaves a piece
-/// of an edge unread; any other refusal pushed typed on both edges
-/// ([`meetings_of`]).
+/// interiors, a decided one standing whatever refusal followed it; a
+/// refusal with none such pushed typed on both edges.
 fn interior_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
@@ -700,8 +697,7 @@ pub(super) fn interior_meetings<T: geom::StoresFoot>(
 /// The meetings on two read edges' interiors, in the order the meeting
 /// lists them, and whether it settled: `false` where it refused after
 /// placing some, so the list need not be all of them. A refusal that
-/// placed none, or that leaves a piece of an edge unread, is pushed, and
-/// reads `None`.
+/// placed none is pushed, and reads `None`.
 fn meetings_of<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
@@ -730,16 +726,14 @@ fn meetings_of<T: geom::StoresFoot>(
         Ok(met) => return Some((all(&met.points, &met.beside, met.shared), true)),
         Err(refusal) => {
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
-            // A piece not read may hold a second meeting, which no found
-            // one answers for.
-            if !found.is_empty() && !refusal.leaves_a_piece() {
+            if !found.is_empty() {
                 return Some((found, false));
             }
             refusal
         }
     };
     let why = match meeting_unread(
-        refusal.fault(),
+        refusal.fault,
         format_args!("curved edges {:?} and {:?}", ra.edge, rb.edge),
     ) {
         Ok(why) => why,

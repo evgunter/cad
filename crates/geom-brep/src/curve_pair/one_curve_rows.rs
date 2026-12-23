@@ -67,7 +67,7 @@ fn two_sections_read_coplanar_in_band_are_one_curve_only_where_they_are() {
         let (e, f) = (section(m), section(m * (1.0 + d)));
         for (x, y, order) in [(&e, &f, "e × f"), (&f, &e, "f × e")] {
             let got = met(x, y, b);
-            let fault = got.as_ref().err().map(|r| r.fault());
+            let fault = got.as_ref().err().map(|r| r.fault);
             let two = matches!(fault, Some(MeetFault::Unsettled(_)));
             let escalated = matches!(fault, Some(MeetFault::Escalated(_) | MeetFault::Touch(_)));
             assert!(
@@ -279,7 +279,7 @@ fn two_sphere_sections_read_coplanar_are_one_circle_only_within_the_band() {
     for (x, y) in [(&great, &section(0.9 * z)), (&section(0.9 * z), &great)] {
         let got = met(x, y, b);
         assert!(
-            matches!(got, Err(ref r) if matches!(r.fault(), MeetFault::Escalated(_))),
+            matches!(got, Err(ref r) if matches!(r.fault, MeetFault::Escalated(_))),
             "k = 0.9: in band of one circle: {got:?}"
         );
     }
@@ -287,7 +287,7 @@ fn two_sphere_sections_read_coplanar_are_one_circle_only_within_the_band() {
     assert!(got.shared.is_some(), "k = 0.2: one circle: {got:?}");
     let got = met(&great, &section(30.0 * z), b);
     assert!(
-        matches!(got, Err(ref r) if matches!(r.fault(), MeetFault::Escalated(_))),
+        matches!(got, Err(ref r) if matches!(r.fault, MeetFault::Escalated(_))),
         "k = 30: in band between the crossings: {got:?}"
     );
     let m = met(&great, &section(0.2), b).unwrap();

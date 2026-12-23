@@ -247,16 +247,14 @@ pub struct RootSlack<'a, T> {
     pub f_per_metre_hi: T,
 }
 
-/// What [`certified_subdivision_touching`] read: the simple roots and the
-/// touches outside every window, a touch standing for every root of `F`
-/// on its piece, and the windows, as [`ReadPast`]'s.
+/// The roots and touches [`certified_subdivision_touching`] certifies:
+/// `roots` as [`certified_subdivision`]'s, and `touches` the double
+/// roots it placed, each standing for every root of `F` on its piece.
 pub struct Touching<T> {
     /// The simple roots.
-    pub roots: Vec<T>,
+    pub roots: TrigRoots<T>,
     /// The touches, each with its spread.
     pub touches: Vec<Touch<T>>,
-    /// The windows, each with what refused it, in the walk's order.
-    pub refused: Vec<((T, T), RootRefusal)>,
 }
 
 /// **A touch the subdivision placed** ([`certified_subdivision_touching`]):
@@ -595,7 +593,8 @@ pub fn certified_subdivision<T: Decide>(
     slack: Option<&RootSlack<'_, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, false, band).map(Walk::held)
+    subdivision(terms, residual, frame, rows, slack, None, false, band)
+        .map(|walk| walk.held().roots)
 }
 
 /// **[`certified_subdivision`] read past what it refuses**: a refused
@@ -780,11 +779,14 @@ impl<T: Real> Located<T> {
 
 impl<T: Real> Walk<T> {
     /// A walk that stopped at its first refusal, which therefore refused
-    /// nothing it answers: its roots.
-    fn held(self) -> TrigRoots<T> {
+    /// nothing it answers, as [`Touching`].
+    fn held(self) -> Touching<T> {
         // At most `2N ≤ 2·MAX_DEGREE` roots: the walk's degree check held.
-        Roots::of(&self.roots)
-            .unwrap_or_else(|| unreachable!("at most 2N roots, within the capacity"))
+        Touching {
+            roots: Roots::of(&self.roots)
+                .unwrap_or_else(|| unreachable!("at most 2N roots, within the capacity")),
+            touches: self.touches,
+        }
     }
 }
 
@@ -830,13 +832,10 @@ impl<T: Real> Walk<T> {
 /// that reads convex can also settle on a touch, or refuse where the
 /// plain walk would cut on.
 ///
-/// It is read past what it refuses, as [`certified_subdivision_past`]:
-/// each refused piece is a window of the answer, [`RootRefusal::Touch`]
-/// where the stretch's bound reads in the band's gap.
-///
 /// # Errors
 ///
-/// As [`certified_subdivision_past`], for the turn as a whole.
+/// As [`certified_subdivision`], and [`RootRefusal::Touch`] where the
+/// stretch's bound reads in the band's gap.
 pub fn certified_subdivision_touching<T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
@@ -845,15 +844,7 @@ pub fn certified_subdivision_touching<T: Decide>(
     touch: &TouchRows,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, None, Some(touch), true, band).map(|walk| Touching {
-        roots: walk.roots,
-        touches: walk.touches,
-        refused: walk
-            .refused
-            .into_iter()
-            .map(|(window, why, _)| (window, why))
-            .collect(),
-    })
+    subdivision(terms, residual, frame, rows, None, Some(touch), false, band).map(Walk::held)
 }
 
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is

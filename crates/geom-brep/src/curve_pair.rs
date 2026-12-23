@@ -51,12 +51,14 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod beside;
 pub mod on_surface;
 mod polish;
 pub mod pose;
 pub mod span;
 mod walk;
 
+pub use beside::apart_past_ends;
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
     AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
@@ -374,79 +376,12 @@ impl From<Indeterminate> for MeetFault {
     }
 }
 
-/// Which of [`meet`]'s two spans.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Which {
-    /// The first, `a`.
-    First,
-    /// The second, `b`.
-    Second,
-}
-
-impl Which {
-    const fn other(self) -> Self {
-        match self {
-            Self::First => Self::Second,
-            Self::Second => Self::First,
-        }
-    }
-}
-
-/// **A piece of one span's carrier the reader could not finish**: past
-/// its ends, in parameter, the reading is whole. The reader cuts a piece
-/// wherever it reads the two carriers definitely apart, so what is not
-/// read inside one is one stretch as far as the band can say: no cut the
-/// reader tried between its ends, but for a touch it placed there, read
-/// the two apart.
-#[derive(Clone, Copy, Debug)]
-pub struct Piece<T: geom_core::Real> {
-    /// Whose carrier.
-    pub of: Which,
-    /// Its parameters, ascending, on some turn of the carrier.
-    pub span: (T, T),
-}
-
-impl<T: Decide> Piece<T> {
-    /// Whether it holds the parameter `t` of its carrier, on any turn: a
-    /// decision, `false` where the band of a parameter does not say.
-    fn holds(&self, t: T) -> bool {
-        let (lo, hi) = self.span;
-        let t = geom_core::period::Period::angle().near(t, geom::mid_param(lo, hi));
-        let up_to = |s, t| {
-            matches!(
-                compare("curve_pair_meet_piece", s, t),
-                Some(geom_core::Sign::Negative | geom_core::Sign::Zero)
-            )
-        };
-        up_to(lo, t) && up_to(t, hi)
-    }
-}
-
-/// One thing [`meet`] could not read: why, and where.
-#[derive(Clone, Copy, Debug)]
-pub struct Unread<T: geom_core::Real> {
-    /// Why.
-    pub fault: MeetFault,
-    /// The one piece it is about; `None` where it is about the two spans
-    /// whole, a candidate apart from every meeting found, or the stretch
-    /// between two meetings found.
-    pub piece: Option<Piece<T>>,
-}
-
-impl<T: geom_core::Real> From<MeetFault> for Unread<T> {
-    fn from(fault: MeetFault) -> Self {
-        Self { fault, piece: None }
-    }
-}
-
 /// [`meet`]'s refusal, with every meeting it had decided before it: a
 /// consumer may read those, never the refusal, as an answer (D4).
 #[derive(Clone, Debug)]
 pub struct MeetRefusal<T: geom_core::Real> {
-    /// Everything it could not read, one at least ([`Self::fault`],
-    /// [`Self::past_ends`]). Where each is about one piece, `found` is
-    /// every meeting outside those pieces.
-    unread: Vec<Unread<T>>,
+    /// Why.
+    pub fault: MeetFault,
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
@@ -462,59 +397,11 @@ pub struct MeetRefusal<T: geom_core::Real> {
 impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
     fn from(fault: MeetFault) -> Self {
         Self {
-            unread: vec![fault.into()],
+            fault,
             found: Vec::new(),
             shared: None,
             beside: Box::default(),
         }
-    }
-}
-
-impl<T: geom_core::Real> MeetRefusal<T> {
-    /// Why: the first thing it could not read.
-    #[must_use]
-    pub fn fault(&self) -> MeetFault {
-        let [first, ..] = self.unread.as_slice() else {
-            unreachable!("a refusal of a meeting names what it could not read")
-        };
-        first.fault
-    }
-
-    /// Whether it is about a piece of a span ([`Unread::piece`]), which
-    /// may hold a meeting beside those `found`.
-    #[must_use]
-    pub fn leaves_a_piece(&self) -> bool {
-        self.unread.iter().any(|unread| unread.piece.is_some())
-    }
-}
-
-impl<T: Decide> MeetRefusal<T> {
-    /// **What it could not read, but for the stretches at the ends the
-    /// spans share**: the first fault that is not about one piece holding
-    /// an end of each in `ends`. The two spans stand within the band of
-    /// each other beside a point they both end at, so the band parts no
-    /// second meeting from that one inside its piece; how they leave the
-    /// point is the caller's to read, by the corner there. `None` where
-    /// nothing else is unread, and then `found` is every other meeting.
-    #[must_use]
-    pub fn past_ends(
-        &self,
-        a: &Span<'_, T>,
-        b: &Span<'_, T>,
-        ends: &[(SpanEnd, SpanEnd)],
-    ) -> Option<MeetFault> {
-        let at_an_end = |piece: Piece<T>| {
-            ends.iter().any(|&(on_a, on_b)| {
-                piece.holds(match piece.of {
-                    Which::First => a.at(Hit::End(on_a)),
-                    Which::Second => b.at(Hit::End(on_b)),
-                })
-            })
-        };
-        self.unread
-            .iter()
-            .find(|unread| !unread.piece.is_some_and(at_an_end))
-            .map(|unread| unread.fault)
     }
 }
 
@@ -555,30 +442,12 @@ fn closed<T: geom::StoresFoot>(
         found.points.iter().map(|m| candidate(a, b, m)).collect(),
         found.whole(),
     );
-    let pose = match pose::closed(arm, a, b, &known, band) {
-        Ok(pose) => pose,
-        // Read past what the pose could not: the candidates it placed
-        // elsewhere are read, and what they leave unread joins its own.
-        Err(pose::Unposed {
-            first,
-            rest,
-            candidates,
-        }) => {
-            for c in candidates {
-                posed(&mut found, a, b, c, band);
-            }
-            let (found, held) = match found.finish(a, b, None, band) {
-                Ok(met) => (met.points, Vec::new()),
-                Err(refusal) => (refusal.found, refusal.unread),
-            };
-            return Err(MeetRefusal {
-                unread: [first].into_iter().chain(rest).chain(held).collect(),
-                found,
-                shared: None,
-                beside: Box::default(),
-            });
-        }
-    };
+    let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
+        fault,
+        found: found.points.clone(),
+        shared: None,
+        beside: Box::default(),
+    })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
             let mut run = Found::default();
@@ -1043,7 +912,7 @@ impl<T: Decide> Found<T> {
                 beside: Box::default(),
             }),
             Some(fault) => Err(MeetRefusal {
-                unread: vec![fault.into()],
+                fault,
                 found: this.points,
                 shared,
                 beside: Box::default(),

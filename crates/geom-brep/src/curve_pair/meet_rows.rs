@@ -279,7 +279,7 @@ fn circles_on_one_sphere_meet_on_both_at_any_tilt() {
         let m = meets((&a, (0.05, TAU - 0.05)), (&b, (0.05, TAU - 0.05)));
         if !decided {
             assert!(
-                matches!(m, Err(ref r) if matches!(r.fault(), MeetFault::Unsettled(Unsettled::Meter { .. }))),
+                matches!(m, Err(ref r) if matches!(r.fault, MeetFault::Unsettled(Unsettled::Meter { .. }))),
                 "{label}: below the basin floor, {m:?}"
             );
             continue;
@@ -917,7 +917,7 @@ fn an_in_band_miss_across_nearly_parallel_planes_meets() {
     let [(a, sa), (b, sb)] = shallow_circles(2e-8, 0.5 * ZERO);
     let got = meets((&a, sa), (&b, sb));
     assert!(
-        matches!(got, Err(ref r) if matches!(r.fault(), MeetFault::Unsettled(Unsettled::Meter { .. }))),
+        matches!(got, Err(ref r) if matches!(r.fault, MeetFault::Unsettled(Unsettled::Meter { .. }))),
         "tilt 2e-8: {got:?}"
     );
     for tilt in [1e-7, 1e-5, 1e-3] {
@@ -1089,7 +1089,7 @@ fn a_circle_reads_as_an_equal_ellipse_does() {
         let (sa, sb) = ((0.3, 2.9), (0.5, 3.1));
         let shape = |got: Result<Meetings<f64>, super::MeetRefusal<f64>>| match got {
             Ok(m) => format!("shared {:?}", m.shared),
-            Err(r) => format!("{:?}", r.fault())
+            Err(r) => format!("{:?}", r.fault)
                 .split('(')
                 .next()
                 .unwrap()
@@ -1523,7 +1523,7 @@ fn a_line_far_along_from_a_circle_in_its_plane_meets_nowhere() {
     assert!(m.points.is_empty(), "circle first: {m:?}");
     let m = meets((&l, (-0.5, 0.5)), (&c, whole));
     assert!(
-        matches!(&m, Err(r) if matches!(r.fault(), MeetFault::Escalated(_))),
+        matches!(&m, Err(r) if matches!(r.fault, MeetFault::Escalated(_))),
         "over the top: {m:?}"
     );
 }
@@ -1559,7 +1559,10 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
     assert!(
         matches!(
             alone.finish(&a, &b, None, band()),
-            Err(r) if matches!(r.fault(), MeetFault::Escalated(_))
+            Err(super::MeetRefusal {
+                fault: MeetFault::Escalated(_),
+                ..
+            })
         ),
         "the ring's candidate read alone escalates"
     );
@@ -1619,7 +1622,7 @@ fn two_meetings_in_one_stretch_escalate() {
             let points = match (&got, one_stretch) {
                 (Err(r), true) => {
                     assert!(
-                        matches!(r.fault(), MeetFault::Escalated(_)),
+                        matches!(r.fault, MeetFault::Escalated(_)),
                         "{label}: {got:?}"
                     );
                     &r.found
@@ -1781,7 +1784,7 @@ fn two_meetings_across_an_endless_spans_seam_escalate() {
     let whole = Span::new(&c, (0.0, TAU)).endless();
     let seg = Span::new(&chord, (0.0, (hi - lo).norm()));
     let escalated = |refused: Option<&super::MeetRefusal<f64>>| {
-        refused.is_some_and(|r| matches!(r.fault(), MeetFault::Escalated(_)) && r.found.len() == 2)
+        refused.is_some_and(|r| matches!(r.fault, MeetFault::Escalated(_)) && r.found.len() == 2)
     };
     for (order, got) in [
         ("circle first", meet(&whole, &seg, band())),
@@ -1936,7 +1939,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault(), MeetFault::Escalated(d) if d.predicate == Some("curve_pair_meet_stretch"))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some("curve_pair_meet_stretch"))
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2469,7 +2472,7 @@ fn circles_on_one_sphere_meet_at_the_certified_scalar() {
         let (a, b) = (lift(&a), lift(&b));
         let span = (i(span.0), i(span.1));
         let m = meet(&Span::new(&a, span), &Span::new(&b, span), band)
-            .unwrap_or_else(|e| panic!("tilt {tilt:e} at Interval: {:?}", e.fault()));
+            .unwrap_or_else(|e| panic!("tilt {tilt:e} at Interval: {:?}", e.fault));
         assert!(
             !m.points.is_empty() && m.points.len() == at_f64.points.len(),
             "tilt {tilt:e}: the meetings f64 reads, {at_f64:?}, at Interval: {m:?}"
@@ -2592,7 +2595,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     );
     let got = read(&across, Some(bound));
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault(),
+        matches!(&got, Err(r) if matches!(r.fault,
             MeetFault::Escalated(diag) if diag.predicate == Some("curve_pair_meet_window"))),
         "its window: {got:?}"
     );
@@ -2715,7 +2718,7 @@ fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
     super::posed(&mut found, &a, &b, no_floor, band());
     let got = found.finish(&a, &b, None, band());
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(_))),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(_))),
         "with no floor: {got:?}"
     );
 }
@@ -2765,7 +2768,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         found.read_pair(&a, &b, c, places(&a, &b, c), band());
         found.finish(&a, &b, None, band())
     };
-    let escalated = |got: &Result<Meetings<f64>, super::MeetRefusal<f64>>| matches!(got, Err(r) if matches!(r.fault(), MeetFault::Escalated(_)));
+    let escalated = |got: &Result<Meetings<f64>, super::MeetRefusal<f64>>| matches!(got, Err(r) if matches!(r.fault, MeetFault::Escalated(_)));
     let got = read(0.25, true);
     assert!(escalated(&got), "the start in the band's gap: {got:?}");
     let got = read(0.75_f64.sqrt(), true);
@@ -3012,7 +3015,7 @@ fn a_held_end_whose_span_comes_round_within_the_window_reads_it_two_sided() {
     );
     let got = meet(&a, &b, band());
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(_))),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(_))),
         "the window in two pieces escalates: {got:?}"
     );
 }
@@ -3044,7 +3047,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
     );
     let got = found.finish(&a, &b, None, band());
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Desync)),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Desync)),
         "{got:?}"
     );
 }
@@ -3104,7 +3107,7 @@ fn a_pose_read_with_the_spans_swapped_reads_the_pair_at_the_first_carriers_point
         ("line first", meet(&b, &a, band())),
     ] {
         assert!(
-            matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(_))),
+            matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(_))),
             "{order}: not escalated: {got:?}"
         );
         let found = match &got {
@@ -3213,7 +3216,7 @@ fn a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root() {
             });
             if slanted {
                 assert!(
-                    matches!(&got, Err(r) if r.fault() == slant),
+                    matches!(&got, Err(r) if r.fault == slant),
                     "a = {a:e}, {order}: the slant refused: {got:?}"
                 );
             } else {
@@ -3285,7 +3288,7 @@ fn a_segment_slanted_over_a_thin_ellipses_vertex_refuses_at_a_tight_band() {
         ("ellipse first", meet(&sb, &sa, band)),
     ] {
         assert!(
-            matches!(&got, Err(r) if r.fault() == MeetFault::Unsettled(Unsettled::Meter {
+            matches!(&got, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::Meter {
                 row: "curve_pair_pose_slant_tight",
             })),
             "{order}: the slant refused: {got:?}"
@@ -3345,7 +3348,7 @@ fn two_crossings_of_a_thin_ellipses_branches_the_band_tells_apart_escalate() {
         ("segment first", meet(&s, &e, band())),
     ] {
         assert!(
-            matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(_))),
+            matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(_))),
             "{order}: not escalated: {got:?}"
         );
     }
@@ -3407,7 +3410,7 @@ fn a_touch_parted_about_its_roots_in_the_band_escalates() {
         .zip(a_touch_parted_about_its_roots(band))
     {
         assert!(
-            matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(_))),
+            matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(_))),
             "{order}: escalates: {got:?}"
         );
     }
@@ -3628,22 +3631,26 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
     }
 }
 
-/// **A refusal says where it could not read**
-/// ([`super::MeetRefusal::past_ends`]). Two arcs from one point that near
-/// each other again far from it, in band there: past the end they share
-/// the second place is still unread. Two arcs in band of each other all
-/// along from the point they share: nothing past that end is. The same
-/// refusal, asked past no end, is its first fault.
+/// **Two spans stand apart past an end they share**
+/// ([`super::apart_past_ends`]) where the only stretch in band is beside
+/// it. Two arcs from one point that near each other again far from it, in
+/// band there, do not. Two arcs in band of each other along from the
+/// point they share and apart past that do. Neither does where the end is
+/// not named, and a short lune in band from one shared end to the other
+/// does not. `meet` refuses the first two.
 #[test]
-fn a_refusal_past_a_shared_end_is_what_is_unread_elsewhere() {
-    use super::SpanEnd::Start;
+fn two_spans_stand_apart_past_a_shared_end() {
+    use super::SpanEnd::{Start, Stop};
+    use super::apart_past_ends;
     let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
     let circle = |y: f64, r: f64| circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r);
     let read = |a: &Carried, b: &Carried| {
         let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
-        let refusal = meet(&a, &b, band()).unwrap_err();
-        assert_eq!(refusal.past_ends(&a, &b, &[]), Some(refusal.fault()));
-        refusal.past_ends(&a, &b, &[(Start, Start)])
+        assert!(meet(&a, &b, band()).is_err(), "in band somewhere");
+        assert!(!apart_past_ends(&a, &b, &[], band()), "no end named");
+        let past = apart_past_ends(&a, &b, &[(Start, Start)], band());
+        assert_eq!(past, apart_past_ends(&b, &a, &[(Start, Start)], band()));
+        past
     };
 
     // `x²/4 + y² = 1` and the circle of radius 2 whose top stands `rise`
@@ -3655,7 +3662,7 @@ fn a_refusal_past_a_shared_end_is_what_is_unread_elsewhere() {
         let x = 2.0 * (1.0 - y * y).sqrt();
         let own = (ellipse(0.0, 2.0, 1.0), (y.atan2(x / 2.0), 2.0));
         let round = (circle(c, 2.0), ((y - c).atan2(x), 2.0));
-        assert!(read(&own, &round).is_some(), "rise {rise}: the far place");
+        assert!(!read(&own, &round), "rise {rise}: the far place");
     }
 
     // The ellipse of semi-axes 10 and 1 from the end of its minor axis,
@@ -3664,5 +3671,20 @@ fn a_refusal_past_a_shared_end_is_what_is_unread_elsewhere() {
     let own = (ellipse(1.0, 10.0, 1.0), (from, from + 0.5));
     let r = 1.0 / (0.01 + 1e-8);
     let round = (circle(r, r), (from, from + 0.05));
-    assert_eq!(read(&own, &round), None, "only beside the shared end");
+    assert!(read(&own, &round), "only beside the shared end");
+
+    // An arc of the unit circle over its chord, its sagitta `s²/2`.
+    let lune = |s: f64| {
+        let round = (circle(0.0, 1.0), (-s, s));
+        let (p, q) = (round.0.eval(-s), round.0.eval(s));
+        let along = q - p;
+        let chord = line([p.x, p.y, p.z], [along.x, along.y, along.z]);
+        let (a, b) = (
+            Span::new(&round.0, round.1),
+            Span::new(&chord, (0.0, (q - p).norm())),
+        );
+        apart_past_ends(&a, &b, &[(Start, Start), (Stop, Stop)], band())
+    };
+    assert!(lune(1e-3), "a lune wider than the band");
+    assert!(!lune(1e-4), "one in band throughout");
 }

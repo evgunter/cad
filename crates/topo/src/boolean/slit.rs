@@ -3821,7 +3821,7 @@ fn crossing_named<T: geom::StoresFoot>(
             let (other, other_span) =
                 span_of(body, crossed).ok_or_else(|| refused(EdgeInFaceGap::CrossedCurve))?;
             let met = meet(along, &Span::new(&other, other_span), band)
-                .map_err(|r| meet_refused(r.fault(), refused(EdgeInFaceGap::CrossedCurve)))?;
+                .map_err(|r| meet_refused(r.fault, refused(EdgeInFaceGap::CrossedCurve)))?;
             if met.shared.is_some() {
                 return Err(refused(EdgeInFaceGap::Overlap));
             }

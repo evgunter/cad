@@ -558,7 +558,7 @@ fn arc_pair_meets<T: geom::StoresFoot>(
         // Along a run a witness inside both spans is among the points, so a
         // meeting beside it could add nothing.
         Ok(met) => Ok(met.points.iter().any(off_shared)),
-        Err(refusal) => match refusal.fault().kind() {
+        Err(refusal) => match refusal.fault.kind() {
             MeetKind::Fault { what } => Err(what),
             MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => {
                 Ok(refusal.found.iter().any(off_shared))

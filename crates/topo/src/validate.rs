@@ -7641,7 +7641,7 @@ pub trait ConstructionFacts: geom_core::Real {
     ///
     /// # Errors
     ///
-    /// The battery's findings, where any is not that arm's in band.
+    /// The battery's findings that are not that arm's in band, where any is.
     ///
     /// # Panics
     ///
@@ -7672,10 +7672,17 @@ fn near_themselves<T: geom_core::Decide>(
 ) -> Vec<(FaceKey, Option<bool>)> {
     let gap = |edge: EdgeKey, p: geom_core::Point3<T>| {
         let curve = certified_carrier(body, edge).expect("a certified edge");
+        if let geom::Curve3::Line(_) = curve.carrier() {
+            let (t0, t1) = curve.params();
+            let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
+            let run = p1 - p0;
+            let along = ((p - p0).dot(run) / run.norm_squared()).max(T::zero());
+            return value((p0 + run * along.min(T::one()) - p).norm());
+        }
         let off = |t: T| value((curve.carrier().eval(t) - p).norm());
         let mut at = vec![curve.params().0, curve.params().1];
         // Each pass keeps the points either side of the least, halved.
-        for pass in 0..60 {
+        for pass in 0..40 {
             let mut finer = vec![at[0]];
             for pair in at.windows(2) {
                 finer.extend([geom::mid_param(pair[0], pair[1]), pair[1]]);
@@ -7771,7 +7778,7 @@ macro_rules! construction_facts {
             ) -> Result<(crate::Geometric<'_, $t>, Vec<ValidationError>), Vec<ValidationError>>
             {
                 let (errors, facts) = construction_facts!(@battery $t, body, tol)?;
-                let own = errors.iter().all(|e| {
+                let (errors, others): (Vec<_>, Vec<_>) = errors.into_iter().partition(|e| {
                     matches!(
                         e,
                         ValidationError::LoopSelfMeetingUndecided {
@@ -7780,8 +7787,8 @@ macro_rules! construction_facts {
                         }
                     )
                 });
-                if !own {
-                    return Err(errors);
+                if !others.is_empty() {
+                    return Err(others);
                 }
                 let band = linear_band(tol)?;
                 let near = near_themselves(body, band, &geom_core::Bounds::hi);

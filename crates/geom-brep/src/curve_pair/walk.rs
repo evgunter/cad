@@ -907,7 +907,7 @@ fn one_spline_run<T: geom::StoresFoot>(
     match fault {
         None => Ok(Some(met)),
         Some(fault) => Err(MeetRefusal {
-            unread: vec![fault.into()],
+            fault,
             found: met.points,
             shared: met.shared,
             beside: met.beside,
@@ -969,7 +969,7 @@ fn beside_the_run<T: geom::StoresFoot>(
         let points = match walked(&part, other, band) {
             Ok(met) => met.points,
             Err(refusal) => {
-                refused = refused.or(Some(refusal.fault()));
+                refused = refused.or(Some(refusal.fault));
                 refusal.found
             }
         };
@@ -1131,8 +1131,10 @@ fn walked<T: geom::StoresFoot>(
     let (ra, rb) = (Read::of(a), Read::of(b));
     let mut found = Found::default();
     let exhausted = |found: Found<T>| MeetRefusal {
+        fault: MeetFault::Unsettled(Unsettled::Exhausted),
         found: found.points,
-        ..MeetFault::Unsettled(Unsettled::Exhausted).into()
+        shared: None,
+        beside: Box::default(),
     };
     // Each span's ends against the other, first: none of an endless one.
     for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {

@@ -10,16 +10,14 @@ refs: [tier3-never-checks-a-planar-loop-is-simple, a-census-meeting-decided-befo
 ---
 
 Found in the sweep of `MeetRefusal.found`'s readers that PR 9830's review
-asked for. `curve_pair::meet` can refuse one place of a pair and decide a
-meeting at another. Where the refusal names a piece of an edge
-(`MeetRefusal::leaves_a_piece`: two coplanar conics) the census refuses
-the pair. The walk's and the spans' own refusals name none. For those,
-in `crates/topo/src/census/curved.rs`, `meetings_of` keeps the meetings
-on both interiors and answers `(found, false)`, `false` being "this need
-not be all of them". `interior_meetings` hands that flag on. `interior_meeting` and `interiors_meeting` drop it, and
-with it the refusal, so pass 5′ and the confirm of a curved edge–edge
-record read the first meeting and are silent about the place the reader
-could not decide.
+asked for. `curve_pair::meet` can refuse one place of a pair and decide
+a meeting at another. In `crates/topo/src/census/curved.rs`,
+`meetings_of` keeps the meetings on both interiors and answers `(found,
+false)`, `false` being "this need not be all of them".
+`interior_meetings` hands that flag on. `interior_meeting` and
+`interiors_meeting` drop it, and with it the refusal, so pass 5′ and the
+confirm of a curved edge–edge record read the first meeting and are
+silent about the place the reader could not decide.
 
 What it costs: a pair with no record is reported at the found meeting,
 so the body refuses all the same. A pair with a record is confirmed at
@@ -29,10 +27,11 @@ now refuses such a second place (`loop_crossing`); on two faces nothing
 does. No body reaching it is known.
 
 Owed: `interior_meeting` hands the flag on, and a caller whose pair is
-recorded refuses what is unread past the found meeting. A refusal says
-where it could not read (`MeetRefusal::past_ends`), so two edges that
-share an end can ask past it. First a row that reaches it: two arcs that
-cross once and near each other again elsewhere, recorded.
+recorded refuses unless the two edges stand apart past the found meeting.
+`geom_brep::curve_pair::apart_past_ends` asks that of an end two edges
+share; asked past a meeting inside both, it is the reading owed. First a
+row that reaches it: two arcs that cross once and near each other again
+elsewhere, recorded.
 
 `crates/sweep/src/loft/stacking.rs`, `arc_pair_meets`, reads `found` and
 drops the fault too, and says why at `clearance`: an undecided arc pair

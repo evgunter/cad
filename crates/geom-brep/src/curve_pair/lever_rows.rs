@@ -131,7 +131,7 @@ fn the_level_tilt_takes_the_nearer_span_and_the_crossing_the_farther() {
             "the crossing at the origin: {met:?}"
         ),
         Err(r) => assert!(
-            matches!(r.fault(), MeetFault::Escalated(_)),
+            matches!(r.fault, MeetFault::Escalated(_)),
             "a crossing this shallow may only escalate: {r:?}"
         ),
     }
@@ -156,7 +156,7 @@ fn a_line_on_a_short_arc_levers_its_tilt_by_the_spans() {
     ] {
         match got {
             Err(r) => assert!(
-                matches!(r.fault(), MeetFault::Escalated(d) if d.predicate == Some(TILT)),
+                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(TILT)),
                 "{what}: the tilt escalates: {r:?}"
             ),
             Ok(m) => panic!("{what}: a tilt in band over both spans decided: {m:?}"),
@@ -246,7 +246,7 @@ fn a_crossing_reads_the_farther_span_from_below() {
         band(),
     );
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(d) if d.predicate == Some(TILT))),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(TILT))),
         "the tilt escalates over the arc: {got:?}"
     );
 }
@@ -287,7 +287,7 @@ fn the_reaches_are_read_from_the_overlaps_middle() {
             "{order}: the tilt reads a crossing over the long span's reach from the origin: {tilts:?}, {got:?}"
         );
         assert!(
-            !matches!(&got, Err(r) if matches!(r.fault(), MeetFault::Escalated(d) if d.predicate == Some(TILT))),
+            !matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(TILT))),
             "{order}: the tilt does not escalate: {got:?}"
         );
     }

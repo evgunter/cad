@@ -285,7 +285,7 @@ impl Pair {
                 shared: why.shared.is_some(),
                 points: runs(&why.found),
                 beside: runs(&why.beside),
-                refused: Some(why.fault()),
+                refused: Some(why.fault),
             },
         }
     }

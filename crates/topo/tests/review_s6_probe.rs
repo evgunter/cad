@@ -86,14 +86,21 @@ fn probe_census_pair_e2e() {
     let tol = Tol::witness();
     let scenario = |delta: f64| {
         let mut body = topo::Body::<f64>::new();
-        for profile in [
-            &[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)][..],
-            &[(2.0, 2.0 + delta), (3.0, 4.0), (1.0, 4.0)][..],
+        for (profile, z) in [
+            (
+                &[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)][..],
+                (0.0, 1.0),
+            ),
+            // Between the block's caps, so no two caps share a plane.
+            (
+                &[(2.0, 2.0 + delta), (3.0, 4.0), (1.0, 4.0)][..],
+                (0.25, 0.75),
+            ),
         ] {
             let _ = prism_ops(
                 &mut body,
                 profile,
-                (0.0, 1.0),
+                z,
                 identity_map,
                 FaceGeometry::Certified,
                 tol,

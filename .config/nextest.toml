@@ -2199,6 +2199,8 @@ not (
   (binary_id(topo::all) & test(=a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_an_escalation_read_before_it)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate)) |
+  (binary_id(topo) & (test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval) | test(=share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair))) |
+  (binary_id(sweep::all) & (test(=face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes) | test(=face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose))) |
   (binary_id(sweep::all) & (test(=a_pins_gate_decides_over_a_box::a_pin_alone_over_a_box_on_its_radius) | test(=a_pins_gate_decides_over_a_box::a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided) | test(=a_pins_gate_decides_over_a_box::a_pin_through_a_cube_over_a_box_on_its_radius_and_height))) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |

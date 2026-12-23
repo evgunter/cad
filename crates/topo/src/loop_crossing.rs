@@ -31,11 +31,11 @@
 //! **What refuses undecided.** A decided meeting whose sectors do not
 //! read, and two edges where the reader does not decide whether they
 //! meet. Two edges that share a point key stand within the band of each
-//! other beside it, so the reader may place no cut there, and says so of
-//! the one piece of an edge that holds the shared end
-//! ([`geom_brep::curve_pair::MeetRefusal::past_ends`]). That piece is the
-//! corner's, whose sides the corner arm reads; whatever else the reader
-//! could not read refuses, and every meeting it decided is read.
+//! other beside it, so the reader may refuse them there. That stretch is
+//! the corner's, whose sides the corner arm reads: the refusal stands
+//! unless the two edges stand apart everywhere past it
+//! ([`geom_brep::curve_pair::apart_past_ends`]). Every meeting the reader
+//! decided before it refused is read either way.
 //!
 //! **The residue.** An edge on a `Spiric`, NURBS or periodic carrier is
 //! not read against another: the reader would walk it, which no closed
@@ -320,12 +320,12 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         }
         let ends = a.shared_ends(b);
         let (met, unread) = crate::census::meet_unlogged_past(&a.span, &b.span, &ends, self.band);
-        if let Some(fault) = unread {
+        if let (true, Err(refusal)) = (unread, &met) {
             let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
             let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);
             self.undecide(
                 cells,
-                match crate::census::meeting_unread(fault, named) {
+                match crate::census::meeting_unread(refusal.fault, named) {
                     Ok(why) => SelfMeetingUnread::Unread(why),
                     Err(diag) => SelfMeetingUnread::Escalated(diag),
                 },

@@ -124,8 +124,11 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     let own = s_curve(0.4, 1.0);
     let against = |other: &Curve3<f64>| meet(&whole(&own), &whole(other), band());
     is_a_run(&against(&s_curve(0.4 + 5e-10, 1.0)), "within the zero");
-    let got = against(&s_curve(0.4 + 5e-9, 1.0)).map_err(|r| r.fault());
-    let Err(MeetFault::Escalated(diag)) = got else {
+    let Err(MeetRefusal {
+        fault: MeetFault::Escalated(diag),
+        ..
+    }) = against(&s_curve(0.4 + 5e-9, 1.0))
+    else {
         panic!("a difference in the band's gap escalates")
     };
     assert_eq!(diag.predicate, Some("curve_pair_walk_one_spline"));
@@ -274,7 +277,7 @@ fn a_crossing_inside_a_part_at_its_cuts_point_is_not_dropped() {
                     Ok(met) => is_the_crossing(&met.beside, &label),
                     Err(r) => {
                         assert!(
-                            r.shared.is_some() && matches!(r.fault(), MeetFault::Escalated(_)),
+                            r.shared.is_some() && matches!(r.fault, MeetFault::Escalated(_)),
                             "{label}: {r:?}"
                         );
                         if off == 0.0 {

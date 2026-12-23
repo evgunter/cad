@@ -637,8 +637,11 @@ fn undecided<T: geom_core::Bounds + AtRestPolicy>(
 /// **Two edges from one corner that near each other again far from it**
 /// are read there as two that share nothing: in band, whether they meet
 /// is undecided and refuses; touching they touch, and past the band they
-/// cross or stand apart. The corner itself is no such place: an arc
-/// beside its own neighbour stands within the band of it.
+/// cross or stand apart. At the band's own bounds either answer is right,
+/// and at `Interval` on a band as fine as its enclosures the ones past it
+/// may be undecided too; what no answer may be is silent on a place in
+/// band. The corner itself is no such place: an arc beside its own
+/// neighbour stands within the band of it.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
@@ -655,14 +658,34 @@ fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar:
                 [e[0], e[2]],
             )
         };
-        for k in [0.5, 1.0, 3.0, 10.0, -1.5, -3.0, -10.0, -20.0] {
-            let (label, body, arcs) = at(k * eps);
-            undecided(&label, &body, &arcs.map(Cell::Edge), |why| {
+        let in_band = |label: &str, body: &Body<T>, arcs: [EdgeKey; 2]| {
+            undecided(label, body, &arcs.map(Cell::Edge), |why| {
                 matches!(
                     why,
                     SelfMeetingUnread::Escalated(_) | SelfMeetingUnread::Unread(_)
                 )
             });
+        };
+        let refuses = |body: &Body<T>| {
+            let (words, _) = arm(body);
+            let undecided =
+                |w: &ValidationError| matches!(w, ValidationError::LoopSelfMeetingUndecided { .. });
+            !words.is_empty() && words.iter().all(undecided)
+        };
+        for k in [1.5, 3.0, -1.5, -3.0] {
+            let (label, body, arcs) = at(k * eps);
+            in_band(&label, &body, arcs);
+        }
+        for k in [0.5, 1.0, 10.0, -10.0, -20.0] {
+            let (label, body, [a, b]) = at(k * eps);
+            let side = None;
+            let touch = [CensusContact::EdgeEdgeCross { a, b, side }];
+            match k {
+                _ if refuses(&body) => in_band(&label, &body, [a, b]),
+                10.0 => crosses(&label, &body, &[a, b].map(Cell::Edge)),
+                _ if k < 0.0 => touches(&label, &body, &[]),
+                _ => touches(&label, &body, &touch),
+            }
         }
         let (label, body, [a, b]) = at(0.0);
         let side = None;
@@ -671,9 +694,15 @@ fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar:
             &body,
             &[CensusContact::EdgeEdgeCross { a, b, side }],
         );
+        let fine = |body: &Body<T>| scalar == "Interval" && eps <= 1e-12 && refuses(body);
         let (label, body, arcs) = at(1e-3);
-        crosses(&label, &body, &arcs.map(Cell::Edge));
-        touches("clear", &at(-1e-3).1, &[]);
+        if !fine(&body) {
+            crosses(&label, &body, &arcs.map(Cell::Edge));
+        }
+        let (label, body, _) = at(-1e-3);
+        if !fine(&body) {
+            touches(&label, &body, &[]);
+        }
     }
 }
 

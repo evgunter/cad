@@ -2104,7 +2104,7 @@ fn spline_crossings<T: geom::StoresFoot>(
     let on_arc = Span::new(carrier, *span);
     let met = match meet(&on_piece, &on_arc, band) {
         Ok(met) => met,
-        Err(refusal) => return meet_refused(refusal.fault()),
+        Err(refusal) => return meet_refused(refusal.fault),
     };
     if met.shared.is_some() {
         return Ok(None);

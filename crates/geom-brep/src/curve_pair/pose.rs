@@ -769,11 +769,11 @@ use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 
 use super::span::Span;
-use super::{Arm, MeetFault, Method, Piece, Unread, Which};
+use super::{Arm, MeetFault, Method};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
-use crate::roots::Unsettled;
+use crate::roots::{Roots, Unsettled};
 use geom::{Conic, ConicPoly};
 use geom_core::ladder::read_identity;
 
@@ -941,45 +941,8 @@ pub fn pose<T: geom::StoresFoot>(
 ) -> Result<Pose<T>, PoseRefusal> {
     let (ka, kb) = (a.carrier().kind(), b.carrier().kind());
     match super::method(ka, kb) {
-        Method::Closed(arm) => closed(arm, a, b, &Known::none(), band)
-            .map_err(|why| PoseRefusal::Closed(why.first.fault)),
+        Method::Closed(arm) => closed(arm, a, b, &Known::none(), band).map_err(PoseRefusal::Closed),
         Method::Walk => Err(PoseRefusal::Walked { a: ka, b: kb }),
-    }
-}
-
-/// **A pose not read whole**: what it could not read, `first` the first
-/// of it, and the candidates it placed elsewhere.
-pub(super) struct Unposed<T: geom_core::Real> {
-    pub(super) first: Unread<T>,
-    pub(super) rest: Vec<Unread<T>>,
-    pub(super) candidates: Vec<Candidate<T>>,
-}
-
-impl<T: geom_core::Real> From<MeetFault> for Unposed<T> {
-    fn from(fault: MeetFault) -> Self {
-        Self {
-            first: fault.into(),
-            rest: Vec::new(),
-            candidates: Vec::new(),
-        }
-    }
-}
-
-impl<T: geom_core::Real> Unposed<T> {
-    /// It, read with the spans' roles swapped, given back in their order.
-    fn swapped(self) -> Self {
-        let turn = |unread: Unread<T>| Unread {
-            piece: unread.piece.map(|p| Piece {
-                of: p.of.other(),
-                ..p
-            }),
-            ..unread
-        };
-        Self {
-            first: turn(self.first),
-            rest: self.rest.into_iter().map(turn).collect(),
-            candidates: self.candidates.into_iter().map(flip).collect(),
-        }
     }
 }
 
@@ -1033,21 +996,25 @@ pub(super) fn closed<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     known: &Known<T>,
     band: Band,
-) -> Result<Pose<T>, Unposed<T>> {
+) -> Result<Pose<T>, MeetFault> {
     // Where one side is a circle and the other an ellipse, the ellipse
     // comes first, so in one plane the reading against the circle is at
     // its exact foot. Across planes the two-conic arm picks the conic it
     // reads by its crossing, whatever the kinds (`conic_conic`).
     let flipped = known.flipped();
     match arm {
-        Arm::LineLine => Ok(line_line(a, b, band)?),
-        Arm::LineConic => Ok(line_conic(a, b, known, band)?),
+        Arm::LineLine => line_line(a, b, band),
+        Arm::LineConic => line_conic(a, b, known, band),
         Arm::ConicLine => Ok(swapped(line_conic(b, a, &flipped, band)?)),
         Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, &known.found, band),
         Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
-        Arm::CircleEllipse => conic_conic(b, a, Coplanar::Ellipses, &flipped.found, band)
-            .map(swapped)
-            .map_err(Unposed::swapped),
+        Arm::CircleEllipse => Ok(swapped(conic_conic(
+            b,
+            a,
+            Coplanar::Ellipses,
+            &flipped.found,
+            band,
+        )?)),
         Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
     }
 }
@@ -2132,7 +2099,7 @@ fn conic_conic<T: geom::StoresFoot>(
     coplanar: Coplanar,
     known: &[Candidate<T>],
     band: Band,
-) -> Result<Pose<T>, Unposed<T>> {
+) -> Result<Pose<T>, MeetFault> {
     let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
     let ball = |c: &Curve3<T>| crate::ExtentBall::of_covered(c.cover().as_ref().ok());
     let arm = ball(a.carrier()).lever().max(ball(b.carrier()).lever());
@@ -2169,7 +2136,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let Some(slant) = slant else {
         for read in swings {
-            read.map_err(MeetFault::from)?;
+            read?;
         }
         // `A² − c₀²`, the swing's square less the constant's, is
         // `−lo·hi`, read with no cancellation.
@@ -2193,7 +2160,7 @@ fn conic_conic<T: geom::StoresFoot>(
             let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
             return Ok(swapped(read?));
         }
-        return Ok(transverse((a, &ka, &kb, b), &ha, arm, known, band)?);
+        return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     if one_curve(&ka, &kb, band)? {
@@ -2217,8 +2184,8 @@ fn conic_conic<T: geom::StoresFoot>(
         }
     };
     match coplanar {
-        Coplanar::Circles => Ok(coplanar_circles(&ka, &kb, slant, &place, known, band)?),
-        Coplanar::Ellipses => coplanar_ellipses((a, b), &ka, &kb, &place, band),
+        Coplanar::Circles => coplanar_circles(&ka, &kb, slant, &place, known, band),
+        Coplanar::Ellipses => coplanar_ellipses(a, &ka, &kb, &place, band),
     }
 }
 
@@ -2465,74 +2432,41 @@ fn coplanar_circles<T: Decide>(
 /// A coplanar pair's roots and touches from the certified subdivision
 /// (module docs, "A touch in the subdivision"), each placed as a
 /// candidate: none is [`Pose::Apart`], one touch alone is
-/// [`Pose::Tangent`], and a refusal is typed, each piece of the first's
-/// carrier it is about read past ([`Unposed`]).
-///
-/// **A refused piece off a span is no refusal**: a meeting in it is a
-/// point of the first within half the piece's length of its middle, and
-/// one of the second within the band's escalation of that. Where that
-/// ball is clear of either span, the piece holds no meeting of the two.
-fn subdivided<T: geom::StoresFoot>(
+/// [`Pose::Tangent`], and a refusal is typed.
+fn subdivided<T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    (a, b): (&Span<'_, T>, &Span<'_, T>),
     place: &impl Fn(T) -> Candidate<T>,
     band: Band,
-) -> Result<Pose<T>, Unposed<T>> {
-    let read = certified_subdivision_touching(
+) -> Result<Pose<T>, MeetFault> {
+    let found = certified_subdivision_touching(
         terms,
         residual,
         frame,
         &COPLANAR_ROWS,
         &COPLANAR_TOUCH,
         band,
-    )
-    .map_err(MeetFault::from)?;
-    let two = T::from_f64(2.0);
-    let e = band.escalate_width().at::<T>();
-    let off_a_span = |(lo, hi): (T, T)| {
-        let point = a.carrier().eval(geom::mid_param(lo, hi));
-        let reach = frame.speed_hi * (hi - lo) / two + e;
-        a.clear_by(point, reach, band) || b.clear_by(point, reach, band)
+    )?;
+    let roots: &[T] = match &found.roots {
+        Roots::Miss => &[],
+        Roots::Certified(r) => r.roots(),
+        Roots::On(never) => match *never {},
     };
-    let mut unread: Vec<Unread<T>> = Vec::new();
-    let mut refuse = |span: (T, T), fault: MeetFault| {
-        if !off_a_span(span) {
-            let of = Which::First;
-            unread.push(Unread {
-                fault,
-                piece: Some(Piece { of, span }),
-            });
-        }
-    };
-    for (span, why) in read.refused {
-        refuse(span, why.into());
+    for touch in &found.touches {
+        spread_held(touch.spread + touch.spread, band)?;
     }
-    let mut touches = Vec::with_capacity(read.touches.len());
-    for touch in read.touches {
-        match spread_held(touch.spread + touch.spread, band) {
-            Ok(()) => touches.push(touch.at),
-            Err(fault) => {
-                let within = touch.spread / frame.speed_hi;
-                refuse((touch.at - within, touch.at + within), fault);
-            }
-        }
-    }
-    let mut unread = unread.into_iter();
-    if let Some(first) = unread.next() {
-        return Err(Unposed {
-            first,
-            rest: unread.collect(),
-            candidates: read.roots.into_iter().chain(touches).map(place).collect(),
-        });
-    }
-    Ok(match (&read.roots[..], &touches[..]) {
+    Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
-        ([], &[touch]) => Pose::Tangent(place(touch)),
-        (roots, touches) => {
-            Pose::Generic(roots.iter().chain(touches).copied().map(place).collect())
-        }
+        ([], &[touch]) => Pose::Tangent(place(touch.at)),
+        _ => Pose::Generic(
+            roots
+                .iter()
+                .copied()
+                .chain(found.touches.iter().map(|t| t.at))
+                .map(place)
+                .collect(),
+        ),
     })
 }
 
@@ -2552,13 +2486,13 @@ fn subdivided<T: geom::StoresFoot>(
 /// `|F|·s/(√2 + √3) > |F|·s/4`; past it, increasing in `|F|`, at least
 /// `s/(√2 + √3) > s/4`. So the bound is at least `min(s/4, |F|/(4/s))`
 /// everywhere: the ceiling `4/s`, reaching to `s/4`.
-fn coplanar_ellipses<T: geom::StoresFoot>(
-    (e, other): (&Span<'_, T>, &Span<'_, T>),
+fn coplanar_ellipses<T: Decide>(
+    e: &Span<'_, T>,
     ka: &dyn Conic<T>,
     kb: &dyn Conic<T>,
     place: &impl Fn(T) -> Candidate<T>,
     band: Band,
-) -> Result<Pose<T>, Unposed<T>> {
+) -> Result<Pose<T>, MeetFault> {
     let (big_a, big_b) = kb.semi_axes();
     let level = level_on(ka, kb);
     let small = big_a.abs().min(big_b.abs());
@@ -2589,14 +2523,7 @@ fn coplanar_ellipses<T: geom::StoresFoot>(
         degree: 2,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
-    subdivided(
-        Terms::Local(local),
-        &residual,
-        &frame,
-        (e, other),
-        place,
-        band,
-    )
+    subdivided(Terms::Local(local), &residual, &frame, place, band)
 }
 
 /// **`b`'s level along `a`**: `F(θ) = X²/A² + Y²/B² − 1` at the image of

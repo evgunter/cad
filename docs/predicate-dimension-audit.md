@@ -2498,12 +2498,12 @@ Flagged, NOT fixed here (dispositions):
   **Tier 3's arm on two edges that share a point** drops a refusal's
   escalations where the refusal is about that point alone. Two edges
   leaving one corner stand within the band of each other there on every
-  face, and the corner arm reads how they leave it, so what `meet` could
-  not read in the one piece of an edge that holds the shared end
-  (`MeetRefusal::past_ends`) is no finding, and no answer rests on it.
-  Anything else it could not read, a piece away from the shared end or
-  the pose whole, is the finding `LoopSelfMeetingUndecided`, as on two
-  edges that share none, and the refusal's escalations stay.
+  face, and the corner arm reads how they leave it. So where the two
+  stand more than the escalation apart everywhere past that stretch
+  (`curve_pair::apart_past_ends`, whose own verdicts are off the log
+  with the meeting's), the refusal is no finding, and no answer rests on
+  it. Anywhere else it is the finding `LoopSelfMeetingUndecided`, as on
+  two edges that share none, and its escalations stay.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given

@@ -619,7 +619,7 @@ fn pass<T: geom::StoresFoot>(
                         .cover_over(geom::cover::ParamWindow::new(e0, e1));
                     pass.undecided.push(Undecided {
                         window: window(cover.ok()),
-                        why: BoundaryRefusal::of(refusal.fault()),
+                        why: BoundaryRefusal::of(refusal.fault),
                     });
                 }
             },
