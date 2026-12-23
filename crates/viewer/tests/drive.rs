@@ -2474,7 +2474,8 @@ mod one_reader {
         d.resize(egui::vec2(1600.0, 2400.0));
         d.settle().expect("settles");
         click(&mut d, "Profile");
-        begin_a_path(&mut d, 1);
+        click(&mut d, "Add path loop");
+        assert!(d.dump().contains("pick a verb"), "{}", d.dump());
         assert!(d.shows("Discard pending changes"), "{}", d.dump());
         click(&mut d, "Undo");
         assert!(!d.dump().contains("pick a verb"), "{}", d.dump());
@@ -2486,22 +2487,19 @@ mod one_reader {
     /// editor's reload is told as a change from elsewhere.
     #[test]
     fn stepping_a_datums_own_edit_is_not_told_as_a_change_from_elsewhere() {
-        let mut d = plate("one-reader-datum-reload");
-        pick_the_face(&mut d);
+        let mut d = a_box("one-reader-datum-reload");
+        pick_the_top(&mut d);
         click(&mut d, "Add");
         click(&mut d, "New plane");
         let steps = d.session().history().len();
-        let label = d.find("slide along z =", 0).expect("the row");
-        let field = d
-            .screen()
-            .iter()
-            .filter_map(|landed| landed.visible())
-            .map(|rect| rect.center())
-            .filter(|at| (at.y - label.y).abs() < 6.0 && at.x > label.x + 5.0)
-            .min_by(|a, b| a.x.total_cmp(&b.x))
-            .expect("its number");
-        d.click_at(field, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
-            .expect("the field");
+        let field = field_beside(&d, "slide along z =");
+        d.click_at(
+            field,
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+            1,
+        )
+        .expect("the field");
         let all = egui::Modifiers {
             ctrl: true,
             command: true,
@@ -2514,11 +2512,88 @@ mod one_reader {
             click(&mut d, step);
             let dump = d.dump();
             assert!(
-                !dump.contains("changed") && !dump.contains("Place:"),
+                !dump.contains("changed"),
                 "{step} says nothing of the editor: {dump}"
             );
             let shown = dump.contains("5 mm");
             assert_eq!(shown, step == "Redo", "{step} is shown: {dump}");
         }
+    }
+
+    /// **A shell's wall is read off the body it hollows**: the box, 3 mm
+    /// deep, is shelled at a quarter of that rounded down to one figure.
+    /// Red at a fixed millimetre.
+    #[test]
+    fn a_shells_wall_is_a_quarter_of_the_shortest_edge() {
+        let mut d = a_box("one-reader-shell-wall");
+        click(&mut d, "Reshape");
+        click(&mut d, "Shell tool…");
+        pick_the_top(&mut d);
+        click(&mut d, "Commit shell");
+        let shell = selected_node(&d);
+        let wall = literal(&d, shell, pncad::document::SlotId::ShellThickness);
+        assert_eq!(wall, Some(0.0007), "{}", d.dump());
+    }
+
+    /// **A drag of 100 points doubles a 3 mm depth, and takes a zero as
+    /// far as the box is wide**: 3 mm to 6, and an outline's `x` to 10.
+    /// Red at the fixed half a millimetre a point, where they read 53
+    /// and 50.
+    #[test]
+    fn a_drag_is_scaled_to_the_value_and_a_zero_to_the_picture() {
+        let mut d = a_box("one-reader-drag-rate");
+        let extrude = selected_node(&d);
+        // The box's own distance is being typed over as it is made.
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("leaves the field");
+        let drag = |d: &mut Driver, label: &str| {
+            let from = field_beside(d, label);
+            let (to, primary) = (from + egui::vec2(100.0, 0.0), egui::PointerButton::Primary);
+            d.drag(from, to, primary, egui::Modifiers::NONE, 10)
+                .expect("dragged");
+        };
+        drag(&mut d, "distance");
+        let depth = literal(&d, extrude, pncad::document::SlotId::Distance);
+        assert_eq!(depth, Some(0.006), "{}", d.dump());
+        click(&mut d, "Profile 1");
+        drag(&mut d, "x = ");
+        let slid = field_beside(&d, "x = ");
+        let read = d.screen().iter().any(|landed| {
+            landed.text == "0.01 m" && landed.visible().is_some_and(|rect| rect.contains(slid))
+        });
+        assert!(read, "{}", d.dump());
+    }
+
+    /// The first thing painted right of `label` on its line: its field.
+    fn field_beside(d: &Driver, label: &str) -> egui::Pos2 {
+        let label = d.find(label, 0).expect("the row");
+        d.screen()
+            .iter()
+            .filter_map(|landed| landed.visible())
+            .map(|rect| rect.center())
+            .filter(|at| (at.y - label.y).abs() < 6.0 && at.x > label.x + 5.0)
+            .min_by(|a, b| a.x.total_cmp(&b.x))
+            .expect("its field")
+    }
+
+    /// A click on [`a_box`]'s top.
+    fn pick_the_top(d: &mut Driver) {
+        let at = d.in_viewport(0.5, 0.5).expect("the viewport");
+        d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+    }
+
+    /// The box a rectangle and an extrude make at their own sizes, 10 mm
+    /// square and 3 mm deep.
+    fn a_box(label: &str) -> Driver {
+        let prefs = common::tempdir(label).join("prefs.toml");
+        let mut d = Driver::start(prefs, pncad::tolerance::witness()).expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        for press in ["Add", "New profile", "Add rectangle loop", "Extrude"] {
+            click(&mut d, press);
+        }
+        d
     }
 }

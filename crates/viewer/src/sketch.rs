@@ -4156,6 +4156,7 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
+    use crate::props::Notation;
     use pncad::document::{EvalError, SlotId};
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{
@@ -4696,6 +4697,33 @@ mod tests {
         }
     }
 
+    /// **A placed step's numbers are ones a person would type**: a leg
+    /// picked off the end of a bulged arc reads in whole tenths of a
+    /// millimetre, where the arc's own end heading leaves its arithmetic
+    /// in the last digits. Red where the geometry's numbers are written
+    /// as they come.
+    #[test]
+    fn a_placed_steps_numbers_carry_no_noise() {
+        let tol = Tol::witness();
+        let steps = [
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::ArcTo(ArcData::Bulge {
+                target: Target::Point(Point2::new(0.01, 0.0)),
+                b: 0.5,
+            }),
+        ];
+        for notation in [Notation::CANONICAL, Notation::DEFAULT] {
+            let step = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, notation, tol);
+            let Step::LineTo(Target::Point(at)) = step else {
+                panic!("a line_to to a point: {step:?}")
+            };
+            for metres in [at.x, at.y] {
+                let said = crate::props::shown_in(Some(notation.length.def()), metres).to_string();
+                assert!(said.len() <= 7, "{said} in {:?}", notation.length);
+            }
+        }
+    }
+
     /// **Legs picked one after another at a chain's open end draw a
     /// square**: off a lone `at` on the origin the first runs along `+x`
     /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
@@ -4704,10 +4732,24 @@ mod tests {
     #[test]
     fn line_to_rows_picked_at_the_open_end_draw_a_square() {
         let tol = Tol::witness();
-        let mut steps = vec![super::placed_step(Verb::At, None, (&[], &[]), None, Notation::CANONICAL, tol)];
+        let mut steps = vec![super::placed_step(
+            Verb::At,
+            None,
+            (&[], &[]),
+            None,
+            Notation::CANONICAL,
+            tol,
+        )];
         let s = super::NOTHING_DRAWN;
         for want in [[s, 0.0], [s, s], [0.0, s]] {
-            let step = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, Notation::CANONICAL, tol);
+            let step = super::placed_step(
+                Verb::LineTo,
+                None,
+                (&steps, &[]),
+                None,
+                Notation::CANONICAL,
+                tol,
+            );
             let Step::LineTo(Target::Point(at)) = step else {
                 panic!("a line_to to a point: {step:?}")
             };
@@ -4720,7 +4762,14 @@ mod tests {
             );
             steps.push(step);
         }
-        let last = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, Notation::CANONICAL, tol);
+        let last = super::placed_step(
+            Verb::LineTo,
+            None,
+            (&steps, &[]),
+            None,
+            Notation::CANONICAL,
+            tol,
+        );
         assert!(
             matches!(last, Step::LineTo(Target::Start)),
             "the fourth closes on the start: {last:?}"
@@ -4783,7 +4832,14 @@ mod tests {
                 if super::admits_at(state, verb).is_err() || known(name, verb) {
                     continue;
                 }
-                let step = super::placed_step(verb, state, (before, after), None, Notation::CANONICAL, tol);
+                let step = super::placed_step(
+                    verb,
+                    state,
+                    (before, after),
+                    None,
+                    Notation::CANONICAL,
+                    tol,
+                );
                 let with: Vec<Step<f64>> = before
                     .iter()
                     .copied()

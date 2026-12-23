@@ -1388,11 +1388,12 @@ fn a_hollow_tube_is_inserted_alone_and_its_wall_refuses_at_evaluation() {
 /// degree are slot rows. The sections are picked OUT of the order they
 /// were made in, so a tool that sorts its picks by node is caught.
 /// Breaks if the pick order is not the skin order, the commit goes out
-/// with one section, or a station is not the step the tool says.
+/// with one section, or a station is not the step read off the
+/// sections' longest side.
 #[test]
 fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     use pncad::document::{Axis3, StationMove};
-    use viewer::combine::{LOFT_SECTION_STEP, loft_op};
+    use viewer::combine::loft_op;
     use viewer::tools::{ToolKind, Tools};
 
     let tol = Tol::witness();
@@ -1445,7 +1446,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert_eq!(first, sections[0], "the first pick is the first section");
     assert_eq!(then, sections[1..], "the later picks, in pick order");
 
-    let op = loft_op(first, &then, Notation::CANONICAL).expect("the steps are lengths");
+    let op = loft_op(first, &then, Some(0.02), Notation::CANONICAL).expect("the steps are lengths");
     assert!(
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
@@ -1505,7 +1506,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
         .collect();
     assert_eq!(slides.len(), 2, "one slide row per later section: {rows:?}");
     for (k, row) in slides.iter().enumerate() {
-        let want = LOFT_SECTION_STEP * (k + 1) as f64;
+        let want = 0.005 * (k + 1) as f64;
         let doc = session.committed_doc();
         let written = doc
             .slot_expansion(loft, row.slot)
@@ -1521,6 +1522,36 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
         rows.iter().any(|row| row.slot == SlotId::VDegree),
         "the degree is a slot row: {rows:?}"
     );
+}
+
+/// **A loft's step is a quarter of its sections' longest side at one
+/// figure**, and each station reads as a whole number of steps: three
+/// steps of 0.7 mm are 2.1 mm, with no float noise after them.
+#[test]
+fn a_lofts_step_is_read_off_its_sections() {
+    use pncad::quantity::MM;
+    use viewer::combine::{loft_op, loft_step};
+    for (longest, want) in [(None, 0.01), (Some(0.08), 0.02), (Some(0.0028), 0.0007)] {
+        assert!(near(loft_step(longest, MM), want), "{longest:?}: {want}");
+    }
+    let node = |at| pncad::document::RecipeNodeId::new(0, at);
+    let op = loft_op(
+        node(1),
+        &[node(2), node(3), node(4)],
+        Some(0.0028),
+        Notation::DEFAULT,
+    );
+    let Ok(SessionOp::AddLoft { then, .. }) = op else {
+        panic!("a loft: {op:?}")
+    };
+    let written: Vec<_> = then
+        .iter()
+        .map(|(_, station)| match &station[..] {
+            [pncad::document::StationMove::Slide { by, .. }] => by.literal_value(),
+            other => panic!("one slide: {other:?}"),
+        })
+        .collect();
+    assert_eq!(written, [Some(0.0007), Some(0.0014), Some(0.0021)]);
 }
 
 /// **A loft section whose profile is deleted leaves the tool's list**,

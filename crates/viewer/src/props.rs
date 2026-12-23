@@ -169,9 +169,18 @@ pub fn one_figure_length(
     unit: LengthUnit,
     rounding: Rounding,
 ) -> Result<Formula, DimensionError> {
+    Formula::written_length(WrittenLength::canonical_in(
+        one_figure(metres, unit, rounding),
+        unit,
+    ))
+}
+
+/// The length, in metres, [`one_figure_length`] writes; `metres` itself
+/// where that is not finite.
+pub fn one_figure(metres: f64, unit: LengthUnit, rounding: Rounding) -> f64 {
     let row = unit.def();
     if !metres.is_finite() {
-        return Formula::written_length(WrittenLength::canonical_in(metres, unit));
+        return metres;
     }
     let figure = match rounding {
         // The least figure whose length is at least `metres`: the one
@@ -196,7 +205,7 @@ pub fn one_figure_length(
         }
         Rounding::Nearest => row.decimal(metres, 1, rounding),
     };
-    Formula::written_length(WrittenLength::canonical_in(row.canonical(&figure), unit))
+    row.canonical(&figure)
 }
 
 /// What is in a slot right now.
@@ -325,19 +334,18 @@ impl Scrub {
     /// `unit`.
     ///
     /// **A value of zero says nothing of its own scale**, so a drag from
-    /// it is scaled to what it is about: a length by `reach`, the
-    /// distance in metres from the middle of the picture to its edge
-    /// (`None` where nothing is drawn yet), so a hundred points take it
-    /// there; an angle by a quarter turn, and a bare number by one.
+    /// it is scaled to what it is about: a length by the size, in
+    /// metres, of what the picture shows (`shown`; `None` with no
+    /// picture), an angle by a quarter turn, and a bare number by one.
     ///
     /// A count moves by one in ten points at the least, and lands on
     /// whole numbers.
-    pub fn of(value: f64, dimension: Dimension, unit: Option<UnitDef>, reach: Option<f64>) -> Self {
+    pub fn of(value: f64, dimension: Dimension, unit: Option<UnitDef>, shown: Option<f64>) -> Self {
         let whole = dimension == Dimension::Count;
         let about = match dimension {
             _ if value != 0.0 => value.abs(),
             Dimension::Length => {
-                shown_in(unit, reach.unwrap_or(crate::sketch::NOTHING_DRAWN)).abs()
+                shown_in(unit, shown.unwrap_or(crate::sketch::NOTHING_DRAWN)).abs()
             }
             Dimension::Angle => shown_in(unit, core::f64::consts::FRAC_PI_2),
             Dimension::Scalar | Dimension::Count => 1.0,
@@ -386,6 +394,20 @@ pub fn round_at(value: f64, power: i32) -> f64 {
     }
     // A negative that rounds to nothing is nothing, and not `-0`.
     back(count.round(), ten) + 0.0
+}
+
+/// **`metres` as the round number of `unit` it was counted in**, less
+/// what a float's own multiplying left after it: twelve figures of it,
+/// more than a grid's count and its step have between them.
+pub fn counted(metres: f64, unit: UnitDef) -> f64 {
+    const FIGURES: i32 = 12;
+    let shown = unit.quotient(metres);
+    if shown == 0.0 || !shown.is_finite() {
+        return metres;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let first = libm::log10(shown.abs()).floor() as i32;
+    from_written(round_at(shown, first + 1 - FIGURES), unit)
 }
 
 /// Every unit a value of `dimension` may be written in, read off the
@@ -2781,6 +2803,64 @@ impl SlotUnitFault {
             },
             unspoken @ Self::Dimension { .. } => unspoken,
         }
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::{Scrub, round_at, shown_in};
+    use pncad::document::Dimension;
+    use pncad::prelude::{DEG, MM};
+
+    /// **What a hundred points of drag add**, by what the field holds: a
+    /// value its own size; a zero what it is about, a length what the
+    /// picture shows, an angle a quarter turn, a bare number one; and a count at
+    /// least ten.
+    #[test]
+    fn a_hundred_points_add_the_value_or_what_a_zero_is_about() {
+        let (mm, deg) = (Some(MM.def()), Some(DEG.def()));
+        for (value, dimension, unit, want) in [
+            (3.0, Dimension::Length, mm, 3.0),
+            (-80.0, Dimension::Length, mm, 80.0),
+            (0.0, Dimension::Length, mm, 50.0),
+            (90.0, Dimension::Angle, deg, 90.0),
+            (0.0, Dimension::Angle, deg, 90.0),
+            (0.0, Dimension::Scalar, None, 1.0),
+            (3.0, Dimension::Count, None, 10.0),
+            (4000.0, Dimension::Count, None, 4000.0),
+        ] {
+            let scrub = Scrub::of(value, dimension, unit, Some(0.05));
+            let got = 100.0 * scrub.per_point;
+            assert!(
+                (got - want).abs() < 1e-9,
+                "{value} of {dimension:?} adds {got}, not {want}"
+            );
+        }
+    }
+
+    /// A drag lands on the unit's round numbers, a slow one ten times
+    /// finer, and a count on whole numbers either way.
+    #[test]
+    fn a_drag_lands_on_round_numbers() {
+        let of = |value, dimension| Scrub::of(value, dimension, None, None);
+        let length = of(80.0, Dimension::Length);
+        assert_eq!(length.landed(83.4567, false), 83.0);
+        assert_eq!(length.landed(83.4567, true), 83.5);
+        let count = of(3.0, Dimension::Count);
+        assert_eq!(count.landed(4.4, true), 4.0);
+    }
+
+    /// Rounding leaves the float nearest the decimal, however the number
+    /// came to be, and a number no step divides exactly stands.
+    #[test]
+    fn a_rounded_number_carries_no_noise() {
+        assert_eq!(
+            round_at(shown_in(Some(MM.def()), 0.006_000_000_000_000_001), -1),
+            6.0
+        );
+        assert_eq!(round_at(0.1 + 0.2, -1), 0.3);
+        assert_eq!(round_at(-0.04, -1).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(round_at(1.0e300, -1), 1.0e300);
     }
 }
 

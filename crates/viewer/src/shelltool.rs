@@ -71,22 +71,22 @@ pub const FREEZE_NOTE: &str = "the picked faces freeze at commit: an upstream ed
      and one that removes a picked face refuses on the node rather than closing it \
      (only a deliberate rebind rewrites a stored selection)";
 
-/// **The wall a shell is inserted at**: a millimetre, written in `unit`
-/// at one significant figure, so the thickness row reads a round number
-/// in the unit the person works in.
-///
-/// A constant and not a measure of the body: the wall a body takes is
-/// bounded by its thinnest part and its tightest curvature, which no
-/// cheap measure of the picks says, and a millimetre is a wall the
-/// ordinary part takes. A wall it cannot take is the node's refusal, on
-/// its badge, and the row is where it is changed.
+/// **The wall a shell is inserted at**: as a blend's size is
+/// ([`crate::blend::default_size`]), a quarter of the shortest edge of
+/// the body it hollows (`shortest`, metres) at one figure of `unit`, so
+/// two walls leave half of the body's smallest feature open between
+/// them; a millimetre where no edge is to hand. A wall the body cannot
+/// take, its curvature tighter than any edge says, is the node's
+/// refusal, on its badge, and the row is where it is changed.
 ///
 /// # Errors
 ///
-/// A unit whose millimetre is not finite.
-pub fn default_thickness(unit: LengthUnit) -> Result<Formula, DimensionError> {
-    const MILLIMETRE: f64 = 0.001;
-    crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
+/// A wall whose figure is not finite in `unit`.
+pub fn default_thickness(
+    unit: LengthUnit,
+    shortest: Option<f64>,
+) -> Result<Formula, DimensionError> {
+    crate::blend::default_size(unit, shortest)
 }
 
 /// **The body the tool holds**: a node picked whole in the graph, or the
@@ -106,6 +106,15 @@ impl Shelled {
         match self {
             Self::Whole(node) => node,
             Self::Drawn(body) => body.node(),
+        }
+    }
+
+    /// Which of the node's bodies: a node picked whole names none, and is
+    /// read at its first.
+    pub fn body(self) -> u32 {
+        match self {
+            Self::Whole(_) => 0,
+            Self::Drawn(body) => body.body(),
         }
     }
 }

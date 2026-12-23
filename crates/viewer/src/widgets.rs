@@ -634,20 +634,18 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
     if Num::INTEGRAL {
         drag = drag.max_decimals(0).range(Num::MIN..=Num::MAX);
     }
-    let drag = drag
-        .speed(writing.tick)
-        .custom_parser(move |text| {
-            if props::echoed(text, &parsed.borrow()) {
-                return None;
-            }
-            match props::field_edit(text) {
-                props::FieldEdit::Number(number) => Some(number),
-                // Not a number at all: the field keeps the value it
-                // holds, which is what `egui`'s own parser does with a
-                // text it cannot read.
-                props::FieldEdit::Expression(_) | props::FieldEdit::Empty => None,
-            }
-        });
+    let drag = drag.speed(writing.tick).custom_parser(move |text| {
+        if props::echoed(text, &parsed.borrow()) {
+            return None;
+        }
+        match props::field_edit(text) {
+            props::FieldEdit::Number(number) => Some(number),
+            // Not a number at all: the field keeps the value it
+            // holds, which is what `egui`'s own parser does with a
+            // text it cannot read.
+            props::FieldEdit::Expression(_) | props::FieldEdit::Empty => None,
+        }
+    });
     NumberField {
         drag,
         scrubbed: (started, writing, landing),
@@ -729,16 +727,32 @@ impl Scrubbing {
         egui::Id::new("the_field_dragged")
     }
 
-    /// Where [`Self::picture_reaches`] keeps its distance.
-    fn reach() -> egui::Id {
+    /// Where [`Self::over_picture`] keeps the picture.
+    fn picture() -> egui::Id {
         egui::Id::new("what_the_picture_shows")
     }
 
-    /// **Tell the frame's fields how far the picture reaches**, in metres
-    /// from its middle to its edge: what a drag of a length from zero is
-    /// scaled to ([`props::Scrub::of`]).
-    pub(crate) fn picture_reaches(ctx: &egui::Context, metres: f64) {
-        ctx.data_mut(|data| data.insert_temp(Self::reach(), metres));
+    /// **Tell the frame's fields what the picture shows**: the bodies
+    /// drawn, and how far it reaches in metres from its middle to its
+    /// edge, which is all there is to read where none is. A drag of a
+    /// length from zero is scaled to it ([`Self::shown`]).
+    pub(crate) fn over_picture(
+        ctx: &egui::Context,
+        scene: &std::sync::Arc<crate::scene::SceneMesh>,
+        reach: f64,
+    ) {
+        let picture = (std::sync::Arc::clone(scene), reach);
+        ctx.data_mut(|data| data.insert_temp(Self::picture(), picture));
+    }
+
+    /// **The size of what the picture shows**, metres: the longest side
+    /// of the bodies drawn, else how far it reaches. Measured as a drag
+    /// starts, since it walks every corner drawn.
+    fn shown(ctx: &egui::Context) -> Option<f64> {
+        let (scene, reach) = ctx.data(|data| {
+            data.get_temp::<(std::sync::Arc<crate::scene::SceneMesh>, f64)>(Self::picture())
+        })?;
+        Some(scene.longest_side().unwrap_or(reach))
     }
 
     /// **The drag on the field `id`**, as it was when it started, and
@@ -759,8 +773,7 @@ impl Scrubbing {
             return None;
         }
         let held = held.unwrap_or_else(|| {
-            let reach = ctx.data(|data| data.get_temp::<f64>(Self::reach()));
-            let scrub = props::Scrub::of(value, writing.dimension, writing.unit, reach);
+            let scrub = props::Scrub::of(value, writing.dimension, writing.unit, Self::shown(ctx));
             let started = Self { field: id, scrub };
             ctx.data_mut(|data| data.insert_temp(Self::slot(), started));
             started
@@ -919,7 +932,10 @@ impl egui::Widget for NumberField<'_> {
         let id = child.next_auto_id();
         if let Some(scrub) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
             drag = drag.speed(scrub.per_point);
-            landing.set(Some((scrub, ui.input(|input| input.modifiers.shift_only()))));
+            landing.set(Some((
+                scrub,
+                ui.input(|input| input.modifiers.shift_only()),
+            )));
         }
         let mut response = child.add(drag);
         if response.has_focus() {
@@ -3743,7 +3759,11 @@ mod tests {
                         // `a_drag_on_another_field_cannot_steer_the_open_one`).
                         for (axis, component) in mm.iter_mut().enumerate() {
                             let over = crate::props::FieldNumber::bare(*component);
-                            let widget = ui.add(number_field(component, FieldWriting::millimetres(), over));
+                            let widget = ui.add(number_field(
+                                component,
+                                crate::forms::FieldWriting::millimetres(),
+                                over,
+                            ));
                             let slot = SlotId::Origin(Axis3::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
@@ -4442,7 +4462,12 @@ mod field_tests {
                 *rect = match built {
                     Built::Door => {
                         let over = crate::props::FieldNumber::bare(*value);
-                        ui.add(number_field(value, FieldWriting::millimetres(), over)).rect
+                        ui.add(number_field(
+                            value,
+                            crate::forms::FieldWriting::millimetres(),
+                            over,
+                        ))
+                        .rect
                     }
                     Built::Bare => ui.add(egui::DragValue::new(value).speed(0.5)).rect,
                     Built::Named => {

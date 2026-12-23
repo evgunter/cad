@@ -3590,8 +3590,9 @@ impl eframe::App for ViewerApp {
         // says.
         let mut notation = self.session.notation();
         let failed_rows = self.session.failed_rows();
-        crate::widgets::Scrubbing::picture_reaches(
+        crate::widgets::Scrubbing::over_picture(
             ui.ctx(),
+            &self.scene,
             self.camera.distance() * pncad::geom_core::Real::tan(self.camera.fov_y() * 0.5),
         );
         // **The tiles stand on the chrome's own ground.** `no_frame`

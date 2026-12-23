@@ -1029,8 +1029,7 @@ fn new_loop(
 ) -> Option<Change> {
     let unit = edit
         .authored_unit(StepArg::Radius, notation)
-        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
-        .factor();
+        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length));
     let (steps, took) = crate::drafts::template_steps(
         kind,
         crate::drafts::TemplateRoom {
@@ -1619,7 +1618,9 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
-                    if let Some(placed) = sketch::replaced(&was, step, around, within, args.notation(), tol) {
+                    if let Some(placed) =
+                        sketch::replaced(&was, step, around, within, args.notation(), tol)
+                    {
                         *step = placed;
                     }
                 }

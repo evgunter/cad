@@ -1190,16 +1190,6 @@ impl NewTube {
     }
 }
 
-/// A tube's spine radius as inserted, metres.
-const DEFAULT_TUBE_MAJOR_RADIUS: f64 = 0.02;
-
-/// A tube's cross-sectional radius as inserted, metres: a hollow
-/// tube's outer one.
-const DEFAULT_TUBE_MINOR_RADIUS: f64 = 0.005;
-
-/// A hollow tube's wall as inserted, metres.
-const DEFAULT_TUBE_WALL: f64 = 0.001;
-
 /// An elbow's window as inserted, radians: a quarter turn from the
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
@@ -1293,7 +1283,7 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by t
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
      face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
-     graph for a sealed hollow. Its wall is a millimetre, its row once made";
+     graph for a sealed hollow. Its wall is read off the body, and is its row once made";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
@@ -1561,9 +1551,23 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     }
 }
 
-/// **The tube a tube row's button commits**, at the default values in
-/// `notation`'s units.
-pub(crate) fn tube_op(notation: Notation, button: NewTube) -> Result<SessionOp, DimensionError> {
+/// **The tube a tube row's button commits**, its sizes read off what is
+/// drawn (`across`, the longer side of it, metres), each at one figure of
+/// `notation`'s length unit rounded down: its spine's radius a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of that, or
+/// [`crate::sketch::NOTHING_DRAWN`] with nothing drawn, its section's a
+/// quarter of its spine's, and a hollow one's wall a quarter of its
+/// section's.
+pub(crate) fn tube_op(
+    notation: Notation,
+    button: NewTube,
+    across: Option<f64>,
+) -> Result<SessionOp, DimensionError> {
+    use crate::sketch::SCALED_SHARE;
+    let round =
+        |metres| crate::props::one_figure(metres, notation.length, crate::props::Rounding::Down);
+    let major = round(across.map_or(crate::sketch::NOTHING_DRAWN, |side| SCALED_SHARE * side));
+    let minor = round(SCALED_SHARE * major);
     let window = if button.full() {
         pncad::document::TubeWindow::Full
     } else {
@@ -1573,14 +1577,14 @@ pub(crate) fn tube_op(notation: Notation, button: NewTube) -> Result<SessionOp, 
             t1: notation.angle_literal(t1)?,
         }
     };
-    let major_radius = notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?;
-    let minor_radius = notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?;
+    let major_radius = notation.length_literal(major)?;
+    let minor_radius = notation.length_literal(minor)?;
     Ok(if button.hollow() {
         SessionOp::AddHollowTube {
             major_radius,
             window,
             minor_radius,
-            wall: notation.length_literal(DEFAULT_TUBE_WALL)?,
+            wall: notation.length_literal(round(SCALED_SHARE * minor))?,
         }
     } else {
         SessionOp::AddTube {
@@ -2777,7 +2781,7 @@ impl ViewerBehavior<'_> {
         let Some(button) = chosen else {
             return;
         };
-        match tube_op(*self.notation, button) {
+        match tube_op(*self.notation, button, self.scene.longest_side()) {
             Ok(op) => self.push_labelled(button.noun(), op),
             Err(error) => self
                 .notices
@@ -3331,14 +3335,32 @@ impl ViewerBehavior<'_> {
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let held = Some((tool.picks().len(), Picked::Sections));
-        let work =
-            tool.sections()
-                .map_err(CommitFault::from)
-                .map(|(first, then)| -> ClickWork<'static> {
-                    Box::new(move |_, notation| {
-                        Ok(crate::combine::loft_op(first, &then, notation)?)
-                    })
+        let session = self.session;
+        let longest = move |sections: &[RecipeNodeId]| {
+            let evaluation = session.evaluation()?;
+            sections
+                .iter()
+                .filter_map(|&node| profile_extent(evaluation.value(node)?).ok())
+                .filter_map(crate::sketch::longer_side)
+                .reduce(f64::max)
+        };
+        let work = tool
+            .sections()
+            .map_err(CommitFault::from)
+            .map(|(first, then)| {
+                let work: ClickWork<'_> = Box::new(move |_, notation| {
+                    let all: Vec<RecipeNodeId> = core::iter::once(first)
+                        .chain(then.iter().copied())
+                        .collect();
+                    Ok(crate::combine::loft_op(
+                        first,
+                        &then,
+                        longest(&all),
+                        notation,
+                    )?)
                 });
+                work
+            });
         crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
         picks_line_ui(
             ui,
@@ -3367,7 +3389,10 @@ impl ViewerBehavior<'_> {
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let count = tool.count();
-        let work = crate::shelltool::default_thickness(self.notation.length)
+        let shortest = tool.target().and_then(|target| {
+            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
+        });
+        let work = crate::shelltool::default_thickness(self.notation.length, shortest)
             .map_err(CommitFault::from)
             .and_then(|thickness| formed(tool.op(thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
@@ -4802,8 +4827,12 @@ mod creation_nouns {
         let tol = Tol::witness();
         let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
         let mut session = DocSession::inline(doc, tol);
-        for (button, _) in NewTube::ALL {
-            let op = tube_op(pncad::quantity::Notation::DEFAULT, button).expect("the defaults");
+        for ((button, _), across) in NewTube::ALL
+            .into_iter()
+            .flat_map(|button| [None, Some(0.003), Some(2.7)].map(|across| (button, across)))
+        {
+            let op =
+                tube_op(pncad::quantity::Notation::DEFAULT, button, across).expect("the defaults");
             assert!(
                 op.selects_what_it_makes(),
                 "{button:?}: the tube is selected"
@@ -4838,6 +4867,37 @@ mod creation_nouns {
                 "{button:?}: the defaults build a body: {:?}",
                 evaluation.node_error(node)
             );
+        }
+    }
+
+    /// **A tube's sizes are read off what is drawn**, each a quarter of
+    /// the one before at one figure: beside an 80 mm part a 20 mm spine, a
+    /// 5 mm section and a 1 mm wall. Red at fixed sizes, which beside a
+    /// 3 mm part would draw a tube seven times its size.
+    #[test]
+    fn a_tubes_sizes_are_read_off_what_is_drawn() {
+        for (across, want) in [
+            (None, [0.01, 0.002, 0.0005]),
+            (Some(0.08), [0.02, 0.005, 0.001]),
+            (Some(0.003), [0.0007, 0.0001, 0.00002]),
+        ] {
+            let op = tube_op(
+                pncad::quantity::Notation::DEFAULT,
+                NewTube::ALL[2].0,
+                across,
+            );
+            let Ok(SessionOp::AddHollowTube {
+                major_radius,
+                minor_radius,
+                wall,
+                ..
+            }) = op
+            else {
+                panic!("a hollow tube: {op:?}")
+            };
+            let got = [major_radius, minor_radius, wall]
+                .map(|size| size.literal_value().expect("a literal"));
+            assert_eq!(got, want, "beside {across:?}");
         }
     }
 

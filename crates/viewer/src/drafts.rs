@@ -2279,7 +2279,11 @@ impl Drafts {
         })?;
         let (traced, chains) = match tool.trace() {
             Some(face) => {
-                let (steps, after) = traced_template();
+                let shown = self
+                    .trace_shown
+                    .as_ref()
+                    .and_then(|shown| shown.read.as_ref().ok());
+                let (steps, after) = traced_template(shown, notation.length);
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
                     .map_err(CommitFault::Traced)?;
                 (vec![face.face().clone()], vec![chain])
@@ -2304,9 +2308,9 @@ pub(crate) struct TemplateRoom<'d> {
     pub(crate) drawn: &'d [Vec<[f64; 2]>],
     /// The radius of the last circle loop, where there is one.
     pub(crate) like: Option<f64>,
-    /// The author's length unit, in metres: what the place and the size
-    /// are round numbers of.
-    pub(crate) unit: f64,
+    /// The author's length unit: what the place and the size are round
+    /// numbers of.
+    pub(crate) unit: pncad::quantity::UnitDef,
 }
 
 /// **The steps a loop added in the profile editor starts as**, and
@@ -2362,15 +2366,18 @@ pub(crate) fn template_steps(
         unreachable!("an outline of three points spans a box")
     };
     let [w, h] = [hi[0] - lo[0], hi[1] - lo[1]];
-    let step = round_step(w.min(h) / 16.0, room.unit);
+    let metres = room.unit.factor();
+    let step = round_step(w.min(h) / 16.0, metres);
     let (spot, clear) = free_spot(outer, room.drawn, [lo, hi], step)?;
+    let counted = |length: f64| crate::props::counted(length, room.unit);
+    let spot = Point2::new(counted(spot.x), counted(spot.y));
     // What fits at the spot, a round number of `step` where one does.
-    let within = |room_for: f64| round_within(room_for, step, room.unit);
+    let within = |room_for: f64| round_within(room_for, step, metres).map(counted);
     match kind {
         ShapeKind::Circle => {
             let wanted = room
                 .like
-                .unwrap_or_else(|| round_down(0.25 * w.min(h), step));
+                .unwrap_or_else(|| counted(round_down(0.25 * w.min(h), step)));
             let fits = clear >= 1.5 * wanted;
             let radius = if fits { wanted } else { within(clear / 1.5)? };
             Some((
@@ -2389,7 +2396,7 @@ pub(crate) fn template_steps(
                 if scale < 1.0 {
                     within(scale * side)
                 } else {
-                    Some(side)
+                    Some(counted(side))
                 }
             };
             Some((
@@ -2552,15 +2559,33 @@ fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
 
 /// **The chain a traced profile starts as**, and the row the trace's
 /// steps follow: from the frame's origin heading `+y` onto the trace,
-/// on along it 10 mm, and home — a triangle whichever way the trace
-/// heads. Every number is the editor's to change once the profile is
-/// in.
-pub(crate) fn traced_template() -> (Vec<Step<f64>>, usize) {
+/// on along it a leg, and home — a triangle whichever way the trace
+/// heads. The leg is a quarter ([`sketch::SCALED_SHARE`]) of the longer
+/// side of the box around the trace as the form shows it (`shown`), at
+/// one figure of `unit`, and [`sketch::NOTHING_DRAWN`] where it shows
+/// none. Every number is the editor's to change once the profile is in.
+pub(crate) fn traced_template(
+    shown: Option<&SketchTrace>,
+    unit: pncad::quantity::LengthUnit,
+) -> (Vec<Step<f64>>, usize) {
+    let leg = shown
+        .and_then(|trace| {
+            sketch::span(trace.marks.marks.iter().map(|mark| {
+                let at = [mark.at.x, mark.at.y];
+                [at, at]
+            }))
+        })
+        .and_then(sketch::longer_side)
+        .map_or(sketch::NOTHING_DRAWN, |side| sketch::SCALED_SHARE * side);
     (
         vec![
             Step::At(Point2::origin()),
             Step::Toward { dx: 0.0, dy: 1.0 },
-            Step::Line(0.01),
+            Step::Line(crate::props::one_figure(
+                leg,
+                unit,
+                crate::props::Rounding::Nearest,
+            )),
             Step::LineTo(Target::Start),
         ],
         1,
@@ -2955,7 +2980,7 @@ mod tests {
             super::TemplateRoom {
                 drawn,
                 like,
-                unit: 0.001,
+                unit: pncad::quantity::MM.def(),
             },
         )?;
         let [Step::Circle { centre, radius }] = steps.as_slice() else {
@@ -2970,7 +2995,7 @@ mod tests {
             super::TemplateRoom {
                 drawn,
                 like,
-                unit: 0.001,
+                unit: pncad::quantity::MM.def(),
             },
         )
         .expect("room for a circle");
@@ -3129,7 +3154,7 @@ mod tests {
                 super::TemplateRoom {
                     drawn: &drawn,
                     like,
-                    unit: 0.001,
+                    unit: pncad::quantity::MM.def(),
                 },
             )
             .expect("room in the plate");
@@ -3185,7 +3210,7 @@ mod tests {
                 super::TemplateRoom {
                     drawn: &[],
                     like: None,
-                    unit: 1.0,
+                    unit: pncad::quantity::M.def(),
                 },
             )
             .expect("nothing drawn: room everywhere");
@@ -3211,6 +3236,34 @@ mod tests {
                 }),
                 "the hole at {centre:?} is drawn on its own circle: {:?}",
                 drawn.points
+            );
+        }
+    }
+
+    /// **A traced profile's leg is a quarter of the trace shown**, at one
+    /// figure, and a centimetre with none shown.
+    #[test]
+    fn a_traced_profiles_leg_is_read_off_the_trace() {
+        use pncad::geom_core::Vec2;
+        use pncad::trace::{TraceMark, TraceMarks};
+        let trace = |side: f64| crate::session::SketchTrace {
+            marks: TraceMarks {
+                marks: [[-0.5 * side, 0.0], [0.5 * side, 0.1 * side]]
+                    .map(|at| TraceMark {
+                        at: Point2::from_array(at),
+                        tangent: Vec2::new(1.0, 0.0),
+                    })
+                    .to_vec(),
+                refused: 0,
+            },
+            plane: None,
+        };
+        for (shown, want) in [(None, 0.01), (Some(0.08), 0.02), (Some(0.003), 0.0008)] {
+            let shown = shown.map(trace);
+            let (steps, _) = super::traced_template(shown.as_ref(), pncad::quantity::MM);
+            assert!(
+                matches!(steps[2], Step::Line(leg) if (leg - want).abs() < 1e-15),
+                "{want}: {steps:?}"
             );
         }
     }
@@ -3617,8 +3670,14 @@ mod tests {
             assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
             assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
-            let placed =
-                sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, Notation::CANONICAL, tol);
+            let placed = sketch::placed_step(
+                Verb::LineTo,
+                None,
+                (&steps[..at], &steps[at..]),
+                None,
+                Notation::CANONICAL,
+                tol,
+            );
             edit.edit_row(
                 0,
                 RowEdit::Replace {
@@ -3697,7 +3756,14 @@ mod tests {
             "a blank row offers nothing"
         );
         let steps = drawn_steps(edit, &before);
-        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, Notation::CANONICAL, tol);
+        let placed = sketch::placed_step(
+            Verb::LineTo,
+            None,
+            (&steps[..4], &steps[4..]),
+            None,
+            Notation::CANONICAL,
+            tol,
+        );
         edit.edit_row(
             0,
             RowEdit::Replace {
