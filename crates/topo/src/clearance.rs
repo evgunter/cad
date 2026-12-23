@@ -3149,7 +3149,10 @@ fn walk<T: Real, Q: Question<T>>(
         next: Vec::new(),
     };
     let mut deepest = 0;
+    if let Ok(mut f) = TLR_FRONTIER.lock() { f.clear(); }
     while !frontier.is_empty() {
+        if let Ok(mut f) = TLR_FRONTIER.lock() { f.push(frontier.len()); }
+        TLR_DECISIONS.store(0, std::sync::atomic::Ordering::Relaxed);
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
         // is started.
@@ -17401,4 +17404,38 @@ pub(crate) mod vertex_alone_rows {
             );
         }
     }
+}
+
+static TLR_DECISIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static TLR_FRONTIER: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+pub(crate) fn tlr_measure(at: &crate::AtRestBody<f64>, tol: geom_core::Tol) {
+    use std::io::Write as _;
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(path) = std::env::var_os("TLR_LOG") else { return };
+    let kind = |f: FaceKey| at.face_surface(f).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
+    if at.faces().filter(|(f, _)| kind(*f) == "Torus").count() < 2 || at.faces().count() < 3 { return }
+    let Ok(band) = Band::linear(tol) else { return };
+    let g = at.geometric();
+    let write = |s: String| if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) { let _ = f.write_all(s.as_bytes()); };
+    
+    let ask = |what: &str, lift: bool, faces: Vec<FaceKey>| {
+        let _ = lift;
+        let t0 = std::time::Instant::now();
+        let r = embedded(&g, faces.clone(), band, Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 });
+        let mut v = format!("{:?}", r.verdict);
+        for f in &faces { v = v.replace(&format!("{f:?}"), &format!("{f:?}={}", kind(*f))); }
+        v.truncate(260);
+        write(format!("{what}\tlift={lift}\t{:.1}s\t{} decisions\t{} splits {} certified {} discharged\tby depth {:?}\t{v}\n", t0.elapsed().as_secs_f64(), TLR_DECISIONS.load(Relaxed), r.receipt.splits, r.receipt.certified, r.receipt.discharged, TLR_FRONTIER.lock().map(|f| f.clone()).unwrap_or_default()));
+        matches!(r.verdict, Embedding::Embedded)
+    };
+    for (solid, _) in at.solids() {
+        let faces = at.faces_of_solid(solid).unwrap_or_default();
+        if ask(&format!("{} faces", faces.len()), true, faces.clone()) { continue; }
+        for (i, &a) in faces.iter().enumerate() {
+            for &b in &faces[i + 1..] {
+                ask(&format!("PAIR {a:?}={} {b:?}={}", kind(a), kind(b)), true, vec![a, b]);
+            }
+        }
+    }
+    
 }
