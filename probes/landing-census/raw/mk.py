@@ -128,6 +128,11 @@ if __import__('os').path.exists('sl.jsonl'):
         elif 'a_lofted_arc_wall_is_a_function_of_the_sections_bulge' in t: rows.append(['a','','slow set',t,'default',LOC,'text only','','red on main nightly 206ab86912'])
         elif st in('TIMEOUT','OOM') or st.startswith('KILLED'): rows.append(['t','UNTRACED','slow set',t,'default',LOC,f'no verdict: {st} at {q:.0f} s','','not among the times read from main nightlies'  if not f.main.get(t+'|default') else 'green on main'])
         else: print('UNPLACED',st,t)
+EC='edge-in-a-corner lane, plain gate 300744510a, 2026-12-23'
+rows+=[['a','','slow set','topo tongue_rows::at_interval::rows::the_control_tongue_is_never_told_it_crosses','1e-12',EC,'Departure at Edge','','main nightly 3cee88e99a refuses it at 1e-12 in the same words'],
+['a','','slow set','sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt','1e-12',EC,'text only','','main nightlies 3cee88e99a and 206ab86912 fail at 1e-12 on the same pose'],
+['d','','slow set','sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt','1e-6',EC,'text only','','a cutter tilted 1e-9 builds where the row wants Escalated: no refusal by the gate; no main reading at 1e-6'],
+['d','','slow set','topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance','default',EC,'BandGap','','still refused, by a different stop: the row wants BracketBudget; green on main; the gate lane has it']]
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94

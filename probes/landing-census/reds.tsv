@@ -35,6 +35,7 @@ a		slow set	sweep::all review_4781_r1_probes::review_4781_touch_pairs_every_op	d
 a		slow set	sweep::all review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor	default	51201656878	Departure at Edge		red on main nightly 3cee, 206a
 a		slow set	sweep::all split_cylindrical_feature_box::a_box_with_a_round_standoff_along_z_splits_on_the_cutaway_plane	default	51164651555	text only		red on main nightly 3cee
 a		slow set	sweep::all verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass	default	local	no verdict in 600 s		red on main nightly 3cee, 206a
+a		slow set	sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt	1e-12	edge-in-a-corner lane, plain gate 300744510a, 2026-12-23	text only		main nightlies 3cee88e99a and 206ab86912 fail at 1e-12 on the same pose
 a		slow set	test-utils::all hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration	default	51204042215	text only		red on main nightly 206ab86912
 a		slow set	topo boolean::cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle	default	51164661009	text only		a random-seed fixture defect, no gate in it
 a		slow set	topo boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn	default	51164661009	text only		red on main nightly 3cee, 206a
@@ -42,6 +43,7 @@ a		slow set	topo boolean::section_cert::square_search::the_square_wall_arm_agree
 a		slow set	topo chord_join::torus_ring_rows::a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does	default	51164661009	text only		red on main nightly 3cee
 a		slow set	topo chord_join::torus_ring_rows::a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does	default	51164661009	text only		red on main nightly 3cee, 206a
 a		slow set	topo chord_join::torus_ring_rows::a_torus_ring_run_winds_its_island_as_the_oracle_does	default	51164661009	text only		red on main nightly 3cee, 206a
+a		slow set	topo tongue_rows::at_interval::rows::the_control_tongue_is_never_told_it_crosses	1e-12	edge-in-a-corner lane, plain gate 300744510a, 2026-12-23	Departure at Edge		main nightly 3cee88e99a refuses it at 1e-12 in the same words
 a		slow set	topo::all a_keel_on_the_floor_subtracts_as_a_slit::every_door_s_slit_reads_crossing_its_floor	default	51164661009	text only		red on main nightly 3cee
 a		slow set	topo::all a_keel_on_the_floor_subtracts_as_a_slit::the_slit_reads_crossing_its_floor_at_interval	default	51164661009	text only		red on main nightly 3cee, 206a
 a		slow set	topo::all a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer	default	51164661009	Departure at Vertex	Plane Plane	red on main nightly 3cee, 206a
@@ -408,6 +410,8 @@ d		slow set	sweep::all a_carried_face_pair_hides_no_crossing::a_crossing_of_a_ca
 d		slow set	sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends	default	local	EmbeddingUncertified	Cylinder Cylinder Line	refused exactly as the nested kiss is (Cylinder/Cylinder across a line, no separator); settled by reading its crescent, void or material
 d		slow set	sweep::all rest_zip_admission::the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice	default	51201656878	BoundaryMeetsItself		the gate reads BoundaryMeetsItself with a witness; settled by locating the witness on the body main ships
 d		slow set	sweep::all review_4831_probes::p10_the_sliver_family	default	51201656878	text only		refused where the row pins a build near the nested kiss; the finding was not read
+d		slow set	sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt	1e-6	edge-in-a-corner lane, plain gate 300744510a, 2026-12-23	text only		a cutter tilted 1e-9 builds where the row wants Escalated: no refusal by the gate; no main reading at 1e-6
+d		slow set	topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance	default	edge-in-a-corner lane, plain gate 300744510a, 2026-12-23	BandGap		still refused, by a different stop: the row wants BracketBudget; green on main; the gate lane has it
 t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	default	51164656613	runaway: still running at 8040 s		passes on main in 31 s
 t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	default	51164656613	runaway: still running at 7980 s		passes on main in 270 s
 t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	default	51164656613	runaway: still running at 7920 s		passes on main in 92 s
