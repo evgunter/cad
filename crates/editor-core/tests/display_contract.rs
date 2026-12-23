@@ -1351,7 +1351,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     ),
                 ],
             },
-            vec!["the definition of w reads w back, through w → h → w"],
+            vec!["the definition of w reads w back, through w, then h, then w"],
         ),
         (
             SnapshotError::DefinitionTooLarge {

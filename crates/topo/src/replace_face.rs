@@ -255,6 +255,17 @@ pub enum MovedEdgeCause {
     OffItsReading,
 }
 
+/// How far past a carrier's end a corner lies
+/// ([`ReplaceFaceError::ReanchorPastCarrierEnd`]), by what read it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EndGap<T> {
+    /// The walking re-anchor's distance from the moved point to the end,
+    /// at the body's scalar.
+    Measured(T),
+    /// The spline lane's, an `f64` bound at every scalar.
+    Bound(f64),
+}
+
 /// Typed refusal of the face-replacement door. Scalar payloads echo the
 /// classified quantity's ingredients — data, not a decision (the offset
 /// door's echo convention, one layer up).
@@ -638,7 +649,7 @@ pub enum ReplaceFaceError<T: Real> {
         edge: EdgeKey,
         /// The distance from the moved point to the carrier's end, in
         /// meters.
-        gap: T,
+        gap: EndGap<T>,
     },
     /// **The offset collapses an untouched edge.** An edge beside the
     /// moved face ends at a moved vertex, and the re-anchored end
@@ -1279,7 +1290,12 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "a corner of the face moves {gap} past the end of the curve of an edge \
                  beside it, and the offset does not lengthen that curve. {NOT_YET_ENDING}",
-                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
+                gap = match gap {
+                    EndGap::Measured(gap) =>
+                        geom_core::prose::computed(gap, geom_core::Dimension::Length).to_string(),
+                    EndGap::Bound(gap) =>
+                        geom_core::prose::computed(gap, geom_core::Dimension::Length).to_string(),
+                }
             ),
             Self::ReanchorCollapse { offset, .. } => write!(
                 f,
@@ -4431,7 +4447,10 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                         return Err(if (end - far).abs() < (end - own).abs() {
                             ReplaceFaceError::ReanchorCollapse { edge, offset: d }
                         } else {
-                            ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap }
+                            ReplaceFaceError::ReanchorPastCarrierEnd {
+                                edge,
+                                gap: EndGap::Measured(gap),
+                            }
                         });
                     }
                     t_new
@@ -4904,8 +4923,8 @@ struct CarrierFoot<T> {
 /// root's end the carrier's own end knot
 /// ([`crate::offset_derive::SplineRoot`]); whether either is the corner
 /// is decided at it, by the corner's pairwise agreement within ε. The
-/// lane measures a short root's gap as an `f64` bound, so the gap enters
-/// as a computed value.
+/// lane measures a short root's gap as an `f64` bound, which is decided
+/// and reported as one.
 #[allow(clippy::type_complexity)]
 fn corner_of_root<T: Decide>(
     root: Result<
@@ -4942,11 +4961,8 @@ fn corner_of_root<T: Decide>(
             near: true,
             ..
         }) => Err(ReplaceFaceError::ReanchorPastCarrierEnd {
-            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — corner_of_root:
-            //   the lane's measured gap, a bound, carried as T in ReanchorPastCarrierEnd
             edge,
-            // The field is the walking re-anchor's measured gap too, in `T`.
-            gap: T::from_computed(near_gap),
+            gap: EndGap::Bound(near_gap),
         }),
         Ok(SplineRoot::Short { near: false, .. }) => {
             Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d })
@@ -7273,7 +7289,7 @@ mod spline_corner {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{ReplaceFaceError, corner_of_root, gap_within_eps_along};
+    use super::{EndGap, ReplaceFaceError, corner_of_root, gap_within_eps_along};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::offset_derive::{CornerVerdict, SectionLane, SectionLaneOf};
 
@@ -7363,7 +7379,7 @@ mod spline_corner {
         for derived in [true, false] {
             let got = root(&across(gap), derived);
             assert!(
-                matches!(got, Err(ReplaceFaceError::ReanchorPastCarrierEnd { gap: g, .. }) if g == gap),
+                matches!(got, Err(ReplaceFaceError::ReanchorPastCarrierEnd { gap: EndGap::Bound(g), .. }) if g == gap),
                 "derived {derived}: a gap of {gap:e} refuses, got {got:?}"
             );
         }
