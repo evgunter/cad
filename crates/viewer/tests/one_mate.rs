@@ -1854,27 +1854,18 @@ fn a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy() {
 }
 
 /// **Where nothing fixes the way the copy faces, a mate opens in its
-/// kind's own sense**: the first of all.
-///
-/// *Red if* a plane opens `flush` with no mate before it.
-#[test]
-fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
-    let scene = Scene::blocks(EVEN);
-    let mut tool = scene.editor();
-    let ends = scene.ends().to_vec();
-    assert!(scene.opened(&mut tool, VarKind::Plane, ends));
-}
-
-/// **A plane mate after a point mate opens as its kind does**: a point
-/// turns nothing either.
+/// kind's own sense**: the first of all, and one beside a point.
 ///
 /// *Red if* a plane opens `flush` beside any mate, or a point is read as
 /// fixing a direction.
 #[test]
-fn a_mate_after_a_point_mate_opens_as_its_kind_does() {
+fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
     let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     let ends = scene.ends().to_vec();
+    assert!(scene.opened(&mut tool, VarKind::Plane, ends.clone()));
+
+    let mut tool = scene.editor();
     let point = [
         scene.vertex(RIGHT, [0.02, 0.02, 0.0]),
         scene.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
