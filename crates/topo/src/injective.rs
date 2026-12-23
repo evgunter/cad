@@ -23414,6 +23414,46 @@ fn first_order(
             };
         }
     }
+    if std::env::var_os("TR").is_some() {
+        let say = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Err(e) => format!("{e:?}"),
+            Ok(p) => format!(
+                "read, {} pieces, row {:?} run {:?} past {:?}",
+                p.pieces().len(),
+                p.pieces()
+                    .iter()
+                    .map(|q| q.row().is_some())
+                    .collect::<Vec<_>>(),
+                p.pieces()
+                    .iter()
+                    .map(|q| match &q.zero {
+                        Zero::Curve(_, c) => c.run.is_some(),
+                        _ => false,
+                    })
+                    .collect::<Vec<_>>(),
+                p.pieces()
+                    .iter()
+                    .map(|q| match &q.zero {
+                        Zero::Curve(_, c) => c.past.is_some(),
+                        _ => false,
+                    })
+                    .collect::<Vec<_>>()
+            ),
+        };
+        eprintln!(
+            "TR {:?} u {:?} v {:?}: {} | {:?} u {:?} v {:?}: {} | edges {:?} vertices {:?}",
+            x.face,
+            x.u,
+            x.v,
+            say(&px),
+            y.face,
+            y.u,
+            y.v,
+            say(&py),
+            near.edges,
+            near.vertices
+        );
+    }
     // Against a part unpresented at a vertex, the other is stuck there
     // where its corner is two shared arcs ([`unsigned_against`]) or its
     // side along an edge ending there is a row read alone
