@@ -87,7 +87,7 @@ for t in ('loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_c
 SH='census shards, merged gate eb80d42a811, 2026-12-23'
 for k,t,c,rf,why in [
 ('b','editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume','BOX-DOC','Budget/Pairs','never reached by the tip probes. A plain box with its four upright edges filleted, over its parameter box: valid. The test expects the volume to refuse later'),
-('b','mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes','UNTRACED','BandGap','never reached by the tip probes. A lofted blade 2 wide and 0.01 thick'),
+('b','mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes','STALL','BandGap',"never reached by the tip probes. A valid lofted blade 2 wide and 0.01 thick; with main's stall stop (PR 9669) off the gate certifies it and the test passes, in 435 s"),
 ('b','editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense','UNTRACED','no verdict in 900 s','not among the failures of main nightly 50980679397; no main time read')]:
     rows.append([k,c,'slow set',t,'default',SH,rf,'',why])
 for t,c,src,rf,why in EXTRA: rows.append(['b',c,'slow set',t,'default',src,rf,'',why])
