@@ -515,6 +515,8 @@ fn heads_reach<
                         b = m;
                     }
                 }
+                // At a wide ε the shallowest edge ends before it leaves.
+                let a = a.min(0.05);
                 let got = head.reached / per;
                 let ends = if sine > 0.8 {
                     got <= a * 1.000_01 && patch.off(edge.at(got)) >= band().escalate()

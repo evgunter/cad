@@ -266,8 +266,8 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 ///   off that side;
 /// - over a crease, the floor of a roof whose other half rises at half a
 ///   right angle: to the level off the rising half;
-/// - across a closed chart's seam, on it and half the level off it: to the
-///   level past the face's far side.
+/// - across a closed chart's seam, on it and three tenths of the level off it: to
+///   the level past the face's far side.
 ///
 /// Red where a path may leave the domain, where one is read across a crease
 /// by one side's partials, and where a seam stops a head.
@@ -317,7 +317,10 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
         (1.0, 0.8),
         (0.9, 0.8),
     ];
-    for lift in [0.0, 0.5] {
+    // Off it by less than `√(1 − (K/(K + 1))²)` of the level, so that the far
+    // side's own stratum takes the head up a band before it, where the path
+    // stops being cleared.
+    for lift in [0.0, 0.3] {
         let start = Point3::new(1.0 + lift * level, -0.37, 0.5);
         let got = head(&tube, &across, start, Vec3::unit_y(), 1.5);
         let past = level * (1.0f64 - lift * lift).sqrt();
