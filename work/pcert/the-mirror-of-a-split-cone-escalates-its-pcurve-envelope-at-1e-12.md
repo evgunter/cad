@@ -7,6 +7,7 @@ opened: 2026-11-23
 priority: P1
 cost: M
 branch: pcert/mirrored-images
+pr: 10002
 ---
 
 
