@@ -225,6 +225,7 @@ use crate::face_normal::plane_desc_of;
 use crate::live::proven;
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::side_reader::{SideUnread, side_at_infinity};
+use crate::stands::Strict;
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
@@ -233,7 +234,7 @@ use geom_brep::curve_face::line_quadric::{
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
 
-use crate::pcurves::{PIECE_VISITS, Side};
+use crate::pcurves::{PIECE_VISITS, RingUnread, Side};
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
@@ -506,6 +507,12 @@ macro_rules! inside_out_recourse {
     };
 }
 pub(crate) use inside_out_recourse;
+
+impl ray_walk::AttemptRefusal for PointInSolidError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
 
 impl PointInSolidError {
     /// **What a solid read inside-out is owed**, whichever reader found
@@ -2146,7 +2153,7 @@ pub struct SolidFaces {
     /// The side a ray that crosses nothing reads, when the selection's
     /// role is already decided ([`SolidFaces::with_role`]); `None`
     /// reads it ([`crate::side_reader::side_at_infinity`]).
-    at_infinity: Option<SolidContainment>,
+    at_infinity: Option<Strict>,
     /// Whether the selection is read as given ([`SolidFaces::read_as_given`]):
     /// its side at infinity reading `In` refuses.
     as_given: bool,
@@ -2228,12 +2235,8 @@ impl SolidFaces {
     /// either way; the reader that decided it (`crate::stands::ShellRead`)
     /// hands it over.
     pub(crate) fn with_role(self, role: crate::props::ShellRole) -> Self {
-        let side = match role {
-            crate::props::ShellRole::Outer => SolidContainment::Out,
-            crate::props::ShellRole::Void => SolidContainment::In,
-        };
         Self {
-            at_infinity: Some(side),
+            at_infinity: Some(role.into()),
             ..self
         }
     }
@@ -2333,7 +2336,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
                 }
                 return Rung::Aborts(
                     match missed_side(body, sel, band, tol, &MissedRead::new()) {
-                        Ok(side) => Ok(side),
+                        Ok(side) => Ok(side.into()),
                         Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => {
                             Err(e)
                         }
@@ -2362,12 +2365,12 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // (`missed_side`), which says how the ray's reading ranks.
     let read = MissedRead::new();
     ray_walk::walk(
+        POINT_READ,
         &SCHEDULE,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
-            // question-mark: premise — `missed_side` is read only where `cast_ray` found no hit.
             match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
                 None => missed_side(body, sel, band, tol, &read),
@@ -2375,6 +2378,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
         },
         || PointInSolidError::RayExhausted,
     )
+    .map(SolidContainment::from)
 }
 
 /// **Whether `face` holds `q` on the boundary**, read off its query
@@ -2868,6 +2872,10 @@ fn ray_passes_beside<T: Decide>(
         == Sign::Positive)
 }
 
+/// The question the scheduled rays read in turn ([`ray_walk::walk`]):
+/// which side of the selection's material a point off its boundary lies.
+pub(crate) const POINT_READ: &str = "bool_point_in_solid_read";
+
 /// A schedule ray's rows (module docs).
 const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
 
@@ -2880,7 +2888,7 @@ fn cast_ray<T: geom_brep::ScalarLanes>(
     ball: SelectionBall<T>,
     d: UnitVec3<T>,
     band: Band,
-) -> Result<Option<SolidContainment>, RayFault<PointInSolidError>> {
+) -> Result<Option<Strict>, RayFault<PointInSolidError>> {
     let side = ray_crossings(body, geos, (ball, d, T::zero()), band, SCHEDULE_ROWS)?
         .first_count_as(
             SCHEDULE_ROWS.order(),
@@ -2905,10 +2913,10 @@ fn cast_ray<T: geom_brep::ScalarLanes>(
 /// The side of a ray's start read off the sign of its first nonzero
 /// running count: a count that rises leaves material (`d·n > 0`), so
 /// the start is `In`.
-pub(crate) const fn side_before(outward: Sign) -> SolidContainment {
+pub(crate) const fn side_before(outward: Sign) -> Strict {
     match outward {
-        Sign::Positive => SolidContainment::In,
-        _ => SolidContainment::Out,
+        Sign::Positive => Strict::In,
+        _ => Strict::Out,
     }
 }
 
@@ -3554,7 +3562,7 @@ fn wall_crosses_by_turn<T: Decide>(
 /// tie census counts it as a margin.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray; inside the side reader's door the attempt's frame holds it, outside it the point-in-solid rays read the next ray past it (the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door)"
+    reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray, an attempt of the side reader's door or the ray walk's, whose frame holds it"
 )]
 fn turned_inside<T: Decide>(
     face: FaceKey,
@@ -4294,11 +4302,13 @@ fn spline_root_held<T: Decide>(
     ) {
         Side::In => Ok(Some(true)),
         Side::Out => Ok(Some(false)),
-        Side::Near(None) => Ok(None),
-        Side::Near(Some(diag)) => Err(RayFault::InBand(PointInSolidError::Escalated {
-            face,
-            diag,
-        })),
+        Side::Near(RingUnread::Stopped(_)) => Ok(None),
+        Side::Near(RingUnread::InBand(diag)) => {
+            Err(RayFault::InBand(PointInSolidError::Escalated {
+                face,
+                diag,
+            }))
+        }
     }
 }
 
@@ -4942,9 +4952,14 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
 
 /// A query's reading of its selection's side at infinity, taken once
 /// whichever of its rays first crosses nothing ([`missed_side`]).
-type MissedRead = core::cell::OnceCell<
-    Result<Result<SolidContainment, SideUnread<PointInSolidError>>, PointInSolidError>,
->;
+///
+/// **Why the walk may keep it between its rays** ([`ray_walk::walk`]
+/// asks that a ray hand out nothing but its reading): only the walk's own
+/// rays read it. A side it holds is the answer of the ray that read it,
+/// which ended the walk or refused the query on it; a refusal it holds
+/// only ends a later ray as it ended the first.
+type MissedRead =
+    core::cell::OnceCell<Result<Result<Strict, SideUnread<PointInSolidError>>, PointInSolidError>>;
 
 /// How the selection's signed volume is measured for its side at
 /// infinity ([`at_infinity_side`]).
@@ -4959,7 +4974,7 @@ enum Measure {
 
 /// One reading of the selection's side at infinity, with the band and
 /// tolerance it was read at.
-type VolumeRead = ((Band, Tol), Result<SolidContainment, PointInSolidError>);
+type VolumeRead = ((Band, Tol), Result<Strict, PointInSolidError>);
 
 /// **The selection's side at infinity off its signed volume, one cell
 /// per [`Measure`]**: a fact of the selection's faces, read at most once
@@ -4980,8 +4995,8 @@ impl VolumeReads {
         &self,
         measure: Measure,
         (band, tol): (Band, Tol),
-        read: impl FnOnce() -> Result<SolidContainment, PointInSolidError>,
-    ) -> Result<SolidContainment, PointInSolidError> {
+        read: impl FnOnce() -> Result<Strict, PointInSolidError>,
+    ) -> Result<Strict, PointInSolidError> {
         let cell = match measure {
             Measure::ClosedForm => &self.closed_form,
             Measure::Quadrature => &self.quadrature,
@@ -5042,7 +5057,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     read: &MissedRead,
-) -> Result<SolidContainment, RayFault<PointInSolidError>> {
+) -> Result<Strict, RayFault<PointInSolidError>> {
     if let Some(side) = sel.at_infinity {
         return Ok(side);
     }
@@ -5112,11 +5127,8 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
 
 /// `side` as the side at infinity of `sel`: a selection read as given
 /// whose material holds infinity is inside-out.
-fn sided(
-    sel: &SolidFaces,
-    side: SolidContainment,
-) -> Result<SolidContainment, RayFault<PointInSolidError>> {
-    if sel.as_given && side == SolidContainment::In {
+fn sided(sel: &SolidFaces, side: Strict) -> Result<Strict, RayFault<PointInSolidError>> {
+    if sel.as_given && side == Strict::In {
         return Err(RayFault::Fatal(PointInSolidError::InsideOut));
     }
     Ok(side)
@@ -5141,8 +5153,7 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     measure: Measure,
-) -> Result<SolidContainment, PointInSolidError> {
-    use crate::props::ShellRole;
+) -> Result<Strict, PointInSolidError> {
     let lane = match measure {
         Measure::ClosedForm => None,
         Measure::Quadrature => T::quad_lane(),
@@ -5184,12 +5195,7 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         crate::props::RoleWalkRefusal::Poisoned(last)
         | crate::props::RoleWalkRefusal::Unread { last, .. } => unread_refusal(&last, faces[0]),
     });
-    // An `Outer` boundary leaves infinity outside its material, a `Void`
-    // one inside.
-    match role? {
-        ShellRole::Outer => Ok(SolidContainment::Out),
-        ShellRole::Void => Ok(SolidContainment::In),
-    }
+    role.map(Strict::from)
 }
 
 /// **A refused copy at a dual, as the probe's refusal**, `first` the
@@ -5556,8 +5562,8 @@ mod volume_read_key_rows {
         let tol = Tol::witness();
         let r = VolumeReads::default();
         assert_eq!(
-            r.get(Measure::ClosedForm, (b1, tol), || Ok(SolidContainment::Out)),
-            Ok(SolidContainment::Out)
+            r.get(Measure::ClosedForm, (b1, tol), || Ok(Strict::Out)),
+            Ok(Strict::Out)
         );
         assert_eq!(
             r.get(Measure::ClosedForm, (b2, tol), || Err(
@@ -5577,7 +5583,7 @@ mod volume_read_key_rows {
             s.spawn(|| {
                 r.get(Measure::ClosedForm, (b1, tol), || {
                     std::thread::sleep(std::time::Duration::from_millis(300));
-                    Ok(SolidContainment::Out)
+                    Ok(Strict::Out)
                 })
             });
             std::thread::sleep(std::time::Duration::from_millis(50));
@@ -5794,7 +5800,7 @@ mod per_solid_entry_tests {
                         if diag.predicate == Some(SCHEDULE_ROWS.order())
                 );
                 assert!(
-                    !pair && !matches!(got, Ok(Some(SolidContainment::Out))),
+                    !pair && !matches!(got, Ok(Some(Strict::Out))),
                     "a gap of {m}Kε, slope {slope}: {got:?}"
                 );
             }
@@ -5819,7 +5825,7 @@ mod per_solid_entry_tests {
         let inside = Point3::new(0.5, 0.5, 0.5);
         assert!(matches!(
             cast(inside, Vec3::new(2.5, 0.0, 0.5)),
-            Ok(Some(SolidContainment::In))
+            Ok(Some(Strict::In))
         ));
         let between = Point3::new(2.5, 0.5, 0.5);
         assert!(matches!(

@@ -108,17 +108,15 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **Neither join can finish** (walls 3, 4). `union` and `subtract`
-//!    stop at one place (`wall3_pinned`): the germ frame of a cone face
-//!    of the bulb against a spline wall of the loop has no arm
-//!    (`GermFrameUnsupported { Cone, Nurbs }`). Past the loop's seams
-//!    ending on the neck cylinder's edge, read through the boundary pass
-//!    (an end's stretch is the end's), every op reads the pair through
-//!    the same doors, so the subtract stops where the union does. So the
-//!    bottle cannot be one
-//!    body, and the self-intersection — the neck piercing the bulb,
-//!    the one place a Klein bottle MUST cross itself in 3-space —
-//!    cannot be trimmed.
+//! 4. **Neither join can finish** (walls 3, 4). Both get through the
+//!    join, the bulb's cone sectioned by the loop's spline walls. The
+//!    `union` stops describing a quarter of the neck's rim, whose spline
+//!    wall is tangent to the neck's cylinder at one end of it
+//!    (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
+//!    cone face the containment door cannot read, or at ε 1e-12 at its
+//!    volume (`wall4_pinned`). So the bottle cannot be one body, and the
+//!    self-intersection — the neck piercing the bulb, the one place a
+//!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
 //!    The sweep carries the annulus, two `circle`s, around the U-turn —
 //!    its stacking statement is the loft's fold over adjacent station
@@ -230,7 +228,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey};
+use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey, PieceSortError, PointInSolidError};
 
 use crate::booleans::finished;
 use crate::scalar::{Scalar, frame_across};
@@ -549,8 +547,8 @@ fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>
 /// `section` swept along `spine` by `sweep_body` at `stations`
 /// stations and v-degree `v_degree`, from the world frame at the
 /// spine's start turned onto its start tangent ([`frame_across`]). The
-/// spine is built in `f64`, so its start point and tangent enter `S` as
-/// the computed values they are; the section is drawn at `S`.
+/// spine is `f64` data, so its start point and tangent are constants
+/// and enter `S` as such; the section is drawn at `S`.
 pub fn swept_loop<S: Scalar>(
     spine: &NurbsCurve3<f64>,
     section: &[ConstructedLoop<S>],
@@ -560,13 +558,9 @@ pub fn swept_loop<S: Scalar>(
 ) -> Result<Body<S>, LoftError> {
     let (t0, _) = spine.domain();
     let (start, tangent) = spine.ders1(t0);
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let place = frame_across(
-        start.map(S::from_computed),
-        tangent.map(S::from_computed),
-        tol,
-    );
+    // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
+    //   tangent of an f64 path, constants as the path is
+    let place = frame_across(start.map(S::from_f64), tangent.map(S::from_f64), tol);
     sweep_body::<S>(
         section,
         SketchPlane::from_frame(place),
@@ -602,51 +596,57 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// Wall 3's pinned refusal: the germ frame of a cone face of the bulb
-/// against a spline wall of the loop has no arm
-/// (`GermFrameUnsupported { Cone, Nurbs }`), the bulb's face `6v1` and
-/// the loop's `3v3`. The stop before it, a seam of the loop ending on the
-/// neck cylinder's edge read in band (`CurvedPierceEscalated`,
-/// `Crossing(OnEdge)`), reads through the boundary pass: the seam's
-/// meeting with the edge takes its stretch, and the run past it, placed
-/// once, lies off the cylinder's face. Its faces are pinned by key, and
-/// by kind as the two operands hold them. Shared with
+/// Wall 3's pinned refusal: the union is joined and one of its edges
+/// cannot be described. The edge is a quarter of the neck's rim, between
+/// the neck's cylinder and a spline wall of the loop that crosses it
+/// along the quarter and is tangent to it at one end, so the certificate's
+/// transversality tube holds zero there. Shared with
 /// `verbs_gate_r1_probes`, so the two cannot drift.
-pub fn wall3_pinned<S: Scalar>(
-    e: &BooleanError,
-    bulb: &AtRestBody<S>,
-    top: &AtRestBody<S>,
-) -> bool {
-    let BooleanError::GermFrameUnsupported {
-        a_face,
-        a_kind,
-        b_face,
-        b_kind,
+pub fn wall3_pinned(e: &BooleanError) -> bool {
+    use pncad::geom_brep::{CertCheck, CertifyError};
+    use pncad::topo::EulerOpError;
+    let BooleanError::EdgeUndescribed {
+        edge,
+        cause: Some(cause),
+        fitted: false,
+        ..
     } = e
     else {
         return false;
     };
-    let kind_of = |body: &AtRestBody<S>, f| body.face_surface(f).map(|s| s.kind());
-    format!("{a_face:?}") == "FaceKey(6v1)"
-        && format!("{b_face:?}") == "FaceKey(3v3)"
-        && *a_kind == SurfaceKind::Cone
-        && *b_kind == SurfaceKind::Nurbs
-        && kind_of(bulb, *a_face) == Ok(SurfaceKind::Cone)
-        && kind_of(top, *b_face) == Ok(SurfaceKind::Nurbs)
+    format!("{edge:?}") == "EdgeKey(59v3)"
+        && matches!(
+            **cause,
+            EulerOpError::DescriptionUncertified {
+                error: CertifyError::Escalated {
+                    check: CertCheck::TransversalityTube,
+                    ..
+                },
+                ..
+            }
+        )
 }
 
-/// Wall 4's pinned refusal: wall 3's (`wall3_pinned`), and the same
-/// error as wall 3's `union` returns, payload and all, `union` being
-/// `wall3`. The subtract stops at the union's edge and face in the same
-/// operand order (`bulb ∖ top`, as `bulb ∪ top`); a wall 4 that moved
-/// to another stop, or a wall 3 that moved without it, reds.
-pub fn wall4_pinned<S: Scalar>(
-    e: &BooleanError,
-    wall3: &BooleanError,
-    bulb: &AtRestBody<S>,
-    top: &AtRestBody<S>,
-) -> bool {
-    wall3_pinned(e, bulb, top) && format!("{e:?}") == format!("{wall3:?}")
+/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined and
+/// described, and sorting its pieces asks whether a point lies in a shell
+/// one of whose cone faces has an outline the containment door does not
+/// read. At 1e-12 it is built, and its volume stops on a face under a trim
+/// image past the trimmed lane's span limit.
+pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
+    if tol.eps() <= 1e-12 {
+        let shown = format!("{e:?}");
+        matches!(e, BooleanError::ResultInvalid { .. })
+            && shown.matches("VolumeUncomputable").count() == 1
+            && shown.contains(crate::lily::SPAN_LIMIT)
+    } else {
+        matches!(
+            e,
+            BooleanError::Pieces(PieceSortError::Probe {
+                source: PointInSolidError::PartialConeFace { .. },
+                ..
+            })
+        )
+    }
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -724,7 +724,7 @@ fn volume<S: Scalar>(b: &Body<S>, tol: Tol) -> f64 {
 
 /// The lever arm every angular fillet predicate is metered against —
 /// the maximum pairwise chord over the battery's own per-link sample
-/// schedule (`sweep::blend::battery::CHAIN_SAMPLES`). Findings
+/// schedule (`sweep::blend::CHAIN_SAMPLES`). Findings
 /// entry 2 is a statement about this number: it stays ~the rim's
 /// diameter whether or not the rim closes.
 fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
@@ -736,7 +736,7 @@ fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
         .expect("a revolved rim carries a certified carrier");
     let (t0, t1) = c.params();
     let carrier = c.carrier();
-    let n = pncad::sweep::blend::battery::CHAIN_SAMPLES;
+    let n = pncad::sweep::blend::CHAIN_SAMPLES;
     let pts: Vec<_> = (0..n)
         .map(|i| {
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
@@ -1090,15 +1090,15 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
-    // annular faces — the REST mate — and the union refuses past them,
-    // at the join: a cone face of the bulb meets a spline wall of the
-    // loop, a germ frame with no arm.
+    // annular faces — the REST mate — and the union refuses past the
+    // join, describing the neck's rim against a wall tangent to it at
+    // one end of the edge.
     crate::walls::join_wall(
         "bottle",
         3,
         "join the loop to the bulb (annular mate)",
         pncad::topo::union(&bulb_body, &top, tol),
-        |e| wall3_pinned(e, &bulb_body, &top),
+        wall3_pinned,
         "make the bottle a single body",
     );
 
@@ -1110,11 +1110,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         4,
         "cut the flare where the descending neck passes through it",
         pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| {
-            pncad::topo::union(&bulb_body, &top, tol)
-                .err()
-                .is_some_and(|w3| wall4_pinned(e, &w3, &bulb_body, &top))
-        },
+        |e| wall4_pinned(e, tol),
         "trim the self-intersection instead of letting the walls interpenetrate",
     );
 

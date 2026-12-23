@@ -114,3 +114,19 @@ Scheduled nightlies are the measurement; nothing here was dispatched.
 Close this after three scheduled nights in a row with every leg's report.
 If the runaway rows are fixed first, those nights no longer test the cap, and the `memory.events` line of a leg that reaches it is what to
 wait for.
+
+## Night 1 of 3: 2026-12-23 (run 51255719130, main `d35fffba5b`)
+
+Confirms. No leg was lost, and `full suite coverage` reads all 25,517 tests
+reported at every eps, for the first time since 12-19. The kernel killed six
+tests in three legs, each named in its leg's failing list, and every such leg
+ran on to its end:
+
+| leg | killed | least available, most swap |
+|---|---|---|
+| default 3of3 | `a_fillets_spine_token…`'s two rows, `a_zero_width_replay…::die_composed_tour` | 1.6 GB, 23.6 GB |
+| 1e-6 1of2 | `a_fillet_over_a_box_on_its_radius…`, `a_zero_width_replay…::die_composed_tour` | 3.0 GB, 23.2 GB |
+| 1e-12 4of5 | `the_lanes_record_alike…::die_composed_tour` | 2.8 GB, 22.3 GB |
+
+Three more legs paged 15 to 20 GB and finished with no kill (default 1of3, 1e-6
+2of2, 1e-12 2of5). The other four used only the image's own 2 GB of swap.

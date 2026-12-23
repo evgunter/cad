@@ -100,7 +100,7 @@ fn a_cone_reads_alike_in_both_pictures() {
             }
             let u = q.normalize();
             let by_points = cp.reads_given(p + u, &[], rd).ok();
-            let by_dirs = cd.reads_given(Dir::row(u), &[], rd).ok();
+            let by_dirs = cd.reads_given(Dir::row(u), &[], rd.into()).ok();
             match (by_points, by_dirs) {
                 (Some(x), Some(y)) if x == y => agree += 1,
                 (None, Some(_)) => only_dirs += 1,
@@ -222,7 +222,7 @@ fn a_cone_of_unequal_exact_reaches_reads_alike_in_both_pictures() {
             let q = q.normalize() * 10f64.powf(rng.range(-2.0, 2.0));
             match (
                 cp.reads_given(p + q, &[], rd).ok(),
-                cd.reads_given(Dir::row(q), &[], rd).ok(),
+                cd.reads_given(Dir::row(q), &[], rd.into()).ok(),
             ) {
                 (Some(x), Some(y)) if x == y => agree += 1,
                 (None, Some(_)) => only_dirs += 1,
@@ -310,7 +310,8 @@ fn a_decision_at_both_bounds_holds_at_every_length_between() {
             }
             let u = q.normalize();
             let lq = 10f64.powf(rng.range(-1.5, 1.5));
-            let Ok(by_dirs) = cd.reads_given(Dir::at(UnitVec3::squared(u), bounds(lq)), &[], rd)
+            let Ok(by_dirs) =
+                cd.reads_given(Dir::at(UnitVec3::squared(u), bounds(lq)), &[], rd.into())
             else {
                 continue;
             };
