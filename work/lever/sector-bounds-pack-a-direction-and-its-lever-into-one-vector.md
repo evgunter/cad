@@ -7,7 +7,7 @@ opened: 2026-11-23
 priority: P1
 cost: M
 refs: [unsourced-levers-await-a-source]
-blocked_on: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
+blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 A curved edge's bound out of a vertex is a `Vec3` made of its departure's unit tangent times its extent lever, and the sector machinery reads that one vector two ways: its `.norm()` as a lever, and its direction or end point as geometry. A line's chord is real geometry (`p_far − p_base`), but a curved edge has no vector that is its geometry. The tangent times the extent ends on the tangent line, not on the edge, and the arc's own point (`ConicArc::at`) would turn a tangent cone's ray off the tangent. `Lever::length` is "the exit, not an entrance" (`geom_core::Lever`'s doc).
