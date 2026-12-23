@@ -158,6 +158,7 @@ pub fn census_finding_solids<T: Real>(
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
         | E::TiedVertexUnread { .. }
+        | E::EdgeAlongFaceUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }
