@@ -139,6 +139,20 @@ impl<T: Decide> Rim<T> {
         self.run_across_joined(&[own], (&edge.carrier, edge.span), station)
     }
 
+    /// [`Rim::run_across`] at a vertex that the two edges `at` run through
+    /// as one, each with its parameter there: neither bounds the face
+    /// beside the vertex, and each meets the plane again on its own span.
+    /// `None` where the face does not use both an odd number of times.
+    pub(crate) fn run_across_through(&self, at: [(EdgeKey, T); 2]) -> Option<Lever<T>> {
+        let own = at.map(|(key, _)| key);
+        let [a, b] = at.map(|(key, param)| {
+            let edge = self.edges.iter().find(|edge| edge.key == key)?;
+            let station = Station::on(&edge.carrier, param);
+            Some((&edge.carrier, edge.span, station))
+        });
+        self.run_over(&own, &[a?, b?])
+    }
+
     /// [`Rim::run_across`] of an edge about to be stored on `carrier` over
     /// `span` in place of the edges `own`: none of them bounds the face
     /// beside it, and what it meets again is its own span's. `None` as
@@ -150,6 +164,18 @@ impl<T: Decide> Rim<T> {
         station: &Station<T>,
     ) -> Option<Lever<T>> {
         self.edges.iter().find(|edge| own.contains(&edge.key))?;
+        self.run_over(own, &[(carrier, span, *station)])
+    }
+
+    /// The nearest crossing of the plane across the first of `pieces` at
+    /// its station, off the boundary without `own` and off each piece past
+    /// its own touch there.
+    fn run_over(
+        &self,
+        own: &[EdgeKey],
+        pieces: &[(&Curve3<T>, (T, T), Station<T>)],
+    ) -> Option<Lever<T>> {
+        let (_, _, station) = pieces.first()?;
         let p = station.point();
         let tau = station.tangent().normalize();
         let level = tau.dot(p - Point3::origin());
@@ -177,12 +203,13 @@ impl<T: Decide> Rim<T> {
             .filter(|edge| !own.contains(&edge.key))
             .map(|edge| nearest(&edge.pieces))
             .fold(far, T::min);
-        let again = match carrier.conic() {
-            Some(conic) => conic_again(conic, span, station),
-            None if carrier.kind() == geom::CurveKind::Line => far,
-            None => nearest(&carrier.pieces_over(&rest_beside(carrier, span, station))),
-        };
-        let run = others.min(again);
+        let again =
+            |(carrier, span, station): &(&Curve3<T>, (T, T), Station<T>)| match carrier.conic() {
+                Some(conic) => conic_again(conic, *span, station),
+                None if carrier.kind() == geom::CurveKind::Line => far,
+                None => nearest(&carrier.pieces_over(&rest_beside(carrier, *span, station))),
+            };
+        let run = pieces.iter().map(again).fold(others, T::min);
         // The boundary meets the plane again wherever the edge leaves it
         // once, so a run no crossing ends is a reading that missed one.
         let run = if run

@@ -1218,7 +1218,16 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             &surf1,
             &surf2,
             geom_brep::Station::on(&chord, geom::mid_param(interval.0, interval.1)),
-            crate::edge_wedge_reach_over(body, edge_key, &chord, interval, band).bounds(),
+            // The chord the edge holds already.
+            crate::wedge_reach(
+                body,
+                crate::edge_faces(body, edge_key),
+                &chord,
+                interval,
+                band,
+            )
+            .written(crate::euler::SpecEdge::Stored(edge_key))
+            .bounds(),
             band,
         );
         if !matches!(wedge, Ok(geom_brep::Dihedral::Corner(_))) {

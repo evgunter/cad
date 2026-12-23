@@ -93,7 +93,7 @@ fn a_split_across_the_crease_reads_the_strips_width() {
     let tol = Tol::witness();
     for (width, corner) in [(1e-3, false), (1.0, true)] {
         let mut built = walls::<f64>(width, tol).body;
-        // An edge the prism left on its construction comes to rest.
+        // The smooth crease comes to rest on its two faces.
         let scaffolds: Vec<_> = built
             .edges()
             .map(|(edge, _)| edge)
@@ -105,6 +105,7 @@ fn a_split_across_the_crease_reads_the_strips_width() {
                 )
             })
             .collect();
+        assert_eq!(scaffolds.len(), usize::from(!corner));
         for edge in scaffolds {
             built.describe_at_rest(edge, tol).unwrap();
         }

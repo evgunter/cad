@@ -597,7 +597,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     interval: (T, T),
     below: geom_core::Lever<T>,
     above: OnceCell<Option<geom_core::Lever<T>>>,
-    across: Across,
+    across: Across<T>,
     runs: OnceCell<[Lever<T>; 2]>,
     run_above: OnceCell<Option<Lever<T>>>,
 }
@@ -605,7 +605,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
 /// **What an [`EdgeReach`] knows of its edge on its faces' boundaries**,
 /// and so which runs across it are read ([`geom_brep::ReadAcross`]).
 #[derive(Clone, Copy, Debug)]
-enum Across {
+enum Across<T> {
     /// The faces the edge will bound are not there yet: no run is read,
     /// and the reach is its own.
     Unread,
@@ -620,6 +620,9 @@ enum Across {
     /// The edge about to be stored on the reach's carrier and interval in
     /// place of these two, which its faces' boundaries still hold.
     Joined([EdgeKey; 2]),
+    /// The vertex two stored edges run through as one, each with its
+    /// parameter there: the run is the one at the vertex.
+    Through([(EdgeKey, T); 2]),
     /// A stored edge, read at one of its ends: the run is the one at its
     /// middle. The faces' other edges meet the plane across the edge at
     /// the end itself, so no run across it is read there.
@@ -723,6 +726,15 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             other => other,
         };
         Self { across, ..self }
+    }
+
+    /// The reach read at the vertex that `at`, this edge and another, run
+    /// through as one, each with its parameter there.
+    pub(crate) fn through(self, at: [(EdgeKey, T); 2]) -> Self {
+        Self {
+            across: Across::Through(at),
+            ..self
+        }
     }
 
     /// Whether the runs across the edge are read: it names what its faces'
@@ -852,6 +864,7 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
                 rim.run_across_joined(&[edge], (self.carrier, self.interval), station)
             }
             Across::PieceOf(edge) => rim.run_across(edge, station),
+            Across::Through(at) => rim.run_across_through(at),
             Across::Joined(edges) => {
                 rim.run_across_joined(&edges, (self.carrier, self.interval), station)
             }
@@ -1326,8 +1339,7 @@ mod wedge_reach_rows {
     /// tangent plane, `θ = 30ε`. The two part by `sin²θ/2`, zero over any
     /// reach, and `sin θ` at the cylinder's arm is past the band: neither a
     /// tangency's description nor a corner's holds, and the wedge is
-    /// refused where the contact over the whole edge reads neither a touch
-    /// nor a crossing. A reading of `sin θ` at the vertices' reach would serve it
+    /// refused as the sliver it is. A reading of `sin θ` at the vertices' reach would serve it
     /// as smooth. The body is not valid:
     /// the plane side is bounded by the cylinder's arcs. It is the reach's
     /// two bounds that it holds to the door, as no body of the suites does.
@@ -1391,8 +1403,8 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some("contact_crossing"),
-                "refused by the contact's reader"
+                Some("dihedral_wedge_straddle"),
+                "refused as a sliver"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
         }

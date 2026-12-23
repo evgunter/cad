@@ -838,17 +838,18 @@ fn joinable<T: geom_brep::ScalarLanes>(
     // The pair's reading at `w`, over the narrower face's run as every
     // reader of their wedge is (`crate::wedge_reach`), read from both
     // edges so it does not depend on which edge the arena lists first.
-    let reads =
-        [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band).map(|reach| reach.at_an_end()));
-    let farther;
-    let reach = match &reads {
-        [Some(a), Some(b)] => {
-            farther = crate::wedge_reach::Farther(a, b);
-            farther.bounds()
-        }
-        [Some(read), None] | [None, Some(read)] => read.bounds(),
-        [None, None] => return Ok(None),
+    // The two run through `w` as one edge, so its run is read there.
+    let (Some(kept), Some(gone)) = (Piece::of(body, e2, w), Piece::of(body, e1, w)) else {
+        return Ok(None);
     };
+    let at = [(e1, gone.at_w), (e2, kept.at_w)];
+    let [Some(first), Some(second)] =
+        [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band).map(|reach| reach.through(at)))
+    else {
+        return Ok(None);
+    };
+    let farther = crate::wedge_reach::Farther(&first, &second);
+    let reach = farther.bounds();
     let Some(station) = station_at(body, d2, w) else {
         return Ok(None);
     };
