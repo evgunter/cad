@@ -151,7 +151,9 @@ mod trig;
 
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Indeterminate, KERNEL_OR_FILE_DEFECT_ENDING, Point3, Real, SizedPass, Vec3};
+use geom_core::{
+    Band, Decide, Indeterminate, KERNEL_OR_FILE_DEFECT_ENDING, Point3, Real, Sign, SizedPass, Vec3,
+};
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 
@@ -1153,6 +1155,26 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
             None => Some(e.traversal_start()),
         })
         .collect()
+}
+
+/// **Whether `p` comes before `q` by its coordinates in turn**: the
+/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
+/// `false` where the two are one point, and `None` where an enclosure
+/// leaves a coordinate's order open. Decided on the least band
+/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// exact order and answers for every pair; it asks the same question of
+/// `q` and `p` whichever is passed first.
+#[must_use]
+pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
+    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+        // NO-DECISION: which of two stored points to read about, each as sound.
+        match d.sign_within(Band::least()).ok()?.sign {
+            Sign::Negative => return Some(true),
+            Sign::Positive => return Some(false),
+            Sign::Zero => {}
+        }
+    }
+    Some(false)
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

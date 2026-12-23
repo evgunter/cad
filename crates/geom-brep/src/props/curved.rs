@@ -6326,10 +6326,9 @@ enum TorusStep<T: Real> {
     Rim(TorusRim<T>),
     Meridian {
         dv: T,
-        /// The meridian's middle point and its edge's name; `None` on the
-        /// climb of a loop whose image dropped a tip
-        /// ([`sheet_tip_closure`]).
-        middle: Option<(Point3<T>, EdgeName)>,
+        /// The meridian's middle point; `None` on the climb of a loop
+        /// whose image dropped a tip ([`sheet_tip_closure`]).
+        middle: Option<Point3<T>>,
     },
 }
 
@@ -6351,25 +6350,14 @@ struct TorusRim<T: Real> {
     circle: Option<StoredRim<T>>,
 }
 
-/// An edge's name in its loop: its vertices' tags in traversal order and
-/// its direction. The edge a loop is read from is the one of least name,
-/// so a loop reads the same bits whichever edge it is stated from.
-type EdgeName = (u32, u32, bool);
-
-/// [`EdgeName`] of `e`.
-fn edge_name<T: Real>(e: &LoopEdge<T>) -> EdgeName {
-    (e.start, e.end, e.forward)
-}
-
 /// A torus rim as its circle is stored.
 #[derive(Clone, Copy)]
 struct StoredRim<T: Real> {
-    name: EdgeName,
     centre: Point3<T>,
     radius: T,
-    /// The point its traversal starts at: its vertex's stored point,
-    /// where its loop states one.
-    start: Point3<T>,
+    /// Its traversal's two ends, each its vertex's stored point where its
+    /// loop states one.
+    ends: [Point3<T>; 2],
 }
 
 /// One boundary edge as [`torus_chart`] walks it: its step, and what
@@ -6486,14 +6474,15 @@ fn fold_torus_pieces<T: Decide>(pieces: Vec<TorusPiece<'_, T>>, minor: T) -> Vec
                 (TorusStep::Rim(from), TorusStep::Rim(to)) => TorusStep::Rim(TorusRim {
                     du: turn,
                     arms: (from.arms.0, to.arms.1),
+                    circle: from.circle.zip(to.circle).map(|(from, to)| StoredRim {
+                        ends: [from.ends[0], to.ends[1]],
+                        ..from
+                    }),
                     ..from
                 }),
                 _ => TorusStep::Meridian {
                     dv: turn,
-                    middle: Some((
-                        first.edge.carrier.eval(geom::mid_param(t0, t1)),
-                        edge_name(first.edge),
-                    )),
+                    middle: Some(first.edge.carrier.eval(geom::mid_param(t0, t1))),
                 },
             };
             core::iter::once(step).chain(after)
@@ -6538,8 +6527,7 @@ fn torus_angle<T: Decide>(sin_v: T, cos_v: T) -> T {
 /// With the area element `r(R + r cos v) du dv`, every integral over the
 /// face is `−∮ Φ du` over its boundary, `Φ` the integrand's primitive in
 /// `v`, so only the rims are summed ([`torus_loop`]). No `Φ` is periodic,
-/// so each loop is read on its
-/// **lift**: walked from its first rim, a meridian moves the running
+/// so each loop is read on its **lift**: walked from its first rim, a meridian moves the running
 /// `v` by its own signed span (`dv/dt = −orient`,
 /// [`torus_meridian_orient`]), and each rim is placed on the branch of
 /// its level that the running `v` reaches.
@@ -6602,10 +6590,9 @@ fn torus_chart<T: Decide>(
                         rho: major + minor * cos_v,
                         arms: (start - centre, end - centre),
                         circle: Some(StoredRim {
-                            name: edge_name(e),
                             centre,
                             radius: circle.radius(),
-                            start: e.vertex_points().map_or(start, |(v, _)| v),
+                            ends: e.vertex_points().unwrap_or((start, end)).into(),
                         }),
                     });
                     (step, sign)
@@ -6627,7 +6614,7 @@ fn torus_chart<T: Decide>(
                         };
                     let step = TorusStep::Meridian {
                         dv: sign * (arc.edge.t1 - arc.edge.t0),
-                        middle: Some((meridian_middle(e), edge_name(e))),
+                        middle: Some(meridian_middle(e)),
                     };
                     (step, sign)
                 }
@@ -6685,11 +6672,13 @@ fn torus_chart<T: Decide>(
         let mut rims: Vec<(T, TorusRim<T>)> = Vec::new();
         let mut running = None;
         let mut length = T::zero();
-        // Where the loop is read from: its stored rim of least name, or,
-        // on a loop whose only rims are apexes, its meridian of least
-        // name, at the meridian's middle.
-        let mut from_rim: Option<(StoredRim<T>, T)> = None;
-        let mut from_middle: Option<(Point3<T>, EdgeName, T)> = None;
+        // Where the loop is read from: the end of a stored rim that comes
+        // first by its coordinates, or, on a loop whose only rims are
+        // apexes, a meridian's middle, chosen so. Each is as sound: the
+        // choice only keeps a loop's bits its own, whichever edge it is
+        // stated from.
+        let mut from_rims: Vec<(StoredRim<T>, T)> = Vec::new();
+        let mut from_middles: Vec<(StoredRim<T>, T)> = Vec::new();
         for step in &steps {
             match *step {
                 TorusStep::Rim(rim) => {
@@ -6699,40 +6688,41 @@ fn torus_chart<T: Decide>(
                     let (_, v) = torus_lift_as(at, angle, minor, band)?;
                     running = Some(v);
                     length = length + rim.rho * rim.du.abs();
-                    if let Some(circle) = rim.circle
-                        && from_rim.is_none_or(|(held, _)| circle.name < held.name)
-                    {
-                        from_rim = Some((circle, v));
-                    }
+                    from_rims.extend(rim.circle.map(|circle| (circle, v)));
                     rims.push((v, rim));
                 }
                 TorusStep::Meridian { dv, middle } => {
-                    if let (Some(at), Some((p, name))) = (running, middle)
-                        && from_middle.is_none_or(|(_, held, _)| name < held)
-                    {
-                        from_middle = Some((p, name, at + dv * T::from_f64(0.5)));
+                    if let (Some(at), Some(p)) = (running, middle) {
+                        // The circle the middle stands on.
+                        let out = geom::Line {
+                            origin: center,
+                            dir: axis,
+                        }
+                        .offset(p);
+                        let circle = StoredRim {
+                            centre: p,
+                            radius: out.norm(),
+                            ends: [p; 2],
+                        };
+                        from_middles.push((circle, at + dv * T::from_f64(0.5)));
                     }
                     running = running.map(|at| at + dv);
                     length = length + minor * dv.abs();
                 }
             }
         }
-        // The circle a middle stands on.
-        let through = |(p, name, v): (Point3<T>, EdgeName, T)| {
-            let out = geom::Line {
-                origin: center,
-                dir: axis,
-            }
-            .offset(p);
-            let circle = StoredRim {
-                name,
-                centre: p,
-                radius: out.norm(),
-                start: p,
-            };
-            (circle, v)
+        let first = |rims: Vec<(StoredRim<T>, T)>| {
+            rims.into_iter()
+                .flat_map(|(circle, v)| circle.ends.map(|p| (p, circle, v)))
+                .reduce(|a, b| {
+                    if super::first_by_coordinates(b.0, a.0) == Some(true) {
+                        b
+                    } else {
+                        a
+                    }
+                })
         };
-        let Some(from) = from_rim.or(from_middle.map(through)) else {
+        let Some(from) = first(from_rims).or_else(|| first(from_middles)) else {
             return Err(PropsError::DegenerateFace);
         };
         let read = torus_loop(center, axis.get(), (major, minor), from, &rims);
@@ -6753,9 +6743,9 @@ fn torus_chart<T: Decide>(
 }
 
 /// **One loop of a torus face, read about a point of its own**
-/// (`[geom-brep.face-anchored.shape]`). `first` is a rim of the loop, the
-/// point `p` its traversal starts at, and its tube angle on the loop's
-/// lift; `rims` the loop's rims, each with its lifted level.
+/// (`[geom-brep.face-anchored.shape]`). `p` is an end of `first`, a rim of
+/// the loop at the tube angle `level` on the loop's lift, and `rims` are
+/// the loop's rims, each with its lifted level.
 ///
 /// The loop is read about the point `q` of the torus at `p`'s azimuth
 /// `u_q` and the first rim's tube angle `v_q`, `ρ_q = R + r·cos v_q` off
@@ -6782,12 +6772,12 @@ fn torus_loop<T: Decide>(
     center: Point3<T>,
     axis: Vec3<T>,
     (major, minor): (T, T),
-    (first, level): (StoredRim<T>, T),
+    (p, first, level): (Point3<T>, StoredRim<T>, T),
     rims: &[(T, TorusRim<T>)],
 ) -> TorusLoop<T> {
     let arr = |v: Vec3<T>| [v.x, v.y, v.z];
     let pt = |p: Point3<T>| [p.x, p.y, p.z];
-    let (zero, k, p) = (T::zero(), arr(axis), first.start);
+    let (zero, k) = (T::zero(), arr(axis));
     // The first rim's arm from the core circle: out from the axis and
     // along it.
     let (x, y) = (
@@ -7173,11 +7163,10 @@ fn torus_chart_loop<T: Decide>(
 /// So the face's shape term about its anchor is the anchor's offset from
 /// the point `q` of the surface against the projected area, read as a
 /// difference of stored points and the error-free `q − p`, and the
-/// curvature term at `q`. `q` is a
-/// loop's own point and not the anchor's foot, because a torus face's
-/// vertices often have their mean on the axis or on the core circle,
-/// where it has no foot. No sense bit is read: the traversal carries the
-/// side.
+/// curvature term at `q`. `q` is a loop's own point and not the anchor's
+/// foot, because a torus face's vertices often have their mean on the
+/// axis or on the core circle, where it has no foot. No sense bit is
+/// read: the traversal carries the side.
 #[allow(clippy::too_many_arguments)]
 fn torus_face<T: Decide>(
     center: Point3<T>,

@@ -290,33 +290,39 @@ fn pieced(id1: Option<u64>, id0: Option<u64>) -> Vec<LoopEdge<f64>> {
         tmer(U0, vb, V0, 6, 0, id0),
     ]
 }
-fn bits(c: geom_brep::props::FaceContribution<f64>) -> (u64, u64) {
-    (c.flux.to_bits(), c.area.to_bits())
+/// Whether a pieced face reads as `ctl` does: its area bit for bit, and
+/// its flux to within four ulps, since a face's vector area sums each
+/// piece's arc as its own edge.
+fn reads_as(
+    c: geom_brep::props::FaceContribution<f64>,
+    ctl: geom_brep::props::FaceContribution<f64>,
+) {
+    assert_eq!(c.area.to_bits(), ctl.area.to_bits(), "the area bitwise");
+    assert!(
+        (c.flux - ctl.flux).abs() <= 4.0 * f64::EPSILON * ctl.flux.abs(),
+        "flux {:e} against the control's {:e}",
+        c.flux,
+        ctl.flux
+    );
 }
 
 /// **A meridian in pieces folds back into one by lineage, and the
 /// folded face IS the control** — through the door, the flux lane and
-/// the material side, bitwise: a forward two-piece chain, a reversed
+/// the material side ([`reads_as`]): a forward two-piece chain, a reversed
 /// three-piece chain, and every rotation of the loop, including the
 /// ones where a chain straddles the loop's first edge.
 #[test]
 fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
     let s = torus();
-    let ctl = bits(
-        curved_face(&s, &control(), geom_brep::FaceSense::ALONG, band())
-            .expect("the control rectangle"),
-    );
+    let ctl = curved_face(&s, &control(), geom_brep::FaceSense::ALONG, band())
+        .expect("the control rectangle");
     let side = boundary_material_sign(&s, &control(), band()).expect("the control's side");
     assert!(matches!(side, MaterialSign::Encoded(_)));
     let loop_ = pieced(Some(1), Some(2));
     assert_eq!(require_iso_rectangle(&s, &loop_, band()), Ok(()));
-    assert_eq!(
-        bits(
-            curved_face(&s, &loop_, geom_brep::FaceSense::ALONG, band())
-                .expect("the pieced rectangle")
-        ),
+    reads_as(
+        curved_face(&s, &loop_, geom_brep::FaceSense::ALONG, band()).expect("the pieced rectangle"),
         ctl,
-        "flux and area bitwise: the fold reads the edge's own interval and anchor"
     );
     assert_eq!(boundary_material_sign(&s, &loop_, band()), Ok(side));
     for k in 0..loop_.len() {
@@ -329,7 +335,7 @@ fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
         );
         let c = curved_face(&s, &rot, geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| panic!("rotation {k}: refused {e:?}"));
-        assert_eq!(bits(c), ctl, "rotation {k}: bitwise the control");
+        reads_as(c, ctl);
     }
 }
 

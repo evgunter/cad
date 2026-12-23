@@ -5330,7 +5330,7 @@ fn closed_form_about<U: Decide>(
 /// **The vertex a shell or region is read about**, on the face `face`:
 /// of its outer loop's first half-edge's two ends, the one whose stored
 /// point comes first by its coordinates in turn, x, then y, then z
-/// ([`first_by_coordinates`]); where an enclosure leaves that order open,
+/// ([`geom_brep::props::first_by_coordinates`]); where an enclosure leaves that order open,
 /// the end the half-edge's edge starts at, where its carrier runs from
 /// (`start(he_plus)`); a lone outer loop's vertex where the loop has no
 /// edge. A stored vertex, so the levers about it are the body's own size
@@ -5362,7 +5362,7 @@ fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
             let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(first), "start");
             let end = body.proven_half_edge_end(first);
             let end = body.linked_vertex_point(end, EntityId::HalfEdge(half.next), "start");
-            match first_by_coordinates(start, end) {
+            match geom_brep::props::first_by_coordinates(start, end) {
                 Some(true) => start,
                 Some(false) => end,
                 None => {
@@ -5376,25 +5376,6 @@ fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
             }
         }
     }
-}
-
-/// **Whether `p` comes before `q` by its coordinates in turn**: the
-/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
-/// `false` where the two are one point, and `None` where an enclosure
-/// leaves a coordinate's order open. Decided on the least band
-/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
-/// exact order and answers for every pair; it asks the same question of
-/// `q` and `p` whichever is passed first.
-fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
-    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
-        // NO-DECISION: which of two stored vertices to read about, each a sound centre.
-        match d.sign_within(Band::least()).ok()?.sign {
-            Sign::Negative => return Some(true),
-            Sign::Positive => return Some(false),
-            Sign::Zero => {}
-        }
-    }
-    Some(false)
 }
 
 /// **Whether a face of a shell takes the quadrature**, as the shell's
@@ -11706,7 +11687,7 @@ mod shell_reference_rows {
     }
 
     /// **The order a shell's reference vertex is picked by is the exact
-    /// order at `f64`, and open where an enclosure is** ([`first_by_coordinates`]):
+    /// order at `f64`, and open where an enclosure is** ([`geom_brep::props::first_by_coordinates`]):
     /// at `f64` it answers for every pair, alike whichever point is
     /// passed first; at the interval scalar two ends whose x enclosures
     /// overlap leave it open, so the pick falls to the edge's own start
@@ -11721,16 +11702,24 @@ mod shell_reference_rows {
             (Point3::new(1.0, 2.0, 3.0 - 4.0 * f64::EPSILON), false, true),
             (p, false, false),
         ] {
-            assert_eq!(first_by_coordinates(p, q), Some(p_first), "{q:?}");
-            assert_eq!(first_by_coordinates(q, p), Some(q_first), "{q:?}");
+            assert_eq!(
+                geom_brep::props::first_by_coordinates(p, q),
+                Some(p_first),
+                "{q:?}"
+            );
+            assert_eq!(
+                geom_brep::props::first_by_coordinates(q, p),
+                Some(q_first),
+                "{q:?}"
+            );
         }
         let wide = Interval::from_bounds;
         let at = |x| Interval::from_bounds(x, x);
         let p = Point3::new(wide(0.0, 1.0), at(0.0), at(0.0));
         let q = Point3::new(wide(0.5, 2.0), at(-1.0), at(0.0));
-        assert_eq!(first_by_coordinates(p, q), None);
+        assert_eq!(geom_brep::props::first_by_coordinates(p, q), None);
         let q = Point3::new(wide(1.5, 2.0), at(-1.0), at(0.0));
-        assert_eq!(first_by_coordinates(p, q), Some(true));
+        assert_eq!(geom_brep::props::first_by_coordinates(p, q), Some(true));
     }
 
     /// **A shell with no quadrature face is read about its first face's

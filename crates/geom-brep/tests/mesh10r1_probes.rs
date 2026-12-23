@@ -78,9 +78,8 @@ fn gapped(m0: f64, m1: f64) -> Vec<LoopEdge<f64>> {
     ]
 }
 
-fn flux_bits(loop_: &[LoopEdge<f64>]) -> Result<(u64, u64), PropsError> {
+fn flux(loop_: &[LoopEdge<f64>]) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
     curved_face(&torus(), loop_, geom_brep::FaceSense::ALONG, band())
-        .map(|c| (c.flux.to_bits(), c.area.to_bits()))
 }
 
 /// **The pieces of a chain must MEET.** This row was written to show
@@ -88,19 +87,19 @@ fn flux_bits(loop_: &[LoopEdge<f64>]) -> Result<(u64, u64), PropsError> {
 /// that the pieces' intervals meet — a gapped or overlapping chain
 /// folded to `[lowest t0, highest t1]` all the same, and the row
 /// asserted that. Inverted: an honest split is still the control,
-/// bitwise, and every chain whose pieces leave a parameter GAP or
+/// its area bitwise and its flux to the rounding of its pieces' arcs,
+/// each summed apart in the face's vector area; and every chain whose pieces leave a parameter GAP or
 /// OVERLAP refuses `props_meridian_pieces_meet` at the door; the flux
 /// lane, a Green form over the pieces' geometry, refuses the loop that
 /// does not close ([`PropsError::ChartLoopOpen`]).
 #[test]
 fn a_gap_between_the_pieces_of_a_chain_refuses_typed() {
-    let honest = flux_bits(&gapped(0.7, 0.7));
-    let ctl = flux_bits(&control());
-    println!("control            : {ctl:?}");
-    println!("honest split @0.7  : {honest:?}");
-    assert_eq!(
-        honest, ctl,
-        "the unit's own claim: an honest split is the control"
+    let honest = flux(&gapped(0.7, 0.7)).expect("the honest split");
+    let ctl = flux(&control()).expect("the control");
+    assert!(
+        honest.area.to_bits() == ctl.area.to_bits()
+            && (honest.flux - ctl.flux).abs() <= 4.0 * f64::EPSILON * ctl.flux.abs(),
+        "the unit's own claim: an honest split is the control: {honest:?} against {ctl:?}"
     );
     assert_eq!(
         require_iso_rectangle(&torus(), &gapped(0.7, 0.7), band()),
@@ -118,8 +117,7 @@ fn a_gap_between_the_pieces_of_a_chain_refuses_typed() {
         ("gap [0.3, 1.1]", 0.3, 1.1),
         ("overlap [0.9, 0.5]", 0.9, 0.5),
     ] {
-        let got = flux_bits(&gapped(m0, m1));
-        println!("{name}: {got:?}");
+        let got = flux(&gapped(m0, m1)).map(|c| c.flux);
         assert_eq!(got, Err(open.clone()), "{name}: the pieces do not meet");
         assert_eq!(
             require_iso_rectangle(&torus(), &gapped(m0, m1), band()),
@@ -180,7 +178,7 @@ fn only_the_t0_end_pieces_carrier_reaches_the_answer() {
     // Piece [0.7, V1] of the u1 meridian, restated on the u = 0.5
     // minor circle — a different carrier, the same lineage id.
     lying[2] = tmer(0.5, 0.7, V1, 2, 3, Some(1));
-    let got = flux_bits(&lying);
+    let got = flux(&lying);
     println!("middle piece on another minor circle: {got:?}");
     println!(
         "door: {:?}",

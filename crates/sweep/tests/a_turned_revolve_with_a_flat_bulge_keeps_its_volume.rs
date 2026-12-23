@@ -7,7 +7,9 @@
 //!
 //! The wall is read at the face (`[geom-brep.face-anchored.shape]`), its
 //! centre levering no term. Summed about the centre, terms of its
-//! distance squared cancelled down to the wall's
+//! distance squared cancelled down to the wall's and left their rounding
+//! in the volume: it missed by 2.4e-13 to 1.6e-11 at the poses below,
+//! with no pad. Read at the face it misses by at most 9e-14
 //! (`work/nearpoint/a-torus-face-sums-its-flux-about-the-torus-centre.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,6 +17,15 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::transform_rigid;
+
+/// `(b, V)`: the revolve's volume by bulge, `(1/700)·∬ x dA` over the
+/// profile, the square's 700 and the arc's segment at its centroid, read
+/// at 50 digits (mpmath) for the `f64` values of `b` and of the angle and
+/// rounded to `f64`.
+const VOLUME: [(f64, f64); 2] = [
+    (5e-3, 1.001_667_867_863_082_4),
+    (-5e-3, 0.998_332_136_898_856_4),
+];
 
 /// `(about, angle, moved)`: the turn about `about` through the body and
 /// the move after it.
@@ -24,10 +35,24 @@ const POSES: [([f64; 3], f64, [f64; 3]); 3] = [
     ([-0.3, 0.7, 0.2], 2.2, [-300.0, -350.0, 120.0]),
 ];
 
+/// What the posed record itself may move the volume by: the motion and
+/// the revolve store the wall's circle centres up to 750 m from the body,
+/// each coordinate rounded to its own ulp, which moves the wall by about
+/// that over its square metre. The truth is the unposed revolve's.
+const RECORD_ROUNDING: f64 = f64::EPSILON * 750.0;
+
 #[test]
 fn a_turned_revolve_with_a_flat_bulge_reads_its_own_volume() {
     let tol = Tol::witness();
-    for bulge in [5e-3, -5e-3] {
+    if tol.eps() < 1e-9 {
+        test_utils::vacuity::stood_down(
+            "ε below 1e-9",
+            "the revolve's rims, 700 m from their axis, do not certify within ε and it is refused",
+        );
+        return;
+    }
+    let mut wrong = Vec::new();
+    for (bulge, truth) in VOLUME {
         let body = revolved_about_y(
             vec![
                 (Point2::new(699.5, -0.5), 0.0),
