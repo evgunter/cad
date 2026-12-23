@@ -3091,9 +3091,13 @@ fn lever_in_reach(area: Interval, halved: f64) -> bool {
 }
 
 /// **What building the polygon of `cells` costs**, in the question's unit
-/// ([`super::run::KERNEL_QUESTION_WORK`]): [`bezier_blocks`] inserts an
+/// ([`super::run::KERNEL_QUESTION_WORK`]): [`image_pieces`] inserts an
 /// image's cuts one at a time, each rewriting the net so far, so an
-/// image of `n` blocks costs `n²`, and an iso chord one.
+/// image of `n` pieces costs `n²`, and an iso chord one. The knots the
+/// image is stored on are copied at each insertion too and are not
+/// charged (`docs/DESIGN.md` `[tolerance.measure]`): they are a fixed
+/// count, so the charge still outgrows them as a climb goes on, and the
+/// budget ends it.
 fn polygon_build_work(cells: &[TrimCell]) -> usize {
     cells
         .chunk_by(|a, b| a.edge == b.edge)
