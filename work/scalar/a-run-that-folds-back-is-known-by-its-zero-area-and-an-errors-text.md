@@ -31,20 +31,21 @@ glued slit. The joiner finds this out by measuring:
 
 ## What to build
 
-Ask the structure first, before any area. Walk the run once, and leave out
+Ask what the operation has recorded first, before any area.
 
-1. null edges;
-2. each edge that the run goes along both ways;
-3. two chords that one join minted along one segment, where both are on
-   the run.
+- **A place is a vertex up to what the operation has recorded as one
+  place**: its point key, which a null edge's two ends share, and a vertex
+  contact or a pierce, by which two vertices of one operand are both tied
+  to one vertex of the other.
+- **Two straight edges between the same two places are one segment.** Two
+  of them on the run, run opposite ways, bound nothing and are left out,
+  whoever minted them. So are the two halves of one edge, two curved
+  chords that one join minted along one segment, and null edges.
 
-If what is left is one edge that lies in the same place as the chord
-about to be minted, the run encloses nothing, and its order is the
-record's: the tie's, or the glued slit's. Otherwise `2·A/P` decides.
-*Same place* is decided from keys: two straight edges with the same two
-end point keys are one segment. A curved edge also needs the same section
-curve; where that cannot be shown from what is stored, the run is not
-"folded back", and is wound by its area.
+If one straight edge is left and the chord is straight, the run goes back
+along its chord and encloses nothing, and its order is the record's: the
+tie's, or the glued slit's. Otherwise `2·A/P` decides. Nothing is one
+place because it computes near.
 
 A type, not a text, carries "this run encloses nothing" from where it is
 found to where the slit's order is read, and a Zero area with no such
