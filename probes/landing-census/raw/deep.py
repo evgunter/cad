@@ -1,7 +1,7 @@
 import re,json,collections,sys
 R=json.load(open('rows.json')); by={r[3]:r for r in R}
 D=collections.defaultdict(list)
-for p in ('gate4-default-pass.tsv','sa.jsonl.tsv','sd.jsonl.tsv','snf.jsonl.tsv','gate4-1e-12-pass.tsv','gate4-1e-6-pass.tsv'):
+for p in ('gate4-default-pass.tsv','sa.jsonl.tsv','sd.jsonl.tsv','snf.jsonl.tsv','st.jsonl.tsv','gate4-1e-12-pass.tsv','gate4-1e-6-pass.tsv'):
     try: fh=open(p)
     except: continue
     for l in fh:

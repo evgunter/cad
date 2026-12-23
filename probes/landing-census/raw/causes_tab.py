@@ -38,7 +38,7 @@ SAY={
 'FILLET-TURN':'the two corners of a short edge held in one cell, cylinder against plane',
 'SPINDLE-RIM':'a spindle face at its apex','UNRECORDED':'two faces meeting at a point that no record states',
 'COLLAPSED':'a spline wall at its collapsed side','GRAZE-CYL':'a long sliver between a cylinder and a plane that part very slowly',
-'LUNE-ELLIPSE':'two cylinder faces that part slowly along an ellipse they share',
+'LUNE-ELLIPSE':'two cylinder faces along an ellipse they share near a node of the two cylinders: both are read, and nothing parts them down to the floor',
 'V-ARC-CORNER':'a plane corner of a line and an arc at a vertex shared alone','PIERCE-WIDE':'a plane face stuck on the shared edge at a pierce',
 'KISS-VOID':'two cylinder walls tangent along a recorded line with a void between','STRIP2':'a strip whose two long sides are both shared with one face',
 'HOLLOW-CONE':'a cone cavity against its cap across a hyperbola','TIE-unread-sides':'the sides of a pinch at a vertex on a seam or arc',
