@@ -225,7 +225,7 @@ fn the_swept_box_is_every_parts_hull_from_a_few_of_them() {
 /// `Interval`**, on nets too short to count, every point certified inside.
 #[test]
 fn the_swept_box_certifies_every_point_at_interval() {
-    holds_at::<Interval>(8, Interval::from_f64, 0.0);
+    holds_at::<Interval>(SPANS, Interval::from_f64, 0.0);
 }
 
 /// **A net that goes out past a turn and comes back is refused as past a
