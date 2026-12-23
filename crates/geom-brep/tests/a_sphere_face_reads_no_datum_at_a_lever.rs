@@ -292,6 +292,7 @@ fn interval_read((surface, loops): &Record) -> FaceContribution<Interval> {
 type Reference = ([f64; 3], [f64; 2], [f64; 2]);
 
 /// [`faces`]'s references, in its order.
+#[allow(clippy::approx_constant)] // a cap's `2πRh` is `π/2` here
 #[rustfmt::skip]
 const REFERENCES: [Reference; 40] = [
     ([0.0003141592653589792, 0.06283185307179585, 0.0009393362034233484], [2e-18, 9e-16], [3e-15, 2e-14]),

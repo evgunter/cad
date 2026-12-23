@@ -59,13 +59,19 @@ fn holds(r: f64, pole: Vec3<f64>, h: f64) {
     );
 }
 
-/// The heights read, short of a cut within a thousand ε of the ball's
-/// top, a near-tangency the boolean refuses, not a thin cap: on a coarse
-/// ε row the thinnest drop out.
+/// Each height whose cap the boolean cuts at this ε, which is what the
+/// row reads, not the cut. Two are left out: a cut within a thousand ε of
+/// the ball's top, a near-tangency; and a rim whose place on the sphere's
+/// chart rounds past ε, `ε₆₄·R²/ρ` for a rim of radius `ρ`, which the cut
+/// refuses as in band of its pcurve (the thinner caps of the large ball
+/// at `ε = 1e-12`).
 fn each_height(r: f64, pole: Vec3<f64>, heights: &[f64]) {
     let eps = Tol::witness().eps();
-    for &h in heights.iter().filter(|&&h| h >= 1e3 * eps) {
-        holds(r, pole, h);
+    for &h in heights {
+        let rim = (h * (2.0 * r - h)).sqrt();
+        if h >= 1e3 * eps && f64::EPSILON * r * r / rim <= eps {
+            holds(r, pole, h);
+        }
     }
 }
 

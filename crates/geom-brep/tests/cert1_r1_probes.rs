@@ -345,9 +345,9 @@ fn probe_near_polar_true_rectangle_disposition() {
     let got = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, b);
     let area = 2.0 * RS * RS * (0.5 * (v1 + v2)).cos() * (0.5 * (v2 - v1)).sin();
     let got = got.expect("the near-polar rectangle measures").area;
-    // Its corners round at the radius, over a width of `10·escalate`.
+    // Its corners round at `ε` of the radius, `ε/(v2 − v1)` of its width.
     assert!(
-        (got - area).abs() <= 8.0 * f64::EPSILON * RS / (v2 - v1) * area,
+        (got - area).abs() <= 8.0 * f64::EPSILON / (v2 - v1) * area,
         "near-polar true rectangle: {got:e} against {area:e}"
     );
 }
