@@ -24,8 +24,8 @@ mod certified {
     use crate::common::approx::band;
     use geom_core::{Decide, ErrorTextReading, Interval, Real, Sign, Vec3};
     use sweep::blend::BlendError;
-    use sweep::blend::battery::{chain_g1, face_clearance};
     use sweep::blend::surgery::ring_clearance_for_tests as ring_clearance;
+    use sweep::blend::{chain_g1, face_clearance};
     use topo::{FaceKey, VertexKey};
 
     /// The SAME kind of reading — a point bracket — becomes a

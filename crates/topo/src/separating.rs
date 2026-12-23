@@ -32,7 +32,7 @@
 //! band cannot orient, or a gap in the band answers "not apart", which
 //! keeps the caller's conservative verdict.
 
-use geom::cover::{Cover, ParamWindow};
+use geom::cover::{Cover, CoverSpan};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
@@ -87,19 +87,14 @@ pub(crate) struct Circle<T: Real> {
 }
 
 impl<T: Real> Circle<T> {
-    /// The circle's cover: its arc over the whole turn. `None` for a
-    /// datum that is not a finite number.
+    /// The whole circle's cover. `None` for a datum that is not a finite
+    /// number.
     #[expect(
         clippy::disallowed_methods,
         reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
     pub(crate) fn cover(&self) -> Option<Cover<T>> {
-        Cover::arc(
-            &self.frame,
-            (self.radius, self.radius),
-            // The circle's one turn (a circle's period).
-            ParamWindow::new(T::zero(), geom::conic_period::<T>().length()),
-        )
+        Cover::arc(&self.frame, (self.radius, self.radius), CoverSpan::Whole)
     }
 }
 

@@ -145,7 +145,9 @@ fn every_arc_lies_in_its_footprint_box() {
         };
         let ends = (curve.eval(t0), curve.eval(t1));
         // cover-reader: examines — a fuzz row's oracle reads the edge's cover over a span to check the footprint box holds the arc: it decides nothing
-        let cover = crate::cover::edge_cover_over(&curve, (t0, t1), ends).unwrap();
+        let cover =
+            crate::cover::edge_cover_over(&curve, geom::cover::ParamWindow::new(t0, t1), ends)
+                .unwrap();
         let [(ulo, vlo), (uhi, vhi)] = cover_box_in(&cover, &frame);
         for k in 0..=400 {
             let p = frame.point(curve.eval(t0 + (t1 - t0) * k as f64 / 400.0));

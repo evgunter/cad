@@ -2,10 +2,13 @@
 id: a-stand-in-caption-is-drawn-over-a-failure-callout
 kind: issue
 title: a stand-in's caption and a failure callout can lie over one another near the viewport's foot, because neither is placed knowing of the other
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/foot-captions
+closed: 2026-12-23
+pr: 10006
 ---
 
 ## Finding
@@ -37,3 +40,11 @@ the caption of a space that is not the world
 place is clear). Its width is
 `a-stand-in-caption-keeps-the-width-it-was-last-drawn-at`; the two are
 one change.
+
+## Closed (2026-12-23)
+
+PR 10006. A stand-in's caption stands under its body, by the rule that
+places the caption of a space, clear of the callouts and of everything else
+written on the picture. Where there is no such place, a line in the
+viewport's top right corner says it, so a stand-in is said on the picture at
+every view that has room for the line.

@@ -2,7 +2,7 @@
 //!
 //! Drives the panels' typed operation vocabulary headlessly, as a
 //! consumer would: open real gallery documents through the typed door,
-//! walk the tree, edit through `apply`-emitting operations, undo/redo
+//! walk the graph, edit through `apply`-emitting operations, undo/redo
 //! across a branch point, cancel a long evaluation on the THREADED
 //! seam, save and re-open. The dialog and pixel-painting are the only
 //! surfaces not exercised.
@@ -17,25 +17,25 @@ use std::path::Path;
 
 use pncad::geom_core::Tol;
 use viewer::evalseam::{EvalService, ThreadEvaluator};
+use viewer::nodes::RowStatus;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, Selection, SessionOp};
-use viewer::tree::RowStatus;
-use viewer::{docio, tree};
+use viewer::{docio, nodes};
 
 fn banner(text: &str) {
     println!("\n== {text} ==");
 }
 
-fn show_tree(session: &DocSession) {
-    for row in session.tree_rows() {
+fn show_nodes(session: &DocSession) {
+    for row in session.node_rows() {
         let world = if !row.placements.is_empty() {
             " ▸world"
         } else {
             ""
         };
         let message = match &row.status {
-            viewer::tree::RowStatus::Failed { failure, .. } => format!("  [{}]", failure.line),
-            viewer::tree::RowStatus::Poisoned {
+            viewer::nodes::RowStatus::Failed { failure, .. } => format!("  [{}]", failure.line),
+            viewer::nodes::RowStatus::Poisoned {
                 message: Some(pointer),
                 ..
             } => format!("  [{pointer}]"),
@@ -44,7 +44,7 @@ fn show_tree(session: &DocSession) {
         println!(
             "   {} {}{world}{message}",
             row.status.badge(),
-            viewer::tree::spelled(&row.spoken)
+            viewer::nodes::spelled(&row.spoken)
         );
     }
 }
@@ -70,7 +70,7 @@ fn main() {
 
     // -- 1. Open the ring through the typed door, on the THREADED seam
     // (the lane CI's session rows never drive). --------------------
-    banner("ring.pncad: open, tree, edit, undo/redo across a branch");
+    banner("ring.pncad: open, nodes, edit, undo/redo across a branch");
     let history = docio::open(&dir.join("ring.pncad"), tol)
         .expect("ring opens")
         .0;
@@ -80,9 +80,9 @@ fn main() {
         Box::new(ThreadEvaluator::spawn().expect("the worker starts")),
     );
     pump_until_idle(&mut session, "first evaluation");
-    show_tree(&session);
-    let rows = session.tree_rows();
-    assert!(!tree::has_faults(&rows), "the ring evaluates clean");
+    show_nodes(&session);
+    let rows = session.node_rows();
+    assert!(!nodes::has_faults(&rows), "the ring evaluates clean");
 
     // Select the revolve (the placed body) and inspect its slots.
     let revolve = rows
@@ -204,15 +204,15 @@ fn main() {
          'canceled, showing an older result'"
     );
     let unevaluated = session
-        .tree_rows()
+        .node_rows()
         .iter()
         .filter(|row| row.status == RowStatus::Unevaluated)
         .count();
     println!(
         "   {} of {} rows unevaluated after the cancel (this document had no landed \
-         evaluation to keep, so the tree is honest about having nothing)",
+         evaluation to keep, so the graph is honest about having nothing)",
         unevaluated,
-        session.tree_rows().len()
+        session.node_rows().len()
     );
 
     // The recovery op, which did not exist when this review ran: ask
@@ -233,7 +233,7 @@ fn main() {
     if let Some(param) = variables.first() {
         println!(
             "   nudging variable {} to resubmit",
-            viewer::tree::spelled_var(&param.label)
+            viewer::nodes::spelled_var(&param.label)
         );
         session.perform(SessionOp::SetVariable {
             var: param.var,
@@ -245,8 +245,8 @@ fn main() {
         session.perform(SessionOp::Open(dir.join("diefillet.pncad")));
     }
     pump_until_idle(&mut session, "diefillet full evaluation");
-    let rows = session.tree_rows();
-    let faults = tree::has_faults(&rows);
+    let rows = session.node_rows();
+    let faults = nodes::has_faults(&rows);
     println!("   diefillet: {} rows, faults: {faults}", rows.len());
     assert!(!faults, "diefillet evaluates clean after the restart");
 
@@ -261,8 +261,8 @@ fn main() {
         Box::new(ThreadEvaluator::spawn().expect("the worker starts")),
     );
     pump_until_idle(&mut session, "heatsink first evaluation");
-    let rows = session.tree_rows();
-    assert!(!tree::has_faults(&rows));
+    let rows = session.node_rows();
+    assert!(!nodes::has_faults(&rows));
     let gesture_target = rows
         .iter()
         .find_map(|row| {
@@ -314,7 +314,7 @@ fn main() {
         .0;
     let mut session = DocSession::inline(history.doc().clone(), tol);
     session.pump();
-    assert!(!tree::has_faults(&session.tree_rows()));
+    assert!(!nodes::has_faults(&session.node_rows()));
     let out = scratch.join("checks.pncad");
     assert!(
         session
@@ -343,7 +343,7 @@ fn main() {
         };
         let mut session = DocSession::inline(history.doc().clone(), tol);
         session.pump();
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         let file = path
             .file_name()
             .expect("named")
@@ -366,7 +366,7 @@ fn main() {
         }
         if !this_doc_failed {
             assert!(
-                !tree::has_faults(&rows),
+                !nodes::has_faults(&rows),
                 "{file}: a part document should evaluate clean"
             );
             clean_docs += 1;

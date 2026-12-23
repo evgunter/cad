@@ -146,18 +146,13 @@ pub fn spring<S: Scalar>(
         .fold(f64::NEG_INFINITY, f64::max);
     let path = coil(BOSS_Z.1 + depth);
     let stations = usize::try_from(TURNS * per_turn + 1).expect("a station count");
-    // The spine is built in `f64`, so its start point and tangent enter
-    // `S` as the computed values they are, and the start frame is
-    // minted at `S` from them.
+    // The spine is `f64` data, so its start point and tangent are
+    // constants and enter `S` as such.
     let (t0, _) = path.domain();
     let (p, d) = path.ders1(t0);
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let place = SketchPlane::from_frame(frame_across(
-        p.map(S::from_computed),
-        d.map(S::from_computed),
-        tol,
-    ));
+    // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
+    //   tangent of an f64 path, constants as the path is
+    let place = SketchPlane::from_frame(frame_across(p.map(S::from_f64), d.map(S::from_f64), tol));
     sweep_body::<S>(wire, place, &path, stations, 3, tol).map(|l| l.body.into_body())
 }
 
