@@ -13,8 +13,11 @@ dev-dependency turns on and neither `crates/gate-features/Cargo.toml` nor
 A bare `--workspace` scope passes by definition; a `--workspace --exclude …`
 one is resolved and checked. It is red, too, when a `-p` package of the scope
 is missing from the parse or the `--workspace` parse is empty, so a change in
-`cargo tree`'s output cannot pass as agreement. ci.yml's test job and
-closure.yml run it on the scope they are about to build.
+`cargo tree`'s output cannot pass as agreement. closure.yml runs it on the
+scope it is about to build. It holds the committed manifests, so ci.yml's test
+and slow jobs run it from scripts/cut-self-dev-deps.py, which rewrites the
+runner's manifests once it has passed; run after that, it would compare two
+edited trees.
 
 `--members` holds the rule for every `-p <member>` scope, and for the
 external crates too: whatever a workspace library is built on resolves, in

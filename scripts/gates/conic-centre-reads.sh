@@ -103,12 +103,12 @@ gate() {
   # (libraries and binaries, every feature, `-D warnings`), where each root's deny
   # reds a listed path no `#[expect]` covers, and every other invocation
   # carries the flag, which reports each use whatever attribute sits over
-  # it, for the censuses; the census reads one of those. The gating line
-  # hands its failure to `status`, which the step exits on.
+  # it, for the censuses; the census reads one of those. Each is a line of
+  # its own whose exit code the step takes (a `|| ...` on the gating line is red).
   local all forced gating census
   all=$(grep -cE '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" || true)
   forced=$(grep -E '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" | grep -cF -- "$FORCE" || true)
-  gating=$(grep -cxE '\s*cargo clippy \$SCOPE --lib --bins --all-features -- -D warnings \|\| status=1' "$WORKFLOW" || true)
+  gating=$(grep -cxE '\s*cargo clippy \$SCOPE --lib --bins --all-features -- -D warnings' "$WORKFLOW" || true)
   census=$(grep -cF "python3 $CENSUS --check" "$WORKFLOW" || true)
   if [ "$gating" != 1 ] || [ "$forced" -lt 1 ] || [ "$all" != "$((forced + 1))" ] || [ "$census" -lt 1 ]; then
     printf '%s: the lint job does not run one unforced gating clippy on $SCOPE and the rest with %s, piping one to %s --check (%s invocation(s), %s gating, %s with the flag, %s census)\n' \
@@ -196,7 +196,7 @@ gate_plant_clean() {
   git -C "$1" update-ref refs/gate-base "$(git -C "$1" write-tree)"
   printf '# census\n' > "$1/$CENSUS"
   {
-    printf '          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings || status=1\n'
+    printf '          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings\n'
     printf '          cargo clippy $SCOPE --all-targets --message-format=json -- -D warnings %s \\\n' "$FORCE"
     printf '            | python3 %s --check\n' "$CENSUS"
   } > "$1/$WORKFLOW"
@@ -210,7 +210,7 @@ plant_flag_dropped() {
 # not, and `-D warnings` does not raise it, so nothing reds a site that
 # says nothing.
 plant_gating_forced() {
-  sed -i "s/--all-features -- -D warnings ||/--all-features -- -D warnings $FORCE ||/" "$1/$WORKFLOW"
+  sed -i "s|--all-features -- -D warnings\$|--all-features -- -D warnings $FORCE|" "$1/$WORKFLOW"
 }
 
 plant_census_dropped() {

@@ -379,8 +379,9 @@ jobs:
           (cd benches && cargo fmt --all --check)
       - name: clippy (--all-features)
         if: needs.filter.outputs.run_build == 'true'
-        # An explicit shell runs the block with `pipefail`, so a cargo
-        # that dies in the census's pipe reds the step.
+        # An explicit shell runs the block with `pipefail`. No pass's exit
+        # code is carried by hand: `errexit` reads each, `xargs` those of the
+        # two it runs at once, and the trap prints what went to a file.
         shell: bash
         env:
           TIER: ${{ needs.filter.outputs.tier }}
@@ -389,79 +390,56 @@ jobs:
         run: |
           # viewer's `app` feature is the eframe/wgpu graph; the viewer job
           # lints it when the diff seeds viewer, pncad or bvh.
-          #
-          # clippy checks a crate again whenever its arguments, features or
-          # cfgs differ, so what the passes share is what keeps this step
-          # short. Three check the scope once each:
-          #   1. Every target, every feature: `-D warnings` for every lint
-          #      but clippy::disallowed_methods, which `--force-warn` reports
-          #      at each use, annotated or not, and does not raise.
-          #   2. The gate on that lint, NOT forced: every library and binary
-          #      root denies it outside cfg(test), so a production use of a
-          #      path `clippy.toml` lists reds here unless an
-          #      `#[expect(…, reason)]` over it says why
-          #      (scripts/gates/README.md, "What a census compares the tree
-          #      against": a hazard site carries its decision). Under
-          #      cfg(test) the workspace allows the lint and an example
-          #      denies nothing, so of those pass 1 has said all this pass
-          #      could, and this one reads the libraries and binaries. It
-          #      takes no dev-dependency, so it also compiles each crate's
-          #      own features without the ones its tests turn on elsewhere.
-          #      It reds a use in a scope with no such expect of its own; a
-          #      use under an expect written for another listed path, an arm
-          #      under cfg(not(feature = …)) (this pass is --all-features),
-          #      and demos/tour are out of its sight.
-          #   3. The library and binary targets at default features, forced.
-          # 2 and 3 are each one chain of crates on one core, so they run
-          # side by side, 3 in a target directory of its own (cargo holds a
-          # lock on one) that starts as a copy of the cached dependencies.
-          # The all-features library report is 1's units again, replayed from
-          # cargo's cache: it repeats 1's arguments, and takes `--examples`
-          # for 1's dev-dependency features and drops the examples' lines. It
-          # runs before 2, which checks the same units with other arguments
-          # and replaces them.
-          #
-          # The censuses read the forced reports.
-          # scripts/conic_centre_census.py holds the production uses of
-          # geom::Centre's two datum doors, a closed list of callers, at
-          # their pins (scripts/gates/conic-centre-reads.sh holds this
-          # wiring), and
-          # scripts/system_libm_census.py holds the production calls
-          # into the system libm at zero, read off the two library-only
-          # reports (scripts/gates/system-libm-calls.sh holds that wiring). A
-          # box value's value channel (`geom_core::Sym::value`) needs no
-          # census: every library root denies the lint, so each production
-          # use carries its class at its own `#[expect]`, and
-          # scripts/read_door_value_classes.py reads the library reports to
-          # hold that each such reason starts with a known class
-          # (scripts/gates/read-door.sh holds this wiring).
           if [ "$TIER" = all ]; then
             SCOPE="--workspace --exclude viewer"
           else
             [ "$TOOLKIT" = true ] || SCOPE="$(echo " $SCOPE " | sed 's/ -p viewer / /')"
           fi
-          DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
-          LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
-          DEFAULTS="$RUNNER_TEMP/target-default-features"
+          export DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
+          export LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
+          export DEFAULTS="$RUNNER_TEMP/target-default-features"
+          touch "$DIAGNOSTICS" "$LIBRARIES"
+          trap 'jq -r "select(.reason == \"compiler-message\" and .message.level == \"error\") | .message.rendered" "$DIAGNOSTICS" "$LIBRARIES"' EXIT
           [ ! -d target ] || cp -a target "$DEFAULTS"
-          # A forced pass writes its diagnostics to a file; its errors go to the log.
-          errors() { jq -r 'select(.reason == "compiler-message" and .message.level == "error") | .message.rendered' "$1"; }
+          # clippy checks a crate again whenever its arguments, features or
+          # cfgs differ, so each pass here differs from the others in what it
+          # reads and in nothing else.
+          #
+          # Every target, every feature, every lint at `-D warnings`, but
+          # clippy::disallowed_methods: `--force-warn` reports each use of it,
+          # annotated or not, and does not raise it. So a test's own `deny` of
+          # that one lint is not enforced.
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS" || { errors "$DIAGNOSTICS"; exit 1; }
-          status=0
-          # Production for the system-libm census is what the library and
-          # binary targets compile, at default features and at all: no test
-          # harness, so `cfg(not(test))` code is read and `cfg(test)` is not.
+          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
+          # The same, of the libraries and binaries alone: a replay from
+          # cargo's cache, which `--examples` keeps by turning on the same
+          # dev-dependency features. The next pass replaces what it replays.
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --lib --bins --examples --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods \
             | jq -c 'select(.target.kind != ["example"])' > "$LIBRARIES"
-          # shellcheck disable=SC2086
-          cargo clippy $SCOPE --target-dir "$DEFAULTS" --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES" &
-          defaults=$!
-          # shellcheck disable=SC2086
-          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings || status=1
-          wait "$defaults" || status=1
-          [ "$status" = 0 ] || { errors "$LIBRARIES"; exit 1; }
+          # Two passes, each a chain of crates on one core, at once, so the
+          # second has a target directory of its own (cargo locks one).
+          #
+          # The first is the gate on clippy::disallowed_methods, and is NOT
+          # forced: every library and binary root denies the lint outside
+          # cfg(test), so a production use of a path `clippy.toml` lists reds
+          # here unless an `#[expect(…, reason)]` over it says why
+          # (scripts/gates/README.md, "What a census compares the tree
+          # against"). Out of its sight: a use under an expect written for
+          # another listed path, an arm under cfg(not(feature = …)), the
+          # examples and demos/tour.
+          #
+          # The second is the forced report at default features. With the one
+          # above it is what a library or binary compiles outside a test.
+          xargs -d '\n' -P 2 -I{} bash -c {} <<'PASSES'
+          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings
+          cargo clippy $SCOPE --target-dir "$DEFAULTS" --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
+          PASSES
+          # The censuses of the forced reports; each script says what it
+          # holds, and the gate of the same name in scripts/gates/
+          # (conic-centre-reads, system-libm-calls, read-door) holds this
+          # wiring.
+          status=0
           python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
           python3 scripts/system_libm_census.py --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1
           python3 scripts/read_door_value_classes.py --check < "$LIBRARIES" || status=1
@@ -548,14 +526,13 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
-      # `topo`'s harness is the longest unit of a kernel build, and its
-      # self dev-dependency has it wait for the second longest, topo's
-      # library (the script says why, and holds the features equal).
-      - name: a member's unit-test harness does not wait for its own library
+      # The check reads the committed manifests and the cut rewrites them, so
+      # the script runs both, in that order. The check is a resolve, no
+      # compile (crates/gate-features/Cargo.toml). The cut is for `topo`: its
+      # harness is the longest unit of a kernel build, and its dev-dependency
+      # on itself has it wait for the second longest, topo's library.
+      - name: the scope resolves every member with the --workspace features; then no harness waits for its own library
         run: python3 scripts/cut-self-dev-deps.py ${{ matrix.scope }}
-      # A resolve, no compile (crates/gate-features/Cargo.toml).
-      - name: the scope resolves every member with the --workspace features
-        run: python3 scripts/check-gate-features.py ${{ matrix.scope }}
       - name: build
         id: build
         run: cargo nextest run --no-run --profile ci ${{ matrix.scope }}
@@ -706,10 +683,8 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: a member's unit-test harness does not wait for its own library (as in the test job)
+      - name: the scope resolves every member with the --workspace features; then no harness waits for its own library (as in the test job)
         run: python3 scripts/cut-self-dev-deps.py ${{ needs.filter.outputs.slow_scope }}
-      - name: the scope resolves every member with the --workspace features
-        run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
       # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
       - name: a 16 GB swap file (several big test crates may compile at once)
         run: |
@@ -1134,12 +1109,16 @@ jobs:
         id: cache
         with:
           shared-key: build-default
-      # rust-cache keeps no workspace member's artifacts, so each member is
-      # built with its sources blanked: the same graph and features, minutes
-      # of dependencies instead of the whole workspace's codegen, which the
-      # next push to main cancels or the runner's memory ends before it saves.
+      # Each member is built with its sources blanked: the same graph and
+      # features, minutes of dependencies instead of the whole workspace's
+      # codegen, which the next push to main cancels or the runner's memory
+      # ends before it saves. A blank build cannot be restored in place of a
+      # member's: rust-cache keeps no member's artifacts, and a checkout's
+      # files are newer than any that a cache holds.
       - name: build the dependency graph (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
+        # For `pipefail`: a failed metadata read would blank nothing.
+        shell: bash
         run: |
           cargo metadata --no-deps --format-version 1 \
             | jq -r '.packages[].targets[] | [.src_path, if any(.kind[]; endswith("lib") or . == "proc-macro") then "" else "fn main() {}" end] | @tsv' \
