@@ -1276,7 +1276,8 @@ impl Refusal {
     ///
     /// Those two buttons are the only hand that pushes
     /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], and
-    /// they are disabled exactly while this is `Some` — so the
+    /// they are disabled while this is `Some`, unless an open editor
+    /// takes the undo first (`ViewerApp::nothing_to_step`) — so the
     /// tooltip is the only place that sentence is ever read, and the
     /// status line is not a second surface for it.
     pub fn nothing_to_step(history: &History, direction: Step) -> Option<Self> {
