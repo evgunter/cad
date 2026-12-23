@@ -1,11 +1,11 @@
 ---
 id: a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face
 kind: issue
-title: A join's finish drops an edge tier 3 found lying on a face of its own solid, and only the question's pair budget refuses the body
+title: A join's finish drops an edge tier 3 found lying on a face of its own solid, and the question refuses the body for a tangency instead
 status: open
 branch: embedgate/a-join-refuses-an-unrecorded-coincidence
 opened: 2026-12-23
-priority: P1
+priority: P2
 ---
 
 ## Finding
@@ -14,11 +14,11 @@ Tier 3 finds an edge lying on a face of its own solid inside the face's corner a
 
 Its census does not find it again. Pass 4 reads straight edges against planar faces and reports without refusing; a line in a cylinder or cone face is read too; a curved edge against a face is read by no pass. So nothing says the body holds the coincidence.
 
-Shown by PR 9885's delta review: `closed(arch(0))`, 0.3 ε and 0.9 ε of `crates/step-import/tests/a_blade_over_a_floor.rs`, each alone in a file. The only refusal is `EmbeddingUncertified`, the question's pair budget, on faces 3v1 and 6v1. The same bodies beside a second solid refuse `UnrecordedContact`.
+Shown by PR 9885's delta review: `closed(arch(0))`, 0.3 ε and 0.9 ε of `crates/step-import/tests/a_blade_over_a_floor.rs`, each alone in a file. The question refuses it: `EmbeddingUncertified`, `TangencyUnread` at the edge's vertex (PR 10025; the pair budget before it). The same bodies beside a second solid refuse `UnrecordedContact`.
 
-## Why P1
+## Why it matters
 
-A budget is no reason to refuse a body. A cheaper walk, or a better reader of that pair, takes away the only thing that stops this one.
+The body is refused, but not for what is wrong with it: the message asks about a tangency, and tier 3 had found an overlap. The refusal rests on the question having no fact of the edge.
 
 Tier 3's facts do not hold the difference either: a vertex where an edge was found lying on a face reads the same as one with nothing along it (`Tier3Facts::edges_along` is empty at both), so a later reader cannot refuse for it.
 

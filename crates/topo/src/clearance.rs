@@ -1395,6 +1395,26 @@ pub enum EngineRefusal {
         /// The edge that leaves the other face there.
         edge: EdgeKey,
     },
+    /// **A tangency of the body that tier 3 has not read** (DESIGN
+    /// `[topology.tiers]`): the two faces share `vertex` alone, and
+    /// `edge` of one leaves it along a ray in the other, a plane face,
+    /// inside its corner there. No separator parts the two at order one,
+    /// and at order two the question is held to the validity check's own
+    /// reading of how the two part, which it makes for two edges along
+    /// one ray and not for an edge and a face. A refusal, not a finding
+    /// that they meet.
+    TangencyUnread {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the two share.
+        vertex: VertexKey,
+        /// The edge that leaves it tangent to the other face.
+        edge: EdgeKey,
+        /// Which of the two faces `edge` bounds.
+        of: Which,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair that no reading at the side decides. The blow-up
@@ -1553,6 +1573,16 @@ impl EngineRefusal {
             Self::OpensWithinBand { a, b, vertex, edge } => {
                 format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
             }
+            Self::TangencyUnread {
+                a,
+                b,
+                vertex,
+                edge,
+                of,
+            } => {
+                let of = of.name();
+                format!("first={a:?} second={b:?} {vertex:?} {of} {edge:?}")
+            }
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -1579,6 +1609,7 @@ impl EngineRefusal {
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
             Self::OpensWithinBand { .. } => "opens_within_band",
+            Self::TangencyUnread { .. } => "tangency_unread",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
@@ -1874,6 +1905,28 @@ impl EngineRefusal {
                      face's other edge there part at a chord that, levered, reads within the \
                      band, and no reading at the shared edge's far end parts them in a cell \
                      holding it"
+                )
+            }
+            Self::TangencyUnread {
+                a,
+                b,
+                vertex,
+                edge,
+                of,
+            } => {
+                let (on, along) = match of {
+                    Which::First => (a, b),
+                    Which::Second => (b, a),
+                };
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " share {vertex:?} alone, where edge {edge:?} of face {on:?} leaves along \
+                     face {along:?}, tangent to it inside its corner, and the validity check does \
+                     not read how an edge parts from a face there"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
