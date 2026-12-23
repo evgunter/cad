@@ -359,7 +359,9 @@ struct Slab {
     /// past the band, where its height over the cap's plane is the band to
     /// rounding. The feet are too near the trim to be placed off the cap, so
     /// the cells part the pair, reading the edge as it runs: a turned edge's
-    /// box is as thick as it is long.
+    /// box is as thick as it is long. That distance is under the level
+    /// ([`LEVEL`]) at every width, and it is the farthest the end wall stands
+    /// from the cap: where rests are asked, an edge of the wall has none.
     slant: [[FaceKey; 2]; 2],
     links: Links,
 }
@@ -530,22 +532,41 @@ fn hold(got: &[Reading<'_>], row: &Row) {
     }
 }
 
+/// Whether a slant pair asked alone reads as it stands ([`Slab::slant`]):
+/// embedded, or, where rests are asked, refused at an edge with none.
+fn slant_holds(pair: [FaceKey; 2], verdict: &Embedding, rests: bool) -> bool {
+    match verdict {
+        Embedding::Embedded => !rests,
+        Embedding::Refused(EngineRefusal::Sliver {
+            a,
+            b,
+            near: Some(near),
+            ..
+        }) => rests && names(*a, *b, pair) && matches!(near.stranger, StrangerPart::WholeEdge(_)),
+        _ => false,
+    }
+}
+
+/// One slant pair of a slab this wide, in this pose, with its verdict.
+type SlantReading = (f64, Pose, [FaceKey; 2], Embedding);
+
 /// **The slant pairs of each slab at the band's edge, moved in a generic
 /// pose ([`Pose::Turned`], [`Pose::Mirrored`]) and asked alone, are
-/// embedded** ([`Slab::slant`]): `(width, pose, which pair, its verdict)`.
-/// Red where a straight edge is read as its box: the pair then stalls with
-/// its low end at the edge's height, or spends its cuts.
-fn the_slant_pairs(got: &[(f64, Pose, usize, Embedding)], row: &Row) {
+/// embedded where no rest is asked, and refuse at an edge with no rest where
+/// one is** ([`slant_holds`]). Red at `Interval` where a straight edge is
+/// read as its box: the pair then stalls with its low end at the edge's
+/// height, or spends its cuts.
+fn the_slant_pairs(got: &[SlantReading], row: &Row) {
     let at_the_band = row.slabs.iter().filter(|s| s.1 == Height::AtTheBand);
     assert_eq!(
         got.len(),
         4 * at_the_band.count(),
         "two pairs of each slab at the band's edge, in two poses"
     );
-    for (width, pose, which, verdict) in got {
+    for (width, pose, pair, verdict) in got {
         assert!(
-            matches!(verdict, Embedding::Embedded),
-            "slant pair {which} of the slab {width} wide, {pose:?}, reads {verdict:?}"
+            slant_holds(*pair, verdict, row.rests),
+            "slant pair {pair:?} of the slab {width} wide, {pose:?}, reads {verdict:?}"
         );
     }
 }
@@ -570,8 +591,8 @@ macro_rules! every_pose {
                     verdict: asked!(body, body.faces().map(|(key, _)| key)),
                 });
                 if slab.1 == Height::AtTheBand && [Pose::Turned, Pose::Mirrored].contains(&pose) {
-                    for (which, pair) in faces.slant.into_iter().enumerate() {
-                        slant.push((slab.0, pose, which, asked!(body, pair)));
+                    for pair in faces.slant {
+                        slant.push((slab.0, pose, pair, asked!(body, pair)));
                     }
                 }
             }
@@ -605,9 +626,9 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 
 /// **A slab at the band's edge extruded in the turned frame reads as the
 /// one turned after it is finished**: the front wall and the top cap refuse
-/// at the band's edge, and each slant pair is embedded, though nothing moved
-/// the body. At `ε = 1e-12` the extrude door refuses this height, rounded
-/// under the band.
+/// at the band's edge, and each slant pair at an edge with no rest, though
+/// nothing moved the body. At `ε = 1e-12` the extrude door refuses this
+/// height, rounded under the band.
 #[test]
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
     // Wide enough that the cap's short edges have a rest, so that the wall's
@@ -628,7 +649,10 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
     assert_eq!(reads(&faces, &verdict), Some(Reads::BandGap), "{verdict:?}");
     for pair in faces.slant {
         let verdict = asked!(body, pair);
-        assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
+        assert!(
+            slant_holds(pair, &verdict, AT_F64.rests),
+            "{pair:?}: {verdict:?}"
+        );
     }
 }
 
