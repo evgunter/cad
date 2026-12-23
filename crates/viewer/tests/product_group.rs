@@ -76,7 +76,7 @@ fn findings(session: &DocSession) -> Vec<String> {
         .iter()
         .map(|f| {
             let said = match f.subject {
-                pncad::document::FindingSubject::Node(n) => viewer::tree::name_of(doc, n),
+                pncad::document::FindingSubject::Node(n) => viewer::nodes::name_of(doc, n),
                 ref other => format!("{other:?}"),
             };
             let evidence = format!("{:?}", f.evidence);
@@ -377,7 +377,7 @@ fn group_of(session: &DocSession) -> (RecipeNodeId, RecipeNodeId, Vec<RecipeNode
 }
 
 fn said(session: &DocSession, node: RecipeNodeId) -> String {
-    viewer::tree::name_of(session.committed_doc(), node)
+    viewer::nodes::name_of(session.committed_doc(), node)
 }
 
 /// The nodes of `before` are in `after` as they were.

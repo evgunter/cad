@@ -592,10 +592,17 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            2,
+            3,
             "`Span::place` reads the ends' sides at the seed, and whether the foot over \
              the span was held at an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`",
+             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
+             closest pair's polish at it",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "a row's chord takes its ends at points of the edge, near the places it asks \
+             for: any point of the edge will do",
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",

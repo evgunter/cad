@@ -47,7 +47,7 @@ use std::borrow::Cow;
 
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{decide_positive, prove};
+use geom_core::k_stats::{decide, decide_positive, prove};
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
@@ -117,10 +117,13 @@ pub enum Section<T: Real> {
     /// An edge's circle, or the circle nearest its ellipse, of its plane's
     /// section: the one about `centre`
     /// at `radius`, where the plane holds its mirror through the torus's
-    /// centre (a meridian's, a Villarceau circle's). A parallel's plane
-    /// is no parallel leg's to cross. Read as how much nearer a point is
-    /// to it than to its mirror, so an edge that stands off its torus is
-    /// told from its mirror as one on it is.
+    /// centre (a meridian's, a Villarceau circle's). Read as how much
+    /// nearer a point is to it than to its mirror, so an edge that stands
+    /// off its torus is told from its mirror as one on it is. A parallel
+    /// is its own mirror but for how far it stands off the torus, so the
+    /// reading tells nothing of one: a parallel leg that crosses its plane
+    /// crosses it at so shallow an angle that the root's reach is the
+    /// edge's whole turn, and has no place on it ([`OnSurface::place`]).
     Circle {
         /// The circle's centre.
         centre: Point3<T>,
@@ -165,8 +168,10 @@ impl<T: Decide> Section<T> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         match *self {
             Self::Whole => Ok(Sign::Positive),
-            // Each distance moves by at most the reach, so the
-            // difference by twice it.
+            // Read at the root alone. The leg's two roots are each other's
+            // mirror as the two circles are, one each circle's, and as
+            // near one as the other only where the leg stands at its
+            // extreme over the plane, which it is decided clear of.
             Self::Circle {
                 centre,
                 mirror,
@@ -174,7 +179,7 @@ impl<T: Decide> Section<T> {
             } => {
                 let off = |c: Point3<T>| ((y - c).norm() - radius).abs();
                 let nearer = off(mirror) - off(centre);
-                decide_reaching_signed(row, nearer, reach.map(|r| r + r), band)
+                decide_reaching_signed(row, nearer, None, band)
             }
             Self::Oval { foot, side } => decide((y - foot).dot(side)),
             Self::HalfPlane { .. } | Self::TubeSide { .. } | Self::Square { .. } => {
@@ -1288,7 +1293,7 @@ pub enum OnEdge<T> {
 }
 
 /// **A meeting's point and its reach**: every point the meeting could
-/// stand at is within `reach` metres of `point` (geom-core README,
+/// stand at is within `reach` of `point` ([`MeetingReach`]; geom-core README,
 /// DL5.2). A searched crossing's reach is the edge's length over the
 /// bracket its door proved holds it ([`crate::curve_face::Along`]); a
 /// leg's crossing of an edge's plane reaches as far along the leg as the
@@ -1300,22 +1305,40 @@ pub enum OnEdge<T> {
 #[derive(Clone, Copy, Debug)]
 pub struct Reached<V: Real> {
     point: Point3<V>,
-    reach: Option<V>,
-    along: bool,
+    reach: Option<MeetingReach<V>>,
+}
+
+/// **How far from its point a meeting could stand** ([`Reached`]), by what
+/// it is measured along.
+#[derive(Clone, Copy, Debug)]
+pub enum MeetingReach<V: Real> {
+    /// Metres along the curve met, the point on it, either way: a curve
+    /// read across an edge's plane.
+    Arc(V),
+    /// Metres in space.
+    Space(V),
+}
+
+impl<V: Real> MeetingReach<V> {
+    /// The reach as a distance in space, which an arc is no shorter than.
+    pub fn in_space(self) -> V {
+        match self {
+            Self::Arc(reach) | Self::Space(reach) => reach,
+        }
+    }
+
+    fn map<U: Real>(self, f: impl FnOnce(V) -> U) -> MeetingReach<U> {
+        match self {
+            Self::Arc(reach) => MeetingReach::Arc(f(reach)),
+            Self::Space(reach) => MeetingReach::Space(f(reach)),
+        }
+    }
 }
 
 impl<V: Real> Reached<V> {
     /// The point, and the reach about it.
-    pub fn into_parts(self) -> (Point3<V>, Option<V>) {
+    pub fn into_parts(self) -> (Point3<V>, Option<MeetingReach<V>>) {
         (self.point, self.reach)
-    }
-
-    /// Whether the point is on the curve met and the reach an arc length
-    /// of that curve about it, so that every point the meeting could stand
-    /// at is that far along the curve at most: a curve read across an
-    /// edge's plane. Otherwise the reach is a distance in space.
-    pub fn along_the_curve(&self) -> bool {
-        self.along
     }
 }
 
@@ -1391,7 +1414,7 @@ pub enum MeetRefusal<T: Real> {
     NoSquare,
     /// The edge is read by its plane on a surface that is no torus or
     /// spindle sheet, where how far it stands off the surface is not
-    /// read: a kernel fault.
+    /// read.
     NoTorus,
     /// A leg's crossing of an edge's plane came back searched, not
     /// solved (a line's or a circle's crossing of a plane is closed form),
@@ -1480,7 +1503,7 @@ struct Stand<T: Real> {
     /// ([`OnSurface::off_surface`]).
     off: T,
     /// How far along the curve from a root on the plane the edge's foot
-    /// may cross it, at most.
+    /// may cross it, at most ([`MeetingReach::Arc`]).
     reach: T,
 }
 
@@ -1611,7 +1634,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         co_surface(&span, &plane, band)
     }
 
-    /// **How far the edge's carrier stands off the torus or spindle sheet
+    /// **How far the edge's carrier stands off the torus or spindle
     /// `curve` is charted on**, in metres and at most, wherever on it:
     /// the two carriers' data compared in closed form, so an edge at
     /// rounding reads rounding. `None` on any other surface or for an
@@ -1628,7 +1651,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     ///   radius.
     /// - **An ellipse** is read as the circle nearest it, and stands
     ///   farther by its distance from that ([`Self::round`]).
-    fn off_surface(&self, curve: &SurfaceCurve<T>) -> Option<T> {
+    ///
+    /// On a sheet it is the distance from the whole spindle, whose tube
+    /// circles run on past the sheet's apexes: an edge's own span lies on
+    /// the sheet.
+    pub(super) fn off_surface(&self, curve: &SurfaceCurve<T>) -> Option<T> {
         let (major, minor, ring) = match curve.chart.arm() {
             ChartArm::Torus { major, minor } => (major, minor, true),
             ChartArm::Spindle { major, minor } => (major, minor, false),
@@ -1642,19 +1669,20 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let height = w.dot(axis);
             let across = w - axis * height;
             let out = across.norm();
-            // The centre's direction from the axis, short of a unit where
-            // the centre is too near the axis for any but the parallel.
-            let toward = across / out.max(minor.min(major.abs()) * T::from_f64(0.25));
-            let side = axis.cross(toward);
+            // By the axis the centre has no direction from it, and is
+            // compared with the parallel's alone, whose centre is there:
+            // the other two's stand `R` and `r` off.
+            let least = minor.min(major.abs()) * T::from_f64(0.25);
+            let side = axis.cross(across / out.max(least));
             let parallel = ((radius - major).powi(2) + height.powi(2)).sqrt() - minor;
             let parallel = parallel.abs() + out + radius * turn(normal, axis);
             let meridian = height.abs()
                 + (out - major.abs()).abs()
                 + (radius - minor).abs()
                 + radius * turn(normal, side);
-            let off = parallel.min(meridian);
+            let nearer = |other: T| (least - out).select_le_zero(parallel.min(other), parallel);
             if !ring {
-                return off;
+                return nearer(meridian);
             }
             let sin = minor / major;
             let cos = (T::one() - sin.powi(2)).sqrt();
@@ -1663,7 +1691,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 + (out - minor).abs()
                 + (radius - major).abs()
                 + radius * turn(normal, up + tip).min(turn(normal, up - tip));
-            off.min(villarceau)
+            nearer(meridian.min(villarceau))
         };
         if let Curve3::Spiric { frame, ring, .. } = *self.carrier {
             return Some(
@@ -1681,28 +1709,16 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// axis, its radius, and how far the carrier stands from it at most. A
     /// circle is its own; an ellipse's is at its mean semi-axis. `None` for
     /// any other kind.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn round(&self) -> Option<(Point3<T>, Vec3<T>, T, T)> {
-        match self.carrier {
-            Curve3::Circle(c) => Some((c.frame().origin(), c.axis(), c.radius(), T::zero())),
-            Curve3::Ellipse(e) => {
-                let half = T::from_f64(0.5);
-                let (u, v) = geom::Conic::semi_axes(e);
-                let at = |theta| geom::Conic::point_at(e, theta);
-                Some((
-                    at(T::zero()).mid(at(T::pi())),
-                    geom::Conic::axis_unit(e).get(),
-                    (u + v) * half,
-                    (u - v).abs() * half,
-                ))
-            }
-            Curve3::Line(_) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-                None
-            }
-        }
+        let conic = self.carrier.conic()?;
+        let half = T::from_f64(0.5);
+        let (u, v) = conic.semi_axes();
+        Some((
+            conic.point_at(T::zero()).mid(conic.point_at(T::pi())),
+            conic.axis_unit().get(),
+            (u + v) * half,
+            (u - v).abs() * half,
+        ))
     }
 
     /// **What the edge's stand off its surface leaves open of `curve`, a
@@ -1714,13 +1730,22 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// `√(k(2A − k))` a radian, `k` the depth, which over the stretch
     /// where the height is within `m` is least at `k = d − m`. So the
     /// stretch runs at most `m/√((d − m)(2A − d + m))` round from the
-    /// root.
+    /// root. `None` where the leg misses the plane by more than `m`, and so
+    /// the edge.
+    ///
+    /// By the plane of a torus's figure-eight the edge's oval and its
+    /// mirror stand within `m` of touching, and the surface's section may
+    /// join them. A leg through the join has its extreme there inside `m`.
     ///
     /// # Errors
     ///
     /// [`MeetRefusal::Grazes`]; [`MeetRefusal::NoTorus`] for a pair
     /// [`Self::off_surface`] does not read.
-    fn stand(&self, curve: &SurfaceCurve<T>, band: Band) -> Result<Stand<T>, MeetRefusal<T>> {
+    fn stand(
+        &self,
+        curve: &SurfaceCurve<T>,
+        band: Band,
+    ) -> Result<Option<Stand<T>>, MeetRefusal<T>> {
         let (Some(off), Some(plane), Shape::Circle(leg)) =
             (self.off_surface(curve), self.plane(), curve.shape)
         else {
@@ -1728,15 +1753,21 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         };
         let height = geom::Conic::height_along(&leg, plane.origin(), plane.axis());
         let (lo, hi) = height.extremes();
-        let past = hi.min(T::zero() - lo).abs() - off;
+        // The nearer extreme's depth, negative where the leg misses the
+        // plane.
+        let depth = hi.min(T::zero() - lo);
+        let misses = Sign::Negative
+            == decide(LEG_CLEAR, Margin::of(depth), band).map_err(MeetRefusal::Grazes)?;
+        let past = if misses { T::zero() - depth } else { depth } - off;
         decide_positive(LEG_CLEAR, Margin::of(past), band).map_err(MeetRefusal::Grazes)?;
-        // Where the leg misses the plane it has no root, and the reach is
-        // read by nothing: held off the root of a negative.
-        let rate = (past * (hi - lo - past)).max(T::zero()).sqrt();
-        Ok(Stand {
+        if misses {
+            return Ok(None);
+        }
+        let rate = (past * (hi - lo - past)).sqrt();
+        Ok(Some(Stand {
             off,
             reach: leg.radius() * off / rate,
-        })
+        }))
     }
 
     /// **The edge's own section of its plane** ([`Section`]), on the torus
@@ -1845,7 +1876,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 };
                 let reading = self.under(&carrier, span, endless, band);
                 if matches!(reading, Ok(CoSurface::Roots(_))) {
-                    stand = Some(self.stand(curve, band)?);
+                    let Some(crossed) = self.stand(curve, band)? else {
+                        return Ok(Met::Meets(Vec::new()));
+                    };
+                    stand = Some(crossed);
                 }
                 (reading, ends, Cow::Owned(carrier), span)
             }
@@ -1887,11 +1921,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 // of the root, and the edge is within its `off` of that.
                 let off = stand.map_or_else(T::zero, |stand: Stand<T>| stand.off);
                 let reach = match (reach, stand) {
-                    (reach, None) => reach,
-                    (None, Some(stand)) => Some(stand.reach),
-                    (Some(run), Some(stand)) => Some(run + stand.reach),
+                    (reach, None) => reach.map(MeetingReach::Space),
+                    (None, Some(stand)) => Some(MeetingReach::Arc(stand.reach)),
+                    (Some(run), Some(stand)) => Some(MeetingReach::Space(run + stand.reach)),
                 };
-                let from_edge = reach.map(|reach| reach + off);
+                let from_edge = reach.map(|reach| reach.in_space() + off);
                 let side = match joined_at {
                     Some(point) => section_at(point, from_edge),
                     None => m.place.decide(|_, point| section_at(point, from_edge)),
@@ -1928,8 +1962,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     at: Reached {
                         point: joined_at
                             .map_or_else(|| m.place.point(), |p| p.map(T::without_tangent)),
-                        reach: reach.map(T::without_tangent),
-                        along: stand.is_some() && joined_at.is_none(),
+                        reach: reach.map(|reach| reach.map(T::without_tangent)),
                     },
                     on_edge,
                     sided,
@@ -1970,8 +2003,9 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// Every carrier read here is parametrised by an angle about a centre
     /// (a conic's own, a spiric's the core circle's nearest point), at an
     /// arm `r` no less than its smaller semi-axis or its tube radius, its
-    /// least speed. A
-    /// point `a` from another is at most `π·a/r` round from it, so a place
+    /// least speed. A point `a` from one at the arm `r` or more is at most
+    /// `asin(a/r)` round from it, or any way round where `a` is past `r`:
+    /// under `π·a/r` either way. So a place
     /// inside or past the span is every such point's where the nearest
     /// end is farther round than that. The two are compared metered at the
     /// carrier's greatest speed, as the span's sides are.
@@ -2333,9 +2367,194 @@ mod tests {
         }
     }
 
+    /// The meridian of `torus()`'s tube at azimuth `u`, as an edge's circle.
+    fn meridian_edge(u: f64) -> Curve3<f64> {
+        SurfaceCurve::meridian(&on(&torus()), Point2::new(u, 0.0), true)
+            .unwrap()
+            .carrier()
+    }
+
+    /// **Which of a ring torus's two meridians a parallel crosses is read
+    /// by the side of the axis, over a box**: the torus 5 by 1.5, its tube
+    /// radius `± 1e-4`, at `Interval`, the parallel at tube angle 1
+    /// against the whole meridian edge at each of four azimuths. The
+    /// parallel crosses the edge's plane twice, once on the edge and once
+    /// on its mirror; one meeting is kept, on the edge's side, and nothing
+    /// is left undecided. Red with the edge's circle read as a distance
+    /// from its centre: zero on the edge, `1e-4` wide, in band.
+    #[test]
+    fn a_ring_meridians_side_is_decided_over_a_box() {
+        use geom_core::{Bounds, Interval, k_stats};
+        let boxed = |x: f64| {
+            if x == 1.5 {
+                Interval::from_bounds(x - 1e-4, x + 1e-4)
+            } else {
+                Interval::from_bounds(x, x)
+            }
+        };
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let surface = torus().fixture_at(geom_core::lift::Stated(&boxed));
+        let leg = SurfaceCurve::parallel(
+            &Charted::record(key(), &surface),
+            Point2::new(point(0.2), point(1.0)),
+            true,
+        )
+        .unwrap();
+        for u in [0.9, 2.3, -2.0, -0.6] {
+            let edge = meridian_edge(u).fixture_at(geom_core::lift::Stated(&boxed));
+            let span = (point(-3.0), point(3.0));
+            let on = OnSurface::edge(key(), &edge, span);
+            let (met, record) =
+                k_stats::detached(|| on.meet(&leg, || ((point(0.0), point(6.0)), false), ROW, b()));
+            let Ok(Met::Meets(meetings)) = met else {
+                panic!("azimuth {u}: {met:?}")
+            };
+            let [meeting] = &meetings[..] else {
+                panic!("azimuth {u}: one meeting, got {}", meetings.len())
+            };
+            let (at, _) = meeting.at.into_parts();
+            assert!(
+                at.x.lo() * u.cos() + at.y.lo() * u.sin() > 5.0 - 1.5,
+                "azimuth {u}: the meeting is on the edge's side of the axis"
+            );
+            assert!(meeting.sided, "azimuth {u}");
+            assert!(
+                record.recorded().escalations.is_empty(),
+                "azimuth {u}: {:?}",
+                record.recorded().escalations
+            );
+        }
+    }
+
+    /// **A near-horn ring's side is never read wrong.** A ring is minted
+    /// with `R − r` decided positive, so its innermost parallel stands past
+    /// `Kε` from the axis and its side is decided: read here at `1.1·Kε`,
+    /// on the meridian's own side and on its mirror's. A point nearer the
+    /// axis than any ring's is, as a wide box could hold, is undecided in
+    /// the band's gap and cannot be told within the zero. Red where such a
+    /// point is given a side, or a decided one the wrong side.
+    #[test]
+    fn a_near_horn_rings_side_is_never_read_wrong() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let least = 1.1 * band.escalate();
+        let ring = geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), z(), x()),
+            ring: geom::RingTorus::fixture(1.0, 1.0 - least, geom_core::Tol::witness()),
+        };
+        let charted = on(&ring);
+        let edge = SurfaceCurve::meridian(&charted, Point2::new(0.0, 0.0), true).unwrap();
+        let carrier = edge.carrier();
+        let section = OnSurface::edge(charted.key(), &carrier, (0.0, 1.0)).own_section(&edge);
+        let read = |x: f64| section.of_its_own(Point3::new(x, 0.0, 0.0), None, ROW, band);
+        for (side, sign) in [(1.0, Sign::Positive), (-1.0, Sign::Negative)] {
+            assert_eq!(
+                read(side * least).ok(),
+                Some(sign),
+                "the ring's own, {side}"
+            );
+            let gap = read(side * 0.25 * band.escalate());
+            assert!(
+                matches!(gap, Err(Unreached::InBand(_))),
+                "in the gap: {gap:?}"
+            );
+            assert_eq!(read(side * 0.25 * band.zero()).ok(), Some(Sign::Zero));
+        }
+    }
+
+    fn any_unit(rng: &mut test_utils::fuzz::Rng) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            if v.norm() > 0.2 && v.norm() < 1.0 {
+                return v.normalize();
+            }
+        }
+    }
+
+    /// A ring: fat, thin, near-horn or plain, its frame turned and its
+    /// centre up to `1e3` from the origin.
+    fn any_ring(
+        rng: &mut test_utils::fuzz::Rng,
+        band: Band,
+    ) -> (geom::Surface<f64>, Frame<f64>, f64, f64) {
+        let major = rng.log_uniform((4e3 * band.escalate()).max(1e-3), 1e3);
+        let gap = match rng.below(3) {
+            0 => rng.log_uniform(1.01 * band.escalate(), 1e3 * band.escalate()),
+            1 => major * rng.range(0.02, 0.98),
+            _ => major - rng.log_uniform(2.0 * band.escalate(), 0.02 * major),
+        };
+        let minor = major - gap;
+        let axis = any_unit(rng);
+        let seam = axis.cross(any_unit(rng)).normalize();
+        let far = [0.0, 1.0, 1e3][rng.below(3)];
+        let origin = Point3::origin() + any_unit(rng) * far;
+        let frame = Frame::new(origin, axis, seam);
+        (
+            geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+            },
+            frame,
+            major,
+            minor,
+        )
+    }
+
+    /// **A ring's meridian and its Villarceau circle are each told from
+    /// their mirror on every ring**, a thin and a near-horn one included:
+    /// no point of the circle is read as its mirror's and no point of the
+    /// mirror as the circle's, and each that stands past the band from the
+    /// other circle is told.
+    #[test]
+    fn a_rings_circles_are_told_from_their_mirrors() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let mut rng = test_utils::fuzz::start("on_surface_mirrors");
+        for i in 0..test_utils::fuzz::scaled(1000) {
+            let (surface, frame, major, minor) = any_ring(&mut rng, band);
+            let charted = on(&surface);
+            let leg = SurfaceCurve::parallel(&charted, Point2::new(0.0, 0.0), true).unwrap();
+            let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)));
+            let b = n.cross(a);
+            let sin = minor / major;
+            let cos = ((major - minor) * (major + minor)).sqrt() / major;
+            for (name, out, axis, radius) in [
+                ("meridian", major, b, minor),
+                ("Villarceau", minor, n * cos - b * sin, major),
+            ] {
+                let about = |side: f64| {
+                    let centre = frame.origin() + a * (out * side);
+                    let frame = Frame::new(centre, axis, a);
+                    Curve3::Circle(Circle::new(frame, geom_core::Size::fixture(radius)))
+                };
+                let (own, mirror) = (about(1.0), about(-1.0));
+                let section = OnSurface::edge(key(), &own, (-PI, PI)).own_section(&leg);
+                for t in [0.0, 0.3, 1.9, PI, 4.0] {
+                    for (circle, other, sign) in
+                        [(&own, -1.0, Sign::Positive), (&mirror, 1.0, Sign::Negative)]
+                    {
+                        let y = circle.eval(t);
+                        let centre = frame.origin() + a * (out * other);
+                        let far = ((y - centre).norm() - radius).abs();
+                        let got = section.of_its_own(y, None, ROW, band).ok();
+                        let what = format!(
+                            "{} #{i}: R {major:e} r {minor:e}, {name} at {t}, {far:e} from the other",
+                            test_utils::fuzz::replay()
+                        );
+                        let told = far > 1.01 * band.escalate();
+                        let undecided = matches!(got, None | Some(Sign::Zero));
+                        assert!(got == Some(sign) || !told && undecided, "{what}: {got:?}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The largest distance of a sample of `curve` from `surface`, read
     /// through the surface's chart: the foot's point against the sample.
-    fn off_surface(surface: &geom::Surface<f64>, curve: &SurfaceCurve<f64>) -> f64 {
+    fn farthest_sample(surface: &geom::Surface<f64>, curve: &SurfaceCurve<f64>) -> f64 {
         let carrier = curve.carrier();
         (0..16)
             .map(|i| {
@@ -2381,7 +2600,7 @@ mod tests {
             (plane(), SurfaceCurve::u_line(&on(&plane()), uv)),
         ];
         for (i, (surface, curve)) in built.iter().enumerate() {
-            let off = off_surface(surface, curve.as_ref().unwrap());
+            let off = farthest_sample(surface, curve.as_ref().unwrap());
             assert!(off < 1e-12, "family {i} lies {off:e} off its surface");
         }
     }
@@ -2594,6 +2813,36 @@ mod tests {
             (m.at.into_parts().0 - want).norm() < 1e-9,
             "{label}: {m:?}, want {want:?}"
         );
+    }
+
+    /// **A point is placed on an edge only where no end of it is in the
+    /// point's reach**, however long that is: about a unit circle, a point
+    /// `round` from the end of an arc and from the end of the arc's
+    /// complement, on the circle and a tenth inside it. A reach that holds
+    /// the end refuses the place, and a tenth of it does not.
+    ///
+    /// Mutants: the reach's turn without its `π`; with half of it.
+    #[test]
+    fn a_point_whose_reach_holds_an_edges_end_has_no_place() {
+        let circle = Curve3::circle(Point3::origin(), z(), geom_core::Size::fixture(1.0), x());
+        let end = circle.eval(0.0);
+        for round in [0.1_f64, 1.0, 2.0, 2.5, 3.0] {
+            for radius in [1.0, 0.9] {
+                let y = Point3::origin() + (circle.eval(-round) - Point3::origin()) * radius;
+                let reach = (y - end).norm() * (1.0 + 1e-6);
+                for (span, inside) in [((-6.0, 0.0), true), ((0.0, 0.2), false)] {
+                    let edge = OnSurface::edge(key(), &circle, span);
+                    let what = format!("{round} round at {radius}, on {span:?}");
+                    let held = edge.place(y, Some(reach), b());
+                    assert!(
+                        matches!(held, Err(MeetRefusal::Place(_))),
+                        "{what}: {held:?}"
+                    );
+                    let clear = edge.place(y, Some(0.1 * reach), b()).unwrap();
+                    assert_eq!(clear.is_some(), inside, "{what}: {clear:?}");
+                }
+            }
+        }
     }
 
     /// **A meeting past the edge's span is none** ([`OnSurface::meet`]'s
