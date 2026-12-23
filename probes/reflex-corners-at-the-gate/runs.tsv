@@ -1,0 +1,28 @@
+probe	switches	result
+tee A-B, 90 deg	0	refused 4v1/5v9 at 12v1, plane and cylinder
+tee A-B, 90 deg	384	refused, the same pair
+tee A-B, 90 deg	1024	refused, the same pair
+tee A-B, 90 deg	1536	refused 3v3/8v3 across 20v1, two cylinders
+tee A-B, 90 deg	1920	refused 3v3/8v3 across 20v1
+tee A-B, 90 deg	3584	built
+tee A-B, 60 deg	3584	built
+tee, all four operations, 120 deg	3584	built
+bore u rod	1536	refused 8v9/10v9 across 33v1, two cylinders
+bore u rod	3584	built
+bore and rod, the other three operations	3584	built
+tee u, the branch's seam at the nodes	3584	refused 3v3/4v1 across 14v1, two cylinders
+tee u, the branch's seam at the nodes	4096	built
+tee u, the branch's seam at the nodes	7680	built
+tee A-B, the branch's seam at the nodes	7680	built
+tee u and A-B, the main's seams at the nodes	7680	built
+tee u, both seams at the nodes	7680	built
+tee A-B, both seams at the nodes	7680	refused 3v1/6v5 at 5v1, half the rim outside the wall's corner
+both capped A-B and B-A, 60, 90 and 120 deg	1536	refused SecondOrder, two cylinders at a node
+both capped A-B, 90 deg	3584	stopped at 500 s on a cap (plane) against a cylinder at a vertex alone
+bore and half rod	3584	stopped at 500 s
+bore and half rod	7680	stopped, on a cap (plane) against a cylinder at a vertex alone
+cone face met on its axis, s = 0.6, A u B	0	refused, first 2v1/9v1 at 3v3, a cone's corner of 36 degrees
+cone face met on its axis, s = 0.6, A u B	384	refused, the same
+cone face met on its axis, s = 0.6, A u B	16	refused, first 6v1/11v1; the 36 degree pairs clear
+cone face met on its axis, s = 0.6, A u B	7696	refused, the same as under 16
+two cones, 20/50, 30/30 and 45/30 skew	0	A-B, B-A and u refused, the intersection built
