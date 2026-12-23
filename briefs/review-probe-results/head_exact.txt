@@ -1,0 +1,32 @@
+warning: ignoring --test-threads because --no-capture is specified
+   Compiling topo v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/head/crates/topo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 48.99s
+────────────
+ Nextest run ID 51f6952f-3661-4cd5-bbd5-52c6648dda39 with nextest profile: default
+    Starting 1 test across 2 binaries (6426 tests skipped)
+       START [         ] (1/1) topo torus_region::review_probe::probe_exact_patch_by_its_parallels
+
+running 1 test
+== exact patch by its parallels, band top 1e-9
+  at the origin: door                right   672 wrong    0 aside     0
+  at the origin: meridian            right  1344 wrong    0 aside     0
+  at the origin: parallel            right   448 wrong    0 aside   896
+  turned, 100 m off: door            right   672 wrong    0 aside     0
+  turned, 100 m off: meridian        right  1344 wrong    0 aside     0
+  turned, 100 m off: parallel        right   448 wrong    0 aside   896
+  TOTAL right 4928 wrong 0 aside 1792
+== exact patch by its parallels, band top 1e-8
+  at the origin: door                right   672 wrong    0 aside     0
+  at the origin: meridian            right  1344 wrong    0 aside     0
+  at the origin: parallel            right   452 wrong    0 aside   892
+  turned, 100 m off: door            right   672 wrong    0 aside     0
+  turned, 100 m off: meridian        right  1344 wrong    0 aside     0
+  turned, 100 m off: parallel        right   452 wrong    0 aside   892
+  TOTAL right 4936 wrong 0 aside 1784
+test torus_region::review_probe::probe_exact_patch_by_its_parallels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5051 filtered out; finished in 1.18s
+
+        PASS [   1.187s] (1/1) topo torus_region::review_probe::probe_exact_patch_by_its_parallels
+────────────
+     Summary [   1.195s] 1 test run: 1 passed, 6426 skipped

@@ -1188,6 +1188,8 @@ mod section_side_rows;
 #[cfg(test)]
 mod span_rows;
 #[cfg(test)]
+mod review_probe;
+#[cfg(test)]
 mod stand_rows;
 #[cfg(test)]
 mod thin_far_rows;

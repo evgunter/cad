@@ -1,0 +1,81 @@
+## A1_reach_is_stand_without_angle 
+   FAIL geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   FAIL topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   FAIL topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   FAIL topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 8578; ['TOTAL right 84978 wrong 5536 aside 15986', 'TOTAL right 37158 wrong 3042 aside 2040']
+## A2_reach_dropped 
+   FAIL geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   FAIL topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   FAIL topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   FAIL topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 9134; ['TOTAL right 88532 wrong 6068 aside 11900', 'TOTAL right 37210 wrong 3066 aside 1964']
+## A3_ellipse_whole_section 
+   FAIL geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   PASS topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 0; ['TOTAL right 71700 wrong 0 aside 34800', 'TOTAL right 34604 wrong 0 aside 7636']
+## A5_extreme_decision_dropped 
+   FAIL topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   PASS topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 0; ['TOTAL right 72762 wrong 0 aside 33738', 'TOTAL right 34604 wrong 0 aside 7636']
+## A6_ends_not_cleared 
+   FAIL topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 0; ['TOTAL right 71700 wrong 0 aside 34800', 'TOTAL right 34604 wrong 0 aside 7636']
+## A7_mirror_without_reach 
+   PASS geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   PASS topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 0; ['TOTAL right 71700 wrong 0 aside 34800', 'TOTAL right 34764 wrong 0 aside 7476']
+## M1_stand_halved 
+   FAIL geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   FAIL topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   FAIL topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 5014; ['TOTAL right 78996 wrong 3562 aside 23942', 'TOTAL right 35996 wrong 1452 aside 4792']
+## M3_depth_not_lessened 
+   PASS geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   PASS topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 300; ['TOTAL right 72022 wrong 84 aside 34394', 'TOTAL right 34752 wrong 216 aside 7272']
+## M6_turn_without_pi 
+   PASS geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
+   PASS topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_leg_whose_extreme_is_inside_the_stand_is_set_aside
+   PASS topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
+   PASS topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+   PASS topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+   my sweeps: WRONG lines 0; ['TOTAL right 71700 wrong 0 aside 34800', 'TOTAL right 34604 wrong 0 aside 7636']

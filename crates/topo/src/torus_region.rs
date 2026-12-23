@@ -526,6 +526,10 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
 mod leg_over_edge_rows;
 
 #[cfg(test)]
+#[path = "review_probe.rs"]
+mod review_probe;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;

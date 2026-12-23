@@ -1459,7 +1459,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     ///   radius.
     /// - **An ellipse** is read as the circle nearest it, and stands
     ///   farther by its distance from that ([`Self::round`]).
-    fn off_surface(&self, curve: &SurfaceCurve<T>) -> Option<T> {
+    pub(super) fn off_surface(&self, curve: &SurfaceCurve<T>) -> Option<T> {
         let (major, minor, ring) = match curve.chart.arm() {
             ChartArm::Torus { major, minor } => (major, minor, true),
             ChartArm::Spindle { major, minor } => (major, minor, false),

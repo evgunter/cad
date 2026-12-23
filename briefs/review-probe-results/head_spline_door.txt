@@ -1,0 +1,96 @@
+warning: ignoring --test-threads because --no-capture is specified
+   Compiling topo v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/head/crates/topo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 19s
+────────────
+ Nextest run ID 649b4097-e404-43b7-a515-aa445b9d2f04 with nextest profile: default
+    Starting 1 test across 2 binaries (6425 tests skipped)
+       START [         ] (1/1) topo torus_region::review_probe::probe_spline_strip_by_the_crest_at_the_door
+
+running 1 test
+WRONG door tube+ dv 1e-2 arc 0 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv 1e-2 arc 0 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv 1e-2 arc 0 k 50 side -1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 0 k 100 side -1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 0 k 300 side -1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 50 side -1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 100 side -1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 300 side -1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube+ dv 1e-1 arc 0 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv 1e-1 arc 0 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv 1e-1 arc 1 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv 1e-1 arc 1 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 50 side 1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 100 side 1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 300 side 1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 50 side 1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 100 side 1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 300 side 1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube+ dv -1e-1 arc 0 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv -1e-1 arc 0 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube+ dv -1e-1 arc 1 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube+ dv -1e-1 arc 1 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 50 side 1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 100 side 1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 300 side 1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 50 side 1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 100 side 1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 300 side 1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube- dv 1e-1 arc 0 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv 1e-1 arc 0 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv 1e-1 arc 1 k 10 side 1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv 1e-1 arc 1 k 20 side 1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 50 side -1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 100 side -1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 300 side -1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 50 side -1: 12.5 tops (1.250e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 100 side -1: 25.0 tops (2.500e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 300 side -1: 75.0 tops (7.500e-8 m) from the foot
+WRONG door tube- dv -1e-1 arc 0 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv -1e-1 arc 0 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+WRONG door tube- dv -1e-1 arc 1 k 10 side -1: 2.5 tops (2.500e-9 m) from the foot
+WRONG door tube- dv -1e-1 arc 1 k 20 side -1: 5.0 tops (5.000e-9 m) from the foot
+== spline strip by the crest, the door, band top 1e-9
+  exact door f64                     right   256 wrong    0 aside     0
+  moved door f64                     right   456 wrong   56 aside     0
+  TOTAL right 712 wrong 56 aside 0
+WRONG door tube+ dv 1e-2 arc 0 k 10 side -1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 0 k 20 side -1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 10 side -1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv 1e-2 arc 1 k 20 side -1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 10 side 1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 0 k 20 side 1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 10 side 1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube+ dv -1e-2 arc 1 k 20 side 1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 10 side 1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 0 k 20 side 1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 10 side 1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube- dv 1e-2 arc 1 k 20 side 1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 10 side -1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 0 k 20 side -1: 5.0 tops (5.000e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 10 side -1: 2.5 tops (2.500e-8 m) from the foot
+WRONG door tube- dv -1e-2 arc 1 k 20 side -1: 5.0 tops (5.000e-8 m) from the foot
+== spline strip by the crest, the door, band top 1e-8
+  exact door f64                     right   256 wrong    0 aside     0
+  moved door f64                     right   496 wrong   16 aside     0
+  TOTAL right 752 wrong 16 aside 0
+test torus_region::review_probe::probe_spline_strip_by_the_crest_at_the_door ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5050 filtered out; finished in 4.96s
+
+        PASS [   4.966s] (1/1) topo torus_region::review_probe::probe_spline_strip_by_the_crest_at_the_door
+────────────
+     Summary [   4.974s] 1 test run: 1 passed, 6425 skipped

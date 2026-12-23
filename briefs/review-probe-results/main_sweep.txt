@@ -1,0 +1,237 @@
+warning: ignoring --test-threads because --no-capture is specified
+   Compiling scalar-map-derive v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/scalar-map-derive)
+   Compiling quantity v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/quantity)
+   Compiling interval-transcendentals v0.1.0 (/tmp/claude-0/s/082970563444/scratchpad/base/interval-transcendentals)
+   Compiling dev-externals v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/dev-externals)
+   Compiling test-utils v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/test-utils)
+   Compiling geom-core v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/geom-core)
+   Compiling bvh v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/bvh)
+   Compiling geom v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/geom)
+   Compiling geom-brep v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/geom-brep)
+   Compiling topo v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/base/crates/topo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 16s
+────────────
+ Nextest run ID f15788c6-f719-49fa-93e9-9a62cf7351b4 with nextest profile: default
+    Starting 9 tests across 2 binaries (6411 tests skipped)
+       START [         ] (1/9) topo boolean::recl::tests::review_probe_a_sliver_at_an_edge_edge_site_refuses_typed
+
+running 1 test
+test boolean::recl::tests::review_probe_a_sliver_at_an_edge_edge_site_refuses_typed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 0.01s
+
+        PASS [   0.021s] (1/9) topo boolean::recl::tests::review_probe_a_sliver_at_an_edge_edge_site_refuses_typed
+       START [         ] (2/9) topo census::edge_view_review_probes::on_circle_and_line_span_panic_on_a_torn_curve_link
+
+running 1 test
+test census::edge_view_review_probes::on_circle_and_line_span_panic_on_a_torn_curve_link ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 0.00s
+
+        PASS [   0.011s] (2/9) topo census::edge_view_review_probes::on_circle_and_line_span_panic_on_a_torn_curve_link
+       START [         ] (3/9) topo splitting::rules::edge_view_review_probes::doors_miss_as_documented
+
+running 1 test
+test splitting::rules::edge_view_review_probes::doors_miss_as_documented ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 0.00s
+
+        PASS [   0.011s] (3/9) topo splitting::rules::edge_view_review_probes::doors_miss_as_documented
+       START [         ] (4/9) topo splitting::rules::edge_view_review_probes::straight_panics_on_a_torn_curve_link
+
+running 1 test
+test splitting::rules::edge_view_review_probes::straight_panics_on_a_torn_curve_link ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 0.00s
+
+        PASS [   0.011s] (4/9) topo splitting::rules::edge_view_review_probes::straight_panics_on_a_torn_curve_link
+       START [         ] (5/9) topo splitting::rules::edge_view_review_probes::wraps_reads_a_torn_curve_link_as_no
+
+running 1 test
+test splitting::rules::edge_view_review_probes::wraps_reads_a_torn_curve_link_as_no ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 0.00s
+
+        PASS [   0.011s] (5/9) topo splitting::rules::edge_view_review_probes::wraps_reads_a_torn_curve_link_as_no
+       START [         ] (6/9) topo torus_region::review_probe::probe_spiric_patch_at_the_default_band
+
+running 1 test
+== spiric patch, band (1e-9, 1e-8), stand 0.9e-9
+  exact off 1 door f64               right   280 wrong    0 aside    20
+  exact off 1 meridian+              right   265 wrong    0 aside    35
+  exact off 1 meridian-              right   265 wrong    0 aside    35
+  exact off 1 parallel+              right   300 wrong    0 aside     0
+  exact off 1 parallel-              right   300 wrong    0 aside     0
+  exact off 1.9 door f64             right   276 wrong    0 aside    12
+  exact off 1.9 meridian+            right   233 wrong    0 aside    55
+  exact off 1.9 meridian-            right   233 wrong    0 aside    55
+  exact off 1.9 parallel+            right   288 wrong    0 aside     0
+  exact off 1.9 parallel-            right   288 wrong    0 aside     0
+  exact off 1.98 door f64            right   268 wrong    0 aside    16
+  exact off 1.98 meridian+           right   215 wrong    0 aside    69
+  exact off 1.98 meridian-           right   215 wrong    0 aside    69
+  exact off 1.98 parallel+           right   284 wrong    0 aside     0
+  exact off 1.98 parallel-           right   284 wrong    0 aside     0
+  exact off 1.995 door f64           right   264 wrong    0 aside    16
+  exact off 1.995 meridian+          right   195 wrong    0 aside    85
+  exact off 1.995 meridian-          right   195 wrong    0 aside    85
+  exact off 1.995 parallel+          right   280 wrong    0 aside     0
+  exact off 1.995 parallel-          right   280 wrong    0 aside     0
+  exact off 1.9999 door f64          right   256 wrong    0 aside    12
+  exact off 1.9999 meridian+         right   162 wrong    0 aside   106
+  exact off 1.9999 meridian-         right   162 wrong    0 aside   106
+  exact off 1.9999 parallel+         right   268 wrong    0 aside     0
+  exact off 1.9999 parallel-         right   268 wrong    0 aside     0
+  moved off 1 door f64               right  3920 wrong    0 aside   280
+  moved off 1 meridian+              right  3710 wrong    0 aside   490
+  moved off 1 meridian-              right  3710 wrong    0 aside   490
+  moved off 1 parallel+              right  4172 wrong    0 aside    28
+  moved off 1 parallel-              right  4172 wrong    0 aside    28
+  moved off 1.9 door f64             right  3864 wrong    0 aside   168
+  moved off 1.9 meridian+            right  3264 wrong    0 aside   768
+  moved off 1.9 meridian-            right  3264 wrong    0 aside   768
+  moved off 1.9 parallel+            right  3972 wrong    0 aside    60
+  moved off 1.9 parallel-            right  3972 wrong    0 aside    60
+  moved off 1.98 door f64            right  3740 wrong    0 aside   236
+  moved off 1.98 meridian+           right  3016 wrong    0 aside   960
+  moved off 1.98 meridian-           right  3016 wrong    0 aside   960
+  moved off 1.98 parallel+           right  3868 wrong    0 aside   108
+  moved off 1.98 parallel-           right  3868 wrong    0 aside   108
+  moved off 1.995 door f64           right  3604 wrong    0 aside   316
+  moved off 1.995 meridian+          right  2721 wrong    0 aside  1199
+  moved off 1.995 meridian-          right  2721 wrong    0 aside  1199
+  moved off 1.995 parallel+          right  3760 wrong    0 aside   160
+  moved off 1.995 parallel-          right  3760 wrong    0 aside   160
+  moved off 1.9999 door f64          right  3336 wrong  188 aside   228
+  moved off 1.9999 meridian+         right  2208 wrong   24 aside  1520
+  moved off 1.9999 meridian-         right  2208 wrong   24 aside  1520
+  moved off 1.9999 parallel+         right  3448 wrong  232 aside    72
+  moved off 1.9999 parallel-         right  3448 wrong  232 aside    72
+  TOTAL right 93066 wrong 700 aside 12734
+test torus_region::review_probe::probe_spiric_patch_at_the_default_band ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 13.61s
+
+        PASS [  13.623s] (6/9) topo torus_region::review_probe::probe_spiric_patch_at_the_default_band
+       START [         ] (7/9) topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+
+running 1 test
+== spiric patch, band (0.5e-9, 1e-9), stand 0.9e-9
+  exact off 1 door f64               right   260 wrong    0 aside    40
+  exact off 1 meridian+              right   268 wrong    0 aside    32
+  exact off 1 meridian-              right   268 wrong    0 aside    32
+  exact off 1 parallel+              right   300 wrong    0 aside     0
+  exact off 1 parallel-              right   300 wrong    0 aside     0
+  exact off 1.9 door f64             right   256 wrong    0 aside    32
+  exact off 1.9 meridian+            right   251 wrong    0 aside    37
+  exact off 1.9 meridian-            right   251 wrong    0 aside    37
+  exact off 1.9 parallel+            right   288 wrong    0 aside     0
+  exact off 1.9 parallel-            right   288 wrong    0 aside     0
+  exact off 1.98 door f64            right   252 wrong    0 aside    32
+  exact off 1.98 meridian+           right   243 wrong    0 aside    41
+  exact off 1.98 meridian-           right   243 wrong    0 aside    41
+  exact off 1.98 parallel+           right   284 wrong    0 aside     0
+  exact off 1.98 parallel-           right   284 wrong    0 aside     0
+  exact off 1.995 door f64           right   248 wrong    0 aside    32
+  exact off 1.995 meridian+          right   231 wrong    0 aside    49
+  exact off 1.995 meridian-          right   231 wrong    0 aside    49
+  exact off 1.995 parallel+          right   280 wrong    0 aside     0
+  exact off 1.995 parallel-          right   280 wrong    0 aside     0
+  exact off 1.9999 door f64          right   238 wrong    0 aside    30
+  exact off 1.9999 meridian+         right   213 wrong    0 aside    55
+  exact off 1.9999 meridian-         right   213 wrong    0 aside    55
+  exact off 1.9999 parallel+         right   268 wrong    0 aside     0
+  exact off 1.9999 parallel-         right   268 wrong    0 aside     0
+  moved off 1 door f64               right  3569 wrong    0 aside   631
+  moved off 1 meridian+              right  3738 wrong    0 aside   462
+  moved off 1 meridian-              right  3738 wrong    0 aside   462
+  moved off 1 parallel+              right  2348 wrong    0 aside  1852
+  moved off 1 parallel-              right  2348 wrong    0 aside  1852
+  moved off 1.9 door f64             right  3381 wrong  100 aside   551
+  moved off 1.9 meridian+            right  3361 wrong  136 aside   535
+  moved off 1.9 meridian-            right  3361 wrong  136 aside   535
+  moved off 1.9 parallel+            right  2136 wrong   24 aside  1872
+  moved off 1.9 parallel-            right  2136 wrong   24 aside  1872
+  moved off 1.98 door f64            right  3156 wrong  220 aside   600
+  moved off 1.98 meridian+           right  3114 wrong  232 aside   630
+  moved off 1.98 meridian-           right  3114 wrong  232 aside   630
+  moved off 1.98 parallel+           right  2068 wrong  132 aside  1776
+  moved off 1.98 parallel-           right  2068 wrong  132 aside  1776
+  moved off 1.995 door f64           right  3021 wrong  300 aside   599
+  moved off 1.995 meridian+          right  2906 wrong  276 aside   738
+  moved off 1.995 meridian-          right  2906 wrong  276 aside   738
+  moved off 1.995 parallel+          right  1988 wrong  172 aside  1760
+  moved off 1.995 parallel-          right  1988 wrong  172 aside  1760
+  moved off 1.9999 door f64          right  2718 wrong  444 aside   590
+  moved off 1.9999 meridian+         right  2566 wrong  380 aside   806
+  moved off 1.9999 meridian-         right  2566 wrong  380 aside   806
+  moved off 1.9999 parallel+         right  1824 wrong  280 aside  1648
+  moved off 1.9999 parallel-         right  1824 wrong  280 aside  1648
+  TOTAL right 74449 wrong 4328 aside 27723
+test torus_region::review_probe::probe_spiric_patch_at_the_trims_band ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 18.46s
+
+        PASS [  18.473s] (7/9) topo torus_region::review_probe::probe_spiric_patch_at_the_trims_band
+       START [         ] (8/9) topo torus_region::review_probe::probe_villarceau_strip_at_the_default_band
+
+running 1 test
+== villarceau strip, band (1e-9, 1e-8), stand 0.9e-9
+  exact by a tangency door f64       right   448 wrong    0 aside     0
+  exact by a tangency meridian+      right   448 wrong    0 aside     0
+  exact by a tangency meridian-      right   448 wrong    0 aside     0
+  exact by a tangency parallel+      right   256 wrong    0 aside   192
+  exact by a tangency parallel-      right   256 wrong    0 aside   192
+  exact clear door f64               right   320 wrong    0 aside     0
+  exact clear meridian+              right   320 wrong    0 aside     0
+  exact clear meridian-              right   320 wrong    0 aside     0
+  exact clear parallel+              right   320 wrong    0 aside     0
+  exact clear parallel-              right   320 wrong    0 aside     0
+  moved by a tangency door f64       right  4288 wrong  192 aside     0
+  moved by a tangency meridian+      right  4480 wrong    0 aside     0
+  moved by a tangency meridian-      right  4480 wrong    0 aside     0
+  moved by a tangency parallel+      right   320 wrong  192 aside  3968
+  moved by a tangency parallel-      right   320 wrong  192 aside  3968
+  moved clear door f64               right  3200 wrong    0 aside     0
+  moved clear meridian+              right  3200 wrong    0 aside     0
+  moved clear meridian-              right  3200 wrong    0 aside     0
+  moved clear parallel+              right  2240 wrong    0 aside   960
+  moved clear parallel-              right  2240 wrong    0 aside   960
+  TOTAL right 31424 wrong 576 aside 10240
+test torus_region::review_probe::probe_villarceau_strip_at_the_default_band ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 3.68s
+
+        PASS [   3.688s] (8/9) topo torus_region::review_probe::probe_villarceau_strip_at_the_default_band
+       START [         ] (9/9) topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+
+running 1 test
+== villarceau strip, band (0.5e-9, 1e-9), stand 0.9e-9
+  exact by a tangency door f64       right   448 wrong    0 aside     0
+  exact by a tangency meridian+      right   448 wrong    0 aside     0
+  exact by a tangency meridian-      right   448 wrong    0 aside     0
+  exact by a tangency parallel+      right   384 wrong    0 aside    64
+  exact by a tangency parallel-      right   384 wrong    0 aside    64
+  exact clear door f64               right   320 wrong    0 aside     0
+  exact clear meridian+              right   320 wrong    0 aside     0
+  exact clear meridian-              right   320 wrong    0 aside     0
+  exact clear parallel+              right   320 wrong    0 aside     0
+  exact clear parallel-              right   320 wrong    0 aside     0
+  moved by a tangency door f64       right  4128 wrong  352 aside     0
+  moved by a tangency meridian+      right  4480 wrong    0 aside     0
+  moved by a tangency meridian-      right  4480 wrong    0 aside     0
+  moved by a tangency parallel+      right   352 wrong  352 aside  3776
+  moved by a tangency parallel-      right   352 wrong  352 aside  3776
+  moved clear door f64               right  3168 wrong   32 aside     0
+  moved clear meridian+              right  3200 wrong    0 aside     0
+  moved clear meridian-              right  3200 wrong    0 aside     0
+  moved clear parallel+              right  1056 wrong   32 aside  2112
+  moved clear parallel-              right  1056 wrong   32 aside  2112
+  TOTAL right 29184 wrong 1152 aside 11904
+test torus_region::review_probe::probe_villarceau_strip_at_the_trims_band ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5044 filtered out; finished in 3.79s
+
+        PASS [   3.802s] (9/9) topo torus_region::review_probe::probe_villarceau_strip_at_the_trims_band
+────────────
+     Summary [  39.662s] 9 tests run: 9 passed, 6411 skipped

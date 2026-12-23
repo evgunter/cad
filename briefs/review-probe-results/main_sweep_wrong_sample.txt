@@ -1,0 +1,169 @@
+WRONG moved off 1.9999 parallel+: tube+ offset 1.9999 past true v 3.141592653589793 k 1.05 side 1: 1.05 tops from the foot
+WRONG moved off 1.9999 parallel+: tube+ offset 1.9999 past true v 3.1416926535897933 k 3 side 1: 3.00 tops from the foot
+WRONG moved off 1.9999 parallel+: major+ offset 1.9999 past true v 3.1416926535897933 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.9999 meridian+: shift-x+ offset 1.9999 past true v 3.171592653589793 k 1.7 side -1: 1.05 tops from the foot
+WRONG moved off 1.9999 door f64: mixed+ offset 1.9999 past true v 3.141592653589793 k 3 side -1: 3.00 tops from the foot
+WRONG moved off 1.9999 parallel-: tube- offset 1.9999 past true v 3.171592653589793 k 2.2 side -1: 1.36 tops from the foot
+WRONG moved off 1.9999 door f64: major- offset 1.9999 past true v 3.141592653589793 k 4.5 side 1: 4.50 tops from the foot
+WRONG moved off 1.9999 door f64: shift-x- offset 1.9999 past true v 3.141592653589793 k 1.7 side 1: 1.70 tops from the foot
+WRONG moved off 1.9999 parallel-: shift-x- offset 1.9999 past true v 3.1416926535897933 k 6.1 side 1: 6.10 tops from the foot
+WRONG moved off 1.9999 door f64: tube+ offset 1.9999 past false v 3.141592653589793 k 2.2 side 1: 2.20 tops from the foot
+WRONG moved off 1.9999 parallel-: major+ offset 1.9999 past false v 3.141592653589793 k 1.05 side -1: 1.05 tops from the foot
+WRONG moved off 1.9999 parallel-: major+ offset 1.9999 past false v 3.1416926535897933 k 3 side -1: 3.00 tops from the foot
+WRONG moved off 1.9999 parallel-: shift-x+ offset 1.9999 past false v 3.1416926535897933 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.9999 parallel-: mixed+ offset 1.9999 past false v 3.1416926535897933 k 2.2 side -1: 2.20 tops from the foot
+WRONG moved off 1.9999 parallel-: tube- offset 1.9999 past false v 3.1416926535897933 k 1.7 side -1: 1.70 tops from the foot
+WRONG moved off 1.9999 meridian+: major- offset 1.9999 past false v 3.171592653589793 k 2.2 side 1: 1.36 tops from the foot
+WRONG moved off 1.9999 parallel+: shift-x- offset 1.9999 past false v 3.141592653589793 k 6.1 side 1: 6.10 tops from the foot
+WRONG moved off 1.9999 parallel+: mixed- offset 1.9999 past false v 3.141592653589793 k 2.2 side 1: 2.20 tops from the foot
+WRONG moved off 1.9 meridian-: tube+ offset 1.9 past true v 3.1416926535897933 k 1.3 side 1: 1.30 tops from the foot
+WRONG moved off 1.9 door f64: shift-x+ offset 1.9 past true v 3.141592653589793 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.9 meridian-: mixed+ offset 1.9 past true v 3.171592653589793 k 1.3 side -1: 1.29 tops from the foot
+WRONG moved off 1.9 door f64: major- offset 1.9 past true v 3.171592653589793 k 1.7 side 1: 1.69 tops from the foot
+WRONG moved off 1.9 door f64: shift-x- offset 1.9 past true v 3.171592653589793 k 2.2 side 1: 2.19 tops from the foot
+WRONG moved off 1.9 door f64: tube+ offset 1.9 past false v 3.171592653589793 k 2.2 side 1: 2.19 tops from the foot
+WRONG moved off 1.9 meridian+: major+ offset 1.9 past false v 3.1416926535897933 k 1.7 side -1: 1.70 tops from the foot
+WRONG moved off 1.9 door f64: shift-x+ offset 1.9 past false v 3.1416926535897933 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.9 meridian+: tube- offset 1.9 past false v 3.1416926535897933 k 2.2 side -1: 2.20 tops from the foot
+WRONG moved off 1.9 parallel+: shift-x- offset 1.9 past false v 3.171592653589793 k 1.3 side 1: 1.29 tops from the foot
+WRONG moved off 1.98 meridian+: tube+ offset 1.98 past true v 3.171592653589793 k 1.05 side 1: 1.03 tops from the foot
+WRONG moved off 1.98 meridian+: tube+ offset 1.98 past true v 3.1416926535897933 k 4.5 side 1: 4.50 tops from the foot
+WRONG moved off 1.98 meridian+: major+ offset 1.98 past true v 3.1416926535897933 k 2.2 side -1: 2.20 tops from the foot
+WRONG moved off 1.98 meridian+: shift-x+ offset 1.98 past true v 3.171592653589793 k 1.7 side -1: 1.66 tops from the foot
+WRONG moved off 1.98 meridian-: shift-x+ offset 1.98 past true v 3.1416926535897933 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.98 parallel-: mixed+ offset 1.98 past true v 3.171592653589793 k 1.3 side -1: 1.27 tops from the foot
+WRONG moved off 1.98 meridian-: tube- offset 1.98 past true v 3.171592653589793 k 1.3 side -1: 1.27 tops from the foot
+WRONG moved off 1.98 meridian+: tube- offset 1.98 past true v 3.1416926535897933 k 6.1 side -1: 6.10 tops from the foot
+WRONG moved off 1.98 meridian+: major- offset 1.98 past true v 3.1416926535897933 k 3 side 1: 3.00 tops from the foot
+WRONG moved off 1.98 parallel+: shift-x- offset 1.98 past true v 3.171592653589793 k 2.2 side 1: 2.15 tops from the foot
+WRONG moved off 1.98 parallel-: shift-x- offset 1.98 past true v 3.1416926535897933 k 1.7 side 1: 1.70 tops from the foot
+WRONG moved off 1.98 parallel+: mixed- offset 1.98 past true v 3.171592653589793 k 1.7 side 1: 1.66 tops from the foot
+WRONG moved off 1.98 meridian-: tube+ offset 1.98 past false v 3.171592653589793 k 1.7 side 1: 1.66 tops from the foot
+WRONG moved off 1.98 meridian+: major+ offset 1.98 past false v 3.171592653589793 k 1.05 side -1: 1.03 tops from the foot
+WRONG moved off 1.98 meridian+: major+ offset 1.98 past false v 3.1416926535897933 k 4.5 side -1: 4.50 tops from the foot
+WRONG moved off 1.98 meridian-: shift-x+ offset 1.98 past false v 3.171592653589793 k 2.2 side -1: 2.15 tops from the foot
+WRONG moved off 1.98 door f64: shift-x+ offset 1.98 past false v 3.1416926535897933 k 1.7 side -1: 1.70 tops from the foot
+WRONG moved off 1.98 meridian-: mixed+ offset 1.98 past false v 3.171592653589793 k 1.7 side -1: 1.66 tops from the foot
+WRONG moved off 1.98 meridian-: tube- offset 1.98 past false v 3.171592653589793 k 2.2 side -1: 2.15 tops from the foot
+WRONG moved off 1.98 meridian-: major- offset 1.98 past false v 3.171592653589793 k 1.3 side 1: 1.27 tops from the foot
+WRONG moved off 1.98 meridian+: major- offset 1.98 past false v 3.1416926535897933 k 6.1 side 1: 6.10 tops from the foot
+WRONG moved off 1.98 parallel-: shift-x- offset 1.98 past false v 3.171592653589793 k 3 side 1: 2.94 tops from the foot
+WRONG moved off 1.98 meridian+: shift-x- offset 1.98 past false v 3.1416926535897933 k 2.2 side 1: 2.20 tops from the foot
+WRONG moved off 1.98 parallel-: mixed- offset 1.98 past false v 3.171592653589793 k 2.2 side 1: 2.15 tops from the foot
+WRONG moved off 1.995 meridian+: tube+ offset 1.995 past true v 3.171592653589793 k 4.5 side 1: 4.17 tops from the foot
+WRONG moved off 1.995 door f64: tube+ offset 1.995 past true v 3.1416926535897933 k 8 side 1: 8.00 tops from the foot
+WRONG moved off 1.995 meridian-: major+ offset 1.995 past true v 3.1416926535897933 k 1.7 side -1: 1.70 tops from the foot
+WRONG moved off 1.995 parallel+: shift-x+ offset 1.995 past true v 3.141592653589793 k 8 side -1: 8.00 tops from the foot
+WRONG moved off 1.995 meridian+: shift-x+ offset 1.995 past true v 2.941592653589793 k 1.7 side -1: 1.06 tops from the foot
+WRONG moved off 1.995 meridian-: shift-x+ offset 1.995 past true v 3.1416926535897933 k 4.5 side -1: 4.50 tops from the foot
+WRONG moved off 1.995 door f64: mixed+ offset 1.995 past true v 3.171592653589793 k 1.7 side -1: 1.58 tops from the foot
+WRONG moved off 1.995 parallel-: mixed+ offset 1.995 past true v 3.1416926535897933 k 4.5 side -1: 4.50 tops from the foot
+WRONG moved off 1.995 meridian-: tube- offset 1.995 past true v 3.1416926535897933 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.995 door f64: major- offset 1.995 past true v 3.171592653589793 k 6.1 side 1: 5.65 tops from the foot
+WRONG moved off 1.995 parallel-: shift-x- offset 1.995 past true v 3.141592653589793 k 1.05 side 1: 1.05 tops from the foot
+WRONG moved off 1.995 meridian-: shift-x- offset 1.995 past true v 3.171592653589793 k 3 side 1: 2.78 tops from the foot
+WRONG moved off 1.995 door f64: shift-x- offset 1.995 past true v 3.1416926535897933 k 1.3 side 1: 1.30 tops from the foot
+WRONG moved off 1.995 door f64: mixed- offset 1.995 past true v 3.141592653589793 k 1.7 side 1: 1.70 tops from the foot
+WRONG moved off 1.995 parallel-: mixed- offset 1.995 past true v 3.1416926535897933 k 1.3 side 1: 1.30 tops from the foot
+WRONG moved off 1.995 door f64: tube+ offset 1.995 past false v 3.171592653589793 k 4.5 side 1: 4.17 tops from the foot
+WRONG moved off 1.995 meridian-: tube+ offset 1.995 past false v 3.1416926535897933 k 11.9 side 1: 11.90 tops from the foot
+WRONG moved off 1.995 meridian+: major+ offset 1.995 past false v 3.1416926535897933 k 2.2 side -1: 2.20 tops from the foot
+WRONG moved off 1.995 door f64: shift-x+ offset 1.995 past false v 3.141592653589793 k 8 side -1: 8.00 tops from the foot
+WRONG moved off 1.995 door f64: shift-x+ offset 1.995 past false v 2.941592653589793 k 1.7 side -1: 1.06 tops from the foot
+WRONG moved off 1.995 parallel+: shift-x+ offset 1.995 past false v 3.1416926535897933 k 6.1 side -1: 6.10 tops from the foot
+WRONG moved off 1.995 parallel-: mixed+ offset 1.995 past false v 3.171592653589793 k 2.2 side -1: 2.04 tops from the foot
+WRONG moved off 1.995 meridian-: mixed+ offset 1.995 past false v 3.1416926535897933 k 4.5 side -1: 4.50 tops from the foot
+WRONG moved off 1.995 meridian+: tube- offset 1.995 past false v 3.1416926535897933 k 1.7 side -1: 1.70 tops from the foot
+WRONG moved off 1.995 meridian-: major- offset 1.995 past false v 3.171592653589793 k 8 side 1: 7.41 tops from the foot
+WRONG moved off 1.995 parallel-: shift-x- offset 1.995 past false v 3.141592653589793 k 1.3 side 1: 1.30 tops from the foot
+WRONG moved off 1.995 parallel+: shift-x- offset 1.995 past false v 3.171592653589793 k 4.5 side 1: 4.17 tops from the foot
+WRONG moved off 1.995 parallel-: shift-x- offset 1.995 past false v 3.1416926535897933 k 1.7 side 1: 1.70 tops from the foot
+WRONG moved off 1.995 parallel-: mixed- offset 1.995 past false v 3.141592653589793 k 2.2 side 1: 2.20 tops from the foot
+WRONG moved off 1.995 meridian-: mixed- offset 1.995 past false v 3.1416926535897933 k 1.3 side 1: 1.30 tops from the foot
+WRONG moved off 1.9999 meridian-: tube+ offset 1.9999 past true v 3.171592653589793 k 8 side 1: 4.93 tops from the foot
+WRONG moved off 1.9999 meridian+: tube+ offset 1.9999 past true v 3.1416926535897933 k 8 side 1: 8.00 tops from the foot
+WRONG moved off 1.9999 meridian-: major+ offset 1.9999 past true v 3.171592653589793 k 14 side -1: 8.62 tops from the foot
+WRONG moved off 1.9999 meridian+: major+ offset 1.9999 past true v 3.1416926535897933 k 14 side -1: 14.00 tops from the foot
+WRONG moved off 1.9999 door f64: shift-x+ offset 1.9999 past true v 3.141592653589793 k 14 side -1: 14.00 tops from the foot
+WRONG moved off 1.9999 parallel+: shift-x+ offset 1.9999 past true v 3.171592653589793 k 11.9 side -1: 7.33 tops from the foot
+WRONG moved off 1.9999 parallel-: shift-x+ offset 1.9999 past true v 3.1416926535897933 k 1.7 side -1: 1.70 tops from the foot
+WRONG moved off 1.9999 parallel-: shift-x+ offset 1.9999 past true v 3.1416926535897933 k 20 side -1: 20.00 tops from the foot
+WRONG moved off 1.9999 parallel-: mixed+ offset 1.9999 past true v 3.141592653589793 k 14 side -1: 14.00 tops from the foot
+WRONG moved off 1.9999 meridian-: mixed+ offset 1.9999 past true v 3.171592653589793 k 11.9 side -1: 7.33 tops from the foot
+WRONG moved off 1.9999 parallel+: mixed+ offset 1.9999 past true v 3.1416926535897933 k 8 side -1: 8.00 tops from the foot
+WRONG moved off 1.9999 meridian+: tube- offset 1.9999 past true v 3.171592653589793 k 8 side -1: 4.93 tops from the foot
+WRONG moved off 1.9999 door f64: tube- offset 1.9999 past true v 3.1416926535897933 k 6.1 side -1: 6.10 tops from the foot
+WRONG moved off 1.9999 meridian+: major- offset 1.9999 past true v 3.171592653589793 k 14 side 1: 8.62 tops from the foot
+WRONG moved off 1.9999 door f64: major- offset 1.9999 past true v 3.1416926535897933 k 11.9 side 1: 11.90 tops from the foot
+WRONG moved off 1.9999 parallel-: shift-x- offset 1.9999 past true v 3.141592653589793 k 14 side 1: 14.00 tops from the foot
+WRONG moved off 1.9999 door f64: shift-x- offset 1.9999 past true v 3.171592653589793 k 8 side 1: 4.93 tops from the foot
+WRONG moved off 1.9999 parallel+: shift-x- offset 1.9999 past true v 3.1416926535897933 k 1.7 side 1: 1.70 tops from the foot
+WRONG moved off 1.9999 parallel+: shift-x- offset 1.9999 past true v 3.1416926535897933 k 20 side 1: 20.00 tops from the foot
+WRONG moved off 1.9999 parallel+: mixed- offset 1.9999 past true v 3.141592653589793 k 14 side 1: 14.00 tops from the foot
+WRONG moved off 1.9999 meridian+: mixed- offset 1.9999 past true v 3.171592653589793 k 11.9 side 1: 7.33 tops from the foot
+WRONG moved off 1.9999 door f64: mixed- offset 1.9999 past true v 3.1416926535897933 k 6.1 side 1: 6.10 tops from the foot
+WRONG moved off 1.9999 door f64: tube+ offset 1.9999 past false v 3.171592653589793 k 6.1 side 1: 3.76 tops from the foot
+WRONG moved off 1.9999 meridian-: tube+ offset 1.9999 past false v 3.1416926535897933 k 6.1 side 1: 6.10 tops from the foot
+WRONG moved off 1.9999 door f64: major+ offset 1.9999 past false v 3.171592653589793 k 11.9 side -1: 7.33 tops from the foot
+WRONG moved off 1.9999 meridian-: major+ offset 1.9999 past false v 3.1416926535897933 k 11.9 side -1: 11.90 tops from the foot
+WRONG moved off 1.9999 parallel+: shift-x+ offset 1.9999 past false v 3.141592653589793 k 14 side -1: 14.00 tops from the foot
+WRONG moved off 1.9999 meridian-: shift-x+ offset 1.9999 past false v 3.171592653589793 k 8 side -1: 4.93 tops from the foot
+WRONG moved off 1.9999 door f64: shift-x+ offset 1.9999 past false v 3.1416926535897933 k 1.3 side -1: 1.30 tops from the foot
+WRONG moved off 1.9999 door f64: shift-x+ offset 1.9999 past false v 3.1416926535897933 k 14 side -1: 14.00 tops from the foot
+WRONG moved off 1.9999 door f64: mixed+ offset 1.9999 past false v 3.141592653589793 k 11.9 side -1: 11.90 tops from the foot
+WRONG moved off 1.9999 parallel-: mixed+ offset 1.9999 past false v 3.171592653589793 k 11.9 side -1: 7.33 tops from the foot
+WRONG moved off 1.9999 meridian-: mixed+ offset 1.9999 past false v 3.1416926535897933 k 6.1 side -1: 6.10 tops from the foot
+WRONG moved off 1.9999 meridian-: tube- offset 1.9999 past false v 3.171592653589793 k 6.1 side -1: 3.76 tops from the foot
+WRONG moved off 1.9999 meridian+: tube- offset 1.9999 past false v 3.1416926535897933 k 6.1 side -1: 6.10 tops from the foot
+WRONG moved off 1.9999 meridian-: major- offset 1.9999 past false v 3.171592653589793 k 11.9 side 1: 7.33 tops from the foot
+WRONG moved off 1.9999 meridian+: major- offset 1.9999 past false v 3.1416926535897933 k 11.9 side 1: 11.90 tops from the foot
+WRONG moved off 1.9999 door f64: shift-x- offset 1.9999 past false v 3.141592653589793 k 11.9 side 1: 11.90 tops from the foot
+WRONG moved off 1.9999 meridian+: shift-x- offset 1.9999 past false v 3.171592653589793 k 8 side 1: 4.93 tops from the foot
+WRONG moved off 1.9999 meridian-: shift-x- offset 1.9999 past false v 3.1416926535897933 k 1.3 side 1: 1.30 tops from the foot
+WRONG moved off 1.9999 meridian-: shift-x- offset 1.9999 past false v 3.1416926535897933 k 14 side 1: 14.00 tops from the foot
+WRONG moved off 1.9999 parallel-: mixed- offset 1.9999 past false v 3.141592653589793 k 11.9 side 1: 11.90 tops from the foot
+WRONG moved off 1.9999 parallel+: mixed- offset 1.9999 past false v 3.171592653589793 k 11.9 side 1: 7.33 tops from the foot
+WRONG moved off 1.9999 meridian+: mixed- offset 1.9999 past false v 3.1416926535897933 k 6.1 side 1: 6.10 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta -0.25168025514207865 circle 0 k 20 side 1: 18.75 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.24268025514207864 circle 0 k 2.5 side 1: 2.35 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.24268025514207864 circle 1 k 2000 side -1: 2274.58 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta -0.26268025514207866 circle 1 k 20 side 1: 18.70 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.395272908731872 circle 1 k 2.5 side -1: 2.34 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 3.4042729087318717 circle 0 k 2000 side -1: 2245.65 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.384272908731872 circle 0 k 20 side 1: 18.80 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.25168025514207865 circle 0 k 2.5 side 1: 2.34 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.25168025514207865 circle 1 k 2000 side -1: 2261.49 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta -0.24268025514207864 circle 1 k 20 side 1: 18.80 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta -0.26268025514207866 circle 1 k 2.5 side -1: 2.34 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 3.395272908731872 circle 0 k 2000 side -1: 2258.63 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.4042729087318717 circle 0 k 20 side 1: 18.70 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta 3.384272908731872 circle 0 k 2.5 side 1: 2.35 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta 3.384272908731872 circle 1 k 2000 side -1: 2274.62 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 5.889586531581287 circle 1 k 20 side 1: 18.08 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta -0.25258025514207866 circle 1 k 2.5 side -1: 2.34 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta -0.25168025514207865 circle 0 k 2000 side -1: 1875.48 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta -0.24268025514207864 circle 0 k 20 side 1: 18.80 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.25278025514207864 circle 0 k 2.5 side 1: 2.34 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.25278025514207864 circle 1 k 2000 side -1: 1874.95 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta -0.26268025514207866 circle 1 k 20 side 1: 18.70 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.394372908731872 circle 1 k 2.5 side -1: 2.34 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 3.395272908731872 circle 0 k 2000 side -1: 1874.52 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.4042729087318717 circle 0 k 20 side 1: 18.70 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta 3.3941729087318717 circle 0 k 2.5 side 1: 2.34 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta 3.3941729087318717 circle 1 k 2000 side -1: 1875.05 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 3.384272908731872 circle 1 k 20 side 1: 18.80 tops from the foot
+WRONG moved clear door f64: tilt theta 3.7951914291880917 circle 1 k 2.5 side 1: 2.12 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 5.889586531581287 circle 0 k 2000 side -1: 1808.24 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta -0.25258025514207866 circle 0 k 20 side 1: 18.75 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.25168025514207865 circle 0 k 2.5 side 1: 2.34 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta -0.25168025514207865 circle 1 k 2000 side -1: 1875.48 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta -0.24268025514207864 circle 1 k 20 side 1: 18.80 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta -0.25278025514207864 circle 1 k 2.5 side -1: 2.34 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta -0.26268025514207866 circle 0 k 2000 side -1: 1870.16 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.394372908731872 circle 0 k 20 side 1: 18.75 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta 3.395272908731872 circle 0 k 2.5 side 1: 2.34 tops from the foot
+WRONG moved by a tangency door f64: shift-y theta 3.395272908731872 circle 1 k 2000 side -1: 1874.52 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 3.4042729087318717 circle 1 k 20 side 1: 18.70 tops from the foot
+WRONG moved by a tangency parallel+: shift-y theta 3.3941729087318717 circle 1 k 2.5 side -1: 2.34 tops from the foot
+WRONG moved by a tangency parallel-: shift-y theta 3.384272908731872 circle 0 k 2000 side -1: 1879.85 tops from the foot
+WRONG moved clear parallel-: tilt theta 3.7951914291880917 circle 0 k 20 side 1: 16.96 tops from the foot

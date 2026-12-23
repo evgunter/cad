@@ -1,0 +1,156 @@
+warning: ignoring --test-threads because --no-capture is specified
+   Compiling topo v0.0.0 (/tmp/claude-0/s/082970563444/scratchpad/head/crates/topo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 48.07s
+────────────
+ Nextest run ID c31ed35d-5e30-4830-80a1-38559f3aa2c6 with nextest profile: default
+    Starting 1 test across 2 binaries (6424 tests skipped)
+       START [         ] (1/1) topo torus_region::review_probe::probe_spline_arc_by_the_crest
+
+running 1 test
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 0 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 0 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 1 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 1 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-1 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-1 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-1 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-1 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 0 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 0 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 1 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 1 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-1 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-1 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-1 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-1 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 0 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 0 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 1 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 1 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-1 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-1 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-1 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-1 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 0 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 0 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 1 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 1 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-1 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-1 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-1 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-1 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 0 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 0 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 1 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 1 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-1 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-1 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-1 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-1 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 0 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 0 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 1 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 1 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-1 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-1 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-1 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-1 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 0 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 0 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 1 k 100 side 1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 1 k 100 side 1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-1 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-1 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-1 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-1 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 0 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 0 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 1 k 100 side -1 parallel+: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 1 k 100 side -1 parallel-: 25.0 tops (2.500e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-1 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-1 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-1 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-9 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-1 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-9 m) from the foot
+== spline arcs oblique to a crest, parallel legs, band top 1e-9
+  exact parallel+                    right   208 wrong    0 aside   112
+  exact parallel-                    right   208 wrong    0 aside   112
+  moved parallel+                    right   352 wrong   48 aside   240
+  moved parallel-                    right   352 wrong   48 aside   240
+  TOTAL right 1120 wrong 96 aside 704
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv 1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest 1.571 dv -1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv 1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube+ crest -1.571 dv -1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv 1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest 1.571 dv -1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 0 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 0 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 1 k 20 side 1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv 1e-2 arc 1 k 20 side 1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 0 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 0 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 1 k 20 side -1 parallel+: 5.0 tops (5.000e-8 m) from the foot
+WRONG spline tube- crest -1.571 dv -1e-2 arc 1 k 20 side -1 parallel-: 5.0 tops (5.000e-8 m) from the foot
+== spline arcs oblique to a crest, parallel legs, band top 1e-8
+  exact parallel+                    right   192 wrong    0 aside   128
+  exact parallel-                    right   192 wrong    0 aside   128
+  moved parallel+                    right   368 wrong   16 aside   256
+  moved parallel-                    right   368 wrong   16 aside   256
+  TOTAL right 1120 wrong 32 aside 768
+test torus_region::review_probe::probe_spline_arc_by_the_crest ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5049 filtered out; finished in 3.63s
+
+        PASS [   3.634s] (1/1) topo torus_region::review_probe::probe_spline_arc_by_the_crest
+────────────
+     Summary [   3.643s] 1 test run: 1 passed, 6424 skipped
