@@ -2,10 +2,11 @@
 id: editing-a-datum-says-it-changed-under-the-editor
 kind: issue
 title: typing a datum's offset reports 'Place: Datum 1 changed under the editor; it loaded the bundle again', as if someone else had changed it
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: E
+branch: ux/number-fields
 ---
 
 
