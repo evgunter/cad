@@ -4902,19 +4902,34 @@ pub fn line_holds<T: Decide>(
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> bool {
+    let off = |at| {
+        surfaces.map(|surface| {
+            crate::curve_face::carrier_distance::height(surface, at).map(|(off, _)| off)
+        })
+    };
+    let spare = holding_spare(line, ends, off, band);
+    let pick = geom_core::k_stats::choose("edge_line_holds", Margin::of(spare), "F59");
+    pick == geom_core::k_stats::Pick::Positive
+}
+
+/// **What a line holding an edge has to spare**: half the band's zero less
+/// the greatest distance of the edge's two `ends` from the line, and of the
+/// line there from the edge's two surfaces, each read by its signed
+/// distance from a point, `None` where it has none in closed form.
+fn holding_spare<T: Real>(
+    line: &geom::Line<T>,
+    ends: (Point3<T>, Point3<T>),
+    off: impl Fn(Point3<T>) -> [Option<T>; 2],
+    band: Band,
+) -> T {
     let mut miss = T::zero();
     for end in [ends.0, ends.1] {
         miss = miss.max(line.distance(end));
-        let at = line.at(line.param(end));
-        for surface in surfaces {
-            if let Some((off, _)) = crate::curve_face::carrier_distance::height(surface, at) {
-                miss = miss.max(off.abs());
-            }
+        for off in off(line.at(line.param(end))).into_iter().flatten() {
+            miss = miss.max(off.abs());
         }
     }
-    let spare = band.zero_width().at::<T>() * T::from_f64(0.5) - miss;
-    let pick = geom_core::k_stats::choose("edge_line_holds", Margin::of(spare), "F59");
-    pick == geom_core::k_stats::Pick::Positive
+    band.zero_width().at::<T>() * T::from_f64(0.5) - miss
 }
 
 impl<T: Decide> IntersectionDraft<T> {
