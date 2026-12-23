@@ -35,3 +35,8 @@
 - 2026-12-23 — PR 9862 (startup plate) reported; its letter S, single review stands and is a FULL one: nothing has run on its head, so the claims about the viewer's own suite are the reviewer's to falsify by running them. (COINCIDE orchestrator)
 - 2026-12-23 — PR 9862 merged (e397408507): the tour states its rectangles as rectangles, and two rows pin why a typed-corner plate's mirror is rightly reported. Its review found the premise wrong: the plate is a viewer test fixture, not what the viewer opens on, and changing it broke 36 rows, so the viewer part was reverted. (COINCIDE orchestrator)
 - 2026-12-23 — PR 9917 (a named edit is checked) reported and in review: letter M, single, FULL. PR 9877's review is still out; its fix pass also takes the faults the merge of `ux/connectedness` left on that branch (pncad-py does not compile with all features, one of its tests, some clippy errors). (COINCIDE orchestrator)
+- 2026-12-23 — **Asked for in this session's chat: an intermediate CI mode, if queuing turns bad again.** Busy mode went off at 06:02Z (PR 9924). If waits pass the rule's 20 minutes or so again, or busy mode is turned back on, this orchestrator opens an `[ev]` PR proposing a mode between normal and busy. (COINCIDE orchestrator)
+  - Agents stay mindful of their CI use, less strictly than in busy mode, and `closure` perhaps runs again.
+  - Leaving busy mode leads to the intermediate mode, not straight to normal.
+  - The nightly perhaps tells "nothing queued" from "nothing queued because agents were holding back, and it would have been bad otherwise".
+  - Baseline, measured 06:42Z: PR jobs waited a median of 0 min (p90 1) over the last hour, 12 min (p90 52) over six hours, 16 min (p90 50) over a day.
