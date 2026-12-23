@@ -707,8 +707,10 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
 }
 
 /// The far-corner row's settings: `(t, y0)`, then the gap in ε, then
-/// `xt`.
-const CORNER: [(f64, f64); 3] = [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)];
+/// `xt`. `Tb`'s height over `A`, `t·y0`, is a fixed length: the first
+/// setting's is 20ε at the coarsest ε read (1e-6), clear of the band's
+/// edge. The last one's is 2ε there, and its body does not build.
+const CORNER: [(f64, f64); 3] = [(1e-3, 2e-2), (0.1, 0.1), (1e-5, 0.2)];
 const CORNER_GAP: [f64; 4] = [0.5, 9.0, 11.0, 50.0];
 const CORNER_XT: [f64; 2] = [1.05, 1.5];
 
