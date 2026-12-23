@@ -112,7 +112,7 @@ fn region_at(body: &Body<f64>, face: FaceKey, y: f64) -> CellRegion {
 /// carrier, and its image does not lie on the edge.
 ///
 /// A cell `4ε` off the trim, inside the band, is placed where the error is
-/// under `ε`; none is `¼ε` off it. Moved `15ε` along `S_v`, the image of
+/// under `ε`, and one `¼ε` off it only where there is none. Moved `15ε` along `S_v`, the image of
 /// the edge on `y = 1` stands `15ε` past it, so a cell `27ε` inside that
 /// image is `12ε` off the edge: past the band and within the error, and
 /// not placed.
@@ -137,10 +137,16 @@ fn a_spline_tops_stops_read_how_far_it_was_moved() {
                         "{what}: {e:?} for {off:e}"
                     );
                 }
-                let near = region_at(&body, face, 0.25 * eps);
-                assert_eq!(near, CellRegion::Undecided, "{what}: ¼ε in");
+                // What the door resolves on a trim with no error to speak of.
+                let fine = 8.0 * geom_core::tolerance::ADMISSION_FLOOR;
+                let near = if s == 0.0 && 0.25 * eps > fine {
+                    CellRegion::Inside
+                } else {
+                    CellRegion::Undecided
+                };
+                assert_eq!(region_at(&body, face, 0.25 * eps), near, "{what}: ¼ε in");
                 if s < 1.0 {
-                    let inside = region_at(&body, face, 4.0 * eps);
+                    let inside = region_at(&body, face, (4.0 * eps).max(fine));
                     assert_eq!(inside, CellRegion::Inside, "{what}: 4ε in");
                 } else if s > 10.0 && how == "along" {
                     let within = region_at(&body, face, 1.0 - 27.0 * eps);

@@ -307,12 +307,13 @@ fn place<T: geom_brep::ScalarLanes>(
 /// half the `ε` it was certified at. An edge's nappe is read past the
 /// band's top, no less than the edge's own distance from the carrier.
 ///
-/// On a spline face the bottom stays `band`'s zero and the top is no less
-/// than twice it. Its door reads at the bottom what the body was certified
-/// at `band` on (the chart's closures, a fit's allowance), and its errors
-/// are measured ones, which can be under the door's own rounding. So a
-/// centre within `2ε` of the trim is undecided there, however small the
-/// error.
+/// On a spline face the errors are measured ones and can be under the
+/// door's own rounding, so it is placed at `(m, 2m)`, `m` the greatest or,
+/// where that is less, the [`geom_core::tolerance::ADMISSION_FLOOR`]: the
+/// band's headroom then covers a rounding, as a run's own does. A centre
+/// within `2m` of the trim is undecided there, however small the error. So
+/// is every centre where the door settles a chart's closure or a ring's
+/// place at `band` and not at `m`: it reads no trim then.
 ///
 /// The other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
@@ -334,7 +335,10 @@ fn placement_band<T: geom_core::Real>(
         }
     }
     let (zero, top) = match surface.spline_chart() {
-        Some(_) => (band.zero(), worst.max(2.0 * band.zero())),
+        Some(_) => {
+            let m = worst.max(geom_core::tolerance::ADMISSION_FLOOR);
+            (m, 2.0 * m)
+        }
         None => (worst / 2.0, worst),
     };
     if zero > 0.0 && top < band.escalate() {
