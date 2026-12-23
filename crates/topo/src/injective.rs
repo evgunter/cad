@@ -744,17 +744,90 @@ pub(crate) struct Rim {
 
 /// **A plane face's image of a curved edge, derived when first read**
 /// ([`plane_curve`]) and kept on the face's own [`Rim`], where a curved
-/// face's rim holds its stored row ([`Use::curve`]).
+/// face's rim holds its stored row ([`Use::curve`]). Not derived with the
+/// rim, because most edges are near no cell that asks.
 ///
-/// It is a function of the rim's carrier and span, its face's plane and
-/// the question's band, and a rim is lifted for one face and one question
-/// and not changed once a cell reads it, so nothing here can go stale. A
-/// copy of a rim keeps nothing: it is made to be changed, by the rows.
-///
-/// It is not derived with the rim, because most edges are near no cell
-/// that asks.
+/// It is kept with everything it was derived from ([`ImageOf`]), and read
+/// again only of the same: asked of a rim whose edge has changed, on
+/// another plane or at another band, it is derived afresh, as it is for a
+/// copy of the rim, which keeps nothing. What is kept may be that there is
+/// no image: a derivation refused is not tried again.
 #[derive(Debug, Default)]
-pub(crate) struct PlaneImage(std::sync::OnceLock<Option<Box<ChartCurve>>>);
+pub(crate) struct PlaneImage(std::sync::OnceLock<Box<ImageOf>>);
+
+/// A plane's image of an edge, and what it is an image of.
+#[derive(Debug)]
+struct ImageOf {
+    carrier: Curve3<Interval>,
+    span: (Interval, Interval),
+    /// [`closed`], which reads the rim's ends.
+    closed: bool,
+    plane: geom::Frame<Interval>,
+    band: Band,
+    image: Option<ChartCurve>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many plane images this thread has derived.
+    static IMAGES_DERIVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl ImageOf {
+    /// What `rim`, whose arc is `carrier` over `span`, is on the plane of
+    /// `frame`.
+    fn derived(
+        (carrier, span): (&Curve3<Interval>, (Interval, Interval)),
+        rim: &Rim,
+        plane: geom::Frame<Interval>,
+        band: Band,
+    ) -> Self {
+        #[cfg(test)]
+        IMAGES_DERIVED.set(IMAGES_DERIVED.get() + 1);
+        let closed = closed(rim);
+        let surface = Surface::Plane { frame: plane };
+        let image = geom_brep::chart_pcurve_over(carrier, span.0, span.1, &surface, band)
+            .ok()
+            .and_then(|row| ChartCurve::of(row, (span.0.lo(), span.1.hi()), closed));
+        Self {
+            carrier: carrier.clone(),
+            span,
+            closed,
+            plane,
+            band,
+            image,
+        }
+    }
+
+    /// Whether it is that rim's, on that plane at that band: each value
+    /// the same, end for end.
+    fn is_of(
+        &self,
+        (carrier, span): (&Curve3<Interval>, (Interval, Interval)),
+        rim: &Rim,
+        plane: geom::Frame<Interval>,
+        band: Band,
+    ) -> bool {
+        let same = |a: Interval, b: Interval| {
+            let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
+            ends(a) == ends(b)
+        };
+        let vec = |a: Vec3<Interval>, b: Vec3<Interval>| {
+            same(a.x, b.x) && same(a.y, b.y) && same(a.z, b.z)
+        };
+        let (p, q) = (self.plane.origin(), plane.origin());
+        self.band == band
+            && self.closed == closed(rim)
+            && same(self.span.0, span.0)
+            && same(self.span.1, span.1)
+            && same(p.x, q.x)
+            && same(p.y, q.y)
+            && same(p.z, q.z)
+            && vec(self.plane.axis(), plane.axis())
+            && vec(self.plane.u_ref(), plane.u_ref())
+            && self.carrier.same_content_by(carrier, same)
+    }
+}
 
 impl Clone for PlaneImage {
     fn clone(&self) -> Self {
@@ -11112,15 +11185,22 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 /// ([`chart_curve`]); `None` for a line, which the plane's readings take
 /// as a line. Derived for the first cell that reads it and kept with the
 /// rim ([`PlaneImage`]), so what it holds of its pieces
-/// ([`ChartCurve::holding`]) serves every cell after. `surface` is the
-/// plane of the rim's own face.
+/// ([`ChartCurve::holding`]) serves every cell after.
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
-    let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
-    let derive = || {
-        let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
-        ChartCurve::of(row, (t0.lo(), t1.hi()), closed(rim)).map(Box::new)
+    let (carrier, span) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
+    let Surface::Plane { frame } = *surface else {
+        return None;
     };
-    rim.plane_image.0.get_or_init(derive).as_deref().cloned()
+    let arc = (carrier, *span);
+    let kept = rim
+        .plane_image
+        .0
+        .get_or_init(|| Box::new(ImageOf::derived(arc, rim, frame, band)));
+    if kept.is_of(arc, rim, frame, band) {
+        kept.image.clone()
+    } else {
+        ImageOf::derived(arc, rim, frame, band).image
+    }
 }
 
 /// **The form [`present_curved`] reads an edge's chart curve in on
@@ -12519,9 +12599,10 @@ impl ChartCurve {
     /// pieces of its span kept with it and its clones
     /// ([`geom_brep::HeldRow`]), since the curve of a face's lifted
     /// boundary lives for one question and every cell near its edge asks
-    /// them again ([`runs`], [`wall_told`]). Each lift of a face, and each
-    /// use of the edge in it, holds its own. The ends [`Self::deck`] reads
-    /// are kept by nothing.
+    /// them again ([`runs`], [`wall_told`]). Each lift of a face holds its
+    /// own, and on a curved face each use of the edge in it; a plane face's
+    /// uses share the one its rim keeps ([`PlaneImage`]). The ends
+    /// [`Self::deck`] reads are kept by nothing.
     fn holding(
         row: geom_brep::Pcurve<Interval>,
         span: (f64, f64),
@@ -37121,9 +37202,8 @@ mod presentation_rows {
     /// **A plane derives its image of a curved edge once**
     /// ([`PlaneImage`]): read for two cells, a disk's rim hands both one
     /// curve, which holds its pieces for both. A copy of the rim derives its
-    /// own, and the two read alike, bit for bit. Red where the image is
-    /// derived for each reading, and where a copy keeps the image of the
-    /// rim it was copied from.
+    /// own. Red where the image is derived for each reading, and where a
+    /// copy keeps the image of the rim it was copied from.
     #[test]
     fn a_plane_derives_its_image_of_a_curved_edge_once() {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
@@ -37134,10 +37214,94 @@ mod presentation_rows {
         assert!(std::sync::Arc::ptr_eq(&first.row, &again.row), "one image");
         let copied = read(&rim.clone());
         assert!(!std::sync::Arc::ptr_eq(&first.row, &copied.row), "a copy");
-        for t in pieces_of(first.span(), PIECES) {
-            let bits = |c: &ChartCurve| c.at(t).map(|x| (x.lo().to_bits(), x.hi().to_bits()));
-            assert_eq!(bits(&first), bits(&copied), "at {t:?}");
+    }
+
+    /// **A kept image answers only for what it is of** ([`ImageOf::is_of`]):
+    /// a disk's rim is read, then asked with one thing changed, its band,
+    /// its plane's origin, axis or turn, its carrier, either end of its span or
+    /// its ends, and each time it answers what a rim never read before
+    /// does. Red where the image kept is given for any of them.
+    #[test]
+    fn a_kept_image_answers_only_for_what_it_is_of() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let y = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let placed = |at: f64, axis, u| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(at), iv0(0.0), iv0(0.0)), axis, u),
+        };
+        let plane = |at: f64, u| placed(at, z, u);
+        let rim_of = move |r: f64| {
+            let b = disk(r, x, true, geom_brep::FaceSense::ALONG);
+            b.edges.into_iter().next().expect("the disk's rim")
+        };
+        let wide = Band::linear_at(geom_core::Tol::witness(), 1e-3).expect("a band");
+        type Change = Box<dyn Fn(&mut Rim)>;
+        let nothing = || -> Change { Box::new(|_: &mut Rim| ()) };
+        let span = |lo: f64, hi: f64| -> Change {
+            Box::new(move |rim: &mut Rim| {
+                rim.arc.as_mut().expect("the rim's arc").1 = (iv0(lo), iv0(hi));
+            })
+        };
+        let carrier: Change = Box::new(move |rim: &mut Rim| rim.arc = rim_of(2.0).arc);
+        let ends: Change = Box::new(|rim: &mut Rim| rim.ends[1] = vertex(2));
+        for (what, change, surface, at) in [
+            ("nothing", nothing(), plane(0.0, x), band()),
+            ("the band", nothing(), plane(0.0, x), wide),
+            ("the plane's origin", nothing(), plane(0.5, x), band()),
+            ("the plane's axis", nothing(), placed(0.0, -z, x), band()),
+            ("the plane's turn", nothing(), plane(0.0, y), band()),
+            ("the carrier", carrier, plane(0.0, x), band()),
+            ("the span's start", span(1.0, TURN), plane(0.0, x), band()),
+            ("the span's end", span(0.0, 1.0), plane(0.0, x), band()),
+            ("the ends", ends, plane(0.0, x), band()),
+        ] {
+            let mut rim = rim_of(1.0);
+            let first = plane_curve(&floor(), &rim, band()).expect("the circle's image");
+            change(&mut rim);
+            let got = plane_curve(&surface, &rim, at).expect("an image");
+            let afresh = plane_curve(&surface, &rim.clone(), at).expect("an image");
+            let kept = std::sync::Arc::ptr_eq(&first.row, &got.row);
+            assert_eq!(kept, what == "nothing", "{what}");
+            assert_eq!(got.span(), afresh.span(), "{what}");
+            assert_eq!(got.closed, afresh.closed, "{what}");
+            for t in pieces_of(afresh.span(), PIECES) {
+                let bits = |c: &ChartCurve| c.at(t).map(|x| (x.lo().to_bits(), x.hi().to_bits()));
+                assert_eq!(bits(&got), bits(&afresh), "{what}, at {t:?}");
+            }
         }
+    }
+
+    /// **That an edge has no image is kept too, for that band alone**
+    /// ([`PlaneImage`]): a circle `1e-4` off the plane has none at the run's
+    /// band, asked twice and derived once; at a band of `1e-3` it has one.
+    /// Asked the other way round it has none at the run's band still. Red
+    /// where a refusal is derived again, or where one band's answer is given
+    /// at the other.
+    #[test]
+    fn a_plane_keeps_that_an_edge_has_no_image() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let wide = Band::linear_at(geom_core::Tol::witness(), 1e-3).expect("a band");
+        let above = || {
+            let b = disk(1.0, x, true, geom_brep::FaceSense::ALONG);
+            let mut rim = b.edges.into_iter().next().expect("the disk's rim");
+            let centre = Point3::new(iv0(0.0), iv0(0.0), iv0(1e-4));
+            let one = geom_core::Size::fixture(iv0(1.0));
+            rim.arc.as_mut().expect("the rim's arc").0 = Curve3::circle(centre, z, one, x);
+            rim
+        };
+        let rim = above();
+        let derived = |rim: &Rim, at: Band| {
+            let before = IMAGES_DERIVED.get();
+            let image = plane_curve(&floor(), rim, at).is_some();
+            (image, IMAGES_DERIVED.get() - before)
+        };
+        assert_eq!(derived(&rim, band()), (false, 1), "refused");
+        assert_eq!(derived(&rim, band()), (false, 0), "and kept refused");
+        assert_eq!(derived(&rim, wide), (true, 1), "at the wide band");
+        let rim = above();
+        assert_eq!(derived(&rim, wide), (true, 1), "the wide band first");
+        assert_eq!(derived(&rim, band()), (false, 1), "then the run's");
     }
 
     /// The plane `z = 0`, `u_ref = x`.
@@ -62953,19 +63117,21 @@ mod posed_rows {
     /// asked near each choice of its edges and vertices, over and over from
     /// one store. Every answer is what presenting it afresh gives, on the
     /// same surface, the sphere's or a pose's, and each is presented once.
-    /// Red where the key leaves out either side of the cell, the edges or
-    /// the vertices: two that differ in that alone are presented apart. A
-    /// piece told to read toward an edge is presented afresh and not kept.
+    /// Red where the key leaves out any end of the cell's two sides, the
+    /// edges or the vertices: two asks that differ in that alone are
+    /// presented apart. A
+    /// piece told to read toward an edge is presented afresh and not kept,
+    /// and so is one of another surface, boundary, extent, poses or band.
     /// What a level did not read is presented again after the next.
     #[test]
     fn a_kept_presentation_is_told_by_its_cell_and_what_it_is_near() {
         use kept::rows::{Tally, taken_by, words};
         let (s, b) = (sphere(), charted(triangle()));
         let faces = FacePoses::default();
-        let sides = |of: [(f64, f64); 2]| of.map(|side| side);
-        let cells: Vec<_> = sides([(1.29, 1.34), (0.2, 0.7)])
+        // `u`s and `v`s two that share an end and one that shares none.
+        let cells: Vec<_> = [(1.29, 1.34), (1.29, 1.31), (0.2, 0.7), (1.31, 1.34)]
             .into_iter()
-            .flat_map(|u| sides([(-0.03, 0.03), (0.1, 0.4)]).map(|v| (u, v)))
+            .flat_map(|u| [(-0.03, 0.03), (-0.03, 0.01), (0.1, 0.4), (0.01, 0.03)].map(|v| (u, v)))
             .collect();
         let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0], vec![1], vec![0, 1]]
             .into_iter()
@@ -63004,33 +63170,70 @@ mod posed_rows {
             cells.iter().map(each).collect()
         };
         let asked = cells.len() * nears.len();
-        let (fresh, kept) = (
-            Tally {
-                fresh: asked,
-                kept: 0,
-            },
-            Tally {
-                fresh: 0,
-                kept: asked,
-            },
-        );
+        let none = Tally::default();
+        let fresh = Tally {
+            fresh: asked,
+            ..none
+        };
+        let kept = Tally {
+            kept: asked,
+            ..none
+        };
         let (read, first) = taken_by(all);
         assert_eq!(first, fresh, "each is presented");
-        for (c, r) in cells.iter().zip(&read) {
-            for (n, w) in nears.iter().zip(r) {
-                eprintln!("{c:?} {n:?} {w}");
-            }
+        // Two asks that differ in one part of the key alone, presented apart.
+        for (part, one, other) in [
+            ("u's low end", (0, 0), (12, 0)),
+            ("u's high end", (0, 0), (4, 0)),
+            ("v's low end", (0, 0), (3, 0)),
+            ("v's high end", (0, 0), (1, 0)),
+            ("the edges", (0, 0), (0, 2)),
+            ("the vertices", (0, 0), (0, 1)),
+        ] {
+            assert_ne!(read[one.0][one.1], read[other.0][other.1], "{part}");
         }
         assert_eq!(taken_by(all).1, kept, "and then kept");
         store.age();
         assert_eq!(taken_by(all).1, kept, "through one level");
         store.age();
         assert_eq!(taken_by(all).1, kept, "and the next that reads them");
-        store.age();
-        store.age();
-        assert_eq!(taken_by(all).1, fresh, "a level that did not drops them");
+        let drops = taken_by(|| [store.age(), store.age()]).1;
+        let dropped = asked;
+        assert_eq!(drops, Tally { dropped, ..none }, "a level that did not");
+        assert_eq!(taken_by(all).1, fresh, "so each is presented again");
         let toward = || cells.iter().map(|&c| ask(c, &nears[0], Some(0))).count();
-        assert_eq!(taken_by(toward).1, Tally::default(), "toward an edge");
+        assert_eq!(taken_by(toward).1, none, "toward an edge");
+        // A store asked of another surface, boundary, poses, extent or band
+        // than its first answers for none of them.
+        let (t, c, others) = (sphere(), charted(triangle()), FacePoses::default());
+        let wide = Band::linear_at(Tol::witness(), 1e-3).expect("a band");
+        let ((cell, near), at) = ((cells[0], &nears[0]), band());
+        let (local, ball) = reach(&s, &b, cell);
+        for (what, surface, boundary, whole, face_poses, at) in [
+            ("nothing", &s, &b, false, &faces, at),
+            ("the surface", &t, &b, false, &faces, at),
+            ("the boundary", &s, &c, false, &faces, at),
+            ("the extent", &s, &b, true, &faces, at),
+            ("the poses", &s, &b, false, &others, at),
+            ("the band", &s, &b, false, &faces, wide),
+        ] {
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface,
+                whole,
+                boundary,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let poses = Poses::of(face_poses);
+            let taken = taken_by(|| {
+                let _ = store.present(&piece, &near.0, &near.1, at, &poses);
+            });
+            assert_eq!(taken.1.kept, usize::from(what == "nothing"), "{what}");
+        }
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel

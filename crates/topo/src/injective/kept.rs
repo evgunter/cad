@@ -4,34 +4,37 @@
 //! one cell meets several partners. Presenting is most of what a
 //! certificate costs, so the walk keeps what it presented.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::{
-    Band, Cache, Interval, Map, Origin, Piece, Poses, Presentation, Presented, Surface,
-    Unpresented, VertexKey, Zero, present,
+    Band, Boundary, Cache, FacePoses, Interval, Map, Origin, Piece, Poses, Presentation, Presented,
+    Surface, Unpresented, VertexKey, Zero, present,
 };
 
 /// **What one window's cells were presented as, for one question.**
 ///
-/// **What a presentation is a function of** ([`present`]'s arguments):
-/// - `piece`'s face, surface, whole-patch flag and boundary, the band and
-///   the face's poses: the window's and the question's, one for every cell
-///   a store is asked for, since a store is one window's;
-/// - `piece`'s rectangle, and its [`super::Local`] and ball, which the walk
-///   reads off the rectangle and the window alone
-///   (`clearance::piece_of`): keyed by the rectangle's bits;
-/// - the near edges and vertices, in order: keyed as they are;
-/// - the edge it is presented toward: a piece with one is read afresh, as
-///   is every piece that is no cell of the walk's. Only
-///   [`super::certify_cells`] hands a store on, so a grown piece
-///   ([`super::strip`]), whose local boundary is another rectangle's, never
-///   meets one.
+/// **What a presentation is a function of**, each part of [`present`]'s
+/// arguments, and how it is held:
+/// - the rectangle, the near edges and the near vertices, in order: the
+///   key ([`Asked`]);
+/// - the surface, the boundary, whether the window is the whole patch, the
+///   face's poses and the band: one for every cell of a window in a
+///   question, so kept once, with the store ([`Of`]). A piece that is not
+///   of them all is presented afresh and not kept;
+/// - the [`super::Local`] and the ball: functions of the rectangle and the
+///   window (`clearance::piece_of`), as `clearance::LocalMemo` holds the
+///   one by the same key. Only [`super::certify_cells`] hands a store on,
+///   for the walk's own cells, so a grown piece ([`super::strip`]), whose
+///   local boundary is another rectangle's, never meets one;
+/// - the edge it is presented toward: a piece with one is read afresh.
 ///
-/// Nothing a presentation reads changes while the question runs, so what is
-/// kept cannot go stale. What a kept one reads of its own rectangle
-/// ([`Cache`]) is kept with it.
+/// The store lives in one walk ([`crate::clearance`]'s `LocalMemo`), which
+/// borrows its windows throughout: nothing kept is read after a window has
+/// changed, and the addresses [`Of`] holds stay the windows' own. What a
+/// kept presentation reads of its own rectangle ([`Cache`]) is kept with
+/// it.
 ///
 /// **How much is kept.** What the last level of the walk read or presented
 /// and this one ([`KeptCells::age`]). A pair of this level holds a cell its
@@ -40,8 +43,20 @@ use super::{
 /// partner. It is at most a presentation for each cell of two levels' pairs.
 #[derive(Default)]
 pub(crate) struct KeptCells {
+    of: OnceCell<Of>,
     this: RefCell<Level>,
     last: RefCell<Level>,
+}
+
+/// What every presentation in a store is of: the window's surface, boundary
+/// and poses, by address, whether it is the whole patch, and the band.
+#[derive(Clone, Copy, PartialEq)]
+struct Of {
+    surface: *const Surface<Interval>,
+    boundary: *const Boundary,
+    poses: *const FacePoses,
+    whole: bool,
+    band: Band,
 }
 
 type Level = BTreeMap<Asked, Rc<Kept>>;
@@ -57,6 +72,10 @@ struct Asked {
 
 impl KeptCells {
     /// [`present`], taken once for a cell and what it is near.
+    ///
+    /// `poses` draws on its face's poses ([`Poses::of`]), as the walk's
+    /// certificate makes it; one that offers none ([`Poses::none`]) is
+    /// another ask, and no store's.
     pub(super) fn present<'h>(
         &self,
         piece: &Piece<'h>,
@@ -66,7 +85,14 @@ impl KeptCells {
         poses: &'h Poses<'_>,
     ) -> Result<Presentation<'h>, Unpresented> {
         let afresh = || present(piece, near_edges, near_vertices, band, poses);
-        if piece.toward.is_some() {
+        let of = Of {
+            surface: piece.surface,
+            boundary: piece.boundary,
+            poses: poses.face,
+            whole: piece.whole,
+            band,
+        };
+        if piece.toward.is_some() || *self.of.get_or_init(|| of) != of {
             return afresh();
         }
         let asked = Asked {
@@ -104,7 +130,10 @@ impl KeptCells {
     /// dropped.
     pub(crate) fn age(&self) {
         let this = core::mem::take(&mut *self.this.borrow_mut());
-        *self.last.borrow_mut() = this;
+        let dropped = self.last.replace(this);
+        #[cfg(test)]
+        rows::dropped(dropped.len());
+        drop(dropped);
     }
 }
 
@@ -112,8 +141,8 @@ impl KeptCells {
 enum Kept {
     Unpresented(Unpresented),
     Vacuous,
-    Of(KeptPiece),
-    Pair(KeptPiece, KeptPiece),
+    Of(Box<KeptPiece>),
+    Pair(Box<KeptPiece>, Box<KeptPiece>),
     Sectors(Vec<KeptPiece>),
 }
 
@@ -169,8 +198,8 @@ impl Kept {
         Some(match got {
             Err(why) => Self::Unpresented(why.clone()),
             Ok(Presentation::Vacuous) => Self::Vacuous,
-            Ok(Presentation::Of(p)) => Self::Of(piece(p)?),
-            Ok(Presentation::Pair(p, q)) => Self::Pair(piece(p)?, piece(q)?),
+            Ok(Presentation::Of(p)) => Self::Of(Box::new(piece(p)?)),
+            Ok(Presentation::Pair(p, q)) => Self::Pair(Box::new(piece(p)?), Box::new(piece(q)?)),
             Ok(Presentation::Sectors(ps)) => {
                 Self::Sectors(ps.iter().map(piece).collect::<Option<_>>()?)
             }
