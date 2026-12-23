@@ -545,7 +545,8 @@ fn the_first_spans_end_stands_for_its_stretch() {
     let e = Curve3::ellipse(centre, Vec3::unit_z(), a, b, Vec3::unit_x()).unwrap();
     let foot = -core::f64::consts::FRAC_PI_2;
     let line = Span::new(&l, (0.0, 0.5));
-    for past in [2.0, 20.0, 200.0].map(|past| past * k() * eps()) {
+    // The last as far as leaves the two well in each other's zero.
+    for past in [2.0 * k() * eps(), 20.0 * k() * eps(), 0.5 * eps().sqrt()] {
         let arc = Span::new(&e, (foot - 2.0, foot + past));
         let ends = [(&line, &arc, SpanEnd::Start), (&arc, &line, SpanEnd::Stop)];
         for (first, second, end) in ends {
