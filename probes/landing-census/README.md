@@ -49,8 +49,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `raw/kinds.py <test>...`: runs tests under the pair logger, which re-asks
   each pair of a slow ask alone and writes its face kinds and verdict;
 - `raw/pr-10100-gaps.txt`: V-NEAR and V-ARC-CORNER on `embedgate/gate-with-smooth-corners`
-  (04b48b49c0): for each pair refused, the corners at the vertex they share and the
-  least gap between the faces at a distance r from it, in metres (`raw/gap2.py`).
+  (04b48b49c0): for each pair refused, the shortest edge at the corner they share
+  (what says whether a finer floor helps), and below it the corners and the least gap between the faces at a distance r from it, in metres (`raw/gap3.py`).
   A curved edge's corner angle is its chord's;
 - `raw/cell-traces.tsv`: for 24 of the tests the trial still refuses, each finding
   with the cells that no face was presented on, from the traced runs of 2026-12-22
