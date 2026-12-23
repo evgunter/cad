@@ -5598,3 +5598,6 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - CLASS: a certificate comparison needs two widths. A box of rounding width finds what the two lanes record differently; a box of real width finds what the enclosure reads too loosely.
   - PR 9839's head under review is 503452c557.
 - 2026-12-23 00:45Z: the certification sweep moves to its own session (a test compile takes 6–7 GB of the lane's 15). It finishes the 78 cases left at ±ε/16, then runs the real-width sweep once 9839, the corner's gap and the solid rays are in.
+- 2026-12-23 01:10Z: **PR 9843** (a boxed loft certifies) is up, not frozen; it contains 9839's branch, so 9839 merges first. The m10_4 loft row certifies its one leaf; on a merge with the deletion both boxed lofts certify in 1.6 s.
+  - My condition "each chart's derivative uses its own row" was not enough: both normals use the plus row's tangent, and a gap `g` turns it by up to about `2pg` over a span's length. The impl charges that error to the sine, per piece. A fixture 0.38 wrong read as a decided touch without the charge.
+  - **A possible wrong answer,** found by its midpoint sweep: `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray` (P1; read, not reproduced). Landed here and dispatched to its own lane, `boxfinish/a-rings-side-is-decided`, reproduction first.
