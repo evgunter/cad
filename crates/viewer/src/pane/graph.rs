@@ -53,13 +53,6 @@ const ZOOM: (f32, f32) = (0.1, 4.0);
 /// The margin a fit leaves around the graph, in points.
 const FIT_MARGIN: f32 = 16.0;
 
-/// **What a fit adds around the graph**, both sides of both axes: the
-/// one spelling [`Camera::fit`] takes off a canvas and
-/// [`GraphClicks::wanted`] adds to a drawing.
-fn fit_margins() -> egui::Vec2 {
-    egui::Vec2::splat(2.0 * FIT_MARGIN)
-}
-
 /// A box's inner margin and the text size at zoom 1, in layout units.
 const PAD: f32 = 6.0;
 /// The text size at zoom 1.
@@ -117,7 +110,7 @@ impl Camera {
             };
         };
         let size = max - min;
-        let room = (canvas - fit_margins()).max(egui::Vec2::splat(1.0));
+        let room = (canvas - egui::Vec2::splat(2.0 * FIT_MARGIN)).max(egui::Vec2::splat(1.0));
         let zoom = (room.x / size.x.max(1.0))
             .min(room.y / size.y.max(1.0))
             .clamp(ZOOM.0, 1.0);
@@ -435,12 +428,6 @@ fn readout(row: &NodeRow, theme: &Theme, notation: Notation) -> Option<egui::Ric
 /// What a click in the graph asked for, and where the pointer is.
 #[derive(Debug, Default)]
 pub(crate) struct GraphClicks {
-    /// The height, in points, the pane would draw what it shows in at
-    /// zoom 1: its header, the drawing and the fit's margins. The app
-    /// gives the graph's tile this much up to a modest cap
-    /// (`ViewerApp::fit_graph_share`), and a fit zooms out into what
-    /// the tile has.
-    pub(crate) wanted: f32,
     /// A box clicked: a pick of its node, which an open tool takes.
     pub(crate) select: Option<RecipeNodeId>,
     /// A status indicator clicked: a link followed to its node, which
@@ -490,7 +477,6 @@ pub(crate) fn draw_graph(
         missed,
         fitted_for,
     } = view;
-    let top = ui.cursor().top();
     let (refit, submitted) = ui
         .horizontal(|ui| {
             ui.label(match graph.boxes().len() {
@@ -631,11 +617,7 @@ pub(crate) fn draw_graph(
         }
     }
 
-    let drawing = extent(layout, &shown).map_or(egui::Vec2::ZERO, |(min, max)| max - min);
-    let mut clicks = GraphClicks {
-        wanted: canvas.min.y - top + drawing.y + fit_margins().y,
-        ..GraphClicks::default()
-    };
+    let mut clicks = GraphClicks::default();
     // A box partly on the canvas takes clicks only there, and never those
     // of the header or of the pane under it.
     let clip = ui.clip_rect();
@@ -847,8 +829,7 @@ impl ViewerBehavior<'_> {
     /// ([`crate::session::DocSession::recipe_graph`]), each box
     /// wearing its node's row ([`draw_graph`]),
     /// and the ops its clicks name.
-    /// Answers the height the graph wants ([`GraphClicks::wanted`]).
-    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
+    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) {
         let (graph, around) = graph_around_sharing(self.session, self.failed_rows);
         let clicks = draw_graph(
             ui,
@@ -870,7 +851,6 @@ impl ViewerBehavior<'_> {
         if let Some(to) = clicks.followed {
             self.ops.push(SessionOp::Follow(Selection::Node(to)));
         }
-        clicks.wanted
     }
 }
 

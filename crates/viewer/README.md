@@ -987,9 +987,10 @@ decided
 
 G6 has the decision. **Where a box stands depends on the recipe's
 structure alone**, so every box has one size, and a long name is cut and
-never widens it. So a changed value moves nothing. The pane fits the
-graph until the user moves it or drags its divider, and then leaves it
-alone. A selection made elsewhere brings its box into view by the least
+never widens it. So a changed value moves nothing. The pane has the
+same share of the side panel whatever the graph holds, until the user
+drags its divider, so a node made moves nothing under it. It fits the
+graph until the user moves it, and then leaves it alone. A selection made elsewhere brings its box into view by the least
 pan, once it has a box to bring: a node just made gets its when the
 document that holds it is evaluated, and moving the strip by hand
 first calls that pan off. One made here does not pan, and one
