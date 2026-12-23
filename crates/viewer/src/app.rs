@@ -13068,18 +13068,19 @@ mod properties_pane_tests {
     }
 
     /// **No callout is drawn over the axes or the scale bar**: the plate
-    /// panned until its failed edges, and so their callouts, stand along
-    /// the viewport's foot, from one end of it to the other.
+    /// panned until its four failed edges, and so their callouts, crowd
+    /// along the viewport's foot. One alone stands over the scale bar's
+    /// strip, and is over the axes alone.
     ///
     /// *Red if* callouts are placed knowing nothing of the bearings.
     #[test]
     fn no_callout_is_over_the_axes_or_the_scale_bar() {
-        let mut driven = failing(WINDOW, 2, 0);
+        let mut driven = failing(egui::vec2(1280.0, 700.0), 4, 0);
         let home = driven.app.camera;
         let mut over = Vec::new();
         let mut near = 0;
-        for up in [0.05, 0.06, 0.07] {
-            for right in [-0.08, -0.06, -0.04, 0.0, 0.03, 0.06] {
+        for right in [0.0, 0.06] {
+            for up in [0.01, 0.03] {
                 let pan = crate::camera::CameraOp::Pan { right, up };
                 driven.app.camera = crate::camera::apply(&home, &pan).expect("a pan");
                 driven.quiet();
