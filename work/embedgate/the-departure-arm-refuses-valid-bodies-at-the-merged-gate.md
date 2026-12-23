@@ -129,3 +129,12 @@ filed as
 ## Trigger fired (2026-12-19)
 
 The row this was parked on, `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`, closed with PR 9516 (EMBEDCORNER). Opened for the re-measure the park asked for; not re-measured yet.
+
+## Adopted by EMBEDGATE (2026-12-22)
+
+Ev asked for it in chat: it is EMBEDCHART's one open P0, that program's
+orchestrator has stood down, and the gate's landing waits on this
+family. The row is moved with its id and body unchanged. The
+re-measure is owed on `embedgate/gate`'s current tip, together with the
+landing census. Fixes in a curved face's presentation stay inside
+EMBEDCHART's territory in `crates/topo/src/injective.rs`.
