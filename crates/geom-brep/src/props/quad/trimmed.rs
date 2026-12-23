@@ -9,7 +9,9 @@ use geom_core::spline::algebra;
 use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight};
 use geom_core::{Band, Decide};
 
-use super::cells::{HULL_BLOCKS_PER_SPAN, MeasureCells, knot_aligned_cuts, span_cells};
+use super::cells::{
+    HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_reach, knot_aligned_cuts, span_cells,
+};
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_slice, grid_slice_at,
     grid_vec, knots_inside, newton_cotes_weights, norm_hi, normal_partials, range_spans,
@@ -1226,13 +1228,8 @@ fn span_reads<'a>(breaks: &[f64], c: Collapse<'a>) -> Vec<SpanRead<'a>> {
     let mut out = Vec::new();
     for w in cuts.windows(2) {
         if w[0] < w[1] {
-            // The locator in `[a, b)`, which names the span: on a range
-            // an ulp wide the midpoint rounds up to `b`, which at the
-            // domain's end names no span
-            // ([`cell_midpoint`](super::cells::cell_midpoint)'s rule).
-            let m = geom::mid_param(w[0], w[1]);
             out.push(SpanRead::Span {
-                mid: if m < w[1] { m } else { w[0] },
+                mid: cell_locator(w[0], w[1]),
                 t: Interval::from_bounds(w[0], w[1]),
             });
         }
@@ -1546,10 +1543,10 @@ impl Column {
             below: vbreaks
                 .windows(2)
                 .filter(|b| b[1] > b[0] && b[1] <= vk)
-                .map(|b| (b[0], b[1], geom::mid_param(b[0], b[1])))
+                .map(|b| (b[0], b[1], cell_locator(b[0], b[1])))
                 .collect(),
             vk,
-            mid_v: geom::mid_param(vk, vk1),
+            mid_v: cell_locator(vk, vk1),
         }
     }
 }
@@ -1985,7 +1982,7 @@ fn exact_piece(
     q: f64,
 ) -> Interval {
     let mu = wu.len() - 1;
-    let mid_u = geom::mid_param(p, q);
+    let mid_u = cell_locator(p, q);
     let column = Column::under(vbreaks, cell_of(vbreaks, mid(chord.ell(pt(mid_u)))));
     let scale_u = pt(q) - pt(p);
     let mut acc = Interval::zero();
@@ -2501,8 +2498,7 @@ fn chord_polygon_area<'g>(
                 return (Interval::refused(), read, whole, f64::NAN);
             };
             let hu = q - p;
-            let um = geom::mid_param(p, q);
-            let top = ell(um);
+            let top = ell(geom::mid_param(p, q));
             let Some(column) = ParamRange::spanning(v0, top) else {
                 return (Interval::refused(), read, whole, f64::NAN);
             };
@@ -2513,7 +2509,7 @@ fn chord_polygon_area<'g>(
             // bound or to mis-read: the `(q − p)` factor below turns
             // this column into the rectangle `[p,q] × [v₀, ℓ(u_m)]`,
             // and the cell rule pads that rectangle directly.
-            let g_at = g_column(um);
+            let (g_at, reach_u) = (g_column(cell_locator(p, q)), cell_reach(p, q));
             let mut col = Interval::zero();
             for wc in
                 chord_area_cuts(column.start(), column.end(), &kvb, CHORD_AREA_CELLS).windows(2)
@@ -2523,10 +2519,10 @@ fn chord_polygon_area<'g>(
                     return (Interval::refused(), read, whole, f64::NAN);
                 };
                 let hv = c1 - c0;
-                let vm = geom::mid_param(c0, c1);
                 read += 1;
                 let (cell_g, cell_gu, cell_gv) = cell_reading(sub, cell_v);
-                let mean = widen(g_at(vm), 0.5 * hu * cell_gu + 0.5 * hv * cell_gv)
+                let pad = reach_u * cell_gu + cell_reach(c0, c1) * cell_gv;
+                let mean = widen(g_at(cell_locator(c0, c1)), pad)
                     .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
                 col = col + (pt(c1) - pt(c0)) * mean;
                 u_pads += 0.5 * hu.powi(2) * cell_gu * hv;
@@ -3213,7 +3209,7 @@ impl AreaRule<'_> {
             return Interval::refused();
         };
         let (hull, g_u, g_v) = self.cell(over_u, over_v);
-        let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+        let (um, vm) = (cell_locator(u.0, u.1), cell_locator(v.0, v.1));
         let at = match self.chart {
             Chart::Polynomial(c) => area_at(
                 c.su.as_ref(),
@@ -6777,6 +6773,8 @@ mod tests {
                 (0.5 - 0.1 * t, 0.5 + t, vec![0.2, 1.8]),
                 (0.5 - t, 0.5 - 0.5 * t, vec![0.2]),
                 (0.5 + 0.5 * t, 0.5 + t, vec![1.8]),
+                // An ulp wide, where the rounded middle is the knot.
+                (0.5f64.next_down(), 0.5, vec![0.2]),
             ] {
                 let (g, _) = rule.density(window(lo, hi), up);
                 for slope in &slopes {
@@ -7700,7 +7698,7 @@ mod tests {
     #[test]
     fn a_creased_charts_reads_hold_both_sides() {
         let mut rng = test_utils::fuzz::start("trim_creased_chart");
-        let mut crossed = 0usize;
+        let (mut crossed, mut ulps) = (0usize, 0usize);
         for case in 0..test_utils::fuzz::scaled(60) {
             let (pu, pv) = (1 + rng.below(3), 1 + rng.below(3));
             let (at_u, at_v) = (rng.range(0.2, 0.8), rng.range(0.2, 0.8));
@@ -7794,6 +7792,27 @@ mod tests {
                 }
             }
 
+            // The last floats before a crease the window comes up to lie on
+            // its left, however their middle rounds.
+            let before = |knots: &[f64], (lo, hi): (f64, f64)| {
+                let k = knots.first().filter(|k| lo < **k && **k <= hi)?;
+                Some((k.next_down(), *k))
+            };
+            let mut last = Vec::new();
+            last.extend(before(&iu, u).map(|ulp| (ulp, v)));
+            last.extend(before(&iv, v).map(|ulp| (u, ulp)));
+            ulps += last.len();
+            for (wu, wv) in last {
+                let (g, _) = rule.density(over(wu), over(wv));
+                let truth = chart.fg(wu.0, wv.0).1;
+                assert!(
+                    g.lo() - 1e-9 <= truth && truth <= g.hi() + 1e-9,
+                    "{label}: g({}, {}) = {truth} outside {g:?}",
+                    wu.0,
+                    wv.0
+                );
+            }
+
             let line = |x: f64| top.0 + (top.1 - top.0) * (x - u.0) / (u.1 - u.0);
             let floor = |_: f64| v.0;
             let coarse = reference::region(&chart, u, &floor, &line, 8);
@@ -7843,6 +7862,7 @@ mod tests {
             }
         }
         assert!(crossed >= 5, "{crossed} windows cross a crease");
+        assert!(ulps >= 5, "{ulps} windows come up to a crease");
     }
 
     /// **The rational chart's box reads enclose the chart.** Over every

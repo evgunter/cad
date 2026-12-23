@@ -257,6 +257,26 @@ pub(super) fn span_cells(kv: &KnotVector, cuts: &[f64]) -> Result<Vec<SpanCell>,
         .collect()
 }
 
+/// **The point that names the span of the cell `[lo, hi]`**, in `[lo, hi)`:
+/// the rounded midpoint unless that rounds up to `hi`, which on a cell an
+/// ulp wide is the next span's first knot, or no span at the domain's end;
+/// `lo` then. Of a cell of no width, that point.
+pub(super) fn cell_locator(lo: f64, hi: f64) -> f64 {
+    let m = geom::mid_param(lo, hi);
+    if m < hi { m } else { lo }
+}
+
+/// How far a point of the cell `[lo, hi]` lies from its [`cell_locator`]:
+/// half the cell, and the whole of it where the locator is its end.
+pub(super) fn cell_reach(lo: f64, hi: f64) -> f64 {
+    let h = hi - lo;
+    if cell_locator(lo, hi) > lo {
+        0.5 * h
+    } else {
+        h
+    }
+}
+
 /// The midpoint of the cell `[lo, hi]` as the composite flux rules read
 /// it: a locator in `[lo, hi)`, which names the cell's span, and the
 /// enclosure of the exact midpoint, at which the span is evaluated.
@@ -267,13 +287,11 @@ pub(super) fn span_cells(kv: &KnotVector, cuts: &[f64]) -> Result<Vec<SpanCell>,
 /// rectangle's edge, whose integrand's slope is near 1e18, that term
 /// outweighs the remainder. The exact midpoint lies in the cell, so the
 /// enclosure is clamped to it: the outward sum steps past an end on
-/// about a third of adjacent-float pairs. The locator is the rounded
-/// midpoint unless that rounds up to `hi`, which on a cell an ulp wide
-/// is the next span's first knot; `lo` then.
+/// about a third of adjacent-float pairs. The locator is
+/// [`cell_locator`]'s.
 pub(super) fn cell_midpoint(lo: f64, hi: f64) -> (f64, Interval) {
-    let m = geom::mid_param(lo, hi);
     (
-        if m < hi { m } else { lo },
+        cell_locator(lo, hi),
         geom::mid_param(pt(lo), pt(hi)).clamped_to(lo, hi),
     )
 }
