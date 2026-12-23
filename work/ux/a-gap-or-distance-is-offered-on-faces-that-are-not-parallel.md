@@ -2,11 +2,12 @@
 id: a-gap-or-distance-is-offered-on-faces-that-are-not-parallel
 kind: issue
 title: a gap or a distance between two faces that are not parallel is offered, commits, and then fails
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/measure-faces
+pr: 10145
 ---
 
 ## Finding

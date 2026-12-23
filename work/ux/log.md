@@ -4501,3 +4501,18 @@ run as PRs 10087 and 10098. The report is `reviews/10092.md` on `ux/briefs`.
   and why.
 - New rows: `a-kernel-refusal-writes-glyphs-the-viewer-cannot-draw`,
   `a-placement-values-refused-text-goes-unsaid-with-its-row`.
+
+**18:02Z. Three PRs landed as one tree, and three reviews are out.** PRs 10087,
+10098 and 10092 changed the same six files, so they were merged with one another
+first, tested once, and landed as three fast-forwards of docs over that tree.
+
+- **Class:** git called the merge of the last two clean, and it did not compile:
+  one took away a field that the other had begun to read. A merge is compiled
+  before it is pushed, conflict or none.
+- **Class:** the local gate had left out rustdoc, and a broken link stood on
+  main for a day because of it (PR 10094's, fixed with this landing). The local
+  gate runs it now.
+- In review, one full review each: PR 10145 (`ux/measure-faces`), PR 10158
+  (`ux/planes-drawn`), and the kernel half of PR 10160 (`ux/outline-held`),
+  whose reviewer reads the profile editor too once it is built. Still being
+  built: `ux/part-version`'s fixes, `ux/frame-cost`, `ux/narrow-window`.
