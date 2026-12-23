@@ -215,6 +215,11 @@ failure-output = "immediate-final"
 #    0.44 s  viewer app::properties_pane_tests::mate_marks::hovering_a_flat_face_draws_its_plane
 #    0.38 s  viewer app::properties_pane_tests::mate_marks::hovering_a_round_face_draws_the_axis_the_pick_would_give
 #    0.37 s  viewer app::properties_pane_tests::mate_marks::hovering_what_the_kind_does_not_read_draws_nothing_given
+#    1.90 s  viewer app::properties_pane_tests::mate_marks::given_reviewed::a_landed_mates_datum_side_is_drawn_through_the_role_it_reads
+#    2.04 s  viewer app::properties_pane_tests::mate_marks::given_reviewed::a_landed_axis_mate_draws_the_line_it_binds
+#    0.61 s  viewer app::properties_pane_tests::mate_marks::given_reviewed::a_first_pick_takes_the_kind_it_is
+#    2.37 s  viewer app::properties_pane_tests::mate_marks::given_reviewed::what_a_click_seats_is_what_the_hover_offered
+#    7.48 s  viewer app::properties_pane_tests::mate_marks::given_reviewed::every_pose_drawn_fits_the_mesh_it_is_drawn_beside
 # The failure callouts drawn still, over windows and failures (local
 # debug run alone):
 #    17.8 s  viewer app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest
