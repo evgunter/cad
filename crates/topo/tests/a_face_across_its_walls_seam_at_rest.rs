@@ -11,7 +11,7 @@ use geom::NurbsSurface;
 use geom_brep::Pcurve;
 use geom_core::Tol;
 use topo::construction::Construct;
-use topo::test_support::{barrel, barrel_solid, barrel_volume};
+use topo::test_support::{barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume};
 use topo::{Body, ValidationError, validate_geometric};
 
 fn tol() -> Tol {
@@ -78,10 +78,37 @@ fn a_seam_with_a_gap_and_a_period_that_rounds_are_measured() {
     measures(&barrel(1.1, 0.0), (0.33, 1.045), 1e-12);
 }
 
-/// The solid in `wall` cut at `cuts` finishes, and its volume is the closed
-/// form's to `within`, its enclosure holding it to that.
+/// **A face across the seam bounded by iso lines alone has its volume**: no
+/// image of it leaves the knot domain, and its loop, lifted to the cover,
+/// does.
+///
+/// *Breaks if* the rectangle lane takes the lifted loop for a rectangle of
+/// the net and reads the boundary cells' extension (up to `2.5e-2` off, with
+/// a half-width of `1e-14`).
+#[test]
+fn a_face_of_iso_rows_across_its_walls_seam_has_its_volume() {
+    for cuts in [
+        (0.3, 0.95),
+        (0.05, 0.95),
+        (0.2, 0.7),
+        (0.0625, 0.875),
+        (0.25, 0.5),
+        (0.001, 0.4),
+        (0.4, 0.999),
+    ] {
+        let body = barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), cuts, tol());
+        body_measures(body, cuts, 1e-12);
+    }
+}
+
+/// The solid in `wall` cut at `cuts` measures ([`body_measures`]).
 fn measures(wall: &NurbsSurface<f64>, cuts: (f64, f64), within: f64) {
-    let body = barrel_solid(wall, cuts, tol());
+    body_measures(barrel_solid(wall, cuts, tol()), cuts, within);
+}
+
+/// `body`, the barrel cut at `cuts`, finishes, and its volume is the closed
+/// form's to `within`, its enclosure holding it to that.
+fn body_measures(body: Body<f64>, cuts: (f64, f64), within: f64) {
     let body = topo::test_support::finished("the barrel", body, tol());
     let read = topo::test_support::pinned_volume("the barrel", &body, tol());
     let off = (read.volume - barrel_volume()).abs();

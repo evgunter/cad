@@ -265,7 +265,8 @@ fn minted<T: geom_core::Certifies>(
 /// at both scalars. On one whose columns stand past the band there is no
 /// seam to cross, and the carrier is off the wall.
 ///
-/// *Breaks if* the gap is read as zero; if a channel that does not close is
+/// *Breaks if* the gap is read as zero, or as a miss of the image to refine
+/// away; if a channel that does not close is
 /// followed on.
 #[test]
 fn a_crossing_charges_the_seams_gap_and_an_open_seam_is_none() {
@@ -273,6 +274,17 @@ fn a_crossing_charges_the_seams_gap_and_an_open_seam_is_none() {
     let carrier = section((0.2, 0.1), span);
     let parted = 0.4 * band().zero();
     let wall = tube_apart(parted);
+    // The gap is a jump that no refinement of the image takes up, so the
+    // image spends none on it: it is the closed wall's in size.
+    let size = |wall| {
+        let image = carrier_image(&carrier, span, wall, band());
+        image.map(|image| image.control().len())
+    };
+    let (closed, apart) = (size(&tube()), size(&wall));
+    assert!(
+        matches!((&closed, &apart), (Ok(a), Ok(b)) if a == b),
+        "{parted:e} m apart: {apart:?}, closed: {closed:?}"
+    );
     let envelopes = [
         minted(FittedLane::<f64>::certified(), &carrier, span, &wall)
             .map(|r| r.certificate().envelope),
@@ -545,4 +557,96 @@ fn an_image_is_cut_at_its_seams_and_laid_in_the_rectangle() {
     let laid = between_seams([(&wall, &over), (&both, &inside)], band()).unwrap();
     let laid = laid.unwrap();
     assert!(laid.len() == 2 && laid.iter().all(|[a, b]| a.domain() == b.domain()));
+}
+
+/// **Limb 3 across a seam answers for every piece** (C2.3): the tube has a
+/// box on each lap, and its least crossing angle is the least of the
+/// pieces', whichever holds it.
+///
+/// *Breaks if* a piece's clearance stands for the whole image's.
+#[test]
+fn a_tube_across_a_seam_has_the_least_angle_of_its_pieces() {
+    for (tilt, shallow_first) in [((0.4, 0.2), false), ((0.3, -0.3), true)] {
+        let read = |span| {
+            at_rest!(f64, section(tilt, span), span, tilt, tube())
+                .unwrap_or_else(|e| panic!("{tilt:?} over {span:?}: {e:?}"))
+        };
+        let (whole, first, last) = (read((0.8, 1.1)), read((0.8, 1.0)), read((1.0, 1.1)));
+        assert_eq!(whole.tube_boxes, 2, "{tilt:?}: a box a lap");
+        let [least, other] = if shallow_first {
+            [&first, &last]
+        } else {
+            [&last, &first]
+        }
+        .map(|l| l.tube_transversality);
+        let got = whole.tube_transversality;
+        assert!(
+            least < 0.5 * other && (got - least).abs() < 1e-9,
+            "{tilt:?}: {got} of {least} and {other}"
+        );
+    }
+}
+
+/// **A later piece's neighbourhood decides the rung** (C2.3): the edge
+/// crosses the seam of a creased wall and ends beside the crease at the
+/// origin, whose other leg stands close by. The tube that is one arc there
+/// is half as wide as the one that is over the edge's first lap alone.
+///
+/// *Breaks if* limb 3 reads the first piece only.
+#[test]
+fn a_piece_past_the_seam_narrows_the_tube() {
+    let ring = [
+        (0.15, 0.45),
+        (0.3, 0.9),
+        (0.3, 2.0),
+        (-2.0, 2.0),
+        (-2.0, -2.0),
+        (0.3, -2.0),
+        (0.3, -0.9),
+        (0.0, 0.0),
+        (0.15, 0.45),
+    ];
+    let mut knots = vec![0.0];
+    knots.extend((0..=8).map(|k| f64::from(k) / 8.0));
+    knots.push(1.0);
+    let wall = NurbsSurface::new(
+        KnotVector::clamped(knots, 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        ring.iter()
+            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect(),
+        vec![1.0; 18],
+    )
+    .unwrap();
+    // The locus `(0.3s, 0.9s, 0.1 + 1.2s)`, run from high `s` to low.
+    let run = Vec3::new(0.3, 0.9, 1.2);
+    let foot = Point3::new(0.0, 0.0, 0.1);
+    let carrier = Curve3::line(foot, geom::stated_direction(run / -run.norm()));
+    let unit = |v: Vec3<f64>| v / v.norm();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            foot,
+            unit(Vec3::new(-4.0, 0.0, 1.0)),
+            unit(Vec3::new(1.0, 0.0, 4.0)),
+        ),
+    };
+    let read = |from: f64, to: f64| {
+        let limbs = plane_nurbs_limbs(
+            &carrier,
+            (-from * run.norm(), -to * run.norm()),
+            &plane,
+            &wall,
+            geom_core::test_support::fixture_lever(1.0),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("from {from} to {to}: {e:?}"));
+        match limbs.tube {
+            crate::ssi::SsiTube::Chart { rung, .. } => (rung, limbs.tube_boxes),
+            other => panic!("from {from} to {to}: {other:?}"),
+        }
+    };
+    // The seam is at `s = 0.5`.
+    let (first, last, whole) = (read(0.6, 0.5), read(0.5, 0.01), read(0.6, 0.01));
+    assert_eq!((first.0, last.0, whole.0), (0.125, 0.0625, 0.0625));
+    assert_eq!(whole.1, last.1 + 1, "a box more, for the first lap's piece");
 }
