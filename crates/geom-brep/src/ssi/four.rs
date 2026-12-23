@@ -29,7 +29,7 @@ use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::certified_lo;
-use geom_core::{Bounds, CertifiedBounds, Interval, Point2, SpanLocate as _};
+use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
 use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
@@ -315,7 +315,7 @@ fn mean_value_excludes<T: CertifiedBounds>(
         m = m.holding(k, mid(x.0[k]));
     }
     let f = pair.residual(m);
-    let col = |c: usize| [0, 1, 2].map(|r| jac[r][c].middle().unwrap_or(f64::NAN));
+    let col = |c: usize| [0, 1, 2].map(|r| geom_core::interval::middle_of(jac[r][c]));
     let cross = |a: [f64; 3], b: [f64; 3]| {
         [
             a[1] * b[2] - a[2] * b[1],
@@ -386,7 +386,7 @@ fn image<T: CertifiedBounds>(
     }
     let f = pair.residual(m);
     let j: [[Interval; 3]; 3] = core::array::from_fn(|r| core::array::from_fn(|c| jac[r][free[c]]));
-    let jm: [[f64; 3]; 3] = j.map(|row| row.map(|v| v.middle().unwrap_or(f64::NAN)));
+    let jm: [[f64; 3]; 3] = j.map(|row| row.map(geom_core::interval::middle_of));
     let y = inverse3(jm)?;
     let d: [Interval; 3] =
         free.map(|k| Interval::from_bounds(x.0[k].0, x.0[k].1) - Interval::point(mid(x.0[k])));

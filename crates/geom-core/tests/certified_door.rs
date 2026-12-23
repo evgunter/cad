@@ -147,7 +147,11 @@ fn the_f64_door_refuses_exactly_its_nans() {
             "{tag} = {x}: the f64 door and f64 poison disagree"
         );
         if ok {
-            assert_eq!(x.certified_bracket().map(geom_core::Ends::pair), Some((x, x)), "{tag}: bracket moved");
+            assert_eq!(
+                x.certified_bracket().map(geom_core::Ends::pair),
+                Some((x, x)),
+                "{tag}: bracket moved"
+            );
             certified += 1;
         } else {
             refused += 1;
