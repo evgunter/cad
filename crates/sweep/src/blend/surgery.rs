@@ -208,6 +208,7 @@
 //! [`SourceFaces::kef_minted`], the one face-destroying door of this
 //! file and of the two open bands under `open/`.
 
+use geom_brep::Convexity;
 use geom_core::{OrthonormalizeError, RigidMotion, Size, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -231,7 +232,7 @@ use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, Stati
 use super::arms::{BallSection, Banded, BlendArm, TrimShape, frame_about, frame_along};
 use super::band_end::Turn;
 use super::battery::{
-    BatteryVerdict, Convexity, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
+    BatteryVerdict, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
 use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt};
@@ -7029,12 +7030,12 @@ mod tests {
 
     use topo::EdgeKey;
 
-    use super::super::battery::Convexity;
     use super::{BlendError, Breach, rim_trim_circles};
     #[cfg(debug_assertions)]
     use super::{BlendNaming, records_rooted};
     use crate::blend::arms::plane_sphere_blend;
     use crate::test_support::{L, cube};
+    use geom_brep::Convexity;
 
     /// **A contact arc's frame refuses typed where its arc degenerates**:
     /// a first foot at the centre has no seam (`V`), and with no stored

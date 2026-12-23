@@ -66,7 +66,7 @@
 
 use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
-use geom_brep::SurfaceSide;
+use geom_brep::{Convexity, SurfaceSide};
 use geom_core::UnitVec3;
 use geom_core::{
     Band, Bounds, Decide, Lever, Margin, MarginDiag, OrthonormalizeError, Point3, Real, Sign, Size,
@@ -220,11 +220,6 @@ pub(crate) fn classified<T: Bounds>(
 /// along each link: the certification schedule's, so the battery and
 /// the certificate look at the same places.
 pub const CHAIN_SAMPLES: u32 = geom_brep::CERT_SAMPLES;
-
-/// Which way the material wedge turns along a chain: the fold's verdict
-/// on each link ([`geom_brep::WedgeVerdict::Crease`], or the end of a
-/// cusp or slit), whose convex side is the material's.
-pub use geom_brep::Convexity;
 
 /// The sense bit a blend face on a chain of this convexity mints with —
 /// read off the STORED convexity verdict, never off a sampled normal

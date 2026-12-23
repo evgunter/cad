@@ -102,7 +102,7 @@ fn every_pcurve_mint_error_arm_names_a_recourse() {
             cause,
         },
         PcurveMintError::Band(band_error),
-        PcurveMintError::PlaceholderChart {
+        PcurveMintError::PendingChart {
             face: FaceKey::default(),
         },
     ];

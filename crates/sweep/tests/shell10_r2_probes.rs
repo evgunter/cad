@@ -276,10 +276,11 @@ fn r2_e2e_four_solids_hollowed_once_then_one_opened() {
 /// **E2E 3 — the axial door naming one solid of two, the other wearing
 /// a chart the whole-body mint refuses.** A consumer can put any
 /// surface on a face through `set_face_surface`; the box's first face
-/// becomes a cylinder it does not lie on. Tier 2 is clean, the base's
-/// whole-body mint refuses the body, the head's door builds; the box
-/// is deep-identical, and the vessel comes out BIT-identical to the
-/// same vessel offset alone — no reader of the door reached the box.
+/// becomes a cylinder it does not lie on. Tier 2 is clean, the
+/// whole-body mint refuses the body, and the door, which mints no row,
+/// builds; the box is deep-identical, and the vessel comes out
+/// BIT-identical to the same vessel offset alone — no reader of the
+/// door reached the box.
 #[test]
 fn r2_e2e_axial_door_names_one_solid_while_the_other_is_unmintable() {
     let pair = beside(

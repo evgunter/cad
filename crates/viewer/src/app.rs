@@ -220,7 +220,7 @@ pub(crate) fn chrome(color: Rgba8) -> egui::Color32 {
 /// Everything wearing [`crate::theme::Theme::actionable`] says its own
 /// words, so this decides salience and never meaning.
 pub(crate) fn toned(
-    text: impl crate::tree::Plain,
+    text: impl crate::nodes::Plain,
     theme: &Theme,
     tone: frame::Tone,
 ) -> egui::RichText {
@@ -367,7 +367,7 @@ fn draw_badge(
         // Frameless, so a control the reader can open still reads as a
         // badge in a row of badges.
         frame::Affordance::Opens => {
-            let label = crate::tree::said_in(on_screen, badge.said());
+            let label = crate::nodes::said_in(on_screen, badge.said());
             ui.add(egui::Button::new(toned(label, theme, badge.tone())).frame(false))
         }
     };
@@ -2337,7 +2337,7 @@ impl ViewerApp {
             {
                 notices.extend(next.node().map(|made| {
                     crate::offer::Stayed {
-                        made: crate::tree::name_of(self.session.committed_doc(), made),
+                        made: crate::nodes::name_of(self.session.committed_doc(), made),
                         said: said.to_owned(),
                         editor: crate::offer::Editor::Profile,
                     }
@@ -3320,7 +3320,7 @@ impl ViewerApp {
             .session
             .checks_refusal()
             .zip(self.session.landed_pair())
-            .map(|(refusal, (doc, _))| crate::tree::said_in(doc, &refusal.spoken(doc)));
+            .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
         let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
@@ -3843,7 +3843,7 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Each failed node's row, built once this frame
     /// ([`crate::session::DocSession::failed_rows`]): every callout,
     /// status section and lead's field reads its failure from here.
-    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the Properties pane's checkboxes
     /// read.
@@ -10490,7 +10490,7 @@ mod properties_pane_tests {
         );
         let name = Driven::name_above(
             &quiet,
-            &crate::tree::spelled(&driven.app.session.doc().spoken(extrude())),
+            &crate::nodes::spelled(&driven.app.session.doc().spoken(extrude())),
             &delete,
         );
         let hovered = Driven::gained(&quiet, driven.hovered(name));
@@ -11109,12 +11109,12 @@ mod properties_pane_tests {
         ]);
         let w = crate::props::variable_rows(driven.app.session.doc())
             .into_iter()
-            .find(|row| crate::tree::spelled_var(&row.label) == "w")
+            .find(|row| crate::nodes::spelled_var(&row.label) == "w")
             .expect("w is declared")
             .var;
         let n = crate::props::variable_rows(driven.app.session.doc())
             .into_iter()
-            .find(|row| crate::tree::spelled_var(&row.label) == "n")
+            .find(|row| crate::nodes::spelled_var(&row.label) == "n")
             .expect("n is declared")
             .var;
         let defined = driven.app.session.perform(SessionOp::SetVariableText {
@@ -11518,7 +11518,7 @@ mod properties_pane_tests {
     /// What the product's door says of a body alone and placed nowhere:
     /// the placement it writes, and then the add.
     fn placing(driven: &Driven, node: RecipeNodeId) -> String {
-        let said = crate::tree::name_of(driven.app.session.committed_doc(), node);
+        let said = crate::nodes::name_of(driven.app.session.committed_doc(), node);
         format!("Place {said} into the world and add to the product")
     }
 
@@ -11774,14 +11774,14 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
         let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
-            Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
+            Some(crate::nodes::RowStatus::Failed { failure, .. }) => failure,
             other => panic!("the premise: the oversized fillet fails, got {other:?}"),
         };
         let notation = driven.app.session.notation();
-        // As the viewer writes them (`tree::said`): a node no name says
+        // As the viewer writes them (`nodes::said`): a node no name says
         // is painted in words, its tag on hover.
-        let headline = crate::tree::said(&failure.headline(notation));
-        let title = crate::tree::said(&failure.title);
+        let headline = crate::nodes::said(&failure.headline(notation));
+        let title = crate::nodes::said(&failure.title);
         assert!(
             headline.contains("does not fit in the"),
             "the premise: the clearance screen refuses: {headline}"
@@ -11882,12 +11882,12 @@ mod properties_pane_tests {
         let mut words: Vec<String> = Vec::new();
         let mut titles: Vec<String> = Vec::new();
         for id in doc.ids() {
-            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+            if let Some(crate::nodes::RowStatus::Failed { failure, .. }) =
                 driven.app.session.node_row(id).map(|row| row.status)
             {
-                titles.push(crate::tree::said(&failure.title));
-                words.push(crate::tree::said(&failure.title));
-                words.push(crate::tree::said(&failure.headline(notation)));
+                titles.push(crate::nodes::said(&failure.title));
+                words.push(crate::nodes::said(&failure.title));
+                words.push(crate::nodes::said(&failure.headline(notation)));
             }
         }
         let drawn: Vec<_> = painted
@@ -12023,13 +12023,13 @@ mod properties_pane_tests {
         let notation = driven.app.session.notation();
         let mut failures = Vec::new();
         for id in doc.ids() {
-            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+            if let Some(crate::nodes::RowStatus::Failed { failure, .. }) =
                 driven.app.session.node_row(id).map(|row| row.status)
             {
                 failures.push((
-                    crate::tree::said(&failure.title),
-                    crate::tree::said(&failure.headline(notation)),
-                    crate::tree::name_of(doc, id),
+                    crate::nodes::said(&failure.title),
+                    crate::nodes::said(&failure.headline(notation)),
+                    crate::nodes::name_of(doc, id),
                 ));
             }
         }
@@ -12300,8 +12300,8 @@ mod properties_pane_tests {
             .failed_rows()
             .iter()
             .filter_map(|(_, row)| match &row.status {
-                crate::tree::RowStatus::Failed { failure, .. } => {
-                    Some(crate::tree::said(&failure.title))
+                crate::nodes::RowStatus::Failed { failure, .. } => {
+                    Some(crate::nodes::said(&failure.title))
                 }
                 _ => None,
             })
@@ -13443,7 +13443,7 @@ mod properties_pane_tests {
             slot: SlotId::Radius,
             value: crate::props::SlotValue::Continuous(0.01),
         });
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
+        let name = crate::nodes::spelled(&driven.app.session.doc().spoken(extrude()));
         let landed = driven.landed();
         let line = landed
             .iter()
@@ -13478,8 +13478,8 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.select == Selection::Node(revolve))
             .expect("the revolve's unused finding");
-        let text = crate::tree::said(&row.sentence);
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(revolve));
+        let text = crate::nodes::said(&row.sentence);
+        let name = crate::nodes::spelled(&driven.app.session.doc().spoken(revolve));
         let landed = driven.landed();
         let sentence = crate::pane::headless::find(&landed, &text);
         driven.click_at(
@@ -13520,16 +13520,16 @@ mod properties_pane_tests {
             SessionOp::Select(Selection::Node(placement())),
         ]);
         driven.quiet();
-        let rows = driven.app.session.tree_rows();
+        let rows = driven.app.session.node_rows();
         let failed = rows
             .iter()
             .find(|row| row.id == extrude())
             .expect("the extrude's row");
-        let crate::tree::RowStatus::Failed { failure, .. } = &failed.status else {
+        let crate::nodes::RowStatus::Failed { failure, .. } = &failed.status else {
             panic!("the premise: no distance fails, got {:?}", failed.status)
         };
-        let text = crate::tree::said(&failure.line);
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
+        let text = crate::nodes::said(&failure.line);
+        let name = crate::nodes::spelled(&driven.app.session.doc().spoken(extrude()));
         let said = |landed: &[crate::pane::headless::Landed]| {
             landed
                 .iter()
@@ -13617,7 +13617,7 @@ mod properties_pane_tests {
         let [profile] = doc.upstream(revolve)[..] else {
             panic!("a revolve reads one profile")
         };
-        let said = crate::tree::node_label(doc, profile, driven.app.session.part_files());
+        let said = crate::nodes::node_label(doc, profile, driven.app.session.part_files());
         unfold(&mut driven, "Reads (");
         let painted = driven.quiet();
         driven.click_at(on_line(&painted, "profile:", &said));
@@ -13639,7 +13639,7 @@ mod properties_pane_tests {
     fn a_bodys_read_by_names_its_placement_and_a_click_selects_it() {
         let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         let doc = driven.app.session.doc();
-        let said = crate::tree::node_label(doc, placement(), driven.app.session.part_files());
+        let said = crate::nodes::node_label(doc, placement(), driven.app.session.part_files());
         unfold(&mut driven, "Read by (");
         let painted = driven.quiet();
         assert!(
@@ -14026,7 +14026,7 @@ mod properties_pane_tests {
         let node = driven
             .app
             .session
-            .tree_rows()
+            .node_rows()
             .iter()
             .map(|row| row.id)
             .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
@@ -14082,7 +14082,7 @@ mod properties_pane_tests {
             let node = driven
                 .app
                 .session
-                .tree_rows()
+                .node_rows()
                 .iter()
                 .map(|row| row.id)
                 .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
@@ -14134,7 +14134,7 @@ mod properties_pane_tests {
         let node = driven
             .app
             .session
-            .tree_rows()
+            .node_rows()
             .iter()
             .map(|row| row.id)
             .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
@@ -14342,7 +14342,7 @@ mod properties_pane_tests {
         driven.select(to);
         let before = driven.app.session.committed_doc().clone();
         let states = driven.app.session.history().len();
-        let elbow_said = crate::tree::spelled(&before.spoken(elbow));
+        let elbow_said = crate::nodes::spelled(&before.spoken(elbow));
         let place = format!("Place {elbow_said} here and mate to that copy");
         let painted = driven.quiet();
         assert!(
@@ -14487,7 +14487,7 @@ mod properties_pane_tests {
         driven.select(on);
         let to = rim_of(&driven, elbow, elbow);
         driven.select(to);
-        let elbow_said = crate::tree::spelled(&driven.app.session.committed_doc().spoken(elbow));
+        let elbow_said = crate::nodes::spelled(&driven.app.session.committed_doc().spoken(elbow));
         driven.click(&format!("Place {elbow_said} here and mate to that copy"));
         driven.quiet();
         let other = crate::session::DocSession::perform(
@@ -14644,7 +14644,7 @@ mod properties_pane_tests {
         };
         let own = format!(
             "{EDIT_PLACEMENT} of {} within its group",
-            crate::tree::spelled(&doc.spoken(tube))
+            crate::nodes::spelled(&doc.spoken(tube))
         );
         let whole = format!("{EDIT_PLACEMENT} of its whole group");
         let drawn = |driven: &Driven| {
@@ -14929,7 +14929,7 @@ mod properties_pane_tests {
                 unreachable!("a cap")
             };
             let doc = mated.driven.app.session.doc();
-            let said = crate::tree::said(&crate::test_support::mate_line(
+            let said = crate::nodes::said(&crate::test_support::mate_line(
                 mated.editor(),
                 0,
                 pncad::document::Speaker::of(doc),
@@ -15681,7 +15681,7 @@ mod properties_pane_tests {
                             row.flip(),
                             row.offset().cloned(),
                             tool.let_go(0),
-                            crate::tree::said(&crate::test_support::mate_line(
+                            crate::nodes::said(&crate::test_support::mate_line(
                                 tool,
                                 0,
                                 pncad::document::Speaker::of(doc),
@@ -15720,7 +15720,7 @@ mod properties_pane_tests {
         driven.quiet();
         driven.click(EDIT_PLACEMENT);
         let doc = driven.app.session.doc();
-        let said = crate::tree::node_label(doc, extrude(), driven.app.session.part_files());
+        let said = crate::nodes::node_label(doc, extrude(), driven.app.session.part_files());
         let painted = driven.quiet();
         driven.click_at(on_line(&painted, "copy of:", &said));
         driven.quiet();
@@ -16197,7 +16197,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.face())
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 Some(&top),
                 "the button latched it"
             );
@@ -16427,14 +16427,14 @@ mod properties_pane_tests {
             .and_then(|tool| tool.face())
             .cloned();
         assert_eq!(
-            held.as_ref().map(crate::tree::HeldPick::face),
+            held.as_ref().map(crate::nodes::HeldPick::face),
             Some(&face),
             "the held face followed"
         );
         let held = held.expect("held").face().clone();
         let eval = session.evaluation().expect("landed");
         let verdict =
-            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+            crate::nodes::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
         assert!(
             matches!(verdict, Resolution::Resolved(_)),
             "the held face resolves: {verdict:?}"
@@ -16473,10 +16473,10 @@ mod properties_pane_tests {
             )
             .collect();
         assert_eq!(drawn.len(), 2, "two profiles drawn on the face");
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         for id in &drawn {
             let row = rows.iter().find(|row| row.id == *id).expect("a drawn row");
-            assert_eq!(row.status, crate::tree::RowStatus::Ok, "{row:?}");
+            assert_eq!(row.status, crate::nodes::RowStatus::Ok, "{row:?}");
         }
         let held = driven
             .app
@@ -16489,7 +16489,7 @@ mod properties_pane_tests {
         assert_eq!(held, &top, "the held face still names the cap");
         let eval = session.evaluation().expect("landed");
         let verdict =
-            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+            crate::nodes::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
         assert!(
             matches!(verdict, Resolution::Resolved(_)),
             "the held face resolves: {verdict:?}"
@@ -16527,7 +16527,7 @@ mod properties_pane_tests {
         };
         assert_eq!(
             on(&driven),
-            Some(crate::tree::HeldPick::new(
+            Some(crate::nodes::HeldPick::new(
                 driven.app.session.doc(),
                 crate::placement::MatePick::Face(top.clone())
             )),
@@ -16556,7 +16556,7 @@ mod properties_pane_tests {
         let session = &driven.app.session;
         let eval = session.evaluation().expect("landed");
         let verdict =
-            crate::tree::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
+            crate::nodes::pick_resolution(session.doc(), eval, held.node, held.body, &held.name);
         assert!(
             matches!(verdict, Resolution::Resolved(_)),
             "the held pick resolves: {verdict:?}"
@@ -16794,7 +16794,7 @@ mod properties_pane_tests {
         let (mut driven, _top) = Driven::holding_the_top_cap();
         rename_and_delete(&mut driven);
         assert_eq!(
-            crate::tree::spelled(
+            crate::nodes::spelled(
                 &driven
                     .app
                     .tools
@@ -17340,7 +17340,7 @@ mod properties_pane_tests {
             refused: 1,
         };
         let (landed, _) = driven.app.session.landed_pair().expect("the plate lands");
-        let refused_said = crate::tree::said_in(
+        let refused_said = crate::nodes::said_in(
             landed,
             &pncad::document::Said(&refused, pncad::document::Speaker::of(landed)).sentence(),
         );
@@ -17351,7 +17351,7 @@ mod properties_pane_tests {
         let spelled = crate::frame::Spelled::in_landed(refused.clone(), Some(landed));
         let badge =
             crate::frame::held_edges_badge(Some(&spelled), Some(landed)).expect("a refusal badges");
-        let badge_said = crate::tree::said_in(driven.app.session.doc(), badge.said());
+        let badge_said = crate::nodes::said_in(driven.app.session.doc(), badge.said());
         let badged = driven.quiet();
         assert!(
             badged.iter().any(|(run, _)| *run == badge_said),
@@ -17502,10 +17502,10 @@ mod properties_pane_tests {
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         let drawn = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         assert!(
-            crate::tree::spelled(&driven.app.session.doc().spoken(node)).contains("shown plate"),
+            crate::nodes::spelled(&driven.app.session.doc().spoken(node)).contains("shown plate"),
             "the shown document is ahead of the landed one"
         );
-        let landed = crate::tree::spelled(
+        let landed = crate::nodes::spelled(
             &driven
                 .app
                 .session
@@ -17603,7 +17603,7 @@ mod properties_pane_tests {
             .app
             .perform_batch(vec![SessionOp::DeleteNode { node: placement() }]);
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
-        let landed = crate::tree::spelled(
+        let landed = crate::nodes::spelled(
             &driven
                 .app
                 .session
@@ -19717,7 +19717,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.trace())
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 Some(&wall),
                 "the wall is latched to trace"
             );
@@ -19764,7 +19764,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.trace())
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 Some(&wall),
                 "the wall is the face to trace"
             );
@@ -19902,7 +19902,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.face())
-                    .map(crate::tree::HeldPick::face)
+                    .map(crate::nodes::HeldPick::face)
                     .cloned()
             };
             let edge_said = |said: &[(String, egui::Rect)]| {
@@ -19977,7 +19977,7 @@ mod properties_pane_tests {
                     .tools
                     .on_face()
                     .and_then(|tool| tool.face())
-                    .map(crate::tree::HeldPick::face)
+                    .map(crate::nodes::HeldPick::face)
                     .cloned()
             };
             for face in [bottom, top] {
@@ -21828,7 +21828,7 @@ mod properties_pane_tests {
             let [(slot, why)] = unread.as_slice() else {
                 panic!("one argument reads nothing: {unread:?}")
             };
-            let why = crate::tree::said(why);
+            let why = crate::nodes::said(why);
             assert_eq!(
                 *slot,
                 outline(2, StepArg::TargetX),
@@ -22351,7 +22351,7 @@ mod properties_pane_tests {
             );
             let w = crate::props::variable_rows(driven.app.session.doc())
                 .into_iter()
-                .find(|row| crate::tree::spelled_var(&row.label) == "w")
+                .find(|row| crate::nodes::spelled_var(&row.label) == "w")
                 .expect("w is declared")
                 .var;
             let below = painted
@@ -26092,7 +26092,7 @@ mod properties_pane_tests {
         /// *Red if* a hidden body's seat keeps its swatch, or is called gone.
         #[test]
         fn a_seat_on_a_hidden_body_says_it_is_hidden() {
-            use crate::tree::PickedEntity as _;
+            use crate::nodes::PickedEntity as _;
             let mut driven = siding(VarKind::Point);
             click_on(&mut driven, LEFT_CORNER);
             let said = |driven: &mut Driven, words: &str| {
@@ -26378,7 +26378,7 @@ mod properties_pane_tests {
                 let display = driven.app.display_view();
                 let eval = driven.app.session.evaluation().expect("landed");
                 let give = |pick: MatePick, gives| {
-                    use crate::tree::PickedEntity as _;
+                    use crate::nodes::PickedEntity as _;
                     let what = Referent::Entity(pick.name().clone(), pick.on());
                     crate::marks::given(index, &display, eval, witness(), &what, gives)
                 };
@@ -27102,7 +27102,7 @@ mod properties_pane_tests {
             /// *Red if* the circle is the bore's rim, which it then reads as.
             #[test]
             fn a_plane_circle_is_not_a_rim_of_the_hollow_end_it_is_on() {
-                use crate::tree::PickedEntity as _;
+                use crate::nodes::PickedEntity as _;
                 let doc = Doc::empty_derived("hollow-end", witness());
                 let (doc, elbow) = tube(&doc, Some(0.002));
                 let driven = shown(doc);
@@ -27238,7 +27238,7 @@ mod properties_pane_tests {
                         .iter()
                         .any(|&id| index.edge_name_of(id).ok() == Some(&edge.name)),
                     Hovered::Vertex(vertex) => {
-                        use crate::tree::PickedEntity as _;
+                        use crate::nodes::PickedEntity as _;
                         let pick = MatePick::from(vertex.clone());
                         let what = Referent::Entity(pick.name().clone(), pick.on());
                         !crate::marks::drawn_legs(index, &display, &what).is_empty()
@@ -27905,7 +27905,7 @@ mod properties_pane_tests {
                     .label
             };
             for member in [elbow, placed] {
-                let said = crate::tree::name_of(&before, member);
+                let said = crate::nodes::name_of(&before, member);
                 assert!(label.contains(&said), "{label} names {said}");
             }
             driven.quiet();
@@ -27997,7 +27997,7 @@ mod properties_pane_tests {
             };
             let doc = driven.app.session.committed_doc().clone();
             let copy = doc.operation_of(read).expect("a placement");
-            let said = |node| crate::tree::name_of(&doc, node);
+            let said = |node| crate::nodes::name_of(&doc, node);
             let listed =
                 |driven: &Driven| crate::group::bodies_of(driven.app.session.committed_doc(), read);
             let of = |node| doc.output(node, 0).expect("a body");
@@ -28052,7 +28052,7 @@ mod properties_pane_tests {
             let copy = doc.operation_of(read).expect("a placement");
             let edit = format!(
                 "{EDIT_PLACEMENT} of {} within its group",
-                crate::tree::spelled(&doc.spoken(tube))
+                crate::nodes::spelled(&doc.spoken(tube))
             );
             let piece = piece_of(&driven, tube, placed, copy);
             driven.select(piece);
@@ -28951,7 +28951,7 @@ mod properties_pane_tests {
                 .session
                 .node_row(placement())
                 .expect("the startup placement has a row");
-            crate::tree::headline(row.name.clone(), row.which.as_deref()).lead
+            crate::nodes::headline(row.name.clone(), row.which.as_deref()).lead
         }
 
         /// **A box hovered is the row hovered, and a click on it seats

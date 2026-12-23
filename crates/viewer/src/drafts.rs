@@ -28,6 +28,7 @@ use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::loss::Goes;
+use crate::nodes::HeldPick;
 use crate::offer::{DropWhy, Dropped, Editor, Lost};
 use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
@@ -35,7 +36,6 @@ use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
 use crate::tools::{Edited, ToolKind, Tools, Way};
-use crate::tree::HeldPick;
 
 /// Transient text a panel is mid-edit on.
 ///
@@ -166,7 +166,7 @@ pub(crate) struct Drafts {
     pub(crate) label_text: Option<(RecipeNodeId, String)>,
     /// **A create form's label, as typed**, by the kind noun the form
     /// creates. A form nobody has typed into has no entry and shows
-    /// the proposal ([`crate::tree::proposed_label`]) for that moment;
+    /// the proposal ([`crate::nodes::proposed_label`]) for that moment;
     /// the entry is taken when the form commits.
     pub(crate) creation_labels: BTreeMap<&'static str, String>,
 }
@@ -1031,7 +1031,7 @@ impl ProfileEdit {
                             let indices: Vec<String> = members
                                 .over()
                                 .iter()
-                                .map(crate::tree::spelled_var)
+                                .map(crate::nodes::spelled_var)
                                 .collect();
                             pncad::document::Sentence::from(format!(
                                 "it reads index {}, so it has a value per member and the editor \
@@ -1615,7 +1615,7 @@ impl Drafts {
                         };
                         self.let_go(why);
                         let base = sketch::held_written(doc, node)?;
-                        ProfileEdit::load(node, base, crate::tree::name_of(doc, node))
+                        ProfileEdit::load(node, base, crate::nodes::name_of(doc, node))
                     }
                 };
                 if !deferred.is_empty() {
@@ -1877,7 +1877,7 @@ impl Drafts {
             .and_then(|kind| self.tool_noun(tools, kind))
             .or_else(|| Some(boolean_noun(tools.waiting()?.operation())))
             .and_then(|noun| {
-                let proposed = crate::tree::proposed_label(doc, noun);
+                let proposed = crate::nodes::proposed_label(doc, noun);
                 over(
                     creation_labels.get(noun)?,
                     proposed.as_ref().map_or("", Label::as_str),
@@ -2643,8 +2643,8 @@ impl std::fmt::Display for CommitFault {
     }
 }
 
-/// Each fault's words; a refusal's through [`crate::tree::said`].
-impl crate::tree::Plain for CommitFault {}
+/// Each fault's words; a refusal's through [`crate::nodes::said`].
+impl crate::nodes::Plain for CommitFault {}
 
 /// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]) and
 /// over the document `landed`, a
@@ -2657,7 +2657,7 @@ pub(crate) fn latch_said(
 ) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| crate::tree::said_landed(landed, &pncad::document::Said(held, by).sentence()),
+        |held| crate::nodes::said_landed(landed, &pncad::document::Said(held, by).sentence()),
     )
 }
 
@@ -3240,7 +3240,7 @@ mod tests {
         edit.changed();
         assert_eq!(
             drafts.held_profile(),
-            Some(crate::tree::spelled(&doc.spoken(profile)).as_str())
+            Some(crate::nodes::spelled(&doc.spoken(profile)).as_str())
         );
 
         let var = VarId::new(0, 3);
@@ -3301,7 +3301,7 @@ mod tests {
         assert_eq!(said(&waits), open, "the waiting tool's label");
         // Each typed back to what its field showed, or the document says.
         let had = drafts.creation_labels.clone();
-        let proposed = crate::tree::proposed_label(&doc, "Union").expect("proposed");
+        let proposed = crate::nodes::proposed_label(&doc, "Union").expect("proposed");
         drafts
             .creation_labels
             .insert("Union", proposed.as_str().to_owned());

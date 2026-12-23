@@ -2040,7 +2040,7 @@ pub fn lanes_at_the_nominal(
             leaf: &crate::Evaluation<T>,
             _: geom_core::SymCounts,
         ) -> Self::Out {
-            let ours = crate::drive::certifying_vector(self.doc, leaf);
+            let ours = crate::drive::certifying_rows(self.doc, leaf);
             let first = self
                 .vector
                 .differing(&ours)

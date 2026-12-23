@@ -16,10 +16,11 @@ use geom_core::Tol;
 use geom_core::{Point2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::ChainClosure;
 use sweep::blend::arms::BlendArm;
-use sweep::blend::battery::{BlendRequest, Convexity, blend_sense, run_battery};
-use sweep::blend::{BlendDecision, BlendError, UnbuiltEnd};
+use sweep::blend::{
+    BlendDecision, BlendError, BlendRequest, ChainClosure, Convexity, UnbuiltEnd, blend_sense,
+    run_battery,
+};
 use sweep::test_support::{Cap, ball_poled_y, block, keyed, realized};
 use sweep::{Extrusion, extrude};
 use topo::boolean::BooleanOp;

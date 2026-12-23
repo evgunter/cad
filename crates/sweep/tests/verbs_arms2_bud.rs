@@ -41,9 +41,8 @@ use crate::common::approx::band;
 use geom::Surface;
 use geom_core::{Point2, Point3, Sign, Tol, Vec3};
 use sweep::Revolution;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, PairMiss};
+use sweep::blend::{BlendError, BlendRequest, PairMiss, run_battery};
 use sweep::test_support::{
     CircleAt, RevolvedBody, Within, assert_circle_census, keyed, rim_trim_on,
 };

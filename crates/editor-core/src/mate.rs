@@ -1221,7 +1221,7 @@ impl core::fmt::Display for LeverRefusal {
 /// the two documents a mispaired read named.
 ///
 /// **Which mate an arm is about is read per arm by its two consumers,
-/// `viewer::tree::blamed_mates` and `pncad_py::MateFaultPayload`.**
+/// `viewer::nodes::blamed_mates` and `pncad_py::MateFaultPayload`.**
 /// [`Self::PosesOfAnotherDocument`] names no mate and reaches no row,
 /// being raised by [`SolvedPoses::placement`] and never inserted in a
 /// fault map.
