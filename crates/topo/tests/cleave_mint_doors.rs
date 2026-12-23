@@ -71,11 +71,9 @@ fn set_edge_curve_re_describes_every_m7_8_edge_at_f64() {
 /// read through the wedge between them, whose lever arm on a NURBS
 /// surface is not implemented (`dihedral_arm`, an unreadable margin):
 /// the reading is undecided at every ε, and the gate refuses it with the
-/// join's own words. Beside it, the minted body's one other verdict is
-/// check 7's on the wall's sub-range trim image, which the quadrature
-/// declines: made although check 11 refused, and reported first, which
-/// is the composed door's order when check 11 is the only structural
-/// refusal (`validate_geometric_certificate`). This is the at-rest body whose join reading is undecided:
+/// join's own words, its one finding: the quadrature measures the wall
+/// over the children's sub-range trim images. This is the at-rest body
+/// whose join reading is undecided:
 /// a split nearer a pole or an apex refuses at the split's own readings
 /// in the same band, and the halfcap files at the import's reading of
 /// the pole.
@@ -93,12 +91,10 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the split body's pcurves mint");
     let errors = topo::validate_geometric(&body, Tol::witness())
         .expect_err("a split vertex is construction state");
-    let [
-        topo::ValidationError::VolumeUncomputable { .. },
-        undecided @ topo::ValidationError::JoinUndecidedAtRest { undecided: reading },
-    ] = &errors[..]
+    let [undecided @ topo::ValidationError::JoinUndecidedAtRest { undecided: reading }] =
+        &errors[..]
     else {
-        panic!("check 7's quadrature refusal, then check 11's undecided arm: {errors:?}");
+        panic!("check 11's undecided arm alone: {errors:?}");
     };
     assert_eq!(reading.vertex, split, "it names the split vertex");
     let topo::JoinReading::Regularity(diag) = &reading.reading else {

@@ -7,7 +7,9 @@
 
 use geom_core::Tol;
 use mesh::validate::{check_mesh, check_volume, signed_volume};
-use topo::test_support::{barrel, barrel_solid, barrel_volume, finished, pinned_volume};
+use topo::test_support::{
+    barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume, finished, pinned_volume,
+};
 
 /// The barrel meshes wherever its wall is cut, each mesh's volume the closed
 /// form's to a fifth of what reading the net's extension puts it off by.
@@ -31,5 +33,23 @@ fn a_barrel_meshes_wherever_its_wall_is_cut() {
             .unwrap_or_else(|e| panic!("cut at {cuts:?}, δ = {delta:e}: {e:?}"));
         let off = signed_volume(&mesh) - barrel_volume();
         assert!(off.abs() < 0.03, "cut at {cuts:?}: {off:e} off");
+    }
+}
+
+/// A face across the seam bounded by iso lines alone meshes on the wall: its
+/// mesh's volume closes on the closed form as δ falls.
+///
+/// *Breaks if* the lane lays the lifted loop on the net's extension (the
+/// volume settles `2.2e-2` too large, with no error).
+#[test]
+fn a_face_of_iso_rows_across_the_seam_meshes_on_the_wall() {
+    let tol = Tol::witness();
+    let body = barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), (0.0625, 0.875), tol);
+    let body = finished("the barrel", body, tol);
+    for (delta, within) in [(2e-2, 1e-2), (5e-3, 2e-3)] {
+        let mesh = mesh::tessellate(&body, delta, tol).unwrap();
+        check_mesh(&mesh).expect("watertight, manifold, outward");
+        let off = signed_volume(&mesh) - barrel_volume();
+        assert!(off.abs() < within, "δ = {delta:e}: {off:e} off");
     }
 }

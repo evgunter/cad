@@ -1493,7 +1493,8 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// Whether `lift` moved a row by a period to a corner wholly outside the
 /// net's knot domain. A line at an end of the domain moved one period is the
-/// other end, and is inside it.
+/// other end, and is inside it: each end is taken as the other moved a
+/// period in certification arithmetic, which holds the move's rounding.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 fn past_its_seam<T: Decide + Bounds + CertifiedEnclosure>(
@@ -1503,7 +1504,8 @@ fn past_its_seam<T: Decide + Bounds + CertifiedEnclosure>(
     let ring = |x: T| Interval::from_certified(x);
     let outside = |x: T, (lo, hi): (T, T)| {
         let (x, lo, hi) = (ring(x), ring(lo), ring(hi));
-        x.hi() < lo.lo() || x.lo() > hi.hi()
+        let period = hi - lo;
+        x.hi() < (hi - period).lo() || x.lo() > (lo + period).hi()
     };
     let (du, dv) = (
         payload.knot_values_u().domain(),
