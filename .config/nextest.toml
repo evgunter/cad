@@ -2283,8 +2283,23 @@ failure-output = "immediate-final"
 #    0.265 s topo ring_path::graze_rows::a_graze_at_a_smooth_vertex_never_decides_a_wrong_parity
 #    0.263 s topo sector_shape::tests::the_rungs_are_decided_in_one_place
 #    0.263 s topo chart_region::lane_rows::two_copies_of_a_cylinder_wall_read_the_enclosure
+# Rows of the files PR 10065 edits, over the bar for an edited file's row.
+# The PR renames the decisions the rows read and changes no margin or
+# answer, so each costs on main what it costs here (PR 10065's shards,
+# fastest alone, scaled to the median runner):
+#    0.367 s sweep::all a_circle_of_one_radius_elsewhere_is_no_rim::a_frustum_through_a_plate_with_a_hole_of_its_top_radius_builds
+#    0.279 s sweep::all a_vertex_on_a_grazing_plane::a_supporting_slab_at_a_rim_vertex_keeps_the_solid
+#    0.274 s sweep::all shell7_r2_probes::p6_an_independent_corpus_differential
+#    0.261 s sweep::all conic_edge_curved_face::a_rod_held_inside_the_drum_clears_the_rim
+#    0.254 s sweep::all mate7a_torus_rest::subtract_and_intersect_on_the_torus_rest_fixtures
+#    0.251 s sweep::all a_plane_across_a_one_face_wall::a_box_across_a_full_revolved_tube
+#    0.252 s topo attach::tests::orphan_sweep_scales_with_the_writes
+#    0.483 s topo::all a_turned_side_leaves_another_record::members_that_answer_differently_hold_different_records
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_circle_of_one_radius_elsewhere_is_no_rim::a_frustum_through_a_plate_with_a_hole_of_its_top_radius_builds) | test(=a_vertex_on_a_grazing_plane::a_supporting_slab_at_a_rim_vertex_keeps_the_solid) | test(=shell7_r2_probes::p6_an_independent_corpus_differential) | test(=conic_edge_curved_face::a_rod_held_inside_the_drum_clears_the_rim) | test(=mate7a_torus_rest::subtract_and_intersect_on_the_torus_rest_fixtures) | test(=a_plane_across_a_one_face_wall::a_box_across_a_full_revolved_tube))) |
+  (binary_id(topo) & test(=attach::tests::orphan_sweep_scales_with_the_writes)) |
+  (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::members_that_answer_differently_hold_different_records)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band) | test(=dihedral_side::tests::the_step_to_a_chart_place_is_this_files_own) | test(=props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut) | test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=pcurve_cache::circle_lane_rows::the_torus_charge_holds_on_every_family) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance) | test(=pcurve_cache::carrier_image_rows::the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut) | test(=dihedral::seam_rows::two_points_a_fit_could_place_read_no_two_answers) | test(=half_angle::subdivision_guard_rows::review_r1_the_recut_keeps_every_root) | test(=edge_nurbs::tests::a_parameter_derived_circle_on_its_cylinder_certifies_the_box_in_one_leaf) | test(=pcurve_cache::speed_net_rows::a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are))) |
   (binary_id(geom-brep::all) & test(=cylinder_pair_section::a_region_that_cuts_the_loop_carries_cut_components)) |
   (binary_id(sweep::all) & (test(=split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole) | test(=split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from) | test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=split_tangent_edge_curved::a_concave_graze_of_a_revolved_hole_refuses) | test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step) | test(=pi_seam_and_kiss_through_the_boolean::a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared) | test(=m5_s12_curved_ops_interval::certified::interval_sphere_subtract_decides_definitely_after_the_recut) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half) | test(=pi_seam_and_kiss_through_the_boolean::a_tube_through_the_domes_base_builds_every_op_undeclared) | test(=section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits) | test(=m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval))) |
