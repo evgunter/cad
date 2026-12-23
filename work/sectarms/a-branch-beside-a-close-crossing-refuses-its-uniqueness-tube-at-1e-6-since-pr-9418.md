@@ -4,7 +4,7 @@ kind: issue
 title: geom-brep: the branch beside a close crossing (gap 1e-4) refuses at 1e-6 since PR 9418: the uniqueness tube's narrowest box holds four boundary solutions
 status: open
 opened: 2026-12-22
-priority: P1
+priority: P2
 cost: M
 ---
 

@@ -4,7 +4,7 @@ kind: issue
 title: editor-core: the lantern's fillet over a box on its radius escalates its contact edge on tangent_gap_hull_sup at 1e-12, where its row wants pcurve_map_residual (red since PR 8496 landed it)
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -30,6 +30,9 @@ it refused at another site, "annulus mate seam split", on an undecided
 incidence (local run, opt 1). The 12-15 and 12-16 nightlies read that
 site. Some later merge moved the stop to the contact edge's touch hull.
 GREEN did not trace that move: the row was red on either side of it.
+So this row's owner is assumed: BOXFINISH owns the row and the box
+lane it reads, but the merge that moved the stop to the touch hull may
+belong to another program.
 
 GREEN pinned the row red at 1e-12 alone with `pinned_red::row`, on the
 predicate it reads and the one it wants.

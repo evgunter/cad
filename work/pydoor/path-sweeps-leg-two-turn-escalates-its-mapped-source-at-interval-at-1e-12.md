@@ -4,7 +4,7 @@ kind: issue
 title: editor-core: the path_sweeps corpus document's node 72 (leg 2's turn) escalates its minted edge's mapped source at Interval at 1e-12, so two corpus rows are red there (since PR 8577 added it)
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 cost: M
 ---
 

@@ -345,27 +345,14 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// enclosure that holds the `f64` walk's coordinate at the same place,
 /// to one unit in the last place.
 ///
-/// Pinned red at 1e-12, where `path_sweeps`'s node 72 fails at
-/// Interval and the two nodes after it are poisoned through it:
-/// `work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`.
+/// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
+/// that comparison is pinned red at 1e-12: node 72 (leg 2's turn) fails
+/// at Interval there and the two after it are poisoned through it
+/// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
+/// Every other node, and every point's enclosure, is read as written at
+/// every ε.
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "the corpus fence at Interval",
-        &[
-            "a node of the corpus comes out differently at Interval than at f64",
-            "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed",
-            "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through",
-        ],
-        the_corpus_evaluation_at_interval_has_the_f64_outcomes_row,
-    );
-}
-
-/// The row [`the_corpus_evaluation_at_interval_has_the_f64_outcomes`]
-/// runs, under its pin.
-fn the_corpus_evaluation_at_interval_has_the_f64_outcomes_row() {
     use geom_core::{Bounds, Interval};
     use std::collections::BTreeMap;
     let mut want = Vec::new();
@@ -399,6 +386,9 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes_row() {
         }
     });
     assert!(!want.is_empty(), "the corpus walk observed nothing");
+    let held = |row: &String| PATH_SWEEPS_HELD.iter().any(|node| row.starts_with(node));
+    let (got_held, got): (Vec<_>, Vec<_>) = got.into_iter().partition(held);
+    let (want_held, want): (Vec<_>, Vec<_>) = want.into_iter().partition(held);
     assert_eq!(
         got, want,
         "a node of the corpus comes out differently at Interval than at f64"
@@ -407,7 +397,39 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes_row() {
         bad.is_empty(),
         "points whose enclosure does not hold the f64 point: {bad:?}"
     );
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "path_sweeps's nodes 72, 97 and 105 at Interval",
+        &[
+            "path_sweeps's held nodes come out differently at Interval than at f64",
+            "left: [\"path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed\", \
+             \"path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through \
+             MintId { ordinal: 72, digest: 10180033093565514270 }\", \"path_sweeps MintId { \
+             ordinal: 105, digest: 3403357163317757330 }: poisoned through MintId { ordinal: 72, \
+             digest: 10180033093565514270 }\"]",
+        ],
+        std::panic::AssertUnwindSafe(|| {
+            assert!(
+                !want_held.is_empty(),
+                "the walk observed none of path_sweeps's held nodes"
+            );
+            assert_eq!(
+                got_held, want_held,
+                "path_sweeps's held nodes come out differently at Interval than at f64"
+            );
+        }),
+    );
 }
+
+/// The `path_sweeps` nodes [`the_corpus_evaluation_at_interval_has_the_f64_outcomes`]
+/// compares on their own, under its pin: node 72 and the two read
+/// through it.
+const PATH_SWEEPS_HELD: [&str; 3] = [
+    "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }:",
+    "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }:",
+    "path_sweeps MintId { ordinal: 105, digest: 3403357163317757330 }:",
+];
 
 /// **The `Interval` corpus with ids masked, pinned** — the witness of
 /// an open row, not a baseline. PR 7354 (SECTCONE, merge
