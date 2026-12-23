@@ -369,20 +369,31 @@ struct EdgeGeo<T: Real> {
     f_minus: FaceKey,
 }
 
-/// A straight span: the points `p0 + dir·s` for `s` from `from` over
-/// `length`, `dir` a unit direction — what [`collinear_overlap`] reads of
-/// an edge (`from = 0`) or of a stretch of one ([`Stretch`]).
-///
-/// It holds its start and its length, and its far end is derived
-/// ([`Span::at`]): the length of a span a rounding long, taken back out
-/// of its two ends, has no digits left at a point scalar and the ends'
-/// own width over a box.
+/// A part of a line, by its start and its length in the line's parameter;
+/// the far end is derived. The length is not read back out of the two
+/// ends: a part a rounding long would keep none of its digits at a point
+/// scalar, and over a box would read the ends' own width.
+#[derive(Clone, Copy)]
+struct Along<T> {
+    from: T,
+    length: T,
+}
+
+impl<T: Real> Along<T> {
+    /// Where the part starts and ends.
+    fn ends(&self) -> (T, T) {
+        (self.from, self.from + self.length)
+    }
+}
+
+/// A straight span: the points `p0 + dir·s` for `s` over `along`, `dir` a
+/// unit direction — what [`collinear_overlap`] reads of an edge (from its
+/// start) or of a stretch of one ([`Stretch`]).
 #[derive(Clone, Copy)]
 struct Span<T: Real> {
     p0: Point3<T>,
     dir: UnitVec3<T>,
-    from: T,
-    length: T,
+    along: Along<T>,
     /// The span's two end points: an edge's stored vertices, as given,
     /// or a stretch's ends evaluated on its edge's line.
     ends: [Point3<T>; 2],
@@ -399,11 +410,6 @@ struct Span<T: Real> {
 }
 
 impl<T: Real> Span<T> {
-    /// Where the span starts and ends on its line.
-    fn at(&self) -> (T, T) {
-        (self.from, self.from + self.length)
-    }
-
     /// The span's length as an arm: a line's extent, which is its chord,
     /// read on the line of its direction through the origin. An extent is
     /// the same wherever the line stands, and there no place cancels out
@@ -416,7 +422,7 @@ impl<T: Real> Span<T> {
             origin: Point3::origin(),
             dir: self.dir,
         };
-        geom_brep::edge_extent_inf(&geom::Curve3::Line(line), T::zero(), self.length)
+        geom_brep::edge_extent_inf(&geom::Curve3::Line(line), T::zero(), self.along.length)
     }
 
     /// The line it is a span of, `s` its parameter.
@@ -444,8 +450,10 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
         Span {
             p0: self.p0,
             dir: self.dir,
-            from: T::zero(),
-            length: self.len,
+            along: Along {
+                from: T::zero(),
+                length: self.len,
+            },
             ends: [self.p0, self.p1],
             points: self.points,
             produced: T::zero(),
@@ -454,8 +462,8 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
     }
 }
 
-/// The stretch of an edge's own line from `from` over `length`, `from`
-/// measured from the edge's start along its direction: a span read on the edge's stored start and
+/// The stretch `along` of an edge's own line, measured from the edge's
+/// start along its direction: a span read on the edge's stored start and
 /// direction, so its direction is never formed from its own ends.
 ///
 /// A stretch is only ever [`collinear_overlap`]'s `a`, read by its stored
@@ -468,27 +476,18 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
 /// origin.
 struct Stretch<'a, T: Real> {
     edge: &'a EdgeGeo<T>,
-    from: T,
-    length: T,
-}
-
-impl<T: Real> Stretch<'_, T> {
-    /// Where the stretch starts and ends on its edge's line.
-    fn at(&self) -> (T, T) {
-        (self.from, self.from + self.length)
-    }
+    along: Along<T>,
 }
 
 impl<T: Real> Spans<T> for Stretch<'_, T> {
     fn span(&self) -> Span<T> {
         let e = self.edge;
         let off = (e.p0 - Point3::origin()).norm();
-        let (from, to) = self.at();
+        let (from, to) = self.along.ends();
         Span {
             p0: e.p0,
             dir: e.dir,
-            from: self.from,
-            length: self.length,
+            along: self.along,
             ends: [e.p0 + e.dir.get() * from, e.p0 + e.dir.get() * to],
             points: [None; 2],
             produced: off + off + from.abs() + to.abs(),
@@ -1649,7 +1648,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
         EntityId::Edge(e) => {
             let e = line_edge(geo, e)?.span();
-            Some(Margin::of(e.line().distance_within(u, e.at())))
+            Some(Margin::of(e.line().distance_within(u, e.along.ends())))
         }
         EntityId::Face(f) => {
             let f = planar_face(geo, f)?;
@@ -3672,7 +3671,7 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
 ) -> Option<Option<(T, MarginDiag)>> {
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
-    match CarrierSpan::new(&line, e.at()).contact(q, T::zero(), band) {
+    match CarrierSpan::new(&line, e.along.ends()).contact(q, T::zero(), band) {
         Ok(Some(Hit::On { t, margin })) => Some(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Some(None),
         Err(refusal) => match refusal.escalation() {
@@ -4444,38 +4443,34 @@ fn pierce_span<T: Decide>(
     let t = r0 / lever;
     let moved = (c0 * r1.abs() + c1 * r0.abs()) / (size * (size - slack));
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let reach = moved + geom_core::rounding_charge(t.abs());
+    let error = moved + geom_core::rounding_charge(t.abs());
+    // bare-rounding: re-pose — carries the charge above, owed the same.
+    let t = geom_core::Rounded { value: t, error };
     Some(PierceSpan {
         t,
-        reach,
         lever: size + slack,
     })
 }
 
-/// [`pierce_span`]'s placement: the fraction's enclosure `t ± reach`, and
-/// `lever`, an upper bound on `|r₀ − r₁|`, the residual's change along
+/// [`pierce_span`]'s placement: the fraction, enclosed by its rounding,
+/// and `lever`, an upper bound on `|r₀ − r₁|`, the residual's change along
 /// the whole chord.
-///
-/// It holds the middle and the half-width, and its ends are derived. The
-/// half-width is a rounding of the middle, so the width read back out of
-/// the two ends would keep none of its digits, and over a box would read
-/// the middle's own width instead.
 #[derive(Clone, Copy, Debug)]
 struct PierceSpan<T> {
-    t: T,
-    reach: T,
+    t: geom_core::Rounded<T>,
     lever: T,
 }
 
 impl<T: Real> PierceSpan<T> {
     /// The enclosure's two ends.
     fn ends(&self) -> [T; 2] {
-        [self.t - self.reach, self.t + self.reach]
+        [self.t.lower_end(), self.t.upper_end()]
     }
 
-    /// How much of the chord the enclosure spans.
+    /// How much of the chord the enclosure spans, off its half-width as
+    /// [`Along`] holds a length.
     fn width(&self) -> T {
-        self.reach * T::from_f64(2.0)
+        self.t.doubled().error
     }
 
     /// The span of a test's own window `[lo, hi]`.
@@ -4483,8 +4478,10 @@ impl<T: Real> PierceSpan<T> {
     fn over([lo, hi]: [T; 2], lever: T) -> Self {
         let half = T::from_f64(0.5);
         Self {
-            t: (lo + hi) * half,
-            reach: (hi - lo) * half,
+            t: geom_core::Rounded {
+                value: (lo + hi) * half,
+                error: (hi - lo) * half,
+            },
             lever,
         }
     }
@@ -4555,7 +4552,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
         (In, In) | (Out, Out) => {
             let half = short();
             if matches!(half, Ok(true)) || span_clear_as(body, geo, e, f, span, band, errors)? {
-                return (at_lo == In).then(|| e.p0 + chord * span.t);
+                return (at_lo == In).then(|| e.p0 + chord * span.t.value);
             }
             half
         }
@@ -4590,10 +4587,10 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 /// under it; `None` where a reading refused (pushed).
 ///
 /// `S` is read on the edge's own line, from the arc length `lo·len` over
-/// `(hi − lo)·len` ([`Stretch`], `[lo, hi]` the span's ends), so its direction is the
-/// edge's and never one formed from its rounded ends. Its points stand
-/// within a rounding charge `c` of the chord's, and its ends within `c`
-/// of the points the face was read at ([`span_reach`]).
+/// `(hi − lo)·len` ([`Stretch`], `[lo, hi]` the span's ends), so its
+/// direction is the edge's and never one formed from its rounded ends.
+/// Its points stand within a rounding charge `c` of the chord's, and its
+/// ends within `c` of the points the face was read at ([`span_reach`]).
 ///
 /// Let `h = ℓ·(hi − lo) + 2c` (`ℓ` the lever), which bounds how far `S`
 /// stands off the plane with `c` to spare, and `σ = ℓ/len` the edge's
@@ -4662,11 +4659,13 @@ fn span_clear_as<T: geom::StoresFoot>(
     let reach = span_reach(e, span, band);
     let s = Stretch {
         edge: e,
-        from: span.ends()[0] * e.len,
-        length: span.width() * e.len,
+        along: Along {
+            from: span.ends()[0] * e.len,
+            length: span.width() * e.len,
+        },
     };
-    let middle = e.p0 + e.dir.get() * (span.t * e.len);
-    let half = span.reach * e.len;
+    let middle = e.p0 + e.dir.get() * (span.t.value * e.len);
+    let half = span.t.error * e.len;
     let Some(face) = body.get_face(f.key) else {
         return Some(false);
     };
@@ -4807,9 +4806,9 @@ fn reported_rung<A>(report: Vec<ValidationError>) -> Rung<A, Vec<ValidationError
 }
 
 /// [`span_clear_as`]'s reach `g·(1 + σ)`, `g = ℓ·w + 2c + ε` (`w` the
-/// span's width), charged its rounding. `c` is the rounding charge of `e.p0 + chord·t` against
-/// `e.p0 + dir·(t·len)` over `[lo, hi]`, a few `u` of the point's
-/// coordinates and of `t·len`.
+/// span's width), charged its rounding. `c` is the rounding charge of
+/// `e.p0 + chord·t` against `e.p0 + dir·(t·len)` over `[lo, hi]`, a few
+/// `u` of the point's coordinates and of `t·len`.
 fn span_reach<T: Real>(e: &EdgeGeo<T>, span: PierceSpan<T>, band: Band) -> T {
     let ([lo, hi], lever) = (span.ends(), span.lever);
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -6945,7 +6944,8 @@ impl<T: Real> Closest<T> for EdgeGeo<T> {
 }
 
 /// A stretch's reaches are its edge's reach from its start, `s`, moved to
-/// the stretch's ends: `s − from` from its start and `to − s` to its end, each subtraction charged its rounding.
+/// the stretch's ends: `s − from` from its start and `to − s` to its end,
+/// each subtraction charged its rounding.
 impl<T: Real> Closest<T> for Stretch<'_, T> {
     fn closest(&self, other: &EdgeGeo<T>) -> LinesClosest<T> {
         let mut closest = ee_lines_closest(self.edge, other);
@@ -6955,7 +6955,7 @@ impl<T: Real> Closest<T> for Stretch<'_, T> {
             let charge = geom_core::rounding_charge(by.abs() + lo.abs().max(hi.abs()));
             [lo - by - charge, hi - by + charge]
         };
-        let (start, stop) = self.at();
+        let (start, stop) = self.along.ends();
         let [lo, hi] = less(from, stop);
         closest.reach[0] = [less(from, start), [-hi, -lo]];
         closest
@@ -7407,13 +7407,13 @@ fn collinear_overlap<T: Decide>(
         stored: stored.then_some(p),
     };
     let mut held = Vec::new();
-    let (a0, a1) = ea.at();
+    let (a0, a1) = ea.along.ends();
     let span = projected_overlap(
         (
             end(a0, ea.points[0], ea.stored, ea.ends[0]),
             end(a1, ea.points[1], ea.stored, ea.ends[1]),
         ),
-        ea.length,
+        ea.along.length,
         (
             end(t0, eb.points[0], eb.stored, eb.ends[0]),
             end(t1, eb.points[1], eb.stored, eb.ends[1]),
@@ -7448,7 +7448,7 @@ fn collinear_overlap<T: Decide>(
 /// of the run clear of `eb`'s line, so of `eb`, and off the run `ea`
 /// stands past `eb`'s ends.
 fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<T> {
-    let (a0, a1) = ea.at();
+    let (a0, a1) = ea.along.ends();
     let lo = t0.min(t1).max(a0);
     let run = (t0.max(t1).min(a1) - lo).max(T::zero());
     let off = |w: Vec3<T>| eb.dir.get().cross(w.cross(eb.dir.get()));
@@ -7468,9 +7468,9 @@ fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<
 /// charge of its real value, and reads past `charge` where
 /// [`span_charge`] gives one ([`span_cmp`], [`EE_OVERLAP_CHARGED`]); an
 /// overlap whose two ends are [`one_point`] is a point there, read
-/// without a coordinate. Where both comparisons decide that `b` ends no
-/// further in than `a` does, the overlap is the whole of `a`, and its
-/// length is `a`'s own, not the difference of `a`'s two ends.
+/// without a coordinate. Where neither comparison reads an end of `b`
+/// inside `a`, the overlap is the whole of `a`, and its length is `a`'s
+/// own.
 fn projected_overlap<T: Decide>(
     (a0, a1): (End<T>, End<T>),
     length: T,
@@ -24418,8 +24418,10 @@ mod edge_pairs_as_segments {
             let e = seg([0.0; 3], [len, 0.0, 0.0]);
             let s = Stretch {
                 edge: &e,
-                from: 0.0,
-                length: len,
+                along: Along {
+                    from: 0.0,
+                    length: len,
+                },
             };
             let eb = seg([len, 0.0, 0.0], [2.0 * len, 0.0, 0.0]);
             let mut errors = Vec::new();
@@ -26399,8 +26401,10 @@ mod parallel_reading_rows {
         Span {
             p0,
             dir,
-            from: 0.0,
-            length: len,
+            along: super::Along {
+                from: 0.0,
+                length: len,
+            },
             ends: [p0, p0 + dir.get() * len],
             points: [None; 2],
             produced: 0.0,

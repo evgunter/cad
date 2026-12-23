@@ -416,7 +416,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     let at = |y: f64| {
         let ((lo, hi), span, e) = span_over((x, y), origin);
         let reach = span_reach(&e, span, band);
-        let half = span.reach * e.len;
+        let half = span.t.error * e.len;
         ((lo + hi) / 2.0, half, reach)
     };
     let mut y = radius / 2.0;

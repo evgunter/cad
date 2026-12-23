@@ -95,9 +95,9 @@ pub struct Singular<T: Real> {
     pub at: T,
     /// The singular point itself (a cone's apex).
     pub point: Point3<T>,
-    /// The carrier parameters about `at` within which every root of the
-    /// residual near the point lies.
-    pub spread: (T, T),
+    /// How far from `at`, in the carrier's parameter, a root of the
+    /// residual near the point can lie.
+    pub spread: T,
 }
 
 /// **What the pose computed for the door's method** ([`Pose::Isolated`]):
@@ -1923,7 +1923,7 @@ fn line_cone<T: ScalarLanes>(
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
             point: cone.0.origin,
-            spread: (at - reach, at + reach),
+            spread: reach,
         }),
         ConeRead::ApexUndecided { at, reach, why } => {
             // A line along a generator has no quadratic: its spread is no
@@ -2444,7 +2444,7 @@ fn conic_apex<T: Decide>(
         Ok(Sign::Zero) => Ok(Some(Pose::Through(Singular {
             at: theta_a,
             point: cone.0,
-            spread: (theta_a - spread_phi, theta_a + spread_phi),
+            spread: spread_phi,
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
             rung: PoseRung::ApexSpread,
