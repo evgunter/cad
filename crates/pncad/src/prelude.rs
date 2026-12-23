@@ -632,8 +632,8 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, MassMeasurement, MassProperties, MassPropsError, Question, RoleNames, Settle,
-    SettleVerdict, ShellRole, SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, MassMeasurement, MassProperties, MassPropsError, Question, Settle, SettleVerdict,
+    ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------
