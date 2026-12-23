@@ -799,6 +799,11 @@ failure-output = "immediate-final"
 #    1.91 s  sweep::all check_seven_over_a_box_review::the_boxs_volume_holds_each_members_volume_in_closed_form
 #    0.85 s  sweep::all check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role
 #    0.20 s  sweep::all volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar (hosted, fastest alone; 0.259 s on the bar's scale: the exact-volume helpers moved beside it)
+# and bodies whose walls cross, each finished, censused and asked the
+# embedding question (local, opt 1, alone):
+#    1.71 s  sweep::all walls_of_one_solid_that_cross::the_embedding_question_names_lofted_holes_that_swap_sides
+#    1.65 s  sweep::all walls_of_one_solid_that_cross::a_wall_bowed_through_the_outline_on_a_flat_cap_is_found
+#    0.54 s  sweep::all walls_of_one_solid_that_cross::a_hole_through_the_side_is_refused_where_its_rims_are_ellipses
 # and three boxed lofts finished (local, beside others):
 #    2.2 s   sweep::all a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease
 # and a slab under a taker driven over eight box widths, taken and not:
@@ -3175,6 +3180,7 @@ not (
   (binary_id(sweep::all) & test(=a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form)) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::no_aim_of_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_boxed_cap_reads_only_its_members_side) | test(=side_reader::boxed_brick_rows::no_ray_about_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::no_own_aim_of_a_random_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it))) |
   (binary_id(sweep::all) & (test(=volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks) | test(=volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies) | test(=volume_premises_door_bodies::a_kept_certificate_under_a_move_settles_the_images_volume))) |
+  (binary_id(sweep::all) & (test(=walls_of_one_solid_that_cross::the_embedding_question_names_lofted_holes_that_swap_sides) | test(=walls_of_one_solid_that_cross::a_wall_bowed_through_the_outline_on_a_flat_cap_is_found) | test(=walls_of_one_solid_that_cross::a_hole_through_the_side_is_refused_where_its_rims_are_ellipses))) |
   (binary_id(sweep::all) & (test(=volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar) | test(=a_boxed_plates_volume_holds_every_members_exact_volume::a_boxed_plates_volume_holds_every_members_exact_volume) | test(=check_seven_over_a_box_review::the_boxs_volume_holds_each_members_volume_in_closed_form) | test(=check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role))) |
   (binary_id(sweep::all) & (test(=an_aimed_ray_over_boxed_door_bodies::no_aim_of_a_boxed_door_body_reads_in) | test(=an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair) | test(=an_aimed_ray_over_boxed_door_bodies::no_ray_about_a_boxed_door_body_reads_in) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_given_further_along_its_line_reads_a_curved_body_the_same) | test(=an_aimed_ray_over_boxed_door_bodies::a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side) | test(=an_aimed_ray_over_boxed_door_bodies::the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read))) |
   (binary_id(editor-core::all) & (test(=a_point_read_by_its_rays_over_a_box_interval::a_box_whose_rays_end_differently_certifies_in_one_leaf) | test(=a_point_read_by_its_rays_over_a_box_interval::a_box_over_which_a_side_turns_certifies_only_the_witnesss_side))) |
