@@ -55,6 +55,7 @@ REFLEX-THREE	2	2	0	2	2	0	0	2	three line edges at a reflex plane corner	none	embe
 BOX-DOC	2	2	0	0	0	0	0	0	a round hole over a document box	embed/a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners (P1, closed, on main)	none	0	
 TIPS	2	2	0	0	0	0	0	0	editor-core tangency unions; not traced	embedcorner/the-editor-core-tangency-unions-beside-the-tip-to-tip-horns-still-refuse-departure-through-the-gate (P2, open, on main)	none	0	
 BAND-CUT	2	2	0	2	0	2	0	2	a blend band across a post's cut, at Interval	none	none	0	
+CUBIC-NET	2	2	0	0	0	0	0	0	two planes that share a straight edge stored as a cubic net	none	none	0	
 TIE-facepoint	1	1	0	1	1	0	0	0	two faces recorded as touching at a point	embedgate/the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid (P2, open, on main)	line-and-arc lane	0	
 VT 8	1	1	0	1	1	0	0	1	8: no fact is kept for an edge leaving inside the other face's corner	embedgate/fourteen-bodies-refused-where-two-faces-meet-at-one-vertex (P1, on embedgate/tangent-at-a-vertex); 8: in flight: embedgate/edge-in-a-corner	embedgate/edge-in-a-corner (PR 9885), then embedgate/pinned-two-face-pair	0	
 VT 12	1	1	0	1	1	0	0	1	12: two faces of one cylinder at a corner of 270 and 90 degrees	embedgate/fourteen-bodies-refused-where-two-faces-meet-at-one-vertex (P1, on embedgate/tangent-at-a-vertex)	two-walls-at-a-vertex lane	0	
@@ -76,5 +77,4 @@ JUNCTION-FREED	1	1	0	1	1	0	0	1	nothing: passes with PR 9827	none	PR 9827, on mai
 THIN-BORE	1	1	0	1	1	0	0	0	a torus bore about one band wide: its cells are halved until the budget	embedwalk/a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget (P2, open, on main)	none	0	
 LOFT-WALL	1	1	0	1	1	0	0	0	a plane's corner of about 80 degrees between two spline edges, one shared with a lofted wall, unread at depth	none	none	0	
 SPHERE-REFLEX	1	1	0	1	1	0	0	0	a ball's corner of about 281 degrees between a spline edge and its own circle	none	none	0	
-CUBIC-NET	1	1	0	0	0	0	0	0	two planes that share a straight edge stored as a cubic net	none	none	0	
 PRISM-1E-6	1	1	0	0	0	0	0	0	a planar union just past a trim edge runs out of cell pairs at 1e-6 alone	none	none	0	
