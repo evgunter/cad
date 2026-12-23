@@ -2552,7 +2552,7 @@ const WINDING_ROWS: TurnRows<&str> = crate::rows::INTERVAL_SPAN_WINDING.rows();
 /// scalar), or from such a value
 /// by a map that carries what it carries
 /// ([`EdgeCurve::with_remapped_surfaces`],
-/// [`EdgeCurve::with_chart_v_mirrored`], [`EdgeCurve::carried`]) — fields are private, so an
+/// [`EdgeCurve::with_charts_v_mirrored`], [`EdgeCurve::carried`]) — fields are private, so an
 /// uncertified value at a certifying scalar is unrepresentable (D4 ¶2
 /// made structural).
 #[derive(Clone)]
@@ -4291,9 +4291,9 @@ impl<T: Real> EdgeCurve<T> {
     /// — is therefore still the certificate of exactly this geometry,
     /// and travels verbatim.
     ///
-    /// One of two doors that mint an `EdgeCurve` without a run of the
-    /// schedule (the other is [`EdgeCurve::with_chart_v_mirrored`]),
-    /// and it is narrow on purpose: nothing but the keys may differ,
+    /// It mints an `EdgeCurve` without a run of the schedule, as
+    /// [`EdgeCurve::with_charts_v_mirrored`] and [`EdgeCurve::carried`]
+    /// do, and it is narrow on purpose: nothing but the keys may differ,
     /// so it cannot express a geometry change. Its
     /// existence is what lets a transplant carry descriptions whose
     /// surfaces the certification lanes cannot re-certify at all (a
@@ -4363,50 +4363,51 @@ impl<T: Real> EdgeCurve<T> {
         })
     }
 
-    /// The same certified carrier with its **chart image mirrored in
-    /// `v`** ([`crate::Pcurve::mirror_v`]), for a chart whose second
-    /// frame axis was negated — the certificate travels verbatim, the
-    /// carrier, interval, authority and wrap flag untouched. A
-    /// description that carries no chart image (the two intrinsic
-    /// arms and the scaffolding door) states nothing in chart
-    /// coordinates, so the map is the identity on it and the curve
-    /// comes back as it is.
+    /// The same certified carrier with every image its description
+    /// states in a chart `turned` answers for **mirrored in `v`**
+    /// ([`crate::Pcurve::mirror_v`]), for charts whose second frame axis
+    /// was negated. The certificate travels verbatim; the carrier,
+    /// interval, authority and wrap flag are untouched. An image in any
+    /// other chart, and a description that states no image
+    /// ([`EdgeDescription::stated_images`]), come back as they are.
     ///
-    /// The second of the two doors that mint an `EdgeCurve` without a
-    /// run of the schedule, and narrow for the same reason as
+    /// It mints an `EdgeCurve` without a run of the schedule, and is
+    /// narrow for the same reason as
     /// [`EdgeCurve::with_remapped_surfaces`]: it cannot express a
     /// geometry change. Why the certificate of the source is the
     /// certificate of the result is stated once, on
-    /// [`crate::Pcurve::mirror_v`] — the mirrored image on the
-    /// mirrored chart evaluates to the same 3-D points, so
-    /// `|C(t) − S(P(t))|` at every sample is the number the run
-    /// produced, and a bound over the span bounds the same miss (its
-    /// rounding is the source's patch's, not the mirrored one's).
-    /// Whoever negates a chart's frame owes this re-statement to every
-    /// image on it, which is what makes an orientation reversal a
-    /// certification-preserving map rather than a geometry change with
-    /// a stale certificate beside it.
+    /// [`crate::Pcurve::mirror_v`]: the mirrored image on the mirrored
+    /// chart evaluates to the same 3-D points, so `|C(t) − S(P(t))|` at
+    /// every sample is the number the run produced, and a bound over the
+    /// span bounds the same miss (its rounding is the source's patch's,
+    /// not the mirrored one's). Whoever negates a chart's frame owes this
+    /// re-statement to every image on it, which is what makes an
+    /// orientation reversal a certification-preserving map rather than a
+    /// geometry change with a stale certificate beside it.
     ///
     /// # Errors
     ///
-    /// `None` exactly when [`crate::Pcurve::mirror_v`] answers `None`
-    /// — a spiric WALL image, which has no reflected locus. That door
-    /// carries the derivation and the reason no caller reaches it: a
-    /// wall image lives on a torus chart, and the one producer of this
-    /// call (`topo::revert`) mirrors plane charts only.
+    /// `None` where [`crate::Pcurve::mirror_v`] answers `None` for an
+    /// image in a turned chart: that door names each, and why none lies on
+    /// a plane, the one chart its producer (`topo::revert`) turns.
     #[must_use]
-    pub fn with_chart_v_mirrored(&self) -> Option<Self> {
-        let description = match self.description {
-            EdgeDescription::Chart(ref c) => EdgeDescription::Chart(ChartCurve {
-                surface: c.surface,
-                pcurve: c.pcurve.mirror_v()?,
-                wrap: c.wrap,
-            }),
-            ref other @ (EdgeDescription::Intersection { .. }
-            | EdgeDescription::TangentIntersection { .. }
-            | EdgeDescription::OnPair { .. }
-            | EdgeDescription::Scaffold(_)) => other.clone(),
-        };
+    pub fn with_charts_v_mirrored(
+        &self,
+        turned: impl Fn(crate::keys::SurfaceKey) -> bool,
+    ) -> Option<Self> {
+        let description = self
+            .description
+            .try_map_stated_images(
+                |surface, image| {
+                    if turned(surface) {
+                        image.mirror_v().ok_or(())
+                    } else {
+                        Ok(image.clone())
+                    }
+                },
+                || (),
+            )
+            .ok()?;
         Some(Self {
             description,
             authority: self.authority,
@@ -4445,8 +4446,21 @@ impl<T: Real> EdgeCurve<T> {
     /// isometry, or under the family of isometries a boxed motion
     /// encloses: then the data encloses the edge's image under each
     /// member, every member keeps the distance and the turn, and the
-    /// carried certificate is each image's. Keeping that is the caller's,
-    /// and `topo`'s data map (`map_isometry`) is the one caller.
+    /// carried certificate is each image's.
+    ///
+    /// Or `description` alone may differ, stating each image as the mint
+    /// places it on this edge's own carrier and surfaces
+    /// ([`crate::Pcurve::placed_again`]). The certificate bounds a
+    /// distance in space, from the carrier to the surface point the image
+    /// names. The mint derives an image from its carrier and surface
+    /// alone, and an isometry moves both, so a placed image names the
+    /// points the source's own minted image did, up to rounding and to
+    /// whole periods, which move no surface point: the number is still
+    /// its bound. An image the mint did not derive is replaced by the
+    /// mint's, which a finish's edge certification reads again.
+    ///
+    /// Keeping either is the caller's: `topo`'s data map (`map_isometry`)
+    /// passes the first, and its mirror's placing the second.
     #[must_use]
     pub fn carried(
         &self,
@@ -4874,11 +4888,8 @@ pub struct IntersectionDraft<T: Real> {
     kept: bool,
 }
 
-/// **How much of the band's zero a held line may use and still be an
-/// edge's**: half of the zero each residual of the edge's certificate is
-/// read against, so what is stored passes that certificate with as much
-/// again to spare, for the rounding of the two readings and for a vertex
-/// that a later step places on it.
+/// How much of the band's zero a held line may use: half, so that the edge's
+/// certificate reads what is stored with as much again to spare.
 const HELD_SHARE: f64 = 0.5;
 
 /// **A straight edge's line, and where it ends on it** ([`edge_line`]).
@@ -4897,6 +4908,9 @@ pub struct EdgeLine<T: Real> {
 /// is worth their rounding over the edge's length, and over a parameter box
 /// the box's width over it. So an edge described again asks the line it
 /// has, and a joined edge its two pieces' in turn.
+///
+/// This is the one home of that rule; an edge described again and a joined
+/// edge both ask it.
 ///
 /// **What holds an edge** (`edge_line_holds`): each end within
 /// [`HELD_SHARE`] of the band's zero of the line, and the line within as
@@ -5123,7 +5137,7 @@ impl<T: Real> IntersectionDraft<T> {
 
     /// The `Intersection` of `pair` at this draft's witness: the
     /// description alone where the draft kept the edge's own carrier and
-    /// interval, the whole chord spec where it drew one.
+    /// interval, a whole spec on a straight edge.
     pub fn into_intersection(self, pair: SurfacePair) -> DraftedIntersection<T> {
         let witness = CurveSelector::Witness(self.witness);
         self.into_selected(pair, witness)
@@ -5140,7 +5154,7 @@ impl<T: Real> IntersectionDraft<T> {
         if self.kept {
             DraftedIntersection::Kept(description)
         } else {
-            DraftedIntersection::Chord(EdgeCurveSpec {
+            DraftedIntersection::Line(EdgeCurveSpec {
                 description,
                 carrier: self.carrier,
                 param_start: self.param_start,
@@ -5157,8 +5171,7 @@ impl<T: Decide> IntersectionDraft<T> {
     /// spline or both analytic, and each image a row of its wall's chart
     /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
     /// its chart, on an analytic wall any row of its chart. `None`
-    /// otherwise, and for a draft that drew a chord: no row is stated over
-    /// one.
+    /// otherwise, and on a straight edge: no row is stated over one here.
     ///
     /// Asked of the geometry alone: the images are what the walls' charts
     /// state for this carrier, whoever built the edge. The answer is a
@@ -5290,8 +5303,9 @@ pub enum DraftedIntersection<T: Real> {
     /// The edge's own certified carrier and interval, kept: only the
     /// description, which restates them.
     Kept(EdgeDescriptionSpec<T>),
-    /// The chord drawn between the edge's ends: a spec of its own.
-    Chord(EdgeCurveSpec<T>),
+    /// A straight edge's line between its ends ([`edge_line`]): a spec of
+    /// its own, since its interval is new even where its line is not.
+    Line(EdgeCurveSpec<T>),
 }
 
 /// Folds a residual into the running max and classifies it: must be
@@ -8322,7 +8336,7 @@ mod tests {
                 let draft =
                     IntersectionDraft::of(existing, ends, [&walls[0], &walls[1]], band()).unwrap();
                 match draft.into_intersection(SurfacePair::new(keys[0], keys[1])) {
-                    DraftedIntersection::Chord(spec) => spec,
+                    DraftedIntersection::Line(spec) => spec,
                     DraftedIntersection::Kept(description) => EdgeCurveSpec {
                         description,
                         ..held.restated_spec()

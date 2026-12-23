@@ -989,6 +989,25 @@ A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
 
+**Which line is a straight edge's?** The one it holds already. An edge is
+described again by every operation that touches its faces, and a line
+drawn afresh between its two vertices would turn a little each time: by
+their rounding over the edge's length, and over a parameter box by the
+box's width over it. So `edge_line` gives an edge the line it has, and a
+joined edge the line of one of its two pieces, as long as that line holds
+it: the edge's ends and both its surfaces lie within half of the band's
+zero of the line, all along the edge. Otherwise the line is the chord
+between the vertices. Whether a line holds is a decision like any other,
+so a box that leaves it open escalates. The line starts at the foot of the
+edge's first vertex, wherever it started before.
+
+*Not yet*: a surface with no height in closed form (a spline, a spindle's
+sheet) can show no line to hold, so an edge on one is drawn afresh each
+time
+(`work/boxfinish/a-straight-edge-beside-a-spline-is-redrawn-from-its-two-ends.md`),
+and readers in `topo` still draw chords of their own
+(`work/boxfinish/the-census-reads-an-edges-direction-off-its-two-ends.md`).
+
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section
 one smooth curve there. A branch may end at a *node*, where another

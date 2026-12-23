@@ -3167,7 +3167,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     })?
     .into_intersection(geom_brep::SurfacePair::new(floor_surface, wall_surface))
     {
-        geom_brep::DraftedIntersection::Chord(spec) => spec,
+        geom_brep::DraftedIntersection::Line(spec) => spec,
         geom_brep::DraftedIntersection::Kept(description) => geom_brep::EdgeCurveSpec {
             description,
             ..curve.as_ref().ok_or_else(desync)?.restated_spec()
