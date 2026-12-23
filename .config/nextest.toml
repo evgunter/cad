@@ -2237,6 +2237,9 @@ failure-output = "immediate-final"
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# A body whose rim's ends stand either side of ε of a crossing, three
+# built and finished, four refused (local, opt-level 1):
+#   TIME s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 default-filter = """
 not (
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
@@ -2951,7 +2954,8 @@ not (
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(topo) & (test(=chart_region::lane_rows::a_turned_pair_touching_at_every_member_leaves_no_escalation) | test(=chart_region::lane_rows::a_pair_a_member_laps_past_its_first_shared_run_escalates) | test(=chart_region::lane_rows::a_needle_hides_no_lap_of_some_member) | test(=chart_region::lane_rows::a_shallow_touch_reads_alike_over_a_box_and_at_its_members))) |
-  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6))
+  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
+  (binary_id(sweep::all) & test(=a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings))
 )
 """
 
