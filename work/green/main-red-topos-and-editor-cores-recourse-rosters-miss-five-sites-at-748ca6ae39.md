@@ -1,7 +1,7 @@
 ---
 id: main-red-topos-and-editor-cores-recourse-rosters-miss-five-sites-at-748ca6ae39
 kind: issue
-title: Main red: topo's recourse roster misses four indirect sites and editor-core's the const MATE_POINT_HELD (slow set, at 748ca6ae39)
+title: Main red: editor-core's recourse roster misses the const MATE_POINT_HELD (slow set; topo's four sites are cured)
 status: open
 opened: 2026-12-23
 priority: P2
@@ -11,8 +11,8 @@ cost: E
 
 Found by BOXFINISH's PR 9853, running the rosters locally. Confirmed on
 plain main `8247333d98` (2026-12-23): both rows red, on these sites.
-`topo`'s four go with PR 9878, which lists them; if it merges first, what is
-left here is `editor-core`'s `MATE_POINT_HELD`.
+`topo`'s four are listed on main since PR 9986 (594c3d177a), so what is left
+here is `editor-core`'s `MATE_POINT_HELD`.
 
 - `crates/topo/tests/recourse_roster.rs`
   `every_decided_name_has_its_door_and_every_site_is_read`, "an indirect

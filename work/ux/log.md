@@ -4124,3 +4124,25 @@ after that only comments changed, so I did not wait for the queued gate.
   lands on the frame which first draws the line above it is heard by
   **Delete**. It is with 9997, which had found the cause: egui names a widget
   by how many came before it.
+
+**09:42Z. 9981 lands: whether a mate is held, or follows from another, is
+decided off the poses.** An Opus review found no wrong yes and no wrong no in
+over 100,000 cases. What it did find: no test told a turn's held point apart
+(two plates with a mate on each of two holes, where a wrong yes would offer to
+drop a mate that is needed), so its row is taken; and lint was red, which I
+had missed, since the gate stops at its first red step.
+
+- **Found by it**: two viewer rows are red at 1e-12, on main too, since 9796.
+  Filed P2. The nightly of 12-23 is the first to run them.
+- **A class**: a row that judges a yes, no or can't-tell against a fixed
+  length is wrong at one of the three tolerances. Measure it in bands.
+- **9994's review (the P1)**: no MAJOR. `Pick X too` offered bodies that are
+  not drawn: one whose copy went into a union, one that was cut away. I ruled
+  one rule for them all: offer what the picture draws, or nothing. A frame
+  that ends on a hold block was 3 px taller, in 9997 as in 9994.
+- **9997 found more of the Delete fault**: `Take out of the product` stood
+  where `Add to the product` had, and took its name, so a fast second press
+  took the body straight out again. A button that loses something now has an id
+  of its own.
+- **Friction**: the account's limit on open sessions refused a reviewer for
+  nine minutes. I archive a reviewer once its report is saved, which made room.
