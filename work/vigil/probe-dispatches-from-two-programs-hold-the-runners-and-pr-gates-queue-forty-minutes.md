@@ -2,12 +2,13 @@
 id: probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes
 kind: issue
 title: Probe dispatches from two programs hold the runners, and PR gates queue for forty minutes
-status: open
+status: review
 opened: 2026-12-15
 priority: P0
 cost: M
 refs: [9312, 9329]
 branch: ciw/probe-slots
+pr: 9834
 ---
 
 
@@ -121,3 +122,11 @@ The unknowns above:
 once most open branches carry the cap. `closure` and `CI` share the same
 pool, so the cap alone may not do it; GREEN's
 `pr-runs-queue-behind-the-twenty-job-cap` holds the rest of the queue.
+
+## Read again: 2026-12-23 13:46Z
+
+By the alarm's own rule (the last 24 hours' finished PR runs of `ci.yml`, queue
+included): median 10.1 minutes, p90 43.6, 357 runs; over the last four hours
+6.2 and 25.7. A PR job waited 1 minute at the median over the last two. Merged
+by then: the probe and closure caps (9834, 9864), a day of busy mode, PRs 9985
+and 10037; not yet 9964. It closes when the scheduled nightly's alarm is green.
