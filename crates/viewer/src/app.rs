@@ -3474,11 +3474,13 @@ impl eframe::App for ViewerApp {
     /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
     /// out of the frame's input a held Escape's repeats, the Escape that
     /// answers the question on screen, and each press aimed at what is no
-    /// longer there ([`crate::pane::hold::judge`]). The last reads the
+    /// longer there ([`crate::pane::hold::judge`]). Notes where the
+    /// pointer rested ([`crate::widgets::arrival`]). The last reads the
     /// pointer's events alone and the others the Escape key's, so only the
     /// order of those matters: the repeats go before the question looks.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        crate::widgets::arrival::between_frames(ctx);
         crate::widgets::escape::drop_repeats(ctx, raw_input);
         self.escape_the_question(ctx, raw_input);
         crate::pane::hold::judge(ctx, raw_input);

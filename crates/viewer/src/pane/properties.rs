@@ -1275,7 +1275,7 @@ impl ViewerBehavior<'_> {
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {
-                        ui.add(egui::Button::new(label).wrap()).clicked()
+                        ui.add(egui::Button::new(label).wrap())
                     })
                 })
                 .then_some(SessionOp::TakeFromProduct { node, body });
@@ -2401,7 +2401,7 @@ pub(crate) fn placement_controls(
         ui.horizontal(|ui| {
             ui.label(&mate.said);
             let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
-                ui.small_button(REMOVE_CONSTRAINT).clicked()
+                ui.small_button(REMOVE_CONSTRAINT)
             });
             if removes {
                 clicks.remove = Some(mate.mate);
