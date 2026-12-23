@@ -221,6 +221,8 @@ mod docm6_seam_declarations;
 mod docm8_flat_merged;
 #[path = "docm9_range.rs"]
 mod docm9_range;
+#[path = "door_reads.rs"]
+mod door_reads;
 #[path = "door_step_order.rs"]
 mod door_step_order;
 #[path = "draw_on_datum_doors.rs"]
