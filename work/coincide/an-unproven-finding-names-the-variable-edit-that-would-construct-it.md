@@ -48,3 +48,14 @@ offer has to answer:
 - `from` read by no slot, only through another variable's definition
   (`c = from + 0 mm`, `c` read by the slot): there is no slot reading
   `from` to edit, and the edit is to the definition.
+
+## Evidence (2026-12-23): a wall drawn by two typed corners
+
+A plate drawn by four typed corners and mirrored across one of its side
+walls leaves two walls unproven, recoursing the general `OneConstruction`
+(`a-mirror-across-its-own-face-reports-unproven-coincidences`). The edit
+that would prove each is one variable for its two corners' coordinate
+(`y0` and `y1`), but the margin is not a constant times `y1 - y0`, so
+`one_variable` does not see it. Whether `y1 - y0` divides the margin's
+form was not measured. It is an everyday case: any polygon drawn by
+points.

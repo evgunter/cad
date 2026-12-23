@@ -2,11 +2,11 @@
 id: a-mirror-across-its-own-face-reports-unproven-coincidences
 kind: issue
 title: mirroring a body across its own face reports its self-image walls as unproven coincidences
-status: open
+status: dispatched
 opened: 2026-10-31
 priority: P1
-design: true
-cost: M
+cost: E
+branch: coincide/startup-plate-is-a-rectangle
 ---
 
 ## Finding
@@ -33,3 +33,28 @@ click "checks: 2 finding(s)"
 settle
 dump
 ```
+
+## The finding is right, and the startup plate is what types its corners (2026-12-23)
+
+Measured 2026-12-23 on main (`57fe319c2`), a 1.5 by 1 plate mirrored
+across a side wall and unioned with its image, `coincide::prove` on
+each row. Drawn as four typed corners, the two walls square to the
+mirror are unproven and the caps prove. Drawn with the rectangle verb,
+every row proves (`CarrierVerdict` for the walls and caps). So neither
+the budget nor the carriers' representation is at fault: a wall between
+two separately typed corners is square to the mirror only at the values
+typed, and moving one corner breaks it. A wall across a cap's plane
+proves either way because an extrude makes it square to its caps.
+
+The "Finding" above says the coincidence "holds for every value of every
+variable". It does not: the startup plate
+(`crates/viewer/src/scene.rs`, `plate_with_hole`) is
+`LoopProgram::polygon` over four literal corners. So nothing is left to
+design at the door, and `design` is cleared.
+
+**What is left to do.** The startup plate states what it is: a rectangle,
+by the rectangle verb. The two behaviours are pinned in
+`a_mirror_is_a_construction.rs`. A plate a person draws by corners still
+gets the finding, correctly, and the edit it should name (one variable
+for the two corners' coordinate) is
+`an-unproven-finding-names-the-variable-edit-that-would-construct-it`'s.
