@@ -183,7 +183,7 @@ fn sampled_speeds(w: &NurbsSurface<f64>) -> (f64, f64) {
 const SPEED_SLACK: f64 = 32.0;
 
 /// One certified ruling's pads, as minted speeds over sampled ones.
-fn speed_ratios(tube: SsiTube<f64>, sampled: (f64, f64)) -> (f64, f64) {
+fn speed_ratios(tube: SsiTube, sampled: (f64, f64)) -> (f64, f64) {
     let SsiTube::Chart {
         rung, pad_u, pad_v, ..
     } = tube
