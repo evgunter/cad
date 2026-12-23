@@ -828,7 +828,7 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '
     fn above(&self) -> Option<Lever<T>> {
         *self
             .run_above
-            .get_or_init(|| lesser(self.faces.map(|face| self.section_above(face))))
+            .get_or_init(|| lesser(self.faces.map(|face| self.run_above_of(face))))
     }
 }
 
@@ -867,7 +867,7 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
     }
 
     /// `face`'s run from above, at every station ([`crate::cover::section_above`]).
-    fn section_above(&self, face: FaceKey) -> Option<Lever<T>> {
+    fn run_above_of(&self, face: FaceKey) -> Option<Lever<T>> {
         let read = self.reader.face(face);
         let cover = self.reader.cover(&read, face)?;
         // cover-reader: refuses — the covers bound the parting's run from above (geom_brep::ReachBounds::run_above), read only where the parting reads Zero from below: a looser cover turns that Zero into a straddle the door refuses, never into a different granted sign
@@ -939,8 +939,8 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T>
     }
 
     fn above(&self) -> Option<Lever<T>> {
-        let [a, b] = self.0.faces.map(|face| self.0.section_above(face));
-        let [c, d] = self.in_order(self.1.faces.map(|face| self.1.section_above(face)))?;
+        let [a, b] = self.0.faces.map(|face| self.0.run_above_of(face));
+        let [c, d] = self.in_order(self.1.faces.map(|face| self.1.run_above_of(face)))?;
         let farther = |x: Option<Lever<T>>, y: Option<Lever<T>>| Some(x?.max(y?));
         lesser([farther(a, c), farther(b, d)])
     }

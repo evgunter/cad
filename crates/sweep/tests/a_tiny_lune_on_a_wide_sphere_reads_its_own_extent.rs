@@ -13,8 +13,8 @@
 //! sphere-zone face is a lune of a sphere of radius 2, the body a small
 //! fraction of the sphere across. Every edge's reach is bounded by the
 //! body's own diameter, not the sphere's. It pins the curved-carrier
-//! over-statement (the first review's M1), not the along-edge run
-//! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
+//! over-statement, not a face's run along its edge, which the narrower
+//! face's run across it leaves out.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
