@@ -2278,6 +2278,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             opposed: 1,
         },
         geom_brep::MixedStations::End { cusp: 1, slit: 2 },
+        geom_brep::MixedStations::Contrary { crossing: false },
     ] {
         s.push((
             label("MixedDihedral", &stations),

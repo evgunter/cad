@@ -4,6 +4,8 @@ kind: issue
 title: coincide's on-face bound reads a profile's pieces at the current values, so a profile family answers false and a Zero fit moves it
 status: open
 opened: 2026-11-18
+priority: P2
+cost: M
 ---
 
 

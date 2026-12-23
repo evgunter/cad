@@ -48,7 +48,7 @@ validator reports it.
 
 Cross-crate reach is the usual obstacle: `mesh`, `stl` and `viewer`
 cannot all name one test home today (the same link problem
-`work/ciw/tests-common-body-fixtures-triplicated.md` records for body
+`work/vigil/tests-common-body-fixtures-triplicated.md` records for body
 fixtures). This row is the `Mesh`-value twin of that one and is filed
 separately because its subject is a hand-assembled VALUE, not a body
 fixture, and no instrument that finds duplicated fixtures would find it.

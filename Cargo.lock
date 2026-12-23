@@ -4303,6 +4303,7 @@ dependencies = [
  "topo",
  "viewer",
  "wasm-bindgen-futures",
+ "web-sys",
  "winit",
 ]
 

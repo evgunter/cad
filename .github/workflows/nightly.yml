@@ -952,7 +952,7 @@ jobs:
     #   an orphan surface across 21 sweep rows
     #   (work/topo/mfkrh-leaves-an-orphan-surface-under-the-per-op-scalpel.md;
     #   the row that brings the scalpel back is
-    #   work/ciw/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md).
+    #   work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md).
     name: suite under --all-features (default eps)
     runs-on: ubuntu-latest
     needs: gate
@@ -1299,6 +1299,18 @@ jobs:
                     "look at what the gate runs and at the queue (work/ciw/latency-cut.md)")
               sys.exit(1)
           PY
+  busy-mode:
+    name: CI busy mode left on (alarm)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: red if busy mode is on and PR CI was not queueing over the last 24 h
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-busy.py nightly
   record:
     name: record that the nightly ran
     runs-on: ubuntu-latest
