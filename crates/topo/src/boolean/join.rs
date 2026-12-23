@@ -7459,6 +7459,35 @@ mod folded_run_rows {
         );
     }
 
+    /// **A slit's tip is found by its place**: `p → q → s → q̂` folds back,
+    /// `q` and `q̂` one place by a vertex of the other operand's, and `p`
+    /// and `p̂`, which the run does not reach, by another. A slit orders it
+    /// whose tip is the other operand's vertex at `q`, or this operand's own
+    /// `p̂`. Red where a tip is looked for on this operand alone, or among
+    /// the run's own vertices alone.
+    #[test]
+    fn a_folded_run_takes_the_order_of_a_slit_whose_tip_is_at_its_place() {
+        let chained = || {
+            let (mut on, halves) =
+                chain(&[(1.0, 1.0), (3.0, 1.0), (3.0, 2.0), (3.0, 1.0), (1.0, 1.0)]);
+            let far = on.red.a.half_edge_end(halves[3]).unwrap();
+            on.one_place(on.start(halves[1]), on.start(halves[3]), 0);
+            on.one_place(on.start(halves[0]), far, 1);
+            (on, (halves[0], halves[2]), far)
+        };
+        let (on, run, far) = chained();
+        assert!(matches!(
+            on.order(run, &[]),
+            Err(BooleanError::JoinDesync { what }) if what.contains("no tie and no slit")
+        ));
+        let theirs = on.red.b.vertices().next().unwrap().0;
+        for (operand, tip) in [(0, far), (1, theirs)] {
+            let (mut on, run, _) = chained();
+            on.red.slit_tips[operand] = SlitTips::of_pairs([(tip, on.face)]);
+            assert_eq!(on.order(run, &[]).unwrap(), run, "operand {operand}'s tip");
+        }
+    }
+
     /// **Two edges run the same way between the same two places are not
     /// left out**: `a → b → c → a → b`, going round a triangle past where
     /// it began, closed by `b → a`, bounds the triangle, with one copy of
