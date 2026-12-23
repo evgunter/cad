@@ -173,13 +173,16 @@ pub(crate) enum Read {
     AtBand((f64, f64)),
 }
 
-/// **Where a part's reading stopped undecided** ([`Read::Undecided`]).
+/// **What stopped a reading that cuts its pieces, undecided**: a part's
+/// ([`Read::Undecided`]) or a head's ([`HeadStop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RunStop {
-    /// At [`RUN_CUTS`] cuts, its budget.
+    /// [`RUN_CUTS`] cuts, its budget.
     Cuts,
-    /// At the cutter's floor: neither the piece nor the cell it was read
-    /// against halves, the `f64` grid itself the bound.
+    /// The cutter's floor: nothing left to cut. Of a part, neither the
+    /// piece nor the cell it was read against halves, the `f64` grid itself
+    /// the bound; of a head, that, or a piece too short to matter
+    /// ([`gives_up`]).
     Floor,
 }
 
@@ -1084,10 +1087,10 @@ pub(crate) enum Split {
     /// The rest, over `span` of the edge's parameter, and how each head
     /// before it ended (`None` for an end off what they share)
     /// ([`Within::stop`]). A rest read within the band after a head that
-    /// stopped on its cuts, or anywhere at a point not decided past the
-    /// band, is a stop of the reading and not a distance found; the ask
-    /// that reads rests refuses it as a budget, and `Sliver` only after
-    /// heads that finished.
+    /// ended inside it ([`HeadStop::Inside`]) may be the head's own stretch
+    /// left unread, so it is a stop of the reading and not a distance
+    /// found: a budget, and a `Sliver` only after heads that ended past the
+    /// band.
     Rest {
         span: (f64, f64),
         stops: [Option<HeadStop>; 2],
@@ -1170,8 +1173,8 @@ pub(super) fn split(
 
 /// **How far along an edge from one end every point is within the head's
 /// level of a face** ([`within_band_from`]): the parameter reached, and
-/// where the reading stopped short of the edge's other end (`None` where
-/// it reached it).
+/// how it ended short of the edge's other end (`None` where it reached
+/// it).
 #[cfg_attr(
     not(test),
     expect(
@@ -1185,7 +1188,10 @@ pub(crate) struct Within {
     pub(crate) stop: Option<HeadStop>,
 }
 
-/// **Where a head stopped short of its edge's other end** ([`Within`]).
+/// **How a head ended short of its edge's other end** ([`Within`]), by where
+/// its last point stands from the face ([`Feet::off_face`]). That is read by
+/// plain values, distances from above: a point named past the band may
+/// still be decided inside it, and whoever refuses by it asks.
 #[cfg_attr(
     not(test),
     expect(
@@ -1195,26 +1201,149 @@ pub(crate) struct Within {
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HeadStop {
-    /// At the place guessed for its leave ([`leave`]), certified all the
-    /// way: past the band, by plain values, and within [`SHARE`] of the
-    /// level.
+    /// In the window of a leave ([`Window`]), past the band with room for
+    /// the rest, whether guessed or cut down to.
     Leave,
-    /// At a piece it does not decide, cut to [`SHARE`] of the slack or to
-    /// where the parameter no longer halves.
-    Floor,
-    /// At [`RUN_CUTS`] cuts, its budget.
-    Cuts,
+    /// Past the band and short of the window, at a piece it did not decide.
+    Past(RunStop),
+    /// Inside the band, at a piece it did not decide: the head is short, and
+    /// its rest starts in the band.
+    Inside(RunStop),
 }
 
 /// **What a head may give up of the slack between the band's top and its
-/// level** ([`head_level`]): it ends where the edge stands no less than the
-/// level less this share of the slack off the face. The rest that starts
-/// there is read from below with the slack left over, so the more is given
-/// up, the shorter the rest's first pieces.
-///
-/// At an eighth the rest beside a head has 7/8 of the slack at least, and
-/// reads as many pieces as beside one that ends at the level itself.
+/// level** ([`head_level`]). The rest that starts at a head's end is read
+/// from below with the slack left over, so the more is given up, the
+/// shorter the rest's first pieces.
 const SHARE: f64 = 0.125;
+
+/// **Where a head may end as at its leave, in distances from the face**: from
+/// `least`, the level less [`SHARE`] of the slack, to `level`. Every end but
+/// the edge's own is held to it at one place ([`head_to`]). A guess aims at
+/// `low..=high` inside it: the edge's distance is read again at the end,
+/// where another start of a search may round it otherwise, and the piece up
+/// to it is certified with room under the level.
+#[derive(Clone, Copy, Debug)]
+struct Window {
+    /// The band's top.
+    top: f64,
+    least: f64,
+    low: f64,
+    high: f64,
+    level: f64,
+    /// `level` less `least`.
+    give: f64,
+}
+
+impl Window {
+    fn of(band: Band) -> Self {
+        let (top, level) = (band.escalate(), head_level(band));
+        let give = SHARE * (level - top);
+        Self {
+            top,
+            least: level - give,
+            low: level - 0.75 * give,
+            high: level - 0.25 * give,
+            level,
+            give,
+        }
+    }
+
+    /// The middle of what a guess aims at.
+    fn aim(self) -> f64 {
+        0.5 * (self.low + self.high)
+    }
+
+    fn holds(self, off: f64) -> bool {
+        self.least <= off && off <= self.level
+    }
+
+    /// How a head ended whose last point stands `off` the face, `by` what
+    /// stopped it.
+    fn ended(self, off: f64, by: RunStop) -> HeadStop {
+        if off >= self.least {
+            HeadStop::Leave
+        } else if off >= self.top {
+            HeadStop::Past(by)
+        } else {
+            HeadStop::Inside(by)
+        }
+    }
+}
+
+/// **A stretch of an edge's parameter in the order it is read**, `to` below
+/// `from` where it is read against the parameter. An edge is turned here
+/// ([`Self::along`]) and nowhere else: what reads a `Way` reads onward.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Way {
+    from: f64,
+    to: f64,
+}
+
+impl Way {
+    /// The whole of `span`, from its end where `from_end` and else from its
+    /// start.
+    fn along((t0, t1): (f64, f64), from_end: bool) -> Self {
+        let (from, to) = if from_end { (t1, t0) } else { (t0, t1) };
+        Self { from, to }
+    }
+
+    fn back(self) -> Self {
+        Self {
+            from: self.to,
+            to: self.from,
+        }
+    }
+
+    /// Its two ends, low to high.
+    fn range(self) -> (f64, f64) {
+        (self.from.min(self.to), self.from.max(self.to))
+    }
+
+    fn long(self) -> f64 {
+        (self.to - self.from).abs()
+    }
+
+    /// The place `on` of the parameter past `from`, or `to` where that is
+    /// not past it.
+    fn at(self, on: f64) -> f64 {
+        if on >= self.long() {
+            self.to
+        } else if self.to < self.from {
+            self.from - on
+        } else {
+            self.from + on
+        }
+    }
+
+    /// Whether `t` lies on it past `from`.
+    fn passes(self, t: f64) -> bool {
+        self.from < t && t <= self.to || self.to <= t && t < self.from
+    }
+
+    /// It in `parts` equal ones, in order, or in two where so many are not
+    /// told apart; `None` where it does not halve.
+    fn cut(self, parts: u32) -> Option<Vec<Self>> {
+        let into = |parts: u32| {
+            let place = |k: u32| match (k, parts) {
+                (0, _) => self.from,
+                (1, 2) => geom::mid_param(self.from, self.to),
+                _ if k == parts => self.to,
+                _ => self.at(self.long() * (f64::from(k) / f64::from(parts))),
+            };
+            (0..parts)
+                .map(|k| {
+                    let part = Self {
+                        from: place(k),
+                        to: place(k + 1),
+                    };
+                    (self.passes(part.to) && part.from != part.to).then_some(part)
+                })
+                .collect::<Option<Vec<_>>>()
+        };
+        into(parts).or_else(|| into(2))
+    }
+}
 
 /// **Every point of a stretch of an edge within the head's level
 /// ([`head_level`]) of a face, read from above**: the head of an edge that
@@ -1244,23 +1373,25 @@ pub(super) fn within_band_from(
     band: Band,
 ) -> Within {
     let mut feet = Feet::on(carrier, w.surface, head_level(band));
-    let guess = leave(feet.rate_at(span, from_end), span, from_end, band, |t| {
+    let way = Way::along(span, from_end);
+    let guess = leave(feet.rate_at(way.from), way, Window::of(band), |t| {
         feet.apart(boundary, t)
     });
-    head_to(guess, &mut feet, span, from_end, w, boundary, region, band)
+    head_to(guess, &mut feet, way, (w, boundary), region, band)
 }
 
-/// **The head certified up to `goal`** ([`within_band_from`]), in pieces
-/// from the edge's near end, cut first where one stratum is guessed to give
-/// way to the next ([`course`]). Past the last nothing is read.
+/// **The head certified along `way`, by way of `goal`**
+/// ([`within_band_from`]), in pieces cut first where one stratum is guessed
+/// to give way to the next ([`course`]).
 ///
-/// A goal the edge does not stand past the band at, by plain values, is no
-/// leave: the head would end inside the band and its rest be refused. It
-/// is dropped, as one that is no parameter of the edge is, and the whole
-/// edge is read.
+/// **An end that is not `way`'s own stands in the window of a leave**
+/// ([`Window`]), whoever proposed it: the last place of the course is held
+/// to it once the head has come there, and one that stands short of it is no
+/// end. The head then goes on, `way`'s whole remainder the next piece.
 ///
-/// A piece that no one stratum decides is halved, until an undecided one is
-/// too short to matter ([`gives_up`]).
+/// A piece that no one stratum decides is cut ([`Feet::parts`]), until an
+/// undecided one is too short to matter ([`gives_up`]), does not halve, or
+/// the cuts are spent. The head ends there, and says where that is.
 #[cfg_attr(
     not(test),
     expect(
@@ -1268,280 +1399,244 @@ pub(super) fn within_band_from(
         reason = "read by the rest ask, wired beside the part ask in a follow-up"
     )
 )]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the edge and the end read from, the face with its boundary, the goal and the band"
-)]
 fn head_to(
     goal: Option<f64>,
     feet: &mut Feet<'_>,
-    span: (f64, f64),
-    from_end: bool,
-    w: &FaceRead<'_>,
-    boundary: &Keyed<Interval>,
+    way: Way,
+    face: (&FaceRead<'_>, &Keyed<Interval>),
     region: &mut Regions<'_>,
     band: Band,
 ) -> Within {
-    let far_end = |(t0, t1): (f64, f64)| if from_end { t0 } else { t1 };
-    let near = if from_end { span.1 } else { span.0 };
-    let stretch = |far: f64| if from_end { (far, near) } else { (near, far) };
-    let last = far_end(span);
-    let goal = goal
-        .filter(|&t| span.0 <= t && t <= span.1)
-        .filter(|&t| t == last || feet.apart(boundary, t) >= band.escalate())
-        .unwrap_or(last);
+    let window = Window::of(band);
+    let goal = goal.filter(|&t| way.passes(t)).unwrap_or(way.to);
     // The pieces still to read, the next on top. Two places guessed apart
     // may lie a rounding out of order, and the second is then the first.
     let mut stack = Vec::new();
-    let mut end = near;
-    for to in course(feet, stretch(goal), from_end, (w, boundary), region, band) {
-        let from = end;
-        if (from_end && to < from) || (!from_end && from < to) {
-            stack.push(if from_end { (to, from) } else { (from, to) });
-            end = to;
+    let mut from = way.from;
+    for to in course(feet, Way { to: goal, ..way }, face, region, window) {
+        if (Way { from, ..way }).passes(to) {
+            stack.push(Way { from, to });
+            from = to;
         }
     }
-    let goal = end;
     stack.reverse();
-    let mut reached = near;
+    let mut reached = way.from;
     let mut cuts = 0u32;
-    while let Some(piece) = stack.pop() {
+    let by = loop {
+        let Some(piece) = stack.pop() else {
+            if reached == way.to {
+                return Within {
+                    reached,
+                    stop: None,
+                };
+            }
+            if feet.off_face(face, region, reached) >= window.least {
+                return Within {
+                    reached,
+                    stop: Some(HeadStop::Leave),
+                };
+            }
+            stack.push(Way {
+                from: reached,
+                ..way
+            });
+            continue;
+        };
         #[cfg(test)]
         probe::head_piece();
-        if piece_within(feet, piece, from_end, w, boundary, region) {
-            reached = far_end(piece);
+        if piece_within(feet, piece, face.0, face.1, region) {
+            reached = piece.to;
             continue;
         }
-        let (t0, t1) = piece;
-        let stop = |stop| Within {
-            reached,
-            stop: Some(stop),
-        };
-        if gives_up(feet, boundary, reached, feet.length_of(piece), band) {
-            return stop(HeadStop::Floor);
+        if gives_up(feet, face, region, reached, feet.length_of(piece), window) {
+            break RunStop::Floor;
         }
         if cuts >= RUN_CUTS {
-            return stop(HeadStop::Cuts);
+            break RunStop::Cuts;
         }
-        let at = geom::mid_param(t0, t1);
-        if !(t0 < at && at < t1) {
-            return stop(HeadStop::Floor);
-        }
-        cuts += 1;
-        let (next, after) = if from_end {
-            ((at, t1), (t0, at))
-        } else {
-            ((t0, at), (at, t1))
+        let Some(parts) = piece.cut(feet.parts(piece)) else {
+            break RunStop::Floor;
         };
-        stack.push(after);
-        stack.push(next);
-    }
+        for part in parts.into_iter().rev() {
+            stack.push(part);
+            cuts += 1;
+        }
+        // Cut in `k`, a piece is cut `k − 1` times.
+        cuts -= 1;
+    };
+    let off = feet.off_face(face, region, reached);
     Within {
         reached,
-        stop: (goal != last).then_some(HeadStop::Leave),
+        stop: Some(window.ended(off, by)),
     }
 }
 
-/// **Where to cut a head up to its goal, the far end of `to_goal`**, in
-/// order from its near end and the head's end last, by plain values alone:
-/// where the face's vertices let the edge go, and where its trim does
-/// ([`leave`]). Up to the first a vertex may decide the head, then an edge,
-/// and past the trim a path of the chart, which no stretch from the trim
-/// itself has.
+/// **Where to cut a head up to its goal, `way`'s end**, in order and the
+/// head's end last, by plain values alone. A vertex of the face may hold the
+/// edge up to where it leaves every vertex, one edge of the trim from there
+/// to where it leaves the trim, and a path of the chart past that, which no
+/// stretch that starts on the trim has.
 ///
-/// The goal took the edge's foot for a point of the face ([`Feet::apart`]),
-/// so where the trim does not hold it, two feet are placed. Off the face
-/// where the trim lets go, the edge ran off beside the trim, and the head
-/// ends there. Not on it at the goal, the head ends where the edge ran off
-/// on the way ([`run_off`]).
+/// The first of these places that stands in the window of a leave
+/// ([`Window`], by [`Feet::off_face`]) ends the head: the edge has left the
+/// face there. The goal took the edge's foot for a point of the face
+/// ([`Feet::apart`]). Where its foot is not placed inside, the edge may have
+/// run off over the trim on the way, and the head is to end past that
+/// ([`run_off`]).
 fn course(
     feet: &mut Feet<'_>,
-    to_goal: (f64, f64),
-    from_end: bool,
-    (w, boundary): (&FaceRead<'_>, &Keyed<Interval>),
+    way: Way,
+    face: (&FaceRead<'_>, &Keyed<Interval>),
     region: &mut Regions<'_>,
-    band: Band,
+    window: Window,
 ) -> Vec<f64> {
-    let (near, goal) = if from_end {
-        (to_goal.1, to_goal.0)
+    let (goal, boundary) = (way.to, face.1);
+    let speed = feet.rate_at(way.from);
+    let vertices = leave(speed, way, window, |t| feet.off_vertices(boundary, t));
+    let trim = |feet: &Feet<'_>| {
+        leave(speed, way, window, |t| {
+            feet.off_trim(boundary, t, 2.0 * window.level)
+        })
+    };
+    let mut ends =
+        |feet: &mut Feet<'_>, t: f64| t == goal || window.holds(feet.off_face(face, region, t));
+    let mut places: Vec<f64> = vertices.into_iter().collect();
+    if vertices.is_some_and(|t| ends(feet, t)) {
+        return places;
+    }
+    let trim = trim(feet);
+    places.extend(trim);
+    if trim.is_some_and(|t| ends(feet, t)) {
+        return places;
+    }
+    let stays = feet
+        .guessed(goal)
+        .is_some_and(|foot| region.side(face.0, foot.at) == CellRegion::Inside);
+    let past_trim = Way {
+        from: trim.unwrap_or(way.from),
+        to: goal,
+    };
+    let over = if stays {
+        None
     } else {
-        to_goal
+        run_off(feet, past_trim, face, region, window)
     };
-    let speed = feet.rate_at(to_goal, from_end);
-    let vertex = leave(speed, to_goal, from_end, band, |t| {
-        feet.off_vertices(boundary, t)
-    });
-    if vertex == Some(goal) {
-        return vec![goal];
-    }
-    let trim = leave(speed, to_goal, from_end, band, |t| {
-        feet.off_trim(boundary, t, 2.0 * feet.level)
-    });
-    let mut places: Vec<f64> = [vertex, trim].into_iter().flatten().collect();
-    if trim == Some(goal) {
-        return places;
-    }
-    let mut side = |feet: &mut Feet<'_>, t: f64| {
-        feet.at(t, &[])
-            .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at))
-    };
-    if trim.is_some_and(|t| side(feet, t) == CellRegion::Outside) {
-        return places;
-    }
-    let at_goal = side(feet, goal);
-    if at_goal == CellRegion::Inside {
-        places.push(goal);
-        return places;
-    }
-    let from = trim.unwrap_or(near);
-    let past_trim = if from_end { (goal, from) } else { (from, goal) };
-    let off = at_goal == CellRegion::Outside;
-    match run_off(feet, past_trim, from_end, off, boundary, band) {
+    match over {
         Some(over_and_end) => places.extend(over_and_end),
         None => places.push(goal),
     }
     places
 }
 
-/// **The leave of an edge that runs off the face over `piece`**, and before
-/// it the place where the edge comes over the trim; `off` says that its last
-/// foot is decided off the face, and else it is not placed. Past the trim
-/// the trim is the face's nearest, so the leave is the trim's own, looked
-/// for from the piece's far end inward: a step of the distance to the trim
-/// never passes it.
+/// The most steps [`run_off`] takes back to the trim.
+const TRIM_STEPS: u32 = 80;
+
+/// **The leave of an edge that runs off the face over `way`**, and before it
+/// the place where the edge comes over the trim. Off the face the trim is
+/// the face's nearest, so the leave is the trim's own. It is looked for from
+/// `way`'s end back, each step no longer than the way to it
+/// ([`Feet::no_longer`]), so none passes it or the trim.
 ///
-/// `None` where the edge is not off the face there, or [`LEAVE_STEPS`] steps
-/// do not come to the trim, as beside a trim it closes on slowly.
+/// `None` where the edge does not stand in the window of a leave there
+/// ([`Feet::off_face`]: it is over the face), or [`TRIM_STEPS`] steps do not
+/// come to it, as beside a trim it closes on slowly.
 fn run_off(
     feet: &mut Feet<'_>,
-    piece: (f64, f64),
-    from_end: bool,
-    off: bool,
-    boundary: &Keyed<Interval>,
-    band: Band,
+    way: Way,
+    face: (&FaceRead<'_>, &Keyed<Interval>),
+    region: &mut Regions<'_>,
+    window: Window,
 ) -> Option<[f64; 2]> {
-    let (near, far) = if from_end { (piece.1, piece.0) } else { piece };
-    let (level, give) = (head_level(band), SHARE * slack(band));
-    let mut t = far;
-    for _ in 0..LEAVE_STEPS {
-        let d = feet.off_trim(boundary, t, f64::INFINITY);
-        if d <= level - 0.25 * give {
+    let (back, boundary) = (way.back(), face.1);
+    let mut t = back.from;
+    for _ in 0..TRIM_STEPS {
+        let off = feet.off_trim(boundary, t, f64::INFINITY);
+        if off <= window.high {
             break;
         }
-        let on = (d - (level - 0.5 * give)) / feet.rate_at((t, t), false);
-        t = if from_end { t + on } else { t - on };
-        if !(piece.0 < t && t < piece.1) {
-            return None;
-        }
+        t = feet.no_longer(Way { from: t, ..back }, off - window.aim())?;
     }
-    // The steps passed no trim, so the edge is off the face here where it
-    // was at the far end. Where that did not say, a spline's foot held to
-    // the end of its domain, the place stands past the band itself.
-    let off = off || feet.apart(boundary, t) >= band.escalate();
-    if !(off && feet.off_trim(boundary, t, f64::INFINITY) <= level) {
+    if !window.holds(feet.off_face(face, region, t)) {
         return None;
     }
     // Back over the trim, to where it lets go on the face's side.
-    let back = if from_end { (t, near) } else { (near, t) };
-    let over = leave(feet.rate_at((t, t), false), back, !from_end, band, |t| {
-        feet.off_trim(boundary, t, 2.0 * level)
+    let over = leave(feet.rate_at(t), Way { from: t, ..back }, window, |t| {
+        feet.off_trim(boundary, t, 2.0 * window.level)
     });
-    Some([over.unwrap_or(near), t])
+    Some([over.unwrap_or(way.from), t])
 }
 
 /// **Whether a head that reached `reached` gives up the undecided piece
-/// after it, `length` long**. The distance to a face moves no faster than
-/// the point, so all the piece can add to the head's distance is its
-/// length. It is given up at [`SHARE`] of the slack, but not while the head
-/// ends inside the band and the piece could bring it past: such a head's
-/// rest is refused. Where the foot is off the face the trim's distance is
-/// the face's, so both are asked.
+/// after it, `length` long**: one no longer than [`SHARE`] of the slack that
+/// brings the head past neither the band's top nor the window's least
+/// ([`Window`]). The distance to a face moves no faster than the point, so
+/// all a piece can add to the head's distance is its length.
 fn gives_up(
     feet: &mut Feet<'_>,
-    boundary: &Keyed<Interval>,
+    face: (&FaceRead<'_>, &Keyed<Interval>),
+    region: &mut Regions<'_>,
     reached: f64,
     length: f64,
-    band: Band,
+    window: Window,
 ) -> bool {
-    let top = band.escalate();
-    let settled = |d: f64| d >= top || d + length < top;
-    length <= SHARE * slack(band)
-        && settled(feet.apart(boundary, reached))
-        && settled(feet.off_trim(boundary, reached, f64::INFINITY))
+    if length > window.give {
+        return false;
+    }
+    let off = feet.off_face(face, region, reached);
+    [window.top, window.least]
+        .into_iter()
+        .all(|bar| off >= bar || off + length < bar)
 }
 
-/// The room between the band's top and the head's level ([`head_level`]).
-fn slack(band: Band) -> f64 {
-    head_level(band) - band.escalate()
-}
-
-/// How far from the face the edge stands at the least where a head reaches
-/// its leave.
+/// **The least a row lets an edge stand off the face where its head reached
+/// its leave**: the level less an eighth of ε. A number of the rows' own, and
+/// not [`Window`]'s, so that a head that gives up more than it does today
+/// turns them red.
 #[cfg(test)]
 pub(crate) fn head_least(band: Band) -> f64 {
-    head_level(band) - SHARE * slack(band)
+    head_level(band) - 0.125 * band.zero()
 }
 
 /// The most places [`leave`] reads closing in on one.
 const LEAVE_STEPS: u32 = 80;
 
-/// **Where an edge first leaves the head's level of something, guessed**:
-/// a place where `apart`, its plain distance from it, is under the level by
-/// a quarter of [`SHARE`] of the slack to the whole of it, or the far end of
-/// `span` where no place read is past the level; `None` where no such place
-/// is found.
+/// **Where an edge first leaves the head's level of something, guessed**: a
+/// place of `way` where `apart`, its plain distance from it, is in the
+/// window's `low..=high` ([`Window`]), or `way`'s end where no place read is
+/// past that; `None` where no such place is found.
 ///
-/// Stepped out from the near end by doubling, the first step the level's
-/// own length at the edge's `speed` there, then closed in between the last
-/// place under the level and the first past it, by false position and
-/// halving in turn. **A guess**: an edge that leaves and is back between two
-/// places read is passed over, and whoever takes the place certifies the
-/// stretch up to it.
-fn leave(
-    speed: f64,
-    span: (f64, f64),
-    from_end: bool,
-    band: Band,
-    mut apart: impl FnMut(f64) -> f64,
-) -> Option<f64> {
-    let level = head_level(band);
-    let give = SHARE * slack(band);
-    let (near, far) = if from_end { (span.1, span.0) } else { span };
-    let long = (far - near).abs();
-    let at = |on: f64| {
-        if on >= long {
-            far
-        } else if from_end {
-            near - on
-        } else {
-            near + on
-        }
-    };
-    // How far past the middle of the places wanted `on` stands.
-    let mut past = |on: f64| apart(at(on)) - (level - 0.5 * give);
-    let first = level / speed;
+/// Stepped out by doubling, the first step the level's own length at the
+/// edge's `speed` where `way` starts, then closed in between the last place
+/// short of the window's `high` and the first past it, by false position and
+/// halving in turn: the speed only sizes that first step. **A guess**: an
+/// edge that leaves and is back between two places read is passed over, and
+/// whoever takes the place certifies the stretch up to it.
+fn leave(speed: f64, way: Way, window: Window, mut apart: impl FnMut(f64) -> f64) -> Option<f64> {
+    let long = way.long();
+    let mut off = |on: f64| apart(way.at(on));
+    let first = window.level / speed;
     if !(first.is_finite() && first > 0.0) {
         return None;
     }
-    let (mut a, mut fa) = (0.0, past(0.0));
-    if fa.is_nan() || fa > 0.25 * give {
+    let (mut a, mut off_a) = (0.0, off(0.0));
+    if off_a.is_nan() || off_a > window.high {
         return None;
     }
     let mut b = first.min(long);
-    let mut fb = past(b);
-    while fb <= 0.25 * give {
+    let mut off_b = off(b);
+    while off_b <= window.high {
         if b >= long {
-            return Some(far);
+            return Some(way.to);
         }
-        (a, fa) = (b, fb);
+        (a, off_a) = (b, off_b);
         b = (2.0 * b).min(long);
-        fb = past(b);
+        off_b = off(b);
     }
     for step in 0..LEAVE_STEPS {
-        if fa >= -0.5 * give {
-            return Some(at(a));
+        if off_a >= window.low {
+            return Some(way.at(a));
         }
-        let chord = a + (b - a) * (fa / (fa - fb));
+        let chord = a + (b - a) * ((window.aim() - off_a) / (off_b - off_a));
         let mid = if step % 2 == 1 || !(a < chord && chord < b) {
             0.5 * (a + b)
         } else {
@@ -1550,22 +1645,21 @@ fn leave(
         if !(a < mid && mid < b) {
             return None;
         }
-        let f = past(mid);
-        if f <= 0.25 * give {
-            (a, fa) = (mid, f);
+        let off_mid = off(mid);
+        if off_mid <= window.high {
+            (a, off_a) = (mid, off_mid);
         } else {
-            (b, fb) = (mid, f);
+            (b, off_b) = (mid, off_mid);
         }
     }
     None
 }
 
-/// **Whether every point of the edge over `t` is within the level of the
+/// **Whether every point of the edge over `way` is within the level of the
 /// face** (the edge and the level [`Feet`]'s): one stratum of the face's
 /// closure decides it, each read as a distance from above to points
 /// decided on the face ([`within_band_from`]). The cheap strata first,
-/// the path after them, the middle last. `from_end` says which end of the
-/// piece the reading came from.
+/// the path after them, the middle last.
 #[cfg_attr(
     not(test),
     expect(
@@ -1575,14 +1669,13 @@ fn leave(
 )]
 fn piece_within(
     feet: &mut Feet<'_>,
-    t: (f64, f64),
-    from_end: bool,
+    way: Way,
     w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
     region: &mut Regions<'_>,
 ) -> bool {
     let level = feet.level;
-    let Some(s) = Stretch::of(feet.carrier, t) else {
+    let Some(s) = Stretch::of(feet.carrier, way.range()) else {
         return false;
     };
     let within = |d: f64| d <= level;
@@ -1600,7 +1693,7 @@ fn piece_within(
     // No path is read of a window seen through a motion, whose carrier
     // stands in its own frame and the edge in the posed one
     // (`RegionMemo::path`), so no foot is searched on it.
-    if !w.posed && within_by_path(&s, feet.of_piece(t, from_end), w, region, level) {
+    if !w.posed && within_by_path(&s, feet.of_piece(way), w, region, level) {
         return true;
     }
     // About the middle: the distance to a set moves no faster than the
@@ -1621,7 +1714,7 @@ fn piece_within(
         .fold(f64::INFINITY, f64::min);
     about(near)
         || !w.posed
-            && feet.at_middle(t, from_end).is_some_and(|foot| {
+            && feet.at_middle(way).is_some_and(|foot| {
                 about(foot.off) && region.path(w, FacePath::at(w.surface, foot.at))
             })
 }
@@ -1639,16 +1732,28 @@ struct Foot {
 /// A place of a spline's chart a search may start at, and its point there.
 type Seed = ((f64, f64), Point3<f64>);
 
-/// **The feet of an edge's points on a face's carrier**, each found once
-/// for a head: consecutive pieces share an end, and a halved piece's
-/// middle is its halves' end.
+/// The most parts an undecided piece of a head is cut into at once
+/// ([`Feet::parts`]). Beside a crease the bound grows as the length and not
+/// as its square, and more parts are then read than are of use.
+const MOST_PARTS: u32 = 4;
+
+/// **The feet of an edge's points on a face's carrier.** Those a piece is
+/// certified by ([`Self::at`]) are each found once for a head: consecutive
+/// pieces share an end, and a halved piece's middle is its halves' end.
+///
+/// The feet a guess reads ([`Self::guessed`]) are not kept for them. A
+/// foot's `off` is certified at its own place whatever start found it, so a
+/// guess's foot would certify nothing false. But the start picks the lift of
+/// an angle and the branch of a spline, and a piece's path runs between its
+/// two feet: a foot found from a start far along the edge may lie a turn from
+/// its neighbour, and would fail every piece that ends there.
 struct Feet<'a> {
     carrier: &'a geom::Curve3<Interval>,
     surface: &'a geom::Surface<Interval>,
     level: f64,
     seen: std::collections::BTreeMap<u64, Option<Foot>>,
-    /// The place of the last foot [`Self::apart`] found, where its next
-    /// search starts.
+    /// The place of the last foot [`Self::guessed`] found, where its next
+    /// search starts: read by guesses alone.
     last: Option<(f64, f64)>,
     /// [`Self::seed`]'s places of the chart and its points there, once asked.
     seeds: core::cell::OnceCell<Vec<Seed>>,
@@ -1670,15 +1775,34 @@ impl<'a> Feet<'a> {
         }
     }
 
-    /// The edge's speed at the end a head is read from, a plain value.
-    fn rate_at(&self, (t0, t1): (f64, f64), from_end: bool) -> f64 {
-        let near = if from_end { t1 } else { t0 };
+    /// The edge's speed at `t`, a plain value.
+    fn rate_at(&self, t: f64) -> f64 {
         // from_f64: concrete — a parameter place the reading chose, an exact f64
-        place_mid(self.carrier.deriv(Interval::from_f64(near)).norm())
+        place_mid(self.carrier.deriv(Interval::from_f64(t)).norm())
     }
 
-    /// How long the edge is over `t`, from above.
-    fn length_of(&self, t: (f64, f64)) -> f64 {
+    /// **A place of `way` up to which the edge is no longer than `length`**,
+    /// read over the whole stretch ([`Self::length_of`]) and not off the
+    /// speed at one place: as near `length` as the speed's range over the
+    /// step allows. `None` where that comes to `way`'s end, or goes nowhere.
+    fn no_longer(&self, way: Way, length: f64) -> Option<f64> {
+        let on = (length / self.rate_at(way.from)).min(way.long());
+        let long = self.length_of(Way {
+            to: way.at(on),
+            ..way
+        });
+        // A shorter step is no faster at its fastest.
+        let to = way.at(if long > length {
+            on * (length / long)
+        } else {
+            on
+        });
+        (way.passes(to) && to != way.to).then_some(to)
+    }
+
+    /// How long the edge is over `way`, from above.
+    fn length_of(&self, way: Way) -> f64 {
+        let t = way.range();
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let along = Interval::from_f64(t.1) - Interval::from_f64(t.0);
         rate_over(self.carrier, t).map_or(f64::INFINITY, |rate| hi(rate.norm() * along))
@@ -1690,18 +1814,42 @@ impl<'a> Feet<'a> {
         self.carrier.eval(Interval::from_f64(t))
     }
 
-    /// How far the edge's point at `t` stands from the face, by plain
-    /// values: from the nearest of its vertices, its edges and the
-    /// carrier's foot. The foot is taken for a point of the face unasked,
-    /// since placing it is a certified reading and a guess reads tens of
-    /// feet. Where it is off the face the distance reads short and a guess
-    /// by it lies too far out: [`course`] places the guess's own foot, and
-    /// where that does not mend it, it costs a failed piece and its halves.
-    fn apart(&mut self, boundary: &Keyed<Interval>, t: f64) -> f64 {
-        let from = self.last.into_iter().collect::<Vec<_>>();
-        let foot = self.at(t, &from);
+    /// **How many equal parts to cut an undecided `piece` into.** A path
+    /// beside it runs at an even pace and the piece may not, so the bound on
+    /// how far it stands off the path ([`path_beside`]) is its ends' distance
+    /// and a term that grows as the square of its length where its speed
+    /// changes evenly. Where that term is what failed, the parts are as many
+    /// as bring it under the room its ends leave below the level, up to
+    /// [`MOST_PARTS`]; else two.
+    fn parts(&mut self, piece: Way) -> u32 {
+        let level = self.level;
+        let over = self.of_piece(piece).and_then(|feet| {
+            let s = Stretch::of(self.carrier, piece.range())?;
+            let (off, _) = path_beside(&s, feet, self.surface)?;
+            let ends = feet[0].off.max(feet[1].off);
+            Some((off - ends) / (level - ends)).filter(|over| over.is_finite())
+        });
+        (3..=MOST_PARTS)
+            .rev()
+            .find(|&parts| over.is_some_and(|over| over > f64::from(parts - 1).powi(2)))
+            .unwrap_or(2)
+    }
+
+    /// The foot of the edge's point at `t` as a guess reads it: searched from
+    /// the last one so read, and not kept ([`Self`]).
+    fn guessed(&mut self, t: f64) -> Option<Foot> {
+        let foot = self.search(t, self.last.as_slice());
         self.last = foot.map(|f| f.at).or(self.last);
-        let off = foot.map_or(f64::INFINITY, |f| f.off);
+        foot
+    }
+
+    /// How far the edge's point at `t` stands from the face, by plain values,
+    /// its foot on the carrier taken for a point of the face unasked: from
+    /// the nearest of the face's vertices, its edges and that foot. It reads
+    /// short where the foot is off the face, and serves to guess a place;
+    /// [`Self::off_face`] is what an end is held to.
+    fn apart(&mut self, boundary: &Keyed<Interval>, t: f64) -> f64 {
+        let off = self.guessed(t).map_or(f64::INFINITY, |f| f.off);
         // Well under the level the foot says enough. Near it the trim is
         // read too: a spline's foot held to the end of its domain is not
         // the nearest point there, and reads long.
@@ -1710,6 +1858,23 @@ impl<'a> Feet<'a> {
         } else {
             off.min(self.off_trim(boundary, t, 2.0 * self.level))
         }
+    }
+
+    /// **How far the edge's point at `t` stands from the face as trimmed, by
+    /// plain values**: its trim, or its foot on the carrier where that is
+    /// nearer and not decided off the face. A foot not placed counts, so the
+    /// edge is read too near and not too far. Past twice the level it says
+    /// that much and no more.
+    fn off_face(
+        &mut self,
+        (w, boundary): (&FaceRead<'_>, &Keyed<Interval>),
+        region: &mut Regions<'_>,
+        t: f64,
+    ) -> f64 {
+        let trim = self.off_trim(boundary, t, 2.0 * self.level);
+        self.guessed(t)
+            .filter(|foot| foot.off < trim && region.side(w, foot.at) != CellRegion::Outside)
+            .map_or(trim, |foot| foot.off)
     }
 
     /// How far the edge's point at `t` stands from the face's trim, by
@@ -1738,20 +1903,19 @@ impl<'a> Feet<'a> {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// The feet of a piece's two ends; `None` where one is past the
-    /// level, or has no foot.
-    fn of_piece(&mut self, (t0, t1): (f64, f64), from_end: bool) -> Option<[Foot; 2]> {
-        let (near, far) = if from_end { (t1, t0) } else { (t0, t1) };
+    /// The feet of a piece's two ends, in the parameter's order; `None`
+    /// where one is past the level, or has no foot.
+    fn of_piece(&mut self, piece: Way) -> Option<[Foot; 2]> {
         let level = self.level;
         let held = |foot: Option<Foot>| foot.filter(|f| f.off <= level);
-        let first = held(self.at(near, &[]))?;
-        let second = held(self.at(far, &[first.at]))?;
-        let first = self.beside(near, first, second);
-        let second = self.beside(far, second, first);
-        Some(if from_end {
-            [second, first]
-        } else {
+        let first = held(self.at(piece.from, &[]))?;
+        let second = held(self.at(piece.to, &[first.at]))?;
+        let first = self.beside(piece.from, first, second);
+        let second = self.beside(piece.to, second, first);
+        Some(if piece.from <= piece.to {
             [first, second]
+        } else {
+            [second, first]
         })
     }
 
@@ -1850,20 +2014,30 @@ impl<'a> Feet<'a> {
     }
 
     /// The foot of a piece's middle, searched from its ends' feet.
-    fn at_middle(&mut self, (t0, t1): (f64, f64), from_end: bool) -> Option<Foot> {
-        let ends = if from_end { [t1, t0] } else { [t0, t1] };
+    fn at_middle(&mut self, piece: Way) -> Option<Foot> {
         let seen = |t: f64| self.seen.get(&t.to_bits()).copied().flatten();
-        let from: Vec<_> = ends.into_iter().filter_map(seen).map(|f| f.at).collect();
-        self.at(geom::mid_param(t0, t1), &from)
+        let from: Vec<_> = [piece.from, piece.to]
+            .into_iter()
+            .filter_map(seen)
+            .map(|f| f.at)
+            .collect();
+        self.at(geom::mid_param(piece.from, piece.to), &from)
+    }
+
+    /// The foot of the edge's point at `t` ([`Self::search`]), kept.
+    fn at(&mut self, t: f64, from: &[(f64, f64)]) -> Option<Foot> {
+        if let Some(foot) = self.seen.get(&t.to_bits()) {
+            return *foot;
+        }
+        let foot = self.search(t, from);
+        self.seen.insert(t.to_bits(), foot);
+        foot
     }
 
     /// The foot of the edge's point at `t`: the first found within the
     /// level, searched from each place of `from` in turn; the nearest
     /// found where none is.
-    fn at(&mut self, t: f64, from: &[(f64, f64)]) -> Option<Foot> {
-        if let Some(foot) = self.seen.get(&t.to_bits()) {
-            return *foot;
-        }
+    fn search(&self, t: f64, from: &[(f64, f64)]) -> Option<Foot> {
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let p = self.carrier.eval(Interval::from_f64(t));
         let found = |guess| chart_place(self.surface, &p, guess).map(|at| self.foot_at(t, at));
@@ -1884,7 +2058,6 @@ impl<'a> Feet<'a> {
                 break;
             }
         }
-        self.seen.insert(t.to_bits(), best);
         best
     }
 }
@@ -3085,6 +3258,10 @@ pub(super) fn ask(
 }
 
 #[cfg(test)]
+#[path = "head_end_rows.rs"]
+mod head_end_rows;
+
+#[cfg(test)]
 #[path = "path_rows.rs"]
 mod path_rows;
 
@@ -3598,10 +3775,15 @@ pub(super) mod rows {
     /// (`RegionMemo`, as the asks read it): the face's window, posed by
     /// `motion` where one is given, its boundary by key, and the door, all
     /// handed to `f`.
-    pub(super) fn on_body<R>(
-        body: &crate::Body<f64>,
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+    // bracket; the bound carries the body to window_of and the region memo, which read it
+    pub(super) fn on_body<
+        T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
+        R,
+    >(
+        body: &crate::Body<T>,
         face: crate::FaceKey,
-        motion: Option<&geom_core::RigidMotion<f64>>,
+        motion: Option<&geom_core::RigidMotion<T>>,
         band: geom_core::Band,
         f: impl FnOnce(
             &super::super::FaceRead<'_>,
@@ -4862,7 +5044,13 @@ pub(super) mod rows {
                       (c, t): &(Curve3<Interval>, (f64, f64))| {
             on_body(body, *face, None, band, |w, boundary, regions| {
                 let mut feet = super::Feet::on(c, w.surface, level);
-                super::piece_within(&mut feet, *t, false, w, boundary, regions)
+                super::piece_within(
+                    &mut feet,
+                    super::Way::along(*t, false),
+                    w,
+                    boundary,
+                    regions,
+                )
             })
         };
         let cube = cube_top(tol);
