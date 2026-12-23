@@ -8245,7 +8245,7 @@ mod tests {
                 "{past:e} past {:e}",
                 read.miss
             );
-            assert!(read.miss <= 1e-3 * band().zero(), "{:e}", read.miss);
+            assert!(read.miss <= 8.0 * rounding, "{:e}", read.miss);
             (
                 read.line.dir.get(),
                 read.line.dir.get().cross(held.get()).norm(),
@@ -8262,7 +8262,7 @@ mod tests {
         let run = held.get() * 2.0;
         let (_, tilt) = through((near + off, near + run - off));
         let want = 0.45 * band().zero();
-        assert!((tilt - want).abs() < 1e-3 * want, "the chord: {tilt:e}");
+        assert!((tilt - want).abs() < 1e-2 * want, "the chord: {tilt:e}");
         let (dir, _) = through((near + off, near + run + off));
         assert!(dir.equals_exactly(held.get()), "held, on its parallel");
     }

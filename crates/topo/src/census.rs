@@ -25459,7 +25459,7 @@ mod arc_interiors {
     #[test]
     fn a_held_directions_miss_is_charged_where_two_lines_come_closest() {
         let mut rng = test_utils::fuzz::start("census_held_miss");
-        let mut unit = |rng: &mut test_utils::fuzz::Rng| {
+        let unit = |rng: &mut test_utils::fuzz::Rng| {
             let mut c = || rng.range(-1.0, 1.0);
             UnitVec3::squared(Vec3::new(c(), c(), c() + 1e-3))
         };
