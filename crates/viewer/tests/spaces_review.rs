@@ -35,7 +35,7 @@ fn copy(doc: &D, read: Operand, into: VarId, tol: Tol) -> (D, RecipeNodeId) {
 }
 
 fn name(doc: &D, node: RecipeNodeId) -> String {
-    viewer::tree::name_of(doc, node)
+    viewer::nodes::name_of(doc, node)
 }
 
 /// The two halves of one split, each placed once, are two things copied
@@ -261,7 +261,7 @@ fn every_generated_body_is_said_where_it_was_put_and_no_two_copies_alike() {
                 .expect("a space")
                 .1;
             let said = viewer::spaces::Stands::of(&doc, node).expect("a body stands somewhere");
-            assert_eq!(&viewer::tree::said(&said.within()), want, "seed {seed}");
+            assert_eq!(&viewer::nodes::said(&said.within()), want, "seed {seed}");
         }
         for (i, &(a, _)) in put.iter().enumerate() {
             for &(b, _) in &put[i + 1..] {

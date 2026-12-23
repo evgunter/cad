@@ -28,4 +28,4 @@ the EMBEDWALK orchestrator for the program that owns the file.
 
 ## Closed
 
-Held and filed (PR 8085, GREEN U27). The test is `test_utils::pinned_red::row` at every ε (probe run 47049820759 read the same `Pcurve Unminted { face: FaceKey(1v1) }` at the default ε, 1e-6 and 1e-12). It went red between the 11-25 and 11-26 nightlies, and that window holds WALKS' PRs 7495 and 7497. The fix is `work/walks/a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted.md` (P1).
+Held and filed (PR 8085, GREEN U27). The test is `test_utils::pinned_red::row` at every ε (probe run 47049820759 read the same `Pcurve Unminted { face: FaceKey(1v1) }` at the default ε, 1e-6 and 1e-12). It went red between the 11-25 and 11-26 nightlies, and that window holds WALKS' PRs 7495 and 7497. The fix is `a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted` (PR 9052; `docs/doc-ledger/walks-leaves-the-tracker.md`) (P1).
