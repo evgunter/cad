@@ -2,11 +2,12 @@
 id: a-sphere-face-through-both-poles-reads-its-whole-ball
 kind: issue
 title: A sphere face reads no chart window unless its side is encoded and every boundary edge is a latitude rim or a meridian arc, so a ball a boolean cuts, or a wedge running pole to pole, covers its whole ball and the session box refuses as a limit a body in the box whose ball pokes out
-status: open
+status: closed
 opened: 2026-11-21
 priority: P1
 cost: M
 parent: a-face-reaches-a-box-wall-by-its-support
+closed: 2026-12-23
 ---
 
 Found by the r2 review of PR 7225 (MAJOR 1), measured by that PR's lane. The class was widened on both reviewers' second delta reads (r1 MINOR 1, r2 E1).
@@ -43,21 +44,27 @@ The overshoot is up to the ball's diameter.
 
 Re-banded P2 → P1 on 2026-12-05 by Ev in chat ("feel free to reband those to P1 or P0"), on the OFFER designers' finding that this face kind accounts for 15 of the 85 refusals of inside bodies in PR 7225's sample. It is the source fix for the limit refusal Ev flagged on PR 7225. P1 rather than P0: the refusal occurs only near the 1 km wall, so it is not a normal verb on normal geometry.
 
-## Since `boxes/one-chart-window` (2026-12-23)
+## Closed by `a-face-reaches-a-box-wall-by-its-support` (2026-12-23)
+
+The session box no longer reads such a face by its cover alone. Toward
+each wall the cover passes it takes the lesser of the cover's reach and
+the face's support (`cover::face_reach_along`), which leaves out the
+ball's pole where the pole is placed off the face. The three measured
+bodies are admitted where they are in the box and refused as `Outside` by
+their true overshoot where they are not (`sweep session_box_reach`:
+`a_wedge_pole_to_pole_is_in_the_box_though_its_carrier_pokes_out`,
+`a_ball_a_box_cuts_is_in_the_box_though_its_ball_pokes_out`,
+`a_ball_cut_by_a_plane_is_in_the_box_though_its_ball_pokes_out`).
+
+The cover itself is still the whole ball for its other readers. The wedge
+is `sphere-and-spindle-faces-read-the-one-chart-window`'s, and a boundary
+circle tilted to the chart is `sphere-operand-box-is-the-whole-ball`'s.
+
+## The cover, since `boxes/one-chart-window` (2026-12-23)
 
 The cover reads the one chart window, so neither the encoded side nor the
-class of rims and meridians is asked for any more.
-
-- **Fixed: the pole-to-pole wedge** reads its azimuth sector, and any
-  ringed face its outer loop's window.
-- **Fixed in part: a rim tilted to the poles.** Where the rim is seamless
-  the face reads the latitudes its projected image's chart box encloses.
-  That box is conservative (a rim at height −0.6 tilted 0.3 rad ends the
-  zone at −0.936 where the face ends at −0.810).
-- **Still the whole ball: a ball a boolean cuts across its seam.** Its
-  loop runs the seam's strut and a tilted arc, so it closes in the chart,
-  and its signed area needs a projected image's area enclosed
-  (`cover::signed_area` reads straight and harmonic images). Both cut
-  rows of `session_box_reach` still refuse as the limit.
-- **Still the whole carrier: a face with no stored rows**,
-  `a-face-with-no-stored-rows-reads-its-carriers-whole-cover`.
+class of rims and meridians is asked for any more. The pole-to-pole wedge
+reads its azimuth sector, and a ringed face its outer loop's window. What
+still covers the ball is on `sphere-operand-box-is-the-whole-ball`, and a
+face with no stored rows on
+`a-face-with-no-stored-rows-reads-its-carriers-whole-cover`.

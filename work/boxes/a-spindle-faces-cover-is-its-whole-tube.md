@@ -22,11 +22,26 @@ Found by the r2 review of PR 7225 (MAJOR 1), measured by that PR's lane.
 
 Re-banded P2 → P1 on 2026-12-05 by Ev in chat ("feel free to reband those to P1 or P0"), on the OFFER designers' finding that this face kind accounts for 70 of the 85 refusals of inside bodies in PR 7225's sample. It is the source fix for the limit refusal Ev flagged on PR 7225. P1 rather than P0: the refusal occurs only near the 1 km wall, so it is not a normal verb on normal geometry.
 
+## What is left (2026-12-23)
+
+The session box and every aimed cover (`cover::face_cover_toward`) read a
+spindle face's support along the direction, off its boundary, its sheet's
+crest and its two apexes, each left out where it is placed off the face
+(`a-face-reaches-a-box-wall-by-its-support`). A lemon, a lemon cut short of
+its apexes, and lemon and apple wedges are admitted where they are in the
+box, and refused as `Outside` by their true overshoot where they are not
+(`sweep session_box_reach::a_lemon_is_in_the_box_where_its_points_are`,
+`a_wedge_pole_to_pole_is_in_the_box_though_its_carrier_pokes_out`).
+
+Left is the cover itself, still the whole tube, for the readers that take
+no direction: the box sweeps, the reaches, balls and axial ranges that lever
+a decision, and the pair doors' unaimed pass and depth gap.
+
 ## Closed (`boxes/one-chart-window`, 2026-12-23)
 
 A spindle face's cover is its sheet met with the latitudes its chart
 window spans (`cover::window_cover`), out to an apex it holds. Its `u` is
 read as the whole turn, so a partial revolve's spindle wedge reads its
-latitudes and not its sector. `session_box_reach`'s
-`a_lemon_in_the_box_reads_its_own_sheet` admits the lemon this row
-measured.
+latitudes and not its sector. The readers
+that take no direction read the sheet now
+(`a_sphere_or_spindle_cover_holds_its_face`).

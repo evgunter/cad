@@ -1099,10 +1099,9 @@ pub enum ValidationError {
     /// kernel's bound on its faces' regions is too loose to show the body
     /// in the box. A limit (`[failure.taxonomy]` row 2: a tighter bound
     /// is not built), not a finding that the body leaves the box. A body
-    /// with a spindle or spline face can be past the box and refused so:
-    /// the kernel reads no point on such a face
-    /// (`cover::face_extreme_points`), so only its vertices and edges can
-    /// show it past.
+    /// with a spline face can be past the box and refused so: the kernel
+    /// reads no point on such a face (`cover::face_extreme_points`), so
+    /// only its vertices and edges can show it past.
     /// Reported alone, as [`Self::OutsideSessionBox`] is.
     SessionBoxUnshown {
         /// Each face of the box the cover reaches past, with the box's
@@ -9711,21 +9710,6 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let every: Vec<usize> = (0..cycles.len()).collect();
-        // A sheet's apex no door places is read by the walk of each
-        // surface cycle's chart image through the sheet's chart.
-        let walked = || -> Option<Vec<Vec<geom_brep::LoopEdge<T>>>> {
-            cycles
-                .iter()
-                .map(|cycle| {
-                    let image = crate::surface_boundary::chart_image(body, cycle)?;
-                    crate::props::run_edges(body, &image.half_edges).ok()
-                })
-                .collect()
-        };
-        let sense = body
-            .faces
-            .get(face_key)
-            .is_some_and(|f| f.sense.same_sense());
         for (point, x) in points {
             let face = face_key;
             let sheet_apex = matches!(
@@ -9766,18 +9750,8 @@ pub(crate) fn tier3_local_checks_marked<
                     // reachable only through the two readings' rounding,
                     // which the band's gap is far wider than.
                     Ok(None) if sheet_apex => {
-                        use geom_brep::chart_singularity::{Unread, holds};
-                        let read = walked().map(|images| {
-                            let loops: Vec<&[_]> = images.iter().map(Vec::as_slice).collect();
-                            holds(
-                                surface,
-                                &loops,
-                                geom_brep::FaceSense::of_same_sense(sense),
-                                point,
-                                band,
-                            )
-                        });
-                        match read {
+                        use geom_brep::chart_singularity::Unread;
+                        match crate::one_region::sheet_apex_side(body, face, point, band) {
                             Some(Ok(false)) => {}
                             Some(Ok(true)) => {
                                 errors.push(ValidationError::ChartSingularityNotAVertex {

@@ -20,7 +20,7 @@ engine hosts, so `cover.rs` carries a cited `names-boolean` pin
 - the sphere arm's chart window (`cover.rs` `sphere_window`) reads
   `solid_contain::sphere_chart_trim` and its
   `PointInSolidError`;
-- the pole-side cut along an aim (`cover.rs` `pole_side`) reads
+- a crest's placement on the face (`cover.rs` `crest_side`) reads
   `contain::curved_face_placement`, `CurvedPlacement` and
   `FaceContainment`.
 
@@ -117,5 +117,5 @@ the root, `place` reads the moved door, and the line drops.
 
 The first of the two readings is gone: the sphere arm reads
 `cover::bounded_chart_window`, and `sphere_chart_trim` was deleted with its
-last reader. The pole-side cut (`pole_side`) and `face_nearest` still read
-the containment door.
+last reader. A crest's placement (`crest_side`) and `face_nearest` still
+read the containment door.
