@@ -40,8 +40,8 @@ pub(crate) fn depth_within(
     metres_per_unit: f64,
     band: Band,
 ) -> Option<Interval> {
-    if !(first.is_certified()
-        && least_second.is_finite()
+    let first = first.ends()?;
+    if !(least_second.is_finite()
         && least_second > 0.0
         && metres_per_unit.is_finite()
         && metres_per_unit > 0.0)
@@ -49,7 +49,7 @@ pub(crate) fn depth_within(
         return None;
     }
     let point = |x: f64| Interval::from_bounds(x, x);
-    let r = point(first.lo().abs().max(first.hi().abs()));
+    let r = point(first.mag());
     let depth = r.powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit);
     matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
 }
@@ -57,7 +57,8 @@ pub(crate) fn depth_within(
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod rows {
-    use geom_core::{Band, Bounds, Interval, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Tol};
 
     use super::depth_within;
 

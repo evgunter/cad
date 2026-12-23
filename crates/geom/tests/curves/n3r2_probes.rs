@@ -180,7 +180,8 @@ fn n3r2_dual_box_contains_a_dense_sample() {
 /// family must lie in the one box.
 #[test]
 fn n3r2_interval_box_dominates_every_realization_ascending() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let iv = <Interval as Real>::from_f64;
     for w in [1e-9_f64, 1e-6, 1e-3, 1e-1] {
         for &r in &[1e-3_f64, 1.0, 1e3] {
@@ -249,7 +250,8 @@ fn n3r2_interval_box_dominates_every_realization_ascending() {
 /// run it takes the INNER end of each bracket.
 #[test]
 fn n3r2_interval_box_dominates_every_realization_descending() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let iv = <Interval as Real>::from_f64;
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u0 = Vec3::new(1.0, 0.0, 0.0);
