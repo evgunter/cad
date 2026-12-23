@@ -46,10 +46,10 @@ GATE_MATCHER_FAILED=${TMPDIR:-/tmp}/gate-matcher-failed.$$
 # through `engine-leaves.sh`, by `engine_leaves.py` (Python), so both
 # take the same text for a citation. An ERE both dialects read alike.
 GATE_ROW_CITATION_ERE='work/[a-z0-9-]+/[A-Za-z0-9_.-]*[A-Za-z0-9]'
-# `gate_base_file`'s copy of a file at the merge base, named and removed
+# `gate_base_file`'s copy of a file at the base, named and removed
 # the same way.
 GATE_BASE_FILE=${TMPDIR:-/tmp}/gate-base.$$
-# `gate_base_tree`'s copy of the merge base's tree, named and removed
+# `gate_base_tree`'s copy of a compared commit's tree, named and removed
 # the same way.
 GATE_BASE_TREE=${TMPDIR:-/tmp}/gate-base-tree.$$
 # Where a gate keeps a view too large to hold in a shell variable
@@ -167,73 +167,137 @@ gate_ladder_entry_points() {
   fi
 }
 
-# gate_base_file FILE — FILE (relative to the root) as the merge base
-# holds it, written to `$GATE_BASE_FILE`: what a pin that only falls is
-# compared against. `GATE_BASE` names the base, a commit or tree in the root's
-# repository; ci.yml's `lint` job sets it to the change filter's base and
-# fetches that commit, since its own checkout is one commit deep. Run
-# locally with `GATE_BASE=$(git merge-base HEAD origin/main)`, not
-# `origin/main`: once main lowers a pin past the branch's, a tip of main
-# reads as a rise the branch never made. Unset,
-# this returns 1 and the caller says in its green line that it compared
-# nothing. Set but unreadable is not a pass.
-gate_base_file() {
-  gate_base_require || return 1
-  if ! git show "$GATE_BASE:./$1" > "$GATE_BASE_FILE" 2>/dev/null; then
-    gate_error "$(gate_name): $1 does not exist at the base $GATE_BASE, so there is no pin to compare with; a gate that is new in this change has no base to hold, so land it before its first pin moves"
-    exit 1
-  fi
-}
+# WHAT A RATCHET COMPARES WITH. `GATE_BASE` names the base, a commit or
+# tree in the root's repository; ci.yml's `lint` job sets it to the change
+# filter's base and fetches that commit, since its own checkout is one
+# commit deep. Run locally with `GATE_BASE=$(git merge-base HEAD
+# origin/main)`, not `origin/main`: once main lowers a count past the
+# branch's, a tip of main reads as a rise the branch never made. Unset,
+# nothing is compared and the gate's green line says so.
+#
+# A change that merges main into another branch has a base that lacks main's
+# work. `GATE_MERGED_MAIN` then lists the commits of main it merges in, and
+# `GATE_FORK` those where the base and they parted. `scripts/merged-main.sh`
+# computes both, for ci.yml's filter and for a local run (`merged-main.sh
+# BRANCH origin/main`, with `GATE_BASE=BRANCH`), and both are empty where the
+# base is main's tip. `census_ratchet.py` states what a count is then held to.
 
-# gate_base_require — `GATE_BASE` names a commit or tree in the root's
-# repository, or the gate stops: an unread base is not a pass. Status 1,
-# and nothing compared, when it is unset.
+# gate_base_require — `GATE_BASE` and each of `GATE_MERGED_MAIN` and
+# `GATE_FORK` name a commit or tree in the root's repository, or the gate
+# stops: an unread commit is not a pass. Status 1, and nothing compared,
+# when `GATE_BASE` is unset.
 gate_base_require() {
   [ -n "${GATE_BASE:-}" ] || return 1
   if ! git cat-file -e "$GATE_BASE^{tree}" 2>/dev/null; then
     gate_error "$(gate_name): the base GATE_BASE=$GATE_BASE is not a commit in the repository at $PWD, so nothing can be compared with it; fetch it (git fetch --depth=1 origin $GATE_BASE). An unread base is not a pass"
     exit 1
   fi
+  local ref
+  for ref in ${GATE_MERGED_MAIN:-} ${GATE_FORK:-}; do
+    if ! git cat-file -e "$ref^{tree}" 2>/dev/null; then
+      gate_error "$(gate_name): $ref, named by GATE_MERGED_MAIN or GATE_FORK, is not a commit in the repository at $PWD, so main's rises cannot be told from this change's; fetch it (git fetch --depth=1 origin $ref). That is not a pass"
+      exit 1
+    fi
+  done
 }
 
-# gate_base_tree PATHSPEC... — the merge base's copy of the paths a
-# census reads, extracted under `$GATE_BASE_TREE`, so a count that only
-# falls is held against THE SAME COUNTER run on the base's tree rather
-# than against a table every change must edit. Each PATHSPEC is a
-# `:(glob)` pattern (`crates/*/src/**`); one whose leading directory the
-# base does not hold is skipped, so a tree without `benches/` is no
-# error. Status 1 when `GATE_BASE` is unset (the caller says in its green
-# line that it compared nothing); set but unreadable, or an extraction
-# that fails, stops the gate.
-gate_base_tree() {
+# gate_base_holder FILE — the first of the base and the main this change
+# merges in that holds FILE (relative to the root); status 1 where none does.
+gate_base_holder() {
+  local ref
+  for ref in "$GATE_BASE" ${GATE_MERGED_MAIN:-}; do
+    if git cat-file -e "$ref:./$1" 2>/dev/null; then
+      printf '%s\n' "$ref"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# gate_base_file FILE — FILE as its `gate_base_holder` holds it, written
+# to `$GATE_BASE_FILE`. Status 1 when `GATE_BASE` is unset; a file none
+# holds stops the gate.
+gate_base_file() {
   gate_base_require || return 1
-  local p lead specs=()
+  local ref
+  if ! ref=$(gate_base_holder "$1") || ! git show "$ref:./$1" > "$GATE_BASE_FILE" 2>/dev/null; then
+    gate_error "$(gate_name): $1 is neither at the base $GATE_BASE nor in any main this change merges in, so there is no pin to compare with; a gate that is new in this change has nothing to be held to, so land it before its first pin moves"
+    exit 1
+  fi
+}
+
+# gate_base_tree REF PATHSPEC... — REF's copy of the paths a census reads,
+# extracted under `$GATE_BASE_TREE`, so a count that only falls is held
+# against THE SAME COUNTER run on that tree rather than against a table
+# every change must edit. Each PATHSPEC is a `:(glob)` pattern
+# (`crates/*/src/**`); one whose leading directory REF does not hold is
+# skipped, so a tree without `benches/` is no error. An extraction that
+# fails stops the gate.
+gate_base_tree() {
+  local ref=$1 p lead specs=()
+  shift
   for p in "$@"; do
     lead=${p%%[*?[]*}
     lead=${lead%/}
-    if [ -z "$lead" ] || git cat-file -e "$GATE_BASE:./$lead" 2>/dev/null; then
+    if [ -z "$lead" ] || git cat-file -e "$ref:./$lead" 2>/dev/null; then
       specs+=(":(glob)$p")
     fi
   done
   rm -rf "$GATE_BASE_TREE"
   mkdir -p "$GATE_BASE_TREE"
   [ "${#specs[@]}" -gt 0 ] || return 0
-  if ! git archive --format=tar "$GATE_BASE" -- "${specs[@]}" | tar -x -C "$GATE_BASE_TREE"; then
-    gate_error "$(gate_name): the base $GATE_BASE's tree could not be extracted ($*), so nothing can be compared with it — an unread base is not a pass"
+  if ! git archive --format=tar "$ref" -- "${specs[@]}" | tar -x -C "$GATE_BASE_TREE"; then
+    gate_error "$(gate_name): $ref's tree could not be extracted ($*), so nothing can be compared with it — an unread base is not a pass"
     exit 1
   fi
 }
 
-# gate_base_renames PATH... — `OLD NEW` for every file git's rename
-# detection moved under PATH between the base and the working tree, so a
-# base count follows its file. Stops the gate if git cannot list them.
+# gate_base_renames REF PATH... — `OLD NEW` for every file git's rename
+# detection moved under PATH between REF and the working tree, so REF's
+# count follows its file. Stops the gate if git cannot list them.
 gate_base_renames() {
-  local raw
-  if ! raw=$(git diff -M --name-status "$GATE_BASE" -- "$@" 2>/dev/null); then
-    gate_error "$(gate_name): git could not list the renames since the base $GATE_BASE, so a moved file's count could not be followed — that is not a pass"
+  local ref=$1 raw
+  shift
+  if ! raw=$(git diff -M --name-status "$ref" -- "$@" 2>/dev/null); then
+    gate_error "$(gate_name): git could not list the renames since $ref, so a moved file's count could not be followed — that is not a pass"
     exit 1
   fi
   awk '$1 ~ /^R/ { print $2, $3 }' <<<"$raw"
+}
+
+# gate_ratchet NOW OUT FLAG COUNTS_AT ARG... — writes to OUT the RAISED and
+# CITED lines of `census_ratchet.py`, which states the rule (FLAG is its own,
+# or empty), for NOW's counts. `COUNTS_AT REF TO ARG...` is the caller's
+# reading of one commit: it writes REF's counts to TO.counts and the renames
+# since it to TO.renames. The base is read alone first, and the merged main
+# and its fork only where something is above it. Sets `GATE_BASE_READ`, what
+# the counts were held to, for the gate's green line.
+GATE_BASE_READ=
+gate_ratchet() {
+  local now=$1 out=$2 flag=$3 at=$4 commit ref to
+  local -a commits=("base $GATE_BASE") compared=()
+  shift 4
+  GATE_BASE_READ="the base $GATE_BASE's"
+  while :; do
+    for commit in "${commits[@]}"; do
+      ref=${commit#* }
+      to=$GATE_VIEW_FILE.ref${#compared[@]}
+      "$at" "$ref" "$to" "$@"
+      compared+=("${commit%% *}" "$to.counts" "$to.renames")
+    done
+    if ! python3 "$GATE_LIB_DIR/census_ratchet.py" ${flag:+"$flag"} "$now" "${compared[@]}" > "$out"; then
+      gate_error "$(gate_name): census_ratchet.py failed (its own message is above, if it had one), so the counts were not compared with the base's — that is not a pass"
+      exit 1
+    fi
+    if [ "${#compared[@]}" -gt 3 ] || [ -z "${GATE_MERGED_MAIN:-}" ] || ! grep -q '^RAISED ' "$out"; then
+      return 0
+    fi
+    commits=()
+    for ref in $GATE_MERGED_MAIN; do commits+=("main $ref"); done
+    for ref in ${GATE_FORK:-}; do commits+=("fork $ref"); done
+    GATE_BASE_READ="$GATE_BASE_READ and what main brought (${GATE_MERGED_MAIN% }, since ${GATE_FORK% })"
+    printf '%s: a count is above the base, so each is held to %s\n' "$(gate_name)" "$GATE_BASE_READ" >&2
+  done
 }
 
 # THE BASE'S CENSUS. A gate whose counts only fall defines
@@ -243,32 +307,69 @@ gate_base_renames() {
 # background while the gate reads its own tree.
 #
 # gate_base_census_start SPEC... — extracts the base's SPECs
-# (`gate_base_tree`) and starts `census_of_tree --counts-only` there,
-# into `$GATE_VIEW_FILE.census-base`. Status 1 when `GATE_BASE` is unset.
+# (`gate_base_tree`) and starts `census_of_tree --counts-only` there.
+# Status 1 when `GATE_BASE` is unset.
 GATE_BASE_CENSUS_PID=
+GATE_BASE_CENSUS_SPECS=()
 gate_base_census_start() {
-  gate_base_tree "$@" || return 1
+  gate_base_require || return 1
+  GATE_BASE_CENSUS_SPECS=("$@")
+  gate_base_census_run "$GATE_BASE"
+}
+
+gate_base_census_run() {
+  gate_base_tree "$1" "${GATE_BASE_CENSUS_SPECS[@]}"
   ( cd "$GATE_BASE_TREE" && census_of_tree --counts-only ) > "$GATE_VIEW_FILE.census-base" &
   GATE_BASE_CENSUS_PID=$!
 }
 
-# gate_base_census_compare NOW OUT PATH... — waits for the base's census
-# and writes to OUT `census_ratchet.py`'s RAISED and CITED lines: NOW's
-# counts against the base's, a base count following git's renames under
-# PATH. Not in a command substitution: the census is this shell's child.
+# gate_base_census_compare NOW OUT PATH... — `gate_ratchet` over the
+# census: each compared commit's counts are its tree's, following git's
+# renames under PATH. Not in a command substitution: the base's census is
+# this shell's child.
 gate_base_census_compare() {
-  local now=$1 out=$2 status=0
+  local now=$1 out=$2
   shift 2
+  gate_ratchet "$now" "$out" "" gate_base_census_at "$@"
+}
+
+# One commit's half of it; the base's is already running.
+gate_base_census_at() {
+  local ref=$1 to=$2 status=0
+  shift 2
+  [ -n "$GATE_BASE_CENSUS_PID" ] || gate_base_census_run "$ref"
   wait "$GATE_BASE_CENSUS_PID" || status=$?
   GATE_BASE_CENSUS_PID=
   if [ "$status" -ne 0 ]; then
-    gate_error "$(gate_name): the counter failed on the base $GATE_BASE's tree (exit $status; its own message is above, if it had one) — the base was not read, which is not a pass"
+    gate_error "$(gate_name): the counter failed on $ref's tree (exit $status; its own message is above, if it had one) — the base was not read, which is not a pass"
     exit 1
   fi
-  gate_base_renames "$@" > "$GATE_VIEW_FILE.renames"
-  if ! python3 "$GATE_LIB_DIR/census_ratchet.py" "$now" "$GATE_VIEW_FILE.census-base" \
-      "$GATE_VIEW_FILE.renames" > "$out"; then
-    gate_error "$(gate_name): census_ratchet.py failed (its own message is above, if it had one), so the counts were not compared with the base's — that is not a pass"
+  mv "$GATE_VIEW_FILE.census-base" "$to.counts"
+  gate_base_renames "$ref" "$@" > "$to.renames"
+}
+
+# gate_base_pins_compare FILE READ OUT — `gate_ratchet` over a pin file the
+# tree holds: `READ PATH` prints a copy of FILE as `COUNT KIND N NAME`
+# lines, and each compared commit's pins are its own copy's (none where it
+# holds no FILE). A pin is held by NAME, spaces and all, and follows no
+# rename. Status 1 when `GATE_BASE` is unset.
+gate_base_pins_compare() {
+  gate_base_require || return 1
+  if ! "$2" "$1" > "$GATE_VIEW_FILE.pins"; then
+    gate_error "$(gate_name): the pins of $1 could not be read (above, if the reader said why) — that is not a pass"
+    exit 1
+  fi
+  gate_ratchet "$GATE_VIEW_FILE.pins" "$3" --by-name gate_base_pins_at "$1" "$2"
+}
+
+# One commit's half of it.
+gate_base_pins_at() {
+  local ref=$1 to=$2 file=$3 read=$4
+  : > "$to.counts"
+  : > "$to.renames"
+  git cat-file -e "$ref:./$file" 2>/dev/null || return 0
+  if ! git show "$ref:./$file" > "$GATE_BASE_FILE" || ! "$read" "$GATE_BASE_FILE" > "$to.counts"; then
+    gate_error "$(gate_name): the pins of $file at $ref could not be read (above, if the reader said why), so they were not compared — that is not a pass"
     exit 1
   fi
 }
@@ -2261,6 +2362,56 @@ gate_selftest_passes() {
   rm -rf "$tmp"
 }
 
+# gate_selftest_main_merge ADD WANT RISEN RAISED — a ratchet's own cases for
+# a change that merges main into a branch that lacks it (`gate_ratchet`).
+# `ADD TREE NAME` adds one site, always to one file (NAME tells apart the
+# sites a gate holds by name). Since they parted, main added two and the branch one, so the merge holds three: a rise from the base alone
+# (WANT, and RISEN from 1 to 3), and none once main's commit and the fork are
+# named. A fourth, the change's own, is RAISED from 3. The fork stands in as a
+# second main commit that brings nothing, first in one case and last in the
+# other.
+gate_selftest_main_merge() {
+  local add=$1 want=$2 risen=$3 raised=$4
+  local -x GATE_BASE=refs/gate-base GATE_MERGED_MAIN="" GATE_FORK=""
+  gate_selftest_case --also "$risen" "$want" gate_plant_main_merge "$add"
+  GATE_FORK=refs/gate-fork
+  GATE_MERGED_MAIN="refs/gate-fork refs/gate-main"
+  gate_selftest_passes "sites main and the branch each added, merged" gate_plant_main_merge "$add"
+  GATE_MERGED_MAIN="refs/gate-main refs/gate-fork"
+  gate_selftest_case --also "$raised" "$want" gate_plant_main_merge_raised "$add"
+  GATE_FORK=refs/no-such-commit
+  gate_selftest_case "named by GATE_MERGED_MAIN or GATE_FORK, is not a commit" gate_plant_main_merge "$add"
+  printf '%s selftest OK (a merge of main): sites main and the branch each added are a rise from the branch alone and none once main'"'"'s commit and the fork are named, one more is a rise from their sum, and a commit it cannot read is refused\n' "$(gate_name)"
+}
+
+# The fixture's tree committed as refs/gate-fork, the branch from it as
+# refs/gate-base and main from it as refs/gate-main; the tree left standing is
+# the two merged.
+gate_plant_main_merge() {
+  local add=$1 tree=$2
+  local -a git=(git -C "$tree" -c user.name=gate -c user.email=gate@localhost)
+  "${git[@]}" init -q
+  "${git[@]}" add -A
+  "${git[@]}" commit -q --allow-empty -m fork
+  "${git[@]}" update-ref refs/gate-fork HEAD
+  "$add" "$tree" branch
+  "${git[@]}" add -A
+  "${git[@]}" commit -q --allow-empty -m "the branch adds a site"
+  "${git[@]}" update-ref refs/gate-base HEAD
+  "${git[@]}" checkout -q --detach refs/gate-fork
+  "$add" "$tree" main
+  "$add" "$tree" main-too
+  "${git[@]}" add -A
+  "${git[@]}" commit -qm "main adds two"
+  "${git[@]}" update-ref refs/gate-main HEAD
+  "$add" "$tree" branch
+}
+
+gate_plant_main_merge_raised() {
+  gate_plant_main_merge "$@"
+  "$1" "$2" own
+}
+
 # --- THE RESOLVER'S OWN CASES -----------------------------------------
 #
 # WHY THEY LIVE HERE AND NOT IN ONE GATE. The resolution has one home,
@@ -2851,15 +3002,17 @@ gate_selftest_homes() {
 # assignment that captured it, so what a CI reader sees is whatever the
 # tool wrote, with no gate name, no `::error::` framing and no statement
 # of what was not decided. TOOL is shadowed by a stub that exits
-# non-zero; the gate must fail WITH a diagnosis containing WANT.
+# non-zero; the gate must fail WITH a diagnosis containing WANT. The stub
+# reads its input to the end first: one that quits early can kill the stage
+# feeding it, and the gate then names that stage instead.
 gate_selftest_without_tool() {
   local tool=$1 want=$2
   local tmp bin out
   tmp=$(mktemp -d); bin=$(mktemp -d)
   gate_plant_clean "$tmp"
-  printf '#!/bin/sh\nexit 9\n' > "$bin/$tool"
+  printf '#!/bin/sh\nwhile read -r _; do :; done\nexit 9\n' > "$bin/$tool"
   chmod +x "$bin/$tool"
-  if out=$(PATH="$bin:$PATH" "$0" --root "$tmp" ${GATE_SELFTEST_ARGS[@]+"${GATE_SELFTEST_ARGS[@]}"} 2>&1); then
+  if out=$(PATH="$bin:$PATH" "$0" --root "$tmp" ${GATE_SELFTEST_ARGS[@]+"${GATE_SELFTEST_ARGS[@]}"} 2>&1 </dev/null); then
     rm -rf "$tmp" "$bin"
     printf 'SELFTEST FAILED: the gate PASSED with %s failing — a gate that cannot read its subject has not cleared it\n%s\n' "$tool" "$out" >&2
     exit 1
@@ -2937,6 +3090,8 @@ gate_main() {
       gate_error "$(gate_name): defines no gate_selftest — a guard that has never been shown to fire is not a guard"
       exit 1
     fi
+    # A caller's commits name nothing in a planted tree.
+    unset GATE_MERGED_MAIN GATE_FORK
     gate_selftest
     exit 0
   fi

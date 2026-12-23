@@ -52,3 +52,5 @@ Its feature-name rule (`test-support`, or a name ending `-testing`) is
 also a second copy of the one `scripts/gates/test-features-dev-only.sh`
 keeps off shipped dependency edges. The count went up by one reader and
 one copied rule. Whoever unifies the rule should take both.
+
+- 2026-12-17: `crates/editor-core/tests/node_standing.rs`'s reader (`shipped`) is deleted with its census (branch `ciw/node-standing-is-a-type`).

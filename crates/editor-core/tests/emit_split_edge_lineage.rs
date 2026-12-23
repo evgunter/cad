@@ -18,8 +18,9 @@ use std::collections::BTreeMap;
 
 use editor_core::test_support::clipped_cylinder;
 use editor_core::{
-    CancelToken, CapEnd, EntityKey, EntityKind, Entry, EvalOptions, PieceRole, ProfileEdgeRef,
-    Qualifier, RoleSeg, Sense, SplitHalf, SplitSide, StableName, ValuePayload, evaluate,
+    CancelToken, CapEnd, EntityKind, EvalOptions, PieceRole, ProfileEdgeRef, RoleSeg, Sense,
+    SplitHalf, SplitSide, StableName, ValuePayload, evaluate, names::EntityKey, names::Entry,
+    names::Qualifier,
 };
 use geom_core::Tol;
 
@@ -37,7 +38,7 @@ fn a_rim_arc_crossed_twice_names_its_pieces_by_their_ends_and_its_crossings_by_t
     );
     let value = ev
         .value(split)
-        .unwrap_or_else(|| panic!("the split names: {:?}", ev.nodes.get(&split)));
+        .unwrap_or_else(|| panic!("the split names: {:?}", ev.stand(split)));
     let ValuePayload::Split { above, below } = &value.payload else {
         panic!("a split value");
     };
@@ -172,7 +173,7 @@ fn a_rim_arc_crossed_twice_names_its_pieces_by_their_ends_and_its_crossings_by_t
         .find(|&e| {
             ev.table_at(ext)
                 .unwrap()
-                .name_of(&editor_core::EntityRef {
+                .name_of(&editor_core::names::EntityRef {
                     body: 0,
                     key: EntityKey::Edge(e),
                 })
@@ -229,7 +230,7 @@ fn a_wall_crossed_twice_names_its_same_side_pieces_by_the_edges_they_keep() {
         assert!(
             ev.value(split).is_some(),
             "the split names: {:?}",
-            ev.nodes.get(&split)
+            ev.stand(split)
         );
         (ev, split)
     };

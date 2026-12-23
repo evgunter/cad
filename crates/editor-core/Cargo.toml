@@ -120,6 +120,9 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+dev-externals = { path = "../dev-externals" }
 # The agreement pin of a certificate read by its support (geom-brep's
 # `read-pins-testing`), on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }

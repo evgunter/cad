@@ -88,6 +88,11 @@ impl Cylinder {
         }
     }
 
+    /// Its surface area: the wall and the two caps.
+    pub fn area(&self) -> f64 {
+        2.0 * core::f64::consts::PI * self.radius * (self.length + self.radius)
+    }
+
     /// Its slice by the plane `p·n = s`, in the plane's basis
     /// `(e1, e2)`: the rectangle, or nothing.
     fn slice(&self, n: [f64; 3], e: [[f64; 3]; 2], s: f64) -> Option<Vec<(f64, f64)>> {

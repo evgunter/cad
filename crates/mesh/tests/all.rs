@@ -78,8 +78,6 @@ mod d9_mesh_goldens;
 mod errors;
 #[path = "exact_vs_mesh.rs"]
 mod exact_vs_mesh;
-#[path = "fitted_refusals.rs"]
-mod fitted_refusals;
 #[path = "genus.rs"]
 mod genus;
 #[path = "iso_rectangle_door.rs"]

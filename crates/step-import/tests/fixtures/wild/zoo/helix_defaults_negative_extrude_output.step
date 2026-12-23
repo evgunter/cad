@@ -1,0 +1,128 @@
+ISO-10303-21;
+/* PROVENANCE (wild corpus). Not authored here.
+ * source:    https://github.com/KittyCAD/modeling-app
+ * commit:    b865de041727af93acba6f96e12b83ca39191667
+ * file:      rust/kcl-lib/e2e/executor/outputs/helix_defaults_negative_extrude_output.step
+ * license:   MIT (LICENSE-modeling-app.txt)
+ * generator: see the FILE_NAME record below.
+ * This comment is the ONLY edit; the rest is upstream byte for byte,
+ * line endings and string folds included.
+ */
+HEADER;
+FILE_DESCRIPTION(('zoo.dev export'), '2;1');
+FILE_NAME('output.step', '2021-01-01T00:00:00+00:00', (''), (''), 'zoo.dev beta', 'zoo.dev', '');
+FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 3 1 4 }'));
+ENDSEC;
+DATA;
+#1 = (
+  LENGTH_UNIT()
+  NAMED_UNIT(*)
+  SI_UNIT($, .METRE.)
+);
+#2 = (
+  NAMED_UNIT(*)
+  PLANE_ANGLE_UNIT()
+  SI_UNIT($, .RADIAN.)
+);
+#3 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-5), #1, 'DISTANCE_ACCURACY_VALUE', $);
+#4 = CARTESIAN_POINT('origin', (0., 0., 0.));
+#5 = DIRECTION('world up', (0., 0., 1.));
+#6 = DIRECTION('world right', (1., 0., 0.));
+#7 = AXIS2_PLACEMENT_3D('identity', #4, #5, #6);
+#8 = APPLICATION_CONTEXT('configuration controlled 3D design of mechanical parts and assemblies');
+#9 = APPLICATION_PROTOCOL_DEFINITION('international standard', 'ap242_managed_model_based_3d_engineering', 2020, #8);
+#10 = PRODUCT_CONTEXT('', #8, 'mechanical');
+#11 = PRODUCT_DEFINITION_CONTEXT('', #8, 'design');
+#12 = CARTESIAN_POINT('', (0.015, 0.005, -0.01));
+#13 = VERTEX_POINT('', #12);
+#14 = CARTESIAN_POINT('', (0.015, 0.005, 0.));
+#15 = VERTEX_POINT('', #14);
+#16 = DIRECTION('', (1., 0., 0.));
+#17 = DIRECTION('', (0., -0., 1.));
+#18 = CARTESIAN_POINT('', (0.005, 0.005, -0.01));
+#19 = AXIS2_PLACEMENT_3D('', #18, #17, #16);
+#20 = CIRCLE('', #19, 0.01);
+#21 = DIRECTION('', (0., -0., 1.));
+#22 = VECTOR('', #21, 1.);
+#23 = CARTESIAN_POINT('', (0.015, 0.005, -0.01));
+#24 = LINE('', #23, #22);
+#25 = DIRECTION('', (1., 0., 0.));
+#26 = DIRECTION('', (0., -0., 1.));
+#27 = CARTESIAN_POINT('', (0.005, 0.005, 0.));
+#28 = AXIS2_PLACEMENT_3D('', #27, #26, #25);
+#29 = CIRCLE('', #28, 0.01);
+#30 = EDGE_CURVE('', #13, #13, #20, .T.);
+#31 = EDGE_CURVE('', #13, #15, #24, .T.);
+#32 = EDGE_CURVE('', #15, #15, #29, .T.);
+#33 = CARTESIAN_POINT('', (0.005, 0.005, -0.005));
+#34 = DIRECTION('', (0., -0., 1.));
+#35 = DIRECTION('', (1., 0., 0.));
+#36 = AXIS2_PLACEMENT_3D('', #33, #34, #35);
+#37 = CYLINDRICAL_SURFACE('', #36, 0.01);
+#38 = CARTESIAN_POINT('', (0., 0., -0.01));
+#39 = DIRECTION('', (0., -0., 1.));
+#40 = AXIS2_PLACEMENT_3D('', #38, #39, $);
+#41 = PLANE('', #40);
+#42 = CARTESIAN_POINT('', (0., 0., 0.));
+#43 = DIRECTION('', (0., -0., 1.));
+#44 = AXIS2_PLACEMENT_3D('', #42, #43, $);
+#45 = PLANE('', #44);
+#46 = ORIENTED_EDGE('', *, *, #30, .T.);
+#47 = ORIENTED_EDGE('', *, *, #32, .F.);
+#48 = EDGE_LOOP('', (#46));
+#49 = FACE_BOUND('', #48, .T.);
+#50 = EDGE_LOOP('', (#47));
+#51 = FACE_BOUND('', #50, .T.);
+#52 = ADVANCED_FACE('', (#49, #51), #37, .T.);
+#53 = ORIENTED_EDGE('', *, *, #30, .F.);
+#54 = EDGE_LOOP('', (#53));
+#55 = FACE_BOUND('', #54, .T.);
+#56 = ADVANCED_FACE('', (#55), #41, .F.);
+#57 = ORIENTED_EDGE('', *, *, #32, .T.);
+#58 = EDGE_LOOP('', (#57));
+#59 = FACE_BOUND('', #58, .T.);
+#60 = ADVANCED_FACE('', (#59), #45, .T.);
+#61 = CLOSED_SHELL('', (#52, #56, #60));
+#62 = MANIFOLD_SOLID_BREP('', #61);
+#63 = (
+  GEOMETRIC_REPRESENTATION_CONTEXT(3)
+  GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#3))
+  GLOBAL_UNIT_ASSIGNED_CONTEXT((#1, #2))
+  REPRESENTATION_CONTEXT('', '3D')
+);
+#64 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#62), #63);
+#65 = COLOUR_RGB('', 0.8999999761581421, 0.8999999761581421, 0.8999999761581421);
+#66 = FILL_AREA_STYLE_COLOUR('', #65);
+#67 = FILL_AREA_STYLE('', (#66));
+#68 = SURFACE_STYLE_FILL_AREA(#67);
+#69 = SURFACE_SIDE_STYLE('', (#68));
+#70 = SURFACE_STYLE_USAGE(.BOTH., #69);
+#71 = PRESENTATION_STYLE_ASSIGNMENT((#70));
+#72 = STYLED_ITEM('', (#71), #62);
+#73 = MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('', (#72), #63);
+#74 = PRODUCT('', '', $, (#10));
+#75 = PRODUCT_DEFINITION_FORMATION('', $, #74);
+#76 = PRODUCT_DEFINITION('design', $, #75, #11);
+#77 = PRODUCT_DEFINITION_SHAPE('', '', #76);
+#78 = SHAPE_DEFINITION_REPRESENTATION(#77, #64);
+#79 = (
+  LENGTH_UNIT()
+  NAMED_UNIT(*)
+  SI_UNIT($, .METRE.)
+);
+#80 = DRAUGHTING_PRE_DEFINED_CURVE_FONT('continuous');
+#81 = COLOUR_RGB('black', 0., 0., 0.);
+#82 = CURVE_STYLE('', #80, POSITIVE_LENGTH_MEASURE(2.), #81);
+#83 = PRESENTATION_STYLE_ASSIGNMENT((#82));
+#85 = REPRESENTATION_MAP(#7, #64);
+#86 = MAPPED_ITEM('', #85, #7);
+#84 = (
+  CHARACTERIZED_OBJECT(*, *)
+  CHARACTERIZED_REPRESENTATION()
+  DRAUGHTING_MODEL()
+  REPRESENTATION('', (#86), #63)
+  SHAPE_REPRESENTATION()
+  TESSELLATED_SHAPE_REPRESENTATION()
+);
+ENDSEC;
+END-ISO-10303-21;

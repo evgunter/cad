@@ -4,6 +4,9 @@
 //!
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
 //!   read there, beside a spline face as beside an analytic one.
+//! - **Where a crease closes** ([`geom_brep::contact::CreaseCloses`]): the
+//!   ends of its edge its two faces close at, and the order each was read
+//!   at, as the same fold decided it.
 //! - **A face's run from each edge and vertex of its boundary**
 //!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
 //!   cell, measured across it and from below. Two faces that share the
@@ -329,6 +332,10 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// vertex at its start and at its end, held where the scalar
     /// certifies.
     end_pins: SecondaryMap<EdgeKey, T::Carries<[geom_brep::Recorded<T>; 2]>>,
+    /// **Where each crease's faces close toward its edge's ends**, as
+    /// check 4's reading of the whole edge decided it, for each crease
+    /// whose ends that reading names.
+    closes: SecondaryMap<EdgeKey, geom_brep::contact::CreaseCloses>,
     records: RecordTies<T>,
 }
 
@@ -717,13 +724,26 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             on_plane: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
+            closes: SecondaryMap::new(),
         }
     }
 }
 
 impl<T: geom_core::Real> Tier3Facts<T> {
-    pub(crate) fn keep_class(&mut self, edge: EdgeKey, class: EdgeClass) {
+    /// Keeps what check 4 passed of `edge`: its class, and where a
+    /// crease's faces close at its ends.
+    pub(crate) fn keep_wedge(&mut self, edge: EdgeKey, verdict: geom_brep::WedgeVerdict) {
+        let Some(class) = EdgeClass::of(verdict) else {
+            return;
+        };
         self.classes.insert(edge, class);
+        if let geom_brep::WedgeVerdict::Crease {
+            closes: Some(closes),
+            ..
+        } = verdict
+        {
+            self.closes.insert(edge, closes);
+        }
     }
 
     pub(crate) fn keep_edge_run(&mut self, face: FaceKey, edge: EdgeKey, run: Lever<T>) {
@@ -897,7 +917,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// not name: each is the side
     /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
     /// the transplant mints it. Nothing else changes: a disjoint graft
-    /// moves no datum, so every length and class is the source's.
+    /// moves no datum, so every length and class is the source's, and an
+    /// edge's start and end are its curve's, which the graft carries on its
+    /// own parameter.
     ///
     /// # Panics
     ///
@@ -948,6 +970,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             records: _,
             vertices_on_plane,
             end_pins,
+            closes,
         } = self;
         let mut grafted = Self::default();
         for (e, class) in classes {
@@ -995,6 +1018,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
         for (e, pins) in end_pins {
             grafted.end_pins.insert(edge(e), pins.clone());
+        }
+        for (e, at) in closes {
+            grafted.closes.insert(edge(e), *at);
         }
         for (v, ties) in ties {
             let ties = ties
@@ -1057,6 +1083,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             on_plane,
             vertices_on_plane,
             end_pins,
+            closes,
         } = other;
         into(&mut self.classes, classes);
         into(&mut self.edge_runs, edge_runs);
@@ -1067,6 +1094,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         into(&mut self.on_plane, on_plane);
         into(&mut self.vertices_on_plane, vertices_on_plane);
         into(&mut self.end_pins, end_pins);
+        into(&mut self.closes, closes);
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -1080,8 +1108,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// each it leaves, and the directions from the first side to the second
     /// turn over. An edge along a face has the mate of its side; the side of
     /// the face it goes to is kept, the outward normal reflected with the
-    /// body. Every other fact is a length, a class or a key of an edge, a face or a
-    /// vertex, the same on the image.
+    /// body. A fact of an edge's start and end (its end pins, where its faces
+    /// close) is of its curve's ends, and holds as it stands: the image's
+    /// curve keeps its parameter ([`crate::mirror`]), whichever half-edge
+    /// walks it forward. Every other fact is a length, a class or a key of an
+    /// edge, a face or a vertex, the same on the image.
     ///
     /// # Errors
     ///
@@ -1183,6 +1214,16 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.end_pins.get(edge)
     }
 
+    /// Where the faces of `edge`, a crease, close toward its ends: its
+    /// curve's start, then its end. `Some` with neither named where check 4
+    /// decided them apart up to both; `None` where it did not read the ends
+    /// of the crease ([`geom_brep::contact::CreaseCloses`]), or `edge` is no
+    /// crease ([`Self::class`]).
+    #[must_use]
+    pub fn closes(&self, edge: EdgeKey) -> Option<geom_brep::contact::CreaseCloses> {
+        self.closes.get(edge).copied()
+    }
+
     /// `edge`'s class; `None` where check 4 read none.
     #[must_use]
     pub fn class(&self, edge: EdgeKey) -> Option<EdgeClass> {
@@ -1237,6 +1278,9 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     on_plane: Option<&'a BTreeMap<EdgeKey, HeldResidual<T>>>,
     vertices_on_plane: Option<&'a BTreeMap<VertexKey, HeldResidual<T>>>,
     end_pins: BTreeMap<EdgeKey, &'a T::Carries<[geom_brep::Recorded<T>; 2]>>,
+    /// No reading of a face takes it yet; compared, so that one that does
+    /// finds a carried answer given on the same.
+    closes: BTreeMap<EdgeKey, geom_brep::contact::CreaseCloses>,
 }
 
 impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
@@ -1257,6 +1301,7 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             on_plane,
             vertices_on_plane,
             end_pins,
+            closes,
             // Read as the names of the face's own cells
             // (`clearance::PointTies`), never as a fact of the face; the
             // carry leaves out each face that reads one
@@ -1271,6 +1316,9 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
                 .collect(),
             end_pins: (edges.iter())
                 .filter_map(|&e| Some((e, end_pins.get(e)?)))
+                .collect(),
+            closes: (edges.iter())
+                .filter_map(|&e| Some((e, *closes.get(e)?)))
                 .collect(),
             edge_runs: edge_runs.get(face),
             vertex_runs: vertex_runs.get(face),
@@ -1355,7 +1403,8 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
     ///
     /// A residual a check held is compared by its value and by how it was
     /// decided ([`geom_brep::Recorded::same_as`]), not by its cell's being
-    /// there alone, and an edge's two pins start with start, end with end:
+    /// there alone, and an edge's two pins, and where its faces close, start
+    /// with start, end with end:
     /// two places name one edge the same way round.
     pub(crate) fn same_as(
         &self,
@@ -1373,6 +1422,7 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             on_plane,
             vertices_on_plane,
             end_pins,
+            closes,
         } = self;
         let held = |a: Option<&HeldResidual<T>>, b: Option<&HeldResidual<T>>| match (a, b) {
             (None, None) => true,
@@ -1414,6 +1464,7 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             && vertex_places(singular, other.singular)
             && edges.iter().all(|&(a, b)| {
                 classes.get(&a) == other.classes.get(&b)
+                    && closes.get(&a) == other.closes.get(&b)
                     && run(
                         edge_runs.and_then(|r| r.get(&a)),
                         other.edge_runs.and_then(|r| r.get(&b)),
@@ -1832,14 +1883,24 @@ mod rows {
             same(&kept, &kept),
             "the stated residuals against themselves"
         );
-        let changes: [(&str, Change); 26] = [
+        let changes: [(&str, Change); 28] = [
             ("class gone", |k, _, e, _| {
                 k.classes.remove(e);
             }),
             ("class changed", |k, _, e, _| {
                 // A brick's edges are creases.
                 assert_ne!(k.class(e), Some(EdgeClass::Seam));
-                k.keep_class(e, EdgeClass::Seam);
+                k.classes.insert(e, EdgeClass::Seam);
+            }),
+            ("where a crease closes gone", |k, _, e, _| {
+                assert!(k.closes.remove(e).is_some(), "read on a brick's edge");
+            }),
+            ("where a crease closes changed", |k, _, e, _| {
+                // A brick's faces stand apart up to both ends.
+                let order = geom_brep::contact::CloseOrder::First;
+                let closes = k.closes.get_mut(e).expect("read on a brick's edge");
+                assert_eq!(closes.start, None);
+                closes.start = Some(order);
             }),
             ("edge run gone", |k, f, e, _| {
                 k.edge_runs[f].remove(&e);

@@ -712,3 +712,52 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
         );
     }
 }
+
+/// **What a reading across a swing records does not depend on what the
+/// swing reads**, and the margin served carries the sign
+/// (`decide_across_served`), in a band of `(1e-9, 1e-8)`: a definite sign
+/// is the far row and the floor row, a Zero the far row alone, at a swing
+/// of zero, at a real one, and over an enclosure that holds zero.
+#[test]
+fn a_swings_reading_sets_no_count_of_records() {
+    use geom_core::k_stats::decide_across_served;
+    use geom_core::scope::Bracket;
+    use geom_core::{Band, Decide, Interval, Sign};
+    fn read<T: Decide>(datum: T, swing: T) -> (Sign, Vec<(&'static str, Sign)>) {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let bracket = Bracket::open();
+        let served = decide_across_served(["row", "row_floor"], datum, swing, band).unwrap();
+        let log = bracket.finish();
+        assert!(log.escalations.is_empty());
+        let kept = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        (served.sign, kept)
+    }
+    for (m, sign) in [
+        (1.0, Sign::Positive),
+        (-1.0, Sign::Negative),
+        (0.0, Sign::Zero),
+    ] {
+        let want = if sign == Sign::Zero {
+            vec![("row", Sign::Zero)]
+        } else {
+            vec![("row", Sign::Positive), ("row_floor", sign)]
+        };
+        for swing in [0.0, 9e-10] {
+            assert_eq!(read(m, swing), (sign, want.clone()), "{m} across {swing:e}");
+        }
+        let boxed = read(
+            Interval::from_bounds(m, m),
+            Interval::from_bounds(0.0, 9e-10),
+        );
+        assert_eq!(boxed, (sign, want), "{m} over a box");
+    }
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    for (m, near) in [(1.0, 1.0 - 0.25), (-1.0, 0.25 - 1.0)] {
+        let served = decide_across_served(["row", "row_floor"], m, 0.25, band).unwrap();
+        assert_eq!(
+            served.margin.diagnostic_f64_for_error_text(),
+            geom_core::ErrorTextReading::Value(near),
+            "{m}: the reading nearest the flip, on the sign's own side"
+        );
+    }
+}

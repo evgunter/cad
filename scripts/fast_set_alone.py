@@ -44,7 +44,6 @@ needs the report it had keeps a copy (check-fast-set-times.py restores it).
 from __future__ import annotations
 
 import hashlib
-import os
 import subprocess
 import sys
 import tomllib
@@ -93,8 +92,8 @@ class RetimeError(RuntimeError):
 def report_path() -> Path:
     with open(CONFIG, "rb") as f:
         name = tomllib.load(f)["profile"][PROFILE]["junit"]["path"]
-    target = Path(os.environ.get("CARGO_TARGET_DIR") or "target")
-    return target / "nextest" / PROFILE / name
+    # nextest's store sits under the workspace root whatever CARGO_TARGET_DIR says.
+    return Path("target") / "nextest" / PROFILE / name
 
 
 def readings(report: Path | BinaryIO) -> dict[Pair, float | None]:
@@ -125,7 +124,7 @@ def nextest_command(scope: list[str], filterset: str) -> list[str]:
     a pass runs."""
     extra = [] if "--workspace" in scope else ["-p", REFERENCE_PACKAGE]
     return [
-        "cargo", "nextest", "run", "--profile", PROFILE, *scope, *extra,
+        "cargo", "nextest", "run", "--profile", PROFILE, "--tests", *scope, *extra,
         "-E", filterset, "--run-ignored", "all", "--test-threads", "1", "--no-fail-fast",
     ]  # fmt: skip
 
@@ -382,7 +381,8 @@ def selftest() -> int:
         assert cpu_model(str(Path(tmp) / "none")) == "an unknown CPU"
     cmd = nextest_command(["-p", "geom", "-p", "topo"], "test(=a)")
     assert cmd[:5] == ["cargo", "nextest", "run", "--profile", PROFILE], cmd
-    assert cmd[5:11] == ["-p", "geom", "-p", "topo", "-p", REFERENCE_PACKAGE], (
+    assert cmd[5] == "--tests", f"no example is built, as in the caller's build: {cmd}"
+    assert cmd[6:12] == ["-p", "geom", "-p", "topo", "-p", REFERENCE_PACKAGE], (
         f"the caller's scope, so its binaries, and the reference's: {cmd}"
     )
     assert "--test-threads" in cmd and cmd[cmd.index("--test-threads") + 1] == "1", (

@@ -21,8 +21,7 @@
 
 use geom_core::{Sign, Tol};
 use sweep::Revolution;
-use sweep::blend::battery::Convexity;
-use sweep::blend::{BlendError, fillet_edges};
+use sweep::blend::{BlendError, Convexity, fillet_edges};
 use sweep::test_support::{corners, keyed};
 use topo::validate_geometric;
 

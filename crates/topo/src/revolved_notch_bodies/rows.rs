@@ -656,16 +656,20 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
 /// crosses without the stand-in: at `P` against `stepR`, or under an ε
 /// of `1e-10` at `P` against `T`, which the walk meets first there
 /// ([`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]).
-/// The asks' refusal is held while the pair is walked, and the walk's
+/// The asks' refusal is held while every pair is walked, the crossing's
+/// among them, though no pair after the first is asked, and the walk's
 /// crossing is the verdict. Red if a budget refusal is refused at once
-/// instead of held (`budget_not_held`): the body then reads that
-/// refusal.
+/// instead of held (`budget_not_held`), or if a pair not asked is not
+/// walked either: the body then reads that refusal.
 #[test]
 fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
     let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
     let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
     let body = crate::test_support::finished(&what, built.body, tol());
-    let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
+    let (verdict, asked) = crate::clearance::ask_stand_in::counting(|| {
+        crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]))
+    });
+    assert_eq!(asked, 1, "{what}: no pair is asked once one refuses");
     let crosses = if tol().eps() < 1e-10 {
         Reads::Crosses(["P", "T"])
     } else {
@@ -699,10 +703,7 @@ fn a_refusal_the_asks_hold_is_never_lifted_by_the_walk() {
         assert!(
             matches!(
                 verdict,
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: crate::clearance::CellBudget::RunCuts { .. },
-                    ..
-                })
+                Embedding::Refused(EngineRefusal::BracketBudget { near: Some(_), .. })
             ),
             "{what}, every ask refusing: {verdict:?}"
         );

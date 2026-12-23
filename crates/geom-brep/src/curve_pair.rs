@@ -436,7 +436,10 @@ fn closed<T: geom::StoresFoot>(
     for c in pose::end_candidates(a, b, band) {
         found.read(a, b, c, band);
     }
-    let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
+    let known = pose::Known::of(
+        found.points.iter().map(|m| candidate(a, b, m)).collect(),
+        found.whole(),
+    );
     let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
         fault,
         found: found.points.clone(),
@@ -514,19 +517,49 @@ fn ringed<T: Decide>(found: &[Meeting<T>], point: Point3<T>, band: Band) -> bool
     ringed_by(found.iter().map(|m| m.point), point, band)
 }
 
-/// [`ringed`] by the meetings at `found`.
+/// Where a point stands to the ring of the meetings already found
+/// ([`ringed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ring {
+    /// Decided past the band of every one.
+    Out,
+    /// Within the band's escalation of one, at every member of a box.
+    In,
+    /// Neither: over a box some member may stand outside. A decided or
+    /// in-band point reading is never open, since the gap itself is within
+    /// the escalation. A poisoned reading is, the side that claims nothing.
+    Open,
+}
+
+/// [`Ring`] about the meetings at `found`.
+fn ring<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    point: Point3<T>,
+    band: Band,
+) -> Ring {
+    for m in found {
+        match geom_core::k_stats::decide(
+            "curve_pair_meet_same",
+            geom_core::Margin::norm3(m - point),
+            band,
+        ) {
+            Ok(geom_core::Sign::Positive) => {}
+            Err(diag) if diag.edge_reach().above => return Ring::Open,
+            Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => return Ring::In,
+        }
+    }
+    Ring::Out
+}
+
+/// [`ringed`] by the meetings at `found`: an open ring is taken for a
+/// closed one
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
 fn ringed_by<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     point: Point3<T>,
     band: Band,
 ) -> bool {
-    found.into_iter().any(|m| {
-        geom_core::k_stats::decide(
-            "curve_pair_meet_same",
-            geom_core::Margin::norm3(m - point),
-            band,
-        ) != Ok(geom_core::Sign::Positive)
-    })
+    ring(found, point, band) != Ring::Out
 }
 
 /// A meeting's two sides: where its point sits on each span.
@@ -659,6 +692,9 @@ fn pair_both<T: Decide>(
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
+    /// Whether a candidate was dropped by a ring some member of the box may
+    /// lie outside ([`Ring::Open`]).
+    open_ring: bool,
 }
 
 impl<T: geom_core::Real> Default for Found<T> {
@@ -666,6 +702,7 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
+            open_ring: false,
         }
     }
 }
@@ -798,6 +835,12 @@ impl<T: Decide> Found<T> {
         );
     }
 
+    /// Whether every candidate read so far was decided: none held as
+    /// undecided or refused, and none dropped by an open ring.
+    fn whole(&self) -> bool {
+        self.held.is_empty() && !self.open_ring
+    }
+
     /// `point` read on both spans by `read`, unless it is ringed.
     fn offer<E: Into<MeetFault>>(
         &mut self,
@@ -805,8 +848,13 @@ impl<T: Decide> Found<T> {
         read: impl FnOnce() -> Result<Option<Sides<T>>, E>,
         band: Band,
     ) {
-        if ringed(&self.points, point, band) {
-            return;
+        match ring(self.points.iter().map(|m| m.point), point, band) {
+            Ring::Out => {}
+            Ring::In => return,
+            Ring::Open => {
+                self.open_ring = true;
+                return;
+            }
         }
         match read() {
             Ok(None) => {}
@@ -971,7 +1019,7 @@ fn joined_to_ends<T: Decide>(
                 let Some((k, t)) = nearest else { break };
                 if !crate::curve_face::carrier_distance::run_on_curve(
                     own.carrier(),
-                    (at, t),
+                    crate::curve_face::carrier_distance::Run { root: t, end: at },
                     other.carrier(),
                     band,
                 ) {
@@ -1111,6 +1159,8 @@ mod arc_held_rows;
 mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;
+#[cfg(test)]
+mod found_meeting_rows;
 #[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]

@@ -2,8 +2,11 @@
 id: a-square-wall-strip-at-a-tube-circles-top-reads-tangent-at-the-fold-half
 kind: issue
 title: section_cert's square-wall arm reads a strip crossing at a tube circle's top Tangent at fold_half, at the default ε, on some fuzz seeds
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-23
+pr: 9872
+branch: sectarms/graze-row-reference
 ---
 
 
@@ -69,3 +72,7 @@ two more seeds, both on diffs that do not touch the arm or the test:
 Every recorded pose has `top` between 1.6e-9 and 8.1e-9, so the
 reading sits a few nanometres from the degeneracy at every scale drawn.
 That band is the place to look.
+
+## Closed as a copy (2026-12-23)
+
+The same red as `work/germ/the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent.md`, which holds the cause and the fix: an undecided side at the tube circle's top was read as a tangency. The seeds above were replayed on the fix. All pass at ε 1e-9 and 1e-6; at 1e-12 none shows this red, and those that still fail do so on `work/germ/the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12.md`.

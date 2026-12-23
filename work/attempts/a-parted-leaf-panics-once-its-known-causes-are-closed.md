@@ -84,3 +84,9 @@ pose's clear screen behind it (`axis_projection`).
 (BOXFINISH lane-partings)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-23 — **A known cause, measured in `geom-brep` and in no
+  document** (PR 9951's second review): the line and conic's pose reads
+  first whether a found meeting is all of them, and a box astride that
+  reading's threshold solves where its member answers. Its row is the
+  blocker `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`;
+  pinned by `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.

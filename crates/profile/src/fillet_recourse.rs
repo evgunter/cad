@@ -212,7 +212,7 @@ pub const FILLET_STORED_FORM_INBAND_RECOURSE: &str = "drop the fillet; or, if th
 /// a smooth joint or a real angle over a short arm, so it names both.
 pub(crate) const JUNCTION_TURN_LEVER: &str = "if the angle is real, lengthen the shorter leg (or \
      grow an arc's radius); if smooth, declare it: .tangent() (.tangent().tangent_arc_to(p) for an \
-     arc), or line(len) for a straight continuation; otherwise move the geometry";
+     arc), or, to continue straight, .continue_to(p) or line(len); otherwise move the geometry";
 
 /// The same reading at the SEAM, undecided
 /// ([`crate::EscalatedAt::Seam`]) or zero at tolerance

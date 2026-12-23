@@ -171,7 +171,6 @@ fn wrong_refusals<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>
             Err(PointInLoopError::OffPlane(o)) => match o.cause {
                 OffPlaneCause::Loop { .. } => "loop",
                 OffPlaneCause::Query => "query",
-                OffPlaneCause::NormalNotUnit => "normal",
             },
             _ => "",
         };

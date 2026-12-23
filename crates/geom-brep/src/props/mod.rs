@@ -222,6 +222,31 @@ pub struct LoopEdge<T: Real> {
     /// loop stated without them ([`LoopEdge::hand_built`]), whose
     /// vertices are read as its carriers' ends.
     pub vertices: Option<VertexPoints<T>>,
+    /// Where the face's stored lift leaves the edge ([`LiftedEnd`]), on a
+    /// face whose readers take it: a spindle sheet's, where the copy of an
+    /// apex a loop passes is the lift's (`curved`'s apex jumps and tip
+    /// closure). `None` where the flattening read none: a loop stated
+    /// without a body ([`LoopEdge::hand_built`], which states it by
+    /// [`LoopEdge::lifted_at`]), a face of another kind, a half-edge
+    /// that stores no row, or an edge after which the chart image
+    /// dropped a spur whose tip the lift does not name once. A reader
+    /// that needs it refuses an edge without it ([`PropsError::Defect`]).
+    pub lifted: Option<LiftedEnd<T>>,
+}
+
+/// **The face's stored lift at one edge's end**, in its chart's second
+/// coordinate: `v` where the lift leaves the edge, and, where the face's
+/// chart image dropped a spur right after it (a wrap edge walked out to
+/// its tip and back), `v` at that spur's tip. On a spindle sheet an end
+/// at an apex reads `±v*`, and its sign is the copy of the apex the face
+/// reaches there ([`crate::chart_singularity::sheet_apex_copy`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct LiftedEnd<T: Real> {
+    /// `v` at the edge's traversal end.
+    pub exit: T,
+    /// `v` at the tip of the one spur the chart image dropped after the
+    /// edge, where it dropped one.
+    pub tip: Option<T>,
 }
 
 /// **A loop's vertex points, each stated once**: the stored point of
@@ -306,6 +331,18 @@ impl<T: Real> LoopEdge<T> {
             start,
             end,
             vertices: None,
+            lifted: None,
+        }
+    }
+
+    /// This edge with the face's stored lift at its end stated
+    /// ([`LiftedEnd`]): what a body's flattening reads, stated by the
+    /// author of a loop built without one.
+    #[must_use]
+    pub fn lifted_at(self, lifted: LiftedEnd<T>) -> Self {
+        Self {
+            lifted: Some(lifted),
+            ..self
         }
     }
 }
@@ -700,14 +737,16 @@ pub enum PropsError {
     /// The face's parameter extent is coincident with zero — a
     /// degenerate (zero-area) face, refused rather than integrated.
     ///
-    /// Read precisely, this is "the AREA ENCLOSURE does not certify a
-    /// positive extent", which is what `props_face_extent` /
-    /// `props_quad_face_extent` decide and what the quadrature's
-    /// convergence meter needs a lever from. A face whose true area is
-    /// positive but whose enclosure straddles zero — an area pad that
-    /// dwarfs the area, e.g. the extreme-weight rational patches in
-    /// [`quad`]'s envelope table — lands here too: a false negative
-    /// (a capability gap, recorded as such), never a wrong answer.
+    /// Read precisely: `props_face_extent` decided the extent zero, or
+    /// `props_quad_face_extent` read an area enclosure whose upper bound
+    /// is in the band (an enclosure straddling the band escalates there
+    /// instead, [`PropsCheck::Extent`]), or the quadrature's convergence
+    /// meter, which needs a positive lever, met an area enclosure
+    /// reaching zero. At the meter a face whose true area is positive but
+    /// whose enclosure straddles zero — an area pad that dwarfs the area,
+    /// e.g. the extreme-weight rational patches in [`quad`]'s envelope
+    /// table — lands here: a false negative (a capability gap, recorded
+    /// as such), never a wrong answer.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     DegenerateFace,

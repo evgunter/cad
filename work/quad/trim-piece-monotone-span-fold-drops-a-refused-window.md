@@ -2,8 +2,9 @@
 id: trim-piece-monotone-span-fold-drops-a-refused-window
 kind: issue
 title: props_trim_piece_monotone folds its span with f64::min, so a refused chord window drops out of the margin instead of escalating it
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-22
 priority: P3
 cost: E
 ---
@@ -55,3 +56,7 @@ clamps elsewhere in it are already guarded and are not this shape.
 (FLUX orchestrator) FLUX measured 125.5 budget points against 30 and was cut on its priority seam: FLUX kept the curved closed-form arms. FLUXTAIL collects the curved arms' numeric honesty rows: rim levels, chord lengths, span folds and bounds that cancel, drop a refusal or depend on the frame, under FLUX's closed forms. The id and the body above are unchanged; the move may have set `priority`, `cost` or `status` in the header.
 
 Moved from SPANFOLD to QUAD on 2026-11-20, by `git mv`, when SPANFOLD merged into QUAD: SPANFOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## Closed (2026-12-22, PR 9889)
+
+`props_trim_piece_monotone` is retired, together with its margin and the span fold (Ev's decision on PR 9765). Nothing about a block's shape is decided against ε any more. A block either certifies one-way (every leg's advance has `lo > 0`, where NaN reads as not positive) or takes the ⌈p/2⌉ winding pad, so no refused window can drop out of a margin.

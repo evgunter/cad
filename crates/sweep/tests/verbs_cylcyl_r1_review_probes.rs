@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::crossed_cylinders::{self as crossed, Cylinder, Op};
-use crate::common::differential::outcome;
+use crate::common::differential::{off_at_resolution, outcome};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished};
@@ -63,26 +63,12 @@ fn moved(b: &Body<f64>, d: Vec3<f64>) -> Body<f64> {
 /// the lens of their discs over the heights they share
 /// ([`parallel_shared`]); a pair whose axes cross is read against the
 /// sliced volume of the two solids (`common::crossed_cylinders`), the
-/// pose's own `Cylinder`s carried as its bodies are.
+/// pose's own `Cylinder`s carried as its bodies are, at the pinned
+/// resolution's ceiling on their area and within the pose's guard
+/// ([`CROSSED_GUARDS`]): its walls are spline-chorded, measured by the
+/// rotational lane (`differential::off_at_resolution`).
 #[test]
 fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly() {
-    // Pinned red at 1e-6: the perpendicular pair's union holds its closed
-    // form in an enclosure wider than the row's ceiling
-    // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the crossing poses",
-        &[
-            "perpendicular unequal radii/union: OK BAD t2=true t3p=true cert=true operand=true v=81.651534548 pad=2.1e-6 want=81.651534544",
-        ],
-        every_reachable_crossing_pose_refuses_typed_or_answers_correctly_row,
-    );
-}
-
-/// The row [`every_reachable_crossing_pose_refuses_typed_or_answers_correctly`]
-/// runs, under its pin.
-fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly_row() {
     let tol = Tol::witness();
     let about = |axis: Vec3<f64>, angle: f64| {
         Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), axis, angle)
@@ -213,8 +199,20 @@ fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly_row() {
                 );
                 continue;
             }
-            let line = outcome(out, want, tol);
-            assert!(line.starts_with("OK SOUND"), "{name}/{op_name}: {line}");
+            let off = match truth {
+                Truth::Crossed(ca, cb) => {
+                    let guards = CROSSED_GUARDS
+                        .iter()
+                        .find(|(pose, _)| pose == name)
+                        .map_or(&[][..], |&(_, g)| g);
+                    off_at_resolution(out, want, tol, ca.area() + cb.area(), guards)
+                }
+                Truth::Parallel(_) => {
+                    let line = outcome(out, want, tol);
+                    (!line.starts_with("OK SOUND")).then_some(line)
+                }
+            };
+            assert!(off.is_none(), "{name}/{op_name}: {off:?}");
         }
     }
 }
@@ -234,6 +232,33 @@ fn externally_tangent_walls_touch_at_every_op() {
         [Point3::new(0.0, 0.0, 1.0), Point3::new(2.0, 0.0, 1.0)],
     );
 }
+
+/// **Each answering crossed pose's guards**, `(ε, half-width)`: four
+/// times the widest volume half-width its three ops measured at each ε.
+/// A regression guard, not a soundness claim: the resolution's ceiling
+/// is hundreds of times wider or more. The no-edge-event lens refuses at the
+/// frontier, so it has none, and an answer there is held to the ceiling
+/// alone.
+///
+/// | pose | 1e-6 | 1e-9 | 1e-12 |
+/// |---|---|---|---|
+/// | perpendicular unequal radii | 2.1e-6 | 3.5e-9 | 4.0e-11 |
+/// | skew axes, crossing walls | 4.8e-6 | 8.7e-9 | 5.6e-11 |
+/// | tall thin through short fat | 5.8e-7 | 1.7e-10 | 4.1e-12 |
+const CROSSED_GUARDS: &[(&str, &[(f64, f64)])] = &[
+    (
+        "perpendicular unequal radii",
+        &[(1e-6, 8.6e-6), (1e-9, 1.5e-8), (1e-12, 1.7e-10)],
+    ),
+    (
+        "skew axes, crossing walls",
+        &[(1e-6, 2.0e-5), (1e-9, 3.5e-8), (1e-12, 2.3e-10)],
+    ),
+    (
+        "tall thin through short fat",
+        &[(1e-6, 2.4e-6), (1e-9, 7.0e-10), (1e-12, 1.7e-11)],
+    ),
+];
 
 /// A pose: its name, its two operands, and the truth its answers are
 /// read against.

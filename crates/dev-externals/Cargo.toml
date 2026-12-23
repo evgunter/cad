@@ -1,0 +1,57 @@
+[package]
+name = "dev-externals"
+autotests = false
+autoexamples = false
+autobenches = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+# ONE FEATURE SET FOR EVERY TEST BUILD. Cargo unifies features over the
+# packages a command selects, dev-dependencies included, and hashes a crate
+# with its features and its whole dependency graph. Were the sets to differ,
+# `cargo test -p topo`, `-p sweep` and `--workspace` would each build their
+# own geom-core and everything above it, and one edit would be compiled once
+# per scope used after it.
+#
+# So every member's test build resolves the libraries below it exactly as
+# `--workspace` does. Two halves:
+# - a member's own [dev-dependencies] name the testing features
+#   `--workspace` turns on for each workspace crate in its graph;
+# - this crate, a dev-dependency of every member above the leaves, names the
+#   external crates' features, for the externals a workspace library is
+#   built on.
+# Dev-dependencies are in no consumer's build graph, so shipped builds
+# resolve as if neither half existed.
+#
+# `scripts/check-gate-features.py --members` holds both halves and prints the
+# feature to add, and where.
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+bitflags = { version = "2", default-features = false, features = ["std"] }
+either = { version = "1", default-features = false, features = ["std", "use_std"] }
+getrandom = { workspace = true, features = ["std"] }
+libc = { version = "0.2", features = ["default"] }
+num-integer = { version = "0.1.46", features = ["default"] }
+num-traits = { version = "0.2.19", features = ["default", "libm"] }
+# `proptest`'s, which only test targets link, so the check does not hold them:
+# alike, a `-p` scope takes them from a cache `--workspace` filled.
+getrandom-04 = { package = "getrandom", version = "0.4", features = ["std", "sys_rng"] }
+ppv-lite86 = { version = "0.2", default-features = false, features = ["std"] }
+rand = { version = "0.9", features = ["default", "small_rng"] }
+rand_chacha = { version = "0.9", default-features = false, features = ["std"] }
+
+# The proc macros' `syn`, which cargo resolves apart from a library's: only a
+# build dependency reaches that set, and cargo reads build dependencies only
+# of a crate with a build script.
+[build-dependencies]
+syn = { version = "2.0.119", features = ["extra-traits", "full"] }
+syn-3 = { package = "syn", version = "3", features = ["default"] }

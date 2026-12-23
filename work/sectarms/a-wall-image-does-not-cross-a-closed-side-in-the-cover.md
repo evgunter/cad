@@ -3,6 +3,7 @@ id: a-wall-image-does-not-cross-a-closed-side-in-the-cover
 kind: issue
 title: A wall's image of a carrier does not cross a closed side in the chart's cover: a mid-span seam crossing refuses typed
 status: open
+priority: P1
 opened: 2026-11-30
 cost: H
 ---
@@ -62,3 +63,7 @@ the crossing with its foot on the seam line, placed in C4's principal
 window, its certificate charging the closure gap, with rows for a
 crossing at the span's middle and off it, and an edge along the seam
 keeping C4's one image and two joint elements.
+
+- 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
+  yet*, and a carrier that crosses a closed wall's seam refuses, where
+  the clause says that it is read.

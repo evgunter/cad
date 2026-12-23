@@ -4,7 +4,7 @@ kind: issue
 title: Two faces that end on one rim, leave it on one side and bend both ways round it overlap beside it, and no arm builds that overlap
 status: open
 opened: 2026-11-29
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -69,3 +69,6 @@ membership of the overlap they bound. The union's true answer for the
 pinned poses is the pipe's volume plus the elbow's less their shared
 region, which has no closed form: a fixture computes it independently
 (quadrature over the pipe's section of the elbow's angular extent).
+
+- 2026-12-23 — P1, from P2: measured poses refuse, and
+  `crates/topo/README.md` C7 states the gap beside its rule.

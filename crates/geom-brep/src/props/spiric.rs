@@ -78,7 +78,8 @@ use geom_core::{Band, Bounds, Decide};
 use super::PropsError;
 use super::bracket::{AbsEnclosure, pt};
 use super::quad::{
-    Accept, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run,
+    face_extent,
 };
 use super::taylor::{Jet, W_SPIRIC, composite, node, trig_of, trig_range, w_rational};
 
@@ -550,9 +551,14 @@ fn rounds<T: Decide>(
     let mut pieces = EDGE_INIT_PIECES << round;
     loop {
         let (bounds, removable) = face_bounds(face, cap, pieces)?;
-        let (stop, accepted) = run.ask(round, bounds, removable, accept, || {
-            face_extent::<T>(bounds.area, face.perimeter, band)
-        })?;
+        let (stop, accepted) = run.ask(
+            round,
+            bounds,
+            removable,
+            AreaRounds::Narrows,
+            accept,
+            || face_extent::<T>(bounds.area, face.perimeter, band),
+        )?;
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || Ok(()))? {
             return Ok(out);
         }

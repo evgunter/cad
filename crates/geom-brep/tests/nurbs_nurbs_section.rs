@@ -196,8 +196,10 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("{name}: the mint images the carrier: {e:?}"));
-        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
-            panic!("{name}: the mint's row is a general image");
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("{name}: the mint's row is an admitted fit"),
         };
         let (t0, t1) = at.params;
         let apart = (0..=64)

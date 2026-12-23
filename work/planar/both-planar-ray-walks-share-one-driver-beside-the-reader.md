@@ -82,3 +82,5 @@ announce on ONEHOME's log. `crates/profile/src/validate.rs`: PROFILE.
 **Single FULL**, difficulty **H**: the move is mechanical, the two walks'
 graze rules must agree, and the refusal text moves for a user-visible
 error.
+
+- 2026-12-23 — `topo`'s driver (`ray_walk::walk`) now reads its rays through the reader door, one answer on the record (PR 9850). `profile::validate::point_in_loop` still leaves a set-aside ray's steps on the node, measured to cost a leaf (`a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`, 2026-12-23). One driver for both cures it. (BOXFINISH solid-rays lane)

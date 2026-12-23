@@ -102,7 +102,7 @@ run() { # run NAME [RUSTFLAGS…]: every pin; its log and junit report to $work/
   shift
   rm -f "$report"
   set +e
-  RUSTFLAGS="${RUSTFLAGS:-} $*" cargo nextest run "${args[@]}" --profile ci --no-fail-fast \
+  RUSTFLAGS="${RUSTFLAGS:-} $*" cargo nextest run --tests "${args[@]}" --profile ci --no-fail-fast \
     --run-ignored all --ignore-default-filter \
     --success-output never --failure-output never \
     -E "test(/::($filter)\$/)" >"$work/$name.log" 2>&1

@@ -764,11 +764,9 @@ impl<'a> Writer<'a> {
                 SurfaceMiss::Stale => StepExportError::Corrupt {
                     what: "face key does not resolve",
                 },
-                // A mid-surgery fact, never exportable.
-                SurfaceMiss::Pending => StepExportError::UnsupportedSurface {
-                    face: face_key,
-                    kind: "pending",
-                },
+                SurfaceMiss::Pending => {
+                    unreachable!("a finished body's face {face_key:?} has a pending surface")
+                }
             })?;
         // The surface printers: every ELEMENTARY_SURFACE of the
         // kernel's closed enum maps to its exact AP214 twin, the

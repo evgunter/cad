@@ -36,9 +36,9 @@
 
 use editor_core::{
     CancelToken, Dimension, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeResult, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName,
-    evaluate, evaluate_recorded,
+    LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName, evaluate,
+    evaluate_recorded,
 };
 use geom_core::{ArcSweep, Dual64, Tol};
 
@@ -133,8 +133,8 @@ fn body<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &Evaluation<T>,
     node: RecipeNodeId,
 ) -> topo::Body<T> {
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(node) {
+        Ok(v) => match &v.payload {
             ValuePayload::Body(b) => fixture::in_space(b),
             other => panic!("the extrusion's payload: {other:?}"),
         },
@@ -164,9 +164,10 @@ fn admissions<T: topo::AtRestPolicy + geom_core::Decide>(
     ev.order
         .iter()
         .map(|id| {
-            let log = ev.nodes[id]
-                .verdicts()
-                .unwrap_or_else(|| panic!("{id:?} builds: {:?}", ev.nodes[id]));
+            let log = ev
+                .stand(*id)
+                .map(editor_core::Stand::verdicts)
+                .unwrap_or_else(|standing| panic!("{id:?} builds: {standing:?}"));
             let admitted = log.iter().filter(|v| v.predicate == ADMITTED);
             (*id, admitted.map(|v| v.sign).collect())
         })
@@ -198,7 +199,7 @@ fn a_dual_stores_a_searched_crossing_with_its_records_bits_tangent_and_admission
         evaluate_recorded(&doc, None, &record, &CancelToken::new(), &seeded, tol);
 
     // A profile's first pass runs at `f64` inside every evaluation and
-    // its lane pass at the evaluation's scalar (`editor_core::ProfileLane`),
+    // its lane pass at the evaluation's scalar (`editor_core::eval::ProfileLane`),
     // so at the dual each traced crossing is admitted twice: as the
     // record admits it, and again by the base's side of the dual's door.
     let (ours, theirs) = (admissions(&dual), admissions(&record));

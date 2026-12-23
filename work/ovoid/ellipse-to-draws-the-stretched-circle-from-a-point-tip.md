@@ -4,7 +4,7 @@ kind: unit
 title: ellipse_to(Stretched { c, along, factor, winding, p }) draws the stretched circle from a Point tip, lowers to the ellipse segment and lifts back
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 blocked_on: [a-profile-segment-is-an-ellipse-arc]
@@ -108,3 +108,5 @@ unit's.
   log.
 - Review: **single (FULL)**: a ratified page's leg table moves and the
   lowering's read-back is a correctness argument. Difficulty **M**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

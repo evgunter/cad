@@ -38,12 +38,10 @@ torus), which are measurements before they are fixes.
 
 ## Review posture
 
-REACH's, inherited: the review tiers of `memories/orchestration-model.md`
-(style, full single, or a dual under `docs/DUAL-REVIEW-PROTOCOL.md`,
-logged in `docs/DUAL-REVIEW-LOG.md`), with an independent verifier on
-any unit a review passes with fixes. A lane measures its row's repro on
-current main before it builds: the ground has moved since most of
-these rows were filed.
+The repo-wide review tiers (`memories/orchestration-model.md`), with an
+independent verifier on any unit a review passes with fixes. A lane
+measures its row's repro on current main before it builds: the ground
+has moved since most of these rows were filed.
 
 Two practices REACH's last sitting learned the hard way:
 - every worktree builds in its own target directory (a shared

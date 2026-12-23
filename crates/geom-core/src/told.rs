@@ -94,6 +94,19 @@ use quantity::{Decimal, InUnit, Notation, ROUND_TRIP_FIGURES, Rounding, UnitDef,
 use crate::Real;
 use crate::tolerance::DEFAULT_EPS;
 
+/// **A position as a reader counts it**, from one: the one door from an
+/// index the kernel holds to the number a sentence says, so a list the
+/// kernel names by position and a pane numbers is numbered once. Widened
+/// before the `+ 1`, so the last position a `usize` holds is said, not
+/// wrapped.
+#[must_use]
+pub fn ordinal(position: usize) -> u128 {
+    let Ok(wide) = u128::try_from(position) else {
+        unreachable!("a usize of at most 64 bits fits a u128")
+    };
+    wide + 1
+}
+
 /// How near, relative to it, a float lies to a round number when the
 /// difference is its own rounding and no length: the float's own
 /// spacing, one machine epsilon of it. An offered bound snapped to the
