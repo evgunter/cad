@@ -1,7 +1,9 @@
 # VIGIL: the plan
 
-No orchestrator holds the track. Live state is the tail of
-`work/vigil/log.md` and the item files beside this plan; no table here
+An orchestrator holds the track and looks at it every day (Ev, in chat,
+2026-12-23): each day it takes up the open P0, P1 and unbanded rows, and on a
+day with none it makes the tests better, first by making them faster. Live
+state is the tail of `work/vigil/log.md` and the item files beside this plan; no table here
 copies them (`python3 scripts/work.py status`).
 
 The branch prefix is **`vigil/`**. The away-channel tag is
@@ -12,7 +14,7 @@ The branch prefix is **`vigil/`**. The away-channel tag is
 1. The P0: `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`.
 2. The P1s: `the-nightlys-1e-12-legs-lose-their-runner-mid-suite` and
    `a-census-ratchet-on-a-main-merge-reds-every-count-main-raised`.
-3. The unbanded rows, each banded before it is dispatched.
+3. Any unbanded row, banded before it is dispatched.
 
 The P2 rows are mostly PR latency and nightly attribution. The P3 and P4
 tail is gates and tests that pass while blind.
