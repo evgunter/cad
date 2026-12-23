@@ -49,7 +49,14 @@ place because it computes near.
 
 A type, not a text, carries "this run encloses nothing" from where it is
 found to where the slit's order is read, and a Zero area with no such
-structure is a refusal of its own. What replaces `2·A/P` for a run that
+structure is a refusal of its own.
+
+A curved edge left over takes the area path, whatever closes it: two
+curved edges between the same two places may be two arcs, and nothing
+recorded says which. Where such a run does enclose nothing, and its area
+does not decide, it refuses.
+
+What replaces `2·A/P` for a run that
 does enclose something is not this row's: it stays with the parent.
 
 ## Measured (2026-12-23)

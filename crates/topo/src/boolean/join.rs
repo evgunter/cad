@@ -4730,15 +4730,20 @@ impl Leg {
 /// its last, the chord's two.
 ///
 /// On a cylinder wall the chord's curve is not yet computed. It is the
-/// section plane's arc between the two ends, and it is the ruling within
-/// ε only as far as the plane is: the plane holds both ends to ε, so it
-/// stands within ε of the ruling all along it, and the arc departs from
-/// the ruling by that over the sine of the plane's angle to the wall,
-/// and by no more than `√(2rε)` however near tangent the plane is. A
-/// short ruling under a tilted plane is such a run, a long ellipse's
-/// arc beside its chord. It is read here as folded back, and ordered by
-/// the record: what the arc and the ruling enclose is no wider than that
-/// departure.
+/// section plane's arc between the two ends, and the plane may hold those
+/// to ε while its arc passes far beside them (near tangent, `√(2rε)`: 45 µm
+/// at a metre and 1 nm). Such a run is read here as folded back, and its
+/// chord is then refused, so the record orders no sliver that is built:
+///
+/// - The chord's certificate pins the arc's two ends to the two vertices
+///   ([`geom_brep::CertCheck::EndpointStart`] and `EndpointEnd`), so they
+///   lie within the band of the ruling. An arc whose ends are farther off
+///   does not certify.
+/// - Along the arc the azimuth goes one way, so the arc is nowhere farther
+///   round the wall than at its ends, and lies along the ruling too.
+/// - The arc round the rest of the wall has the same two ends. It climbs
+///   `r·l/ε` or more for a ruling `l` long, so it is on a wall `H` high
+///   only where `l` is no longer than `ε·H/r`.
 ///
 /// `false` says only that no record shows it. Two curved edges between the
 /// same two places may be two arcs, so a curved edge left over is not
@@ -7288,6 +7293,94 @@ mod folded_run_rows {
         assert_eq!(on.order(run, &[]).unwrap(), run);
     }
 
+    /// A quarter of a unit circle from `(2, 1)` to `(3, 0)`: about
+    /// `(3, 1)`, or about `(2, 0)` where `far`.
+    fn quarter(far: bool) -> EdgeCurveSpec<f64> {
+        let from = if far { at(1.0, 0.0) } else { at(2.0, 1.0) };
+        let EdgeCurveSpec {
+            carrier, param_end, ..
+        } = crate::test_support_fixtures::unit_circle_from(from);
+        let turns = |t: f64| t * param_end;
+        if far {
+            let back = carrier.reversed().unwrap();
+            EdgeCurveSpec::arc_of_circle(back, -turns(0.75), -turns(0.5)).unwrap()
+        } else {
+            EdgeCurveSpec::arc_of_circle(carrier, 0.0, turns(0.25)).unwrap()
+        }
+    }
+
+    /// `p → q` along a straight edge with a [`quarter`] at `q`, run out and
+    /// back; the straight half, and `q → p`.
+    fn with_a_quarter_spur() -> (Ringed, HalfEdgeKey, HalfEdgeKey, EdgeKey) {
+        let (mut on, halves) = chain(&[(1.0, 1.0), (2.0, 1.0)]);
+        let home = on.red.a.mate(halves[0]).unwrap();
+        let fan = MevSite::Fan {
+            he1: home,
+            he2: home,
+        };
+        let spur = on
+            .red
+            .a
+            .mev(fan, at(3.0, 0.0), quarter(false), Tol::witness())
+            .unwrap();
+        (on, halves[0], home, spur.edge)
+    }
+
+    /// **A curved edge run out and back bounds nothing**, no join having
+    /// minted a second: the tie's order. Red where only a pair of edges is
+    /// left out; the run then reads no area, and refuses.
+    #[test]
+    fn a_run_out_and_back_along_one_curved_edge_folds_back_by_the_record() {
+        let (mut on, first, home, _) = with_a_quarter_spur();
+        let run = (first, on.red.a.get_half_edge(home).unwrap().prev);
+        assert_eq!(on.red.a.cycle_run(run.0, run.1).unwrap().len(), 3);
+        on.tie(run.0, [home, run.0]);
+        assert_eq!(on.order(run, &[]).unwrap(), (run.1, run.0));
+    }
+
+    /// **Two arcs between the same two places are not one segment** unless
+    /// one join minted both: out along one quarter circle and back along
+    /// another, the run bounds the lens between them, clockwise. Red where
+    /// two curved edges are left out by their ends alone.
+    #[test]
+    fn a_run_round_a_lens_winds_by_its_area() {
+        let (mut on, first, home, spur) = with_a_quarter_spur();
+        let (q, w) = {
+            let e = on.red.a.get_edge(spur).unwrap();
+            (on.start(e.he_plus), on.start(e.he_minus))
+        };
+        let sides = MefSite::Chords {
+            he1: out(&on.red.a, spur, q),
+            he2: out(&on.red.a, spur, w),
+        };
+        on.red
+            .a
+            .mef(sides, quarter(true), FaceSurface::Inherit, Tol::witness())
+            .unwrap();
+        let run = (first, on.red.a.get_half_edge(home).unwrap().prev);
+        assert_eq!(on.red.a.cycle_run(run.0, run.1).unwrap().len(), 3);
+        on.tie(run.0, [run.0, home]);
+        assert_eq!(on.order(run, &[]).unwrap(), (run.1, run.0));
+    }
+
+    /// **An arc left over is not the straight chord between its ends**: the
+    /// run `q → t → q → s → q → w` comes down to a quarter circle, and with
+    /// `w → q` it bounds the circle's segment, counterclockwise. Red where
+    /// any one edge left over is taken for the chord.
+    #[test]
+    fn a_run_with_an_arc_left_over_winds_by_its_area() {
+        let Planted {
+            mut on,
+            to_t,
+            back_at_q,
+            home,
+            ..
+        } = planted();
+        let run = (to_t, on.red.a.get_half_edge(back_at_q).unwrap().prev);
+        on.tie(run.0, [home, run.0]);
+        assert_eq!(on.order(run, &[]).unwrap(), run);
+    }
+
     /// **A section plane's chord is taken for a ruling on a cylinder
     /// alone**: on any other face a run that comes down to one straight
     /// edge, closed along a section plane, is not known to fold back, and
@@ -7315,13 +7408,19 @@ mod folded_run_rows {
         assert!(turn.is_err(), "the chart is asked: {turn:?}");
     }
 
-    /// **A ring of a cylinder's wall that goes out along a ruling and back
-    /// is ordered by the record, before its curve**: by the tie, either way
-    /// round, and with a slit alone it refuses, since that lane reads no
-    /// sliver. Red where a wall's run is not known to fold back: the chart
-    /// then reads no area, and refuses.
-    #[test]
-    fn a_walls_run_along_a_ruling_and_back_takes_the_ties_order() {
+    /// A ring of the unit cylinder's wall that goes out along the ruling at
+    /// azimuth 0.9 and back, `p′ → p → q → q′`, a null edge at each end.
+    struct Walled {
+        on: Ringed,
+        /// `p′ → p` and `q → q′`: the run closed by `q′ → p′`.
+        run: Halves,
+        q: VertexKey,
+        /// `p → p′`.
+        back: HalfEdgeKey,
+    }
+
+    /// [`Walled`] over the heights `(from, to)` of a wall of height 1.
+    fn walled((from, to): (f64, f64)) -> Walled {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
@@ -7341,62 +7440,175 @@ mod folded_run_rows {
             .unwrap()
             .outer()
             .first();
-        let (p, ring) = body.ring_vertex(anchor, on_ruling(0.3), tol).unwrap();
+        let (p, ring) = body.ring_vertex(anchor, on_ruling(from), tol).unwrap();
         let null = body
             .mev_null(MevSite::Lone { r#loop: ring }, NewVertexSide::Above)
             .unwrap();
-        let p_out = out(&body, null.edge, p);
+        let fan = |he| MevSite::Fan { he1: he, he2: he };
         let pq = body
-            .mev_line(
-                MevSite::Fan {
-                    he1: p_out,
-                    he2: p_out,
-                },
-                on_ruling(0.7),
-                tol,
-            )
+            .mev_line(fan(out(&body, null.edge, p)), on_ruling(to), tol)
             .unwrap();
-        let start = out(&body, null.edge, null.vertex);
-        let (there, back) = (out(&body, pq.edge, p), out(&body, pq.edge, pq.vertex));
-        let mut on = Ringed {
-            red: over(&body),
-            face,
-            twins: Twins::new(),
-        };
-        let section = (
-            Point3::new(0.0, 0.0, 0.0),
-            UnitVec3::new(Vec3::new(-sin, cos, 0.0), "folded_run_rows", band()).unwrap(),
-        );
-        let run = (start, there);
-        let order = |on: &Ringed| {
+        let far = body
+            .mev_null(fan(out(&body, pq.edge, pq.vertex)), NewVertexSide::Above)
+            .unwrap();
+        Walled {
+            run: (
+                out(&body, null.edge, null.vertex),
+                out(&body, far.edge, pq.vertex),
+            ),
+            q: pq.vertex,
+            back: out(&body, null.edge, p),
+            on: Ringed {
+                red: over(&body),
+                face,
+                twins: Twins::new(),
+            },
+        }
+    }
+
+    impl Walled {
+        /// The order [`choose_roles`] gives the run, closed along the plane
+        /// through `origin` across `normal`.
+        fn order(
+            &self,
+            (origin, normal): (Point3<f64>, UnitVec3<f64>),
+        ) -> Result<Halves, BooleanError> {
             let lane = choose_roles(
-                (&on.red, Operand::A),
-                (run, &on.twins),
+                (&self.on.red, Operand::A),
+                (self.run, &self.on.twins),
                 &SecondaryMap::new(),
                 None,
-                RingClosure::Wall(section),
+                RingClosure::Wall((origin, normal)),
                 band(),
             )?;
             let RoleLane::Decided(order) = lane else {
                 panic!("a wall's order is taken before its curve");
             };
-            Ok::<_, BooleanError>(order)
-        };
-        on.tie(start, [start, back]);
-        assert_eq!(order(&on).unwrap(), run, "the first tied germ");
-        on.tie(start, [back, start]);
-        assert_eq!(order(&on).unwrap(), (run.1, run.0), "the second");
-        on.red.pierce_rings.clear();
-        on.red.slit_tips[0] = SlitTips::of_pairs([(pq.vertex, face)]);
-        let slit = order(&on);
+            Ok(order)
+        }
+    }
+
+    /// The unit vector along `(x, y, z)`.
+    fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
+        UnitVec3::new(Vec3::new(x, y, z), "folded_run_rows", band()).unwrap()
+    }
+
+    /// **A ring of a cylinder's wall that goes out along a ruling and back
+    /// is ordered by the record, before its curve**: by the tie, either way
+    /// round, and with a slit alone it refuses, since that lane reads no
+    /// sliver. Red where a wall's run is not known to fold back: the chart
+    /// then reads no area, and refuses.
+    #[test]
+    fn a_walls_run_along_a_ruling_and_back_takes_the_ties_order() {
+        let mut w = walled((0.3, 0.7));
+        let (run, back) = (w.run, w.back);
+        let (sin, cos) = 0.9_f64.sin_cos();
+        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        w.on.tie(run.0, [run.0, back]);
+        assert_eq!(w.order(section).unwrap(), run, "the first tied germ");
+        w.on.tie(run.0, [back, run.0]);
+        assert_eq!(w.order(section).unwrap(), (run.1, run.0), "the second");
+        w.on.red.pierce_rings.clear();
+        w.on.red.slit_tips[0] = SlitTips::of_pairs([(w.q, w.on.face)]);
+        let slit = w.order(section);
         assert!(
             matches!(
                 slit,
-                Err(BooleanError::SlitFaceGlued { operand: Operand::A, face: f, gap: SlitFaceGap::RingRun })
-                    if f == face
+                Err(BooleanError::SlitFaceGlued { operand: Operand::A, face, gap: SlitFaceGap::RingRun })
+                    if face == w.on.face
             ),
             "a slit: {slit:?}"
         );
+    }
+
+    /// **A wall's folded run builds along its ruling or refuses at its
+    /// chord**, whatever the record's order, under each plane that holds
+    /// the ruling's ends to ε: one through the ruling, one near tangent
+    /// there, one tangent along a ruling `√(1.6ε)` round the wall, and one
+    /// tilted, whose arc leaves a short ruling on a tall wall. Red if a
+    /// chord off the ruling certifies. The chord's end gate answers
+    /// `SectionUnresolved` where a long ellipse's own rounding is past ε.
+    #[test]
+    fn a_walls_chord_off_its_ruling_refuses_at_the_chord() {
+        let eps = Tol::witness().eps();
+        let off = |az: f64| (0.9 + az).sin_cos();
+        let on = (off(0.0).1, off(0.0).0);
+        // The plane's foot azimuth past the ruling's, its depth inside the
+        // wall at p, its tilt against the axis, and q's height.
+        for (label, az, depth, tilt, to, builds) in [
+            ("through", std::f64::consts::FRAC_PI_2, 1.0, 0.0, 0.7, true),
+            ("tangent", 0.0, 0.0, 0.0, 0.7, true),
+            ("near tangent, inside", 0.0, 0.5 * eps, 0.0, 0.7, true),
+            ("near tangent, outside", 0.0, -0.5 * eps, 0.0, 0.7, true),
+            (
+                "tangent beside it",
+                (1.6 * eps).sqrt(),
+                0.0,
+                0.0,
+                0.7,
+                false,
+            ),
+            ("tilted", 0.0, 0.1 * eps, 20.0 * eps, 0.34, false),
+        ] {
+            let mut w = walled((0.3, to));
+            w.on.tie(w.run.0, [w.run.0, w.back]);
+            let (s, c) = off(az);
+            let origin = Point3::new(c * (1.0 - depth), s * (1.0 - depth), 0.3);
+            let normal = unit(c, s, -tilt);
+            for z in [0.3, to] {
+                let vertex = Point3::new(on.0, on.1, z);
+                let gap = (vertex - origin).dot(normal.get()).abs();
+                assert!(gap <= eps, "{label}: the plane holds z = {z}: {gap}");
+            }
+            let order = w.order((origin, normal)).unwrap();
+            assert_eq!(order, w.run, "{label}: the record's order");
+            let mut joiner = crate::chord_join::ChordJoiner::new(band());
+            let body = &mut w.on.red.a;
+            let plan = joiner
+                .plan(body, order, crate::chord_join::SegmentEdge::Locus(None))
+                .unwrap();
+            let mut ctx = crate::chord_join::SectionCtx {
+                origin,
+                normal,
+                plane_key: None,
+            };
+            let leave = crate::chord_join::Leave {
+                at: [
+                    (order.0, Vec3::new(0.0, 0.0, 1.0)),
+                    (order.1, Vec3::new(0.0, 0.0, -1.0)),
+                ],
+                datum: crate::chord_join::Datum::Germ,
+            };
+            let curve = joiner
+                .segment_curve(
+                    body,
+                    &plan,
+                    crate::chord_join::JoinLane::Split(&mut ctx),
+                    leave,
+                )
+                .unwrap()
+                .unwrap();
+            // A straight chord between the two vertices states no curve.
+            let astray = curve.spec().map_or(0.0, |s| {
+                let mid = s.carrier.mid_point(s.param_start, s.param_end);
+                (mid.x - on.0).hypot(mid.y - on.1)
+            });
+            let joined = joiner.join(body, &plan, &curve, Tol::witness());
+            if builds {
+                assert!(joined.is_ok(), "{label}: {joined:?}");
+                assert!(astray <= eps, "{label}: the chord is {astray} off");
+            } else {
+                assert!(
+                    matches!(
+                        joined,
+                        Err(crate::JoinError::Euler(
+                            crate::EulerOpError::DescriptionUncertified { .. }
+                        ) | crate::JoinError::SectionUnresolved { .. })
+                    ),
+                    "{label}: {joined:?}"
+                );
+            }
+        }
     }
 }
 
