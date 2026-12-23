@@ -137,7 +137,7 @@ impl ToolKind {
     /// panel's prompt, or a tool event's words ([`ToolNotice`]). A
     /// refusal at its commit button is [`ToolKind::refuses`], composed
     /// by the same function, so the prefix has one spelling.
-    pub fn says(self, what: &impl crate::tree::Plain) -> String {
+    pub fn says(self, what: &impl crate::nodes::Plain) -> String {
         compose(&Panel::Tool(self).name(), what)
     }
 
@@ -152,7 +152,7 @@ impl ToolKind {
 
     /// **This tool's panel refusing its commit**, as the value
     /// [`crate::frame::tool_news`] takes.
-    pub fn refuses(self, why: &impl crate::tree::Plain) -> PanelRefusal {
+    pub fn refuses(self, why: &impl crate::nodes::Plain) -> PanelRefusal {
         PanelRefusal::new(Panel::Tool(self), why)
     }
 
@@ -476,7 +476,7 @@ pub(crate) fn capitalised(text: &str) -> String {
     format!("{}{rest}", first.to_uppercase())
 }
 
-pub(crate) fn compose(name: &str, what: &impl crate::tree::Plain) -> String {
+pub(crate) fn compose(name: &str, what: &impl crate::nodes::Plain) -> String {
     format!("{name}: {what}")
 }
 
@@ -528,7 +528,7 @@ impl FormKind {
 
     /// **This form's button refusing**, as the value
     /// [`crate::frame::tool_news`] takes.
-    pub fn refuses(self, why: &impl crate::tree::Plain) -> PanelRefusal {
+    pub fn refuses(self, why: &impl crate::nodes::Plain) -> PanelRefusal {
         PanelRefusal::new(Panel::Form(self), why)
     }
 }
@@ -572,7 +572,7 @@ pub struct PanelRefusal {
 }
 
 impl PanelRefusal {
-    fn new(panel: Panel, why: &impl crate::tree::Plain) -> Self {
+    fn new(panel: Panel, why: &impl crate::nodes::Plain) -> Self {
         Self {
             panel,
             why: why.to_string(),
@@ -588,14 +588,14 @@ impl core::fmt::Display for PanelRefusal {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for ToolNotice {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -604,9 +604,9 @@ impl ToolNotice {
     /// landed document the tool's picks and loads were read off, each
     /// name within its table in that document's evaluation
     /// ([`Speaker::within`]); with nothing landed, a node is words
-    /// ([`crate::tree::by_tag_text`]), never its tag.
+    /// ([`crate::nodes::by_tag_text`]), never its tag.
     pub fn said(&self, landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> String {
-        crate::tree::said_landed(
+        crate::nodes::said_landed(
             landed.map(|(doc, _)| doc),
             &Said(self, crate::frame::landed_speaker(landed)).sentence(),
         )
@@ -669,7 +669,7 @@ enum Left {
 }
 
 /// The changes the placement editor holds on `said`.
-fn placement_changes(said: &crate::tree::Named) -> Lost {
+fn placement_changes(said: &crate::nodes::Named) -> Lost {
     Lost::Changes {
         said: said.to_string(),
         editor: Editor::Placement,
@@ -692,7 +692,7 @@ impl OpenTool {
     fn leaving_loses(&self, why: DropWhy, landed: Landed<'_>) -> Option<Lost> {
         let by = crate::frame::landed_speaker(landed);
         let said = |sentence: &pncad::document::Sentence| {
-            crate::tree::said_landed(landed.map(|(doc, _)| doc), sentence)
+            crate::nodes::said_landed(landed.map(|(doc, _)| doc), sentence)
         };
         let each = |seated: Vec<crate::seats::Seated>| {
             seated
@@ -1429,7 +1429,7 @@ impl Tools {
             return None;
         }
         let placement = tool.door()?.placement;
-        Some(placement_changes(&crate::tree::Named::of(doc, placement)))
+        Some(placement_changes(&crate::nodes::Named::of(doc, placement)))
     }
 
     /// **The session answered `op`**, which made `made` and `committed`
@@ -1901,23 +1901,26 @@ impl Tools {
                 let Some(landed) = landed else {
                     return Vec::new();
                 };
-                // The draft goes with a bundle that changed or a
-                // placement that went: where that loses something, the
-                // loss is what is said of it.
+                // The draft goes with a placement that changed or went:
+                // where that loses something, the loss is what is said of
+                // it. A placement that changed with nothing held is read
+                // again and nothing said: every change to the document is
+                // the person's own, and the editor shows it.
                 let held = tool.closing_loses().cloned();
                 let mut events = tool.reconcile(doc, landed);
-                if let Some(said) = held {
-                    events.retain(|event| {
-                        let why = match event {
-                            PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
-                            PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
-                            _ => return true,
-                        };
+                events.retain(|event| {
+                    let why = match event {
+                        PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
+                        PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
+                        _ => return true,
+                    };
+                    if let Some(said) = &held {
                         self.left
-                            .push((Left::Changes(placement_changes(&said)), why));
-                        false
-                    });
-                }
+                            .push((Left::Changes(placement_changes(said)), why));
+                        return false;
+                    }
+                    !matches!(event, PlacementEvent::Reloaded { .. })
+                });
                 return events.into_iter().map(ToolNotice::Place).collect();
             }
             OpenTool::Boolean(tool) => tool.reconcile(doc),
