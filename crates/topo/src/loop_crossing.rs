@@ -33,8 +33,10 @@
 //! meet. Two edges that share a point key stand within the band of each
 //! other beside it, so the reader may refuse them there. That stretch is
 //! the corner's, whose sides the corner arm reads: the refusal stands
-//! unless the two edges stand apart everywhere past it
-//! ([`geom_brep::curve_pair::apart_past_ends`]). Every meeting the reader
+//! unless the two edges stand apart everywhere past it, or everywhere
+//! where they share none ([`geom_brep::curve_pair::apart_past_ends`]:
+//! two arcs of one circle whose carriers the reader does not decide to
+//! be one). Every meeting the reader
 //! decided before it refused is read either way.
 //!
 //! **The residue.** An edge on a `Spiric`, NURBS or periodic carrier is
@@ -319,7 +321,8 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             return None;
         }
         let ends = a.shared_ends(b);
-        let (met, unread) = crate::census::meet_unlogged_past(&a.span, &b.span, &ends, self.band);
+        let (met, unread) =
+            crate::census::meet_unlogged_past(&a.span, &b.span, Some(&ends), self.band);
         if let (true, Err(refusal)) = (unread, &met) {
             let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
             let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);

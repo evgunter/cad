@@ -2496,15 +2496,15 @@ Flagged, NOT fixed here (dispositions):
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
   general rule is CPAIR's row).
 
-  **Tier 3's arm on two edges that share a point** drops a refusal's
-  escalations where the refusal is about that point alone. Two edges
+  **Tier 3's arm on two edges of one loop** drops a refusal's
+  escalations where the refusal is about a point they share alone. Two edges
   leaving one corner stand within the band of each other there on every
   face, and the corner arm reads how they leave it. So where the two
   stand more than the escalation apart everywhere past that stretch
   (`curve_pair::apart_past_ends`, whose own verdicts are off the log
-  with the meeting's), the refusal is no finding, and no answer rests on
-  it. Anywhere else it is the finding `LoopSelfMeetingUndecided`, as on
-  two edges that share none, and its escalations stay.
+  with the meeting's), or everywhere where they share no point, the
+  refusal is no finding, and no answer rests on it. Anywhere else it is
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given

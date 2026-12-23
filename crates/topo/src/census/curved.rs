@@ -618,15 +618,16 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    meet_unlogged_past(a, b, &[], band).0
+    meet_unlogged_past(a, b, None, band).0
 }
 
-/// [`meet_unlogged`], with whether a refusal is about more than the ends
-/// `ends` the two spans share, which it is unless they stand apart past
-/// them ([`geom_brep::curve_pair::apart_past_ends`]). Its escalations are
-/// on the log only where it is: a reader whose corner arm reads the shared
-/// end (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a
-/// refusal about that end alone, so it is no cue to refine.
+/// [`meet_unlogged`], with whether a refusal stands: it does unless the
+/// two spans stand apart past the ends `ends` they share, everywhere
+/// where they share none ([`geom_brep::curve_pair::apart_past_ends`],
+/// not asked where `ends` is `None`). Its escalations are on the log only
+/// where it does: a reader whose corner arm reads a shared end (tier 3's
+/// loop arm, `crate::loop_crossing`) rests no answer on a refusal about
+/// that end alone, so it is no cue to refine.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
@@ -634,7 +635,7 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
 pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    ends: &[(SpanEnd, SpanEnd)],
+    ends: Option<&[(SpanEnd, SpanEnd)]>,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
     use geom_brep::curve_pair::apart_past_ends;
@@ -642,7 +643,8 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
         "F54",
         || {
             let met = geom_brep::curve_pair::meet(a, b, band);
-            let unread = met.is_err() && (ends.is_empty() || !apart_past_ends(a, b, ends, band));
+            let unread =
+                met.is_err() && !ends.is_some_and(|ends| apart_past_ends(a, b, ends, band));
             (met, unread)
         },
         |&(_, unread)| unread,

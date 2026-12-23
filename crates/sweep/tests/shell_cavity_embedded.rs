@@ -274,31 +274,25 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
 /// `Interval` in the general offset door before the cavity is built, an
 /// escalation at `offset_corner_on_surface`. It waits on
 /// `work/shell/offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude.md`,
-/// whose fix turns this row into a `CavityCrosses` row. At ε = 1e-6 it
-/// is that row already, since the extrude's caps and walls are its
-/// sketch frame: the door reaches the cavity gate, which refuses the
-/// neck, typed.
+/// whose fix turns this row into one on the cavity. At ε = 1e-6 it is
+/// that row already, since the extrude's caps and walls are its sketch
+/// frame: the door builds the cavity, and tier 3 refuses it before the
+/// cavity gate reads the neck, since each cap's boundary crosses itself.
 #[test]
 fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
     let at_1e6 = Tol::witness().eps() == 1e-6;
     let operand: Body<Interval> = dumbbell(-0.2);
     match shell(operand.clone(), 0.15) {
-        Err(ShellError::CavityCrosses {
-            face,
-            other,
-            crossing:
-                topo::clearance::Crossing::Coincidence {
-                    stations, distance, ..
-                },
-        }) if at_1e6 => {
-            // The neck: its two arc walls, eroded toward each other, meet.
-            assert!(
-                is_cylinder(&operand, face) && is_cylinder(&operand, other) && face != other,
-                "the witness is the neck's two arc walls: {face:?} {other:?}"
-            );
-            println!("[dumbbell 1e-6] stations {stations:?} distance {distance:e}");
-            assert!(distance <= 1e-6, "the witness pair coincides: {distance}");
-        }
+        // Each cap's boundary: the neck's two arcs, eroded toward each
+        // other, cross.
+        Err(ShellError::NotValid { findings }) if at_1e6 => assert!(
+            findings.as_slice().len() == 2
+                && findings
+                    .as_slice()
+                    .iter()
+                    .all(|f| matches!(f, topo::ValidationError::LoopCrossesItself { .. })),
+            "the two caps' boundaries cross themselves, got {findings:?}"
+        ),
         Err(ShellError::Face { error, .. })
             if !at_1e6
                 && matches!(
