@@ -5418,6 +5418,61 @@ mod wiring {
         );
     }
 
+    /// **A site beside its arc's stop is placed over a box that moves the
+    /// two together**: a unit circle's arc over `(0, e)`, `e` in a box of
+    /// real width, and a closed foot a millimetre before the stop or a
+    /// millimetre past it at every member. A closed foot's reach is zero
+    /// and the stop's reading (`section_site_in_span`, `clear_of`)
+    /// subtracts it as a bound, which is read at its number.
+    ///
+    /// Red against: a bound entered as an unknown (`Allowance::apply`
+    /// through `from_computed`), which leaves each reading as wide as the
+    /// box.
+    #[test]
+    fn a_site_moving_with_its_arcs_stop_is_placed_over_a_box() {
+        use geom_core::sym::with_session;
+        use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        for (before, inside) in [(1e-3, true), (-1e-3, false)] {
+            let got = with_session(budget, || {
+                let e = Boxed::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("arc_stop")),
+                    Interval::from_bounds(0.99, 1.01),
+                    0.99,
+                    1.01,
+                );
+                let component = super::CarriedComponent {
+                    witness: Point3::new(Boxed::one(), Boxed::zero(), Boxed::zero()),
+                    boxes: Vec::new(),
+                    runs: Vec::new(),
+                    carrier: geom::Curve3::circle(
+                        Point3::origin(),
+                        Vec3::unit_z(),
+                        Size::fixture(Boxed::one()),
+                        Vec3::unit_x(),
+                    ),
+                    span: (Boxed::zero(), e),
+                    shape: super::ComponentShape::Open {
+                        ends: super::ComponentEnds::cut(),
+                    },
+                    certificate: None,
+                    winds: [false, false],
+                    pad: 0.0,
+                    reach: 0.0,
+                };
+                component
+                    .within_span(e - Boxed::from_f64(before), 0.0, band())
+                    .map(|t| t.is_some())
+            })
+            .0;
+            assert_eq!(got, Ok(inside), "{before:e} before the stop");
+        }
+    }
+
     /// **A site is inside an arc's span only past its foot's reach of the
     /// stop** ([`super::CarriedComponent::within_span`]): an in-box
     /// shallow foot (reach `a`, about a micrometre) on an arc whose stop

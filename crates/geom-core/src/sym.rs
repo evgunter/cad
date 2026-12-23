@@ -5867,8 +5867,9 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 
     fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         value: C,
+        door: crate::real::door::AdmitDoor,
     ) -> <Self as Real>::Admits<C> {
-        T::admit(value)
+        T::admit(value, door)
     }
 }
 

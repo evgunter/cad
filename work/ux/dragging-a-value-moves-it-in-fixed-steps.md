@@ -2,10 +2,11 @@
 id: dragging-a-value-moves-it-in-fixed-steps
 kind: issue
 title: dragging a variable's value moves it half a millimetre per point whatever its size: 100 points turns a 3 mm depth into 53 mm
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: E
+branch: ux/number-fields
 ---
 
 

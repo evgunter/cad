@@ -34,6 +34,9 @@ or a circle's, in closed form.
 
 `section_site_foot_along` (`geom_brep::pair_section`) takes the same
 zero reach the same way, and is the die's next stop once the gap reads.
+So does `clear_of`, which `within_span` reads an open conic's stop
+through, and both ends of a ray that leaves a node: a closed foot's zero
+reach is subtracted there unguarded.
 
 ## Red first
 
@@ -55,7 +58,8 @@ reading (PR 9853) on too; without it they are refused as `Parted`. Ordinals 1 an
 
 1. A closed foot's gap is read alone (`Foot::gap_reading`).
 2. A bound is read over a box at its number (`Allowance::apply`): every
-   margin that carries one. The row closes with it.
+   margin that carries one, `section_site_foot_along` and `clear_of`
+   among them. The row closes with it.
 
 ## Closed
 

@@ -2,10 +2,11 @@
 id: a-check-findings-text-restates-every-path
 kind: issue
 title: a check finding's text spells every read path and both margins, and is unreadable
-status: open
+status: dispatched
 opened: 2026-10-31
 priority: P1
 cost: M
+branch: coincide/findings-text
 ---
 
 

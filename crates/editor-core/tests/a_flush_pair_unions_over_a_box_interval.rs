@@ -4,6 +4,12 @@
 //! width, and the build over the box records each such gap as the `f64`
 //! build does.
 //!
+//! It is a build and not a certificate, and only the gap's readings
+//! (`curve_carrier_gap`) are compared. Both nodes' records part from the
+//! `f64` build's at `point_in_loop_arm`, and the union leaves other
+//! questions undecided over the box (`curve_pair_meet_same`,
+//! `curve_pair_pose_parallel`).
+//!
 //! Red if a closed foot's gap is read under a bound: the gap then reads
 //! up to several of the box's widths off zero, and the node fails naming
 //! what it could not read (`HoldingsUnread`).

@@ -411,7 +411,7 @@ fn members<'s>(run: &Run<'s>) -> Result<Members<'s>, TessellateError> {
                     body,
                     fk,
                     he.edge,
-                    &lifted.pcurve,
+                    lifted.image.stored_form(),
                     forward,
                     (entry.x, exit.x),
                 )? {

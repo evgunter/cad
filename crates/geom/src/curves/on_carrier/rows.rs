@@ -1238,7 +1238,7 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
         max_degree: 8,
     };
     for w in [1e-6, 1e-4, 1e-2] {
-        let read = |name: &str| {
+        let read = |case: &str| {
             with_session(budget, || {
                 let r = Sym::param_over(
                     ParamSymbol::new(test_utils::symbol_id("closed_foot_radius")),
@@ -1247,7 +1247,7 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
                     0.5 + w,
                 );
                 let origin = at(f(0.0), 0.0, 0.0);
-                let (carrier, q, near) = match name {
+                let (carrier, q, near) = match case {
                     "a point slides on a line" => (line(origin, along), at(r, 0.0, 0.0), 0.5),
                     "a line moves with its point" => {
                         (line(at(r, 0.0, 0.0), up), at(r, 0.0, 0.5), 0.5)
@@ -1260,19 +1260,59 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
                     "off the line" => (line(at(r, 0.0, 0.0), up), at(r, 1e-3, 0.5), 0.5),
                     _ => unreachable!("a named case"),
                 };
-                format!("{:?}", carrier.on_carrier(q, f(near), band()))
+                name(carrier.on_carrier(q, f(near), band()))
             })
             .0
         };
-        for name in [
+        for case in [
             "a point slides on a line",
             "a line moves with its point",
             "a circle grows with its point",
         ] {
-            let got = read(name);
-            assert!(got.starts_with("Ok(On"), "{name}, box ±{w:e}: {got}");
+            assert_eq!(read(case), "on", "{case}, box ±{w:e}");
         }
-        let off = read("off the line");
-        assert!(off == "Ok(Off)", "off the line, box ±{w:e}: {off}");
+        assert_eq!(read("off the line"), "off", "off the line, box ±{w:e}");
+    }
+}
+
+/// **A point at a spline's held end reads on over a box**: the end is the
+/// model's own parameter, so its gap is read alone as a closed form's is,
+/// and where the net moves with the point it is zero at every member. Red
+/// if only a line's and a circle's foot is read alone.
+#[test]
+fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        for off in [0.0, 1e-3] {
+            let got = with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("held_end_slide")),
+                    Interval::from_bounds(-w, w),
+                    -w,
+                    w,
+                );
+                let c: Curve3<Boxed> = spline().fixture_at(geom_core::lift::Embed);
+                let Curve3::Nurbs(net) = c else {
+                    unreachable!("a spline")
+                };
+                let slide = Vec3::new(r, f(0.0), f(0.0));
+                let c = Curve3::Nurbs(std::sync::Arc::new(net.map_points(|p| p + slide)));
+                // Beyond the start, against the end's tangent.
+                let q = Point3::new(r - f(off), f(0.0), f(0.0));
+                let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
+                assert!(matches!(foot.held, super::Held::Model), "{:?}", foot.held);
+                name(foot.on_carrier(band()))
+            })
+            .0;
+            let want = if off == 0.0 { "on" } else { "off" };
+            assert_eq!(got, want, "off {off:e}, box ±{w:e}");
+        }
     }
 }
