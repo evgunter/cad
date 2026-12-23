@@ -1238,7 +1238,8 @@ fn along_circles(centre: Point3<f64>, side: [Point3<f64>; 2]) -> Option<[f64; 2]
         low.abs().min(high.abs())
     };
     let most = low.abs().max(high.abs());
-    Some([near.hypot(least), near.hypot(most)])
+    let out = |along: f64| Real::sqrt(near * near + along * along);
+    Some([out(least), out(most)])
 }
 
 /// Whether the loop `sides`, square to `normal`, goes round `centre`.
@@ -2535,6 +2536,9 @@ mod tests {
             .collect()
     }
 
+    /// A face's name, its loops, and the radii its circle keeps off.
+    type Face = (&'static str, Vec<Vec<Point3<f64>>>, &'static [f64]);
+
     /// **A face's circle stands off everything that runs along it**,
     /// whatever arcs the face has about its middle, and stays inside the
     /// outline and outside a hole the middle is in.
@@ -2554,7 +2558,7 @@ mod tests {
         };
         let circle = |x: f64, r: f64| ring(x, 96, move |_| r);
         // Each with the arcs about its middle that a circle could lie on.
-        let faces: [(&str, Vec<Vec<Point3<f64>>>, &[f64]); 9] = [
+        let faces: [Face; 9] = [
             ("gear", vec![gear(0.8)], &[0.8, 1.0]),
             ("deep gear", vec![gear(0.6)], &[0.6, 1.0]),
             (
