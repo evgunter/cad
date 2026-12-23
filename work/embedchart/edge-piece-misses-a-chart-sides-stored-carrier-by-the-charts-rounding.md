@@ -58,25 +58,3 @@ rests on the chart box against the stored carrier.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: no failing case. `a_filleted_drum_certifies_across_its_fillet` passes on main. The rounding gap needs a print in `graph_of` and was not re-traced.
-
-## A failing case, and what is closed (2026-12-23, `embedgate/graph-piece-and-heading`)
-
-**The failing case is a spline section's side**, which has had
-parameters on its edge since this row was filed. On a body whose plane
-runs nearly through a torus's axis, 423 of the 467 cell pairs left at the
-floor between the plane and the torus had a side one to seven ulps
-outside the piece, and were read under no graph; every one of the other
-44 was parted. The cells' edges land exactly on the points the search for
-the piece splits at, so each side rounds one point its own way.
-
-**Closed for a curved side** (`Zero::Curve`): the piece is grown to the
-side's own parameters where the edge's span holds them and the side's
-chart curve moves by no more than the chart's slack over the gap
-(`Curved::moves_a_rounding`). The root, the slope and both faces' signs
-are read over the grown piece. With that the body's pair is parted whole.
-
-**What stays is a chart side with no parameters** (`Zero::Side`,
-`Along::whole` false): it is still read zero where it lies on its edge
-(`Along::under_graph`), with no check that the piece holds its points. No
-failing case of that is known. Giving it parameters by the edge's own
-pcurve, as the curved side has, would let the same bound be asked of it.
