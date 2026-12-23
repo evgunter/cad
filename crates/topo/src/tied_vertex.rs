@@ -568,6 +568,15 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
             corners[h.start].push((face, he, arriving));
         }
     }
+    if let Some(path) = std::env::var_os("VTRACE") {
+        use std::io::Write;
+        let mut line = String::from("body\n");
+        for (v, at) in sides.iter() {
+            let p = body.points[body.vertices[v].point];
+            line += &format!("{v:?} {:?} {:?} {:?}\t{:?}\n", p.x, p.y, p.z, at.iter().map(|s| (s.edge, s.dir.x)).collect::<Vec<_>>());
+        }
+        std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all(line.as_bytes()).expect("log");
+    }
     for (vertex, at) in sides.iter() {
         for (i, x) in at.iter().enumerate() {
             for y in &at[i + 1..] {
