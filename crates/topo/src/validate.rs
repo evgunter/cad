@@ -12862,7 +12862,14 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         facts.keep_record_ties(body, ties, band);
         let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
         let budgets = crate::clearance::GATE_BUDGETS;
-        let verdict = crate::clearance::embedded(&of, faces, band, budgets).verdict;
+        let verdict = crate::clearance::embedded_at_rest(
+            &of,
+            faces,
+            crate::clearance::Asked::Every,
+            band,
+            budgets,
+        )
+        .verdict;
         Ok((read.refused.into_iter().chain(sides).collect(), verdict))
     }
 

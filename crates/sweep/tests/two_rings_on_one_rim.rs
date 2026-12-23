@@ -183,11 +183,14 @@ fn two_lips_tangent_along_the_rim_are_refused_by_the_question_alone() {
         matches!(
             &verdict,
             Embedding::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
                 arm: CertificateArm::SecondOrder,
                 ..
-            })
+            }) if [*a, *b] == r.lips || [*b, *a] == r.lips
         ),
-        "{verdict:?}"
+        "the lips {:?}: {verdict:?}",
+        r.lips
     );
 }
 

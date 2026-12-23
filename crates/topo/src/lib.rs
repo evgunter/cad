@@ -1347,6 +1347,19 @@ pub mod test_support {
     /// embedding question's verdict over every pair of `faces`, apart, so a row
     /// can say which of the two holds it, and at which pair.
     ///
+    /// The steps are the gate's, in its order: the records confirmed, the
+    /// ties read and kept, the question asked as it is at rest. What the gate
+    /// does that this does not:
+    /// - **tier 3**, whose findings are not made, the count of outer shells
+    ///   among them, and whose facts are not kept: the question reads
+    ///   [`crate::Geometric::fixture`]'s, every run and no edge's class;
+    /// - the coincidences tier 3 hands on, refused where no record backs
+    ///   them;
+    /// - stopping at what the confirmation or the sides refuse, which here
+    ///   is handed back beside the verdict;
+    /// - an operand's answers carried: every pair of `faces` is asked, and
+    ///   no other.
+    ///
     /// # Errors
     ///
     /// The records the question has no reading for.
