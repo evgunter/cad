@@ -209,6 +209,8 @@ mod part_product;
 mod part_product_carried;
 #[path = "part_product_review.rs"]
 mod part_product_review;
+#[path = "part_version.rs"]
+mod part_version;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "pattern_member_pick.rs"]

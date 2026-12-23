@@ -606,15 +606,19 @@ impl<'n, 's> Walk<'n, 's> {
 }
 
 /// `name`'s walk as `by` says it: a join `by` says nothing of is no
-/// step, so it neither brackets nor runs a cited name on. Each level is read at its own site, so where it comes in through an
-/// instance ([`Speaker::enters`]) the walk goes on in the part's document.
+/// step, so it neither brackets nor runs a cited name on. Each level is
+/// read at its own site, so where it comes in through an instance
+/// ([`Speaker::enters`]) the walk goes on in the part's document, past
+/// the gather of its product ([`Speaker::part`]), which the part's own
+/// drawing never says.
 fn walk<'n, 's>(name: &'n StableName, mut by: Speaker<'s>) -> Walk<'n, 's> {
     let mut steps = Vec::new();
     let mut at = name;
+    let mut gather = None;
     loop {
         if let Some(entry) = by.enters(at.node) {
             steps.push(Step::Wrap(Wrap::Instance(entry.instance, by)));
-            let Some(part) = by.part(entry) else {
+            let Some((part, gathers)) = by.part(entry) else {
                 return Walk {
                     steps,
                     leaf: at,
@@ -622,6 +626,7 @@ fn walk<'n, 's>(name: &'n StableName, mut by: Speaker<'s>) -> Walk<'n, 's> {
                 };
             };
             by = part;
+            gather = gathers;
             continue;
         }
         let tail = fragment_tail_start(&at.path);
@@ -648,7 +653,8 @@ fn walk<'n, 's>(name: &'n StableName, mut by: Speaker<'s>) -> Walk<'n, 's> {
             CarriedAs::From(read) => {
                 by = level.through(read);
                 let join = Join { at: at.node, read };
-                (!join_words(join, by).is_empty()).then_some(Step::Join(join, by))
+                (gather != Some(at.node) && !join_words(join, by).is_empty())
+                    .then_some(Step::Join(join, by))
             }
             CarriedAs::Split => Some(Step::Wrap(Wrap::Split)),
             CarriedAs::ToolCopy => Some(Step::Wrap(Wrap::ToolCopy)),

@@ -4698,6 +4698,7 @@ mod tests {
             edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
+            added: &[],
             input: &map,
             viewport,
             events: &[],
@@ -5123,6 +5124,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: false,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -5175,6 +5177,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: true,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,

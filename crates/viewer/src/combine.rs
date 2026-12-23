@@ -2283,7 +2283,7 @@ impl From<AssertedClaim> for Asserting {
 /// variable as `by` reads it.
 fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> Sentence {
     match reference.name() {
-        Some(name) => pncad::document::sentence!(by.name(name)),
+        Some(name) => pncad::document::sentence!(by.through(reference.read()).name(name)),
         None => by.read(reference.read()),
     }
 }

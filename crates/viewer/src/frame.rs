@@ -2978,7 +2978,10 @@ fn overlap_bounds(
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (
-                    crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(&site.face))),
+                    crate::nodes::said_in(
+                        landed,
+                        &pncad::document::sentence!(by.at(instance).name(&site.face)),
+                    ),
                     Selection::Node(instance),
                 ),
                 None => cell_selection(site.copy.var, &site.face, by, landed)?,
@@ -3005,7 +3008,10 @@ fn cell_selection(
     let Some(on) = on else {
         let node = landed.operation_of(input)?;
         return Some((
-            crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(name))),
+            crate::nodes::said_in(
+                landed,
+                &pncad::document::sentence!(by.through(input).name(name)),
+            ),
             Selection::Node(node),
         ));
     };

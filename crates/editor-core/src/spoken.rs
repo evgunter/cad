@@ -1826,15 +1826,20 @@ impl<'a> Speaker<'a> {
     }
 
     /// **The part `entry` came in from, speaking its own ids**, at the
-    /// node its product is read at; `None` where it is not at hand
+    /// node its product is read at, and that node where it is the gather
+    /// of the product's bodies ([`crate::Node::Assemble`]), which makes
+    /// and draws nothing of its own; `None` where the part is not at hand
     /// ([`NameTables::part`]).
-    pub(crate) fn part(self, entry: Entry) -> Option<Self> {
+    pub(crate) fn part(self, entry: Entry) -> Option<(Self, Option<RecipeNodeId>)> {
         let doc = self.scope?.part(&entry.part)?;
-        Some(Self {
+        let site = doc.product().and_then(|read| doc.read_operation(read));
+        let gather = site.filter(|&at| matches!(doc.node(at), Some(crate::Node::Assemble { .. })));
+        let part = Self {
             scope: self.scope,
-            site: doc.product().and_then(|read| doc.read_operation(read)),
+            site,
             ..Self::of(doc)
-        })
+        };
+        Some((part, gather))
     }
 
     /// Where the profile step `id` sits in this speaker's document,
