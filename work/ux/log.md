@@ -3595,3 +3595,14 @@ and the time runs from that press's release.
 
 My first merge of 9804 onto 9792 did not compile: one line of 9792 read the
 offset buffer in its old shape. The check before the push caught it.
+
+**01:50Z. 9153 (the Boolean tool's button names what it places or moves) read
+on its delta: two small things, then I merge.** 1880 generated presses wrote
+only what they named, and every undo was exact.
+
+- A Boolean tool waiting behind the placement editor was lost without a word
+  when another placement's editor opened. Ruled: it stays waiting while one
+  placement editor replaces another; where anything else opens, the status
+  line says its picks went. 9782 builds one function for what an open tool
+  holds, and the two become one with whichever lands second.
+- "Place 1 is in the product" was said where the product holds a shell of it.
