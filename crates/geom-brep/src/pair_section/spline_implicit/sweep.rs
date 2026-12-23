@@ -172,6 +172,20 @@ struct Excluded {
     cell: UvRect,
     above: bool,
     regular: bool,
+    out: bool,
+    /// Held only at the band's zero past an end of the partner's face.
+    rim: bool,
+}
+
+/// PROTOTYPE: how a cell stands against the partner's face's ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Past {
+    /// Decided past an end: no point of the face.
+    Past,
+    /// At or past an end, to the band's zero.
+    AtEnd,
+    /// Neither.
+    No,
 }
 
 /// **The sweep of a wall against its partner `phi`** to `floor`, at
@@ -185,6 +199,20 @@ pub(super) fn sweep(
     band: Band,
     extent: geom_core::Lever<Interval>,
 ) -> Sweep {
+    sweep_outside(boxes, phi, floor, band, extent, &|_| Past::No, f64::INFINITY)
+}
+
+/// PROTOTYPE: the sweep, a cell `out` holds excluded whatever `φ` reads.
+pub(super) fn sweep_outside(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    floor: SweepFloor<UvRect>,
+    band: Band,
+    extent: geom_core::Lever<Interval>,
+    past: &dyn Fn(UvRect) -> Past,
+    rim_width: f64,
+) -> Sweep {
+    let live: RefCell<Vec<UvRect>> = RefCell::new(Vec::new());
     let net = boxes.surface();
     let (ud, vd) = (net.knot_values_u().domain(), net.knot_values_v().domain());
     let root = UvRect { u: ud, v: vd };
@@ -318,17 +346,33 @@ pub(super) fn sweep(
             value,
             within,
             |cell, metres| {
-                let Some(above) = side(cell, metres) else {
-                    return false;
+                let stands = past(cell);
+                let narrow = cell.u.1 - cell.u.0 <= rim_width && cell.v.1 - cell.v.0 <= rim_width;
+                let (above, gone, rim) = match (side(cell, metres), stands) {
+                    (Some(above), p) => (above, p == Past::Past, false),
+                    (None, Past::Past) => (true, true, false),
+                    (None, Past::AtEnd) if narrow => (true, false, true),
+                    (None, _) => return false,
                 };
                 excluded.borrow_mut().push(Excluded {
                     cell,
                     above,
                     regular: regular(cell),
+                    out: gone,
+                    rim,
                 });
                 true
             },
-            &|cell| claimed(cell) || regular(cell) || point(cell, sub),
+            &|cell| {
+                if claimed(cell) {
+                    return true;
+                }
+                if regular(cell) {
+                    live.borrow_mut().push(cell);
+                    return true;
+                }
+                point(cell, sub)
+            },
             &|cell| {
                 if stopped.get().is_none() {
                     stopped.set(Some(Declined::Floor(
@@ -401,11 +445,17 @@ pub(super) fn sweep(
                 // one is, down to the floor.
                 let read = metres.is_certified() && slope.is_certified();
                 let along = read && off_as("spline_sweep_regular", Margin::levered(slope, extent));
-                if let Some(above) = side(piece, metres).filter(|_| read) {
+                let stands = past(piece);
+                let gone = stands == Past::Past;
+                let sided = side(piece, metres).filter(|_| read);
+                let rim = sided.is_none() && stands == Past::AtEnd;
+                if let Some(above) = sided.or((gone || rim).then_some(true)) {
                     excluded.borrow_mut().push(Excluded {
                         cell: piece,
                         above,
                         regular: along,
+                        out: gone,
+                        rim,
                     });
                     return Step::Settled;
                 }
@@ -443,7 +493,11 @@ pub(super) fn sweep(
                 v: (kv, kv),
             };
             let read = critical::at_crossing(boxes, phi, (ku, kv));
-            let Some(above) = side(point, read) else {
+            let stands = past(point);
+            let gone = stands == Past::Past;
+            let sided = side(point, read);
+            let rim = sided.is_none() && stands == Past::AtEnd;
+            let Some(above) = sided.or((gone || rim).then_some(true)) else {
                 return Sweep::Declined(Declined::Floor(
                     (ku, kv),
                     read.is_certified().then_some(read).and_then(in_band),
@@ -453,13 +507,30 @@ pub(super) fn sweep(
                 cell: point,
                 above,
                 regular: false,
+                out: gone,
+                rim,
             });
         }
     }
     if let Some(at) = overlapping(&decided) {
         return Sweep::Declined(Declined::Overlap(at));
     }
-    match joined(&excluded.into_inner(), root) {
+    // A cell at an end of the face only to the band may hold a piece of a
+    // loop, so it joins nothing; and where it meets a live cell a loop may
+    // run from it into the face, so it must be regular.
+    let excluded = excluded.into_inner();
+    let (rims, strict): (Vec<Excluded>, Vec<Excluded>) =
+        excluded.into_iter().partition(|c| c.rim);
+    let mut strict = strict;
+    match rim_beside_live(&rims, &live.into_inner()) {
+        Err(at) => {
+            return Sweep::Declined(Declined::Enclosed([at.u.0, at.u.1, at.v.0, at.v.1]));
+        }
+        // A patch no live cell meets holds a whole loop or none, so it
+        // joins as a strict cell does.
+        Ok(apart) => strict.extend(apart.into_iter().map(|c| Excluded { out: true, ..c })),
+    }
+    match joined(&strict, root) {
         Sweep::LoopFree(_) => Sweep::LoopFree(decided),
         Sweep::Declined(Declined::Enclosed(_)) if !decided.is_empty() => {
             Sweep::Enclosing { decided }
@@ -527,6 +598,44 @@ fn pieces(root: UvRect, cu: &[f64], cv: &[f64]) -> Vec<UvRect> {
         .collect()
 }
 
+/// PROTOTYPE: a rim cell not regular whose component of rim and live
+/// cells holds a live one.
+fn rim_beside_live(rims: &[Excluded], live: &[UvRect]) -> Result<Vec<Excluded>, UvRect> {
+    let cells: Vec<UvRect> = rims.iter().map(|c| c.cell).chain(live.iter().copied()).collect();
+    if rims.is_empty() || live.is_empty() {
+        return Ok(rims.to_vec());
+    }
+    let mut parent: Vec<usize> = (0..cells.len()).collect();
+    let mut order: Vec<usize> = (0..cells.len()).collect();
+    order.sort_by(|&a, &b| cells[a].u.0.total_cmp(&cells[b].u.0));
+    for (k, &i) in order.iter().enumerate() {
+        for &j in &order[k + 1..] {
+            if cells[j].u.0 > cells[i].u.1 {
+                break;
+            }
+            if cells[i].meets(cells[j]) {
+                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                parent[a] = b;
+            }
+        }
+    }
+    let mut lives = vec![false; cells.len()];
+    for i in rims.len()..cells.len() {
+        let r = find(&mut parent, i);
+        lives[r] = true;
+    }
+    let mut apart = Vec::new();
+    for (i, c) in rims.iter().enumerate() {
+        let r = find(&mut parent, i);
+        if !lives[r] {
+            apart.push(*c);
+        } else if !c.regular {
+            return Err(c.cell);
+        }
+    }
+    Ok(apart)
+}
+
 /// The root of `i`'s class, its path halved on the way.
 fn find(parent: &mut [usize], mut i: usize) -> usize {
     while parent[i] != i {
@@ -549,7 +658,8 @@ fn joined(cells: &[Excluded], root: UvRect) -> Sweep {
             if cells[j].cell.u.0 > cells[i].cell.u.1 {
                 break;
             }
-            if cells[i].above == cells[j].above && meets(cells[i].cell, cells[j].cell) {
+            if (cells[i].above == cells[j].above || cells[i].out || cells[j].out)
+                && meets(cells[i].cell, cells[j].cell) {
                 let (a, b) = (find(&mut parent, i), find(&mut parent, j));
                 parent[a] = b;
             }

@@ -1824,3 +1824,91 @@ mod tests {
         assert!(bracket(&dome(), on(&plane(above)), (0.45, 0.5), everywhere()).is_none());
     }
 }
+
+/// PROTOTYPE: whether no closed loop of the section lies inside both
+/// faces, by the sweep alone. The partner's face lies between `span`
+/// along the partner's axis; a cell of the wall standing at or past an
+/// end of it holds no point more than the band's zero inside that face.
+/// Also returns how the sweep answered.
+pub fn loop_free_inside(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    span: Option<(f64, f64)>,
+    band: Band,
+) -> Result<String, SectionError> {
+    let pose = SplineImplicitPose::served(a, b)?;
+    let form = ImplicitForm::of(pose.partner())
+        .map_err(|what| SectionError::DegenerateOperand { what })?;
+    let partner = pose.partner().clone();
+    let reading = crate::ssi::ImplicitSection::of(&partner, pose.net(), pose.domain(), band)
+        .map_err(super::whole_reading_refused)?;
+    // The wall in the partner's frame, so a height along the axis is one
+    // coordinate of it.
+    let net = pose.net();
+    let (o, axis) = match &partner {
+        Surface::Cylinder { frame, .. } => (frame.origin(), frame.axis()),
+        // Height only: `span` must end where the face has an edge.
+        Surface::Sphere { frame, .. } => (frame.origin(), frame.axis()),
+        _ => (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0)),
+    };
+    let heights = NurbsSurface::new(
+        net.knots_u_f64_interim().clone(),
+        net.knots_v_f64_interim().clone(),
+        net.control()
+            .iter()
+            .map(|&p| Point3::new(0.0, 0.0, (p - o).dot(axis)))
+            .collect(),
+        net.weights().to_vec(),
+    )
+    .map_err(|_| SectionError::DegenerateOperand { what: "prototype heights" })?;
+    let height_boxes = NurbsBoxes::new(&heights);
+    let read = |m: f64| decide("proto_past_the_face", Margin::of(m), band);
+    let cells = std::cell::Cell::new(0usize);
+    let rule_c = std::env::var_os("RULEC").is_some();
+    let past = |cell: UvRect| {
+        cells.set(cells.get() + 1);
+        let (Some((lo, hi)), Some(w)) = (span, cell.window()) else {
+            return sweep::Past::No;
+        };
+        let z = height_boxes.rect_box(w).z;
+        let ends = [read(z.lo() - hi), read(lo - z.hi())];
+        if ends.iter().any(|e| matches!(e, Ok(Sign::Positive))) {
+            sweep::Past::Past
+        } else if rule_c {
+            // Designer C's (b), upper end, the side v = 0 alone: its row
+            // decided at or past the end, the wall's slope along the axis
+            // away from it certified and its rise over the cell decided.
+            let row = height_boxes.rect_box(UvRect { u: net.knot_values_u().domain(), v: (0.0, 0.0) }.window().unwrap_or(w)).z;
+            let dz = height_boxes.deriv_box_closed(w, false).z;
+            if cell.v.0 == 0.0
+                && matches!(read(row.lo() - hi), Ok(Sign::Zero | Sign::Positive))
+                && dz.lo() > 0.0
+                && matches!(read(dz.lo() * (cell.v.1 - cell.v.0)), Ok(Sign::Positive))
+            {
+                sweep::Past::Past
+            } else {
+                sweep::Past::No
+            }
+        } else if ends.iter().any(|e| matches!(e, Ok(Sign::Zero))) {
+            sweep::Past::AtEnd
+        } else {
+            sweep::Past::No
+        }
+    };
+    let run = |rim_width: f64| {
+        sweep::sweep_outside(
+            reading.boxes(),
+            &form,
+            reading.account_floor(),
+            band,
+            pose.ball().certified_diameter(),
+            &past,
+            rim_width,
+        )
+    };
+    let mut answer = run(f64::INFINITY);
+    if span.is_some() && !matches!(answer, sweep::Sweep::LoopFree(_)) {
+        answer = run(1.0 / 64.0);
+    }
+    Ok(format!("{answer:?} cells={}", cells.get()))
+}

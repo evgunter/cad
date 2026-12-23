@@ -1933,6 +1933,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
 
+    if let Ok(ps) = &pairs { for p in ps.iter() { if let Err(e) = &p.verdict { eprintln!("HELD {:?} {:?} / {:?} {:?} {e:?}", p.a_face,p.a_kind,p.b_face,p.b_kind); } } }
     let interior_loops = pairs.and_then(|pairs| match first_refusing(&pairs) {
         None => Ok(()),
         Some(i) => Err(guard_refusal(op, &pairs[i])),
@@ -2564,6 +2565,39 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
             | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
     );
+    if let Some(mode) = std::env::var_os("GRAZE") {
+        use std::any::Any;
+        let (sa, sb) = (
+            (&fa.surface as &dyn Any).downcast_ref::<geom::Surface<f64>>(),
+            (&fb.surface as &dyn Any).downcast_ref::<geom::Surface<f64>>(),
+        );
+        if let (Some(sa), Some(sb)) = (sa, sb)
+            && (spline(&fa.surface) != spline(&fb.surface))
+        {
+            let t = std::time::Instant::now();
+            let (row, partner) = if spline(&fa.surface) { (fb, sb) } else { (fa, sa) };
+            let span = match partner {
+                geom::Surface::Cylinder { frame, .. } => row.cover.as_ref().ok().map(|c| {
+                    let o = (frame.origin() - Point3::new(0.0, 0.0, 0.0)).dot(frame.axis());
+                    let ax = frame.axis();
+                    let (l, h) = c.range_along(Vec3::new(
+                        T::from_f64(ax.x), T::from_f64(ax.y), T::from_f64(ax.z)));
+                    (l.lo() - o, h.hi() - o)
+                }),
+                _ => None,
+            };
+            let span = if mode == "nowindow" { None } else { span };
+            let got = geom_brep::loop_free_inside(sa, sb, span, band);
+            let free = matches!(&got, Ok(s) if s.starts_with("LoopFree([])"));
+            eprintln!(
+                "GRAZE {:?} {:?} / {:?} {:?} span {span:?} evented {evented} {:.4}s free={free} {got:?}",
+                fa.face, fa.surface.kind(), fb.face, fb.surface.kind(), t.elapsed().as_secs_f64()
+            );
+            if free && mode != "look" {
+                return Ok(Ok(Vec::new()));
+            }
+        }
+    }
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);
