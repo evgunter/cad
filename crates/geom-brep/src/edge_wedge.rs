@@ -4119,3 +4119,110 @@ mod a_crease_within_a_bracketed_reach {
         assert_eq!(witness.1, boxed.1, "one record in both lanes");
     }
 }
+
+#[cfg(test)]
+mod review_probe {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::pedantic)]
+    use super::*;
+    use geom::Surface;
+    use geom_core::{Point3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    /// REVIEW: **an edge that itself strays off the plane beside it, within
+    /// the band, turns the plane by nothing.** The edge is a spline wall's own
+    /// row, rippling by 0.4 of the band about the plane `z = 0` every `step`;
+    /// the wall's lines across lie level, square to the edge.
+    /// Red where the plane's normal is not taken square to the edge
+    /// (`FaceJet::normals_about`).
+    #[test]
+    fn an_edge_that_ripples_about_a_plane_is_a_seam_to_every_station() {
+        let e = band().zero();
+        for step in [1e-2, 1e3 * e] {
+            let n = 41;
+            let z = |i: usize| if i % 2 == 0 { 0.4 * e } else { -0.4 * e };
+            let knots = |v: Vec<f64>| geom_core::spline::KnotVector::clamped(v, 1).unwrap();
+            let mut k = vec![0.0];
+            k.extend((0..n).map(|i| i as f64 * step));
+            k.push((n - 1) as f64 * step);
+            for skew in [0.0] {
+                let control: Vec<_> = (0..n)
+                    .flat_map(|i| {
+                        let x = i as f64 * step;
+                        [Point3::new(x, 0.0, z(i)), Point3::new(x + skew, 1.0, z(i))]
+                    })
+                    .collect();
+                let wall = Surface::Nurbs(std::sync::Arc::new(
+                    geom::NurbsSurface::new(knots(k.clone()), knots(vec![0.0, 0.0, 1.0, 1.0]), control, vec![1.0; 2 * n]).unwrap(),
+                ));
+                let row: Vec<_> = (0..n).map(|i| Point3::new(i as f64 * step, 0.0, z(i))).collect();
+                let edge = geom::Curve3::Nurbs(std::sync::Arc::new(
+                    geom::NurbsCurve3::new(knots(k.clone()), row, vec![1.0; n]).unwrap(),
+                ));
+                let len = (n - 1) as f64 * step;
+                let floor = Surface::Plane {
+                    frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+                };
+                let face = |surface| crate::SideFace { surface, sense: crate::FaceSense::ALONG };
+                let image = crate::Pcurve::iso_row(0.0, (0.0, len), (0.0, len));
+                let walk = WedgeWalk::along_edge(face(&wall), face(&floor), &edge, 0.0, len)
+                    .on_rows(Some(image), None)
+                    .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                let reach = crate::ReachBounds::exact(geom_core::test_support::fixture_lever(0.1));
+                let stations = read_stations(&walk, reach, band()).unwrap();
+                let read = station_fold(&walk, &stations, reach, band(), Role::Check, BendInBand::SeamStands);
+                println!("step {step:e} skew {skew}: stations {read:?}\n  whole {:?}", edge_wedge_over(&walk, reach, band()));
+                assert!(matches!(read, WedgeVerdict::Seam { .. }), "step {step:e} skew {skew}: {read:?}");
+            }
+        }
+    }
+
+    /// REVIEW, red at 000d9b5ae3: **a crease the turn bound carries is of the
+    /// sign it proves.** A flat wall whose row climbs by 1.8 of the band over a
+    /// micrometre, its lines across at 45° and leaning, beside `z = 0`: its
+    /// stored normal reads one sign at either lean, and the angle about the
+    /// edge two. So for one lean the bound proves the sign that the verdict
+    /// does not have, and the edge should be left unread.
+    #[test]
+    fn the_turn_bound_is_not_held_to_the_stations_sign() {
+        let e = band().zero();
+        let len = 1e3 * e;
+        let knots = |v: Vec<f64>| geom_core::spline::KnotVector::clamped(v, 1).unwrap();
+        for lean in [-5e-4, 5e-4] {
+            let z = |x: f64| 0.9 * e * (1.0 - 2.0 * x / len);
+            let control: Vec<_> = [0.0, len]
+                .iter()
+                .flat_map(|&x| [Point3::new(x, 0.0, z(x)), Point3::new(x + 1.0, 1.0, z(x) + lean)])
+                .collect();
+            let wall = Surface::Nurbs(std::sync::Arc::new(
+                geom::NurbsSurface::new(knots(vec![0.0, 0.0, len, len]), knots(vec![0.0, 0.0, 1.0, 1.0]), control, vec![1.0; 4]).unwrap(),
+            ));
+            let edge = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
+            let floor = Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            };
+            let face = |surface| crate::SideFace { surface, sense: crate::FaceSense::ALONG };
+            let image = crate::Pcurve::iso_row(0.0, (0.0, len), (0.0, len));
+            let reach = crate::ReachBounds::exact(geom_core::test_support::fixture_lever(0.1));
+            for held in [true, false] {
+                let walk = WedgeWalk::along_edge(face(&wall), face(&floor), &edge, 0.0, len);
+                let walk = if held {
+                    walk.on_rows(Some(image.clone()), None)
+                } else {
+                    walk.on_charts(Some(SideImage::derived(image.clone())), None)
+                }
+                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                let stations = read_stations(&walk, reach, band()).unwrap();
+                let (_, station, faces) = &stations[0];
+                let stored = sine_reading(station, *faces, reach).x;
+                let whole = edge_wedge_over(&walk, reach, band());
+                if let (false, WedgeVerdict::Crease { convexity, .. }) = (held, whole) {
+                    let proved = if stored > 0.0 { Convexity::Convex } else { Convexity::Concave };
+                    assert_eq!(convexity, proved, "lean {lean}: the stored sine is {stored:e}");
+                }
+            }
+        }
+    }
+}
