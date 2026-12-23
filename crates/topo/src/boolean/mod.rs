@@ -848,6 +848,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         return Some(match read {
             R::Axis | R::Normal => geom_core::DIRECTION_LENGTH_SUBJECT,
             R::Gap => "how far apart two faces lie along a direction that turns with them",
+            // Off the log (ledger row F61): no refusal carries it.
+            R::SameAxis => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
