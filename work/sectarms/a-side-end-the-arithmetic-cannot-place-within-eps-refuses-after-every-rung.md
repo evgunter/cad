@@ -71,9 +71,10 @@ The row's 1e-12 arm then pins that.
 **The reach.** Three things kept a sign on each side at ε from deciding
 the pose at 1e-12:
 
-- `φ` at a point is about 3.8e-15 wide there, and not 1.1e-15: the
-  wall's point, found in double-double, was rounded to `f64` and put
-  through `|d|² − r²` in intervals. That is 1.6e-12 m along the wall,
+- `φ` at a point is about 3.8e-15 wide there as the proof read it, and
+  not 1.1e-15, which is the form's own width at one point: the wall's
+  point, found in double-double, was rounded to `f64` and put through
+  `|d|² − r²` in intervals. That is 1.6e-12 m along the wall,
   past ε. `ImplicitForm::value_at` reads the form in the same
   double-double arithmetic.
 - The boundary pass settled a side's crossing to a residual of ε/100,

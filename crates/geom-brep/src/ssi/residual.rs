@@ -385,6 +385,15 @@ impl ImplicitForm {
     /// partner at a shallow angle it holds zero over a stretch the two
     /// surfaces' own numbers resolve. `None` where a bound is not trusted.
     ///
+    /// Re-posing it does not narrow it in plain intervals. As a signed
+    /// distance times a factor that keeps its sign, `(|d| − r)(|d| + r)`,
+    /// where nothing of size `r²` cancels, the form is as wide: what
+    /// rounds is the point less the partner's own centre and radius, at
+    /// their size. A change from a nearby point needs that point's value,
+    /// which is the same subtraction. At a metre that is 1e-15 to 4e-15
+    /// (a torus's quartic, 5e-14 to 1.2e-13), and some arcs' ends at ε
+    /// 1e-12 are placed only below it.
+    ///
     /// A cone's sine and cosine, and a frame that is no stored `f64` one's,
     /// enter as their intervals, so there it is as wide as those make it.
     pub(crate) fn value_at(&self, p: &[ErrorBounded; 3]) -> Option<Interval> {
