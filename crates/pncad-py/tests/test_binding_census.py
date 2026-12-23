@@ -1796,6 +1796,17 @@ FAMILIES: dict[str, str] = {
         "row asking a box edge for `Line` and a face name for the "
         "refusal."
     ),
+    # The door came for the viewer, which draws what a hovered entity
+    # gives a mate; a script asks the same of an entity it holds. The
+    # finding is `work/pydoor/python-evaluation-has-no-entity-pose-twin`.
+    "B-ENTITY-POSE": (
+        "the plane, axis, point or direction a pose reads off a named "
+        "entity — `select::entity_pose`, `None` where it gives none. "
+        "Closing it needs a kernel-to-Python direction of `PoseValue`, "
+        "the method beside `Evaluation.face_frame` with the same "
+        "refusals, a `pncad.pyi` entry and one Python row asking a "
+        "ring's face for its axis and a box's for none."
+    ),
     # The finding is
     # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
     "B-BOUNDARY-CORNERS": (
@@ -3792,6 +3803,7 @@ NOT_BOUND = {
     # exactly the one whose face twin it can. Not blocked on anything
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
+    "entity_pose": f"{GAP}: B-ENTITY-POSE the pose a definition reads off a named entity",
     "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
     "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
