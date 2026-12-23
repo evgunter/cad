@@ -303,42 +303,33 @@ impl Held {
 }
 
 impl<T: Decide> Foot<'_, T> {
-    /// The gap read for every candidate the foot's check admits
-    /// (`curve_carrier_gap`). An admitted foot's is lengthened by its
-    /// reach, for the other parameters its check would have handed on. The
-    /// model's parameter is one stated number ([`Held::reach`]), so there
-    /// is nothing to lengthen by, and its gap is read alone: a reach of
-    /// zero carried as a bound is an unknown to the symbolic tier
-    /// ([`Margin::less`]), over which no gap is proved zero.
+    /// The gap read for every candidate the foot's check admits: the gap
+    /// at the foot lengthened by its reach (`curve_carrier_gap`), zero for
+    /// the model's one stated parameter ([`Held::reach`]).
     ///
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `curve_carrier_unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
-        let alone = || decide_reported("curve_carrier_gap", Margin::of(self.gap), band);
-        match self.held {
-            Held::Model => alone(),
-            Held::Admitted(reach) => {
-                let reach = if super::one_foot::mutant("on-without-reach") {
-                    0.0
-                } else {
-                    reach
-                };
-                decide_reported("curve_carrier_gap", Margin::of(self.gap).less(-reach), band)
+        let gap = Margin::of(self.gap);
+        let Some(reach) = self.held.reach() else {
+            let gap = decide_reported("curve_carrier_gap", gap, band)?;
+            if gap.sign != Sign::Zero {
+                return Ok(gap);
             }
-            Held::Seed(_) => {
-                let gap = alone()?;
-                if gap.sign != Sign::Zero || super::one_foot::mutant("seed-admitted") {
-                    return Ok(gap);
-                }
-                Err(geom_core::k_stats::gate_rejection(
-                    "curve_carrier_unadmitted",
-                    gap,
-                    band,
-                    geom_core::SizedPass::NonZero,
-                ))
-            }
-        }
+            return Err(geom_core::k_stats::gate_rejection(
+                "curve_carrier_unadmitted",
+                gap,
+                band,
+                geom_core::SizedPass::NonZero,
+            ));
+        };
+        let reach = if super::one_foot::mutant("on-without-reach") {
+            0.0
+        } else {
+            reach
+        };
+        decide_reported("curve_carrier_gap", gap.less(-reach), band)
     }
 
     /// **The foot settled again from a piece the Off's walk keeps**

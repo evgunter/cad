@@ -1276,9 +1276,9 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
 }
 
 /// **A point at a spline's held end reads on over a box**: the end is the
-/// model's own parameter, so its gap is read alone as a closed form's is,
-/// and where the net moves with the point it is zero at every member. Red
-/// if only a line's and a circle's foot is read alone.
+/// model's own parameter, its reach zero as a closed form's is, and where
+/// the net moves with the point its gap is zero at every member. Red if
+/// that reach is an unknown over the box.
 #[test]
 fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
     use geom_core::sym::with_session;

@@ -56,13 +56,14 @@ reading (PR 9853) on too; without it they are refused as `Parted`. Ordinals 1 an
 
 ## Two PRs
 
-1. A closed foot's gap is read alone (`Foot::gap_reading`).
+1. A closed foot's gap is read alone (`Foot::gap_reading`): an arm the
+   second makes redundant and takes out.
 2. A bound is read over a box at its number (`Allowance::apply`): every
    margin that carries one, `section_site_foot_along` and `clear_of`
    among them. The row closes with it.
 
 ## Closed
 
-A closed foot carries no bound, and a bound a margin does carry is read
-over a box at its number. Both rows this unit names read zero; the die's
+A margin's bound is read over a box at its number, so a closed foot's
+reach of zero is a zero there, and its gap needs no arm of its own. Both rows this unit names read zero; the die's
 pip subtracts over a box on its slide.
