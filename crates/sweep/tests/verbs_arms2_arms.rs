@@ -601,7 +601,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
 /// makes it a checked claim rather than a stale one.
 #[test]
 fn the_refusal_roster_names_every_arm_and_nothing_else() {
-    let roster = sweep::blend::battery::arm_roster();
+    let roster = sweep::blend::arm_roster();
     // The roster lists PAIRS, so the pair half of each arm's name is
     // what must appear; the chamfer's strip shares the plane–plane row.
     let mut want: Vec<&str> = BlendArm::ALL

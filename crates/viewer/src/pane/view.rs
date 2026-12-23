@@ -162,10 +162,7 @@ fn toggles_ui(
 
 /// A space as its toggle names it: as a sentence does, capitalised.
 fn space_label(doc: &Doc<ProfileProgram>, space: VarId) -> String {
-    crate::tools::capitalised(&crate::tree::said(
-        &pncad::document::Said(&doc.spoken_space(space), pncad::document::Speaker::of(doc))
-            .sentence(),
-    ))
+    crate::tools::capitalised(&crate::spaces::Stands::at(doc, space).name())
 }
 
 /// The camera's state as the View pane's two lines, read in the working
@@ -435,7 +432,7 @@ mod tests {
                 .said()
                 .clone()
         };
-        let name = crate::tree::node_label(&doc, extrude, &files);
+        let name = crate::nodes::node_label(&doc, extrude, &files);
         let at = crate::pane::headless::find(
             &crate::pane::headless::landed(|ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label);

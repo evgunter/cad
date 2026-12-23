@@ -19,9 +19,9 @@ A check may carry a knob if and only if it holds this:
   acceptable, never about its geometry.
 - **A knob change re-validates and re-evaluates nothing.**
 - **There is no per-body state.** The configuration (`ChecksConfig`) is
-  a value the caller passes for a run's report, and is not stored. A
-  document carries its assertions, which mean the same at every
-  position.
+  a value the caller passes for a run's report, and is not stored. What a
+  document means is not configuration: it is said by its assertions,
+  which mean the same at every position.
 
 ## DS6 — What may refuse
 
@@ -39,7 +39,8 @@ not cap the level.
 that"** (the waiver rule). Otherwise the only recourse would be to
 change geometry on a verdict that may be wrong. So a check offers
 `error` only where its findings can be quieted, and a check with no such
-way is off or warn (`Advisory`). It follows that:
+way, or one that reports by design, is off or warn (`Advisory`). It
+follows that:
 
 - **An assertion quiets a finding it speaks for** (DESIGN
   `[assertions.quiet]`). Its staleness is its own verdict: a `Gap = 0`
@@ -50,8 +51,8 @@ way is off or warn (`Advisory`). It follows that:
   kernel could not intersect, a row no assertion states. It is a
   frontier the census is meant to close. An overlap about ε thick is not
   on it: that is undecidable at the ε, and refuses as a sliver.
-- **An acknowledgement that matches nothing is itself a finding.**
-  Otherwise a stale one reads as "checked and fine".
+- **Nothing acknowledges a finding beside the document.** Otherwise an
+  acknowledgement whose subject has gone reads as "checked and fine".
 - **"Turned off" and "could not look" are different answers.** The first
   is listed as skipped, the second is a finding with its evidence.
 
@@ -59,13 +60,29 @@ way is off or warn (`Advisory`). It follows that:
 
 All four are certified.
 
-- **`Connectedness`** counts a body's disconnected pieces against what
-  was expected: its `Outer` shells, a cavity being boundary and not a
-  piece. The expected count is how the author acknowledges one. A shell
-  whose role does not read leaves its body uncounted, since a count over
-  the rest is a guess. An expectation no subject consumed is
-  `StaleExpectation`, which is what catches a boolean that came out
-  empty.
+- **`Connectedness`** counts a body's separate pieces, its solids,
+  against the count the document states, for what the document says is
+  separate: each `⊔`'s arrivals, and the product.
+  - **The count is derived, never supplied for a run.** A construction
+    states what it built, a `∪` one piece, a `⊔` the sum of its
+    arrivals', an `∩` every meeting of its members' pieces, and a cut, a
+    blend or a copy what the body it works on states. So only an
+    operation can yield more pieces than its inputs state, and the
+    finding stands at the earliest that does.
+  - **A count that is meant is an assertion**, `solids(x) = n`, over a
+    body or one member of a family. It speaks for that body and its
+    copies, which have as many pieces as it, and for no other. One body
+    has one count: where one that fails is already written, the finding
+    offers its new number, or points at it where no one number rights it.
+  - **It reports and never refuses**, since it holds at today's values,
+    so it is `Advisory` though an assertion quiets it. The viewer reads
+    it as a caution.
+  - **A shell whose role does not read leaves its body uncounted**, since
+    a count over the rest is a guess. A cavity is boundary and not a
+    piece.
+  - *Not yet:* pieces are counted and not followed, so a piece that a cut
+    removes hides one it breaks off
+    (`work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`).
 - **`Unused`** reports what the person made and nothing uses (DESIGN
   `[operations]`), off the recipe alone (`Doc::unused`). It names the
   tip of each dead chain: an operation with no used output, and a named
@@ -114,7 +131,8 @@ Ev's sign-off (`docs/LONGTERM-IDEAS.md`).
 
 ## DS9 — Checks from outside the tree
 
-*Not yet built:* `CheckId` is a closed enum with no registration.
+*Not yet built:* `CheckId` is a closed enum with no registration
+(`work/coincide/a-check-cannot-be-registered-from-outside.md`).
 Registration is ruled as follows (Ev, 2026-08-25).
 
 - **An outside check is first-class**: every severity, every way to

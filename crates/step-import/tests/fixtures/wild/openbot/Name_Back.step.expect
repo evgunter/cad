@@ -1,0 +1,15 @@
+# ORACLE: Open CASCADE through cadquery-ocp 8.0.1.1 (`STEPControl_Reader`),
+# run 2026-12-23 on the UNMODIFIED upstream file (before the provenance
+# comment was added). Volume is `BRepGProp::VolumeProperties`, in mm3. An
+# independent IMPLEMENTATION, not a proof.
+# Two seamless cylinder bands (16 edges and 12 vertices in the file): each
+# reader adds a seam, and Open CASCADE also keeps a vertex where its seam
+# splits a rim away from the file's own, which the kernel's joins away.
+ORACLE_SOLIDS=1
+ORACLE_SHELLS=1
+ORACLE_FACES=8
+ORACLE_EDGES=20
+ORACLE_VERTICES=14
+ORACLE_VOLUME_MM3=12556.858407346397
+KERNEL_EDGES=18
+KERNEL_VERTICES=12

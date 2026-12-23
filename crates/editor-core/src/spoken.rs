@@ -86,7 +86,7 @@ const TAG_DIGITS: usize = 12;
 /// across documents and branches, where the digest tells ids apart.
 const TAG_SHIFT: u32 = 64 - 4 * TAG_DIGITS as u32;
 
-fn write_tag(f: &mut fmt::Formatter<'_>, id: MintId) -> fmt::Result {
+fn write_tag(f: &mut dyn fmt::Write, id: MintId) -> fmt::Result {
     write!(
         f,
         "{:0width$x}",
@@ -706,6 +706,11 @@ trait HoldsNodes {
     fn tool_name(&self, _id: crate::var::VarId) -> Option<crate::doc::VarName> {
         None
     }
+    /// The body the placement `id` copies, as it can be said, where the
+    /// document holds the placement.
+    fn placed_body(&self, _id: RecipeNodeId) -> Option<crate::var::VarId> {
+        None
+    }
     /// The operation `id` is an output of, and its port's name, where
     /// the document holds it.
     fn output_port(&self, _id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {
@@ -782,6 +787,21 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
 
     fn tool_name(&self, id: crate::var::VarId) -> Option<crate::doc::VarName> {
         crate::checks::quieting::tool_name(self, id)
+    }
+
+    fn placed_body(&self, id: RecipeNodeId) -> Option<crate::var::VarId> {
+        let copied = self.copied_read(id)?;
+        // A name or a label is what a person knows the body by; an unnamed
+        // source or placement only passes on the body an operation makes.
+        if self.var_name(copied).is_some() {
+            return Some(copied);
+        }
+        let body = self.source_root(copied)?;
+        let (node, _) = self.defined_by(body)?;
+        match self.label(node) {
+            Some(_) => Some(body),
+            None => self.placed_body(node).or(Some(body)),
+        }
     }
 
     fn output_port(&self, id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {
@@ -1335,6 +1355,47 @@ impl<'a> Speaker<'a> {
                 None => out.var(self.var(&SpokenVar::new(var, None))),
             }
         })
+    }
+
+    /// Whether a reader can tell the body the variable `read` holds by how
+    /// [`Self::read`] says it: by its name, its operation's label, or which
+    /// of one operation's outputs it is.
+    pub(crate) fn tells(self, read: crate::var::VarId) -> bool {
+        self.doc.is_some_and(|doc| {
+            doc.speak_var(read).is_some()
+                || doc.output_of(read).is_some_and(|OutputOf { node, port }| {
+                    port.is_some() || doc.speak(node).label().is_some()
+                })
+        })
+    }
+
+    /// **The body the variable `read` holds a copy of**, where a placement
+    /// defines it.
+    pub(crate) fn copied(self, read: crate::var::VarId) -> Option<crate::var::VarId> {
+        let doc = self.doc?;
+        doc.placed_body(doc.output_of(read)?.node)
+    }
+
+    /// **The body the variable `read` holds, said** as [`Self::read`] says
+    /// it, or one member of the family it holds, by its index values:
+    /// `Split 1's above`, `member 0 of Subtract 2`. The one name a finding
+    /// about a body and the assertion that answers it give that body.
+    #[must_use]
+    pub fn body(self, read: crate::var::VarId, member: &[u32]) -> Sentence {
+        let whole = match self.doc {
+            Some(_) => self.read(read),
+            None => Sentence::written(|out| {
+                out.by_tag(ByTag::Body(read));
+                Ok(())
+            }),
+        };
+        if member.is_empty() {
+            return whole;
+        }
+        crate::sentence!(
+            format_args!("member {} of ", crate::names::words::member_said(member)),
+            whole
+        )
     }
 
     /// **The variable `var` as this speaker's document holds it**: under

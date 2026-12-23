@@ -42,6 +42,7 @@ use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// Where along each edge an aimed path's target lies, as shares of its
@@ -85,6 +86,12 @@ pub(crate) enum RegionRefusal {
         /// The edge.
         edge: EdgeKey,
     },
+}
+
+impl ray_walk::AttemptRefusal for RegionRefusal {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
 }
 
 impl RegionRefusal {
@@ -451,13 +458,13 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             set_aside_unless(&windows, |w| match (read, w.why) {
                 // A root in band of the edge's end, the window's centre:
                 // no meeting off the leg's own section of its plane, or
-                // past the leg's own end. The ring composite's window at
-                // an end is the end's run instead (`composite`'s
+                // past the leg's own end. The ring composite's window at an
+                // end is the run of an end it could not place (`composite`'s
                 // `end_run`, past the band's escalation into the edge): its
-                // meeting stands anywhere on it, so a leg whose end or
-                // section boundary falls inside the run reads the centre on
-                // one side while the meeting stands on the other. Its
-                // window is never read off its centre.
+                // meeting stands anywhere on it, so a leg
+                // whose end or section boundary falls inside the run reads
+                // the centre on one side while the meeting stands on the
+                // other. Its window is never read off its centre.
                 (
                     Read::EdgeOverLeg,
                     CrossWhy::Method {
@@ -1101,6 +1108,9 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
 
     /// The rows the closest crossing is read under: `(order, cross)`.
     const SIDE_ROWS: (&'static str, &'static str);
+    /// The walk's question ([`ray_walk::walk`]): whether a point off the
+    /// boundary is in the face.
+    const READ: &'static str;
 
     /// The row a root's section of a leg's plane is read on
     /// ([`Section`](geom_brep::curve_pair::on_surface::Section)), and an edge's offset from a plane it is parallel
@@ -1211,10 +1221,12 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
         })
     });
     ray_walk::walk(
+        D::READ,
         singles.into_iter().chain(aimed),
-        |path| read_path(door, p, path, band),
+        |path| read_path(door, p, path, band).map(Strict::of_inside),
         || RegionRefusal::RayExhausted,
     )
+    .map(|side| side == Strict::In)
 }
 
 /// One path from `p`: whether `p` is in the face.

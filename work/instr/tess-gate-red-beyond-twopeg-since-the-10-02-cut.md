@@ -25,7 +25,7 @@ The bracket, tiltedcut, heatsink and projectbox chart swaps (plane ↔ cylinder,
 
 ## Closed (2026-10-26, tracker sweep)
 
-**Superseded by `work/budget/tess-lint-gate-red-on-main-23-findings`.**
+**Superseded by `work/green/tess-lint-gate-red-on-main-23-findings`.**
 Both rows track the same gate, the same baseline cut (`24f02a376460`,
 2026-10-02) and the same per-finding read owed before a re-cut. The
 BUDGET row follows the later nightlies (23 findings, then 30), so it is

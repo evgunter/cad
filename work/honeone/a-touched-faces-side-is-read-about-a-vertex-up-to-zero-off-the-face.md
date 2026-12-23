@@ -28,3 +28,5 @@ Owed:
 - a row at `K = 1.4`: a vertex 0.9·zero off a curved face, an edge tied with the face at first order, whose parting clears `K·zero` by less than the residue plus the offset.
 
 Moved from ONEREAD to HONEONE on 2026-11-20, by `git mv`, when ONEREAD merged into HONEONE: ONEREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+- 2026-12-22 (from `a-gathered-cones-tie-is-charged-per-pair-and-a-reach-re-read-at-another-apex-widens`): the reading to use is `link::metric::Reading::apart` over the vertex's offset, once. The same holds of a held face at an edge-edge site: its disc stands at the touching vertex, so the line cone now reads a side of it on the band alone (`Cone::given_reading`), where it charged twice the distance between the two solids' vertices, which is not the offset this row names and did not bound it.

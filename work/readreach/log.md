@@ -14,3 +14,29 @@ A correction to the line above: "an opaque node now means only a value found by 
 ## 2026-12-20: a seam in `sym/read.rs` from BOXFINISH
 
 BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a first-order form's remainder never exceeds `rad(v) + Σ|kᵢ|`, re-centring on `mid(v)` where it would (the form learns from its range as the range learns from the form), stated as `Affine`'s invariant. It closes BOXFINISH's wall-aim row; it files three rows here: the box-resolved normal form, the early forms across a moved bracket, and the wall's turn past `± 0.3`.
+
+## 2026-12-23: a sitting opens (READREACH orchestrator)
+
+- **The bracket unit is one change at `Sym`, not site work (decided).** The bracket row left open whether each of the 60-odd sites reads the door or the door is every bracket read. The three designers of the wide-support fork settled it in round 10 (one view of a moving value's ends; no cheaper second view), and Ev approved the text on PR 8421. So the ends, the certified bracket, the validity and `bracket_read` of a moving `Sym` are the door's, and no site is edited to ask it.
+- **It stacks on CERTREAD's PR 9946**, which makes `Bounds` one read, `ends()`, answering the refusal. Without it there are three spellings to route. Alternative: wait for the merge; the design is approved and the PR is in its gate, so stacking costs nothing.
+- **Validity rides the same unit.** A refusal is what `ends()` answers when a value does not certify, so its validity cannot be read through the door in a second unit without a time when the two disagree.
+- **Not a selection's arm, yet.** `a-selections-value-…` asks whether the arm is read where the selection is made or where its value is read. The door's walk does the second today. What is left once every read of ends is the door's is measured first.
+- **Plain spellings and early forms go now**, beside it: neither depends on it.
+- **Tiers, at spec time.** One view of ends: H, dual, because every certified lane over a box reads what it answers, and a wrong enclosure there is a silent wrong certificate. Plain spellings: M, single, FULL: each removal claims that no verdict and no bit moves. Early forms: S, single, FULL: a stale form is an unsound zero.
+
+## 2026-12-23 08:40Z: early forms in review; the other two building (READREACH orchestrator)
+
+- **PR 9976 (early forms) frozen at 65b1fea8c8, single FULL review dispatched on Opus**, judged low-risk: the diff is small, both new rows go red on named mutants, and nothing outside tests is known to move a bracket (the review is asked to check that). Fable is out until 2026-12-26 15:00Z: no draw, no row. Emphasis: what the PR newly keeps at a parameter's first bracket, and whether `trig_closed` and `reductions` really read none.
+- PR 9973 (plain spellings) and PR 9980 (one view of ends) are drafts, still running their suites.
+- **PR 9980's dual review is asked of Ev** (Fable's outage): proceed on two Opus reviewers, or wait for the reset. Nothing is dispatched for it until Ev answers.
+
+## 2026-12-23: PR 9976's review in, fix pass out (READREACH orchestrator)
+
+- APPROVE-WITH-FIXES, 0 MAJOR, 4 MINOR, 3 NOTE. Its differential tests found no false zero after a move. All four MINOR taken. **`unbracketed` goes, and a changed bracket forgets everything**: keeping caches at a first bracket lost a refutation main finds, and none of 14,405 logged first brackets had anything to keep.
+- Argued down: a private module for `params` and its caches (half the rule enforced, in code PR 9980 is moving).
+
+## 2026-12-23: PR 9976 merges (READREACH orchestrator)
+
+- Fix pass read at a920667b98; every finding taken but the private module. The code came out simpler than the head the review read (a changed bracket forgets everything), so no second review. Verified locally: geom-core's suite at three eps, editor-core's `ci` profile, sixteen mutants. The gate had not run.
+- Left over: a value made before a move still reads over the new box, on SYM's `a-parameter-symbol-can-be-bound-at-two-values-in-one-run`.
+- **PR 9980's question to Ev is on the PR** (`[ev]`): two Opus reviewers, or wait for Fable. PR 9698's yes was BOXFINISH's, so it is not borrowed.

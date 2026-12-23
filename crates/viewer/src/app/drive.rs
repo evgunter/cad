@@ -256,8 +256,20 @@ pub async fn picture_device() -> Result<(wgpu::Device, wgpu::Queue), DriveError>
         .map_err(|error| DriveError::Picture(format!("the adapter yields no device: {error}")))
 }
 
+/// **The close button of a window on screen**, as eframe's own loop
+/// runs it: a frame is told that the window is asked to close, and the
+/// window closes after it unless that frame took the close back. A
+/// hidden window's is [`Driver::close_minimized`].
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowClose {
+    /// Whether the next frame is told.
+    asked: bool,
+    /// Whether the window has closed.
+    closed: bool,
+}
+
 /// One frame of the real app, in a `window`-sized window, with `time`
-/// and `events` as its input.
+/// and `events` as its input, and `close` asked of the window.
 fn painted(
     ctx: &egui::Context,
     app: &mut ViewerApp,
@@ -265,6 +277,7 @@ fn painted(
     window: egui::Vec2,
     time: Option<f64>,
     events: Vec<egui::Event>,
+    close: &mut WindowClose,
 ) -> Painted {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
@@ -272,13 +285,24 @@ fn painted(
         events,
         ..Default::default()
     };
+    if close.asked {
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.events.push(egui::ViewportEvent::Close);
+    }
     // What eframe's own loop does before each pass.
     eframe::App::raw_input_hook(app, ctx, &mut input);
     let mut plain = PlainView::default();
     let output = ctx.run_ui(input, |ui| {
+        eframe::App::logic(app, ui.ctx(), frame);
         eframe::App::ui(app, ui, frame);
         plain = PlainView::of(ui.ctx());
     });
+    let told = |command: &egui::ViewportCommand| {
+        let root = output.viewport_output.get(&egui::ViewportId::ROOT);
+        root.is_some_and(|root| root.commands.contains(command))
+    };
+    close.closed |= close.asked && !told(&egui::ViewportCommand::CancelClose);
+    close.asked = told(&egui::ViewportCommand::Close);
     let viewport = output
         .shapes
         .iter()
@@ -494,7 +518,15 @@ pub(crate) fn app_frame(
     time: Option<f64>,
     events: Vec<egui::Event>,
 ) -> Vec<Landed> {
-    let mut painted = painted(ctx, app, frame, window, time, events);
+    let mut painted = painted(
+        ctx,
+        app,
+        frame,
+        window,
+        time,
+        events,
+        &mut WindowClose::default(),
+    );
     // Nothing here paints, so the frame's texture delta is dropped
     // rather than uploaded; `TexturesDelta` asserts on drop until it
     // is emptied.
@@ -511,9 +543,10 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 
 /// **Nothing the toolbar's progress read names can change before the
 /// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), and the index attempt is answered.
+/// evaluation is current), the index attempt is answered, and every act
+/// a control offers has been tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app)
+    app.progress().is_none() && index_answered(app) && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the
@@ -658,6 +691,7 @@ pub struct Driver {
     pointer: egui::Pos2,
     last: Painted,
     textures: Textures,
+    close: WindowClose,
 }
 
 impl Driver {
@@ -690,7 +724,8 @@ impl Driver {
         let ctx = egui::Context::default();
         let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs), document)
             .map_err(|error| DriveError::Startup(Box::new(error)))?;
-        app.chooser = ChooserBackend::Absent;
+        app.chooser = ChooserBackend::ZenityPresent;
+        app.dialog_answers = Some(std::collections::VecDeque::new());
         let mut driver = Self {
             ctx,
             app,
@@ -700,6 +735,7 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
             last: Painted::nothing(),
             textures: Textures::default(),
+            close: WindowClose::default(),
         };
         driver.settle()?;
         Ok(driver)
@@ -712,6 +748,77 @@ impl Driver {
         let page = crate::page::RecordedPage::default();
         self.app.go_through(Some(Box::new(page.clone())));
         page
+    }
+
+    /// **The app on a machine that can show no file dialog, from the
+    /// next frame on.**
+    pub fn without_dialogs(&mut self) {
+        self.app.chooser = ChooserBackend::Absent;
+    }
+
+    /// **The window closed from outside while it is minimized**, as a
+    /// taskbar's Close does: eframe runs [`eframe::App::logic`] and draws
+    /// nothing, and the window closes unless that took the close back.
+    /// Answers whether the app asked for the window up again, whose
+    /// frames then follow; settled where it did.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn close_minimized(&mut self) -> Result<bool, DriveError> {
+        let mut input = egui::RawInput::default();
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.minimized = Some(true);
+        root.events.push(egui::ViewportEvent::Close);
+        eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
+        let output = self.ctx.run_logic(&input, |ctx| {
+            eframe::App::logic(&mut self.app, ctx, &mut self.frame);
+        });
+        let told = |command: &egui::ViewportCommand| {
+            let root = output.viewport_commands.get(&egui::ViewportId::ROOT);
+            root.is_some_and(|commands| commands.contains(command))
+        };
+        self.close.closed |= !told(&egui::ViewportCommand::CancelClose);
+        let up = told(&egui::ViewportCommand::Minimized(false));
+        if up {
+            self.settle()?;
+        }
+        Ok(up)
+    }
+
+    /// **Press the window's close button**, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn close_window(&mut self) -> Result<(), DriveError> {
+        self.close.asked = true;
+        self.settle()
+    }
+
+    /// **The window's close button pressed in the next frame driven**,
+    /// with whatever input that frame takes: a long frame gathers a
+    /// click and the close after it into one.
+    pub fn close_with_the_next_frame(&mut self) {
+        self.close.asked = true;
+    }
+
+    /// Whether the window has closed.
+    #[must_use]
+    pub fn closed(&self) -> bool {
+        self.close.closed
+    }
+
+    /// **Press Open… and choose `path` in its dialog**, which is the
+    /// system's and not on this screen, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::NotOnScreen`], [`DriveError::Unsettled`].
+    pub fn choose_to_open(&mut self, path: PathBuf) -> Result<(), DriveError> {
+        self.app.dialog_answers = Some([path].into());
+        self.click(super::Control::Open.label(), 0)?;
+        self.settle()
     }
 
     /// The session the app holds, to read state the screen does not
@@ -777,6 +884,7 @@ impl Driver {
             self.window,
             Some(self.time),
             events,
+            &mut self.close,
         );
         self.textures.fold(std::mem::take(&mut last.textures));
         self.last = last;
@@ -974,11 +1082,12 @@ impl Driver {
             window,
             time,
             textures,
+            close,
             ..
         } = self;
         let last = settled(app, at_rest, |app| {
             *time += FRAME_SECONDS;
-            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new());
+            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new(), close);
             textures.fold(std::mem::take(&mut painted.textures));
             painted
         })
@@ -1023,6 +1132,21 @@ impl Driver {
                 near,
             }
         })
+    }
+
+    /// **What the keyboard is on**: the text painted in the focused
+    /// widget, empty for one that paints none, or `None` with nothing
+    /// focused.
+    #[must_use]
+    pub fn focused(&self) -> Option<String> {
+        let id = self.ctx.memory(egui::Memory::focused)?;
+        let held = self.ctx.read_response(id).map(|widget| widget.rect);
+        let painted = held.and_then(|rect| {
+            (self.last.landed.iter())
+                .find(|landed| rect.contains(landed.allocated.center()))
+                .map(|landed| landed.text.clone())
+        });
+        Some(painted.unwrap_or_default())
     }
 
     /// Whether `text` is painted visibly at all in the last frame.
@@ -1624,6 +1748,8 @@ mod drive_review_unclosed {
         ];
         for (name, steps, draws_at) in starts {
             let mut driver = started(&steps);
+            // Tall enough for thirteen rows and the verdict under them.
+            driver.resize(egui::vec2(1400.0, 1400.0));
             edit(&mut driver, RowEdit::Clear);
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");

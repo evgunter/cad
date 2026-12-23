@@ -102,7 +102,7 @@ impl DeleteAffordance {
             ));
         }
         Self {
-            label: format!("Delete {}{cost}", crate::tree::spelled(&doc.spoken(node))),
+            label: format!("Delete {}{cost}", crate::nodes::name_of(doc, node)),
             beside: format!("Delete{cost}"),
             hover: (!hover.is_empty()).then(|| hover.join("\n")),
             cascade,
