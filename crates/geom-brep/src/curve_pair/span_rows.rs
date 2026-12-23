@@ -1672,3 +1672,64 @@ fn a_point_at_an_end_logs_alike_over_a_box() {
     let w = 0.4 * ZERO;
     assert_eq!(at_f64, read(Interval::from_bounds(2.0 - w, 2.0 + w)));
 }
+
+/// **A point past a span's end, on its carrier, is recorded alike in
+/// every lane.** The point's gap to its carrier reads zero at `f64`. Over
+/// a box a little wider than the band's zero it is undecided, and the
+/// carrier's clearance is read after it: undecided too where the box lies
+/// off the carrier, zero where it lies along it. The point is off the span
+/// in every lane, so the record says that and nothing of which reading of
+/// the carrier decided. Red where a reading of the carrier stays on the
+/// record.
+#[test]
+fn a_point_past_a_span_on_its_carrier_is_recorded_alike() {
+    use geom_core::{Interval, Real, Sym, SymBudget, UnitVec3, sym};
+    fn read<T: geom::StoresFoot>(arc: bool, [along, off]: [T; 2]) -> (bool, Vec<String>) {
+        let (o, x) = (T::zero(), T::one());
+        let origin = Point3::new(o, o, o);
+        let c = if arc {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(origin, Vec3::new(o, o, x), Vec3::new(x, o, o)),
+                geom_core::Size::fixture(x),
+            ))
+        } else {
+            let (dir, _) = UnitVec3::chord(Vec3::new(x, o, o));
+            Curve3::Line(geom::Line { origin, dir })
+        };
+        let span = Span::new(&c, (o, x));
+        let q = c.eval(T::from_f64(2.0) + along) + Vec3::new(o, o, off);
+        let (got, log) = lane_log(|| span.contact(q, T::from_f64(0.5), band()));
+        (matches!(got, Ok(None)), log)
+    }
+    let over = 1.1 * ZERO;
+    let mut parted = Vec::new();
+    for arc in [false, true] {
+        let point = read(arc, [0.0, 0.0]);
+        assert!(point.0, "off the span at f64, arc {arc}");
+        for along in [false, true] {
+            let place = |x: Interval| {
+                let o = Interval::zero();
+                if along { [x, o] } else { [o, x] }
+            };
+            let wide = Interval::from_bounds(0.0, over);
+            let boxed = read(arc, place(wide));
+            let budget = SymBudget {
+                max_terms: 512,
+                max_degree: 16,
+            };
+            let (symbolic, _) = sym::with_session(budget, || {
+                let o = Sym::<Interval>::zero();
+                let x = Sym::param_over(sym::ParamSymbol::new(1), wide, 0.0, over);
+                read(arc, if along { [x, o] } else { [o, x] })
+            });
+            for (lane, got) in [("Interval", boxed), ("Sym<Interval>", symbolic)] {
+                if got != point {
+                    parted.push(format!(
+                        "arc {arc}, box along {along}, {lane}: {got:?}, f64 {point:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(parted.is_empty(), "the lanes part: {parted:#?}");
+}
