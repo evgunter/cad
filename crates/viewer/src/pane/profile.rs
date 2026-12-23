@@ -2158,6 +2158,288 @@ mod tests {
         );
     }
 
+    /// How `steps` stand alone under the preview: 0 clean or still open,
+    /// 1 invalid, 2 refused.
+    fn review_stands(steps: &[Step<f64>]) -> u8 {
+        let tol = Tol::witness();
+        match sketch::preview(sketch::profile_plane(), &[steps.to_vec()], tol, 1.0e-4) {
+            Err(error) if error.is_unfinished() => 0,
+            Err(_) => 2,
+            Ok(drawn) => match drawn.hold() {
+                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => 0,
+                Some(PreviewHold::Invalid(_)) => 1,
+                Some(PreviewHold::Refusal(_)) => 2,
+            },
+        }
+    }
+
+    /// **Review: `Add step` writes no step that is refused where a line
+    /// would have been taken**, after every clean open chain of placed
+    /// verbs, up to three past `start at`.
+    #[test]
+    fn review_add_step_writes_nothing_refused_where_a_line_is_taken() {
+        let tol = Tol::witness();
+        let place = |verb, tip, before: &[Step<f64>]| {
+            sketch::placed_step(
+                (verb, tip),
+                None,
+                (before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            )
+        };
+        let mut chains = vec![vec![Step::At(Point2::new(0.0, 0.0))]];
+        let (mut bad, mut tried) = (Vec::new(), 0);
+        for depth in 0..3 {
+            let mut grown = Vec::new();
+            for chain in &chains {
+                let tip = sketch::tip_state_at(chain, chain.len(), tol);
+                for &verb in Verb::ALL {
+                    if tip.is_none() || sketch::admits_at(tip, verb).is_err() {
+                        continue;
+                    }
+                    let mut next = chain.clone();
+                    next.push(place(verb, tip, chain));
+                    let after = sketch::tip_state_at(&next, next.len(), tol);
+                    if review_stands(&next) != 0 || matches!(after, None | Some(TipState::Closed)) {
+                        continue;
+                    }
+                    if let Some((picked, at)) = super::next_step(&next, after) {
+                        tried += 1;
+                        let with = |verb| {
+                            let mut with = next.clone();
+                            with.push(place(verb, Some(at), &next));
+                            with
+                        };
+                        let wrote = with(picked);
+                        let line = sketch::admits_at(after, Verb::LineTo).is_ok()
+                            && review_stands(&with(Verb::LineTo)) == 0;
+                        if review_stands(&wrote) != 0 && line {
+                            bad.push(format!("{wrote:?}"));
+                        }
+                    }
+                    grown.push(next);
+                }
+            }
+            if depth < 2 {
+                chains = grown;
+            }
+        }
+        assert!(tried > 20, "premise: {tried}");
+        assert!(
+            bad.is_empty(),
+            "{} of {tried}:\n{}",
+            bad.len(),
+            bad.join("\n")
+        );
+    }
+
+    /// The arcs a step draws.
+    fn review_arcs(step: &Step<f64>) -> Vec<pncad::profile::ArcData<f64>> {
+        match *step {
+            Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
+                vec![spec]
+            }
+            Step::ArcFilletArc { spec, spec2, .. } => vec![spec, spec2],
+            _ => vec![],
+        }
+    }
+
+    /// **Review: an arc whose verb is changed still turns the way it
+    /// did**: its centre, end and radius are kept, so its side is too.
+    #[test]
+    fn review_a_changed_verb_keeps_the_way_an_arc_turns() {
+        use pncad::geom_core::ArcSweep;
+        use pncad::profile::{ArcData, ArcSide};
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let target = Target::Point(Point2::new(0.02, 0.02));
+        let mut turned = Vec::new();
+        for spec in [
+            ArcData::Center {
+                c: Point2::new(0.02, 0.01),
+                winding: ArcSweep::Cw,
+                target,
+            },
+            ArcData::Center {
+                c: Point2::new(0.02, 0.01),
+                winding: ArcSweep::Ccw,
+                target,
+            },
+            ArcData::Radius {
+                r: 0.01,
+                side: ArcSide::Left,
+            },
+            ArcData::Radius {
+                r: 0.01,
+                side: ArcSide::Right,
+            },
+            ArcData::Bulge { target, b: 0.4 },
+            ArcData::Bulge { target, b: -0.4 },
+        ] {
+            let was = [
+                Step::ArcTo(spec),
+                Step::ArcFillet {
+                    spec,
+                    radius: 0.001,
+                },
+                Step::FilletArc {
+                    radius: 0.001,
+                    spec,
+                },
+            ];
+            for was in was {
+                for verb in [
+                    Verb::ArcTo,
+                    Verb::ArcFillet,
+                    Verb::FilletArc,
+                    Verb::ArcFilletArc,
+                ] {
+                    let state = sketch::tip_state_at(&before, before.len(), tol);
+                    if verb == was.verb() || sketch::admits_at(state, verb).is_err() {
+                        continue;
+                    }
+                    let now = sketch::placed_step(
+                        (verb, state),
+                        Some(&was),
+                        (&before, &[]),
+                        None,
+                        Notation::DEFAULT,
+                        tol,
+                    );
+                    let at =
+                        usize::from(was.verb() == Verb::FilletArc && verb == Verb::ArcFilletArc);
+                    let kept = review_arcs(&now)[at];
+                    if kept.mode() == spec.mode() && format!("{kept:?}") != format!("{spec:?}") {
+                        turned.push(format!("{} -> {verb:?}: {spec:?} -> {kept:?}", was.verb()));
+                    }
+                }
+            }
+        }
+        assert!(
+            turned.is_empty(),
+            "{}:\n{}",
+            turned.len(),
+            turned.join("\n")
+        );
+    }
+
+    /// **Review: an arc about a centre whose end is switched to the start
+    /// is no worse than main's**, which placed the centre again.
+    #[test]
+    fn review_an_arcs_end_switched_to_the_start_still_builds() {
+        use pncad::geom_core::ArcSweep;
+        use pncad::profile::ArcData;
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let (mut bad, mut tried) = (Vec::new(), 0);
+        for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+            let spec = |target| {
+                Step::ArcTo(ArcData::Center {
+                    c: Point2::new(0.01, 0.0),
+                    winding,
+                    target,
+                })
+            };
+            // A quarter turn from (20, 0) to (10, 10), about (10, 0).
+            let was = spec(Target::Point(Point2::new(0.01, 0.01)));
+            let mut with = before.to_vec();
+            with.push(was);
+            if review_stands(&with) != 0 {
+                eprintln!("{winding:?}: not a premise");
+                continue;
+            }
+            tried += 1;
+            let now = sketch::replaced(
+                &was,
+                &spec(Target::Start),
+                (&before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            )
+            .expect("the form moved");
+            with.pop();
+            with.push(now);
+            if review_stands(&with) != 0 {
+                bad.push(format!("{now:?}"));
+            }
+        }
+        assert!(tried > 0, "premise");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// **Review: no arc form change is refused where placing the new form
+    /// afresh, as main did, builds**: a kept number costs no loop.
+    #[test]
+    fn review_no_form_change_is_refused_where_a_fresh_placing_builds() {
+        use pncad::geom_core::ArcSweep;
+        use pncad::profile::{ArcData, ArcMode, TargetKind};
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let end = Target::Point(Point2::new(0.016, 0.012));
+        let (mut bad, mut tried) = (Vec::new(), 0);
+        let centre = Point2::new(0.012, 0.004);
+        for spec in [
+            ArcData::Center {
+                c: centre,
+                winding: ArcSweep::Ccw,
+                target: end,
+            },
+            ArcData::Bulge {
+                target: end,
+                b: 0.4,
+            },
+            ArcData::Via {
+                q: Point2::new(0.021, 0.006),
+                target: end,
+            },
+        ] {
+            let was = Step::ArcTo(spec);
+            let stands = |step| review_stands(&[&before[..], &[step]].concat());
+            assert_eq!(stands(was), 0, "premise: {spec:?}");
+            for mode in [
+                ArcMode::Center,
+                ArcMode::Bulge,
+                ArcMode::Via,
+                ArcMode::Radius,
+            ] {
+                for kind in [TargetKind::Point, TargetKind::Start] {
+                    let mut to = if mode == spec.mode() {
+                        spec
+                    } else {
+                        sketch::fresh_arc(mode)
+                    };
+                    if let Some(at) = to.target_mut() {
+                        if at.kind() != kind {
+                            *at = sketch::fresh_target(kind);
+                        }
+                    }
+                    let to = Step::ArcTo(to);
+                    let around = (&before[..], &[][..]);
+                    let Some(now) =
+                        sketch::replaced(&was, &to, around, None, Notation::DEFAULT, tol)
+                    else {
+                        continue;
+                    };
+                    let main = sketch::placed(to, None, around, None, Notation::DEFAULT, tol);
+                    tried += 1;
+                    if stands(main) == 0 && stands(now) != 0 {
+                        bad.push(format!("{spec:?}\n  now  {now:?}\n  main {main:?}"));
+                    }
+                }
+            }
+        }
+        assert!(tried > 5, "premise: {tried}");
+        assert!(
+            bad.is_empty(),
+            "{} of {tried}:\n{}",
+            bad.len(),
+            bad.join("\n")
+        );
+    }
+
     /// [`super::step_rows_ui`] over steps at plain numbers, its fields
     /// written back in place.
     fn path_steps_ui(
