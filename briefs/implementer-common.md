@@ -77,7 +77,13 @@ your prompt) says what to build. This file says how.
     (`the_lanes_record_alike_at_the_nominal_interval`, at least
     `boss_union`, `crossing_slots`, `die_pips`, `plate_param`,
     `kiss_carry`), and the rows that drive a Boolean over a box
-    (`a_tilted_cut_is_read_through_the_door_interval`);
+    (`a_tilted_cut_is_read_through_the_door_interval`). `loft_prism` is
+    red on main (`b377fe3537b`, 2026-12-23): `f64`'s
+    `pcurve_interval_meter` against the box lane's `session_box_reach`,
+    BOXFINISH's row
+    `main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`.
+    Leave out `cut_cylinder` and `die_composed_tour`, which run for most
+    of an hour or more, and say in the body that you did;
   - a decision that is dropped from the record, moved off it or asked
     in a search (`k_stats::detached`, `trial`, `read_in_turn`): the rows
     that compare the symbolic log across two builds, `editor-core`'s slow
