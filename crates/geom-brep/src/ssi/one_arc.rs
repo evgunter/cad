@@ -1887,6 +1887,37 @@ mod tests {
         assert_eq!(found, Err(Shortfall::Count(4)));
     }
 
+    /// **A second arc beside a row just into the partner is counted.**
+    /// `z = −(x − a)(x − ¼)` at `a = 2⁻³²`: the wall's side `x = 0` stands
+    /// `2⁻³⁴` under the plane, within ε, and one arc runs beside it at
+    /// `a`, another at `¼`. A window holding the first alone reads one
+    /// arc; one that reaches the second reads their four ends and is
+    /// refused by its count, the side's one sign speaking for its own edge
+    /// and no other. Red under a side's sign taken for the window's.
+    #[test]
+    fn a_second_arc_beside_a_row_just_in_is_counted() {
+        let (a, b) = (2f64.powi(-32), 0.25);
+        let wall = biq(
+            [-a * b, 0.5 * (a + b) - a * b, (a + b) - a * b - 1.0],
+            [0.0; 3],
+        );
+        let boxes = NurbsBoxes::new(&wall);
+        let whole = rect((0.0, 1.0), (0.0, 1.0));
+        let pc = across(a, 1);
+        for (reach, want) in [(0.125, Ok(())), (1.0, Err(Shortfall::Count(4)))] {
+            let ws = windows(&pc, (reach, 0.1));
+            let r = super::meet(ws[0].0.rect, whole).unwrap();
+            assert_eq!(
+                boundary_zeros(&boxes, &ground(), r),
+                Some(if want.is_ok() { 2 } else { 4 }),
+                "{reach}"
+            );
+            let ends = ends_on(&wall, &pc);
+            let found = one_arc(&boxes, &ground(), (whole, band()), &pc, &ws, ends);
+            assert_eq!(found, want, "{reach}");
+        }
+    }
+
     /// **Consecutive windows must share their piece.** Cut the same
     /// pcurve into two spans with a pad across the gap that keeps each
     /// window on one arc: the lower window holds one arc's ends, the
