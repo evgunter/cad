@@ -1,0 +1,1198 @@
+test	ask	ran	leaf	faces	w_over_l	verdict
+a_boxed_lofts_placements_finish_at_the_walks_take	1	ran		6	0.03922	Embedded, 0 splits, 0.11s
+a_boxed_lofts_placements_finish_at_the_walks_take	0	same		6	0.03922	Embedded, 0 splits, 0.11s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	1	ran	leaf open [0.000000e0,9.375000e-2]	9	0.1859	Embedded, 54 splits, 0.18s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	2	ran	leaf open [0.000000e0,9.375000e-2]	15	0.1859	Embedded, 464 splits, 0.39s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	3	ran	leaf open [1.406250e-1,1.875000e-1]	9	0.09358	Embedded, 60 splits, 0.24s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	4	ran	leaf open [1.406250e-1,1.875000e-1]	15	0.09358	Embedded, 472 splits, 0.35s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	5	ran	leaf open [9.375000e-2,1.171875e-1]	9	0.04685	Embedded, 56 splits, 0.26s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	6	ran	leaf open [9.375000e-2,1.171875e-1]	15	0.04685	Embedded, 468 splits, 0.38s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	7	ran	leaf open [1.289062e-1,1.406250e-1]	9	0.02343	Embedded, 60 splits, 0.25s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	8	ran	leaf open [1.289062e-1,1.406250e-1]	15	0.02343	Embedded, 472 splits, 0.40s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	9	ran	leaf open [1.171875e-1,1.230469e-1]	9	0.01172	Embedded, 60 splits, 0.20s
+a_flip_on_a_body_with_a_round_hole_is_refused_named	10	ran	leaf open [1.171875e-1,1.230469e-1]	15	0.01172	Embedded, 472 splits, 0.35s
+a_slab_placed_then_unioned_certifies_in_one_leaf	1	ran	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	0	same	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	0	same	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	2	ran	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	3	ran	leaf open [-1.000000e-9,1.000000e-9]	6	1e-09	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	0	same	leaf open [-1.000000e-9,1.000000e-9]	6	1e-09	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	0	same	leaf open [-1.000000e-9,1.000000e-9]	6	1e-09	Embedded, 20 splits, 0.01s
+a_slab_placed_then_unioned_certifies_in_one_leaf	4	ran	leaf open [-1.000000e-9,1.000000e-9]	6	1e-09	Embedded, 20 splits, 0.01s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	1	ran	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.02s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	2	ran	leaf open [-1.000000e-4,1.000000e-4]	6	0.0001	Embedded, 20 splits, 0.02s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	3	ran	leaf open [-1.000000e-3,1.000000e-3]	6	0.001	Embedded, 20 splits, 0.01s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	4	ran	leaf open [-3.000000e-3,3.000000e-3]	6	0.003	Embedded, 20 splits, 0.01s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	5	ran	leaf open [-1.000000e-2,1.000000e-2]	6	0.01	Embedded, 20 splits, 0.02s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	6	ran	leaf open [-2.500000e-2,2.500000e-2]	6	0.02499	Embedded, 20 splits, 0.01s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	7	ran	leaf open [-5.000000e-2,5.000000e-2]	6	0.04994	Embedded, 36 splits, 0.03s
+a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip	8	ran	leaf open [-1.000000e-1,1.000000e-1]	6	0.0995	Embedded, 28 splits, 0.03s
+a_slab_under_a_union_certifies_in_one_leaf	1	ran	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.02s
+a_slab_under_a_union_certifies_in_one_leaf	2	ran	leaf open [-1.000000e-9,1.000000e-9]	6	1e-09	Embedded, 20 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	1	ran	leaf open [-2.500000e-2,2.500000e-2]	6	0.02381	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	2	ran	leaf open [-2.500000e-2,2.500000e-2]	6	0.05281	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	3	ran	leaf open [-5.000000e-2,5.000000e-2]	6	0.04762	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	4	ran	leaf open [-5.000000e-2,5.000000e-2]	6	0.1061	Embedded, 20 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	5	ran	leaf shut [-2.500000e-2,2.500000e-2]	6	0.04845	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	6	ran	leaf shut [-2.500000e-2,0.000000e0]	6	0.02425	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	7	ran	leaf shut [-2.500000e-2,0.000000e0]	6	0.2051	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	8	ran	leaf shut [0.000000e0,2.500000e-2]	6	0.0242	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	9	ran	leaf shut [0.000000e0,2.500000e-2]	6	0.1989	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	10	ran	leaf shut [-2.500000e-2,-1.250000e-2]	6	0.01213	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	11	ran	leaf shut [-2.500000e-2,-1.250000e-2]	6	0.1051	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	12	ran	leaf shut [-1.250000e-2,0.000000e0]	6	0.01212	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	13	ran	leaf shut [-1.250000e-2,0.000000e0]	6	0.1035	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	14	ran	leaf shut [0.000000e0,1.250000e-2]	6	0.01211	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	15	ran	leaf shut [0.000000e0,1.250000e-2]	6	0.1019	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	16	ran	leaf shut [1.250000e-2,2.500000e-2]	6	0.01209	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	17	ran	leaf shut [1.250000e-2,2.500000e-2]	6	0.1003	Embedded, 18 splits, 0.05s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	18	ran	leaf shut [-5.000000e-2,5.000000e-2]	6	0.0969	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	19	ran	leaf shut [-5.000000e-2,0.000000e0]	6	0.04856	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	20	ran	leaf shut [0.000000e0,5.000000e-2]	6	0.04835	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	21	ran	leaf shut [-5.000000e-2,-2.500000e-2]	6	0.02431	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	22	ran	leaf shut [-5.000000e-2,-2.500000e-2]	6	0.2117	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [-2.500000e-2,0.000000e0]	6	0.02425	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [-2.500000e-2,0.000000e0]	6	0.2051	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [0.000000e0,2.500000e-2]	6	0.0242	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [0.000000e0,2.500000e-2]	6	0.1989	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	23	ran	leaf shut [2.500000e-2,5.000000e-2]	6	0.02415	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	24	ran	leaf shut [2.500000e-2,5.000000e-2]	6	0.193	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	25	ran	leaf shut [-5.000000e-2,-3.750000e-2]	6	0.01216	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	26	ran	leaf shut [-5.000000e-2,-3.750000e-2]	6	0.1086	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	27	ran	leaf shut [-3.750000e-2,-2.500000e-2]	6	0.01215	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	28	ran	leaf shut [-3.750000e-2,-2.500000e-2]	6	0.1068	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [-2.500000e-2,-1.250000e-2]	6	0.01213	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [-2.500000e-2,-1.250000e-2]	6	0.1051	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [-1.250000e-2,0.000000e0]	6	0.01212	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [-1.250000e-2,0.000000e0]	6	0.1035	Embedded, 18 splits, 0.02s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [0.000000e0,1.250000e-2]	6	0.01211	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [0.000000e0,1.250000e-2]	6	0.1019	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [1.250000e-2,2.500000e-2]	6	0.01209	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	0	same	leaf shut [1.250000e-2,2.500000e-2]	6	0.1003	Embedded, 18 splits, 0.05s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	29	ran	leaf shut [2.500000e-2,3.750000e-2]	6	0.01208	Embedded, 18 splits, 0.01s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	30	ran	leaf shut [2.500000e-2,3.750000e-2]	6	0.09877	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	31	ran	leaf shut [3.750000e-2,5.000000e-2]	6	0.01207	Embedded, 18 splits, 0.03s
+a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk	32	ran	leaf shut [3.750000e-2,5.000000e-2]	6	0.0973	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	1	ran	leaf shut [-2.000000e-1,2.000000e-1]	6	0.3876	Embedded, 20 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	2	ran	leaf shut [-2.000000e-1,0.000000e0]	6	0.1956	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	3	ran	leaf shut [0.000000e0,2.000000e-1]	6	0.1924	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	4	ran	leaf shut [-2.000000e-1,-1.000000e-1]	6	0.09833	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	5	ran	leaf shut [-1.000000e-1,0.000000e0]	6	0.09733	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	6	ran	leaf shut [0.000000e0,1.000000e-1]	6	0.09652	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	7	ran	leaf shut [1.000000e-1,2.000000e-1]	6	0.0959	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	8	ran	leaf shut [-2.000000e-1,-1.500000e-1]	6	0.0493	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	9	ran	leaf shut [-2.000000e-1,-1.500000e-1]	6	0.4932	Pairs 11v3/12v3, 65518 splits, 4.58s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	10	ran	half1 shut [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.02469	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	11	ran	half1 shut [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.2615	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	12	ran	half1 shut [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.02462	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	13	ran	half1 shut [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.2518	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	14	ran	leaf shut [-1.500000e-1,-1.000000e-1]	6	0.04903	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	15	ran	leaf shut [-1.500000e-1,-1.000000e-1]	6	0.4593	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	16	ran	leaf shut [-1.000000e-1,-5.000000e-2]	6	0.04879	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	17	ran	leaf shut [-5.000000e-2,0.000000e0]	6	0.04856	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	18	ran	leaf shut [0.000000e0,5.000000e-2]	6	0.04835	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	19	ran	leaf shut [5.000000e-2,1.000000e-1]	6	0.04817	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	20	ran	leaf shut [1.000000e-1,1.500000e-1]	6	0.04801	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	21	ran	leaf shut [1.500000e-1,2.000000e-1]	6	0.04789	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	22	ran	leaf shut [-1.500000e-1,-1.250000e-1]	6	0.02455	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	23	ran	leaf shut [-1.500000e-1,-1.250000e-1]	6	0.2427	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	24	ran	leaf shut [-1.250000e-1,-1.000000e-1]	6	0.02448	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	25	ran	leaf shut [-1.250000e-1,-1.000000e-1]	6	0.2342	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	26	ran	leaf shut [-1.000000e-1,-7.500000e-2]	6	0.02442	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	27	ran	leaf shut [-1.000000e-1,-7.500000e-2]	6	0.2262	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	28	ran	leaf shut [-7.500000e-2,-5.000000e-2]	6	0.02436	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	29	ran	leaf shut [-7.500000e-2,-5.000000e-2]	6	0.2188	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	30	ran	leaf shut [-5.000000e-2,-2.500000e-2]	6	0.02431	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	31	ran	leaf shut [-5.000000e-2,-2.500000e-2]	6	0.2117	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	32	ran	leaf shut [-2.500000e-2,0.000000e0]	6	0.02425	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	33	ran	leaf shut [-2.500000e-2,0.000000e0]	6	0.2051	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	34	ran	leaf shut [0.000000e0,2.500000e-2]	6	0.0242	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	35	ran	leaf shut [0.000000e0,2.500000e-2]	6	0.1989	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	36	ran	leaf shut [2.500000e-2,5.000000e-2]	6	0.02415	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	37	ran	leaf shut [2.500000e-2,5.000000e-2]	6	0.193	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	38	ran	leaf shut [5.000000e-2,7.500000e-2]	6	0.02411	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	39	ran	leaf shut [5.000000e-2,7.500000e-2]	6	0.1874	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	40	ran	leaf shut [7.500000e-2,1.000000e-1]	6	0.02407	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	41	ran	leaf shut [7.500000e-2,1.000000e-1]	6	0.1822	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	42	ran	leaf shut [1.000000e-1,1.250000e-1]	6	0.02403	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	43	ran	leaf shut [1.000000e-1,1.250000e-1]	6	0.1772	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	44	ran	leaf shut [1.250000e-1,1.500000e-1]	6	0.02399	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	45	ran	leaf shut [1.250000e-1,1.500000e-1]	6	0.1725	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	46	ran	leaf shut [1.500000e-1,1.750000e-1]	6	0.02396	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	47	ran	leaf shut [1.750000e-1,2.000000e-1]	6	0.02393	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	48	ran	leaf shut [-2.000000e-1,-1.875000e-1]	6	0.01235	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	49	ran	leaf shut [-2.000000e-1,-1.875000e-1]	6	0.1348	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	50	ran	leaf shut [-1.875000e-1,-1.750000e-1]	6	0.01234	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	51	ran	leaf shut [-1.875000e-1,-1.750000e-1]	6	0.1322	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	52	ran	leaf shut [-1.750000e-1,-1.625000e-1]	6	0.01232	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	53	ran	leaf shut [-1.750000e-1,-1.625000e-1]	6	0.1297	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	54	ran	leaf shut [-1.625000e-1,-1.500000e-1]	6	0.0123	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	55	ran	leaf shut [-1.625000e-1,-1.500000e-1]	6	0.1273	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	56	ran	leaf shut [-1.500000e-1,-1.375000e-1]	6	0.01228	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	57	ran	leaf shut [-1.500000e-1,-1.375000e-1]	6	0.1249	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	58	ran	leaf shut [-1.375000e-1,-1.250000e-1]	6	0.01227	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	59	ran	leaf shut [-1.375000e-1,-1.250000e-1]	6	0.1226	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	60	ran	leaf shut [-1.250000e-1,-1.125000e-1]	6	0.01225	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	61	ran	leaf shut [-1.250000e-1,-1.125000e-1]	6	0.1204	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	62	ran	leaf shut [-1.125000e-1,-1.000000e-1]	6	0.01223	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	63	ran	leaf shut [-1.125000e-1,-1.000000e-1]	6	0.1183	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	64	ran	leaf shut [-1.000000e-1,-8.750000e-2]	6	0.01222	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	65	ran	leaf shut [-1.000000e-1,-8.750000e-2]	6	0.1162	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	66	ran	leaf shut [-8.750000e-2,-7.500000e-2]	6	0.0122	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	67	ran	leaf shut [-8.750000e-2,-7.500000e-2]	6	0.1142	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	68	ran	leaf shut [-7.500000e-2,-6.250000e-2]	6	0.01219	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	69	ran	leaf shut [-7.500000e-2,-6.250000e-2]	6	0.1123	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	70	ran	leaf shut [-6.250000e-2,-5.000000e-2]	6	0.01217	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	71	ran	leaf shut [-6.250000e-2,-5.000000e-2]	6	0.1104	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	72	ran	leaf shut [-5.000000e-2,-3.750000e-2]	6	0.01216	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	73	ran	leaf shut [-5.000000e-2,-3.750000e-2]	6	0.1086	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	74	ran	leaf shut [-3.750000e-2,-2.500000e-2]	6	0.01215	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	75	ran	leaf shut [-3.750000e-2,-2.500000e-2]	6	0.1068	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	76	ran	leaf shut [-2.500000e-2,-1.250000e-2]	6	0.01213	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	77	ran	leaf shut [-2.500000e-2,-1.250000e-2]	6	0.1051	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	78	ran	leaf shut [-1.250000e-2,0.000000e0]	6	0.01212	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	79	ran	leaf shut [-1.250000e-2,0.000000e0]	6	0.1035	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	80	ran	leaf shut [0.000000e0,1.250000e-2]	6	0.01211	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	81	ran	leaf shut [0.000000e0,1.250000e-2]	6	0.1019	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	82	ran	leaf shut [1.250000e-2,2.500000e-2]	6	0.01209	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	83	ran	leaf shut [1.250000e-2,2.500000e-2]	6	0.1003	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	84	ran	leaf shut [2.500000e-2,3.750000e-2]	6	0.01208	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	85	ran	leaf shut [2.500000e-2,3.750000e-2]	6	0.09877	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	86	ran	leaf shut [3.750000e-2,5.000000e-2]	6	0.01207	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	87	ran	leaf shut [3.750000e-2,5.000000e-2]	6	0.0973	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	88	ran	leaf shut [5.000000e-2,6.250000e-2]	6	0.01206	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	89	ran	leaf shut [5.000000e-2,6.250000e-2]	6	0.09587	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	90	ran	leaf shut [6.250000e-2,7.500000e-2]	6	0.01205	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	91	ran	leaf shut [6.250000e-2,7.500000e-2]	6	0.09448	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	92	ran	leaf shut [7.500000e-2,8.750000e-2]	6	0.01204	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	93	ran	leaf shut [7.500000e-2,8.750000e-2]	6	0.09312	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	94	ran	leaf shut [8.750000e-2,1.000000e-1]	6	0.01203	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	95	ran	leaf shut [8.750000e-2,1.000000e-1]	6	0.09181	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	96	ran	leaf shut [1.000000e-1,1.125000e-1]	6	0.01202	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	97	ran	leaf shut [1.000000e-1,1.125000e-1]	6	0.09053	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	98	ran	leaf shut [1.125000e-1,1.250000e-1]	6	0.01201	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	99	ran	leaf shut [1.125000e-1,1.250000e-1]	6	0.08929	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	100	ran	leaf shut [1.500000e-1,1.625000e-1]	6	0.01198	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	101	ran	leaf shut [1.500000e-1,1.625000e-1]	6	0.08577	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	102	ran	leaf shut [1.625000e-1,1.750000e-1]	6	0.01198	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	103	ran	leaf shut [1.625000e-1,1.750000e-1]	6	0.08466	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	104	ran	leaf shut [1.750000e-1,1.875000e-1]	6	0.01197	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	105	ran	leaf shut [1.750000e-1,1.875000e-1]	6	0.08358	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	106	ran	leaf shut [1.875000e-1,2.000000e-1]	6	0.01196	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	107	ran	leaf shut [1.875000e-1,2.000000e-1]	6	0.08253	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	108	ran	leaf shut [-2.000000e-1,-1.937500e-1]	6	0.006179	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	109	ran	leaf shut [-2.000000e-1,-1.937500e-1]	6	0.06848	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	110	ran	leaf shut [-1.937500e-1,-1.875000e-1]	6	0.006174	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	111	ran	leaf shut [-1.937500e-1,-1.875000e-1]	6	0.0678	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	112	ran	leaf shut [-1.875000e-1,-1.812500e-1]	6	0.00617	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	113	ran	leaf shut [-1.875000e-1,-1.812500e-1]	6	0.06713	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	114	ran	leaf shut [-1.812500e-1,-1.750000e-1]	6	0.006166	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	115	ran	leaf shut [-1.812500e-1,-1.750000e-1]	6	0.06648	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	116	ran	leaf shut [-1.750000e-1,-1.687500e-1]	6	0.006161	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	117	ran	leaf shut [-1.750000e-1,-1.687500e-1]	6	0.06584	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	118	ran	leaf shut [-1.687500e-1,-1.625000e-1]	6	0.006157	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	119	ran	leaf shut [-1.687500e-1,-1.625000e-1]	6	0.0652	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	120	ran	leaf shut [-1.625000e-1,-1.562500e-1]	6	0.006152	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	121	ran	leaf shut [-1.625000e-1,-1.562500e-1]	6	0.06458	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	122	ran	leaf shut [-1.562500e-1,-1.500000e-1]	6	0.006148	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	123	ran	leaf shut [-1.562500e-1,-1.500000e-1]	6	0.06397	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	124	ran	leaf shut [-1.500000e-1,-1.437500e-1]	6	0.006144	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	125	ran	leaf shut [-1.500000e-1,-1.437500e-1]	6	0.06337	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	126	ran	leaf shut [-1.437500e-1,-1.375000e-1]	6	0.00614	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	127	ran	leaf shut [-1.437500e-1,-1.375000e-1]	6	0.06278	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	128	ran	leaf shut [-2.000000e-1,-1.968750e-1]	6	0.00309	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	129	ran	leaf shut [-2.000000e-1,-1.968750e-1]	6	0.03451	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	130	ran	leaf shut [-1.968750e-1,-1.937500e-1]	6	0.003089	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	131	ran	leaf shut [-1.968750e-1,-1.937500e-1]	6	0.03434	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	132	ran	leaf shut [-1.937500e-1,-1.906250e-1]	6	0.003088	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	133	ran	leaf shut [-1.937500e-1,-1.906250e-1]	6	0.03417	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	134	ran	leaf shut [-1.906250e-1,-1.875000e-1]	6	0.003087	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	135	ran	leaf shut [-1.906250e-1,-1.875000e-1]	6	0.034	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	136	ran	leaf shut [-1.875000e-1,-1.843750e-1]	6	0.003086	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	137	ran	leaf shut [-1.875000e-1,-1.843750e-1]	6	0.03383	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	138	ran	leaf shut [-1.843750e-1,-1.812500e-1]	6	0.003084	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	139	ran	leaf shut [-1.843750e-1,-1.812500e-1]	6	0.03366	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	140	ran	leaf shut [-1.812500e-1,-1.781250e-1]	6	0.003083	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	141	ran	leaf shut [-1.812500e-1,-1.781250e-1]	6	0.0335	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	142	ran	leaf shut [-1.781250e-1,-1.750000e-1]	6	0.003082	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	143	ran	leaf shut [-1.781250e-1,-1.750000e-1]	6	0.03333	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	144	ran	leaf shut [-1.750000e-1,-1.718750e-1]	6	0.003081	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	145	ran	leaf shut [-1.750000e-1,-1.718750e-1]	6	0.03317	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	146	ran	leaf shut [-1.718750e-1,-1.687500e-1]	6	0.00308	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	147	ran	leaf shut [-1.718750e-1,-1.687500e-1]	6	0.03301	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	148	ran	leaf shut [-2.000000e-1,-1.984375e-1]	6	0.001545	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	149	ran	leaf shut [-2.000000e-1,-1.984375e-1]	6	0.01732	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	150	ran	leaf shut [-1.984375e-1,-1.968750e-1]	6	0.001545	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	151	ran	leaf shut [-1.984375e-1,-1.968750e-1]	6	0.01728	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	152	ran	leaf shut [-1.968750e-1,-1.953125e-1]	6	0.001545	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	153	ran	leaf shut [-1.968750e-1,-1.953125e-1]	6	0.01724	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	154	ran	leaf shut [-1.953125e-1,-1.937500e-1]	6	0.001544	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	155	ran	leaf shut [-1.953125e-1,-1.937500e-1]	6	0.01719	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	156	ran	leaf shut [-1.937500e-1,-1.921875e-1]	6	0.001544	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	157	ran	leaf shut [-1.937500e-1,-1.921875e-1]	6	0.01715	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	158	ran	leaf shut [-1.921875e-1,-1.906250e-1]	6	0.001544	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	159	ran	leaf shut [-1.921875e-1,-1.906250e-1]	6	0.01711	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	160	ran	leaf shut [-1.906250e-1,-1.890625e-1]	6	0.001543	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	161	ran	leaf shut [-1.906250e-1,-1.890625e-1]	6	0.01707	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	162	ran	leaf shut [-1.890625e-1,-1.875000e-1]	6	0.001543	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	163	ran	leaf shut [-1.890625e-1,-1.875000e-1]	6	0.01702	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	164	ran	leaf shut [-1.875000e-1,-1.859375e-1]	6	0.001543	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	165	ran	leaf shut [-1.875000e-1,-1.859375e-1]	6	0.01698	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	166	ran	leaf shut [-1.859375e-1,-1.843750e-1]	6	0.001543	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	167	ran	leaf shut [-1.859375e-1,-1.843750e-1]	6	0.01694	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	168	ran	leaf shut [-2.000000e-1,-1.992188e-1]	6	0.0007726	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	169	ran	leaf shut [-2.000000e-1,-1.992188e-1]	6	0.00868	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	170	ran	leaf shut [-1.992188e-1,-1.984375e-1]	6	0.0007726	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	171	ran	leaf shut [-1.992188e-1,-1.984375e-1]	6	0.008669	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	172	ran	leaf shut [-1.984375e-1,-1.976563e-1]	6	0.0007725	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	173	ran	leaf shut [-1.984375e-1,-1.976563e-1]	6	0.008658	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	174	ran	leaf shut [-1.976563e-1,-1.968750e-1]	6	0.0007724	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	175	ran	leaf shut [-1.976563e-1,-1.968750e-1]	6	0.008647	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	176	ran	leaf shut [-1.968750e-1,-1.960938e-1]	6	0.0007723	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	177	ran	leaf shut [-1.968750e-1,-1.960938e-1]	6	0.008636	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	178	ran	leaf shut [-1.960938e-1,-1.953125e-1]	6	0.0007723	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	179	ran	leaf shut [-1.960938e-1,-1.953125e-1]	6	0.008625	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	180	ran	leaf shut [-1.953125e-1,-1.945312e-1]	6	0.0007722	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	181	ran	leaf shut [-1.953125e-1,-1.945312e-1]	6	0.008614	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	182	ran	leaf shut [-1.945312e-1,-1.937500e-1]	6	0.0007721	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	183	ran	leaf shut [-1.945312e-1,-1.937500e-1]	6	0.008603	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	184	ran	leaf shut [-2.000000e-1,-1.996094e-1]	6	0.0003863	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	185	ran	leaf shut [-2.000000e-1,-1.996094e-1]	6	0.004344	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	186	ran	leaf shut [-1.996094e-1,-1.992188e-1]	6	0.0003863	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	187	ran	leaf shut [-1.996094e-1,-1.992188e-1]	6	0.004341	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	188	ran	leaf shut [-1.992188e-1,-1.988281e-1]	6	0.0003863	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	189	ran	leaf shut [-1.992188e-1,-1.988281e-1]	6	0.004339	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	190	ran	leaf shut [-1.988281e-1,-1.984375e-1]	6	0.0003863	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	191	ran	leaf shut [-1.988281e-1,-1.984375e-1]	6	0.004336	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	192	ran	leaf shut [-1.984375e-1,-1.980469e-1]	6	0.0003863	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	193	ran	leaf shut [-1.984375e-1,-1.980469e-1]	6	0.004333	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	194	ran	leaf shut [-1.980469e-1,-1.976563e-1]	6	0.0003862	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	195	ran	leaf shut [-1.980469e-1,-1.976563e-1]	6	0.00433	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	196	ran	leaf shut [-1.976563e-1,-1.972656e-1]	6	0.0003862	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	197	ran	leaf shut [-1.976563e-1,-1.972656e-1]	6	0.004328	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	198	ran	leaf shut [-1.972656e-1,-1.968750e-1]	6	0.0003862	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	199	ran	leaf shut [-1.972656e-1,-1.968750e-1]	6	0.004325	Embedded, 18 splits, 0.05s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	200	ran	leaf shut [-2.000000e-1,-1.998047e-1]	6	0.0001932	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	201	ran	leaf shut [-2.000000e-1,-1.998047e-1]	6	0.002173	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	202	ran	leaf shut [-1.998047e-1,-1.996094e-1]	6	0.0001932	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	203	ran	leaf shut [-1.998047e-1,-1.996094e-1]	6	0.002172	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	204	ran	leaf shut [-1.996094e-1,-1.994141e-1]	6	0.0001932	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	205	ran	leaf shut [-1.996094e-1,-1.994141e-1]	6	0.002172	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	206	ran	leaf shut [-1.994141e-1,-1.992188e-1]	6	0.0001932	Embedded, 18 splits, 0.06s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	207	ran	leaf shut [-1.994141e-1,-1.992188e-1]	6	0.002171	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	208	ran	leaf shut [-1.992188e-1,-1.990234e-1]	6	0.0001931	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	209	ran	leaf shut [-1.992188e-1,-1.990234e-1]	6	0.002171	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	210	ran	leaf shut [-1.990234e-1,-1.988281e-1]	6	0.0001931	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	211	ran	leaf shut [-1.990234e-1,-1.988281e-1]	6	0.00217	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	212	ran	leaf shut [-2.000000e-1,-1.999023e-1]	6	9.658e-05	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	213	ran	leaf shut [-2.000000e-1,-1.999023e-1]	6	0.001087	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	214	ran	leaf shut [-1.999023e-1,-1.998047e-1]	6	9.658e-05	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	215	ran	leaf shut [-1.999023e-1,-1.998047e-1]	6	0.001087	Embedded, 18 splits, 0.03s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	216	ran	leaf open [-2.000000e-1,2.000000e-1]	6	0.1905	Embedded, 20 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	217	ran	leaf open [-2.000000e-1,0.000000e0]	6	0.09524	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	218	ran	leaf open [-2.000000e-1,0.000000e0]	6	0.2425	BandGap 3v1/12v3, 43 splits, 0.30s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	219	ran	half1 open [-2.000000e-1,-1.000000e-1] of [-2.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.05s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	220	ran	half1 open [-2.000000e-1,-1.000000e-1] of [-2.000000e-1,0.000000e0]	6	0.1267	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	221	ran	half1 open [-1.000000e-1,0.000000e0] of [-2.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	222	ran	half1 open [-1.000000e-1,0.000000e0] of [-2.000000e-1,0.000000e0]	6	0.1123	Embedded, 18 splits, 0.05s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	223	ran	leaf open [0.000000e0,2.000000e-1]	6	0.09524	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	224	ran	leaf open [0.000000e0,2.000000e-1]	6	0.1933	Embedded, 36 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	225	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	226	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.06492	Embedded, 18 splits, 0.05s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	227	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.02381	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	228	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.06095	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	229	ran	leaf open [-2.000000e-1,-1.750000e-1]	6	0.0119	Embedded, 18 splits, 0.05s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	230	ran	leaf open [-2.000000e-1,-1.750000e-1]	6	0.03288	Embedded, 18 splits, 0.04s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	231	ran	leaf open [-1.750000e-1,-1.500000e-1]	6	0.0119	Embedded, 18 splits, 0.01s
+a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open	232	ran	leaf open [-1.750000e-1,-1.500000e-1]	6	0.03184	Embedded, 18 splits, 0.02s
+a_union_of_a_block_and_a_boxed_loft_evaluates	1	ran		6	0.03922	Embedded, 0 splits, 0.12s
+a_union_of_a_block_and_a_boxed_loft_evaluates	2	ran		6	0.03922	Embedded, 0 splits, 0.14s
+review_probe_6371_union_after_a_box_extrude	1	ran	leaf open [-1.000000e-6,1.000000e-6]	6	1e-06	Embedded, 20 splits, 0.01s
+review_probe_6371_union_after_a_box_extrude	2	ran	leaf open [-1.000000e-9,1.000000e-9]	6	1e-09	Embedded, 20 splits, 0.01s
+review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided	1	ran		6	0.04762	Embedded, 18 splits, 0.01s
+review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided	2	ran		6	0.1061	Embedded, 20 splits, 0.02s
+review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided	0	same	leaf open [-5.000000e-2,5.000000e-2]	6	0.04762	Embedded, 18 splits, 0.01s
+review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided	0	same	leaf open [-5.000000e-2,5.000000e-2]	6	0.1061	Embedded, 20 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	1	ran	leaf shut [-2.000000e-1,2.000000e-1]	6	0.4191	Pairs 1v1/3v1, 65518 splits, 3.88s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	2	ran	half1 shut [-2.000000e-1,0.000000e0] of [-2.000000e-1,2.000000e-1]	6	0.2131	Embedded, 23 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	3	ran	half1 shut [0.000000e0,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.2062	Embedded, 23 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	4	ran	leaf shut [-2.000000e-1,-1.000000e-1]	6	0.1074	Embedded, 23 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	5	ran	leaf shut [-1.000000e-1,0.000000e0]	6	0.1056	Embedded, 23 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	6	ran	leaf shut [0.000000e0,1.000000e-1]	6	0.1039	Embedded, 23 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	7	ran	leaf shut [1.000000e-1,2.000000e-1]	6	0.1023	Embedded, 19 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	8	ran	leaf shut [-2.000000e-1,-1.500000e-1]	6	0.05395	Embedded, 23 splits, 0.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	9	ran	leaf shut [-2.000000e-1,-1.500000e-1]	6	2.124	BandGap 3v1/6v1, 65518 splits, 4.47s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	10	ran	half1 shut [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.02703	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	11	ran	half1 shut [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	1.334	Pairs 6v1/11v3, 65518 splits, 4.01s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	12	ran	half1 shut [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.02692	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	13	ran	half1 shut [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	1.172	Pairs 11v3/12v3, 65518 splits, 3.81s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	14	ran	half2 shut [-2.000000e-1,-1.875000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.01353	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	15	ran	half2 shut [-2.000000e-1,-1.875000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.7646	Embedded, 25 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	16	ran	half2 shut [-2.000000e-1,-1.875000e-1] of [-2.000000e-1,-1.500000e-1]	10	0.7646	Embedded, 101 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	17	ran	half2 shut [-1.875000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.0135	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	18	ran	half2 shut [-1.875000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.7095	Embedded, 25 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	19	ran	half2 shut [-1.875000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	10	0.7095	Embedded, 99 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	20	ran	half2 shut [-1.750000e-1,-1.625000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.01347	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	21	ran	half2 shut [-1.750000e-1,-1.625000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.6613	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	22	ran	half2 shut [-1.750000e-1,-1.625000e-1] of [-2.000000e-1,-1.500000e-1]	10	0.6613	Embedded, 96 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	23	ran	half2 shut [-1.625000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.01344	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	24	ran	half2 shut [-1.625000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.6187	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	25	ran	half2 shut [-1.625000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	10	0.6187	Embedded, 96 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	26	ran	leaf shut [-1.500000e-1,-1.000000e-1]	6	0.05349	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	27	ran	leaf shut [-1.500000e-1,-1.000000e-1]	6	1.733	BandGap 3v1/6v1, 65518 splits, 4.61s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	28	ran	half1 shut [-1.500000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.0268	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	29	ran	half1 shut [-1.500000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	6	1.043	Pairs 11v3/12v3, 65518 splits, 4.18s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	30	ran	half1 shut [-1.250000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.02669	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	31	ran	half1 shut [-1.250000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.9377	Pairs 11v3/12v3, 65518 splits, 4.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	32	ran	half2 shut [-1.500000e-1,-1.375000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.01342	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	33	ran	half2 shut [-1.500000e-1,-1.375000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.581	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	34	ran	half2 shut [-1.500000e-1,-1.375000e-1] of [-1.500000e-1,-1.000000e-1]	10	0.581	Embedded, 91 splits, 0.17s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	35	ran	half2 shut [-1.375000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.01339	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	36	ran	half2 shut [-1.375000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.5472	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	37	ran	half2 shut [-1.375000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	10	0.5472	Embedded, 83 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	38	ran	half2 shut [-1.250000e-1,-1.125000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.01336	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	39	ran	half2 shut [-1.250000e-1,-1.125000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.5168	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	40	ran	half2 shut [-1.125000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.01333	Embedded, 23 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	41	ran	half2 shut [-1.125000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.4893	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	42	ran	leaf shut [-1.000000e-1,-5.000000e-2]	6	0.05304	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	43	ran	leaf shut [-1.000000e-1,-5.000000e-2]	6	1.453	Pairs 2v1/11v3, 65518 splits, 3.29s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	44	ran	half1 shut [-1.000000e-1,-7.500000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.02657	Embedded, 23 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	45	ran	half1 shut [-1.000000e-1,-7.500000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.8498	Pairs 11v3/12v3, 65518 splits, 4.47s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	46	ran	half1 shut [-7.500000e-2,-5.000000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.02646	Embedded, 23 splits, 0.06s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	47	ran	half1 shut [-7.500000e-2,-5.000000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.7755	Embedded, 47 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	48	ran	half2 shut [-1.000000e-1,-8.750000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.0133	Embedded, 23 splits, 0.09s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	49	ran	half2 shut [-1.000000e-1,-8.750000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.4643	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	50	ran	half2 shut [-8.750000e-2,-7.500000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.01327	Embedded, 23 splits, 0.07s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	51	ran	half2 shut [-8.750000e-2,-7.500000e-2] of [-1.000000e-1,-5.000000e-2]	6	0.4415	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	52	ran	leaf shut [-5.000000e-2,0.000000e0]	6	0.0526	Embedded, 23 splits, 0.07s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	53	ran	leaf shut [-5.000000e-2,0.000000e0]	6	1.243	Pairs 2v1/11v3, 65518 splits, 5.40s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	54	ran	half1 shut [-5.000000e-2,-2.500000e-2] of [-5.000000e-2,0.000000e0]	6	0.02635	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	55	ran	half1 shut [-5.000000e-2,-2.500000e-2] of [-5.000000e-2,0.000000e0]	6	0.7119	Embedded, 47 splits, 0.06s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	56	ran	half1 shut [-2.500000e-2,0.000000e0] of [-5.000000e-2,0.000000e0]	6	0.02624	Embedded, 23 splits, 0.09s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	57	ran	half1 shut [-2.500000e-2,0.000000e0] of [-5.000000e-2,0.000000e0]	6	0.6569	Pairs 11v3/12v3, 65518 splits, 17.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	58	ran	half2 shut [-2.500000e-2,-1.250000e-2] of [-5.000000e-2,0.000000e0]	6	0.01314	Embedded, 23 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	59	ran	half2 shut [-2.500000e-2,-1.250000e-2] of [-5.000000e-2,0.000000e0]	6	0.3522	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	60	ran	half2 shut [-2.500000e-2,-1.250000e-2] of [-5.000000e-2,0.000000e0]	10	0.3522	Embedded, 76 splits, 0.35s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	61	ran	half2 shut [-1.250000e-2,0.000000e0] of [-5.000000e-2,0.000000e0]	6	0.01311	Embedded, 23 splits, 0.09s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	62	ran	half2 shut [-1.250000e-2,0.000000e0] of [-5.000000e-2,0.000000e0]	6	0.3381	Embedded, 18 splits, 0.08s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	63	ran	half2 shut [-1.250000e-2,0.000000e0] of [-5.000000e-2,0.000000e0]	10	0.3381	Embedded, 69 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	64	ran	leaf shut [0.000000e0,5.000000e-2]	6	0.05217	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	65	ran	leaf shut [0.000000e0,5.000000e-2]	6	1.081	Pairs 11v3/12v3, 65518 splits, 6.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	66	ran	half1 shut [0.000000e0,2.500000e-2] of [0.000000e0,5.000000e-2]	6	0.02614	Embedded, 23 splits, 0.09s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	67	ran	half1 shut [0.000000e0,2.500000e-2] of [0.000000e0,5.000000e-2]	6	0.6089	Pairs 11v3/12v3, 65518 splits, 5.90s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	68	ran	half1 shut [2.500000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	6	0.02603	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	69	ran	half1 shut [2.500000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	6	0.5666	Pairs 11v3/12v3, 65518 splits, 3.64s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	70	ran	half2 shut [0.000000e0,1.250000e-2] of [0.000000e0,5.000000e-2]	6	0.01308	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	71	ran	half2 shut [0.000000e0,1.250000e-2] of [0.000000e0,5.000000e-2]	6	0.325	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	72	ran	half2 shut [0.000000e0,1.250000e-2] of [0.000000e0,5.000000e-2]	10	0.325	Embedded, 64 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	73	ran	half2 shut [1.250000e-2,2.500000e-2] of [0.000000e0,5.000000e-2]	6	0.01306	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	74	ran	half2 shut [1.250000e-2,2.500000e-2] of [0.000000e0,5.000000e-2]	6	0.3127	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	75	ran	half2 shut [1.250000e-2,2.500000e-2] of [0.000000e0,5.000000e-2]	10	0.3127	Embedded, 70 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	76	ran	half2 shut [2.500000e-2,3.750000e-2] of [0.000000e0,5.000000e-2]	6	0.01303	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	77	ran	half2 shut [2.500000e-2,3.750000e-2] of [0.000000e0,5.000000e-2]	6	0.3012	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	78	ran	half2 shut [2.500000e-2,3.750000e-2] of [0.000000e0,5.000000e-2]	10	0.3012	Embedded, 76 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	79	ran	half2 shut [3.750000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	6	0.013	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	80	ran	half2 shut [3.750000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	6	0.2904	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	81	ran	half2 shut [3.750000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	10	0.2904	Pairs 11v3/12v3, 65502 splits, 22.93s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	82	ran	half3 shut [3.750000e-2,4.375000e-2] of [0.000000e0,5.000000e-2]	6	0.006505	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	83	ran	half3 shut [3.750000e-2,4.375000e-2] of [0.000000e0,5.000000e-2]	6	0.1498	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	84	ran	half3 shut [3.750000e-2,4.375000e-2] of [0.000000e0,5.000000e-2]	10	0.1498	Embedded, 68 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	85	ran	half3 shut [4.375000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	6	0.006498	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	86	ran	half3 shut [4.375000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	6	0.147	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	87	ran	half3 shut [4.375000e-2,5.000000e-2] of [0.000000e0,5.000000e-2]	10	0.147	Embedded, 68 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	88	ran	leaf shut [5.000000e-2,1.000000e-1]	6	0.05175	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	89	ran	leaf shut [5.000000e-2,1.000000e-1]	6	0.9518	Pairs 11v3/12v3, 65518 splits, 3.58s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	90	ran	half1 shut [5.000000e-2,7.500000e-2] of [5.000000e-2,1.000000e-1]	6	0.02593	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	91	ran	half1 shut [5.000000e-2,7.500000e-2] of [5.000000e-2,1.000000e-1]	6	0.5291	Pairs 11v3/12v3, 65518 splits, 3.50s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	92	ran	half1 shut [7.500000e-2,1.000000e-1] of [5.000000e-2,1.000000e-1]	6	0.02583	Embedded, 23 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	93	ran	half1 shut [7.500000e-2,1.000000e-1] of [5.000000e-2,1.000000e-1]	6	0.4958	Pairs 11v3/12v3, 65518 splits, 4.25s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	94	ran	half1 shut [7.500000e-2,1.000000e-1] of [5.000000e-2,1.000000e-1]	10	0.4958	Pairs 11v3/12v3, 65502 splits, 3.78s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	95	ran	half2 shut [5.000000e-2,6.250000e-2] of [5.000000e-2,1.000000e-1]	6	0.01298	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	96	ran	half2 shut [5.000000e-2,6.250000e-2] of [5.000000e-2,1.000000e-1]	6	0.2802	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	97	ran	half2 shut [5.000000e-2,6.250000e-2] of [5.000000e-2,1.000000e-1]	10	0.2802	Embedded, 58 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	98	ran	half2 shut [6.250000e-2,7.500000e-2] of [5.000000e-2,1.000000e-1]	6	0.01295	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	99	ran	half2 shut [6.250000e-2,7.500000e-2] of [5.000000e-2,1.000000e-1]	6	0.2707	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	100	ran	half2 shut [6.250000e-2,7.500000e-2] of [5.000000e-2,1.000000e-1]	10	0.2707	Embedded, 56 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	101	ran	half2 shut [7.500000e-2,8.750000e-2] of [5.000000e-2,1.000000e-1]	6	0.01293	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	102	ran	half2 shut [7.500000e-2,8.750000e-2] of [5.000000e-2,1.000000e-1]	6	0.2617	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	103	ran	half2 shut [7.500000e-2,8.750000e-2] of [5.000000e-2,1.000000e-1]	10	0.2617	Embedded, 56 splits, 0.10s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	104	ran	half2 shut [8.750000e-2,1.000000e-1] of [5.000000e-2,1.000000e-1]	6	0.0129	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	105	ran	half2 shut [8.750000e-2,1.000000e-1] of [5.000000e-2,1.000000e-1]	6	0.2532	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	106	ran	half2 shut [8.750000e-2,1.000000e-1] of [5.000000e-2,1.000000e-1]	10	0.2532	Embedded, 54 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	107	ran	leaf shut [1.000000e-1,1.500000e-1]	6	0.05135	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	108	ran	leaf shut [1.000000e-1,1.500000e-1]	6	0.8468	Pairs 2v1/11v3, 65518 splits, 3.97s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	109	ran	half1 shut [1.000000e-1,1.250000e-1] of [1.000000e-1,1.500000e-1]	6	0.02573	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	110	ran	half1 shut [1.000000e-1,1.250000e-1] of [1.000000e-1,1.500000e-1]	6	0.4658	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	111	ran	half1 shut [1.000000e-1,1.250000e-1] of [1.000000e-1,1.500000e-1]	10	0.4658	Pairs 11v3/12v3, 65502 splits, 4.35s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	112	ran	half1 shut [1.250000e-1,1.500000e-1] of [1.000000e-1,1.500000e-1]	6	0.02563	Embedded, 20 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	113	ran	half1 shut [1.250000e-1,1.500000e-1] of [1.000000e-1,1.500000e-1]	6	0.4388	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	114	ran	half1 shut [1.250000e-1,1.500000e-1] of [1.000000e-1,1.500000e-1]	10	0.4388	Pairs 4v3/11v3, 65502 splits, 3.18s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	115	ran	half2 shut [1.000000e-1,1.125000e-1] of [1.000000e-1,1.500000e-1]	6	0.01288	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	116	ran	half2 shut [1.000000e-1,1.125000e-1] of [1.000000e-1,1.500000e-1]	6	0.2452	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	117	ran	half2 shut [1.000000e-1,1.125000e-1] of [1.000000e-1,1.500000e-1]	10	0.2452	Embedded, 54 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	118	ran	half2 shut [1.125000e-1,1.250000e-1] of [1.000000e-1,1.500000e-1]	6	0.01285	Embedded, 20 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	119	ran	half2 shut [1.125000e-1,1.250000e-1] of [1.000000e-1,1.500000e-1]	6	0.2376	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	120	ran	half2 shut [1.125000e-1,1.250000e-1] of [1.000000e-1,1.500000e-1]	10	0.2376	Embedded, 56 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	121	ran	half2 shut [1.250000e-1,1.375000e-1] of [1.000000e-1,1.500000e-1]	6	0.01283	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	122	ran	half2 shut [1.250000e-1,1.375000e-1] of [1.000000e-1,1.500000e-1]	6	0.2304	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	123	ran	half2 shut [1.250000e-1,1.375000e-1] of [1.000000e-1,1.500000e-1]	10	0.2304	Embedded, 56 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	124	ran	half2 shut [1.375000e-1,1.500000e-1] of [1.000000e-1,1.500000e-1]	6	0.0128	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	125	ran	half2 shut [1.375000e-1,1.500000e-1] of [1.000000e-1,1.500000e-1]	6	0.2236	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	126	ran	half2 shut [1.375000e-1,1.500000e-1] of [1.000000e-1,1.500000e-1]	10	0.2236	Embedded, 55 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	127	ran	leaf shut [1.500000e-1,2.000000e-1]	6	0.05097	Embedded, 20 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	128	ran	leaf shut [1.500000e-1,2.000000e-1]	6	0.7607	Pairs 11v3/12v3, 65518 splits, 4.58s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	129	ran	half1 shut [1.500000e-1,1.750000e-1] of [1.500000e-1,2.000000e-1]	6	0.02553	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	130	ran	half1 shut [1.500000e-1,1.750000e-1] of [1.500000e-1,2.000000e-1]	6	0.4145	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	131	ran	half1 shut [1.500000e-1,1.750000e-1] of [1.500000e-1,2.000000e-1]	10	0.4145	Pairs 11v3/12v3, 65502 splits, 3.85s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	132	ran	half1 shut [1.750000e-1,2.000000e-1] of [1.500000e-1,2.000000e-1]	6	0.02544	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	133	ran	half1 shut [1.750000e-1,2.000000e-1] of [1.500000e-1,2.000000e-1]	6	0.3925	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	134	ran	half1 shut [1.750000e-1,2.000000e-1] of [1.500000e-1,2.000000e-1]	10	0.3925	Pairs 11v3/12v3, 65502 splits, 3.72s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	135	ran	half2 shut [1.500000e-1,1.625000e-1] of [1.500000e-1,2.000000e-1]	6	0.01278	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	136	ran	half2 shut [1.500000e-1,1.625000e-1] of [1.500000e-1,2.000000e-1]	6	0.2171	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	137	ran	half2 shut [1.500000e-1,1.625000e-1] of [1.500000e-1,2.000000e-1]	10	0.2171	Embedded, 52 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	138	ran	half2 shut [1.625000e-1,1.750000e-1] of [1.500000e-1,2.000000e-1]	6	0.01275	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	139	ran	half2 shut [1.625000e-1,1.750000e-1] of [1.500000e-1,2.000000e-1]	6	0.2109	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	140	ran	half2 shut [1.625000e-1,1.750000e-1] of [1.500000e-1,2.000000e-1]	10	0.2109	Embedded, 51 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	141	ran	half2 shut [1.750000e-1,1.875000e-1] of [1.500000e-1,2.000000e-1]	6	0.01273	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	142	ran	half2 shut [1.750000e-1,1.875000e-1] of [1.500000e-1,2.000000e-1]	6	0.205	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	143	ran	half2 shut [1.750000e-1,1.875000e-1] of [1.500000e-1,2.000000e-1]	10	0.205	Embedded, 51 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	144	ran	half2 shut [1.875000e-1,2.000000e-1] of [1.500000e-1,2.000000e-1]	6	0.01271	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	145	ran	half2 shut [1.875000e-1,2.000000e-1] of [1.500000e-1,2.000000e-1]	6	0.1995	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	146	ran	half2 shut [1.875000e-1,2.000000e-1] of [1.500000e-1,2.000000e-1]	10	0.1995	Embedded, 51 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	147	ran	leaf shut [-7.500000e-2,-6.250000e-2]	6	0.01325	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	148	ran	leaf shut [-7.500000e-2,-6.250000e-2]	6	0.4206	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	149	ran	leaf shut [-6.250000e-2,-5.000000e-2]	6	0.01322	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	150	ran	leaf shut [-6.250000e-2,-5.000000e-2]	6	0.4015	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	151	ran	leaf shut [-5.000000e-2,-3.750000e-2]	6	0.01319	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	152	ran	leaf shut [-5.000000e-2,-3.750000e-2]	6	0.3838	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	153	ran	leaf shut [-3.750000e-2,-2.500000e-2]	6	0.01316	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	154	ran	leaf shut [-3.750000e-2,-2.500000e-2]	6	0.3674	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	155	ran	leaf shut [-3.750000e-2,-2.500000e-2]	10	0.3674	Embedded, 80 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	156	ran	leaf shut [-1.500000e-1,-1.437500e-1]	6	0.006711	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	157	ran	leaf shut [-1.500000e-1,-1.437500e-1]	6	0.308	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	158	ran	leaf shut [-1.500000e-1,-1.437500e-1]	10	0.308	Embedded, 78 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	159	ran	leaf shut [-1.437500e-1,-1.375000e-1]	6	0.006704	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	160	ran	leaf shut [-1.437500e-1,-1.375000e-1]	6	0.2983	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	161	ran	leaf shut [-1.437500e-1,-1.375000e-1]	10	0.2983	Embedded, 78 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	162	ran	leaf shut [-1.375000e-1,-1.312500e-1]	6	0.006697	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	163	ran	leaf shut [-1.375000e-1,-1.312500e-1]	6	0.2892	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	164	ran	leaf shut [-1.375000e-1,-1.312500e-1]	10	0.2892	Embedded, 78 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	165	ran	leaf shut [-1.312500e-1,-1.250000e-1]	6	0.00669	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	166	ran	leaf shut [-1.312500e-1,-1.250000e-1]	6	0.2805	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	167	ran	leaf shut [-1.312500e-1,-1.250000e-1]	10	0.2805	Embedded, 78 splits, 0.22s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	168	ran	leaf shut [-1.250000e-1,-1.187500e-1]	6	0.006683	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	169	ran	leaf shut [-1.250000e-1,-1.187500e-1]	6	0.2723	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	170	ran	leaf shut [-1.250000e-1,-1.187500e-1]	10	0.2723	Embedded, 78 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	171	ran	leaf shut [-1.187500e-1,-1.125000e-1]	6	0.006676	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	172	ran	leaf shut [-1.187500e-1,-1.125000e-1]	6	0.2645	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	173	ran	leaf shut [-1.187500e-1,-1.125000e-1]	10	0.2645	Embedded, 78 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	174	ran	leaf shut [-1.125000e-1,-1.062500e-1]	6	0.006669	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	175	ran	leaf shut [-1.125000e-1,-1.062500e-1]	6	0.2571	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	176	ran	leaf shut [-1.125000e-1,-1.062500e-1]	10	0.2571	Embedded, 78 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	177	ran	leaf shut [-1.062500e-1,-1.000000e-1]	6	0.006661	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	178	ran	leaf shut [-1.062500e-1,-1.000000e-1]	6	0.2501	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	179	ran	leaf shut [-1.062500e-1,-1.000000e-1]	10	0.2501	Embedded, 78 splits, 0.10s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	180	ran	leaf shut [-1.000000e-1,-9.375000e-2]	6	0.006654	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	181	ran	leaf shut [-1.000000e-1,-9.375000e-2]	6	0.2434	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	182	ran	leaf shut [-1.000000e-1,-9.375000e-2]	10	0.2434	Embedded, 75 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	183	ran	leaf shut [-9.375000e-2,-8.750000e-2]	6	0.006647	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	184	ran	leaf shut [-9.375000e-2,-8.750000e-2]	6	0.2371	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	185	ran	leaf shut [-9.375000e-2,-8.750000e-2]	10	0.2371	Embedded, 75 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	186	ran	leaf shut [-8.750000e-2,-8.125000e-2]	6	0.00664	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	187	ran	leaf shut [-8.750000e-2,-8.125000e-2]	6	0.231	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	188	ran	leaf shut [-8.750000e-2,-8.125000e-2]	10	0.231	Embedded, 75 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	189	ran	leaf shut [-8.125000e-2,-7.500000e-2]	6	0.006633	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	190	ran	leaf shut [-8.125000e-2,-7.500000e-2]	6	0.2252	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	191	ran	leaf shut [-7.500000e-2,-6.875000e-2]	6	0.006626	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	192	ran	leaf shut [-7.500000e-2,-6.875000e-2]	6	0.2196	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	193	ran	leaf shut [-6.875000e-2,-6.250000e-2]	6	0.006619	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	194	ran	leaf shut [-6.875000e-2,-6.250000e-2]	6	0.2143	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	195	ran	leaf shut [-6.250000e-2,-5.625000e-2]	6	0.006612	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	196	ran	leaf shut [-6.250000e-2,-5.625000e-2]	6	0.2092	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	197	ran	leaf shut [-5.625000e-2,-5.000000e-2]	6	0.006605	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	198	ran	leaf shut [-5.625000e-2,-5.000000e-2]	6	0.2044	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	199	ran	leaf shut [-5.000000e-2,-4.375000e-2]	6	0.006599	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	200	ran	leaf shut [-5.000000e-2,-4.375000e-2]	6	0.1997	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	201	ran	leaf shut [-4.375000e-2,-3.750000e-2]	6	0.006591	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	202	ran	leaf shut [-4.375000e-2,-3.750000e-2]	6	0.1952	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	203	ran	leaf shut [-4.375000e-2,-3.750000e-2]	10	0.1952	Embedded, 65 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	204	ran	leaf shut [-3.750000e-2,-3.125000e-2]	6	0.006585	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	205	ran	leaf shut [-3.750000e-2,-3.125000e-2]	6	0.1909	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	206	ran	leaf shut [-3.750000e-2,-3.125000e-2]	10	0.1909	Embedded, 65 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	207	ran	leaf shut [-3.125000e-2,-2.500000e-2]	6	0.006578	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	208	ran	leaf shut [-3.125000e-2,-2.500000e-2]	6	0.1867	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	209	ran	leaf shut [-3.125000e-2,-2.500000e-2]	10	0.1867	Embedded, 65 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	210	ran	leaf shut [-2.500000e-2,-1.875000e-2]	6	0.006571	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	211	ran	leaf shut [-2.500000e-2,-1.875000e-2]	6	0.1827	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	212	ran	leaf shut [-2.500000e-2,-1.875000e-2]	10	0.1827	Embedded, 65 splits, 0.10s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	213	ran	leaf shut [-1.875000e-2,-1.250000e-2]	6	0.006564	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	214	ran	leaf shut [-1.875000e-2,-1.250000e-2]	6	0.1789	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	215	ran	leaf shut [-1.875000e-2,-1.250000e-2]	10	0.1789	Embedded, 65 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	216	ran	leaf shut [-1.250000e-2,-6.250000e-3]	6	0.006558	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	217	ran	leaf shut [-1.250000e-2,-6.250000e-3]	6	0.1752	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	218	ran	leaf shut [-1.250000e-2,-6.250000e-3]	10	0.1752	Embedded, 65 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	219	ran	leaf shut [-6.250000e-3,0.000000e0]	6	0.006551	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	220	ran	leaf shut [-6.250000e-3,0.000000e0]	6	0.1716	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	221	ran	leaf shut [-6.250000e-3,0.000000e0]	10	0.1716	Embedded, 65 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	222	ran	leaf shut [0.000000e0,6.250000e-3]	6	0.006544	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	223	ran	leaf shut [0.000000e0,6.250000e-3]	6	0.1681	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	224	ran	leaf shut [0.000000e0,6.250000e-3]	10	0.1681	Embedded, 65 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	225	ran	leaf shut [6.250000e-3,1.250000e-2]	6	0.006538	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	226	ran	leaf shut [6.250000e-3,1.250000e-2]	6	0.1648	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	227	ran	leaf shut [6.250000e-3,1.250000e-2]	10	0.1648	Embedded, 65 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	228	ran	leaf shut [1.250000e-2,1.875000e-2]	6	0.006531	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	229	ran	leaf shut [1.250000e-2,1.875000e-2]	6	0.1616	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	230	ran	leaf shut [1.250000e-2,1.875000e-2]	10	0.1616	Embedded, 65 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	231	ran	leaf shut [1.875000e-2,2.500000e-2]	6	0.006524	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	232	ran	leaf shut [1.875000e-2,2.500000e-2]	6	0.1585	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	233	ran	leaf shut [1.875000e-2,2.500000e-2]	10	0.1585	Embedded, 70 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	234	ran	leaf shut [2.500000e-2,3.125000e-2]	6	0.006518	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	235	ran	leaf shut [2.500000e-2,3.125000e-2]	6	0.1555	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	236	ran	leaf shut [2.500000e-2,3.125000e-2]	10	0.1555	Embedded, 69 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	237	ran	leaf shut [3.125000e-2,3.750000e-2]	6	0.006511	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	238	ran	leaf shut [3.125000e-2,3.750000e-2]	6	0.1526	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	239	ran	leaf shut [3.125000e-2,3.750000e-2]	10	0.1526	Embedded, 68 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	240	ran	leaf shut [5.000000e-2,5.625000e-2]	6	0.006491	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	241	ran	leaf shut [5.000000e-2,5.625000e-2]	6	0.1444	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	242	ran	leaf shut [5.000000e-2,5.625000e-2]	10	0.1444	Embedded, 68 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	243	ran	leaf shut [5.625000e-2,6.250000e-2]	6	0.006485	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	244	ran	leaf shut [5.625000e-2,6.250000e-2]	6	0.1418	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	245	ran	leaf shut [5.625000e-2,6.250000e-2]	10	0.1418	Embedded, 75 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	246	ran	leaf shut [6.250000e-2,6.875000e-2]	6	0.006479	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	247	ran	leaf shut [6.250000e-2,6.875000e-2]	6	0.1394	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	248	ran	leaf shut [6.250000e-2,6.875000e-2]	10	0.1394	Embedded, 81 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	249	ran	leaf shut [6.875000e-2,7.500000e-2]	6	0.006472	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	250	ran	leaf shut [6.875000e-2,7.500000e-2]	6	0.1369	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	251	ran	leaf shut [6.875000e-2,7.500000e-2]	10	0.1369	Pairs 11v3/12v3, 65502 splits, 26.64s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	252	ran	half1 shut [6.875000e-2,7.187500e-2] of [6.875000e-2,7.500000e-2]	6	0.003237	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	253	ran	half1 shut [6.875000e-2,7.187500e-2] of [6.875000e-2,7.500000e-2]	6	0.06948	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	254	ran	half1 shut [6.875000e-2,7.187500e-2] of [6.875000e-2,7.500000e-2]	10	0.06948	Embedded, 73 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	255	ran	half1 shut [7.187500e-2,7.500000e-2] of [6.875000e-2,7.500000e-2]	6	0.003235	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	256	ran	half1 shut [7.187500e-2,7.500000e-2] of [6.875000e-2,7.500000e-2]	6	0.06888	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	257	ran	half1 shut [7.187500e-2,7.500000e-2] of [6.875000e-2,7.500000e-2]	10	0.06888	Embedded, 73 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	258	ran	leaf shut [7.500000e-2,8.125000e-2]	6	0.006466	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	259	ran	leaf shut [7.500000e-2,8.125000e-2]	6	0.1346	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	260	ran	leaf shut [7.500000e-2,8.125000e-2]	10	0.1346	Embedded, 55 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	261	ran	leaf shut [8.125000e-2,8.750000e-2]	6	0.00646	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	262	ran	leaf shut [8.125000e-2,8.750000e-2]	6	0.1323	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	263	ran	leaf shut [8.125000e-2,8.750000e-2]	10	0.1323	Embedded, 55 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	264	ran	leaf shut [8.750000e-2,9.375000e-2]	6	0.006453	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	265	ran	leaf shut [8.750000e-2,9.375000e-2]	6	0.1301	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	266	ran	leaf shut [8.750000e-2,9.375000e-2]	10	0.1301	Embedded, 55 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	267	ran	leaf shut [9.375000e-2,1.000000e-1]	6	0.006447	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	268	ran	leaf shut [9.375000e-2,1.000000e-1]	6	0.128	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	269	ran	leaf shut [9.375000e-2,1.000000e-1]	10	0.128	Embedded, 53 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	270	ran	leaf shut [1.000000e-1,1.062500e-1]	6	0.006441	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	271	ran	leaf shut [1.000000e-1,1.062500e-1]	6	0.1259	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	272	ran	leaf shut [1.000000e-1,1.062500e-1]	10	0.1259	Embedded, 53 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	273	ran	leaf shut [1.062500e-1,1.125000e-1]	6	0.006434	Embedded, 20 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	274	ran	leaf shut [1.062500e-1,1.125000e-1]	6	0.1239	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	275	ran	leaf shut [1.062500e-1,1.125000e-1]	10	0.1239	Embedded, 53 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	276	ran	leaf shut [1.125000e-1,1.187500e-1]	6	0.006428	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	277	ran	leaf shut [1.125000e-1,1.187500e-1]	6	0.1219	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	278	ran	leaf shut [1.125000e-1,1.187500e-1]	10	0.1219	Embedded, 53 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	279	ran	leaf shut [1.187500e-1,1.250000e-1]	6	0.006422	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	280	ran	leaf shut [1.187500e-1,1.250000e-1]	6	0.12	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	281	ran	leaf shut [1.187500e-1,1.250000e-1]	10	0.12	Embedded, 52 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	282	ran	leaf shut [1.250000e-1,1.312500e-1]	6	0.006416	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	283	ran	leaf shut [1.250000e-1,1.312500e-1]	6	0.1181	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	284	ran	leaf shut [1.250000e-1,1.312500e-1]	10	0.1181	Embedded, 52 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	285	ran	leaf shut [1.312500e-1,1.375000e-1]	6	0.00641	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	286	ran	leaf shut [1.312500e-1,1.375000e-1]	6	0.1163	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	287	ran	leaf shut [1.312500e-1,1.375000e-1]	10	0.1163	Embedded, 51 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	288	ran	leaf shut [1.375000e-1,1.437500e-1]	6	0.006404	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	289	ran	leaf shut [1.375000e-1,1.437500e-1]	6	0.1146	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	290	ran	leaf shut [1.375000e-1,1.437500e-1]	10	0.1146	Embedded, 51 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	291	ran	leaf shut [1.437500e-1,1.500000e-1]	6	0.006398	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	292	ran	leaf shut [1.437500e-1,1.500000e-1]	6	0.1128	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	293	ran	leaf shut [1.437500e-1,1.500000e-1]	10	0.1128	Embedded, 51 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	294	ran	leaf shut [1.500000e-1,1.562500e-1]	6	0.006392	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	295	ran	leaf shut [1.500000e-1,1.562500e-1]	6	0.1112	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	296	ran	leaf shut [1.500000e-1,1.562500e-1]	10	0.1112	Embedded, 51 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	297	ran	leaf shut [1.562500e-1,1.625000e-1]	6	0.006386	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	298	ran	leaf shut [1.562500e-1,1.625000e-1]	6	0.1095	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	299	ran	leaf shut [1.562500e-1,1.625000e-1]	10	0.1095	Embedded, 51 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	300	ran	leaf shut [1.625000e-1,1.687500e-1]	6	0.00638	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	301	ran	leaf shut [1.625000e-1,1.687500e-1]	6	0.1079	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	302	ran	leaf shut [1.625000e-1,1.687500e-1]	10	0.1079	Embedded, 51 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	303	ran	leaf shut [1.687500e-1,1.750000e-1]	6	0.006374	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	304	ran	leaf shut [1.687500e-1,1.750000e-1]	6	0.1064	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	305	ran	leaf shut [1.687500e-1,1.750000e-1]	10	0.1064	Embedded, 51 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	306	ran	leaf shut [-9.375000e-2,-9.062500e-2]	6	0.003324	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	307	ran	leaf shut [-9.375000e-2,-9.062500e-2]	6	0.1214	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	308	ran	leaf shut [-9.375000e-2,-9.062500e-2]	10	0.1214	Embedded, 77 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	309	ran	leaf shut [-9.062500e-2,-8.750000e-2]	6	0.003323	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	310	ran	leaf shut [-9.062500e-2,-8.750000e-2]	6	0.1198	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	311	ran	leaf shut [-9.062500e-2,-8.750000e-2]	10	0.1198	Embedded, 76 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	312	ran	leaf shut [-8.750000e-2,-8.437500e-2]	6	0.003321	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	313	ran	leaf shut [-8.750000e-2,-8.437500e-2]	6	0.1182	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	314	ran	leaf shut [-8.750000e-2,-8.437500e-2]	10	0.1182	Embedded, 76 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	315	ran	leaf shut [-8.437500e-2,-8.125000e-2]	6	0.003319	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	316	ran	leaf shut [-8.437500e-2,-8.125000e-2]	6	0.1167	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	317	ran	leaf shut [-8.437500e-2,-8.125000e-2]	10	0.1167	Embedded, 76 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	318	ran	leaf shut [-8.125000e-2,-7.812500e-2]	6	0.003317	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	319	ran	leaf shut [-8.125000e-2,-7.812500e-2]	6	0.1152	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	320	ran	leaf shut [-8.125000e-2,-7.812500e-2]	10	0.1152	Embedded, 73 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	321	ran	leaf shut [-7.812500e-2,-7.500000e-2]	6	0.003316	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	322	ran	leaf shut [-7.812500e-2,-7.500000e-2]	6	0.1137	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	323	ran	leaf shut [-7.812500e-2,-7.500000e-2]	10	0.1137	Embedded, 73 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	324	ran	leaf shut [-7.500000e-2,-7.187500e-2]	6	0.003314	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	325	ran	leaf shut [-7.500000e-2,-7.187500e-2]	6	0.1123	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	326	ran	leaf shut [-7.500000e-2,-7.187500e-2]	10	0.1123	Embedded, 73 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	327	ran	leaf shut [-7.187500e-2,-6.875000e-2]	6	0.003312	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	328	ran	leaf shut [-7.187500e-2,-6.875000e-2]	6	0.1109	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	329	ran	leaf shut [-7.187500e-2,-6.875000e-2]	10	0.1109	Embedded, 72 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	330	ran	leaf shut [-6.875000e-2,-6.562500e-2]	6	0.003311	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	331	ran	leaf shut [-6.875000e-2,-6.562500e-2]	6	0.1095	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	332	ran	leaf shut [-6.875000e-2,-6.562500e-2]	10	0.1095	Embedded, 72 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	333	ran	leaf shut [-6.562500e-2,-6.250000e-2]	6	0.003309	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	334	ran	leaf shut [-6.562500e-2,-6.250000e-2]	6	0.1082	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	335	ran	leaf shut [-6.250000e-2,-5.937500e-2]	6	0.003307	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	336	ran	leaf shut [-6.250000e-2,-5.937500e-2]	6	0.1069	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	337	ran	leaf shut [-5.937500e-2,-5.625000e-2]	6	0.003305	Embedded, 19 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	338	ran	leaf shut [-5.937500e-2,-5.625000e-2]	6	0.1056	Embedded, 18 splits, 0.05s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	339	ran	leaf open [-2.000000e-1,2.000000e-1]	6	0.1905	Pairs 1v1/3v1, 65518 splits, 5.88s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	340	ran	half1 open [-2.000000e-1,0.000000e0] of [-2.000000e-1,2.000000e-1]	6	0.09524	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	341	ran	half1 open [0.000000e0,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.09524	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	342	ran	half1 open [0.000000e0,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.4579	BandGap 3v1/6v1, 65517 splits, 5.44s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	343	ran	half1 open [0.000000e0,2.000000e-1] of [-2.000000e-1,2.000000e-1]	10	0.4579	BandGap 1v9/4v3, 65497 splits, 5.29s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	344	ran	half2 open [0.000000e0,1.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.04762	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	345	ran	half2 open [0.000000e0,1.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.2515	BandGap 3v1/6v1, 18 splits, 0.83s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	346	ran	half2 open [0.000000e0,1.000000e-1] of [-2.000000e-1,2.000000e-1]	10	0.2515	BandGap 2v3/12v3, 108 splits, 0.89s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	347	ran	half2 open [1.000000e-1,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.04762	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	348	ran	half2 open [1.000000e-1,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.2028	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	349	ran	half2 open [1.000000e-1,2.000000e-1] of [-2.000000e-1,2.000000e-1]	10	0.2028	Pairs 4v3/11v3, 65499 splits, 5.84s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	350	ran	half3 open [0.000000e0,5.000000e-2] of [-2.000000e-1,2.000000e-1]	6	0.02381	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	351	ran	half3 open [0.000000e0,5.000000e-2] of [-2.000000e-1,2.000000e-1]	6	0.1333	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	352	ran	half3 open [0.000000e0,5.000000e-2] of [-2.000000e-1,2.000000e-1]	10	0.1333	Embedded, 72 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	353	ran	half3 open [5.000000e-2,1.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.02381	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	354	ran	half3 open [5.000000e-2,1.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.118	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	355	ran	half3 open [5.000000e-2,1.000000e-1] of [-2.000000e-1,2.000000e-1]	10	0.118	Embedded, 69 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	356	ran	half3 open [1.000000e-1,1.500000e-1] of [-2.000000e-1,2.000000e-1]	6	0.02381	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	357	ran	half3 open [1.000000e-1,1.500000e-1] of [-2.000000e-1,2.000000e-1]	6	0.1058	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	358	ran	half3 open [1.000000e-1,1.500000e-1] of [-2.000000e-1,2.000000e-1]	10	0.1058	Embedded, 60 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	359	ran	half3 open [1.500000e-1,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.02381	Embedded, 20 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	360	ran	half3 open [1.500000e-1,2.000000e-1] of [-2.000000e-1,2.000000e-1]	6	0.09585	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	361	ran	half3 open [1.500000e-1,2.000000e-1] of [-2.000000e-1,2.000000e-1]	10	0.09585	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	362	ran	leaf open [-2.000000e-1,-1.000000e-1]	6	0.04762	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	363	ran	leaf open [-1.000000e-1,0.000000e0]	6	0.04762	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	364	ran	leaf open [-1.000000e-1,0.000000e0]	6	0.328	BandGap 3v1/6v1, 18 splits, 0.86s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	365	ran	half1 open [-1.000000e-1,-5.000000e-2] of [-1.000000e-1,0.000000e0]	6	0.02381	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	366	ran	half1 open [-1.000000e-1,-5.000000e-2] of [-1.000000e-1,0.000000e0]	6	0.1791	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	367	ran	half1 open [-5.000000e-2,0.000000e0] of [-1.000000e-1,0.000000e0]	6	0.02381	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	368	ran	half1 open [-5.000000e-2,0.000000e0] of [-1.000000e-1,0.000000e0]	6	0.153	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	369	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.02381	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	370	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.2708	BandGap 3v1/6v1, 18 splits, 0.79s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	371	ran	leaf open [-2.000000e-1,-1.500000e-1]	10	0.2708	BandGap 2v3/4v3, 65499 splits, 18.72s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	372	ran	half1 open [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.0119	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	373	ran	half1 open [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.1488	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	374	ran	half1 open [-2.000000e-1,-1.750000e-1] of [-2.000000e-1,-1.500000e-1]	10	0.1488	Embedded, 116 splits, 0.22s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	375	ran	half1 open [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.0119	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	376	ran	half1 open [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	6	0.1301	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	377	ran	half1 open [-1.750000e-1,-1.500000e-1] of [-2.000000e-1,-1.500000e-1]	10	0.1301	Embedded, 105 splits, 0.20s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	378	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.02381	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	379	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.2158	BandGap 3v1/6v1, 18 splits, 0.49s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	380	ran	leaf open [-1.500000e-1,-1.000000e-1]	10	0.2158	BandGap 2v3/12v3, 123 splits, 0.83s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	381	ran	half1 open [-1.500000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.0119	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	382	ran	half1 open [-1.500000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.1155	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	383	ran	half1 open [-1.500000e-1,-1.250000e-1] of [-1.500000e-1,-1.000000e-1]	10	0.1155	Embedded, 92 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	384	ran	half1 open [-1.250000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.0119	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	385	ran	half1 open [-1.250000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	6	0.1039	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	386	ran	half1 open [-1.250000e-1,-1.000000e-1] of [-1.500000e-1,-1.000000e-1]	10	0.1039	Embedded, 92 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	387	ran	leaf open [-1.000000e-1,-7.500000e-2]	6	0.0119	Embedded, 23 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	388	ran	leaf open [-1.000000e-1,-7.500000e-2]	6	0.09433	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	389	ran	leaf open [-1.000000e-1,-7.500000e-2]	10	0.09433	Embedded, 82 splits, 0.19s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	390	ran	leaf open [-7.500000e-2,-5.000000e-2]	6	0.0119	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	391	ran	leaf open [-7.500000e-2,-5.000000e-2]	6	0.08639	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	392	ran	leaf open [-5.000000e-2,-2.500000e-2]	6	0.0119	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	393	ran	leaf open [-5.000000e-2,-2.500000e-2]	6	0.07966	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	394	ran	leaf open [-2.500000e-2,0.000000e0]	6	0.0119	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	395	ran	leaf open [-2.500000e-2,0.000000e0]	6	0.0739	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	396	ran	leaf open [-2.500000e-2,0.000000e0]	10	0.0739	Embedded, 78 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	397	ran	leaf open [-7.500000e-2,-6.250000e-2]	6	0.005952	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	398	ran	leaf open [-7.500000e-2,-6.250000e-2]	6	0.04428	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	399	ran	leaf open [-7.500000e-2,-6.250000e-2]	10	0.04428	Embedded, 75 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	400	ran	leaf open [-6.250000e-2,-5.000000e-2]	6	0.005952	Embedded, 23 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	401	ran	leaf open [-6.250000e-2,-5.000000e-2]	6	0.04242	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	402	ran	leaf open [-5.000000e-2,-3.750000e-2]	6	0.005952	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	403	ran	leaf open [-5.000000e-2,-3.750000e-2]	6	0.04071	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	404	ran	leaf open [-3.750000e-2,-2.500000e-2]	6	0.005952	Embedded, 23 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	405	ran	leaf open [-3.750000e-2,-2.500000e-2]	6	0.03914	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	406	ran	leaf open [-3.750000e-2,-2.500000e-2]	10	0.03914	Embedded, 73 splits, 0.21s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	407	ran	leaf open [-6.250000e-2,-5.625000e-2]	6	0.002976	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	408	ran	leaf open [-6.250000e-2,-5.625000e-2]	6	0.02147	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	409	ran	leaf open [-6.250000e-2,-5.625000e-2]	10	0.02147	Embedded, 73 splits, 0.20s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	410	ran	leaf open [-5.625000e-2,-5.000000e-2]	6	0.002976	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	411	ran	leaf open [-5.625000e-2,-5.000000e-2]	6	0.02102	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	412	ran	leaf open [-5.000000e-2,-4.375000e-2]	6	0.002976	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	413	ran	leaf open [-5.000000e-2,-4.375000e-2]	6	0.02059	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	414	ran	leaf open [-4.375000e-2,-3.750000e-2]	6	0.002976	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	415	ran	leaf open [-4.375000e-2,-3.750000e-2]	6	0.02018	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	416	ran	leaf open [-4.375000e-2,-3.750000e-2]	10	0.02018	Embedded, 60 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	417	ran	leaf open [-5.625000e-2,-5.312500e-2]	6	0.001488	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	418	ran	leaf open [-5.625000e-2,-5.312500e-2]	6	0.01057	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	419	ran	leaf open [-5.625000e-2,-5.312500e-2]	10	0.01057	Embedded, 60 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	420	ran	leaf open [-5.312500e-2,-5.000000e-2]	6	0.001488	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	421	ran	leaf open [-5.312500e-2,-5.000000e-2]	6	0.01046	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	422	ran	leaf open [-5.000000e-2,-4.687500e-2]	6	0.001488	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	423	ran	leaf open [-5.000000e-2,-4.687500e-2]	6	0.01036	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	424	ran	leaf open [-4.687500e-2,-4.375000e-2]	6	0.001488	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	425	ran	leaf open [-4.687500e-2,-4.375000e-2]	6	0.01025	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	426	ran	leaf open [-4.687500e-2,-4.375000e-2]	10	0.01025	Embedded, 60 splits, 0.10s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	427	ran	leaf open [-5.312500e-2,-5.156250e-2]	6	0.000744	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	428	ran	leaf open [-5.312500e-2,-5.156250e-2]	6	0.005247	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	429	ran	leaf open [-5.312500e-2,-5.156250e-2]	10	0.005247	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	430	ran	leaf open [-5.156250e-2,-5.000000e-2]	6	0.000744	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	431	ran	leaf open [-5.156250e-2,-5.000000e-2]	6	0.00522	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	432	ran	leaf open [-5.000000e-2,-4.843750e-2]	6	0.000744	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	433	ran	leaf open [-5.000000e-2,-4.843750e-2]	6	0.005193	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	434	ran	leaf open [-4.843750e-2,-4.687500e-2]	6	0.000744	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	435	ran	leaf open [-4.843750e-2,-4.687500e-2]	6	0.005166	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	436	ran	leaf open [-4.843750e-2,-4.687500e-2]	10	0.005166	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	437	ran	leaf open [-5.156250e-2,-5.078125e-2]	6	0.000372	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	438	ran	leaf open [-5.156250e-2,-5.078125e-2]	6	0.002614	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	439	ran	leaf open [-5.156250e-2,-5.078125e-2]	10	0.002614	Embedded, 60 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	440	ran	leaf open [-5.078125e-2,-5.000000e-2]	6	0.000372	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	441	ran	leaf open [-5.078125e-2,-5.000000e-2]	6	0.002607	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	442	ran	leaf open [-5.000000e-2,-4.921875e-2]	6	0.000372	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	443	ran	leaf open [-5.000000e-2,-4.921875e-2]	6	0.0026	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	444	ran	leaf open [-4.921875e-2,-4.843750e-2]	6	0.000372	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	445	ran	leaf open [-4.921875e-2,-4.843750e-2]	6	0.002594	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	446	ran	leaf open [-4.921875e-2,-4.843750e-2]	10	0.002594	Embedded, 60 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	447	ran	leaf open [-5.078125e-2,-5.039063e-2]	6	0.000186	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	448	ran	leaf open [-5.078125e-2,-5.039063e-2]	6	0.001304	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	449	ran	leaf open [-5.078125e-2,-5.039063e-2]	10	0.001304	Embedded, 60 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	450	ran	leaf open [-5.039063e-2,-5.000000e-2]	6	0.000186	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	451	ran	leaf open [-5.039063e-2,-5.000000e-2]	6	0.001303	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	452	ran	leaf open [-5.000000e-2,-4.960938e-2]	6	0.000186	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	453	ran	leaf open [-5.000000e-2,-4.960938e-2]	6	0.001301	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	454	ran	leaf open [-4.960938e-2,-4.921875e-2]	6	0.000186	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	455	ran	leaf open [-4.960938e-2,-4.921875e-2]	6	0.001299	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	456	ran	leaf open [-4.960938e-2,-4.921875e-2]	10	0.001299	Embedded, 60 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	457	ran	leaf open [-5.039063e-2,-5.019531e-2]	6	9.3e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	458	ran	leaf open [-5.039063e-2,-5.019531e-2]	6	0.0006516	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	459	ran	leaf open [-5.039063e-2,-5.019531e-2]	10	0.0006516	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	460	ran	leaf open [-5.019531e-2,-5.000000e-2]	6	9.3e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	461	ran	leaf open [-5.019531e-2,-5.000000e-2]	6	0.0006512	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	462	ran	leaf open [-5.000000e-2,-4.980469e-2]	6	9.3e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	463	ran	leaf open [-5.000000e-2,-4.980469e-2]	6	0.0006508	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	464	ran	leaf open [-4.980469e-2,-4.960938e-2]	6	9.3e-05	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	465	ran	leaf open [-4.980469e-2,-4.960938e-2]	6	0.0006504	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	466	ran	leaf open [-4.980469e-2,-4.960938e-2]	10	0.0006504	Embedded, 60 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	467	ran	leaf open [-5.019531e-2,-5.009766e-2]	6	4.65e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	468	ran	leaf open [-5.019531e-2,-5.009766e-2]	6	0.0003257	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	469	ran	leaf open [-5.019531e-2,-5.009766e-2]	10	0.0003257	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	470	ran	leaf open [-5.009766e-2,-5.000000e-2]	6	4.65e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	471	ran	leaf open [-5.009766e-2,-5.000000e-2]	6	0.0003256	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	472	ran	leaf open [-5.000000e-2,-4.990234e-2]	6	4.65e-05	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	473	ran	leaf open [-5.000000e-2,-4.990234e-2]	6	0.0003255	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	474	ran	leaf open [-4.990234e-2,-4.980469e-2]	6	4.65e-05	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	475	ran	leaf open [-4.990234e-2,-4.980469e-2]	6	0.0003254	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	476	ran	leaf open [-4.990234e-2,-4.980469e-2]	10	0.0003254	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	477	ran	leaf open [-5.009766e-2,-5.004883e-2]	6	1.55e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	478	ran	leaf open [-5.009766e-2,-5.004883e-2]	6	0.0001628	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	479	ran	leaf open [-5.009766e-2,-5.004883e-2]	10	0.0001628	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	480	ran	leaf open [-5.004883e-2,-5.000000e-2]	6	1.55e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	481	ran	leaf open [-5.004883e-2,-5.000000e-2]	6	0.0001628	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	482	ran	leaf open [-5.000000e-2,-4.995117e-2]	6	1.55e-05	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	483	ran	leaf open [-5.000000e-2,-4.995117e-2]	6	0.0001627	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	484	ran	leaf open [-4.995117e-2,-4.990234e-2]	6	1.55e-05	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	485	ran	leaf open [-4.995117e-2,-4.990234e-2]	6	0.0001627	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	486	ran	leaf open [-4.995117e-2,-4.990234e-2]	10	0.0001627	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	487	ran	leaf open [-5.004883e-2,-5.002441e-2]	6	7.75e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	488	ran	leaf open [-5.004883e-2,-5.002441e-2]	6	8.139e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	489	ran	leaf open [-5.004883e-2,-5.002441e-2]	10	8.139e-05	Embedded, 60 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	490	ran	leaf open [-5.002441e-2,-5.000000e-2]	6	7.75e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	491	ran	leaf open [-5.002441e-2,-5.000000e-2]	6	8.138e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	492	ran	leaf open [-5.000000e-2,-4.997559e-2]	6	7.75e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	493	ran	leaf open [-5.000000e-2,-4.997559e-2]	6	8.138e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	494	ran	leaf open [-4.997559e-2,-4.995117e-2]	6	7.75e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	495	ran	leaf open [-4.997559e-2,-4.995117e-2]	6	8.137e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	496	ran	leaf open [-4.997559e-2,-4.995117e-2]	10	8.137e-05	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	497	ran	leaf open [-5.002441e-2,-5.001221e-2]	6	3.875e-06	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	498	ran	leaf open [-5.002441e-2,-5.001221e-2]	6	4.069e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	499	ran	leaf open [-5.002441e-2,-5.001221e-2]	10	4.069e-05	Embedded, 60 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	500	ran	leaf open [-5.001221e-2,-5.000000e-2]	6	3.875e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	501	ran	leaf open [-5.001221e-2,-5.000000e-2]	6	4.069e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	502	ran	leaf open [-5.000000e-2,-4.998779e-2]	6	3.875e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	503	ran	leaf open [-5.000000e-2,-4.998779e-2]	6	4.069e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	504	ran	leaf open [-4.998779e-2,-4.997559e-2]	6	3.875e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	505	ran	leaf open [-4.998779e-2,-4.997559e-2]	6	4.069e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	506	ran	leaf open [-4.998779e-2,-4.997559e-2]	10	4.069e-05	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	507	ran	leaf open [-5.001221e-2,-5.000610e-2]	6	1.938e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	508	ran	leaf open [-5.001221e-2,-5.000610e-2]	6	2.034e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	509	ran	leaf open [-5.001221e-2,-5.000610e-2]	10	2.034e-05	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	510	ran	leaf open [-5.000610e-2,-5.000000e-2]	6	1.938e-06	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	511	ran	leaf open [-5.000610e-2,-5.000000e-2]	6	2.034e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	512	ran	leaf open [-5.000000e-2,-4.999390e-2]	6	1.938e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	513	ran	leaf open [-5.000000e-2,-4.999390e-2]	6	2.034e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	514	ran	leaf open [-4.999390e-2,-4.998779e-2]	6	1.938e-06	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	515	ran	leaf open [-4.999390e-2,-4.998779e-2]	6	2.034e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	516	ran	leaf open [-4.999390e-2,-4.998779e-2]	10	2.034e-05	Embedded, 60 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	517	ran	leaf open [-5.000610e-2,-5.000305e-2]	6	9.688e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	518	ran	leaf open [-5.000610e-2,-5.000305e-2]	6	1.017e-05	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	519	ran	leaf open [-5.000610e-2,-5.000305e-2]	10	1.017e-05	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	520	ran	leaf open [-5.000305e-2,-5.000000e-2]	6	9.688e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	521	ran	leaf open [-5.000305e-2,-5.000000e-2]	6	1.017e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	522	ran	leaf open [-5.000000e-2,-4.999695e-2]	6	9.688e-07	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	523	ran	leaf open [-5.000000e-2,-4.999695e-2]	6	1.017e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	524	ran	leaf open [-4.999695e-2,-4.999390e-2]	6	9.688e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	525	ran	leaf open [-4.999695e-2,-4.999390e-2]	6	1.017e-05	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	526	ran	leaf open [-4.999695e-2,-4.999390e-2]	10	1.017e-05	Embedded, 60 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	527	ran	leaf open [-5.000305e-2,-5.000153e-2]	6	4.844e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	528	ran	leaf open [-5.000305e-2,-5.000153e-2]	6	5.086e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	529	ran	leaf open [-5.000305e-2,-5.000153e-2]	10	5.086e-06	Embedded, 60 splits, 0.10s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	530	ran	leaf open [-5.000153e-2,-5.000000e-2]	6	4.844e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	531	ran	leaf open [-5.000153e-2,-5.000000e-2]	6	5.086e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	532	ran	leaf open [-5.000000e-2,-4.999847e-2]	6	4.844e-07	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	533	ran	leaf open [-5.000000e-2,-4.999847e-2]	6	5.086e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	534	ran	leaf open [-4.999847e-2,-4.999695e-2]	6	4.844e-07	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	535	ran	leaf open [-4.999847e-2,-4.999695e-2]	6	5.086e-06	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	536	ran	leaf open [-4.999847e-2,-4.999695e-2]	10	5.086e-06	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	537	ran	leaf open [-5.000153e-2,-5.000076e-2]	6	2.422e-07	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	538	ran	leaf open [-5.000153e-2,-5.000076e-2]	6	2.543e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	539	ran	leaf open [-5.000153e-2,-5.000076e-2]	10	2.543e-06	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	540	ran	leaf open [-5.000076e-2,-5.000000e-2]	6	2.422e-07	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	541	ran	leaf open [-5.000076e-2,-5.000000e-2]	6	2.543e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	542	ran	leaf open [-5.000000e-2,-4.999924e-2]	6	2.422e-07	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	543	ran	leaf open [-5.000000e-2,-4.999924e-2]	6	2.543e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	544	ran	leaf open [-4.999924e-2,-4.999847e-2]	6	2.422e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	545	ran	leaf open [-4.999924e-2,-4.999847e-2]	6	2.543e-06	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	546	ran	leaf open [-4.999924e-2,-4.999847e-2]	10	2.543e-06	Embedded, 60 splits, 0.11s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	547	ran	leaf open [-5.000076e-2,-5.000038e-2]	6	1.211e-07	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	548	ran	leaf open [-5.000076e-2,-5.000038e-2]	6	1.272e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	549	ran	leaf open [-5.000076e-2,-5.000038e-2]	10	1.272e-06	Embedded, 60 splits, 0.15s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	550	ran	leaf open [-5.000038e-2,-5.000000e-2]	6	1.211e-07	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	551	ran	leaf open [-5.000038e-2,-5.000000e-2]	6	1.272e-06	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	552	ran	leaf open [-5.000000e-2,-4.999962e-2]	6	1.211e-07	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	553	ran	leaf open [-5.000000e-2,-4.999962e-2]	6	1.272e-06	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	554	ran	leaf open [-4.999962e-2,-4.999924e-2]	6	1.211e-07	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	555	ran	leaf open [-4.999962e-2,-4.999924e-2]	6	1.272e-06	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	556	ran	leaf open [-4.999962e-2,-4.999924e-2]	10	1.272e-06	Embedded, 60 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	557	ran	leaf open [-5.000038e-2,-5.000019e-2]	6	6.055e-08	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	558	ran	leaf open [-5.000038e-2,-5.000019e-2]	6	6.358e-07	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	559	ran	leaf open [-5.000038e-2,-5.000019e-2]	10	6.358e-07	Embedded, 60 splits, 0.18s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	560	ran	leaf open [-5.000019e-2,-5.000000e-2]	6	6.055e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	561	ran	leaf open [-5.000019e-2,-5.000000e-2]	6	6.358e-07	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	562	ran	leaf open [-5.000000e-2,-4.999981e-2]	6	6.055e-08	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	563	ran	leaf open [-5.000000e-2,-4.999981e-2]	6	6.358e-07	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	564	ran	leaf open [-4.999981e-2,-4.999962e-2]	6	6.055e-08	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	565	ran	leaf open [-4.999981e-2,-4.999962e-2]	6	6.358e-07	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	566	ran	leaf open [-4.999981e-2,-4.999962e-2]	10	6.358e-07	Embedded, 60 splits, 0.12s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	567	ran	leaf open [-5.000019e-2,-5.000010e-2]	6	3.028e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	568	ran	leaf open [-5.000019e-2,-5.000010e-2]	6	3.179e-07	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	569	ran	leaf open [-5.000019e-2,-5.000010e-2]	10	3.179e-07	Embedded, 60 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	570	ran	leaf open [-5.000010e-2,-5.000000e-2]	6	3.028e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	571	ran	leaf open [-5.000010e-2,-5.000000e-2]	6	3.179e-07	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	572	ran	leaf open [-5.000000e-2,-4.999990e-2]	6	3.028e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	573	ran	leaf open [-5.000000e-2,-4.999990e-2]	6	3.179e-07	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	574	ran	leaf open [-4.999990e-2,-4.999981e-2]	6	3.028e-08	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	575	ran	leaf open [-4.999990e-2,-4.999981e-2]	6	3.179e-07	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	576	ran	leaf open [-4.999990e-2,-4.999981e-2]	10	3.179e-07	Embedded, 60 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	577	ran	leaf open [-5.000010e-2,-5.000005e-2]	6	1.514e-08	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	578	ran	leaf open [-5.000010e-2,-5.000005e-2]	6	1.589e-07	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	579	ran	leaf open [-5.000010e-2,-5.000005e-2]	10	1.589e-07	Embedded, 60 splits, 0.13s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	580	ran	leaf open [-5.000005e-2,-5.000000e-2]	6	1.514e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	581	ran	leaf open [-5.000005e-2,-5.000000e-2]	6	1.589e-07	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	582	ran	leaf open [-5.000000e-2,-4.999995e-2]	6	1.514e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	583	ran	leaf open [-5.000000e-2,-4.999995e-2]	6	1.589e-07	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	584	ran	leaf open [-4.999995e-2,-4.999990e-2]	6	1.514e-08	Embedded, 19 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	585	ran	leaf open [-4.999995e-2,-4.999990e-2]	6	1.589e-07	Embedded, 18 splits, 0.04s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	586	ran	leaf open [-4.999995e-2,-4.999990e-2]	10	1.589e-07	Embedded, 60 splits, 0.16s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	587	ran	leaf open [-5.000005e-2,-5.000002e-2]	6	7.569e-09	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	588	ran	leaf open [-5.000005e-2,-5.000002e-2]	6	7.948e-08	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	589	ran	leaf open [-5.000005e-2,-5.000002e-2]	10	7.948e-08	Embedded, 62 splits, 0.14s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	590	ran	leaf open [-5.000002e-2,-5.000000e-2]	6	7.569e-09	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	591	ran	leaf open [-5.000002e-2,-5.000000e-2]	6	7.948e-08	Embedded, 18 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	592	ran	leaf open [-5.000000e-2,-4.999998e-2]	6	7.569e-09	Embedded, 19 splits, 0.03s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	593	ran	leaf open [-5.000000e-2,-4.999998e-2]	6	7.948e-08	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	594	ran	leaf open [-4.999998e-2,-4.999995e-2]	6	7.569e-09	Embedded, 19 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	595	ran	leaf open [-4.999998e-2,-4.999995e-2]	6	7.948e-08	Embedded, 18 splits, 0.02s
+the_leaves_that_differ_are_parted_and_none_is_a_flip	596	ran	leaf open [-4.999998e-2,-4.999995e-2]	10	7.948e-08	Embedded, 62 splits, 0.11s
+the_tilted_cut_certifies_whole_through_the_door	1	ran	leaf open [-2.500000e-2,2.500000e-2]	6	0.02381	Embedded, 18 splits, 0.03s
+the_tilted_cut_certifies_whole_through_the_door	2	ran	leaf open [-2.500000e-2,2.500000e-2]	6	0.05281	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	1	ran	leaf open [-4.000000e-1,4.000000e-1]	6	0.381	Pairs 1v1/3v1, 65518 splits, 5.57s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	2	ran	half1 open [-4.000000e-1,0.000000e0] of [-4.000000e-1,4.000000e-1]	6	0.1905	Embedded, 59 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	3	ran	half1 open [0.000000e0,4.000000e-1] of [-4.000000e-1,4.000000e-1]	6	0.1905	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	4	ran	leaf open [-4.000000e-1,-2.000000e-1]	6	0.09524	Embedded, 19 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	5	ran	leaf open [-4.000000e-1,-2.000000e-1]	6	0.3202	BandGap 3v1/6v1, 76 splits, 0.76s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	6	ran	half1 open [-4.000000e-1,-3.000000e-1] of [-4.000000e-1,-2.000000e-1]	6	0.04762	Embedded, 20 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	7	ran	half1 open [-4.000000e-1,-3.000000e-1] of [-4.000000e-1,-2.000000e-1]	6	0.1694	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	8	ran	half1 open [-3.000000e-1,-2.000000e-1] of [-4.000000e-1,-2.000000e-1]	6	0.04762	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	9	ran	half1 open [-3.000000e-1,-2.000000e-1] of [-4.000000e-1,-2.000000e-1]	6	0.1452	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	10	ran	leaf open [-2.000000e-1,0.000000e0]	6	0.09524	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	11	ran	leaf open [-2.000000e-1,0.000000e0]	6	0.2425	BandGap 3v1/12v3, 43 splits, 0.10s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	12	ran	half1 open [-2.000000e-1,-1.000000e-1] of [-2.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	13	ran	half1 open [-2.000000e-1,-1.000000e-1] of [-2.000000e-1,0.000000e0]	6	0.1267	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	14	ran	half1 open [-1.000000e-1,0.000000e0] of [-2.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	15	ran	half1 open [-1.000000e-1,0.000000e0] of [-2.000000e-1,0.000000e0]	6	0.1123	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	16	ran	leaf open [0.000000e0,2.000000e-1]	6	0.09524	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	17	ran	leaf open [0.000000e0,2.000000e-1]	6	0.1933	Embedded, 36 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	18	ran	leaf open [2.000000e-1,4.000000e-1]	6	0.09524	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	19	ran	leaf open [2.000000e-1,3.000000e-1]	6	0.04762	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	20	ran	leaf open [2.000000e-1,3.000000e-1]	6	0.08299	Embedded, 30 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	21	ran	leaf open [3.000000e-1,4.000000e-1]	6	0.04762	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	22	ran	leaf open [-3.000000e-1,-2.500000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	23	ran	leaf open [-3.000000e-1,-2.500000e-1]	6	0.07462	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	24	ran	leaf open [-2.500000e-1,-2.000000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	25	ran	leaf open [-2.500000e-1,-2.000000e-1]	6	0.06944	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	26	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	27	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.06492	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	28	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	29	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.06095	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	30	ran	leaf open [3.000000e-1,3.500000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	31	ran	leaf open [3.000000e-1,3.500000e-1]	6	0.03901	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	32	ran	leaf open [3.500000e-1,4.000000e-1]	6	0.02381	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	33	ran	leaf open [-2.500000e-1,-2.250000e-1]	6	0.0119	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	34	ran	leaf open [-2.500000e-1,-2.250000e-1]	6	0.0352	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	35	ran	leaf open [-2.250000e-1,-2.000000e-1]	6	0.0119	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	36	ran	leaf open [-2.250000e-1,-2.000000e-1]	6	0.034	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	37	ran	leaf open [-2.000000e-1,-1.750000e-1]	6	0.0119	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	38	ran	leaf open [-2.000000e-1,-1.750000e-1]	6	0.03288	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	39	ran	leaf open [-1.750000e-1,-1.500000e-1]	6	0.0119	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	40	ran	leaf open [-1.750000e-1,-1.500000e-1]	6	0.03184	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	41	ran	leaf open [3.500000e-1,3.750000e-1]	6	0.0119	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	42	ran	leaf open [3.500000e-1,3.750000e-1]	6	0.01898	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	43	ran	leaf open [3.750000e-1,4.000000e-1]	6	0.0119	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	44	ran	leaf open [-2.250000e-1,-2.125000e-1]	6	0.005952	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	45	ran	leaf open [-2.250000e-1,-2.125000e-1]	6	0.01712	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	46	ran	leaf open [-2.125000e-1,-2.000000e-1]	6	0.005952	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	47	ran	leaf open [-2.125000e-1,-2.000000e-1]	6	0.01683	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	48	ran	leaf open [3.750000e-1,3.875000e-1]	6	0.005952	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	49	ran	leaf open [3.750000e-1,3.875000e-1]	6	0.009372	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	50	ran	leaf open [3.875000e-1,4.000000e-1]	6	0.005952	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	51	ran	leaf open [-2.125000e-1,-2.062500e-1]	6	0.002976	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	52	ran	leaf open [-2.125000e-1,-2.062500e-1]	6	0.008445	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	53	ran	leaf open [-2.062500e-1,-2.000000e-1]	6	0.002976	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	54	ran	leaf open [-2.062500e-1,-2.000000e-1]	6	0.008374	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	55	ran	leaf open [3.875000e-1,3.937500e-1]	6	0.002976	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	56	ran	leaf open [3.875000e-1,3.937500e-1]	6	0.004657	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	57	ran	leaf open [3.937500e-1,4.000000e-1]	6	0.002976	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	58	ran	leaf open [-2.062500e-1,-2.031250e-1]	6	0.001488	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	59	ran	leaf open [-2.062500e-1,-2.031250e-1]	6	0.004194	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	60	ran	leaf open [-2.031250e-1,-2.000000e-1]	6	0.001488	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	61	ran	leaf open [-2.031250e-1,-2.000000e-1]	6	0.004177	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	62	ran	leaf open [3.937500e-1,3.968750e-1]	6	0.001488	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	63	ran	leaf open [3.937500e-1,3.968750e-1]	6	0.002322	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	64	ran	leaf open [3.968750e-1,4.000000e-1]	6	0.001488	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	65	ran	leaf open [-2.031250e-1,-2.015625e-1]	6	0.000744	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	66	ran	leaf open [-2.031250e-1,-2.015625e-1]	6	0.00209	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	67	ran	leaf open [-2.015625e-1,-2.000000e-1]	6	0.000744	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	68	ran	leaf open [-2.015625e-1,-2.000000e-1]	6	0.002086	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	69	ran	leaf open [3.968750e-1,3.984375e-1]	6	0.000744	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	70	ran	leaf open [3.968750e-1,3.984375e-1]	6	0.001159	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	71	ran	leaf open [3.984375e-1,4.000000e-1]	6	0.000744	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	72	ran	leaf open [-2.015625e-1,-2.007813e-1]	6	0.000372	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	73	ran	leaf open [-2.015625e-1,-2.007813e-1]	6	0.001043	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	74	ran	leaf open [-2.007813e-1,-2.000000e-1]	6	0.000372	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	75	ran	leaf open [-2.007813e-1,-2.000000e-1]	6	0.001042	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	76	ran	leaf open [3.984375e-1,3.992188e-1]	6	0.000372	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	77	ran	leaf open [3.984375e-1,3.992188e-1]	6	0.0005791	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	78	ran	leaf open [3.992188e-1,4.000000e-1]	6	0.000372	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	79	ran	leaf open [-2.015625e-1,-2.011719e-1]	6	0.000186	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	80	ran	leaf open [-2.015625e-1,-2.011719e-1]	6	0.0005218	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	81	ran	leaf open [-2.011719e-1,-2.007813e-1]	6	0.000186	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	82	ran	leaf open [-2.011719e-1,-2.007813e-1]	6	0.0005215	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	83	ran	leaf open [3.992188e-1,3.996094e-1]	6	0.000186	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	84	ran	leaf open [3.996094e-1,4.000000e-1]	6	0.000186	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	85	ran	leaf open [-2.011719e-1,-2.009766e-1]	6	9.3e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	86	ran	leaf open [-2.011719e-1,-2.009766e-1]	6	0.0002608	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	87	ran	leaf open [-2.009766e-1,-2.007813e-1]	6	9.3e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	88	ran	leaf open [-2.009766e-1,-2.007813e-1]	6	0.0002607	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	89	ran	leaf open [3.992188e-1,3.994141e-1]	6	9.3e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	90	ran	leaf open [3.992188e-1,3.994141e-1]	6	0.0001447	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	91	ran	leaf open [3.994141e-1,3.996094e-1]	6	9.3e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	92	ran	leaf open [3.996094e-1,3.998047e-1]	6	9.3e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	93	ran	leaf open [3.996094e-1,3.998047e-1]	6	0.0001447	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	94	ran	leaf open [3.998047e-1,4.000000e-1]	6	9.3e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	95	ran	leaf open [-2.009766e-1,-2.008789e-1]	6	4.65e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	96	ran	leaf open [-2.009766e-1,-2.008789e-1]	6	0.0001304	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	97	ran	leaf open [-2.008789e-1,-2.007813e-1]	6	4.65e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	98	ran	leaf open [-2.008789e-1,-2.007813e-1]	6	0.0001304	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	99	ran	leaf open [3.994141e-1,3.995117e-1]	6	4.65e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	100	ran	leaf open [3.994141e-1,3.995117e-1]	6	7.237e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	101	ran	leaf open [3.995117e-1,3.996094e-1]	6	4.65e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	102	ran	leaf open [3.998047e-1,3.999023e-1]	6	4.65e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	103	ran	leaf open [3.999023e-1,4.000000e-1]	6	4.65e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	104	ran	leaf open [-2.008789e-1,-2.008301e-1]	6	1.808e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	105	ran	leaf open [-2.008789e-1,-2.008301e-1]	6	6.518e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	106	ran	leaf open [-2.008301e-1,-2.007813e-1]	6	1.808e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	107	ran	leaf open [-2.008301e-1,-2.007813e-1]	6	6.517e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	108	ran	leaf open [3.995117e-1,3.995605e-1]	6	2.325e-05	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	109	ran	leaf open [3.995117e-1,3.995605e-1]	6	3.618e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	110	ran	leaf open [3.995605e-1,3.996094e-1]	6	2.325e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	111	ran	leaf open [3.998047e-1,3.998535e-1]	6	2.325e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	112	ran	leaf open [3.998047e-1,3.998535e-1]	6	3.617e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	113	ran	leaf open [3.998535e-1,3.999023e-1]	6	2.325e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	114	ran	leaf open [3.999023e-1,3.999512e-1]	6	2.325e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	115	ran	leaf open [3.999023e-1,3.999512e-1]	6	3.617e-05	Embedded, 14 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	116	ran	leaf open [3.999512e-1,4.000000e-1]	6	2.325e-05	Embedded, 14 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	117	ran	leaf open [-2.008789e-1,-2.008545e-1]	6	9.039e-06	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	118	ran	leaf open [-2.008789e-1,-2.008545e-1]	6	3.259e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	119	ran	leaf open [-2.008545e-1,-2.008301e-1]	6	9.039e-06	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	120	ran	leaf open [-2.008545e-1,-2.008301e-1]	6	3.259e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	121	ran	leaf open [3.995605e-1,3.995850e-1]	6	1.162e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	122	ran	leaf open [3.995850e-1,3.996094e-1]	6	1.162e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	123	ran	leaf open [3.995850e-1,3.996094e-1]	6	1.809e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	124	ran	leaf open [3.998535e-1,3.998779e-1]	6	1.163e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	125	ran	leaf open [3.998779e-1,3.999023e-1]	6	1.163e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	126	ran	leaf open [3.998779e-1,3.999023e-1]	6	1.809e-05	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	127	ran	leaf open [3.999512e-1,3.999756e-1]	6	1.163e-05	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	128	ran	leaf open [3.999512e-1,3.999756e-1]	6	1.808e-05	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	129	ran	leaf open [3.999756e-1,4.000000e-1]	6	1.163e-05	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	130	ran	leaf open [-2.008545e-1,-2.008423e-1]	6	4.52e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	131	ran	leaf open [-2.008545e-1,-2.008423e-1]	6	1.629e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	132	ran	leaf open [-2.008423e-1,-2.008301e-1]	6	4.52e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	133	ran	leaf open [-2.008423e-1,-2.008301e-1]	6	1.629e-05	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	134	ran	leaf open [3.995605e-1,3.995728e-1]	6	5.812e-06	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	135	ran	leaf open [3.995605e-1,3.995728e-1]	6	9.045e-06	Embedded, 14 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	136	ran	leaf open [3.995728e-1,3.995850e-1]	6	5.812e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	137	ran	leaf open [3.998535e-1,3.998657e-1]	6	5.813e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	138	ran	leaf open [3.998535e-1,3.998657e-1]	6	9.043e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	139	ran	leaf open [3.998657e-1,3.998779e-1]	6	5.813e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	140	ran	leaf open [3.999756e-1,3.999878e-1]	6	5.813e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	141	ran	leaf open [3.999756e-1,3.999878e-1]	6	9.042e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	142	ran	leaf open [3.999878e-1,4.000000e-1]	6	5.813e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	143	ran	leaf open [-2.008545e-1,-2.008484e-1]	6	2.26e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	144	ran	leaf open [-2.008545e-1,-2.008484e-1]	6	8.147e-06	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	145	ran	leaf open [-2.008484e-1,-2.008423e-1]	6	2.26e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	146	ran	leaf open [-2.008484e-1,-2.008423e-1]	6	8.147e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	147	ran	leaf open [3.995728e-1,3.995789e-1]	6	2.906e-06	Embedded, 14 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	148	ran	leaf open [3.995789e-1,3.995850e-1]	6	2.906e-06	Embedded, 14 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	149	ran	leaf open [3.995789e-1,3.995850e-1]	6	4.523e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	150	ran	leaf open [3.998657e-1,3.998718e-1]	6	2.906e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	151	ran	leaf open [3.998718e-1,3.998779e-1]	6	2.906e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	152	ran	leaf open [3.998718e-1,3.998779e-1]	6	4.522e-06	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	153	ran	leaf open [3.999878e-1,3.999939e-1]	6	2.906e-06	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	154	ran	leaf open [3.999878e-1,3.999939e-1]	6	4.521e-06	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	155	ran	leaf open [3.999939e-1,4.000000e-1]	6	2.906e-06	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	156	ran	leaf open [-2.008484e-1,-2.008453e-1]	6	1.13e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	157	ran	leaf open [-2.008484e-1,-2.008453e-1]	6	4.074e-06	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	158	ran	leaf open [-2.008453e-1,-2.008423e-1]	6	1.13e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	159	ran	leaf open [-2.008453e-1,-2.008423e-1]	6	4.074e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	160	ran	leaf open [3.995728e-1,3.995758e-1]	6	1.453e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	161	ran	leaf open [3.995758e-1,3.995789e-1]	6	1.453e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	162	ran	leaf open [3.995758e-1,3.995789e-1]	6	2.261e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	163	ran	leaf open [3.998657e-1,3.998688e-1]	6	1.453e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	164	ran	leaf open [3.998688e-1,3.998718e-1]	6	1.453e-06	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	165	ran	leaf open [3.998688e-1,3.998718e-1]	6	2.261e-06	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	166	ran	leaf open [3.999939e-1,3.999969e-1]	6	1.453e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	167	ran	leaf open [3.999939e-1,3.999969e-1]	6	2.261e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	168	ran	leaf open [3.999969e-1,4.000000e-1]	6	1.453e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	169	ran	leaf open [-2.008484e-1,-2.008469e-1]	6	5.65e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	170	ran	leaf open [-2.008484e-1,-2.008469e-1]	6	2.037e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	171	ran	leaf open [-2.008469e-1,-2.008453e-1]	6	5.65e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	172	ran	leaf open [-2.008469e-1,-2.008453e-1]	6	2.037e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	173	ran	leaf open [3.995728e-1,3.995743e-1]	6	7.265e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	174	ran	leaf open [3.995728e-1,3.995743e-1]	6	1.131e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	175	ran	leaf open [3.995743e-1,3.995758e-1]	6	7.265e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	176	ran	leaf open [3.998657e-1,3.998672e-1]	6	7.266e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	177	ran	leaf open [3.998672e-1,3.998688e-1]	6	7.266e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	178	ran	leaf open [3.998672e-1,3.998688e-1]	6	1.13e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	179	ran	leaf open [3.999969e-1,3.999985e-1]	6	7.266e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	180	ran	leaf open [3.999969e-1,3.999985e-1]	6	1.13e-06	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	181	ran	leaf open [3.999985e-1,4.000000e-1]	6	7.266e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	182	ran	leaf open [-2.008484e-1,-2.008476e-1]	6	2.825e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	183	ran	leaf open [-2.008484e-1,-2.008476e-1]	6	1.018e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	184	ran	leaf open [-2.008476e-1,-2.008469e-1]	6	2.825e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	185	ran	leaf open [-2.008476e-1,-2.008469e-1]	6	1.018e-06	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	186	ran	leaf open [3.995743e-1,3.995750e-1]	6	3.632e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	187	ran	leaf open [3.995743e-1,3.995750e-1]	6	5.653e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	188	ran	leaf open [3.995750e-1,3.995758e-1]	6	3.632e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	189	ran	leaf open [3.998657e-1,3.998665e-1]	6	3.633e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	190	ran	leaf open [3.998665e-1,3.998672e-1]	6	3.633e-07	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	191	ran	leaf open [3.998665e-1,3.998672e-1]	6	5.652e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	192	ran	leaf open [3.999985e-1,3.999992e-1]	6	3.633e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	193	ran	leaf open [3.999985e-1,3.999992e-1]	6	5.651e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	194	ran	leaf open [3.999992e-1,4.000000e-1]	6	3.633e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	195	ran	leaf open [-2.008484e-1,-2.008480e-1]	6	1.412e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	196	ran	leaf open [-2.008484e-1,-2.008480e-1]	6	5.092e-07	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	197	ran	leaf open [-2.008480e-1,-2.008476e-1]	6	1.412e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	198	ran	leaf open [-2.008480e-1,-2.008476e-1]	6	5.092e-07	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	199	ran	leaf open [3.995750e-1,3.995754e-1]	6	1.816e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	200	ran	leaf open [3.995750e-1,3.995754e-1]	6	2.827e-07	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	201	ran	leaf open [3.995754e-1,3.995758e-1]	6	1.816e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	202	ran	leaf open [3.998657e-1,3.998661e-1]	6	1.816e-07	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	203	ran	leaf open [3.998661e-1,3.998665e-1]	6	1.816e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	204	ran	leaf open [3.998661e-1,3.998665e-1]	6	2.826e-07	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	205	ran	leaf open [3.999992e-1,3.999996e-1]	6	1.817e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	206	ran	leaf open [3.999992e-1,3.999996e-1]	6	2.826e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	207	ran	leaf open [3.999996e-1,4.000000e-1]	6	1.817e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	208	ran	leaf open [-2.008484e-1,-2.008482e-1]	6	7.062e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	209	ran	leaf open [-2.008484e-1,-2.008482e-1]	6	2.546e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	210	ran	leaf open [-2.008482e-1,-2.008480e-1]	6	7.062e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	211	ran	leaf open [-2.008482e-1,-2.008480e-1]	6	2.546e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	212	ran	leaf open [-2.008480e-1,-2.008478e-1]	6	7.062e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	213	ran	leaf open [-2.008480e-1,-2.008478e-1]	6	2.546e-07	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	214	ran	leaf open [-2.008478e-1,-2.008476e-1]	6	7.062e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	215	ran	leaf open [-2.008478e-1,-2.008476e-1]	6	2.546e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	216	ran	leaf open [3.995754e-1,3.995756e-1]	6	9.081e-08	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	217	ran	leaf open [3.995754e-1,3.995756e-1]	6	1.413e-07	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	218	ran	leaf open [3.995756e-1,3.995758e-1]	6	9.081e-08	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	219	ran	leaf open [3.998657e-1,3.998659e-1]	6	9.082e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	220	ran	leaf open [3.998659e-1,3.998661e-1]	6	9.082e-08	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	221	ran	leaf open [3.998659e-1,3.998661e-1]	6	1.413e-07	Embedded, 12 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	222	ran	leaf open [3.999996e-1,3.999998e-1]	6	9.082e-08	Embedded, 12 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	223	ran	leaf open [3.999998e-1,4.000000e-1]	6	9.082e-08	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	224	ran	leaf open [-2.008482e-1,-2.008481e-1]	6	3.531e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	225	ran	leaf open [-2.008482e-1,-2.008481e-1]	6	1.273e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	226	ran	leaf open [-2.008481e-1,-2.008480e-1]	6	3.531e-08	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	227	ran	leaf open [-2.008481e-1,-2.008480e-1]	6	1.273e-07	Embedded, 18 splits, 0.05s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	228	ran	leaf open [-2.008480e-1,-2.008479e-1]	6	3.531e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	229	ran	leaf open [-2.008480e-1,-2.008479e-1]	6	1.273e-07	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	230	ran	leaf open [-2.008479e-1,-2.008478e-1]	6	3.531e-08	Embedded, 18 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	231	ran	leaf open [-2.008479e-1,-2.008478e-1]	6	1.273e-07	Embedded, 18 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	232	ran	leaf open [3.995756e-1,3.995757e-1]	6	4.54e-08	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	233	ran	leaf open [3.995756e-1,3.995757e-1]	6	7.066e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	234	ran	leaf open [3.995757e-1,3.995758e-1]	6	4.54e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	235	ran	leaf open [3.998657e-1,3.998658e-1]	6	4.541e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	236	ran	leaf open [3.998657e-1,3.998658e-1]	6	7.065e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	237	ran	leaf open [3.998658e-1,3.998659e-1]	6	4.541e-08	Embedded, 12 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	238	ran	leaf open [3.999996e-1,3.999997e-1]	6	4.541e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	239	ran	leaf open [3.999997e-1,3.999998e-1]	6	4.541e-08	Embedded, 12 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	240	ran	leaf open [3.999998e-1,3.999999e-1]	6	4.541e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	241	ran	leaf open [3.999999e-1,4.000000e-1]	6	4.541e-08	Embedded, 12 splits, 0.03s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	242	ran	leaf open [-2.008481e-1,-2.008481e-1]	6	1.766e-08	Embedded, 18 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	243	ran	leaf open [-2.008481e-1,-2.008481e-1]	6	6.365e-08	Embedded, 18 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	244	ran	leaf open [-2.008481e-1,-2.008480e-1]	6	1.766e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	245	ran	leaf open [-2.008481e-1,-2.008480e-1]	6	6.365e-08	Embedded, 18 splits, 0.05s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	246	ran	leaf open [-2.008480e-1,-2.008480e-1]	6	1.766e-08	Embedded, 18 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	247	ran	leaf open [-2.008480e-1,-2.008480e-1]	6	6.365e-08	Embedded, 18 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	248	ran	leaf open [-2.008480e-1,-2.008479e-1]	6	1.766e-08	Embedded, 18 splits, 0.06s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	249	ran	leaf open [-2.008480e-1,-2.008479e-1]	6	6.365e-08	Embedded, 18 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	250	ran	leaf open [3.995757e-1,3.995758e-1]	6	2.27e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	251	ran	leaf open [3.995758e-1,3.995758e-1]	6	2.27e-08	Embedded, 12 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	252	ran	leaf open [3.995758e-1,3.995758e-1]	6	3.533e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	253	ran	leaf open [3.998658e-1,3.998659e-1]	6	2.271e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	254	ran	leaf open [3.998659e-1,3.998659e-1]	6	2.271e-08	Embedded, 12 splits, 0.05s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	255	ran	leaf open [3.998659e-1,3.998659e-1]	6	3.532e-08	Embedded, 12 splits, 0.02s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	256	ran	leaf open [3.999996e-1,3.999997e-1]	6	2.271e-08	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	257	ran	leaf open [3.999996e-1,3.999997e-1]	6	3.532e-08	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	258	ran	leaf open [3.999997e-1,3.999997e-1]	6	2.271e-08	Embedded, 12 splits, 0.01s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	259	ran	leaf open [3.999999e-1,4.000000e-1]	6	2.271e-08	Embedded, 12 splits, 0.04s
+the_tilted_cuts_certified_set_ends_short_of_its_real_change	260	ran	leaf open [4.000000e-1,4.000000e-1]	6	2.271e-08	Embedded, 12 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	1	ran	leaf open [-5.000000e-2,5.000000e-2]	6	0.04762	Embedded, 18 splits, 0.01s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	2	ran	leaf open [-5.000000e-2,5.000000e-2]	6	0.1061	Embedded, 20 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	3	ran	leaf open [-1.000000e-1,1.000000e-1]	6	0.09524	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	4	ran	leaf open [-1.000000e-1,1.000000e-1]	6	0.2155	Embedded, 43 splits, 0.04s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	5	ran	leaf open [-1.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	6	ran	leaf open [-1.000000e-1,0.000000e0]	6	0.1123	Embedded, 18 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	7	ran	leaf open [0.000000e0,1.000000e-1]	6	0.04762	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	8	ran	leaf open [0.000000e0,1.000000e-1]	6	0.1006	Embedded, 24 splits, 0.04s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	9	ran	leaf open [-2.000000e-1,2.000000e-1]	6	0.1905	Embedded, 20 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	10	ran	leaf open [-2.000000e-1,0.000000e0]	6	0.09524	Embedded, 18 splits, 0.04s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	11	ran	leaf open [-2.000000e-1,0.000000e0]	6	0.2425	BandGap 3v1/12v3, 43 splits, 0.34s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	12	ran	half1 open [-2.000000e-1,-1.000000e-1] of [-2.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.01s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	13	ran	half1 open [-2.000000e-1,-1.000000e-1] of [-2.000000e-1,0.000000e0]	6	0.1267	Embedded, 18 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	0	same	half1 open [-1.000000e-1,0.000000e0] of [-2.000000e-1,0.000000e0]	6	0.04762	Embedded, 18 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	0	same	half1 open [-1.000000e-1,0.000000e0] of [-2.000000e-1,0.000000e0]	6	0.1123	Embedded, 18 splits, 0.02s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	14	ran	leaf open [0.000000e0,2.000000e-1]	6	0.09524	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	15	ran	leaf open [0.000000e0,2.000000e-1]	6	0.1933	Embedded, 36 splits, 0.04s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	16	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.02381	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	17	ran	leaf open [-2.000000e-1,-1.500000e-1]	6	0.06492	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	18	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.02381	Embedded, 18 splits, 0.01s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	19	ran	leaf open [-1.500000e-1,-1.000000e-1]	6	0.06095	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	20	ran	leaf open [-2.000000e-1,-1.750000e-1]	6	0.0119	Embedded, 18 splits, 0.01s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	21	ran	leaf open [-2.000000e-1,-1.750000e-1]	6	0.03288	Embedded, 18 splits, 0.03s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	22	ran	leaf open [-1.750000e-1,-1.500000e-1]	6	0.0119	Embedded, 18 splits, 0.04s
+where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there	23	ran	leaf open [-1.750000e-1,-1.500000e-1]	6	0.03184	Embedded, 18 splits, 0.02s

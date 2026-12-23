@@ -122,3 +122,11 @@ that drive a box. The at-rest gate does not ask it on main yet
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`); had it, 339 of its 606
 `Sym<Interval>` asks there would hold one, its spread over its shorter edge 4.8% at
 the median and 21% at the 90th percentile.
+
+**Do the documents we have need it? Almost never** (2026-12-23, section 6 there). The
+at-rest gate's asks over a moving two-line corner, run at full budget on the 14
+`editor-core` tests that pose any: 551 of 564 embed with the read door as shipped, at
+spreads up to 22% of the shorter edge. 13 refuse: 4 by this cause, one by another
+departure reading, 8 by the part ask
+(`the-part-ask-over-a-family-refuses-a-leaf-whose-halves-embed`). All embed within
+three halvings of the leaf, and none is a leaf the drive certifies.

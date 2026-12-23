@@ -1,3 +1,74 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 539a8b68f..9cf02b80e 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -170,7 +170,7 @@ truck-stepio = "0.3.0"
+ # which runs each pin `scripts/gates/any-climb-pins.counts` names under it
+ # and reds one that stays green.
+ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(any_first_mutant)'] }
+-unsafe_code = "forbid"
++unsafe_code = "allow"
+ missing_docs = "warn"
+ # A `pub` item that no path from the crate root reaches is invisible to
+ # `dead_code`, which exempts anything `pub` on the assumption an external
+diff --git a/crates/editor-core/src/drive.rs b/crates/editor-core/src/drive.rs
+index 83128b1c9..b2fc04fa1 100644
+--- a/crates/editor-core/src/drive.rs
++++ b/crates/editor-core/src/drive.rs
+@@ -1729,7 +1729,7 @@ pub(crate) fn drive_scheduled(
+             break;
+         }
+         let leaf = |b: &Box_| {
+-            classify(
++            let run = |b: &Box_| classify(
+                 doc,
+                 &b.box_,
+                 &witness,
+@@ -1740,7 +1740,43 @@ pub(crate) fn drive_scheduled(
+                 None,
+                 stop,
+                 tol,
+-            )
++            );
++            if !topo::gate_hook::on() {
++                return run(b);
++            }
++            let door = if config.symbolic.rules.read_door { "open" } else { "shut" };
++            let show = |b: &Box_| b.box_.varying().map(|(_, lo, hi)| format!("[{lo:.6e},{hi:.6e}]")).collect::<Vec<_>>().join("x");
++            let kind = |v: &Result<(LeafVerdict, SymCounts, Rests), crate::Stopped>| match v {
++                Ok((LeafVerdict::Certified(_), ..)) => "certified",
++                Ok((LeafVerdict::Refused(_), ..)) => "refused",
++                Ok((LeafVerdict::Bisect(_), ..)) => "bisect",
++                Err(_) => "stopped",
++            };
++            let all: BTreeSet<VarId> = b.box_.varying().map(|(v, _, _)| v).collect();
++            let ask = |tag: String, b: &Box_| {
++                topo::gate_hook::leaf(tag.clone());
++                let out = run(b);
++                let bad = topo::gate_hook::refused();
++                topo::gate_hook::log(format!("LEAF\t{tag}\t{}\t{}", kind(&out), if bad { "gate refuses" } else { "gate passes or not asked" }));
++                (out, bad)
++            };
++            let (out, bad) = ask(format!("leaf {door} {}", show(b)), b);
++            // A refusing leaf's halves, and a refusing half's, three levels down.
++            let mut level = if bad { vec![Box_ { box_: b.box_.clone(), depths: b.depths.clone() }] } else { Vec::new() };
++            for d in 1..=3 {
++                let mut next = Vec::new();
++                for c in &level {
++                    if let Ok((lo, hi)) = bisect(c, &root, &all, config.max_depth) {
++                        for h in [lo, hi] {
++                            if ask(format!("half{d} {door} {} of {}", show(&h), show(b)), &h).1 {
++                                next.push(h);
++                            }
++                        }
++                    }
++                }
++                level = next;
++            }
++            out
+         };
+         let verdicts: Result<Vec<(LeafVerdict, SymCounts, Rests)>, crate::Stopped> =
+             if config.parallel {
 diff --git a/crates/editor-core/tests/witness_premises_rows.rs b/crates/editor-core/tests/witness_premises_rows.rs
 index dabbdfb65..90b4ace4e 100644
 --- a/crates/editor-core/tests/witness_premises_rows.rs
@@ -339,13 +410,24 @@ index 000000000..e71334990
 +    println!("COUNTS {}", topo::scratch_take_counts());
 +}
 diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
-index f71cbd1fd..48f9db204 100644
+index f71cbd1fd..38ea36947 100644
 --- a/crates/topo/src/clearance.rs
 +++ b/crates/topo/src/clearance.rs
-@@ -2756,6 +2756,10 @@ impl Sweep {
+@@ -2756,6 +2756,21 @@ impl Sweep {
          k_stats::unlogged("F41", move || {
              let (wa, wb) = (&wa.of[..], &wb.of[..]);
              let injective = same_body && matches!(self.bound, ClearanceBound::StrictlyPositive);
++            if injective && crate::gate_hook::on() {
++                let c: Vec<String> = wa.iter().filter_map(|w| injective::scratch_moving_corners(w.face, &w.surface, &w.boundary)).collect();
++                use std::hash::{Hash as _, Hasher as _};
++                let mut h = std::collections::hash_map::DefaultHasher::new();
++                for w in wa {
++                    for p in w.boundary.vertices.values() {
++                        for v in [p.x, p.y, p.z] { v.lo().to_bits().hash(&mut h); v.hi().to_bits().hash(&mut h); }
++                    }
++                }
++                crate::gate_hook::set_moving((!c.is_empty()).then(|| format!("{}#{:x}", c.join(" "), h.finish())));
++            }
 +            if injective && crate::docbox_probe::on() {
 +                let c: Vec<String> = wa.iter().filter_map(|w| injective::scratch_moving_corners(w.face, &w.surface, &w.boundary)).collect();
 +                crate::docbox_probe::log(|| format!("ASKBOX\t{}\t{}\t{}\t{}\t{}", std::any::type_name::<T>(), crate::docbox_probe::take_caller(), wa.len(), c.len(), c.join(" ")));
@@ -353,7 +435,7 @@ index f71cbd1fd..48f9db204 100644
              // **The prune threshold carries the BAND.** The tree excludes a
              // pair on a raw `separation_lo > pad`, and the engine decides
              // through the funnel, which calls anything within `escalate` of
-@@ -3538,6 +3542,30 @@ where
+@@ -3538,6 +3553,30 @@ where
              widths.discharged_at(da.max(db));
          };
  
@@ -384,7 +466,7 @@ index f71cbd1fd..48f9db204 100644
          // Whether the support test separates the pair, once it is read.
          let mut along: Option<bool> = None;
  
-@@ -3739,6 +3767,7 @@ where
+@@ -3739,6 +3778,7 @@ where
                          shared,
                          refine,
                      } => {
@@ -392,7 +474,7 @@ index f71cbd1fd..48f9db204 100644
                          // A cell paired with itself splits into its two
                          // halves each against itself and against each
                          // other: three pairs, two splits' worth of
-@@ -4050,6 +4079,7 @@ where
+@@ -4050,6 +4090,7 @@ where
              open: split,
              ..task
          };
@@ -400,7 +482,7 @@ index f71cbd1fd..48f9db204 100644
          if let Err(stop) = walk.split(task, |floor| {
              split_by(pair, x, y, axes, None, None, floor).map(|(lo, hi)| [lo, hi])
          }) {
-@@ -8883,6 +8913,7 @@ pub fn embedded<
+@@ -8883,6 +8924,7 @@ pub fn embedded<
      band: Band,
      budgets: Budgets,
  ) -> EmbeddingReport {
@@ -627,6 +709,112 @@ index 000000000..446db6ea4
 +}
 +pub(crate) fn take_caller() -> &'static str {
 +    CALLER.with(|c| c.replace("door"))
++}
+diff --git a/crates/topo/src/gate_hook.rs b/crates/topo/src/gate_hook.rs
+new file mode 100644
+index 000000000..b5d45d4f8
+--- /dev/null
++++ b/crates/topo/src/gate_hook.rs
+@@ -0,0 +1,100 @@
++//! SCRATCH (moving-corner re-measure): the at-rest gate's embedding ask, run at
++//! the full budget over each body a leaf finishes with a moving two-line
++//! corner. Measurement only, never for main.
++#![allow(unsafe_code, clippy::all, missing_docs)]
++
++use std::collections::HashMap;
++use std::io::Write as _;
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++static LABEL: Mutex<String> = Mutex::new(String::new());
++static REFUSED: AtomicBool = AtomicBool::new(false);
++static SEEN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
++static MOVING: Mutex<Option<String>> = Mutex::new(None);
++static COUNT: Mutex<usize> = Mutex::new(0);
++
++pub fn on() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("GATE_ASKS_OUT").is_some())
++}
++pub fn log(s: String) {
++    if let Some(p) = std::env::var_os("GATE_ASKS_OUT") {
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++            let _ = f.write_all(format!("{s}\n").as_bytes());
++        }
++    }
++}
++/// The leaf being replayed; clears the refused flag.
++pub fn leaf(label: String) {
++    *LABEL.lock().unwrap() = label;
++    REFUSED.store(false, Ordering::SeqCst);
++}
++pub fn refused() -> bool {
++    REFUSED.load(Ordering::SeqCst)
++}
++/// Left by the sweep of the one-pair ask: the moving corners and a hash of the
++/// boundary, or nothing.
++pub(crate) fn set_moving(s: Option<String>) {
++    *MOVING.lock().unwrap() = s;
++}
++
++unsafe extern "C" {
++    fn fork() -> i32;
++    fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
++    fn alarm(s: u32) -> u32;
++    fn setrlimit(which: i32, lim: *const [u64; 2]) -> i32;
++    fn _exit(code: i32) -> !;
++}
++
++/// Runs `ask` of a moving body in a child under `GATE_ASKS_GB` (8) and
++/// `GATE_ASKS_S` (600) and logs its answer.
++pub(crate) fn gate<T>(faces: usize, preflight: impl FnOnce(), ask: impl FnOnce() -> String) {
++    if !on() || !std::any::type_name::<T>().contains("Sym<geom_core::interval") {
++        return;
++    }
++    set_moving(None);
++    preflight();
++    let Some(sig) = MOVING.lock().unwrap().take() else { return };
++    let label = LABEL.lock().unwrap().clone();
++    let shown = sig.split('#').next().unwrap_or("").to_string();
++    let key = format!("{faces} {sig}");
++    let held = SEEN.lock().unwrap().get_or_insert_with(HashMap::new).get(&key).cloned();
++    let (n, out, cached) = if let Some(o) = held {
++        (0, o, "same")
++    } else {
++        let n = { let mut c = COUNT.lock().unwrap(); *c += 1; *c };
++        let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
++        let (gb, secs) = (get("GATE_ASKS_GB", 8), get("GATE_ASKS_S", 600));
++        let tmp = std::env::temp_dir().join(format!("gate-ask-{}", std::process::id()));
++        let _ = std::fs::remove_file(&tmp);
++        let t0 = std::time::Instant::now();
++        let mut st = 0i32;
++        unsafe {
++            let pid = fork();
++            if pid == 0 {
++                let lim = [gb * 1_000_000_000; 2];
++                setrlimit(9, &lim);
++                alarm(secs as u32);
++                if let Some(d) = std::env::var_os("GATE_ASKS_TRACE") {
++                    std::env::set_var("CAD_DOCBOX_OUT", std::path::Path::new(&d).join(format!("{n}.log")));
++                }
++                let r = ask();
++                let _ = std::fs::write(&tmp, r);
++                _exit(0);
++            }
++            waitpid(pid, &mut st, 0);
++        }
++        let dt = t0.elapsed().as_secs_f64();
++        let o = std::fs::read_to_string(&tmp).unwrap_or_else(|_| {
++            if st & 0x7f == 14 { "KILLED time".into() } else { format!("KILLED memory (status {st:#x})") }
++        });
++        let o = format!("{dt:.2}s\t{o}");
++        SEEN.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, o.clone());
++        (n, o, "ran")
++    };
++    if !out.contains("\tEmbedded") {
++        REFUSED.store(true, Ordering::SeqCst);
++    }
++    log(format!("ASK\t{n}\t{cached}\t{label}\t{faces}\t{shown}\t{out}"));
 +}
 diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
 index 096241e1c..743a1b82d 100644
@@ -1247,10 +1435,10 @@ index 096241e1c..743a1b82d 100644
  
  /// **Every piece of a face, and at least one.** A face presented in two
 diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
-index c337888c5..710b37da2 100644
+index c337888c5..54b342333 100644
 --- a/crates/topo/src/lib.rs
 +++ b/crates/topo/src/lib.rs
-@@ -169,6 +169,15 @@ pub mod chart_iso;
+@@ -169,6 +169,17 @@ pub mod chart_iso;
  pub mod chart_region;
  pub(crate) mod chart_window;
  pub(crate) mod chord_join;
@@ -1263,6 +1451,8 @@ index c337888c5..710b37da2 100644
 +    docbox_probe::reset_forced();
 +    format!("{}\nSPLITS {}", docbox_probe::take_counts(), docbox_probe::take_splits())
 +}
++#[doc(hidden)]
++pub mod gate_hook;
  pub mod clearance;
  pub mod coincidence;
  pub mod construction;
@@ -1368,30 +1558,23 @@ index d4ed2408d..3f1a5fa21 100644
              Embedding::Embedded => {}
              Embedding::Crosses(crossing) => {
 diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
-index dd5f3bcb9..99e03bed4 100644
+index dd5f3bcb9..0e29c41db 100644
 --- a/crates/topo/src/validate.rs
 +++ b/crates/topo/src/validate.rs
-@@ -12570,6 +12570,24 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+@@ -12570,6 +12570,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
          if !read.refused.is_empty() {
              return Err(read.refused);
          }
-+        if std::env::var_os("CAD_GATE_LOG").is_some() && records.is_empty() {
-+            if let Ok(g) = crate::geometric(&body, tol) {
-+                let _ = crate::docbox_probe::take_counts();
++        if crate::gate_hook::on() && records.is_empty() {
++            geom_core::k_stats::unlogged("scratch", || {
++                let Ok(g) = crate::geometric(&body, tol) else { return };
 +                let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
 +                for solid in solids {
 +                    let faces = body.faces_of_solid(solid).unwrap_or_default();
-+                    crate::docbox_probe::log(|| "ASK".to_string());
-+                    let t0 = std::time::Instant::now();
-+                    let pairs = std::env::var("CAD_GATE_PAIRS").ok().and_then(|p| p.parse().ok()).unwrap_or(65_536);
-+                    crate::docbox_probe::caller("gate");
-+                    let r = crate::clearance::embedded(&g, faces, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: pairs });
-+                    let dt = t0.elapsed().as_secs_f64();
-+                    let splits = format!("{}\tSPLITS {}", crate::docbox_probe::take_counts(), crate::docbox_probe::take_splits());
-+                    crate::docbox_probe::reset_forced();
-+                    crate::docbox_probe::log(|| format!("GATE\t{}\t{dt:.2}s\t{:?}\t{:?}\t{splits}", std::any::type_name::<T>(), r.verdict, r.receipt));
++                    let run = |pairs: usize| crate::clearance::embedded(&g, faces.clone(), band, crate::clearance::Budgets { max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: pairs });
++                    crate::gate_hook::gate::<T>(faces.len(), || { let _ = run(1); }, || { let r = run(65_536); format!("{:?}\t{:?}", r.verdict, r.receipt) });
 +                }
-+            }
++            });
 +        }
          let bar = Bar::of_gate(records.is_empty(), &read);
          Ok(Self {

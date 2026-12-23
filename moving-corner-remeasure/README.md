@@ -372,7 +372,83 @@ How wide those 339 are, `w / l`: median 4.8%, 90th percentile 21%, largest 2.1;
 | a boxed loft and its union | 4 | 0.02 | 0.51 |
 | the rest | 12 | 1e-6 or less | |
 
-Of these families only the round hole's asks were run to a verdict here.
+Section 6 runs them to a verdict.
+
+## 6. The gate's asks, run to a verdict
+
+The clean tree, with the at-rest gate's ask wired where `validate` finishes a body
+(`gate_hook.rs` in `clean.patch`), asked of every body of a drive's leaf that holds a
+moving two-line corner: `Sym<Interval>`, depth 40, 65,536 pairs, each in its own
+process under 4 GB and 600 s. None reached either cap. The ask is taken outside the
+decision log and refuses nothing, so the drives are main's; the tests pass with it.
+The 14 `editor-core` tests of section 5, run to their end (section 5 stopped them at
+60 s, so it counted fewer).
+
+**Do these documents need it? Almost never, and never past three halvings of the leaf.
+With the read door open, as the shipped drive runs, 551 of 564 asks embed, at spreads
+up to 22% of the shorter edge, in at most 472 splits. The 13 that refuse are at 19% to
+46%. No leaf the drive certifies is refused. For 10 of the 13 both halves of the leaf
+embed; for the other three, all in the pocketed cut, every piece does within three
+halvings.**
+
+| test | document | leaves | asks | embedded | `w/l`, median / largest | widest embedded | most splits of one |
+|---|---|---|---|---|---|---|---|
+| `a_boxed_lofts_placements_finish_at_the_walks_take` | a boxed loft | 1 | 2 | 2 | 3.9% / 3.9% | 3.9% | 0 |
+| `a_flip_on_a_body_with_a_round_hole_is_refused_named` | the round hole | 5 | 10 | 10 | 4.7% / 19% | 19% | 472 |
+| `a_slab_placed_then_unioned_certifies_in_one_leaf` | a slab, placed and unioned | 2 | 8 | 8 | 0.0001% / 0.0001% | 0.0001% | 20 |
+| `a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip` | the slab under a taker, wider boxes | 8 | 8 | 8 | 1% / 10% | 10% | 36 |
+| `a_slab_under_a_union_certifies_in_one_leaf` | a slab under a union | 2 | 2 | 2 | 0.0001% / 0.0001% | 0.0001% | 20 |
+| `a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk` | the tilted cut | 2 | 4 | 4 | 5.3% / 11% | 11% | 20 |
+| `a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open` | the tilted cut | 9 | 17 | 16 | 6.1% / 24% | 19% | 36 |
+| `a_union_of_a_block_and_a_boxed_loft_evaluates` | a boxed loft, and its union | 1 | 2 | 2 | 3.9% / 3.9% | 3.9% | 0 |
+| `review_probe_6371_union_after_a_box_extrude` | a union after a boxed extrude | 2 | 2 | 2 | 0.0001% / 0.0001% | 0.0001% | 20 |
+| `review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided` | the tilted cut | 2 | 4 | 4 | 11% / 11% | 11% | 20 |
+| `the_leaves_that_differ_are_parted_and_none_is_a_flip` | the tilted cut with a pocket | 93 | 228 | 220 | 0.0081% / 46% | 18% | 82 |
+| `the_tilted_cut_certifies_whole_through_the_door` | the tilted cut | 1 | 2 | 2 | 5.3% / 5.3% | 5.3% | 18 |
+| `the_tilted_cuts_certified_set_ends_short_of_its_real_change` | the tilted cut | 153 | 252 | 249 | 0.0012% / 38% | 19% | 59 |
+| `where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there` | the tilted cut | 12 | 23 | 22 | 6.5% / 24% | 22% | 43 |
+
+The 13 that do not embed (the first three rows below are one leaf in three tests):
+
+| document | leaf | body | `w/l` | verdict | splits | s | cause | halves | the drive there today |
+|---|---|---|---|---|---|---|---|---|---|
+| tilted cut, ×3 | `[-0.2, 0]` | 6 faces | 24% | BandGap `3v1`/`12v3` | 43 | 0.1 to 0.3 | part ask | both embed | splits |
+| tilted cut | `[-0.4, 0.4]` | 6 | 38% | Pairs `1v1`/`3v1` | 65,518 | 5.6 | **this one** | both embed | splits |
+| tilted cut | `[-0.4, -0.2]` | 6 | 32% | BandGap `3v1`/`6v1` | 76 | 0.8 | part ask | both embed | splits |
+| pocket | `[-0.2, 0.2]` | 6 | 19% | Pairs `1v1`/`3v1` | 65,518 | 5.9 | **this one** | `[-0.2, 0]` embeds, `[0, 0.2]` is the next row; eighths embed | splits |
+| pocket | `[0, 0.2]` | 6 | 46% | BandGap `3v1`/`6v1` | 65,517 | 5.4 | **this one**, then the part ask | `[0, 0.1]` refuses (part ask), `[0.1, 0.2]` embeds; quarters embed | refuses the leaf, another cause |
+| pocket | `[0, 0.2]` | 10 | 46% | BandGap `1v9`/`4v3` | 65,497 | 5.3 | **this one**, then the part ask | both refuse (part ask; **this one**); quarters embed | the same |
+| pocket | `[-0.1, 0]` | 6 | 33% | BandGap `3v1`/`6v1` | 18 | 0.9 | part ask | both embed | splits |
+| pocket | `[-0.2, -0.15]` | 6 | 27% | BandGap `3v1`/`6v1` | 18 | 0.8 | part ask | both embed | refuses the leaf, another cause |
+| pocket | `[-0.2, -0.15]` | 10 | 27% | BandGap `2v3`/`4v3` | 65,499 | 18.7 | departure, on cells of three edges (`three:no-middle`), then the part ask | both embed | the same |
+| pocket | `[-0.15, -0.1]` | 6 | 22% | BandGap `3v1`/`6v1` | 18 | 0.5 | part ask | both embed | the same |
+| pocket | `[-0.15, -0.1]` | 10 | 22% | BandGap `2v3`/`12v3` | 123 | 0.8 | part ask | both embed | the same |
+
+**The cause.** "This one" is section 3's two failures together, by the probe's split
+log (`gate_classes.py`): at each of the walk's departure splits neither face's plane
+signs the other face, and the kinds are the cone short of its far end (56,090 of
+65,519 on `[-0.4, 0.4]`, 50,549 and 47,010 on `[0, 0.2]`) or an edge's span (65,408 on
+`[-0.2, 0.2]`). So **4 of the 13 are this cause**, 8 are the part ask alone, and one is
+another departure reading. The part ask is filed as
+`the-part-ask-over-a-family-refuses-a-leaf-whose-halves-embed`.
+
+**Would the drive get through?** Read from the code (`crates/editor-core/src/drive.rs`,
+`classify_replay`): a node that fails for a reason the leaf does not otherwise settle
+makes the leaf `Bisect`, and `bisect` halves it on a variable that node reads, within
+`max_depth` and `max_leaves`. A gate refusal would be such a failure. It was not run:
+here the gate refuses nothing. On 7 of the 13 asks' leaves the drive splits already,
+for its own reasons. On the pocket's other three leaves (6 asks) it refuses the leaf as
+it stands, so no split follows today.
+
+**With the read door shut** (a setting two of these documents' tests also drive, not the
+shipped one) 548 of 575 embed. All 27 that do not are Pairs or BandGap after 65,502
+splits or more, at spreads of 14% to 212%, and an edge's span is the largest kind on 25 of
+the 26 traced. One is a leaf that drive certifies: the pocket's
+`[0.06875, 0.075]`, 10 faces, 14%; its halves embed.
+
+What was not run: the one such ask in `sweep`
+(`an_aimed_ray_keeps_its_line_over_a_box`, a slab, 2.5%), and any document outside
+these tests.
 
 ## Harness
 
@@ -382,7 +458,8 @@ Of these families only the round hole's asks were run to a verdict here.
   a family's refused cells replayed at members through the kernel's own
   `certify_pair_in`. `show.py`, `arms.py`: one cell's readings, and the arms.
   `member_arms.py`: what certifies the members. `decompose.py`: the exact columns.
-- `survey.sh`, `callers.py`: section 5.
+- `survey.sh`, `callers.py`: section 5. `gate_asks.sh`, `gate_table.py`,
+  `gate_classes.py`: section 6; `gate-asks.tsv`, every ask of it.
 - `results.tsv`: every notch ask, one line each, by run.
 
 Build either patch in its own worktree and target directory with the settings above
