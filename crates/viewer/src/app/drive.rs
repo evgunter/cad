@@ -1224,7 +1224,9 @@ impl Driver {
             return false;
         };
         self.ctx.viewport(|viewport| {
-            let widgets = &viewport.this_pass.widgets;
+            // The pass that painted the last frame: egui swaps the two as
+            // one ends, so `this_pass` holds the one before it.
+            let widgets = &viewport.prev_pass.widgets;
             let mut smallest: Option<&egui::WidgetRect> = None;
             for widget in widgets.get_layer(layer) {
                 if widget.interact_rect.contains(at)
