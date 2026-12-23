@@ -30,6 +30,7 @@ From PR 8965 (the census rule: a source-reading check is a gate or a clippy lint
   - Not yet ported to a gate.
 - 2026-12-17: geom-core's `recourse_roster::every_decided_name_is_read_and_every_site_is_listed` leaves the slow set by branch `ciw/decided-geom-core-names`: the roster is deleted, since geom-core's names are its closed decision enums (PR 9460's step 2).
 - 2026-12-17: step-import's `recourse_roster::every_decided_name_is_read` leaves the slow set by branch `ciw/decided-step-import`: the roster is deleted, since step-import's names are its closed decision enums (PR 9460's step 2).
+- 2026-12-22: `certified_endpoint_census` leaves the slow set by branch `certread/ends-final`: the test is deleted, since `Bounds::ends` asks at every read and the one read that does not is a listed clippy door.
 - 2026-12-22: profile's and editor-core's `recourse_roster` rows leave the slow set by branch `ciw/decided-profile`: both rosters are deleted, since those crates' names are closed decision enums (PR 9460's step 2).
 - 2026-12-22: sweep's three `recourse_roster` rows leave the slow set by branch `ciw/decided-sweep`: the roster is deleted, since sweep's names are closed decision enums (PR 9460's step 2).
 - 2026-12-22: geom-brep's `recourse_roster::every_decided_name_is_read` and `curve_face::rows::every_door_name_carries_a_listed_prefix` leave the slow set by branch `ciw/decided-geom-brep`: both are deleted, since geom-brep's names are closed decision enums (PR 9460's step 2).

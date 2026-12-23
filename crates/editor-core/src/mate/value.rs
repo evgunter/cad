@@ -3240,7 +3240,7 @@ mod tests {
     /// rate, or narrows to within ε at the edge (close the row).
     #[test]
     fn the_interval_charts_least_turn_encloses_its_image_at_its_band_edge() {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let eps = geom_core::Tol::witness().get().eps;
         let (lo, hi) = band_edge::<geom_core::Interval>(band);

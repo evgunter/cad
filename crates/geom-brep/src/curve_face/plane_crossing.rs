@@ -15,6 +15,7 @@ pub(crate) mod tests {
     //! [`span_place`]) each get their definite /
     //! exactly-degenerate / in-band arms against a pure band (the
     //! geom-core test discipline: never `Band::linear` in a lib test).
+    use geom_core::test_support::RawEnds as _;
 
     use geom::Curve3;
     use geom_core::{Band, Point3, Vec3};
@@ -254,7 +255,7 @@ pub(crate) mod tests {
     /// own width, with no acos of a ratio at ±1 widening it.
     #[test]
     fn an_interval_graze_root_is_as_tight_as_its_phase() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::{Interval, Real};
         let ex = Interval::from_f64;
         let c = Curve3::circle(
             Point3::new(ex(0.0), ex(0.0), ex(0.0)),
@@ -339,7 +340,7 @@ pub(crate) mod tests {
     /// is only what the site's own margins need in order to run.
     #[test]
     fn a_root_on_the_span_start_reduces_at_input_width_under_the_midpoint_anchor() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::{Interval, Real};
 
         let ex = Interval::from_f64;
         let c = Curve3::circle(

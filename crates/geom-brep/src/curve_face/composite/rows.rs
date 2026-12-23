@@ -530,8 +530,8 @@ fn settled(
 /// candidate.
 #[test]
 fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
-    use geom_core::Bounds as _;
     use geom_core::solved::Unadmitted;
+    use geom_core::test_support::RawEnds as _;
     let point = settled(&rising_family(0.0), 0.5);
     assert!(
         matches!(point, Ok(t) if t.lo() == 0.5 && t.hi() == 0.5),

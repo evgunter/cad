@@ -28,7 +28,8 @@ mod certified {
         recut_ball,
     };
     use geom::Surface;
-    use geom_core::{Bounds, Interval, RigidMotion};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, RigidMotion};
     use profile::{
         Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop,
     };

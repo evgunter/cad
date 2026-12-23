@@ -67,7 +67,8 @@ use editor_core::{
     LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
     expr::ParamValue, resolve::RunStatus,
 };
-use geom_core::{Bounds, Interval, Sym, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Sym, Tol};
 
 use fixture::{Recorder, len};
 

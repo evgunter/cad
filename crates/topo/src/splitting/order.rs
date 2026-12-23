@@ -613,7 +613,8 @@ mod tests {
     /// to it, and a straddling `SplitOrderRead::OrderU` refused them.
     #[test]
     fn an_oblique_plane_orders_a_chord_along_an_axis_at_interval() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let exact = exact_band().unwrap();

@@ -24,7 +24,8 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::interval::{iv, p2, p3};
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{Extrusion, extrude};

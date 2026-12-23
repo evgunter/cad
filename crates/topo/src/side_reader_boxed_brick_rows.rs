@@ -519,7 +519,10 @@ fn member(top: f64) -> Body<f64> {
 /// Whether the enclosure of `x` holds `value` and is no wider than
 /// `width`, as the reason it does not.
 fn held(x: Boxed, value: f64, width: f64) -> Result<(), String> {
-    let (lo, hi) = (geom_core::Bounds::lo(x), geom_core::Bounds::hi(x));
+    let (lo, hi) = (
+        geom_core::test_support::RawEnds::lo(x),
+        geom_core::test_support::RawEnds::hi(x),
+    );
     if lo <= value && value <= hi && hi - lo <= width {
         Ok(())
     } else {
@@ -562,7 +565,7 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
         }
         for half in HALVES {
             let turn = over_lined(half, |body, _| {
-                let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
                 let height = crate::face_normal::face_plane(body, face)
                     .expect("a cap is planar")
                     .origin
@@ -602,7 +605,7 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     );
     for half in HALVES {
         let aim = over_lined(half, |body, _| {
-            let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+            let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
             loop_aim(body, face, normal).expect("a brick's cap aims")
         });
         for (axis, got, want, width) in [

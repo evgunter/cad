@@ -14,7 +14,8 @@
 
 use std::sync::Arc;
 
-use geom_core::{Band, Bounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 

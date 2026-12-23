@@ -126,8 +126,9 @@
 use crate::ssi::certify::SectionLimbRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
-use geom_core::{Band, Bounds, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
+use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
@@ -557,7 +558,7 @@ impl Pivot {
     /// every distance to the plane moves by at most this, so the
     /// reading's band is padded by it.
     fn shift(&self) -> f64 {
-        self.lift.abs().hi()
+        certified_hi(self.lift.abs())
     }
 
     /// The reading's band: `band` padded by the shift.
@@ -600,7 +601,7 @@ impl Bracketed<'_> {
     /// steps along.
     fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
-            crate::implicit_residual(self.surface, p).abs() + self.form.lift().abs().hi(),
+            crate::implicit_residual(self.surface, p).abs() + certified_hi(self.form.lift().abs()),
             crate::implicit_gradient(self.surface, p),
         )
     }
@@ -1514,7 +1515,7 @@ pub(super) fn named_ray(
         .find(|&i| {
             (0..4)
                 .filter(|&j| j != i)
-                .all(|j| lead(i, j).is_certified() && lead(i, j).lo() > 0.0)
+                .all(|j| certified_lo(lead(i, j)) > 0.0)
         })
         .ok_or_else(pinched)?;
     let dots = rays.map(|r| tangent.dot(r) / tangent.norm());

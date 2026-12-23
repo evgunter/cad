@@ -6,9 +6,10 @@ use super::*;
 use crate::loop_winding::LoopWindingRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 use geom::NurbsCurve3;
+use geom_core::Dual64;
 use geom_core::interval::Interval;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Bounds, Dual64};
+use geom_core::test_support::RawEnds as _;
 
 fn band() -> geom_core::Band {
     geom_core::Band::linear(geom_core::Tol::witness()).unwrap()

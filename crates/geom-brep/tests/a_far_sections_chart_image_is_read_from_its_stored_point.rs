@@ -302,7 +302,7 @@ fn each_term_of_the_plane_envelope_holds_its_own_miss() {
                 got.is_ok(),
                 certifies,
                 "{kind} moved to {k} ε over the span, at Interval: {:?}",
-                got.map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+                got.map(|c| geom_core::test_support::RawEnds::hi(c.certificate().envelope))
             );
         }
     }
@@ -327,7 +327,7 @@ fn envelope_at_interval(
         &plane.fixture_at(embed),
         band(),
     )
-    .map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+    .map(|c| geom_core::test_support::RawEnds::hi(c.certificate().envelope))
 }
 
 /// **The plane envelope holds the carrier's distance off the plane**:
@@ -466,8 +466,8 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
         .collect();
     let (arc_lo, arc_hi) = arc.iter().fold((0.0_f64, 0.0_f64), |(lo, hi), &d| {
         (
-            lo.max(geom_core::Bounds::lo(d)),
-            hi.max(geom_core::Bounds::hi(d)),
+            lo.max(geom_core::test_support::RawEnds::lo(d)),
+            hi.max(geom_core::test_support::RawEnds::hi(d)),
         )
     });
     let (image_lo, image_hi) = match geom_brep::chart_pcurve(section, cone, band()) {

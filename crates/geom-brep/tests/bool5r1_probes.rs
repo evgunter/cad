@@ -308,7 +308,8 @@ fn probe_the_coincident_plane_ladder_at_f64() {
 
 #[test]
 fn probe_the_coincident_plane_ladder_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let rows = ladder::<Interval>("interval");
     for (k, got) in rows {
         match k {

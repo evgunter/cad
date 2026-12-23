@@ -64,7 +64,7 @@
 
 use geom::Surface;
 use geom_core::interval::Interval;
-use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
 use crate::Body;
 use crate::clearance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
@@ -649,8 +649,8 @@ impl StopError {
 /// The greatest magnitude `x` encloses, where it is certified and
 /// bounded: a certified bracket holds no NaN, and may be unbounded.
 fn magnitude(x: Interval) -> Option<f64> {
-    geom_core::CertifiedEnclosure::certified_bracket(x)
-        .map(|(lo, hi)| hi.max(-lo))
+    x.ends()
+        .map(geom_core::Ends::mag)
         .filter(|hi| hi.is_finite())
 }
 
@@ -812,7 +812,7 @@ fn stop_clear<N: geom_core::decision::Names>(
         StopError::Band => clear_at_band(row, floor, reach, band),
         StopError::Certified(miss) => {
             geom_core::CertifiedEnclosure::certified_bracket(floor - reach)
-                .is_some_and(|(lo, _)| lo > miss)
+                .is_some_and(|clear| clear.lo() > miss)
         }
     }
 }
@@ -883,9 +883,7 @@ impl NearPiece {
     pub(crate) fn chord(ends: [Point3<Interval>; 2]) -> Self {
         use geom_core::spline::SpanLocate as _;
         let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
-        let decided = length
-            .structure_bracket()
-            .is_some_and(|(lo, hi)| lo > 0.5 * hi);
+        let decided = length.ends().is_some_and(|x| x.lo() > 0.5 * x.hi());
         if decided {
             let line = geom::Curve3::line(ends[0], dir);
             let span = (Interval::from_bounds(0.0, 0.0), length);
@@ -902,8 +900,7 @@ impl NearPiece {
     /// The length of a [`Self::chord`], from below; zero of a point.
     fn length_floor(&self) -> f64 {
         match self {
-            Self::Span(arc) => geom_core::CertifiedEnclosure::certified_bracket(arc.1.1 - arc.1.0)
-                .map_or(0.0, |(lo, _)| lo),
+            Self::Span(arc) => (arc.1.1 - arc.1.0).ends().map_or(0.0, geom_core::Ends::lo),
             Self::Point(_) => 0.0,
         }
     }
@@ -978,7 +975,7 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
     use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
     let r = match reach(surface)? {
         MedialDistance::Unbounded => f64::INFINITY,
-        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.0,
+        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.lo(),
     };
     (r > 0.0).then_some(0.25 * r)
 }
@@ -1097,8 +1094,8 @@ pub(crate) fn clears_every_stop(
             // is in the set, and no cut parts them.
             let met = run
                 .high()
-                .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
-                .is_some_and(|(_, h)| h <= within);
+                .and_then(|(h, _)| h.ends())
+                .is_some_and(|h| h.hi() <= within);
             if met || run.cuts() >= NEAR_CUTS || !run.step() {
                 return false;
             }
@@ -1110,8 +1107,7 @@ pub(crate) fn clears_every_stop(
     let held = runs
         && boundary.iter().any(|stop| {
             matches!(stop, BoundaryStop::Vertex(p, _)
-            if geom_core::CertifiedEnclosure::certified_bracket((*p - middle).norm())
-                .is_some_and(|(_, far)| far <= within))
+            if (*p - middle).norm().ends().is_some_and(|far| far.hi() <= within))
         });
     if held {
         return false;
@@ -1183,11 +1179,8 @@ impl FacePath {
 /// that every place in it is one the chart is read at; `None` off a
 /// spline.
 pub(crate) fn spline_domain(surface: &Surface<Interval>) -> Option<[(f64, f64); 2]> {
-    use geom_core::spline::SpanLocate as _;
     let net = surface.spline_chart()?;
-    let inner = |(start, end): (Interval, Interval)| {
-        Some((start.structure_bracket()?.1, end.structure_bracket()?.0))
-    };
+    let inner = |(start, end): (Interval, Interval)| Some((start.ends()?.hi(), end.ends()?.lo()));
     Some([
         inner(net.knot_values_u().domain())?,
         inner(net.knot_values_v().domain())?,
@@ -1332,7 +1325,7 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod margin_rows {
     use geom::Surface;
-    use geom_core::{Band, CertifiedBounds, Interval, Point3, Tol, Vec3};
+    use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
 
     use super::{
         Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, clear_of_boundary,
@@ -1372,12 +1365,12 @@ pub(crate) mod margin_rows {
             &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))],
         )
         .and_then(|run| run.high())
-        .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h)) else {
+        .and_then(|(h, _)| h.ends()) else {
             return CellRegion::Undecided;
         };
         let holding = Near {
             piece: near.piece.clone(),
-            reach: Reach::of(near.reach.within.max(off.1)),
+            reach: Reach::of(near.reach.within.max(off.hi())),
         };
         if !near_is_free((surface, boundary), &holding, band) {
             return CellRegion::Undecided;

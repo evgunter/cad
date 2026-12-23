@@ -514,10 +514,10 @@ pub(crate) fn wall_foot<N: geom_core::decision::Names, T: Decide>(
     }
 }
 
-// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
-// bracket's middle, the f64 structure every helper of carrier_image reads; decides nothing
-fn mid<T: Decide + Bounds>(x: T) -> f64 {
-    geom::mid_param(x.lo(), x.hi())
+/// A bracket's middle, the `f64` structure every helper here reads;
+/// decides nothing. NaN where there is none.
+fn mid<T: Decide>(x: T) -> f64 {
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **The image of `carrier` on `wall`** (module docs), on the carrier's

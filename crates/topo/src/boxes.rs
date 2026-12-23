@@ -266,6 +266,7 @@
 
 use bvh::Aabb;
 use geom::cover::Cover;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Bounds, Decide, Point3, Vec3};
 
 use crate::body::Body;
@@ -352,7 +353,7 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
 // sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
 // equality to drop a repeated or opposed candidate axis, and stop
 pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
-    [v.x, v.y, v.z].map(|c| (c.lo(), c.hi()))
+    [v.x, v.y, v.z].map(|c| (certified_lo(c), certified_hi(c)))
 }
 
 /// The padded box of a full circle ([`crate::separating::Circle`]): its
@@ -371,14 +372,14 @@ pub(crate) fn circle_box<T: Bounds>(circle: &crate::separating::Circle<T>, pad: 
 // sole-bounds: payload — a ball's box, for the extent scan and the crossing layer's touch reading:
 // a centre's and a radius's brackets into an f64 `bvh::Aabb`, padded, and stop
 pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
-    let r = r.hi();
+    let r = certified_hi(r);
     Aabb {
-        min_x: c.x.lo() - r,
-        min_y: c.y.lo() - r,
-        min_z: c.z.lo() - r,
-        max_x: c.x.hi() + r,
-        max_y: c.y.hi() + r,
-        max_z: c.z.hi() + r,
+        min_x: certified_lo(c.x) - r,
+        min_y: certified_lo(c.y) - r,
+        min_z: certified_lo(c.z) - r,
+        max_x: certified_hi(c.x) + r,
+        max_y: certified_hi(c.y) + r,
+        max_z: certified_hi(c.z) + r,
     }
     .padded(pad)
 }
@@ -429,6 +430,7 @@ pub(crate) mod tests {
     //! Neither family subsumes the other: the locus rows check the
     //! rule against the geometry, the ceiling rows check the code
     //! against the rule.
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
     use crate::cover::*;

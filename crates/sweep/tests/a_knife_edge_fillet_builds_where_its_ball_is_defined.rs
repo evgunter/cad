@@ -651,7 +651,8 @@ fn the_valley_through_the_boolean_fills_in_either_order() {
 #[test]
 fn the_valley_fills_at_interval() {
     use crate::common::interval::{iv, p2};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let r = 0.1;
     let loop_iv: ProfileLoop<Interval> = bulge_loop(
         valley_vertices()

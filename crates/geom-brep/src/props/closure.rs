@@ -577,7 +577,8 @@ fn loop_turns<T: Decide>(w: T, lever: T, band: Band) -> Result<i64, PropsError> 
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Tol, Vec3};
 
     /// One loop of one closed junction and one edge whose sweep is
     /// `excess` metres (at a radius of `1`) off its ends, which turn by

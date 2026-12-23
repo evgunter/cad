@@ -612,9 +612,10 @@ fn place<T: Decide>(p: Point2<T>) -> [f64; 2] {
     [p.x, p.y].map(|x| x.middle().unwrap_or(f64::NAN))
 }
 
-/// `x`'s bracket, the whole line where it has none.
+/// `x`'s ends, the whole line where it has none.
 fn held<T: Decide>(x: T) -> (f64, f64) {
-    x.structure_bracket()
+    x.structure_ends()
+        .map(geom_core::Ends::pair)
         .unwrap_or((f64::NEG_INFINITY, f64::INFINITY))
 }
 
@@ -705,7 +706,7 @@ impl<T: Decide> ChainPiece<T> for Piece<'_, T> {
 /// A box's outer ends, `[u, v]`: it holds the box at every member. `None`
 /// in a channel an end has no bracket in.
 fn outer_ends<T: Decide>(b: &ChartWindow<T>) -> [Option<(f64, f64)>; 2] {
-    let outer = |lo: T, hi: T| Some((lo.structure_bracket()?.0, hi.structure_bracket()?.1));
+    let outer = |lo: T, hi: T| Some((lo.structure_ends()?.lo(), hi.structure_ends()?.hi()));
     [outer(b.u_min, b.u_max), outer(b.v_min, b.v_max)]
 }
 
@@ -873,7 +874,7 @@ impl<'a, T: Decide> Outer<'a, T> {
     fn lever(&self, q: Point2<T>, band: Band) -> f64 {
         self.sheet_v(q)
             .and_then(|v| self.arms(v, v, band).ok())
-            .and_then(|(u, _)| u.get().structure_bracket())
+            .and_then(|(u, _)| u.get().structure_ends().map(geom_core::Ends::pair))
             .map_or(f64::NEG_INFINITY, |(lo, _)| lo)
     }
 
@@ -898,7 +899,11 @@ impl<'a, T: Decide> Outer<'a, T> {
                 polar_arm(self.surface).unwrap_or_else(T::one),
             ),
         };
-        let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| {
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
+                .map_or(f64::NAN, |(lo, _)| lo)
+        };
         let gate = |arm: T| {
             crate::chart_region::gate_arm_as(RingPlaceRead::Arm, arm, floor(arm), band).map_err(
                 |gate| match gate {

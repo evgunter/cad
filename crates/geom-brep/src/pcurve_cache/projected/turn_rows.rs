@@ -205,7 +205,8 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
 /// on the sphere, the torus and the cone.
 #[test]
 fn the_inf_arm_is_a_floor_at_f64_and_interval() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let o = Point3::origin();
     let z = Vec3::new(0.0, 0.0, 1.0);
     let x = Vec3::new(1.0, 0.0, 0.0);

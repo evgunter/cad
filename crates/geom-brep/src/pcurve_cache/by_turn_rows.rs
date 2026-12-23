@@ -482,7 +482,7 @@ fn check_4(
     ProjectedImage<geom_core::Interval>,
     u64,
 ) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -540,7 +540,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
 /// its whole domain at `Interval`, its spans read in `parts`
 /// ([`projected::check_4_terms`]): its upper end.
 fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts: Parts) -> f64 {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),

@@ -875,7 +875,7 @@ fn inside(u0: f64, u1: f64, v0: f64, v1: f64) -> Option<[f64; 4]> {
 /// The middle of a value's bracket, the walk's order. NaN for the
 /// poison.
 fn middle<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// The squared gap from the sample to the cell's box and its squared
