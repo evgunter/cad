@@ -15,3 +15,4 @@
 - NOTE 1: no change, run locally. NOTE 2 (the reach guard has no row): TAKEN. NOTE 3 (`Inside` for a head at 10.94 eps): mended in PR 10124's last fix pass.
 - Style: all eight TAKEN, `ask`'s length and `short_head`'s doc at the fix pass's judgement.
 - Silent spec deviations: three (the bar is the window and not the level; PR 10102 is needed for verdicts; PR 10105 changes a signature that the ask uses).
+- Fix pass: session_018u3gVFzRPVjKTSgxM1z7wA (Opus), dispatched 2026-12-23T22:56:14Z, brief `briefs/fix-rest-ask.md` @ 80f3df0b54c. The reviewer is kept, to run its probes again on the fixed head (the same arm).
