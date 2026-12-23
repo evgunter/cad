@@ -279,7 +279,7 @@ fn a_ray_onto_the_top_face_names_it_and_the_name_resolves() {
     let (doc, eval) = session.landed_pair().expect("a landed pair");
     assert!(
         matches!(
-            viewer::tree::pick_resolution(doc, eval, hit.node, hit.body, &hit.name),
+            viewer::nodes::pick_resolution(doc, eval, hit.node, hit.body, &hit.name),
             Resolution::Resolved(_)
         ),
         "a just-picked name resolves in the run it was picked from"
@@ -623,8 +623,8 @@ fn a_face_pick_selects_the_owning_node_in_the_tree() {
     // shows rows for, are both this one inversion.
     assert_eq!(session.selection().node(), Some(extrude));
     assert!(
-        session.tree_rows().iter().any(|row| row.id == extrude),
-        "the owning node is a row in the tree"
+        session.node_rows().iter().any(|row| row.id == extrude),
+        "the owning node is a row in the graph"
     );
     assert!(
         !session.slot_rows().is_empty(),

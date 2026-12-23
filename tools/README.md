@@ -131,7 +131,7 @@ test cites this clause. At a reading boundary, three things follow:
   before it certified anything. *Not yet*: nothing in the fresh sweep's
   rows tells the two apart, since only a full sweep fills the column
   that would (`dev_samples`). That is a finding against the producer
-  (`work/budget/tess-lint-zero-certificate-two-meanings.md`), and not a
+  (`work/instr/tess-lint-zero-certificate-two-meanings.md`), and not a
   reason to call the reading fine.
 
 `tess-lint`'s rule 5 is no refusal at the boundary. The file was read,

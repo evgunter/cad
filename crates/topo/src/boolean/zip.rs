@@ -1164,12 +1164,11 @@ fn one_vertex_sense<T: Decide>(
     // `(1 − a·e) · arm`, `2 · arm` on a smooth loop, and the span's extent
     // is at most the carrier's: a narrower lever can only move a decided
     // `Positive` toward `Zero` (a refusal), never flip a sense.
-    let (t0, t1) = outer_curve.0.params();
     let arm = geom_brep::ExtentBall::of_covered(
         outer_curve
             .0
             .carrier()
-            .cover_over(geom::cover::ParamWindow::new(t0, t1))
+            .cover_over(outer_curve.0.cover_span())
             .as_ref()
             .ok(),
     )

@@ -31,8 +31,8 @@
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    Bodies, BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Speaker, Spell,
-    VarDef, VarId, VarKind,
+    Bodies, BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, VarDef,
+    VarId, VarKind,
 };
 
 use pncad::prelude::{RoleSeg, StableName};
@@ -338,6 +338,38 @@ impl Group {
             .filter(|replaced| !replaced.now.contains(&replaced.was))
     }
 
+    /// **The bodies a press puts into the world**, where none of them
+    /// stands yet: every one where the world holds the group nowhere, all
+    /// but the one whose copy it re-points, or those the copies gain,
+    /// what a member has become among them.
+    pub fn entering(&self, doc: &Doc<ProfileProgram>) -> Vec<VarId> {
+        match &self.in_world {
+            InWorld::Nowhere => self.every(),
+            InWorld::OfOneMember(at) => {
+                let there = doc.copied_read(*at).and_then(|read| drawn_as(doc, read));
+                let mut every = self.every();
+                every.retain(|&member| drawn_as(doc, member) != there);
+                every
+            }
+            InWorld::Copies { one, .. } => {
+                // The list may hold what a member has become already, as an
+                // entry of its own.
+                let there: BTreeSet<_> = bodies_of(doc, *one)
+                    .into_iter()
+                    .filter_map(|body| drawn_as(doc, body))
+                    .collect();
+                let stands = |now| drawn_as(doc, now).is_some_and(|now| there.contains(&now));
+                let mut gained = self.arriving();
+                for &now in self.swapped().flat_map(|replaced| &replaced.now) {
+                    if !gained.contains(&now) && !stands(now) {
+                        gained.push(now);
+                    }
+                }
+                gained
+            }
+        }
+    }
+
     /// Which placements a press changes, by name: the one it re-points
     /// onto the group's `⊔` (" in place of the copy of Plate"), or, where
     /// the world holds the group more than once, every copy of it, which
@@ -345,18 +377,19 @@ impl Group {
     pub fn placements_changed(&self, doc: &Doc<ProfileProgram>) -> String {
         match &self.in_world {
             InWorld::OfOneMember(at) => {
-                format!(" in place of {}", crate::tree::name_of(doc, *at))
+                format!(" in place of {}", crate::nodes::name_of(doc, *at))
             }
+            InWorld::Copies { .. } if self.is_written() => String::new(),
             InWorld::Copies { all, .. } => in_each(doc, all),
             InWorld::Nowhere => String::new(),
         }
     }
 
-    /// Its bodies by name.
-    pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
+    /// [`Self::members`], a family listed a member at a time once.
+    pub fn every(&self) -> Vec<VarId> {
         let mut members: Vec<VarId> = self.members().collect();
         members.dedup();
-        named(doc, &members)
+        members
     }
 }
 
@@ -376,12 +409,15 @@ fn apart(mut copies: Vec<RecipeNodeId>) -> NoOnePress {
     NoOnePress::Apart(copies)
 }
 
-/// `bodies` by name, each once: "A, B and C".
+/// `bodies` by name, each once and as a relation says it
+/// ([`crate::combine::operand_said`]): "A, B and C".
 pub fn named(doc: &Doc<ProfileProgram>, bodies: &[VarId]) -> String {
-    let by = Speaker::of(doc);
     let said: Vec<String> = bodies
         .iter()
-        .map(|&body| crate::tree::said_in(doc, &pncad::document::sentence!(by.read(body))))
+        .map(|&body| {
+            let read = BodyRead::plain(Operand::Var(body));
+            crate::nodes::said_in(doc, &crate::combine::operand_said(doc, &read))
+        })
         .collect();
     match said.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
