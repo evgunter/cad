@@ -331,8 +331,11 @@ pub(crate) mod metric {
             let (sr, sx) = (r.spread(side), x.spread(side));
             let own = T::one() / sx;
             let lesser = vx.norm() * sr;
-            let at = if !geom_core::structure_nonzero(lesser) {
+            let at = if lesser.point_value() == Some(0.0) {
                 own
+            } else if !geom_core::structure_nonzero(lesser) {
+                // `lesser·0`: a refused reach leaves a refused offset.
+                own + lesser * T::zero()
             } else {
                 (vr.norm() / lesser).min(own)
             };
@@ -7226,7 +7229,7 @@ mod tests {
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
-    ///   only at thirteen named call sites, each
+    ///   only at fifteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
     ///   bounded number is skipped; a candidate's location, the least's
     ///   own candidate, its value and the tangent grafted onto it, and a
@@ -7236,8 +7239,10 @@ mod tests {
     ///   standing in where an enclosure has no bounded least, and a point
     ///   scalar then reading its ends), two in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
-    ///   two in `either` (a hull where the scalar holds one), and one in
-    ///   `Distance::clearance` (a segment whose length may be zero);
+    ///   two in `either` (a hull where the scalar holds one), one in
+    ///   `Distance::clearance` (a segment whose length may be zero), and
+    ///   two in `Distance::of_dirs` (a lesser reach exactly zero, and one
+    ///   that may be);
     /// - no text is made of a number: no `format!(`, `format_args!`,
     ///   `write!`, `writeln!`, `write_fmt` or `to_string(`;
     /// - the reading one order down (`link/second_order.rs`, a child
@@ -7431,9 +7436,10 @@ mod tests {
                 &clearance,
                 "if geom_core::structure_nonzero((w - q).norm_squared()) {",
             ),
+            (&of_dirs, "let at = if lesser.point_value() == Some(0.0) {"),
             (
                 &of_dirs,
-                "let at = if !geom_core::structure_nonzero(lesser) {",
+                "} else if !geom_core::structure_nonzero(lesser) {",
             ),
         ]
         .into_iter()
@@ -7713,7 +7719,8 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod clearance_rows {
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Point3, Real, Tol};
 
     use super::{ArcReach, Reading, Unsettled, metric::Distance};
 

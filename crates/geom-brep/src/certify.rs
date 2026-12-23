@@ -3359,7 +3359,8 @@ pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate:
 /// a key, and for a reader that refuses on NaN. A reader that can refuse
 /// where it reads takes [`geom_core::Bounds::ends`].
 pub(crate) fn certified_ends<T: geom_core::CertifiedEnclosure>(x: T) -> (f64, f64) {
-    x.certified_bracket().unwrap_or((f64::NAN, f64::NAN))
+    x.certified_bracket()
+        .map_or((f64::NAN, f64::NAN), geom_core::Ends::pair)
 }
 
 /// `p`'s coordinates' ends as `ends` reads them, `None` where one has
@@ -3501,7 +3502,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use crate::curve_face::{Candidates, Door, Held, StoreRefusal};
         use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
-        let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
+        let candidate = iterate.middle().unwrap_or(f64::NAN);
         let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         // The sign change the search closed on, read again at the
         // bracket's two ends, each at the scalar the search proved its
@@ -5333,6 +5334,8 @@ fn named_by_parallelism<T: Decide>(
             Ok(_) | Err(_) => None,
         }
     });
+    // This verdict is the answer's only record: a splice that dropped
+    // it would let two runs answer differently unseen.
     geom_core::k_stats::splice_superseded(naming);
     renamed
 }
@@ -6878,7 +6881,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             (Some(Err(refused)), ..) => return Err(refused),
             (None, Some(a), Some(b)) => {
                 stations(a, b)?;
-                let span = (t0.lo(), t1.hi());
+                // An end that does not certify is NaN, over which no piece
+                // reads a sign.
+                let bracket = |x: T| x.ends().map_or((f64::NAN, f64::NAN), geom_core::Ends::pair);
+                let span = (bracket(t0).0, bracket(t1).1);
                 // A row image moves monotonically along one coordinate
                 // (`description::row_of`, the admission guard), so over a
                 // piece it lies in the hull of its two ends' images.
@@ -6886,7 +6892,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — run_checks:
                     //   a row piece's ends, a place its image is bracketed at
                     let (lo_t, hi_t) = (T::from_computed(lo), T::from_computed(hi));
-                    let bracket = |x: T| (x.lo(), x.hi());
                     let ends = |image: &Pcurve<T>, k: usize| {
                         let at = |t: T| {
                             let p = image.eval(t);

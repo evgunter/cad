@@ -193,7 +193,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("class_description_over_region", &BOOLEAN),
     // The sphere cover the boolean's seam reads stand on.
     ("cover_side", &BOOLEAN),
-    ("cover_sphere_seam", &BOOLEAN),
     ("cover_face_nearest_foot", &BOOLEAN),
     // The star's cuts and their order (`topo::star`), which both verbs
     // read; the Boolean's is the first door to raise them.
@@ -348,12 +347,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("rejected_negative_as"),
     NameCarrier::Call("resolved_as"),
     NameCarrier::Call("ring_outer_contact_about_as"),
+    NameCarrier::Call("short_of_as"),
     NameCarrier::Call("side_at_closest_as"),
     NameCarrier::Call("one_side_along"),
     NameCarrier::Call("signed_is_zero_as"),
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
-    NameCarrier::Const("BOOL_WRAP_RIM"),
     NameCarrier::Const("POINT_IN_LOOP_PLANE"),
     NameCarrier::Const("POINT_IN_LOOP_QUERY"),
     NameCarrier::Const("RIM_CIRCLE_AXIS_PARALLEL"),
@@ -373,6 +372,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CLEARANCE_SUPPORT_GAP"),
     NameCarrier::Const("CLEARANCE_DEPTH_GAP"),
     NameCarrier::Const("CLEARANCE_RADIAL_GAP"),
+    NameCarrier::Const("SELF_INTERSECTION_CHART_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLUMN"),
     NameCarrier::Const("COMPONENT"),
     NameCarrier::Const("CONES_SHARE_APEX"),
@@ -414,7 +414,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_TIE"),
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
-    NameCarrier::Const("SELF_INTERSECTION_POLE_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     // The opposed pair's depth, read in turn through the reader door
@@ -448,7 +447,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
     NameCarrier::Const("SPAN_ROUNDING"),
-    NameCarrier::Const("SPHERE_SEAM"),
     NameCarrier::Const("OUTLINE_SLOT"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
@@ -763,10 +761,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "solid_contain.rs: reaches_root_in_band: rows.reaches()",
         ROW_FIELD,
     ),
-    (
-        "solid_contain.rs: sphere_chart_trim: name",
-        CLOSURE_FORWARDS,
-    ),
     ("solid_contain.rs: vertex: rows.vertex()", ROW_FIELD),
     (
         "solid_contain/curved_edges.rs: nearest: rows.order()",
@@ -775,10 +769,6 @@ const INDIRECT: &[(&str, &str)] = &[
     (
         "solid_contain/curved_edges.rs: fold: rows.order()",
         ROW_FIELD,
-    ),
-    (
-        "surface_group.rs: read_identity#1(coaxial_margins(self.axis, circle).map(|margin| (BOOL_WRAP_RIM, margin)))",
-        IDENTITY,
     ),
     ("boolean/trace.rs: sign_as: name", FORWARDS),
     ("bound_side.rs: first_order_as: predicate", FORWARDS),
@@ -1111,6 +1101,15 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("spline_arc.rs: all_as: row", FORWARDS),
+    ("spline_arc.rs: short_of_as: row", FORWARDS),
+    (
+        "spline_arc.rs: short_of_never_reads_the_band_as_short: ROWS.clear()",
+        ROW_FIELD,
+    ),
+    (
+        "spline_arc.rs: short_of_reads_the_whole_arc: ROWS.clear()",
+        ROW_FIELD,
+    ),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,
