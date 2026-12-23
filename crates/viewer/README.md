@@ -53,8 +53,10 @@ it does not move when the selection changes.
 - With a tool open the pane shows only that tool. If the selected node
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
-- Opening a tool brings the pane to the front of its tabs. The **View**
-  tab can be put over an open tool, and stays there.
+- What the menu bar opens or makes is shown: it brings the pane to the
+  front of its tabs, and so does a tool opened from anywhere else, one
+  that was open already included. The **View** tab can be put over it
+  again, and stays there: a pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.
@@ -1090,8 +1092,8 @@ decisions are:
 another space holds the draft, and the ways to bring the two together
 are offered beside it, each saying what it would strand. Its row says
 why the draft is held, and no line under the rows says it again. A way
-that was tried and refused is said with what refused it, and is advised
-nowhere. Changing the target keeps every number and every mate as
+that was tried and refused is said with what refused it, once under the
+last of the rows that read that space, and is advised nowhere. Changing the target keeps every number and every mate as
 written, so changing it back restores the document. A mate that reads
 the old space has to be picked again or removed first.
 
@@ -1144,8 +1146,9 @@ nothing there reads it, and it reads nothing there. Bodies that are
 mated together are added together. Any other body is placed in the
 world. A press that puts a body into the world says so on its button, in
 the words of a combine's commit ("Place Extrude 1 into the world and add
-to the product"), wherever the button is drawn. A body that is there
-already has the short label.
+to the product"), wherever the button is drawn. It names the bodies that
+the press puts there and no other: a body that stands there already is
+said to be added, and alone it has the short label.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each

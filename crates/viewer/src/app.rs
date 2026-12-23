@@ -2344,6 +2344,11 @@ impl ViewerApp {
                     .notice()
                 }));
             } else if let Some(selection) = selects {
+                // What a person made is shown; an undo's selection asks for
+                // nothing.
+                if made.is_some() && accepted_op.selects_what_it_makes() {
+                    self.tools.show();
+                }
                 let selected = self.session.select_as_asked(selection);
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
@@ -3647,9 +3652,9 @@ impl eframe::App for ViewerApp {
                         .id_salt("create_bar")
                         .show(ui, |ui| behavior.create_bar_ui(ui));
                 });
-                // A tool opened behind the View tab would be open and
-                // unseen.
-                if behavior.tools.take_opened() {
+                // What was asked for behind the View tab would be there
+                // and unseen.
+                if behavior.tools.take_asked() {
                     self.tree
                         .make_active(|_, tile| matches!(tile, Tile::Pane(Pane::Properties)));
                 }
@@ -14433,6 +14438,82 @@ mod properties_pane_tests {
             saying("only a placement relates two spaces"),
             1,
             "what refused moving the placement is still said: {runs:?}"
+        );
+    }
+
+    /// **Two mates held for one space say it once each, and what stopped
+    /// their placement moving there once**: two axes of a ring outside the
+    /// world, picked on a tube that a written mate keeps in it.
+    ///
+    /// *Breaks if* a refusal is drawn under each row it holds.
+    #[test]
+    fn two_mates_held_for_one_space_say_what_stopped_them_once() {
+        let (session, tube, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.window = egui::vec2(1600.0, 2400.0);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.perform(SessionOp::Place {
+            body: tube.into(),
+            target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+            name: None,
+        });
+        let [placed] = driven.app.session.committed_doc().placements()[..] else {
+            panic!("one placement")
+        };
+        let add = |driven: &mut Driven| {
+            driven
+                .app
+                .tools
+                .placement_mut()
+                .expect("open")
+                .add_mate(pncad::document::VarKind::Axis);
+        };
+        add(&mut driven);
+        let on = rim_of(&driven, tube, placed);
+        driven.select(on);
+        let to = rim_of(&driven, elbow, elbow);
+        driven.select(to);
+        let elbow_said = crate::tree::spelled(&driven.app.session.committed_doc().spoken(elbow));
+        driven.click(&format!("Place {elbow_said} here and mate to that copy"));
+        driven.quiet();
+        let other = crate::session::DocSession::perform(
+            &mut driven.app.session,
+            SessionOp::AddHollowTube {
+                major_radius: crate::test_support::len(0.03),
+                window: pncad::document::TubeWindow::Full,
+                minor_radius: crate::test_support::len(0.005),
+                wall: crate::test_support::len(0.001),
+            },
+        )
+        .made
+        .expect("a ring");
+        driven.app.session.pump();
+        for at in 0..2 {
+            add(&mut driven);
+            let on = rim_of(&driven, tube, placed);
+            driven.select(on);
+            let name =
+                pncad::select::all_edges(driven.app.session.evaluation().expect("landed"), other)
+                    .into_iter()
+                    .nth(at)
+                    .expect("an edge");
+            driven.select(Selection::Edge(crate::session::EdgeSelection {
+                name,
+                node: other,
+                body: 0,
+            }));
+        }
+        let runs: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+        let saying = |what: &str| runs.iter().filter(|run| run.contains(what)).count();
+        assert_eq!(
+            saying("; this placement is into "),
+            2,
+            "the premise: both rows are held: {runs:?}"
+        );
+        assert_eq!(
+            saying("only a placement relates two spaces"),
+            1,
+            "what stopped the one placement moving: {runs:?}"
         );
     }
 

@@ -232,78 +232,80 @@ impl Door {
         Ok(Self::Place(body))
     }
 
-    /// What the act does, by name: the bodies it brings that the product
-    /// does not hold, and each member it replaces with what that has
-    /// become; `read` is the body it was asked of.
-    ///
-    /// **A press that puts a body into the world says so**, a lone one in
-    /// the words a combine's commit has for its relation
-    /// ([`crate::combine::into_words`]); a body in the world already is
-    /// added, and nothing more is said.
-    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
-        let group = match self {
-            Self::Group(group) => group,
-            Self::Add(_) => return format!("Add {} to the product", group::named(doc, &[read])),
+    /// **What the act writes into the world**: the copy it moves there, or
+    /// each body it places there. None for a body that stands there.
+    fn relations(&self, doc: &Doc<ProfileProgram>) -> Vec<Relation> {
+        let placed = match self {
+            Self::Add(_) => Vec::new(),
             Self::IntoWorld { placement, .. } => {
-                return into_the_world(
-                    doc,
-                    Relation::Move {
-                        placement: *placement,
-                        into: VarId::WORLD,
-                    },
-                );
+                return vec![Relation::Move {
+                    placement: *placement,
+                    into: VarId::WORLD,
+                }];
             }
-            Self::Place(body) => {
-                return into_the_world(
-                    doc,
-                    Relation::Place {
-                        body: BodyRead::plain(Operand::Var(*body)),
-                        into: VarId::WORLD,
-                    },
-                );
-            }
+            Self::Place(body) => vec![*body],
+            Self::Group(group) => group.entering(doc),
         };
-        let product = world::product_reads(doc);
-        let held = matches!(&group.in_world, InWorld::Copies { one, .. }
-            if product.contains(one));
-        let added = if held {
-            group::named(doc, &group.arriving())
-        } else {
-            group.said(doc)
-        };
-        let swapped: Vec<String> = group
-            .swapped()
-            .map(|Replaced { was, now }| {
-                format!(
-                    "{} with {}",
-                    group::named(doc, &[*was]),
-                    group::named(doc, now)
-                )
+        placed
+            .into_iter()
+            .map(|body| Relation::Place {
+                body: BodyRead::plain(Operand::Var(body)),
+                into: VarId::WORLD,
             })
-            .collect();
-        let swapped = swapped.join(" and ");
-        let changed = group.placements_changed(doc);
-        if added.is_empty() && !swapped.is_empty() {
-            return format!("Replace {swapped} in the product{changed}");
-        }
-        // The bodies the press puts into the world: all of them where the
-        // world has no copy of the group, else those that copy gains.
-        let placed = match &group.in_world {
-            InWorld::Nowhere | InWorld::OfOneMember(_) => added.clone(),
-            InWorld::Copies { .. } => group::named(doc, &group.arriving()),
-        };
-        let mut words = if placed.is_empty() {
-            format!("Add {} to the product", group.said(doc))
-        } else if placed == added {
-            format!("Place {added} into the world and add to the product{changed}")
-        } else {
-            format!("Place {placed} into the world and add {added} to the product{changed}")
-        };
-        if !swapped.is_empty() {
-            words += &format!(", replacing {swapped}");
-        }
-        words
+            .collect()
     }
+
+    /// What the act does, by name: what it writes into the world
+    /// ([`Self::relations`]), in the words a combine's commit has for that
+    /// ([`crate::combine::into_words`]), the bodies it brings that the
+    /// product does not hold, and each member it replaces with what that
+    /// has become; `read` is the body it was asked of.
+    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
+        let then = match self {
+            Self::Add(_) => format!("add {} to the product", group::named(doc, &[read])),
+            Self::IntoWorld { .. } | Self::Place(_) => "add to the product".to_owned(),
+            Self::Group(group) => added_as_one(doc, group),
+        };
+        crate::combine::into_words(doc, &self.relations(doc), &then)
+    }
+}
+
+/// What a press on `group` does to the product, once its bodies are in the
+/// world.
+fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
+    let product = world::product_reads(doc);
+    let held = matches!(&group.in_world, InWorld::Copies { one, .. }
+        if product.contains(one));
+    let added = if held {
+        group.arriving()
+    } else {
+        group.every()
+    };
+    let swapped: Vec<String> = group
+        .swapped()
+        .map(|Replaced { was, now }| {
+            format!(
+                "{} with {}",
+                group::named(doc, &[*was]),
+                group::named(doc, now)
+            )
+        })
+        .collect();
+    let swapped = swapped.join(" and ");
+    let changed = group.placements_changed(doc);
+    if added.is_empty() && !swapped.is_empty() {
+        return format!("replace {swapped} in the product{changed}");
+    }
+    let mut words = if added == group.entering(doc) {
+        format!("add to the product{changed}")
+    } else {
+        let added = group::named(doc, &added);
+        format!("add {added} to the product{changed}")
+    };
+    if !swapped.is_empty() {
+        words += &format!(", replacing {swapped}");
+    }
+    words
 }
 
 /// **What an act is tried on**: the committed document and the run it is
@@ -1192,12 +1194,6 @@ fn no_press(doc: &Doc<ProfileProgram>, held: NoOnePress) -> Refusal {
             now: doc.spoken(now),
         },
     }
-}
-
-/// The control that writes `relation` and adds its body to the product.
-fn into_the_world(doc: &Doc<ProfileProgram>, relation: Relation) -> String {
-    crate::combine::into_words(doc, &[relation], "add to the product")
-        .unwrap_or_else(|| unreachable!("one relation is said"))
 }
 
 /// Every body of `group` has a value, or the first that has none refuses.

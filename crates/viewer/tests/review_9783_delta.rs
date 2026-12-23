@@ -165,6 +165,29 @@ fn made(doc: &D) -> BTreeSet<VarId> {
         .collect()
 }
 
+/// The bodies standing in the world, each with the placement whose copy it
+/// stands in: those a `⊔` lists for a copy of one.
+fn standing(doc: &D) -> BTreeSet<(RecipeNodeId, VarId)> {
+    worlds(doc)
+        .into_iter()
+        .filter_map(|(at, ..)| Some((at, doc.output(at, 0)?)))
+        .flat_map(|(at, copy)| {
+            let bodies = viewer::group::bodies_of(doc, copy);
+            let whole = bodies == [copy];
+            bodies.into_iter().filter_map(move |body| {
+                let body = if whole { doc.copied_read(at)? } else { body };
+                Some((at, viewer::group::drawn_as(doc, body)?))
+            })
+        })
+        .collect()
+}
+
+/// `body` as a control that places it says it.
+fn body_said(doc: &D, body: VarId) -> String {
+    let (node, port) = doc.defined_by(body).expect("a body");
+    viewer::tree::spelled_body(doc, node, port.into())
+}
+
 fn failures(session: &DocSession) -> BTreeSet<RecipeNodeId> {
     let standing = session.run_standing();
     let doc = session.committed_doc();
@@ -251,10 +274,36 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
             bad.push(format!("{at}: {label:?} brings {said} unsaid"));
         }
     }
-    let stood: BTreeSet<_> = places.iter().map(|(place, ..)| *place).collect();
-    if worlds(&after).iter().any(|(p, ..)| !stood.contains(p)) && !label.contains(" into the world")
-    {
-        bad.push(format!("{at}: {label:?} puts a body into the world unsaid"));
+    // What the label says goes into the world is what goes there: each
+    // body standing there that did not, as the copy moved or the body
+    // placed, and nothing else.
+    let said = label
+        .split_once(" into the world and ")
+        .map_or("", |(placed, _)| placed);
+    let mut left = said.to_lowercase();
+    let stood = standing(&before);
+    for (at, body) in standing(&after).difference(&stood) {
+        let moved = before.node(*at).is_some() && before.node_space(*at) != Some(VarId::WORLD);
+        let named = if moved {
+            name(&before, *at)
+        } else {
+            body_said(&before, *body)
+        };
+        match left.find(&named.to_lowercase()) {
+            Some(found) => left.replace_range(found..found + named.len(), ""),
+            None => bad.push(format!(
+                "{at:?}: {label:?} puts {named} into the world unsaid"
+            )),
+        }
+    }
+    let rest = left
+        .replace("place", "")
+        .replace("move", "")
+        .replace("and", "");
+    if !rest.replace(',', "").trim().is_empty() {
+        bad.push(format!(
+            "{at}: {label:?} says {rest:?} goes into the world, and it does not"
+        ));
     }
     for (place, copies, bundle) in &places {
         let there = worlds(&after).into_iter().find(|(p, ..)| p == place);
@@ -470,8 +519,8 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
 /// random walk of fillets, splits, unions, cuts, patterns, copies and
 /// presses round a plate with a bolt mated on it: it lands, raises no
 /// product fault and no node's own failure, names each body it brings and
-/// each world placement it changes, says that it puts one there where it
-/// does, and is one undo.
+/// each world placement it changes, says the bodies it puts there and no
+/// other, and is one undo.
 #[test]
 fn generated_documents() {
     let from_env = |key: &str, or: u64| {

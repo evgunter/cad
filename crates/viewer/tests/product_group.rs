@@ -1325,9 +1325,9 @@ fn a_press_on_another_version_replaces_the_one_listed() {
     assert_eq!(
         act.label,
         format!(
-            "Replace {} with {} in the product",
+            "Place {other} into the world and replace {} with {other} in the product",
             said(&session, one),
-            said(&session, other)
+            other = said(&session, other)
         )
     );
     add(&mut session, other);
@@ -1772,9 +1772,9 @@ fn a_member_that_became_another_is_replaced_in_place() {
             assert_eq!(
                 label,
                 format!(
-                    "Replace {} with {} in the product",
+                    "Place {now} into the world and replace {} with {now} in the product",
                     said(&session, plate),
-                    said(&session, result)
+                    now = said(&session, result)
                 )
             );
         }
