@@ -4847,7 +4847,7 @@ fn folds_back<T: crate::props::AtRestPolicy>(
         };
         match left.iter().position(|l| l.undoes(&leg, twins)) {
             Some(i) => {
-                left.swap_remove(i);
+                left.remove(i);
             }
             None => left.push(leg),
         }
@@ -5027,7 +5027,13 @@ fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
 ///
 /// The corners are read in the run's order, up to the first that is not on
 /// the chord: definitely off answers `false`, and in band the question is
-/// open and escalates.
+/// open and escalates. A run that has one corner of each refuses either
+/// way, by the one that comes first.
+///
+/// A run whose edges all cancel has no corner left, and folds back: it
+/// encloses nothing. One that ends where it began with straight edges left
+/// has a chord of no length, whose distance is poison, and escalates; no
+/// public door is known to reach it.
 ///
 /// On a cylinder's wall the chord is not yet computed, and the segment
 /// stands for it: it is the ruling between the two ends, along which the
@@ -5056,6 +5062,8 @@ fn corners_on_chord<T: Decide>(
     let (chord, length) = geom::Line::chord(at(start), at(end));
     for &v in corners {
         let off = Margin::of(chord.distance_within(at(v), (T::zero(), length)));
+        // question-mark: not-a-search — every corner is to stand on the chord, and no other answers
+        // for one in band.
         let read = decide("bool_ring_run_corner_on_chord", off, band).map_err(winding_undecided)?;
         if read != Sign::Zero {
             return Ok(false);
@@ -7327,6 +7335,22 @@ mod folded_run_rows {
             on.tie(run.0, [back, run.0]);
             assert_eq!(on.order(run, &[]).unwrap(), (run.1, run.0), "{off}: turned");
         }
+    }
+
+    /// **A run whose edges all cancel folds back**: out along an edge from
+    /// `p` and back along it to `p`, it encloses nothing and leaves no
+    /// corner to read, and the tie at `p` orders it. Red where a run is
+    /// taken to fold back only by an edge that is left.
+    #[test]
+    fn a_run_that_ends_where_it_began_folds_back_by_the_record() {
+        let (mut on, halves) = chain(&[(1.0, 2.0), (1.0, 1.0), (3.0, 1.0)]);
+        let run = (halves[1], on.red.a.mate(halves[1]).unwrap());
+        let other = on.red.a.mate(halves[0]).unwrap();
+        assert_eq!(on.start(run.0), on.red.a.half_edge_end(run.1).unwrap());
+        on.tie(run.0, [run.0, other]);
+        assert_eq!(on.order(run, &[]).unwrap(), run);
+        on.tie(run.0, [other, run.0]);
+        assert_eq!(on.order(run, &[]).unwrap(), (run.1, run.0));
     }
 
     /// The run `p → a → b → q` whose corners stand `off` either side of the
