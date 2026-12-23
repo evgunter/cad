@@ -11,8 +11,8 @@ use super::*;
 
 type Cell = ((f64, f64), (f64, f64));
 
-/// An arc of the chart over `u` in `span`, one end the rim's vertex, which
-/// it is at from the chart's `u = 0` or a turn on.
+/// An arc of the chart over `u` in `span`, one end the rim's vertex, at
+/// `u = 0`.
 #[derive(Clone, Debug)]
 struct Arm {
     /// `v = v[0] + v[1]·cos u + v[2]·sin u`.
@@ -22,7 +22,10 @@ struct Arm {
 }
 
 /// `v = c·(1 − cos u) + b·sin u`, tangent to the rim where `b` is zero and
-/// bending `c` off it: its half before the vertex and its half after.
+/// bending `c` off it: its half after the vertex and its half before it,
+/// each at the vertex at `u = 0` exactly. An arc stored to end a turn on ends
+/// at the `f64` below `2π`, where its rate is no longer zero, and is read at
+/// order one.
 fn halves(c: f64, b: f64) -> [Arm; 2] {
     let v = [iv0(c), iv0(-c), iv0(b)];
     [
@@ -33,7 +36,7 @@ fn halves(c: f64, b: f64) -> [Arm; 2] {
         },
         Arm {
             v,
-            span: (PI, TURN),
+            span: (-PI, 0.0),
             ends: [2, 1],
         },
     ]
@@ -104,10 +107,20 @@ fn read_in<R>(
     (u, v): Cell,
     read: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
 ) -> R {
+    read_with(b, (u, v), vec![vertex(1)], read)
+}
+
+/// [`read_in`], the cell holding `vertices`.
+fn read_with<R>(
+    b: &Boundary,
+    (u, v): Cell,
+    vertices: Vec<VertexKey>,
+    read: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
+) -> R {
     let s = cylinder();
     let local = Local {
         edges: (0..b.edges.len()).collect(),
-        vertices: vec![vertex(1)],
+        vertices,
     };
     let piece = Piece {
         toward: None,
@@ -290,6 +303,14 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
         None,
         "on a sphere"
     );
+    // An arc closed at the vertex leaves it at both its ends, and one end
+    // is all that is asked of an arc here.
+    let round = Arm {
+        v: [iv0(0.75), iv0(-0.75), iv0(0.0)],
+        span: (0.0, TURN),
+        ends: [1, 1],
+    };
+    assert_eq!(at(&wall(&[round], 1, true), &[0]), None, "a closed arc");
     let [third, _] = halves(1.5, 0.0);
     let three = |third: Arm| wall(&[arms[0].clone(), arms[1].clone(), third], 1, true);
     assert_eq!(refused(&three(third), about(0.01)), None, "a third onto it");
@@ -334,4 +355,33 @@ fn two_such_walls_folded_over_each_other_are_not_parted() {
             "a cell of {h}: {got:?}"
         );
     }
+}
+
+/// **A cell about the rim's vertex that holds more is `Local`**, a smaller
+/// one holding the vertex alone being read ([`unread_corners`]): with a wall
+/// that does not end there, with another vertex, or a turn wide. Red if the
+/// corner is typed as one no cell reads.
+#[test]
+fn a_larger_cell_about_the_rims_vertex_is_left_to_a_smaller_one() {
+    let arms = halves(0.75, 0.0);
+    let apart = Arm {
+        v: [iv0(0.5), iv0(0.0), iv0(0.0)],
+        span: (-1.0, 1.0),
+        ends: [3, 4],
+    };
+    let b = wall(&[arms[0].clone(), arms[1].clone(), apart], 1, true);
+    assert_eq!(
+        refused(&b, about(0.6)),
+        Some(Unpresented::Local(None)),
+        "with a wall apart from it"
+    );
+    let b = wall(&arms, 1, true);
+    let two = read_with(&b, about(0.1), vec![vertex(1), vertex(2)], |got| got.err());
+    assert_eq!(two, Some(Unpresented::Local(None)), "with another vertex");
+    let wide = ((-3.2, 3.2), (-0.1, 1.6));
+    assert_eq!(
+        refused(&b, wide),
+        Some(Unpresented::Local(None)),
+        "a turn wide"
+    );
 }
