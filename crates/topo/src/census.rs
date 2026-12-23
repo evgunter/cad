@@ -3117,9 +3117,11 @@ fn wedge<T: Decide>(
 /// half's sheet to its plus half's, every direction scaled to the
 /// wedge's arm so each sign is a length.
 fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bool, WedgeRefusal> {
-    // Every direction is levered at the wedge's arm, the edge's length.
-    let sheet =
-        |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), w.length.into());
+    // Every direction is levered at the wedge's arm, the edge's length. The
+    // two sheets leave the edge's start; `v` is a direction alone, which can
+    // come from another edge's wedge, and is read as leaving there too.
+    let length = geom_brep::SideLength::from(w.length).unplaced();
+    let sheet = |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), length);
     crate::validate::wedge_holds_named(
         &LINE_WEDGE,
         w.axis,
@@ -15837,7 +15839,6 @@ mod tests {
         );
         for cause in [
             OffPlaneCause::Query,
-            OffPlaneCause::NormalNotUnit,
             OffPlaneCause::Loop {
                 edge: crate::entity::EdgeKey::default(),
             },

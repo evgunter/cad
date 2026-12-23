@@ -2,10 +2,11 @@
 id: test-shards-link-examples-nextest-never-runs
 kind: issue
 title: the test shards link 22 example binaries nextest never runs: 166 unit-s, 43 s of kernel-shard wall on one runner
-status: open
+status: closed
 opened: 2026-11-02
 priority: P3
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -41,3 +42,16 @@ Take it with a shard rebalance, or with the long-pole row
 land on the critical path. The flag goes on every nextest call in a job
 (build, each eps row, the slow set, `nextest list`), or a later call
 builds what the first one left out.
+
+## Closed (2026-12-23)
+
+`--tests` is on every nextest call of `ci.yml`, `closure.yml`, `probe.yml` and
+`fast-set-drift.yml`, and in the scripts that call nextest on those binaries
+(`fast_set_alone.py`, `fast-set-drift.py`, `any-first-mutant.sh`). The slow
+set already names its targets.
+
+The coverage half needs no new clippy step. The gate tests viewer when the
+diff seeds it, and then the viewer job runs clippy over viewer's examples; the
+lint job checks every other package's. A diff that reaches viewer without
+seeding it leaves viewer's two featureless examples to the nightly, whose
+archive still builds every example.

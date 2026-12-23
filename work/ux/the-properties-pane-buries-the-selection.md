@@ -62,7 +62,7 @@ of everything above it. Each scope has its own surface instead:
   with its own scroll, sized to its rows up to a cap as the recipe
   graph's pane is. It does not move when the selection changes; `edit
   t` scrolls it and leaves the inspector where it was. How tall it
-  starts against the recipe graph is GRAPH's
+  starts against the recipe graph is
   `the-graph-pane-starts-as-a-sliver`.
 - **One row per value**: `distance [10 mm] ⋯`. The unit is part of
   what the field shows and takes. The doors (name its variable, set a
@@ -85,7 +85,7 @@ node's name drawn three times (`standing_ui`, `label_ui`,
 
 The files are shared: `pane/{properties,create,profile}.rs` and
 `widgets.rs` with DOORS, FORMWORDS, VNEWS and CHROME; `Pane` and
-`initial_layout` with GRAPH (`model_stack`, `fit_graph_share`).
+`initial_layout` with that row (`model_stack`, `fit_graph_share`).
 
 ## Overflow (exploratory drive 1, 2026-12-11)
 

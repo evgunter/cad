@@ -277,10 +277,10 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
             Ok(())
         }
         "nodes" => {
-            for row in driver.session().tree_rows() {
+            for row in driver.session().node_rows() {
                 println!(
                     "{} {:?}{}{}",
-                    viewer::tree::spelled(&row.spoken),
+                    viewer::nodes::spelled(&row.spoken),
                     row.status,
                     if row.placements.is_empty() {
                         ""

@@ -206,7 +206,7 @@ mod said {
         }
         for node in [bodies[0], copy] {
             if driver.session().selection() != &Selection::Node(node) {
-                let name = viewer::tree::name_of(driver.session().doc(), node);
+                let name = viewer::nodes::name_of(driver.session().doc(), node);
                 choose(&mut driver, node, &name);
             }
             if !driver.shows("shown in viewport") {
@@ -267,7 +267,7 @@ mod said {
             tol,
         );
         let said = |doc: &pncad::document::Doc<_>| {
-            [first, second].map(|copy| viewer::tree::name_of(doc, copy))
+            [first, second].map(|copy| viewer::nodes::name_of(doc, copy))
         };
         assert_eq!(
             said(&doc),
@@ -275,7 +275,7 @@ mod said {
         );
         let lines: Vec<String> = viewer::spaces::copies(&doc, tube)
             .iter()
-            .map(|(_, line)| viewer::tree::said_in(&doc, line))
+            .map(|(_, line)| viewer::nodes::said_in(&doc, line))
             .collect();
         assert_eq!(
             lines,
