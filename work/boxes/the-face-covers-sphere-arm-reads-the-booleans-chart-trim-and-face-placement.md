@@ -20,7 +20,7 @@ engine hosts, so `cover.rs` carries a cited `names-boolean` pin
 - the sphere arm's chart window (`cover.rs` `sphere_window`) reads
   `solid_contain::sphere_chart_trim` and its
   `PointInSolidError`;
-- the pole-side cut along an aim (`cover.rs` `pole_side`) reads
+- a crest's placement on the face (`cover.rs` `crest_placement`) reads
   `contain::curved_face_placement`, `CurvedPlacement` and
   `FaceContainment`.
 

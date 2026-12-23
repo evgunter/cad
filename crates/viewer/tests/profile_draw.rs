@@ -248,7 +248,7 @@ fn a_validated_sub_tolerance_arc_draws_as_its_line() {
 /// place is not the crossing.
 #[test]
 fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
-    use pncad::document::{Node, NodeErrorKind, NodeResult};
+    use pncad::document::{Node, NodeErrorKind, NodeStanding};
     use pncad::profile::ProfileError;
 
     let tol = Tol::witness();
@@ -266,7 +266,9 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
         tol,
     );
     let evaluation = evaluated(&doc, tol);
-    let Some(NodeResult::Failed(failed)) = evaluation.result(profile) else {
+    let (Err(NodeStanding::Failed { .. }), Some(failed)) =
+        (evaluation.usable(profile), evaluation.node_error(profile))
+    else {
         panic!("the fixture: the circle crosses the outline");
     };
     assert!(
@@ -340,7 +342,7 @@ fn site_on_a_straight_lit_segment_is_its_middle() {
 #[test]
 fn a_profile_reading_a_deleted_variable_stands_in() {
     use pncad::document::{
-        Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, VarName,
+        Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeStanding, VarName,
     };
     let tol = Tol::witness();
     let r = VarName::from_static("r");
@@ -375,7 +377,9 @@ fn a_profile_reading_a_deleted_variable_stands_in() {
     let var = doc.var_named(r.as_str()).expect("declared");
     let (doc, _) = common::edited(&doc, DocEdit::DeleteVar { var: var.into() }, tol);
     let evaluation = evaluated(&doc, tol);
-    let Some(NodeResult::Failed(failed)) = evaluation.result(profile) else {
+    let (Err(NodeStanding::Failed { .. }), Some(failed)) =
+        (evaluation.usable(profile), evaluation.node_error(profile))
+    else {
         panic!("the fixture: the profile fails once its variable is gone");
     };
     let drawn = sketch::committed(&doc, &evaluation, CHORD, None);
@@ -449,7 +453,7 @@ fn a_hole_refused_at_its_one_step_lights_a_place() {
 /// nothing (`display::box_check` reads each committed outline's value).
 #[test]
 fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
-    use pncad::document::{Frame, Node, NodeResult};
+    use pncad::document::{Frame, Node, NodeStanding};
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
 
@@ -502,7 +506,9 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
     let drawn_profile = made.made.expect("a profile");
     session.pump();
     let (doc, eval) = session.landed_pair().expect("landed");
-    let Some(NodeResult::Failed(failed)) = eval.result(drawn_profile) else {
+    let (Err(NodeStanding::Failed { .. }), Some(failed)) =
+        (eval.usable(drawn_profile), eval.node_error(drawn_profile))
+    else {
         panic!("the fixture: the two rectangles cross");
     };
     let committed = sketch::committed(doc, eval, CHORD, None);
@@ -562,7 +568,7 @@ fn the_crossed_fixtures_callout_is_not_at_a_corner() {
 #[test]
 fn a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
     use pncad::document::{
-        Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, VarName,
+        Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeStanding, VarName,
     };
     let tol = Tol::witness();
     let r = VarName::from_static("r");
@@ -593,7 +599,9 @@ fn a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
     let var = doc.var_named(r.as_str()).expect("declared");
     let (doc, _) = common::edited(&doc, DocEdit::DeleteVar { var: var.into() }, tol);
     let evaluation = evaluated(&doc, tol);
-    let Some(NodeResult::Failed(failed)) = evaluation.result(profile) else {
+    let (Err(NodeStanding::Failed { .. }), Some(failed)) =
+        (evaluation.usable(profile), evaluation.node_error(profile))
+    else {
         panic!("the fixture: the profile fails once its variable is gone");
     };
     println!("deleted-var kind: {:?}", failed.kind);

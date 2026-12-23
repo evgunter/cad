@@ -8,8 +8,8 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use crate::fixture::{self, insert, len, run, run_with_prior};
 use editor_core::{
     Axis3, DocEdit, EvalOptions, Evaluation, Formula, Label, LoftSection, LoopProgram, Node,
-    NodeResult, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, StationMove, VarName,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    StationMove, VarName,
 };
 use geom_core::Tol;
 
@@ -66,9 +66,9 @@ fn loft(doc: ProfileDoc, profiles: &[RecipeNodeId]) -> (ProfileDoc, RecipeNodeId
 }
 
 fn said(doc: &ProfileDoc, ev: &Evaluation<f64>, loft: RecipeNodeId) -> String {
-    match ev.nodes.get(&loft).expect("a result") {
-        NodeResult::Ok(_) => "BUILDS".to_owned(),
-        _ => ev
+    match ev.usable(loft) {
+        Ok(_) => "BUILDS".to_owned(),
+        Err(_) => ev
             .node_error(loft)
             .expect("the loft refuses")
             .spoken(doc, ev)

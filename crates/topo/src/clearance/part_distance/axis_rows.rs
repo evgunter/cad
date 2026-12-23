@@ -263,7 +263,8 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// stretch that no other floor does**: along the stretch
 /// ([`off_round_along`]), a segment on the axis of a cone, an apple and a
 /// lemon, and an arc in a plane along the axis of a cylinder and a ring
-/// torus; jointly along an arc ([`geom::cover::arc_off_round`]), one about
+/// torus; jointly along an arc ([`geom::cover::arc_forms`], in the signed
+/// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other
 /// floor reads no distance. Red where the reading leaves the surface
@@ -319,14 +320,14 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 &ring,
                 beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.4)),
             ),
-            ("arc", "cone", &cone, coaxial(0.5, 2.0)),
+            ("forms", "cone", &cone, coaxial(0.5, 2.0)),
             (
                 "arc",
                 "apple",
                 &sheet(0.4),
                 beside([-0.3, 0.0, -0.2], tilted, 0.6, (-2.3, -0.9)),
             ),
-            ("arc", "lemon", &sheet(-0.4), coaxial(0.0, 0.3)),
+            ("forms", "lemon", &sheet(-0.4), coaxial(0.0, 0.3)),
             (
                 "arc",
                 "cylinder",
@@ -359,15 +360,16 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **The half-plane reading is never past the true distance, at each
-/// formula's boundary**: against the surface's own points and not the
+/// **No floor is past the true distance, the half-plane readings'
+/// included, at each formula's boundary**: against the surface's own points and not the
 /// formula, a sheet beside `R = 0` on either side, at the horn and a
 /// thousandth short of it, and a lemon about to close, with a ring torus,
 /// a cylinder and a cone. The stretches cross the
 /// axis (an enclosure of `ρ` that straddles it), run along it through each
 /// pole and past an apex, start nearer the other sheet of the pair than
 /// their own, and are spread about the surface; each is read whole and in
-/// quarters, as a segment and as an arc through its ends. The reading may be
+/// quarters, as a segment and as an arc through its ends. The half-plane
+/// reading may be
 /// loose, and on each surface some stretch reads more than half its
 /// distance. Red where a surface is read off another's formula.
 #[test]
@@ -464,8 +466,9 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
                 let at = curve.fixture_at(geom_core::lift::Certified);
                 // Its distance at each sixteenth, and the least over a range.
                 let step = end / 16.0;
-                let off: [f64; 17] =
-                    core::array::from_fn(|i| to_its_points(surface, curve.eval(step * i as f64)));
+                let off: [f64; 17] = core::array::from_fn(|i| {
+                    to_its_points(surface, curve.eval(step * i as f64), 3)
+                });
                 for (i, j) in [(0_u8, 4_u8), (4, 8), (8, 12), (12, 16), (0, 16)] {
                     let (t0, t1) = (step * f64::from(i), step * f64::from(j));
                     let truth = off[usize::from(i)..=usize::from(j)]
@@ -473,8 +476,7 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
                         .copied()
                         .fold(f64::INFINITY, f64::min);
                     let along = off_round_along(&lifted, &Stretch::of(&at, (t0, t1)).unwrap());
-                    let arc = geom::cover::arc_off_round(&lifted, &at, (t0, t1));
-                    for (reading, got) in [("along", along), ("arc", arc)] {
+                    for (reading, got) in floors(&at, (t0, t1), &lifted) {
                         if got.is_nan() || got > truth + 1e-12 {
                             wrong.push(format!(
                                 "{what}, chord {k} over ({t0}, {t1}), {reading}: {got:e} past {truth:e}"

@@ -414,18 +414,21 @@ fn check_pose_refusals(
 
 #[test]
 fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed() {
-    // Pinned red at 1e-6: one pose's union builds a body the census
-    // cannot decide, where the row wants every built body to pass tier 3′
+    // Pinned red at 1e-6: both of one pose's unions build a body whose
+    // census reports an aligned face pair `ThinInBand`, standing for an
+    // edge-edge escalation it absorbed, where the row accepts only a bare
+    // escalation
     // (`work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
         "the near-tangent pierce poses",
         &[
-            "1 of the poses' runs are wrong",
+            "2 of the poses' runs are wrong",
             "w60 nt e1 a4 d1e-7, prism ∪ cube: fails tier 3′ definitely",
+            "w60 nt e1 a4 d1e-7, cube ∪ prism: fails tier 3′ definitely",
             "CensusUndecidable",
-            "reason: MayOverlap",
+            "reason: ThinInBand",
         ],
         near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row,
     );

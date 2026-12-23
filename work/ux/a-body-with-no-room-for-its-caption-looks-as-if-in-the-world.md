@@ -24,6 +24,10 @@ space, at the opening view. Only the third is captioned, so the other
 three look as if they are in the world. A selected body's Properties say
 its space either way.
 
+A stand-in whose caption finds no place is said in a line in the
+viewport's corner (`viewport.rs`, `stand_in_line`). A space has no such
+line.
+
 ## What is to be decided
 
 What a body with no room for its caption shows instead. The caption's

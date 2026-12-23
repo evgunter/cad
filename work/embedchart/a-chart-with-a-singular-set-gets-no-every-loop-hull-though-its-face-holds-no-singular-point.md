@@ -26,7 +26,7 @@ refuses fail-closed the way the cylinder's did before that unit.
 The same premise decides the posed half. `injective::posed_boundary`
 sets `loops: None`, so a pose's chart (a sphere chart, singular at the
 pose's poles) gets no per-axis reading, and `posed_extent` grants
-nothing to a face with a ring (`Boundary::outer` is `None`), so a posed
+nothing to a face with a ring (`Boundary::walk_alone` is `None`), so a posed
 band between two latitudes of the pose is placed by the cell alone.
 
 What a fix needs, for both: a decided "the face holds no singular point

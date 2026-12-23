@@ -66,8 +66,8 @@ the offset from its axis and the height along it (`geom::cover::Meridian`),
 and both are enclosed along the stretch from quantities affine in the point, so
 the axis is no special place. It serves a cone, a cylinder, a ring torus and
 either sheet of a spindle, and any edge whose derivative encloses.
-`arc_off_round` reads through the same closed forms, so an arc is read jointly
-off all of these and not off a cone and a ring torus alone.
+An arc is read jointly in the two by its own angle (`geom::cover::arc_forms`),
+through the same closed forms, off a spindle's sheets too.
 
 - **The body.** With the ask wired (a scratch merge of `embed/rest-ask-wired`
   and this branch), `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex`

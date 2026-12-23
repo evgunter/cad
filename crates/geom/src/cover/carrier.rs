@@ -10,9 +10,10 @@
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
 //! distance to a surface of revolution in its meridian half-plane
-//! ([`Meridian`]), the cone's two lines with their gradients, and an arc
-//! read in the half-plane. Each bounds the distance to the WHOLE carrier
-//! from below, so a distance to any face on it from below.
+//! ([`Meridian`]), the cone's two lines with their gradients, and an arc's
+//! signed distances read jointly in `(ρ, h)`. Each encloses a distance to
+//! the WHOLE carrier, whose low end is a distance to any face on it from
+//! below.
 
 use geom_core::{CertifiedEnclosure, Interval, Point3, Real, Vec3};
 
@@ -170,43 +171,32 @@ pub fn cone_lines(
     Some([(one, out * cos - a * sin), (other?, out * cos + a * sin)])
 }
 
-/// **An arc's distance off a surface of revolution, from below**, read
-/// jointly in `(ρ, h)` along the circle: zero for a carrier with no
-/// [`Meridian`], and for any other piece ([`circle_off_round`]).
+/// **An arc's signed distances to a carrier, enclosed over its span**,
+/// read along the circle: a plane's or a sphere's one, and off any other
+/// surface of revolution its [`Meridian`]'s, a cone's two in
+/// [`cone_lines`]' order. A spindle sheet's is to its whole circle, no
+/// farther than the sheet: a distance to the sheet from below, and none
+/// from above. `None` for any other carrier or curve.
+///
+/// With `o` and `a` the surface's frame origin and axis, the arc's height
+/// `h = a·(c − o)` and its squared offset `|c − o|²` are each
+/// `A + B cos θ + C sin θ` exactly in the circle's angle, read over the span
+/// with the coefficients dotted first; `ρ² = |c − o|² − h²`, and each
+/// distance is the carrier's own in `(ρ, h)`. A circle about the surface's
+/// own axis so reads its distances to rounding however long the arc is, in
+/// any pose, where its box, as thick as it is long, reads neither end. The
+/// coefficients are read off the circle at `θ = 0`: its centre is the point
+/// there plus its second derivative, `r·u` the second derivative negated,
+/// `r·v` the first derivative.
 #[must_use]
-pub fn arc_off_round(
+pub fn arc_forms(
     surface: &Surface<Interval>,
     carrier: &crate::Curve3<Interval>,
-    span: (f64, f64),
-) -> f64 {
-    match carrier {
-        crate::Curve3::Circle(circle) => circle_off_round(surface, circle, span),
-        _ => 0.0,
-    }
-}
-
-/// **An arc of a circle's distance off a surface of revolution, from
-/// below, read along the circle**: with `o` and `a` the
-/// surface's frame origin and axis, the arc's height `h = a·(c − o)` and
-/// its squared offset `|c − o|²` are each `A + B cos θ + C sin θ` exactly
-/// in the circle's angle, read over the span with the coefficients dotted
-/// first; `ρ² = |c − o|² − h²`, and the distance is read in `(ρ, h)`
-/// ([`Meridian::off`]): the arc's range about a torus's core reads
-/// it through the axis line and the support apart, which a posed arc
-/// over the tube does not clear. A circle about the
-/// surface's own axis reads its distance however long the arc is, in any
-/// pose, where a box of it reads none. The coefficients are read off the
-/// circle at `θ = 0`: its centre is the point there plus its second
-/// derivative, `r·u` the second derivative negated, `r·v` the first
-/// derivative. Zero for a carrier with no [`Meridian`].
-fn circle_off_round(
-    surface: &Surface<Interval>,
-    circle: &crate::Circle<Interval>,
     (t0, t1): (f64, f64),
-) -> f64 {
+) -> Option<Vec<Interval>> {
     use crate::Conic as _;
-    let (Some(frame), Some(meridian)) = (surface.frame(), Meridian::of(surface)) else {
-        return 0.0;
+    let (crate::Curve3::Circle(circle), Some(frame)) = (carrier, surface.frame()) else {
+        return None;
     };
     let zero = Interval::from_f64(0.0);
     let (p0, d1, d2) = (
@@ -222,10 +212,19 @@ fn circle_off_round(
     let theta = Interval::from_bounds(t0, t1);
     let (cos, sin) = (theta.cos(), theta.sin());
     let h = a.dot(mo) + a.dot(ru) * cos + a.dot(rv) * sin;
-    let r2 = ru.dot(ru);
-    let w2 = mo.dot(mo) + r2 + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin);
-    let rho = (w2 - h.powi(2)).max(zero).sqrt();
-    meridian.off(rho, h)
+    let square = || {
+        mo.dot(mo) + ru.dot(ru) + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin)
+    };
+    match surface {
+        Surface::Plane { .. } => Some(vec![h]),
+        Surface::Sphere { radius, .. } => Some(vec![square().max(zero).sqrt() - radius.get()]),
+        _ => {
+            let meridian = Meridian::of(surface)?;
+            let rho = (square() - h.powi(2)).max(zero).sqrt();
+            let (one, other) = meridian.signed(rho, h);
+            Some(core::iter::once(one).chain(other).collect())
+        }
+    }
 }
 
 #[cfg(test)]
