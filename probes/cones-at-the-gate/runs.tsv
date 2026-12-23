@@ -1,0 +1,61 @@
+run	test	exit	seconds	refusals
+tip, switches off	a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	0	3	1
+tip, switches off	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	3	1
+tip, switches off	a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	0	41	24
+tip, switches off	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	0	99	3
+tip, switches off	a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms	0	68	0
+tip, switches off	the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut	0	70	0
+tip, switches off	a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	0	467	212
+tip, switches off	reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta	0	299	33
+tip, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	0	40	1
+tip, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	0	54	1
+tip, switches off	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	124	600	5
+tip, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	0	59	1
+tip, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	0	81	1
+tip, switches off	shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	0	210	3
+tip, switches off	sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	0	332	4
+tip, switches off	a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	0	263	2
+tip, switches off	a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	0	281	5
+tip, switches off	a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	0	263	5
+tip, all switches (95)	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	4	0
+tip, all switches (95)	a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	0	8	0
+tip, all switches (95)	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	0	24	0
+tip, all switches (95)	a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	0	35	0
+tip, all switches (95)	a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms	0	88	0
+tip, all switches (95)	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	0	2	0
+tip, all switches (95)	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	0	3	0
+tip, all switches (95)	a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	0	0	0
+tip, all switches (95)	the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut	0	80	0
+tip, all switches (95)	sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	0	13	0
+tip, all switches (95)	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	0	21	0
+tip, all switches (95)	shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	0	9	0
+tip, all switches (95)	a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	101	8	0
+tip, all switches (95)	a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	0	25	0
+tip, all switches (95)	a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	0	36	0
+tip, all switches (95)	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	0	260	16
+tip, all switches (95)	reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta	0	377	33
+tip, all switches (95)	a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	0	555	88
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	0	3	1
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	3	1
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	0	45	24
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	0	79	3
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	0	41	1
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	0	47	1
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	0	43	1
+tip + 9891 10091 10028 9967 10100 10055, switches off	sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	0	18	0
+tip + 9891 10091 10028 9967 10100 10055, switches off	shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	0	10	0
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	0	32	0
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	0	70	1
+tip + 9891 10091 10028 9967 10100 10055, switches off	a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	0	46	0
+the same merge, switches 31	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	0	247	16
+tip, 1	a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	0	5	0
+tip, 2	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	0	9	1
+tip, 16	a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	0	17	0
+tip, 2+16	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	0	18	0
+tip, 2+16	a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	0	207	16
+tip, 64	a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	101	8	0
+tip, 64	sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	0	12	0
+tip, 1	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	5	1
+tip, 2	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	4	1
+tip, 4	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	3	0
+tip, 16	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	0	4	1
