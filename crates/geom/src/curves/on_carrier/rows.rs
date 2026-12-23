@@ -615,7 +615,7 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
-            14,
+            16,
             "the held-end row reads that the foot over the span stopped exactly at an \
              end, the far-foot rows that it stopped at a stationary point inside the \
              span, and the axis-point row that the chosen parameter is the seed: each \

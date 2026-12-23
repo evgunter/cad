@@ -1841,7 +1841,9 @@ fn a_place_that_turns_over_a_box_is_not_recorded_as_its_witness() {
 /// outgoing one, whose foot there is `10⁻⁶` away. Over the whole hairpin
 /// the restart's parameter is inside the span, and handed back. Over a
 /// span that ends on the return branch short of the point, the foot is
-/// inside the span and the restart's parameter past its end. Red where the
+/// inside the span and the restart's parameter past its end. Over a span
+/// that starts past the point's place on the outgoing branch, the foot is
+/// held at the start and the restart's parameter is inside. Red where the
 /// foot's place stands for the restart's, or where the record does not
 /// say a restart answered.
 #[test]
@@ -1875,6 +1877,22 @@ fn a_restarts_point_is_placed_by_its_own_parameter() {
     assert!(
         matches!(short.read(q, seed, band()), Ok(super::Reading::Off)),
         "off the short span"
+    );
+    // The outgoing branch cut past the point's place on it: the foot is
+    // held at that end, and the point is on the span all the same.
+    let start = 0.018;
+    let cut = Span::new(&c, (start, 1.0));
+    let held = cut.foot(q, start, band());
+    assert!(
+        held.seed() == start && held.gap() > 0.1,
+        "the span's foot is held at the start: {} at {}",
+        held.seed(),
+        held.gap()
+    );
+    let got = cut.read(q, start, band());
+    assert!(
+        matches!(got, Ok(super::Reading::On { t, .. }) if (t - at).abs() < 1e-6),
+        "on the cut span: {got:?}"
     );
 }
 
