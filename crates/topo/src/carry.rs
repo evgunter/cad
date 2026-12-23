@@ -104,6 +104,22 @@ struct Boundary {
     slots: Vec<Slot>,
 }
 
+/// MEASUREMENT ONLY: every face's surface, loops, points and edge carriers.
+pub(crate) fn measure_dump<T: Real>(body: &Body<T>) -> String {
+    use core::fmt::Write as _;
+    let mut out = String::new();
+    for (k, _) in body.faces() {
+        let Some(b) = boundary_of(body, k) else { continue };
+        let _ = writeln!(out, "FACE {k:?} {} {:?} {:?}", b.sense, b.loops, body.face(k).and_then(|f| body.get_surface(f.record().surface).ok()));
+        for s in &b.slots {
+            let p = body.get_vertex(s.vertex).and_then(|v| body.get_point(v.point));
+            let c = s.edge.and_then(|e| body.get_edge(e)).and_then(|e| body.get_curve_geom(e.curve)).and_then(|c| c.certified()).map(|c| format!("{:?} {:?}", c.params(), c.carrier()));
+            let _ = writeln!(out, "SLOT {:?} {:?} {p:?} {c:?}", s.vertex, s.edge);
+        }
+    }
+    out
+}
+
 fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
     let f = body.face(face)?;
     let crate::Face {

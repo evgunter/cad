@@ -13564,11 +13564,17 @@ where
     let body = of.body();
     let began = std::time::Instant::now();
     *crate::clearance::FINE_USED.lock().unwrap() = (0, 0, 0);
+    // MEASUREMENT ONLY: `FREV` asks the faces in the other order.
+    let faces = if std::env::var_os("FREV").is_some() { faces.into_iter().rev().collect() } else { faces };
     let report = embedded_at_rest(of, faces, asked, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::measured_depth(), ..GATE_BUDGETS });
     if let Some(dir) = std::env::var_os("QLOG") {
         use std::io::Write as _;
         let r = &report.receipt;
         let fu = *crate::clearance::FINE_USED.lock().unwrap();
+        if fu.0 > 0 && matches!(report.verdict, Embedding::Embedded) && let Some(d) = std::env::var_os("GDUMP") {
+            let at = std::path::Path::new(&d).join(format!("{}-{}-{}", std::process::id(), r.splits, body.faces().count()));
+            let _ = std::fs::write(at, crate::carry::measure_dump(body));
+        }
         let mut v = format!("{:?}", report.verdict);
         v.truncate(170);
         let name = std::path::Path::new(&dir).join(std::env::var("NEXTEST_TEST_NAME").unwrap_or_else(|_| std::process::id().to_string()).replace(':', "_"));
