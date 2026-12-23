@@ -2,8 +2,9 @@
 id: shown-to-cross-halves-a-path-without-end-where-a-familys-value-never-narrows
 kind: issue
 title: shown_to_cross's where_it_meets halves a path in both halves until its parameters stop halving where a family's value never narrows: exponential calls, and the open decision log runs out of memory
-status: dispatched
+status: closed
 opened: 2026-12-20
+closed: 2026-12-22
 priority: P1
 branch: embed/crossing-search-ends
 ---
@@ -56,3 +57,13 @@ through `embedded` with its corners read off their anchors,
 a notched or boxed body is still owed.)
 
 **Built with `the-crossing-proofs-search-runs-away-in-memory-over-a-family`** (one function, one runaway); the tier is named there. (EMBED orchestrator, 2026-12-22)
+
+## Closed
+
+Built as `the-crossing-proofs-search-runs-away-in-memory-over-a-family`
+says. The owed body row is
+`corner_on_its_edge_rows::a_notched_plate_over_a_narrow_family_is_embedded`
+(topo, `injective::presentation_rows`): the notched plate at
+`Sym<Interval>`, its tip moving down, toward a corner and toward an edge
+over `t ∈ [0.5, 0.501]`, is `Embedded` through `embedded`. It is a row of
+`corner_on_its_anchor`: its question never reaches this search.

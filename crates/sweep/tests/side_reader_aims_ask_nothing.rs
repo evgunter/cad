@@ -117,7 +117,10 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
 /// (`Azimuth::near`, audit row F31): its window's cut side and the
 /// period's half-turn marks.
 #[cfg(feature = "probe")]
-const FOOT: [&str; 2] = ["azimuth_near_cut_side", "period_near_mark"];
+const FOOT: [&str; 2] = [
+    "azimuth_near_cut_side",
+    geom_core::period::PeriodRow::NearMark.key(),
+];
 
 /// **No aim at a cylinder wall takes a circle foot**: on the rod and on
 /// the plate it drills, at `Probe`, every wall face is aimed at, and
