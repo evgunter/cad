@@ -161,8 +161,16 @@ fn reassembly_oracle_generic_cube() {
         let mut b = operand.clone();
         let (mut sides, mut on, on_plane) =
             super::classify::classify_vertices(&b, &plane, band).unwrap();
-        super::classify::insert_crossings(&mut b, &plane, (&mut sides, &mut on, &on_plane), tol)
-            .unwrap();
+        super::classify::insert_crossings(
+            &mut b,
+            (
+                &plane,
+                &mut super::parallel_face::FaceClaims::new(&plane, band),
+            ),
+            (&mut sides, &mut on, &on_plane),
+            tol,
+        )
+        .unwrap();
         b
     };
     assert_eq!(

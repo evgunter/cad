@@ -123,10 +123,11 @@ impl Strip {
 /// up to 1000, bulging and hollow, with a block beside it and without, under
 /// either normal: the split lands, the strip whole on the bar beneath it,
 /// and each piece holds its closed form. Without the block nothing stands
-/// over the plane.
+/// over the plane, and the bar comes back with no vertex added.
 ///
 /// Red where a vertex on the strip is read by its arc's bend, which the
-/// band cannot tell from flat (`conic_bend`), ahead of the face's claim.
+/// band cannot tell from flat (`conic_bend`), ahead of the face's claim,
+/// and where its arcs take a vertex at the crest they touch the plane at.
 #[test]
 fn a_strip_of_a_wall_in_the_plane_goes_with_its_material() {
     let eps = Tol::witness().eps();
@@ -161,7 +162,10 @@ fn a_strip_of_a_wall_in_the_plane_goes_with_its_material() {
                         assert_eq!(walls(&over), 0, "{label}: the block has no wall");
                         holds_volume(&label, &over, 1.0, 1.0 + r);
                     }
-                    (SplitPart::Empty, false) => {}
+                    (SplitPart::Empty, false) => {
+                        let ends = |b: &AtRestBody<f64>| b.vertices().count();
+                        assert_eq!(ends(&under), ends(&body), "{label}: no arc is divided");
+                    }
                     (over, _) => panic!("{label}: over the plane: {over:?}"),
                 }
             }
@@ -252,6 +256,7 @@ fn a_cones_face_in_the_plane_goes_with_its_material_at_its_apex() {
             (SplitPart::Body(b), SplitPart::Empty) | (SplitPart::Empty, SplitPart::Body(b)) => b,
             other => panic!("normal {s}: the sliver stays whole: {other:?}"),
         };
+        assert_eq!(whole.vertices().count(), sliver.vertices().count());
         holds_volume(&format!("normal {s}"), &whole, t / 6.0, 1.0);
     }
 }

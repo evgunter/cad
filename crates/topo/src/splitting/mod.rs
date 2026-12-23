@@ -426,7 +426,8 @@ impl ReducedRows {
 /// **The margin of the decision that put operand edge `edge` in the
 /// plane**, its ends `ends`: a curved edge's crossing reading, the
 /// carrier decided lying in the plane over its span at the within-band
-/// reader's margin (`Pose::Lies`, `lies`); a line's (`line`) two ends'
+/// reader's margin (`Pose::Lies`, `lies`), or the claim of a face beside
+/// it proved in the plane; a line's (`line`) two ends'
 /// ON verdicts (`margins`), the worse of the two: its residual is affine,
 /// so the crossing reading reads it `Lies` where both its carrier's ends
 /// decide on the plane, and the ends' records are checked against that
@@ -1217,7 +1218,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         classify::classify_vertices_margined(&body, plane, (&tips, &mut claims), band)?;
     let (edge_pieces, lies) = classify::insert_crossings(
         &mut body,
-        plane,
+        (plane, &mut claims),
         (&mut sides, &mut on_vertices, &on_plane),
         tol,
     )?;

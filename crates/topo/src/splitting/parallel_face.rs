@@ -67,8 +67,9 @@ type FaceClaim<T> = Result<All<T>, Indeterminate>;
 
 /// **The faces of one split's body against its plane, each asked once.**
 /// The vertex sections ([`crate::vertex_section::read_sections`]), the
-/// neighbourhood's bounds (`neighborhood::classify`) and rule (a) read
-/// the one answer kept here. It is about the face's points, which the
+/// crossing insertion (`classify::insert_crossings`), the neighbourhood's
+/// bounds (`neighborhood::classify`) and rule (a) read the one answer
+/// kept here. It is about the face's points, which the
 /// split's own insertions (vertices on its edges, null edges) leave
 /// where they are, so an answer read before one holds after it.
 #[derive(Debug)]
@@ -119,7 +120,16 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
     /// region does not read is not: the reading that needs its reach
     /// refuses it ([`SectorReach::of`]).
     pub(super) fn in_plane(&mut self, body: &Body<T>, face: FaceKey) -> bool {
-        matches!(self.of(body, face), Ok(Ok(All::Zero(_))))
+        self.zero_margin(body, face).is_some()
+    }
+
+    /// The margin `face` was proved in the plane at, where it is
+    /// ([`Self::in_plane`]).
+    pub(super) fn zero_margin(&mut self, body: &Body<T>, face: FaceKey) -> Option<MarginDiag> {
+        match self.of(body, face) {
+            Ok(Ok(All::Zero(claim))) => Some(claim.margin()),
+            Ok(Ok(All::Nonzero(_)) | Err(_)) | Err(_) => None,
+        }
     }
 }
 
