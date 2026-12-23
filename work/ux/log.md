@@ -3794,3 +3794,10 @@ left as two, since "Into" is a button only where it lands with nothing owed.
 change): a count whose number cannot be worked out is pointed at, and no
 claim is offered that its own edit would refuse. It merges main once the
 stack is in, then its one run.
+
+**03:28Z. 9782's six rulings are built and read** (2836c1afef, nothing to
+change). The second press of a double click on a menu's entry no longer
+reaches the picture behind it, and Undo's hover says what goes. The question
+about "Each member" found a fault: the offer outlived a pick made after it,
+which was then lost unsaid; the offer now goes first. It merges main once the
+stack is in, then its one run.
