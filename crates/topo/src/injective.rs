@@ -20504,8 +20504,8 @@ impl<'r> PlaneCorner<'r> {
 /// - no other vertex's joint reaches the cell;
 /// - the cell's ball is no wider than the `4ε` of metres a joint
 ///   concedes;
-/// - the partner's cell is its part at `V`, one sheet: an end at `V` of
-///   one of its edges reaches the cell ([`reaches`]), and its rectangle
+/// - the partner's cell is its part at `V`, one sheet: `V`'s place in the
+///   partner's chart ([`joints_at`]) reaches the cell, and its rectangle
 ///   is one-to-one onto a plane ([`monotone`]). That the partner holds
 ///   `V` by key says nothing of which part of it is in the pair: another
 ///   sheet of it may pass by `V`. A partner cell too wide to say so
@@ -20522,15 +20522,14 @@ fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> bool {
                 )
                 .any(|c| c.lo() <= lo && hi <= c.hi())
         };
-        // Whether an end of one of `p`'s edges, at `V` or at any other
-        // vertex, reaches `p`'s cell; an end with no image reads `unread`.
-        let an_end = |p: &Piece<'_>, at: &dyn Fn(VertexKey) -> bool, unread: bool| {
+        // Whether another vertex's joint reaches `p`'s cell; an edge with
+        // no image may end anywhere.
+        let another = |v: VertexKey| {
             p.boundary.edges.iter().any(|e| {
-                (0..2).filter(|&k| at(e.ends[k])).any(|k| {
-                    e.uses.iter().any(|u| match u.image {
-                        Some(image) => reaches(p, image[k]),
-                        None => unread,
-                    })
+                (0..2).filter(|&k| e.ends[k] != v).any(|k| {
+                    e.uses
+                        .iter()
+                        .any(|u| u.image.is_none_or(|image| reaches(p, image[k])))
                 })
             })
         };
@@ -20539,15 +20538,52 @@ fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> bool {
                 near.vertices.contains(&v)
                     && inside(a.2)
                     && inside(b.2)
-                    && !an_end(p, &|w| w != v, true)
-                    && an_end(q, &|w| w == v, false)
+                    && !another(v)
+                    && joints_at(q, v).into_iter().any(|end| reaches(q, end))
             })
             && monotone(q.surface, q.u, q.v)
     };
     of(x, y) || of(y, x)
 }
 
-/// Whether an edge's end, its chart image's enclosure `end`, meets `p`'s
+/// **Where `p`'s face holds the vertex `v` in its chart**, enclosed: each
+/// end at `v` of its edges' images, or, on a plane, whose edges store no
+/// image, the hull of `v`'s point and of those edges' ends, read in the
+/// plane's frame. Empty where the face has no edge at `v`.
+fn joints_at(p: &Piece<'_>, v: VertexKey) -> Vec<Point2<Interval>> {
+    let b = p.boundary;
+    let at_v = || {
+        b.edges
+            .iter()
+            .flat_map(|e| (0..2).filter(|&k| e.ends[k] == v).map(move |k| (e, k)))
+    };
+    let Surface::Plane { frame } = p.surface else {
+        return at_v()
+            .flat_map(|(e, k)| {
+                e.uses
+                    .iter()
+                    .filter_map(move |u| u.image.map(|image| image[k]))
+            })
+            .collect();
+    };
+    let ends = at_v().filter_map(|(e, k)| {
+        let (carrier, (t0, t1)) = e.arc.as_ref()?;
+        Some(carrier.eval(if k == 0 { *t0 } else { *t1 }))
+    });
+    let hull =
+        |a: Interval, b: Interval| Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi()));
+    if at_v().next().is_none() {
+        return Vec::new();
+    }
+    ends.chain(b.vertices.get(&v).copied())
+        .map(|point| frame.in_plane(point))
+        .reduce(|(x, y), (x2, y2)| (hull(x, x2), hull(y, y2)))
+        .map(|(x, y)| Point2::new(x, y))
+        .into_iter()
+        .collect()
+}
+
+/// Whether a vertex's place in the chart, enclosed as `end`, meets `p`'s
 /// cell, on a copy moved by whole turns on a periodic axis.
 fn reaches(p: &Piece<'_>, end: Point2<Interval>) -> bool {
     [(end.x, Axis::U), (end.y, Axis::V)]
@@ -57595,6 +57631,9 @@ mod presentation_rows {
         b.edges[3].uses[0].image.as_mut().unwrap()[0] = corner;
         b.edges[2].ends[1] = vertex(at_v.ends[0]);
         b.edges[3].ends[0] = vertex(at_v.ends[1]);
+        if at_v.ends[1] != at_v.ends[0] {
+            b.edges[3].uses[0].image.as_mut().unwrap()[0] = Point2::new(wide, iv0(0.75));
+        }
         if at_v.second {
             b.edges[0].uses[0].image.as_mut().unwrap()[1] = corner;
         }
@@ -57626,6 +57665,13 @@ mod presentation_rows {
         if !matches!(partner, Partner::Across) {
             q.edges[0].ends[0] = vertex(at_v.ends[0]);
             q.edges[3].ends[1] = vertex(at_v.ends[0]);
+            q.vertices.insert(vertex(at_v.ends[0]), p3(0.5, 0.5, 0.0));
+        }
+        if matches!(surface, Surface::Plane { .. }) {
+            // A plane's edges hold no image.
+            for u in q.edges.iter_mut().flat_map(|r| &mut r.uses) {
+                u.image = None;
+            }
         }
         let (b, q) = (b.with_runs(), q.with_runs());
         let local = |edges| Local {
@@ -57712,6 +57758,8 @@ mod presentation_rows {
         assert!(!is_the_joint(AT_V, Partner::Turning));
     }
 
+    /// The second edge's line runs through the box, and the edge ends
+    /// a quarter off it at another vertex.
     #[test]
     fn a_box_of_two_edges_ends_is_no_joint() {
         let two = CornerBox {
