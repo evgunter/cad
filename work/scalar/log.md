@@ -1976,6 +1976,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - **`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`** (P2, E), to 9957's lane, which knows the code: letter E, no review lane, read by the orchestrator.
 - **Busy mode** is on again, so the new pull requests stay drafts and are verified locally.
 
+- 2026-12-23 — `a-floor-decided-zero-beside-a-definite-far-row-bisects-to-the-budget-though-no-box-settles-it`
+  (P3, E) moved here from VERDICT, which closed the day it was filed
+  (`docs/doc-ledger/verdict-leaves-the-tracker.md`): it is about
+  `decide_across` in `crates/geom-core/src/k_stats.rs`, this program's path.
 ## 2026-12-23 09:16Z — the mean-width census is in; a second design fork
 
 - **Mean widths:** the lane's census found every site that the row names but one, and seven more. It stopped on a case that fits neither way out, a run that goes out on one edge and back on another in the same place. That case is a part of a wider one: a loop whose two sides lie within ε of each other has no direction that the geometry determines, and an operation refuses it today only because of the mean width. Read by its sign alone, it would be answered, and the boolean's door would not object.

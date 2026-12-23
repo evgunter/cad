@@ -109,7 +109,9 @@ fn read_door_cost() {
 fn read_door_cut_change() {
     let key = |offset: f64| {
         let doc = tilted_cut(0.5 + offset, 0.4);
-        editor_core::drive::certifying_vector(&doc, &crate::blocks::run(&doc)).key()
+        editor_core::drive::certifying_vector(&doc, &crate::blocks::run(&doc))
+            .expect("the evaluation is of the document")
+            .key()
     };
     let witness = key(0.0);
     let (mut lo, mut hi) = (0.399_574, 0.399_576);
