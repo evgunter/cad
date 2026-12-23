@@ -6,7 +6,7 @@
 - Brief `briefs/review-head-on-any-carrier.md` @ 6c6410dabd3 on `embed/w3-briefs`, the same for both. Protocol a1a39cc344c.
 - Implementer: session_018u3gVGNF4D6U8cWqHdYfqw, dispatched 2026-12-23T04:54:06Z, reported 2026-12-23T08:51:21Z (its design included). Served by Opus 5.6. Tokens: input 761, output 171,109, cache write 542,910, cache read 48,919,315.
 - R1: session_018u3gVJhFbrrgKWALokWFDF (Fable), dispatched 2026-12-23T08:55:38Z. R2: session_018u3gVFoyLKPFXFAW9vsKUd (Opus), dispatched 2026-12-23T08:55:41Z.
-- R1 reported 2026-12-23T10:57:03Z: APPROVE-WITH-FIXES, 0 MAJOR / 6 MINOR / 3 NOTE. Served by Fable 5.2.
+- R1 reported 2026-12-23T10:57:03Z: APPROVE-WITH-FIXES, 0 MAJOR / 6 MINOR / 3 NOTE. Served by Fable 5.2. Tokens: input 250, output 124,698, cache write 328,561, cache read 36,938,779.
 - R2 reported 2026-12-23T09:38:29Z: APPROVE-WITH-FIXES, 0 MAJOR / 5 MINOR / 1 NOTE. Served by Opus 5.6. Tokens: input 1,711, output 60,305, cache write 306,683, cache read 13,376,051. Its report was held unread by the other reviewer and committed only now.
 - Blind coding byte, 2026-12-23T10:57:43Z: **4** → A = R1, B = R2.
 
@@ -28,3 +28,5 @@
 | `Region::Whole` | n3 | claim 3 | no action |
 | no spindle face row, though one can be had | not raised | NOTE, DEMONSTRATED | TAKEN |
 | style: one bound spelled three times; two chart placements; unswept docs | seven | eight | TAKEN where the brief asks |
+
+- Fix pass: session_018u3gVKauP7TEzBRoNyq3Gt (Opus), dispatched 2026-12-23T10:58:20Z, before the blind coding returned.
