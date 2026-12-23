@@ -37999,6 +37999,97 @@ mod presentation_rows {
         }
     }
 
+    /// **What a rim's cylinder answers of two pieces** ([`rim_cylinder_read`]),
+    /// each asked alone, either first: the disc in its hole parted in a small
+    /// cell and asked for a smaller one in a wide one, where its bend does not
+    /// read. Two faces on one side of a rim, a disc in a disc and a hole
+    /// round a hole, unread in both, so that they refuse at once. Not parted
+    /// where the two sines over the pair's extent fall in the band. Not parted
+    /// where the disc's rim is stored off its image, the hole's own cylinder
+    /// put out of use by a third edge there; the disc's, asked at another
+    /// vertex, is none. Red if a side read is not asked before a smaller cell,
+    /// the ties not asked for one, the sines are not levered, or the rim's
+    /// place is not read.
+    #[test]
+    fn a_rims_cylinder_asks_for_a_smaller_cell_only_where_one_parts() {
+        let round = |bend, disc, key| Round {
+            bend,
+            disc,
+            closed: false,
+            key,
+        };
+        let lever = |metres: f64| geom_core::test_support::fixture_lever(iv0(metres));
+        // The first face's cylinder is read off the edges of `rims`.
+        let read =
+            |a: Round, b: Round, rims: [&Boundary; 2], half: f64, extent: f64, tied: bool| {
+                let ties = if tied { a.ties(b) } else { Vec::new() };
+                let faces = [a, b].map(|r| {
+                    let (s, b) = r.face();
+                    (s, tied_at_1(b, &ties))
+                });
+                let on = [0, 1].map(|i| (faces[i].0.clone(), tied_at_1(rims[i].clone(), &ties)));
+                let (local, about) = (both_rims_and_vertex_1(), (-half, half));
+                let none = FacePoses::default();
+                let poses = Poses::of(&none);
+                let n = (vertex(1), origin());
+                let cells =
+                    [0, 1].map(|i| cell_keyed(i as u64 + 1, &faces[i], &local, about, about));
+                let seps = [0, 1].map(|i| cell_keyed(i as u64 + 1, &on[i], &local, about, about));
+                let read = [0, 1].map(|i| present(&cells[i], &[], &[n.0], band(), &poses).unwrap());
+                let pieces = [0, 1].map(|i| read[i].pieces());
+                let [p, q] = [0, 1].map(|i| pieces[i][0]);
+                assert!(rim_cylinder((&seps[0], p), vertex(9)).is_none());
+                let one = rim_cylinder_read((&seps[0], p), (&seps[1], q), n, lever(extent), band());
+                let two = rim_cylinder_read((&seps[1], q), (&seps[0], p), n, lever(extent), band());
+                assert_eq!(one, two, "{a:?} against {b:?}: either first");
+                one
+            };
+        let plain =
+            |a: Round, b: Round, half: f64| read(a, b, [&a.face().1, &b.face().1], half, 1.0, true);
+        let (disc, hole) = (round(1.0, true, 10), round(0.8, false, 20));
+        assert_eq!(plain(disc, hole, 0.05), RimRead::Parted);
+        assert_eq!(plain(disc, hole, 0.5), RimRead::Smaller, "a wide cell");
+        for half in [0.05, 0.5] {
+            for (what, a, b) in [
+                ("a disc in a disc", disc, round(0.8, true, 20)),
+                ("a hole round a hole", round(1.0, false, 10), hole),
+            ] {
+                assert_eq!(plain(a, b, half), RimRead::Unread, "{what}, {half}");
+            }
+        }
+        let own = [disc.face().1, hole.face().1];
+        let untied = read(disc, hole, [&own[0], &own[1]], 0.5, 1.0, false);
+        assert_eq!(untied, RimRead::Unread, "a wide cell, no tie");
+        let short = read(
+            disc,
+            hole,
+            [&own[0], &own[1]],
+            0.05,
+            0.1 * band().zero(),
+            true,
+        );
+        assert_ne!(short, RimRead::Parted, "an extent in the band");
+        let mut third = own[1].clone();
+        third.edges.push(line_rim(
+            30,
+            [0.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            (0.0, 1.0),
+            [1, 40],
+            true,
+        ));
+        let by = |grown: f64| {
+            let rims = round(1.0 / (1.0 + grown), true, 10).face().1;
+            read(disc, hole, [&rims, &third], 0.05, 1.0, true)
+        };
+        assert_eq!(by(0.0), RimRead::Parted, "by the disc's cylinder alone");
+        assert_ne!(
+            by(1e4 * band().escalate()),
+            RimRead::Parted,
+            "off its image"
+        );
+    }
+
     /// **What the rims' cylinder does not read** ([`rim_cylinder`]): of the
     /// disc in its hole, certified in a cell of a twentieth or of a fifth,
     /// - a cell reaching past the disc's centre, where the wall has no
