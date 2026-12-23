@@ -932,7 +932,7 @@ fn each_boolean_join_says_its_operation() {
 /// subtract's `from` — the body's own continuation, said in the
 /// feature's words alone — does not, and a name with no path names its
 /// own node. The viewer says which node a pick is on only where this
-/// list does not hold it (`viewer::tree::PickedName`).
+/// list does not hold it (`viewer::nodes::PickedName`).
 #[test]
 fn leaf_role_nodes_name_the_feature_and_each_join() {
     for op in [BooleanOp::Subtract, BooleanOp::Union] {

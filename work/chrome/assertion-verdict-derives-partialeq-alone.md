@@ -16,8 +16,8 @@ nothing and gives `AssertionVerdict<String>` its `Eq`; `UnevaluatedReason`
 is `Eq` already.
 
 The viewer's `tree::Asserted` holds an `AssertionVerdict<String>` (the
-numbers spelled) inside `TreeRow`, which is `Eq`, and so carries a
-hand-written `impl Eq for Asserted {}` (`crates/viewer/src/tree.rs`,
+numbers spelled) inside `NodeRow`, which is `Eq`, and so carries a
+hand-written `impl Eq for Asserted {}` (`crates/viewer/src/nodes.rs`,
 beside `Asserted`). Adding `Eq` to the kernel's derive retires that impl.
 
 ## Re-homed from FLUX to FLUXHOLD (2026-10-10)
@@ -38,7 +38,7 @@ escalation, whose reporting margin is floating point" — its
 nothing.
 
 What stands is the viewer's `impl Eq for Asserted {}`
-(`crates/viewer/src/tree.rs:440-442`), whose comment still argues it
+(`crates/viewer/src/nodes.rs:440-442`), whose comment still argues it
 from "an `Eq` reason". Owed: decide whether `Asserted`'s `PartialEq` is
 an equivalence over an `Unevaluated { Indeterminate }` verdict (whether
 any stored margin can compare unequal to itself), then either state that

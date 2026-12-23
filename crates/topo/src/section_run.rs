@@ -215,7 +215,7 @@ const ROUNDING: f64 = 1.0 / (1_u64 << 40) as f64;
 /// **Where a conic edge meets the plane across it again**: how far
 /// from the station, or as far as can be where the edge ends before it.
 ///
-/// With `r = c(t₀) − C` off the centre and `c′` the derivative,
+/// With `r = c(t₀) − C = −c″` off the centre and `c′` the derivative,
 /// `h(c(t₀ + u)) = v·sin u − k·(1 − cos u)`, `v = |c′|`, `k = r·τ`: a
 /// sinusoid with one more zero, at `tan(u/2) = v/k`. There
 /// `c − p = 2v(k·c′ − v·r)/(v² + k²)`, square to `τ`, of length
@@ -226,7 +226,7 @@ fn conic_again<T: Decide>(conic: &dyn Conic<T>, span: (T, T), station: &Station<
     let two = T::integer(2);
     let c1 = station.tangent();
     let v = c1.norm();
-    let k = (station.point() - conic.frame().origin()).dot(c1) / v;
+    let k = -conic.second_derivative_at(station.param()).dot(c1) / v;
     let (a, b) = conic.semi_axes();
     let again = two * v * a * b / (v.powi(2) + k.powi(2));
     // atan2: harmonic — the harmonic's other zero, read once

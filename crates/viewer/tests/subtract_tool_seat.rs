@@ -76,7 +76,7 @@ fn a_plate_minus_a_pattern_picked_whole_is_one_plate_with_two_holes() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick(&doc, holes);
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains(", every member"),
         "the tool seat takes the pattern whole: {line}"
@@ -120,7 +120,7 @@ fn a_viewport_pick_on_a_copy_at_the_tool_seat_cuts_every_member() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick_at(&doc, holes, Some(1));
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains(", every member"),
         "the click on a member reads the family: {line}"
@@ -168,7 +168,7 @@ fn the_member_row_narrows_a_tool_pick_and_a_further_pick_adds_a_tool() {
         "the member row is offered on the tool"
     );
     tool.choose_member(1, vec![1]);
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("[1]") && !line.contains("every member"),
         "the line says the member chosen: {line}"
@@ -184,7 +184,7 @@ fn the_member_row_narrows_a_tool_pick_and_a_further_pick_adds_a_tool() {
         },
         "the member chosen, then the pattern whole"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("body removed 1:") && line.contains("body removed 2:"),
         "two tools, each by its place: {line}"
@@ -223,7 +223,7 @@ fn a_viewport_pick_on_a_copy_at_the_body_kept_is_that_member() {
         },
         "the body kept reads the member clicked"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("[1]") && !line.contains("every member"),
         "{line}"

@@ -65,6 +65,7 @@ pub mod plan_inputs;
 pub mod projective;
 pub mod range;
 #[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub mod restrictions;
 pub mod weight_scale;
 pub mod weights;

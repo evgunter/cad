@@ -32,8 +32,8 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use viewer::nodes::RowStatus;
 use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Selection, SessionOp};
-use viewer::tree::RowStatus;
 
 /// The bracket: 20 × 20 × 10 mm, centred on its sketch origin.
 const SIZE: [f64; 3] = [0.02, 0.02, 0.01];
@@ -412,7 +412,7 @@ fn every_gesture_on(
                 }
             }
         }
-        for row in session.tree_rows() {
+        for row in session.node_rows() {
             if row.status != RowStatus::Ok {
                 bad.push(format!("{name}: {row:?}"));
             }
@@ -592,7 +592,7 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         None,
         "nothing is left to offer"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
@@ -647,7 +647,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
         );
         assert_eq!(viewer::world::seat_read(doc, copy, Some(0)).0, copy);
     }
-    let row = common::row_of(&session.tree_rows(), body).clone();
+    let row = common::row_of(&session.node_rows(), body).clone();
     assert_eq!(
         row.placements,
         [first, second],
@@ -662,7 +662,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
     let on_top = displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));
     assert_eq!((underside.node, on_top.node), (second, first), "premise");
     drawn::rest_on(&mut session, underside, on_top);
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let (lo, _) = drawn::extent(&mut session, second);
@@ -776,7 +776,7 @@ fn designer_as_worked_example() {
         [doc.output(f, 0); 2],
         "both copies place F"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "after the re-point: {row:?}");
     }
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -791,7 +791,7 @@ fn designer_as_worked_example() {
         [doc.output(bracket, 0); 2],
         "both copies place B again"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "after the delete: {row:?}");
     }
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -869,7 +869,7 @@ fn delete_splices_by_continuation() {
     let select = doc.selection(*selection).expect("a selection");
     assert_eq!(Some(select.body.read), doc.output(first, 0), "on the copy");
     assert_eq!(select.names, [edges[1].clone()], "by the copy's name");
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 
@@ -1172,7 +1172,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
     // words.
     let bracket = viewer::props::source_rows(session.committed_doc())
         .into_iter()
-        .find(|row| viewer::tree::spelled_var(&row.label) == "bracket")
+        .find(|row| viewer::nodes::spelled_var(&row.label) == "bracket")
         .expect("bracket's source row")
         .var;
     assert_eq!(
@@ -1244,7 +1244,7 @@ fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
     );
     session.pump();
     let ok = |session: &DocSession, when: &str| {
-        for row in session.tree_rows() {
+        for row in session.node_rows() {
             assert_eq!(row.status, RowStatus::Ok, "{when}: {row:?}");
         }
     };
@@ -1357,7 +1357,7 @@ fn a_continuation_is_a_body_read_whole() {
         matches!(&members[..], [one] if one.is_indexed() && Some(one.read) == doc.output(family, 0)),
         "with member 0 its one operand: {members:?}"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 
@@ -1594,7 +1594,7 @@ fn top_name(body: RecipeNodeId) -> StableName {
 
 fn rows_ok(session: &DocSession, when: &str) -> Vec<String> {
     session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .filter(|row| row.status != RowStatus::Ok)
         .map(|row| format!("{when}: {row:?}"))
