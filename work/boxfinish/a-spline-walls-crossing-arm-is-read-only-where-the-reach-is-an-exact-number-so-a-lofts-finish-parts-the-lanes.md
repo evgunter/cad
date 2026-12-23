@@ -7,6 +7,7 @@ opened: 2026-12-22
 priority: P1
 cost: E
 branch: boxfinish/contact-crossing-splits-the-lanes
+pr: 9839
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`), which it blocks. Measured at
