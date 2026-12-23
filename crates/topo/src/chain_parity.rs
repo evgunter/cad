@@ -193,9 +193,9 @@ mod tests {
     /// A straight piece whose box is tight and whose ends are placed where
     /// the row says: `[point, place]` each.
     #[derive(Clone)]
-    struct Placed([[f64; 2]; 2], [[f64; 2]; 2]);
+    struct PlacedPiece([[f64; 2]; 2], [[f64; 2]; 2]);
 
-    impl ChainPiece<f64> for Placed {
+    impl ChainPiece<f64> for PlacedPiece {
         type Query = [f64; 2];
         fn ray(q: [f64; 2]) -> RayQuery {
             RayQuery {
@@ -243,8 +243,8 @@ mod tests {
         };
         for place in [[10.0, 2.2], [10.0, 1.95]] {
             let nodes = corner(place);
-            let chain: Vec<Placed> = (0..4)
-                .map(|i| Placed(nodes[i], nodes[(i + 1) % 4]))
+            let chain: Vec<PlacedPiece> = (0..4)
+                .map(|i| PlacedPiece(nodes[i], nodes[(i + 1) % 4]))
                 .collect();
             let read = |q: [f64; 2]| {
                 let arm = InfSpeed::new(1.0);

@@ -195,7 +195,7 @@ pub enum RingPlacementError {
         /// The undecided reading, on the open frame's log at every
         /// scalar: the one that stopped the reading, or, where it
         /// stopped on none, the clearance it showed, zero
-        /// (`RingMiss::logged`).
+        /// (`placed`).
         cause: Indeterminate,
     },
     /// The face's chart is a spline and its trim is not read there
@@ -257,7 +257,7 @@ pub enum SplineTrimGap {
 
 /// Why [`place_ring`] placed no ring: the rule's answer, before a ring
 /// key names it, since the spline trim reads the rule with no door to
-/// answer through ([`RingMiss::logged`] is the door's).
+/// answer through ([`placed`] is the door's).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RingMiss {
     /// No shift places it.
@@ -270,37 +270,38 @@ pub(crate) enum RingMiss {
     Undecided(Option<Indeterminate>),
 }
 
-impl RingMiss {
-    /// The door's error for `ring`. **An undecided reading leaves the
-    /// door on the record**: one that stopped on no margin of its own (a
-    /// work bound, no window with arms, a piece decided Zero apart) has
-    /// shown the ring's point no clearance from the outer loop, and that
-    /// zero is refused under `clear`, the reader's own row, here.
-    pub(crate) fn logged<T: Decide>(
-        self,
-        ring: LoopKey,
-        clear: &'static str,
-        band: Band,
-    ) -> RingPlacementError {
-        let undecided = |cause: Option<Indeterminate>| {
-            cause.unwrap_or_else(|| {
-                let shown = Margin::metered_bound(0.0, InfSpeed::new(T::one()));
-                match decide_positive(clear, shown, band) {
-                    Err(cause) => cause,
-                    Ok(()) => unreachable!("a clearance of zero is not decided positive"),
-                }
-            })
-        };
-        match self {
-            Self::NoShift => RingPlacementError::NoShift { ring },
-            Self::Shifts => RingPlacementError::Shifts { ring },
-            Self::Copies => RingPlacementError::Copies { ring },
-            Self::Undecided(cause) => RingPlacementError::Undecided {
-                ring,
-                cause: undecided(cause),
-            },
+/// **The door's answer from the rule's**, for `ring`: its deck, or the
+/// miss in the door's words. An undecided reading leaves the door on the
+/// record: one that stopped on no margin of its own (a work bound, no
+/// window with arms, a piece decided Zero apart) has shown the ring's
+/// point no clearance from the outer loop, and that zero is refused under
+/// `clear`, the reader's own row, here.
+///
+/// # Errors
+///
+/// The miss.
+pub(crate) fn placed<T: Decide>(
+    read: Result<Shift, RingMiss>,
+    ring: LoopKey,
+    clear: &'static str,
+    band: Band,
+) -> Result<Deck, RingPlacementError> {
+    let undecided = |cause| RingPlacementError::Undecided { ring, cause };
+    let miss = match read {
+        Ok(shift) => return Ok(shift.deck),
+        Err(miss) => miss,
+    };
+    Err(match miss {
+        RingMiss::NoShift => RingPlacementError::NoShift { ring },
+        RingMiss::Shifts => RingPlacementError::Shifts { ring },
+        RingMiss::Copies => RingPlacementError::Copies { ring },
+        RingMiss::Undecided(Some(cause)) => undecided(cause),
+        RingMiss::Undecided(None) => {
+            let shown = Margin::metered_bound(0.0, InfSpeed::new(T::one()));
+            decide_positive(clear, shown, band).map_err(undecided)?;
+            unreachable!("a clearance of zero is not decided positive")
         }
-    }
+    })
 }
 
 /// Where a query lies against a closed chain in the chart's cover: an
@@ -471,10 +472,8 @@ pub(crate) fn face_lift_as<T: Decide>(
         let mut decks = Vec::with_capacity(rings.len());
         for (&ring, lift) in rings.iter().zip(&read) {
             let at = reference_point(lift, &reader, band);
-            let deck = reader
-                .place(at, [periods.u(), periods.v()], band)
-                .map_err(|miss| miss.logged::<T>(ring, RING_PLACE_CLEAR, band))?;
-            decks.push(deck);
+            let read = reader.place(at, [periods.u(), periods.v()], band);
+            decks.push(placed::<T>(read, ring, RING_PLACE_CLEAR, band)?);
         }
         decks
     } else {
@@ -744,7 +743,7 @@ impl<'a, T: Decide> Outer<'a, T> {
         at: Point2<T>,
         periods: [Option<geom_brep::Period<T>>; 2],
         band: Band,
-    ) -> Result<Deck, RingMiss> {
+    ) -> Result<Shift, RingMiss> {
         place_ring(
             periods.map(|p| p.map(|p| bracket(p.length()))),
             self.reach,
@@ -760,7 +759,6 @@ impl<'a, T: Decide> Outer<'a, T> {
                 self.side(q, band)
             },
         )
-        .map(|shift| shift.deck)
     }
 
     /// **Where `q` lies against the chain, in the cover**: `In` or `Out`
@@ -1697,13 +1695,10 @@ mod tests {
         rings
             .iter()
             .map(|&ring| {
-                outer
-                    .place(at(ring), [Some(period), Some(period)], band)
+                let read = outer.place(at(ring), [Some(period), Some(period)], band);
+                super::placed::<T>(read, LoopKey::default(), RING_PLACE_CLEAR, band)
                     .map(|deck| deck.u)
-                    .map_err(|miss| {
-                        miss.logged::<T>(LoopKey::default(), RING_PLACE_CLEAR, band)
-                            .name()
-                    })
+                    .map_err(|miss| miss.name())
             })
             .collect()
     }

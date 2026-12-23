@@ -908,9 +908,8 @@ pub(crate) fn ring_decks<T: Decide>(
             let at = first
                 .start_box()
                 .ok_or_else(|| unread(Some(ring))(SplineTrimGap::NoBox))?;
-            trim.ring_shift(&cells, at, band)
-                .map(|shift| shift.deck)
-                .map_err(|miss| miss.logged::<T>(ring, SPLINE_TRIM_CLEAR, band))
+            let read = trim.ring_shift(&cells, at, band);
+            crate::pcurves::placed::<T>(read, ring, SPLINE_TRIM_CLEAR, band)
         })
         .collect()
 }
