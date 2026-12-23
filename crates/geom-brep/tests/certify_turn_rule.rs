@@ -323,7 +323,7 @@ fn the_stored_turn_is_the_edges_own_interval() {
         let mapped = [
             edge.clone(),
             edge.with_remapped_surfaces(Some).unwrap(),
-            edge.with_chart_v_mirrored().unwrap(),
+            edge.with_charts_v_mirrored(|_| true).unwrap(),
         ];
         for e in mapped {
             let (p0, p1) = e.params();
