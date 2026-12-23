@@ -2257,8 +2257,8 @@ impl ViewerApp {
             let tool_edit = self.tools.commits_open_tool(&op);
             let accepted_op = op.clone();
             let answers = answers_a_save_choice(&op);
-            let typed_for = matches!(op, SessionOp::Undo | SessionOp::Redo)
-                .then(|| self.drafts.typed_for(self.session.committed_doc()));
+            let stepped = matches!(op, SessionOp::Undo | SessionOp::Redo);
+            let typed_for = self.drafts.typed_for(self.session.committed_doc());
             // The open tool's picks are held outside the
             // document: a takeover reads where they go, and they follow
             // it at the commit, with the session's selection.
@@ -2364,8 +2364,10 @@ impl ViewerApp {
                         .creation_landed(self.session.committed_doc(), made);
                 }
             }
-            if let Some(was) = typed_for.filter(|_| committed) {
-                let gone = self.drafts.stepped(was, self.session.committed_doc());
+            // Another document's texts went as it took this one's place.
+            if committed && !replaced {
+                let doc = self.session.committed_doc();
+                let gone = self.drafts.fields_gone(typed_for, stepped, doc);
                 notices.extend(gone.iter().map(crate::offer::TextGone::notice));
             }
             // **The one selection the program makes**: a creation's of

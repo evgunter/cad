@@ -76,9 +76,9 @@ keys all read, and a test holds this copy to it.
   under the pointer is another one by then, the click is dropped, and the
   status line says so. The repeats of held keys that piled up in a slow
   frame are one.
-- **Text typed in a field and not in the document that an Undo or a Redo
-  takes away with its field** is said on the status line, whichever way it
-  was pressed.
+- **Text typed in a field and not in the document goes with what the
+  field was of**, and the status line says so: by an Undo or a Redo, by
+  the button or by the key, and by a Delete.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.

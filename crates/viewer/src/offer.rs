@@ -268,7 +268,7 @@ impl std::fmt::Display for Editor {
 }
 
 /// **Text typed in a field and not in the document**, gone with the field
-/// as an undo or a redo changed what the field was of.
+/// as an op took away or changed what the field was of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextGone {
     /// What the field was of, as the document that held it spoke it.
