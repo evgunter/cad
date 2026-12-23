@@ -2046,7 +2046,8 @@ fn census_the_door_per_row_over_the_corpus() {
 }
 
 /// **A proof in the census's words**: the rung that proved it, or
-/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone.
+/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone and
+/// a mate by its pose's.
 pub(crate) fn proof_words(proof: &Proof) -> String {
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
@@ -2054,6 +2055,10 @@ pub(crate) fn proof_words(proof: &Proof) -> String {
             residual,
             recourse: coincide::Recourse::OneVariable { .. },
         } => format!("unproven/{:?}/OneVariable", residual.replay),
+        Proof::Unproven {
+            residual,
+            recourse: coincide::Recourse::Mate(edit),
+        } => format!("unproven/{:?}/Mate({:?})", residual.replay, edit.kind),
         Proof::Unproven { residual, recourse } => {
             format!("unproven/{:?}/{recourse:?}", residual.replay)
         }
@@ -3634,9 +3639,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius. The base and the top are two heights typed alike, so their
-/// plane row names the edit that reads one for both, read off their
-/// gap over the ball the two annuli lie in.
+/// radius. The second ring is placed by values alone, so the base and the
+/// top, two heights typed alike, name its mate onto the first's top
+/// before one variable for both heights.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3650,7 +3655,7 @@ fn two_revolves_reading_one_axis_glue_unproven() {
         lines,
         [
             carrier,
-            "SameOpposite PlaneLadder unproven/Numeric/OneVariable",
+            "SameOpposite PlaneLadder unproven/Numeric/Mate(Plane)",
             carrier,
             on,
             on,
