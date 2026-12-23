@@ -3995,23 +3995,9 @@ pub(crate) fn walk_strict_ancestors<P: crate::ProfilePayload, E>(
     Ok(())
 }
 
-/// Every node `from` depends on through its reads in `doc`, itself
-/// excluded — [`walk_strict_ancestors`] collected.
-pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
-    doc: &Doc<P>,
-    from: RecipeNodeId,
-) -> std::collections::BTreeSet<RecipeNodeId> {
-    let mut seen = std::collections::BTreeSet::new();
-    let walked: Result<(), core::convert::Infallible> =
-        walk_strict_ancestors(doc, from, &mut seen, |_| Ok(()));
-    match walked {
-        Ok(()) => seen,
-    }
-}
-
-/// `nodes`, and every node any of them depends on through its reads in
-/// `doc`: one [`walk_strict_ancestors`] over them all.
-pub(crate) fn with_ancestors<P: crate::ProfilePayload>(
+/// Every node any of `nodes` depends on through its reads in `doc`: one
+/// [`walk_strict_ancestors`] over them all, collected.
+fn ancestors_of<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     nodes: &[RecipeNodeId],
 ) -> std::collections::BTreeSet<RecipeNodeId> {
@@ -4023,6 +4009,25 @@ pub(crate) fn with_ancestors<P: crate::ProfilePayload>(
             Ok(()) => {}
         }
     }
+    seen
+}
+
+/// Every node `from` depends on through its reads in `doc`, itself
+/// excluded.
+pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    from: RecipeNodeId,
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    ancestors_of(doc, &[from])
+}
+
+/// `nodes`, and every node any of them depends on through its reads in
+/// `doc`.
+pub(crate) fn with_ancestors<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = ancestors_of(doc, nodes);
     seen.extend(nodes);
     seen
 }

@@ -283,8 +283,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// pin is [`HeldVersion::OffPin`], never that version.
     #[must_use]
     pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
-        let doc = self.parts.held(doc_ref)?;
-        Some(match crate::persist::canonical_bytes(doc, tol) {
+        let doc = self.parts.documents().remove(doc_ref)?;
+        Some(match crate::persist::canonical_bytes(&doc, tol) {
             Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
                 HeldVersion::Version(bytes)
             }
@@ -298,6 +298,20 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn resolver(&self) -> Option<&Arc<dyn crate::part::PartResolver>> {
         self.resolver.as_ref().map(|r| &r.0)
+    }
+
+    /// **The parts as this run read them**, for a run that must answer
+    /// beside this one: a resolver holding the document of every part
+    /// this run built, at any depth, that asks [`Self::resolver`] only
+    /// for a reference this run built none of. A part's file written over
+    /// since is then read by neither. `None` for a run with no resolver.
+    #[must_use]
+    pub fn parts_as_read(&self) -> Option<Arc<dyn crate::part::PartResolver>> {
+        let beside = Arc::clone(self.resolver()?);
+        Some(Arc::new(parts::AsRead {
+            read: self.parts.documents(),
+            beside,
+        }))
     }
 
     /// **The name table of the variable `var`** (NAMES N1, the scope):

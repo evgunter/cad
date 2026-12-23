@@ -453,8 +453,14 @@ fn random_edits_answer_as_a_run_from_nothing() {
     eprintln!("tally {tally:?}");
 }
 
-/// Two clearances, the one that reads the parts deleted and undone while
-/// the parts' file has moved on: the document is the one that answered.
+/// **After a part's file has moved, an undone delete answers as before
+/// it**: two clearances, the one that reads the parts deleted, a job run,
+/// and undone. Each job's parts are the ones the picture's run read, as
+/// the session asks it, so the job in between, which read no part and
+/// kept none, changes nothing.
+///
+/// Red where the job resolves the parts from the store: it no longer
+/// holds the version pinned, and the last answer is `Unanswered`.
 #[test]
 fn an_undone_delete_answers_as_before_it() {
     let tol = Tol::witness();
@@ -478,27 +484,78 @@ fn an_undone_delete_answers_as_before_it() {
         tol,
     );
     let memo = &mut ClearanceMemo::new();
-    let first = ask(
-        &doc,
-        memo,
-        Some(Arc::new(store.clone())),
-        &Stop::default(),
-        tol,
-    )
-    .expect("runs");
-    // The part's file moves on; the kept run still answers the pin.
-    store.insert(part(0.028, tol), tol);
-    let moved = || Some(Arc::new(store.clone()) as Arc<dyn PartResolver>);
-    assert_eq!(
-        ask(&doc, memo, moved(), &Stop::default(), tol).as_ref(),
-        Ok(&first)
+    // The picture's run of `doc`, each from the last, and the job beside it.
+    let mut landed: Option<Evaluation<f64>> = None;
+    let mut lands = |doc: &ProfileDoc, store: &crate::fixture::resolver::PartStore| {
+        let opts = crate::fixture::resolver::with_resolver(store.clone());
+        let run = editor_core::evaluate(doc, landed.as_ref(), &CancelToken::new(), &opts, tol);
+        let parts = run.parts_as_read();
+        landed = Some(run);
+        ask(doc, memo, parts, &Stop::default(), tol).expect("runs")
+    };
+    let first = lands(&doc, &store);
+    assert!(
+        first.iter().all(|a| a.answer == ClearanceOutcome::Holds),
+        "{first:?}"
     );
+    store.insert(part(0.028, tol), tol);
+    assert_eq!(lands(&doc, &store), first, "the file moved");
     let gone = edited(&doc, DocEdit::DeleteNode { id: on_parts }, tol).0;
-    let _ = ask(&gone, memo, moved(), &Stop::default(), tol).expect("runs");
-    // Undo.
-    assert_eq!(
-        ask(&doc, memo, moved(), &Stop::default(), tol).as_ref(),
-        Ok(&first)
+    assert_eq!(lands(&gone, &store).len(), 1, "the delete");
+    assert_eq!(lands(&doc, &store), first, "and its undo");
+}
+
+/// **A plain run with a prior keeps a verdict over a part its resolver no
+/// longer holds**: a violated clearance over two instances, then the
+/// part's file written over. The prior's part and its `f64` rebuild both
+/// carry, so the verdict stands; from nothing, the instances refuse.
+///
+/// Red where the rebuild starts from nothing beside a kept part: it has
+/// no part to build, and the verdict is not kept.
+#[test]
+fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
+    let tol = Tol::witness();
+    let mut store = crate::fixture::resolver::PartStore::new();
+    let held = store.insert(part(0.02, tol), tol);
+    let opts = crate::fixture::resolver::with_resolver(store.clone());
+    let mut doc = ProfileDoc::empty_derived("certify-review-prior", tol);
+    let i1 = asm::instance_at(&mut doc, held, [0.0, 0.0, 0.0], &opts, tol);
+    let i2 = asm::instance_at(&mut doc, held, [0.022, 0.0, 0.0], &opts, tol);
+    let (doc, stated) = inserted(
+        &doc,
+        Node::clearance(
+            Operand::Node(i1),
+            Operand::Node(i2),
+            ClearanceBounds::AtLeast(len(0.005)),
+        ),
+        tol,
+    );
+    let run = |prior: Option<&Evaluation<Interval>>, opts: &EvalOptions| {
+        editor_core::evaluate::<Interval>(&doc, prior, &CancelToken::new(), opts, tol)
+    };
+    let violated = |ev: &Evaluation<Interval>| {
+        matches!(
+            ev.result(stated),
+            Some(NodeResult::Ok(v)) if matches!(
+                &v.payload,
+                ValuePayload::Assertion(AssertionVerdict::Clearance(report))
+                    if matches!(
+                        ClearanceOutcome::of(report.verdict(), Speaker::of(&doc)),
+                        ClearanceOutcome::Violated(_)
+                    )
+            )
+        )
+    };
+    let first = run(None, &opts);
+    assert!(violated(&first), "2 mm apart: {:?}", first.result(stated));
+    store.insert(part(0.028, tol), tol);
+    let moved = crate::fixture::resolver::with_resolver(store.clone());
+    let kept = run(Some(&first), &moved);
+    assert!(violated(&kept), "kept: {:?}", kept.result(stated));
+    assert_eq!(kept.recomputed, 0, "and nothing ran");
+    assert!(
+        run(None, &moved).node_error(stated).is_some(),
+        "from nothing the part is not held"
     );
 }
 
@@ -627,10 +684,12 @@ fn a_changed_part_file_is_said_and_the_kept_answer_is_the_pictures() {
     assert_eq!(answer(&late), Some(before), "added after the move");
 }
 
-/// A clearance on a body that does not build, beside one that does: an
-/// edit neither reads still costs the failed node, at every job.
+/// **A node that failed runs again at every job**: a clearance on a body
+/// that does not build, beside one that does, and an edit neither reads.
+/// The failed node is evaluated twice, once at the certifying scalar and
+/// once on the rebuild, and nothing else is.
 #[test]
-fn an_unread_edit_beside_a_failed_cone_costs_no_node() {
+fn an_unread_edit_costs_a_failed_cone_its_failed_node() {
     use pncad::document::{EvalCounters, SlotId};
     let tol = Tol::witness();
     let doc = ProfileDoc::empty_derived("certify-review-failed", tol);
@@ -670,5 +729,5 @@ fn an_unread_edit_beside_a_failed_cone_costs_no_node() {
     let before = EvalCounters::on_this_thread();
     let _ = ask(&doc, memo, None, &Stop::default(), tol).expect("runs");
     let run = EvalCounters::on_this_thread().since(before).nodes_run;
-    assert_eq!(run, 0, "an edit to nothing they read costs no node");
+    assert_eq!(run, 2, "the failed node, at both scalars");
 }
