@@ -551,6 +551,31 @@ pub(crate) fn number_text(value: f64) -> String {
     props::FieldNumber::bare(value).text(value)
 }
 
+/// **A number a field can hold**, and the one of its kind a field's
+/// `f64` lands as.
+pub(crate) trait Held: egui::emath::Numeric {
+    fn holding(number: f64) -> Self;
+}
+
+impl Held for f64 {
+    fn holding(number: f64) -> Self {
+        number
+    }
+}
+
+/// A whole-number field's `f64` is whole and within the type's range
+/// already ([`number_field`]).
+macro_rules! held_whole {
+    ($($whole:ty),*) => {$(
+        impl Held for $whole {
+            fn holding(number: f64) -> Self {
+                number as $whole
+            }
+        }
+    )*};
+}
+held_whole!(i64, u32, usize);
+
 /// **Every numeric field in the chrome**, written as `writing` says: an
 /// arrow key moves it by the writing's tick, and a drag by a share of
 /// the value it starts from ([`props::Scrub`]).
@@ -606,7 +631,7 @@ pub(crate) fn number_text(value: f64) -> String {
 /// `number_formatter` and no parser. There is no such site:
 /// `roster_tests::no_numeric_field_bypasses_the_door` refuses one
 /// anywhere in the crate outside this file.
-pub(crate) fn number_field<Num: egui::emath::Numeric>(
+pub(crate) fn number_field<Num: Held>(
     value: &mut Num,
     writing: FieldWriting,
     over: props::FieldNumber,
@@ -623,7 +648,7 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
     let lands = std::rc::Rc::clone(&landing);
     let mut drag = egui::DragValue::from_get_set(move |moved| {
         if let Some(moved) = moved {
-            *value = Num::from_f64(
+            *value = Num::holding(
                 lands
                     .get()
                     .map_or(moved, |(scrub, fine)| scrub.landed(moved, fine)),
@@ -2011,7 +2036,7 @@ pub(crate) fn named_field(
 
 /// **A whole-number field** — an index, an instance, a subdivision
 /// count — that steps and drags the way the panel's counts do.
-pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberField<'_> {
+pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
     let over = props::FieldNumber::bare(value.to_f64());
     let writing = FieldWriting::of(Dimension::Count, None, props::Notation::CANONICAL);
     number_field(value, writing, over)

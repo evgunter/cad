@@ -354,7 +354,7 @@ impl Scrub {
         let per_point = (about * SCRUB_SHARE).clamp(least, f64::MAX);
         // The least power of ten that is at least half of what a point
         // adds: a point moves the value two steps at the most.
-        let step = (per_point * 0.5).log10().ceil() as i32;
+        let step = libm::log10(per_point * 0.5).ceil() as i32;
         Self {
             per_point,
             step: if whole { 0 } else { step },
