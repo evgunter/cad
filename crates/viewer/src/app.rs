@@ -2287,8 +2287,19 @@ impl ViewerApp {
             // form that just committed a node it will go on referring
             // to learns its id here and nowhere else.
             let made = outcome.made;
-            let selects = outcome.selects;
             let committed = outcome.refusal.is_none();
+            // A placement's change selects the placement, as any commit
+            // selects what it wrote, so what is left selected when the
+            // editor closes is the copy and not the last thing picked.
+            let selects = outcome.selects.or(match &accepted_op {
+                SessionOp::SetBundle { placement, .. }
+                | SessionOp::PlaceAndSetBundle { placement, .. }
+                    if committed =>
+                {
+                    Some(Selection::Node(*placement))
+                }
+                _ => None,
+            });
             // A refusal's leads are taken as it is heard: a door's target
             // change held over the copy's own constraints opens the
             // placement editor holding it, and an expression's unknown

@@ -3836,6 +3836,10 @@ impl ViewerBehavior<'_> {
     /// and their arguments live in that value rather than at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
         let entry = door(ui, kind.button());
+        let entry = match kind.hover() {
+            Some(hover) => entry.on_hover_text(hover),
+            None => entry,
+        };
         if self
             .says_what_leaving_loses(Way::Open(kind), entry)
             .clicked()

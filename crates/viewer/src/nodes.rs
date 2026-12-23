@@ -861,7 +861,8 @@ pub fn spelled(node: &SpokenNode) -> String {
 
 /// **A spoken node as the viewer names it over the document on screen**
 /// (GUI-DESIGN G4): its label, or, where it has none, a placement by
-/// what it copies ([`the_copy`]), and any other node by its kind.
+/// what it copies ([`the_copy`]), a `new_space()` by the first body
+/// placed into it (`the space of pin 1`), and any other node by its kind.
 pub fn called(doc: &Doc<ProfileProgram>, node: &SpokenNode) -> String {
     called_past(doc, node, &mut Vec::new())
 }
@@ -879,8 +880,31 @@ fn called_past(
             past.push(node.id());
             the_copy(doc, copy, past)
         }
-        _ => spelled(node),
+        _ => match placed_into(doc, node.id()) {
+            Some(first) if node.label().is_none() && !past.contains(&node.id()) => {
+                past.push(node.id());
+                format!(
+                    "the space of {}",
+                    called_past(doc, &doc.spoken(first), past)
+                )
+            }
+            _ => spelled(node),
+        },
     }
+}
+
+/// **The body a `new_space()` is said by**: the first placed into it, in
+/// document order. `None` for one nothing is placed into, and for any
+/// other node.
+#[must_use]
+pub(crate) fn placed_into(doc: &Doc<ProfileProgram>, space: RecipeNodeId) -> Option<RecipeNodeId> {
+    if !matches!(doc.node(space), Some(Node::Space)) {
+        return None;
+    }
+    let output = doc.outputs(space).first().copied()?;
+    doc.copies()
+        .into_iter()
+        .find(|&copy| doc.node_space(copy) == Some(output))
 }
 
 /// **A node a value speaks of, with the name its document gave it**
