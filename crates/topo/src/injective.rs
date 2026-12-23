@@ -11894,7 +11894,18 @@ fn present_curved_as<'a>(
         // together. Stuck only where both are, at the common part of their
         // loci; an axis a smaller cell may read leaves the part unstuck.
         let mut unread: Option<Unpresented> = None;
-        for column in [Axis::U, Axis::V] {
+        // PROBE: the axis a straight other edge is held on is tried first.
+        let held_v = axis_first()
+            && corner.is_some_and(|c| c.on == OnShared::Read)
+            && !notch
+            && through.as_ref().is_some_and(|th| {
+                piece.boundary.edges.get(th.corner.other).is_some_and(|o| {
+                    matches!(o.uses.as_slice(), [u] if u.iso.is_some_and(|i| i.held == Axis::V))
+                })
+            });
+        if held_v { USED.with(|u| u.set(true)); }
+        let order = if held_v { [Axis::V, Axis::U] } else { [Axis::U, Axis::V] };
+        for column in order {
             let span = through.as_ref().map_or((t0, t1), |th| th.span);
             let pieces = Pieces::of(&chart, column, span, continued);
             let Graph {
@@ -18528,6 +18539,7 @@ fn graph(
 /// edge past it, by which way it advances along the columns. The lens
 /// and notch arms read no such wall and refuse one; every other wall
 /// beside is cleared by [`graph_beside`].
+fn axdbg(s: &str) { static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if *ON.get_or_init(|| std::env::var_os("AXDBG").is_some()) && axis_first() { eprintln!("AX {s}"); } }
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
@@ -18537,6 +18549,7 @@ fn graph_read(
     band: Band,
 ) -> Option<Result<Graph, Unpresented>> {
     let (column, other) = (p.column, p.column.other());
+    axdbg(&format!("TRY {column:?} V{:?} u{:?} v{:?}", through.map(|t| (t.corner.vertex, t.stops, t.corner.on)), piece.u, piece.v));
     let surface = piece.surface;
     let own = (piece.u, piece.v);
     // Through a corner `R` holds the vertex: the cell is widened to its
@@ -18568,13 +18581,13 @@ fn graph_read(
         .filter(|th| th.stops || th.one_run.is_some())
         .zip(vertex)
         .and_then(|(th, v)| {
-            let o = piece.boundary.edges.get(th.corner.other)?;
+            let o = piece.boundary.edges.get(th.corner.other).or_else(|| { axdbg("q16"); None })?;
             let n = if let Some((_, [n, _])) = straight(surface, o, th.corner.vertex) {
                 [n.x, n.y]
             } else {
                 let [u] = o.uses.as_slice() else { return None };
                 th.one_run?;
-                let (_, t, _) = end_param(o, th.corner.vertex)?;
+                let (_, t, _) = end_param(o, th.corner.vertex).or_else(|| { axdbg("q17"); None })?;
                 chart_curve(surface, o, u, band)?.at(t)
             };
             Some(shifted(n, turns_to(periodic_axes(surface), n, at_v(v))))
@@ -18594,7 +18607,7 @@ fn graph_read(
     let (b0, b1) = other.of(cell);
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
-    let mut all = runs(p, surface, (a0, a1))?;
+    let mut all = runs(p, surface, (a0, a1)).or_else(|| { axdbg("q18"); None })?;
     let nearest = |g: Interval| {
         if periodic(surface, other) {
             wrap(g, geom::mid_param(b0, b1))
@@ -18605,7 +18618,7 @@ fn graph_read(
     let reaches: Vec<Interval> = all
         .iter()
         .map(|run| run_reach(p, run, other).map(nearest))
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>().or_else(|| { axdbg("q19"); None })?;
     // The run read is the one nearest the cell on the other axis, which
     // need not meet it: `R` spans the gap between them, so a cell the
     // curve passes beside without crossing is read as one it crosses.
@@ -18626,19 +18639,19 @@ fn graph_read(
     let (chosen, _) = reaches
         .iter()
         .enumerate()
-        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))?;
+        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h))).or_else(|| { axdbg("q20"); None })?;
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
     let stop = through.filter(|th| th.stops).map(|th| th.end);
-    let (run, rising) = monotone_run(p, run, (a0, a1), stop)?;
-    let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
+    let (run, rising) = monotone_run(p, run, (a0, a1), stop).or_else(|| { axdbg("q21"); None })?;
+    let (ta, tb) = narrowed(p, &run, rising, (a0, a1)).or_else(|| { axdbg("q22"); None })?;
     // Step 2: `R`, and nothing in it on the curve's far side.
-    let g = sliced(p.chart, other, (ta, tb)).map(nearest)?;
+    let g = sliced(p.chart, other, (ta, tb)).map(nearest).or_else(|| { axdbg("q23"); None })?;
     // `f64::min` passes over a NaN, so a poisoned `g` is refused here,
     // before it can read as the cell's own range.
     if !Real::is_bounded(g) {
-        return None;
+        { axdbg("ret1"); return None; }
     }
     // A straight other edge not read as one run with the curve: its far
     // end is admitted in reach by the first `clear` alone. Of the arms
@@ -18655,8 +18668,8 @@ fn graph_read(
     let far = through
         .filter(|th| !th.conic && th.corner.on != OnShared::Run)
         .and_then(|th| {
-            let o = piece.boundary.edges.get(th.corner.other)?;
-            straight(surface, o, th.corner.vertex)?;
+            let o = piece.boundary.edges.get(th.corner.other).or_else(|| { axdbg("q24"); None })?;
+            straight(surface, o, th.corner.vertex).or_else(|| { axdbg("q25"); None })?;
             far_end(o, th.corner.vertex)
         });
     // Read from both ends ([`far_through`]): `O′` is admitted, and its far
@@ -18681,10 +18694,10 @@ fn graph_read(
         // close on each other), so a run's grown `R` is asked too; along
         // the columns a turn is [`apart`]'s to refuse.
         if periodic(surface, other) && whole_turn(rb.0, rb.1) {
-            return None;
+            { axdbg("ret2"); return None; }
         }
         if !apart(rb, &others, periodic(surface, other)) {
-            return None;
+            { axdbg("ret3"); return None; }
         }
         let (x, y) = match column {
             Axis::U => ((a0, a1), rb),
@@ -18704,7 +18717,7 @@ fn graph_read(
         beside_of(piece, ei, &edges, &vertices, &local).map(|w| (x, y, w, local))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
-    let (x, y, beside, local) = clear(rb, far, far_o)?;
+    let (x, y, beside, local) = clear(rb, far, far_o).or_else(|| { axdbg("q26"); None })?;
     // Step 3: the face's side.
     let above = piece
         .boundary
@@ -18724,7 +18737,7 @@ fn graph_read(
         .iter()
         .all(|&w| graph_beside(piece, &read, w, band))
     {
-        return None;
+        { axdbg("ret4"); return None; }
     }
     if let Some(th) = through {
         // The vertex is in `R`, on the run read: its parameter in the
@@ -18740,7 +18753,7 @@ fn graph_read(
         let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
         let held = nearest(p.chart.on(other, at(th.t)));
         if !(ts <= th.t && th.t <= te && within(ends.along(th.t), (a0, a1)) && within(held, rb)) {
-            return None;
+            { axdbg("ret5"); return None; }
         }
         // Read from both ends, the far end is on the run read too, on the
         // same terms: the cell was widened to it as well.
@@ -18752,7 +18765,7 @@ fn graph_read(
                     && within(ends.along(f.t), (a0, a1))
                     && within(held, rb))
                 {
-                    return None;
+                    { axdbg("ret6"); return None; }
                 }
                 Some(match column {
                     Axis::U => [ends.along(f.t), held],
@@ -18766,7 +18779,14 @@ fn graph_read(
             Axis::U => [ends.along(th.t), held],
             Axis::V => [held, ends.along(th.t)],
         };
-        let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
+        // PROBE: a span too short for its rate box is read over a longer one
+        // that holds it, of the curve's own.
+        let rs = if std::env::var_os("TLR_WIDE").is_some() {
+            let (a, b) = (p.t[0].lo(), p.t[p.t.len() - 1].hi());
+            let w = (b - a) * 0.5_f64.powi(16);
+            if tb - ta < w { Interval::from_bounds((ta - w).max(a), (tb + w).min(b)) } else { ts }
+        } else { ts };
+        let tau = (p.chart.rate(column, rs), p.chart.rate(other, rs));
         let curve_jet = Jet::of(p.chart, column, th.t, ts, (a0, a1));
         let rise = at(if rising { 1.0 } else { -1.0 });
         // The curve's slope over its run in `R`, turned to rise with the
@@ -18779,7 +18799,7 @@ fn graph_read(
                 .all(|&w| beside_leave(piece, w, th, column, slope, side, above, vertex, r, band))
         };
         if th.conic && !ending_leave((x, y), read_slope, None) {
-            return None;
+            { axdbg("ret7"); return None; }
         }
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
@@ -18788,11 +18808,11 @@ fn graph_read(
             // both ends, at second order; the curve is then read alone,
             // so no wall ending at the vertex is read beside it.
             if !ending.is_empty() {
-                return None;
+                { axdbg("ret8"); return None; }
             }
-            lens_graph(piece, th, column, above, vertex, (x, y), band)?;
+            lens_graph(piece, th, column, above, vertex, (x, y), band).or_else(|| { axdbg("q27"); None })?;
         } else if !th.conic {
-            let o = piece.boundary.edges.get(th.corner.other)?;
+            let o = piece.boundary.edges.get(th.corner.other).or_else(|| { axdbg("q28"); None })?;
             // An edge that runs on from the vertex crosses the columns the
             // way the curve came to it.
             let onward = rising != (th.end == End::Start);
@@ -18821,7 +18841,10 @@ fn graph_read(
                     vertex,
                     (x, y),
                     band,
-                )?;
+                ).or_else(|| { axdbg("q29"); None })?;
+                axdbg(&format!("tau {column:?} [{:.3e},{:.3e}] [{:.3e},{:.3e}] ts [{ta:.8},{tb:.8}] t_v {:.8} cols ({a0:.6e},{a1:.6e}) atv [{:.3e},{:.3e}] [{:.3e},{:.3e}] form {:?}", tau.0.lo(), tau.0.hi(), tau.1.lo(), tau.1.hi(), th.t,
+                    p.chart.rate(column, at(th.t)).lo(), p.chart.rate(column, at(th.t)).hi(), p.chart.rate(other, at(th.t)).lo(), p.chart.rate(other, at(th.t)).hi(), core::mem::discriminant(p.chart.row())));
+                axdbg(&format!("leaves {:?} d {:?} stays {} beside {} onward {onward}", l.leaves, l.d, stays_behind(&l, column, onward), beside.len()));
                 // The fold-back. Two stated defences, which no row
                 // reaches: under `run` the shared cell is the line's,
                 // which a zero of the curve alone does not hold (such a
@@ -18845,7 +18868,7 @@ fn graph_read(
                         column.of((l.near[0], l.near[1])),
                     );
                     if !within(vc, (a0, a1)) {
-                        return None;
+                        { axdbg("ret9"); return None; }
                     }
                     let clipped = if onward { (a0, vc.hi()) } else { (vc.lo(), a1) };
                     return to_vertex(
@@ -18965,14 +18988,14 @@ fn graph_read(
                 }
             };
             if run.is_none() && !ending_leave((x, y), read_slope, None) {
-                return None;
+                { axdbg("ret10"); return None; }
             }
             // Read from both ends ([`far_through`]): `O` is read alone, and
             // `O′` leaves `V′` onto the face's side as `O` leaves `V`, by the
             // same reading of a straight edge or a curved one, from the
             // other end: its way onward across the columns is the other.
             if let (Some(f), Some(fp)) = (th.far, far_point) {
-                let o2 = piece.boundary.edges.get(f.other)?;
+                let o2 = piece.boundary.edges.get(f.other).or_else(|| { axdbg("q30"); None })?;
                 let far_th = Through {
                     corner: Corner {
                         vertex: f.vertex,
@@ -19017,7 +19040,7 @@ fn graph_read(
                     )
                 };
                 if run.is_some() || leaves != Some(Leaves::Face) {
-                    return None;
+                    { axdbg("ret11"); return None; }
                 }
             }
             if let Some((on, segment)) = run {
@@ -19025,20 +19048,20 @@ fn graph_read(
                     (rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())),
                     None,
                     None,
-                )?;
+                ).or_else(|| { axdbg("q31"); None })?;
                 // A curved next edge's other runs over the columns: apart
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
                 let others: Vec<Interval> = on.others.iter().map(|&g| nearest(g)).collect();
                 if !apart(other.of((x, y)), &others, periodic(surface, other)) {
-                    return None;
+                    { axdbg("ret12"); return None; }
                 }
                 // Two shared edges are read as one run off a chart's
                 // collapsed rows alone, where the columns are one point:
                 // asked of `R` as grown to the next edge's reach, which can
                 // come nearer a pole than the cell and the curve do.
                 if th.one_run.is_some() && !chart_regular(surface, y) {
-                    return None;
+                    { axdbg("ret13"); return None; }
                 }
                 // A wall beside the run ends at the vertex, straight, and
                 // runs on one side of its column: read against the curve
@@ -19076,11 +19099,11 @@ fn graph_read(
                     )
                 };
                 if !rest.is_empty() || !ending.iter().all(|&w| read_on(w)) {
-                    return None;
+                    { axdbg("ret14"); return None; }
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
                 if let Some((ends, k)) = segment {
-                    no_other_copy(surface, ends, k, (x, y))?;
+                    no_other_copy(surface, ends, k, (x, y)).or_else(|| { axdbg("q32"); None })?;
                 }
                 return to_vertex((x, y), on.share.map_or(GraphRun::Curve, GraphRun::Line));
             }
@@ -19090,7 +19113,7 @@ fn graph_read(
     // above or not at all: the unclipped `R` holds the columns past the
     // vertex, which the curve read does not cross.
     if through.is_some_and(|th| th.stops) {
-        return None;
+        { axdbg("ret15"); return None; }
     }
     // The curve stops at the vertex where `R` past its reading holds no
     // point of the face ([`stops_at_vertex`]), read over `R` as widened.
@@ -21958,7 +21981,7 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    let got = first_order(x, y, near, band, two, faces);
+    let got = both_axes(x, y, near, band, two, faces);
     osr::outcome(x, y, near, &got);
     if !matches!(got, Outcome::Split { .. }) {
         return got;
@@ -22294,6 +22317,7 @@ pub(crate) mod osr {
     use std::cell::RefCell;
     thread_local! {
         static STATE: RefCell<String> = const { RefCell::new(String::new()) };
+        pub(super) static ARM: RefCell<String> = const { RefCell::new(String::new()) };
         static LAST: RefCell<std::collections::BTreeMap<String, (String, usize)>> = const { RefCell::new(std::collections::BTreeMap::new()) };
     }
     pub(super) fn note(s: String) { LAST.with(|l| { l.borrow_mut().entry(s).or_insert((String::new(), 0)).1 += 1; }); }
@@ -22384,7 +22408,7 @@ pub(crate) mod osr {
     }
     pub(super) fn outcome(x: &Piece<'_>, y: &Piece<'_>, near: &Near, o: &Outcome) {
         let st = STATE.with(|s| std::mem::take(&mut *s.borrow_mut()));
-        let o = match o { Outcome::Split { arm, .. } => format!("SPLIT {arm:?}"), Outcome::Certified { .. } => return, Outcome::Refuse(_) => "REFUSE".into(), Outcome::Cusp { .. } => "CUSP".into(), Outcome::Crosses(_) => "CROSSES".into() };
+        let o = match o { Outcome::Split { arm, .. } => format!("SPLIT {arm:?}"), Outcome::Certified { .. } => { if sep() { eprintln!("CERT {:?} {:?} E{:?} V{:?} {st} by {}", x.face, y.face, near.side(false).iter().map(|&i| x.boundary.edges[i].key).collect::<Vec<_>>(), near.vertices, ARM.with(|a| a.take())); } return }, Outcome::Refuse(_) => "REFUSE".into(), Outcome::Cusp { .. } => "CUSP".into(), Outcome::Crosses(_) => "CROSSES".into() };
         let e: Vec<_> = near.side(false).iter().map(|&i| x.boundary.edges[i].key).collect();
         let key = format!("{:?}({}) {:?}({}) E{e:?} V{:?} {st} => {o}", x.face, kind(x.surface), y.face, kind(y.surface), near.vertices);
         let at = format!("u{:.3e}v{:.3e}/u{:.3e}v{:.3e}", x.u.1-x.u.0, x.v.1-x.v.0, y.u.1-y.u.0, y.v.1-y.v.0);
@@ -22411,6 +22435,44 @@ pub(crate) mod osr {
         LAST.with(|l| { l.borrow_mut().entry(out).or_insert((String::new(), 0)).1 += 1; });
     }
 }
+
+thread_local! {
+    static AXIS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+fn axis_first() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    AXIS.with(std::cell::Cell::get).unwrap_or_else(|| *ON.get_or_init(|| std::env::var_os("TLR_AXIS").is_some()))
+}
+/// PROBE: every departure under both axis orders, disagreements logged.
+#[allow(clippy::all, clippy::pedantic)]
+fn both_axes(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band, two: bool, faces: (&FacePoses, &FacePoses)) -> Outcome {
+    if std::env::var_os("TLR_BOTH").is_some() { return try_both(x, y, near, band, two, faces); }
+    static CMP: std::sync::OnceLock<Option<std::ffi::OsString>> = std::sync::OnceLock::new();
+    let Some(path) = CMP.get_or_init(|| std::env::var_os("TLR_CMP")) else { return first_order(x, y, near, band, two, faces) };
+    let read = |v: bool| { AXIS.with(|a| a.set(Some(v))); let got = first_order(x, y, near, band, two, faces); AXIS.with(|a| a.set(None)); got };
+    let (old, new) = (read(false), read(true));
+    let tag = |o: &Outcome| match o { Outcome::Certified { .. } => "cert", Outcome::Split { .. } => "split", Outcome::Refuse(_) => "refuse", Outcome::Cusp { .. } => "cusp", Outcome::Crosses(_) => "crosses" };
+    if tag(&old) != tag(&new) {
+        use std::io::Write as _;
+        let t = std::thread::current();
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(format!("{}->{} {} {:?}/{:?} V{:?} u{:.2e} v{:.2e} / u{:.2e} v{:.2e}\n", tag(&old), tag(&new), t.name().unwrap_or("?"), x.face, y.face, near.vertices, x.u.1 - x.u.0, x.v.1 - x.v.0, y.u.1 - y.u.0, y.v.1 - y.v.0).as_bytes());
+        }
+    }
+    if axis_first() { new } else { old }
+}
+/// PROBE: the held axis first, the other where that certifies nothing.
+fn try_both(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band, two: bool, faces: (&FacePoses, &FacePoses)) -> Outcome {
+    let read = |v: bool| { AXIS.with(|a| a.set(Some(v))); USED.with(|u| u.set(false)); let got = first_order(x, y, near, band, two, faces); AXIS.with(|a| a.set(None)); got };
+    let new = read(true);
+    let count = |k: &str| osr::note(format!("BOTH {k}"));
+    if !USED.with(std::cell::Cell::get) { count("not asked"); return new; }
+    if matches!(new, Outcome::Certified { .. }) { count("first certified"); return new; }
+    let old = read(false);
+    count(if matches!(old, Outcome::Certified { .. }) { "second certified" } else { "neither" });
+    old
+}
+thread_local! { static USED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 /// [`departure`]'s separators, before a tied vertex is read.
 fn first_order(
@@ -22599,6 +22661,7 @@ fn first_order(
                     }
                 }
             }
+            osr::ARM.with(|a| *a.borrow_mut() = format!("the carrier of {:?}", sep.face));
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -23064,7 +23127,9 @@ fn graphs_part(
     if osr::sep() && (x.u.1 - x.u.0).max(y.u.1 - y.u.0) < 1e-4 {
         osr::graphs(x, y, near, qx, qy, extent, band);
     }
-    graphs_of(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, extent, band))
+    let got = graphs_of(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, extent, band));
+    if got { osr::ARM.with(|a| *a.borrow_mut() = "graph".into()); }
+    got
 }
 
 /// **Whether a smaller cell of `piece`'s face is what its reading
