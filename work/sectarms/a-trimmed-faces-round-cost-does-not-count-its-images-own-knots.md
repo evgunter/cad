@@ -2,9 +2,10 @@
 id: a-trimmed-faces-round-cost-does-not-count-its-images-own-knots
 kind: issue
 title: A trimmed face's round cost does not count its image's own knots
-status: open
+status: closed
 opened: 2026-12-10
 priority: P0
+closed: 2026-12-23
 ---
 
 
@@ -150,3 +151,19 @@ The build, after the trim-pad change of PR 9765 lands:
 - it closes this row,
   `work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` and
   `work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`.
+
+## Closed (2026-12-23, `sectarms/first-reading-unbudgeted`)
+
+Built as answered above. An image is cut at the round's uniform cuts
+(`image_cuts`, `crates/geom-brep/src/props/quad/trimmed.rs`), a piece
+may span any number of the image's knots, and its lune is charged at
+`ImagePiece::lune_winding`. A round's cost is its cells, whatever knots
+store the images. `TRIM_IMAGE_SPANS` and its refusal are gone, and a
+question's constant pays only for refining past its reading
+(`topo::props::Budget`). The rows that stopped on the limit build and
+hold their volumes at ε 1e-12.
+
+Left open, each its own row:
+
+- `work/quad/each-question-re-derives-a-trimmed-faces-setup-and-first-round.md`;
+- `work/quad/a-resolutions-walk-refines-every-face-before-it-reads-one-with-no-width.md`.

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-trimmed-faces-round-cost-does-not-count-its-images-own-knots]
+blocked_on: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm]
 ---
 
 
@@ -42,7 +42,6 @@ the same change.
 | **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | wall 3's stop, the same refusal and payload as wall 3's union (`wall4_pinned` compares them): `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }` at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on main `cef6ddf28e`) | everything wall 3 meets, under ∖ |
 | **teapot wall 3**: lofted spout ∪ vessel | `demos/tour/src/teapot.rs` `wall3_probe`, which asserts that it builds at every ε | at ε 1e-9 and 1e-12 it BUILDS and meshes closed (measured 2026-12-22 on main `cef6ddf28e`). At 1e-6 it refuses at its result's volume and the probe is red: `ResultInvalid { NotFinished { [VolumeUncomputable { Face { 22v1, Escalated { props_trim_piece_monotone, margin 4.77e-6 } } }] } }`, `quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6`, red since PR 7537 made the trim images cubic | none known |
 | **teapot wall 4**: the whole teapot, vessel ∪ spout ∪ handle in ONE `Node::Union`, spelled spout first | `demos/tour/src/teapot.rs` `wall_probes` (`build_doc`'s `joined`), which asserts that it builds at every ε | wall 3's, at every ε: it builds and meshes closed at 1e-9 and 1e-12 and refuses at 1e-6 with wall 3's finding, face and margin (measured 2026-12-22 on main `cef6ddf28e`) | none known |
-| **lily wall 8**: the lofted leaf grown out of the stem's tube | `demos/tour/src/lily.rs` `wall_probes` | measured 2026-12-22 on main `cef6ddf28e`. At ε 1e-9 it BUILDS, and the probe (`lily::wall8_measures`) holds the union's volume, 0.0579238 ± 1.7e-6 m³, to its mesh's at δ 3e-4. At 1e-6 the union BUILDS and meshes closed, and its volume refuses at every resolution asked, `Face { 3v3, Escalated { props_trim_piece_monotone, margin 3.38e-6 } }`, `quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6`; its stop before, the minted section edge's straddling chart tube (`ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span`), is taken by PR 7537's one image function. At 1e-12 the union is built and its result gate stops at the volume: a leaf wall's face lies under a `General` trim image of more knot spans than the trimmed lane measures a face under, `ResultInvalid { NotFinished { [VolumeUncomputable { Face { 3v3, QuadratureUnsupported { "a General trim image of more knot spans than the trimmed lane measures a face under (1024) …" } } }] } }` (`TRIM_IMAGE_SPANS`), `sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots` | at 1e-12, nothing past the span limit: with it raised in a probe the union builds and measures 0.0579238 ± 1.7e-6 m³. At 1e-6, not measured past the trim-piece test |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes
@@ -125,3 +124,5 @@ The same branch one merge of main earlier (`57dafdda579`, main at `a567e859fd9`)
 | lily wall 8 | builds, meshes; its volume refuses, trim-piece test (97 s) | builds, measures, meshes (184 s) | the result's volume, span limit (167 s) |
 
 Teapot wall 2 (the handle's torus ∪ the vessel) builds, validates and meshes at every ε, so its table row is deleted, as this page's rule says; `teapot::wall_probes` holds it. Teapot walls 3 and 4 had been marked retired at every ε and are not at 1e-6, so their rows stand again. The chart-tube row leaves `blocked_on` and the trim-piece row joins it. Three stops are left: the cone partner of the NURBS × implicit arm, the trim-piece test, and the trimmed lane's span limit.
+
+**2026-12-23, lily wall 8 builds at every ε (`sectarms/first-reading-unbudgeted`).** Its last stop, the trimmed lane's span limit at 1e-12, is gone (`sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`), so its table row and its `walls::CURVED_JOIN_STOPS` entry are deleted. `lily::wall8_measures` holds the union's volume to its mesh's at every ε, and at 1e-6 and 1e-12 to the 1e-9 certificate. LILY8NUMBERS
