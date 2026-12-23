@@ -6430,9 +6430,14 @@ mod tests {
         // that edge onto the new vertex, so the two no longer meet there:
         // the start now joins edge 1 to the new edge, the new vertex the
         // new edge to the M7-8 edge, and no tie is read at either.
+        // The pillow's two faces are its two chords' one line and have no
+        // width, so they part nowhere and check 4 reads its two edges as
+        // no crease; the split's circle, bounding both, gives them width.
         let start = pillow.get_half_edge(hp).unwrap().start;
-        expected.retain(|e| {
-            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
+        expected.retain(|e| match e {
+            crate::ValidationError::TiedVertexUnread { vertex, .. } => *vertex != start,
+            crate::ValidationError::SliverDihedral { .. } => false,
+            _ => true,
         });
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough

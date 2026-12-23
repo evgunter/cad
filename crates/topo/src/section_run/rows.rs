@@ -108,7 +108,7 @@ fn sampled(edges: &[Edge<f64>], own: usize, part: f64) -> f64 {
     let height = |p: Point3<f64>| (p - station.point()).dot(tau);
     let mut least = f64::MAX;
     for (k, (carrier, (a, b))) in edges.iter().enumerate() {
-        const N: usize = 20_000;
+        const N: usize = 5_000;
         let at = |i: usize| a + (b - a) * (i as f64 / N as f64);
         for i in 0..N {
             let (p, q) = (carrier.eval(at(i)), carrier.eval(at(i + 1)));

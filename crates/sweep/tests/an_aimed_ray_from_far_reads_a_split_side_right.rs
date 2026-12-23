@@ -61,10 +61,10 @@ enum Read {
 }
 
 /// The volume half-width (m³) an [`Read::Unsettled`] pose's sliver side
-/// stops at, about a volume of 2.67e-10: a pin of what is read at ε 1e-9,
+/// stops at, about a volume of 2.4e-8: a pin of what is read at ε 1e-9,
 /// held to 1% either way. The wanted measure meets the pinned resolution
 /// (work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md).
-const FLOOR_STOP_PAD: f64 = 7.039_484e-7;
+const FLOOR_STOP_PAD: f64 = 9.962_66e-9;
 
 impl Read {
     /// One letter per reading, for the census's line.
@@ -125,10 +125,10 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
                 }
             }
             if unsettled {
-                eprintln!("PAD {pose}: {pad:e} v {volume}");
-                if false {
-                    let _ = FLOOR_STOP_PAD;
-                }
+                assert!(
+                    (pad - FLOOR_STOP_PAD).abs() <= 1e-2 * FLOOR_STOP_PAD,
+                    "{pose}: the measure stops {FLOOR_STOP_PAD:e} wide as pinned, got {pad:e}"
+                );
                 assert!(
                     (volume - PI).abs() <= pad + 1e-6,
                     "{pose}: the sides' brackets hold the cylinder's π: {volume} ± {pad}"
@@ -237,7 +237,9 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
 
 /// The census: 24 seam azimuths, four tilts, two offsets, both normals.
 /// No side reads inside out at any ε row, and the poses whose measure
-/// stops at its floor are the ones pinned.
+/// stops at its floor are the ones pinned. At 1e-9 the first two tilts are
+/// refused the split, their faces parting within the band beside the seam
+/// vertex, and the last two build.
 #[test]
 fn the_seam_split_census_reads_no_side_inside_out() {
     let tol = Tol::witness();
@@ -279,8 +281,14 @@ fn the_seam_split_census_reads_no_side_inside_out() {
             tol.eps()
         );
     }
+    if tol.eps() == 1e-9 {
+        assert!(
+            reads[Read::Built as usize] >= 180,
+            "the shallow poses past the band build"
+        );
+    }
     assert!(inside_out.is_empty(), "no side reads inside out");
-    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` off tangency, at
+    // Measured: at ε 1e-9 the second azimuth `10⁻⁵` off tangency, at
     // both offsets and either normal, builds both sides and a side's
     // measure stops at its floor short of the pinned resolution. The
     // wanted reading is `Built`, the resolution met:
@@ -288,7 +296,7 @@ fn the_seam_split_census_reads_no_side_inside_out() {
     let floor_stops: Vec<(u32, f64, f64, f64)> = if tol.eps() == 1e-9 {
         [0.0, 0.1]
             .into_iter()
-            .flat_map(|l| [1.0, -1.0].map(|sign| (1, 5e-7, l, sign)))
+            .flat_map(|l| [1.0, -1.0].map(|sign| (1, 1e-5, l, sign)))
             .collect()
     } else {
         Vec::new()

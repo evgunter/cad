@@ -18,10 +18,10 @@
 //! door reads each cap rim's crease by how far the cap and the wall part,
 //! which here is the wall's height, `Kε`. Extruded anywhere but as built,
 //! the height rounds to either side of the band's edge, and the door
-//! refuses it. At `Interval` the as-built height is an enclosure about
-//! `Kε`, so that slab is `2⁻⁴⁰` of itself taller ([`Row::edge`]): past
-//! the band by more than the enclosure's width, and still far inside the
-//! `1e-8` of itself that a placement's rounding moves it by.
+//! refuses it. As built it is taller than `Kε` by a part of itself
+//! ([`Row::edge`]) past what the reading loses: `2⁻³⁹` at `f64`, for the
+//! rounding of the band itself, and `2⁻²⁸` at `Interval`, for the
+//! enclosure's width.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
@@ -37,12 +37,11 @@
 //!   sign of its volume (the row
 //!   `a-turned-extrusion-one-band-thin-is-refused-orientation-undecided-at-interval`).
 //!
-//! **At the band's edge (`h = 1`)** the caps stand exactly `Kε` apart, and
+//! **At the band's edge (`h = 1`)** the caps stand `Kε` apart, and
 //! so does a long wall's far edge from a cap: it runs at height `Kε` over
 //! `x` in `[0.9ε, 2 + 0.9ε]`, with its feet for `x ≤ 2` on the cap's own
 //! edge. A distance decided at the band is read clear (`sign_within`'s
-//! `>=`), so the as-built slab, whose stored distance is the band to the
-//! bit, is embedded. A placement whose rounding leaves that distance under
+//! `>=`), so the as-built slab, no lower than the band, is embedded. A placement whose rounding leaves that distance under
 //! the band, or undecided, refuses the pair, and rightly
 //! ([`may_read`]).
 
@@ -297,8 +296,13 @@ struct Slab {
 
 impl Slab {
     fn of(slab: (f64, Height)) -> Self {
-        let body =
-            placed!(f64, |x: f64| x, (slab.0, slab.1, 1.0), Pose::AsBuilt).expect("it extrudes");
+        let body = placed!(
+            f64,
+            |x: f64| x,
+            (slab.0, slab.1, AT_F64.edge),
+            Pose::AsBuilt
+        )
+        .expect("it extrudes");
         let links = links!(body);
         let corners = |face: FaceKey| -> Vec<Point3<f64>> {
             body.vertex_points()

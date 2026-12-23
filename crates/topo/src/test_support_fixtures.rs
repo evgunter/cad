@@ -425,10 +425,20 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
         frame,
         radius: geom::Radius::fixture(1.0, tol),
     });
+    // The cap parts from its disc by its depth: no deeper than the band
+    // the two meet in no crease, and the rim is told by lying on both.
+    let creases = 1.0 + z >= geom_core::Band::linear(tol).unwrap().escalate();
     let half = |u0: f64| EdgeCurveSpec {
-        description: EdgeDescriptionSpec::Intersection {
-            pair: SurfacePair::new(carrier, plane),
-            selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
+        description: if creases {
+            EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(carrier, plane),
+                selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
+            }
+        } else {
+            EdgeDescriptionSpec::OnPair {
+                pair: SurfacePair::new(carrier, plane),
+                declared: None,
+            }
         },
         carrier: Curve3::circle(
             Point3::new(0.0, 0.0, z),

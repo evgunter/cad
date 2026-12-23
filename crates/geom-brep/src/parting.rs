@@ -119,23 +119,14 @@ impl<T: Decide> AcrossBend<T> {
         let read = Self::of(k1, k2 * n1.dot(n2).unit_sign(), sin);
         // An enclosure too wide to read a face's bend from its gradient:
         // the greatest it bends any way, off its stored sizes, is less.
-        let wide = |any: T| {
-            matches!(
-                (read.above.structure_bracket(), any.structure_bracket()),
-                (Some((lo, hi)), Some((_, any))) if hi > lo && hi > 2.0 * any
-            )
+        let Some((_, hi)) = read.above.structure_bracket().filter(|(lo, hi)| hi > lo) else {
+            return read;
         };
-        if read
-            .above
-            .structure_bracket()
-            .is_some_and(|(lo, hi)| hi > lo)
-        {
-            let any = Self::any_way([f1, f2], p);
-            if wide(any.above) {
-                return any;
-            }
+        let any = Self::any_way([f1, f2], p);
+        match any.above.structure_bracket() {
+            Some((_, most)) if hi > 2.0 * most => any,
+            _ => read,
         }
-        read
     }
 
     /// The bounds of two sections' curvatures `k1` and `k2`, read against
@@ -164,7 +155,7 @@ impl<T: Decide> AcrossBend<T> {
 /// (module docs). Where the sine may be zero, `q = x / sin θ`,
 /// `x = |κ_rel|·R`, is not read, and `g` is
 /// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
-/// sine read twice. `None` where the bend may be nothing there too, and it
+/// sine read twice, held to the `[0, 1]` it lies in. `None` where the bend may be nothing there too, and it
 /// is `0/0`; or poison.
 fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
     let (one, two) = (T::one(), T::integer(2));
@@ -177,7 +168,7 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
         if !most.structure_positive() {
             return None;
         }
-        (sin - turn.min(sin) / two) / most
+        ((sin - turn.min(sin) / two) / most).max(T::zero()).min(one)
     };
     Some(bent_run_lever(run, kept))
 }
