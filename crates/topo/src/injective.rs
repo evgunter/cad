@@ -39940,6 +39940,64 @@ mod presentation_rows {
         assert_eq!(sphere, Vec::new(), "on a sphere");
     }
 
+    /// **A pair with a row read alone beside a part stuck at the row's
+    /// vertex is refused there at once, not split** ([`first_order`],
+    /// [`unsigned_by_row`]). Two faces on [`SPLINE`]'s curve: one with the
+    /// line along `v = 0`, which reads the row alone, up to the vertex; the
+    /// other with a line leaving the vertex steeply up, a reflex corner no
+    /// reading takes, so it is stuck there. No arm reads a cell holding the
+    /// vertex at any depth, and the pair is refused in both orders. Away
+    /// from the stuck corner, at a partner that is not stuck, it is not.
+    ///
+    /// Red, a split, where the walk does not type the row's part stuck
+    /// against the partner's.
+    #[test]
+    fn a_row_read_alone_beside_a_part_stuck_at_its_vertex_is_refused_at_once() {
+        let corner = |from: (f64, f64)| {
+            spline_corner(&SPLINE, segment(20, [3, 1], from, (1.0, 0.0)), Vec::new())
+        };
+        let (alone, stuck) = (corner((0.0, 0.0)), corner((0.9, 1.0)));
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let none = FacePoses::default();
+        let ask = |a: &Boundary, b: &Boundary| {
+            let cell = |b| Piece {
+                u: (0.98, 1.02),
+                v: (-0.02, 0.02),
+                ..piece_on(&s, b, &local, 1)
+            };
+            first_order(&cell(a), &cell(b), &near, band(), true, (&none, &none))
+        };
+        for (order, got) in [
+            ("the row first", ask(&alone, &stuck)),
+            ("the stuck part first", ask(&stuck, &alone)),
+        ] {
+            assert!(
+                matches!(
+                    got,
+                    Outcome::Refuse(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        shared: SharedCell::Edge(e),
+                        ..
+                    }) if e == edge(0) || e == alone.edges[0].key
+                ),
+                "{order}: {got:?}"
+            );
+        }
+        let got = ask(&alone, &alone);
+        assert!(
+            !matches!(got, Outcome::Refuse(_)),
+            "two rows read alone, neither stuck: {got:?}"
+        );
+    }
+
     /// **A row run on along its next edge is not typed unsigned**
     /// ([`unsigned_by_row`]). [`SPLINE`]'s corner with the line from
     /// `(0.5, −0.5)`: a cell wide enough to hold the line's far side reads

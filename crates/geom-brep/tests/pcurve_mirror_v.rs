@@ -566,6 +566,18 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
     for (name, image, carrier, t0, t1) in cases {
         let fwd = chart_edge(key, image, carrier.clone(), t0, t1, Vec3::unit_z())
             .unwrap_or_else(|e| panic!("{name}: forward certification refused {e:?}"));
+        let limb = fwd.certificate().limb_sup;
+        // Each image states its carrier exactly, so what its bound over the
+        // span leaves is rounding; a circle's is its own coefficients, and
+        // leaves none.
+        if name == "Harmonic" {
+            assert_eq!(limb, 0.0, "{name}: an exact image's bound");
+        } else {
+            assert!(
+                limb > 0.0 && limb <= 1e-13,
+                "{name}: the image's envelope is recorded: {limb:e}"
+            );
+        }
         let (start, end) = (carrier.eval(t0), carrier.eval(t1));
         let rev = plane(-Vec3::unit_z());
         let stale = fwd.recertify(
@@ -598,6 +610,11 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
         // miss, its rounding read through the mirrored patch.
         let carried = mirrored.certificate();
         assert_eq!(fresh.samples, carried.samples, "{name}: one schedule");
+        assert!(
+            (fresh.limb_sup > 0.0) == (limb > 0.0) && (fresh.limb_sup - limb).abs() <= 1e-13,
+            "{name}: the reverted plane's bound {:e} against {limb:e}",
+            fresh.limb_sup
+        );
         assert!(
             fresh.max_residual <= band.zero()
                 && (fresh.max_residual - carried.max_residual).abs() <= 1e-13,
