@@ -427,8 +427,9 @@ fixed count of unit roundoffs times the session box. The *headroom* is
 least ε_min(K), the larger of the admission floor over K's headroom,
 `ADMISSION_FLOOR / (K − 1)`, and a coordinate's spacing at the box edge,
 `u · box`. The check is a comparison against a constant, so the least
-admissible ε follows from K, and K < 2 is allowed at the price of a
-larger least ε. This is the one statement about rounding, and no site
+admissible ε follows from K: a smaller K costs a larger least ε. K must
+exceed 2 (DESIGN `[verdicts]`). *Not yet enforced:* the door admits any
+K > 1 (`work/onecopy/ks-admitted-floor-rises-above-2.md`). This is the one statement about rounding, and no site
 charges it.
 
 ### Re-posing, never charging
