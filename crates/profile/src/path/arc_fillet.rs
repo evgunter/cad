@@ -50,8 +50,8 @@
 //! 1. derive the corners (0, 1 or 2), squared-radius forms;
 //! 2. gate each corner: **advance** on the incoming side (ahead of its
 //!    anchor) and **reach** on the arrival side (behind its anchor) —
-//!    the linear `path_corner_advance` gates generalized to the angular
-//!    `path_corner_advance_arc` / `path_corner_reach_arc`;
+//!    the linear `Gate::PathCornerAdvance` gates generalized to the angular
+//!    `Gate::PathCornerAdvanceArc` / `Gate::PathCornerReachArc`;
 //! 3. run the ratified [`crate::sugar::arc_fillet_trims`] at every
 //!    surviving corner,
 //!    with exactly the arguments the builder door would have passed had
@@ -64,7 +64,8 @@
 //! only thing that can move an ulp is step 1 — hence the squared-radius
 //! rule.
 
-use crate::gate::{Escalation, Gate, decide};
+use crate::gate::{Escalation, Gate};
+use geom_core::k_stats::decide;
 use geom_core::{
     Band, Bounds, Circles, Decide, Dimension, Ends, LengthOutOfFormat, Line2, Margin, Point2, Real,
     Sign, Tol, Told, Vec2,
@@ -127,7 +128,7 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     pub t2: Point2<T>,
     /// The fillet arc's bulge.
     pub bulge: T,
-    /// The incoming side's `fillet_leg_fit` classification.
+    /// The incoming side's `Gate::FilletLegFit` classification.
     pub fit_in: Sign,
     /// The arrival side's fit classification.
     pub fit_out: Sign,
@@ -202,7 +203,7 @@ impl<T: Real> FilletSide<T> {
     /// the forward-only `swept`, is the angular spelling: past-the-end
     /// must come out NEGATIVE rather than wrapping to nearly 2π.
     ///
-    /// So a STRAIGHT side reports `path_corner_advance` for both
+    /// So a STRAIGHT side reports `Gate::PathCornerAdvance` for both
     /// windows while [`super::CornerWindow`] distinguishes them, and
     /// that is right: the gate names the MARGIN being classified,
     /// which is one margin computed one way, whereas the window names
@@ -351,10 +352,10 @@ fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
 /// incoming side's anchor along its carrier.
 ///
 /// On a straight carrier this is the shipped linear rule (the ray
-/// parameter in metres, `path_corner_advance`). On a circular one it is
+/// parameter in metres, `Gate::PathCornerAdvance`). On a circular one it is
 /// the same statement in the carrier's own currency: the SIGNED swept
 /// angle from the anchor to the corner, levered to metres by the
-/// carrier radius — `path_corner_advance_arc`, a new funnel predicate
+/// carrier radius — `Gate::PathCornerAdvanceArc`, a new funnel predicate
 /// because it is a new margin, not a rescaling of the old one
 /// ([`signed_swept`] is what makes "past the anchor" classify Negative
 /// rather than wrapping to nearly 2π).
@@ -375,8 +376,8 @@ fn advance_gate<T: Decide>(
 /// side's anchor along that side's carrier — the arrival really did
 /// come from the corner.
 ///
-/// Straight: the shipped `path_corner_advance` on the negated ray
-/// parameter. Circular: `path_corner_reach_arc` on the signed swept
+/// Straight: the shipped `Gate::PathCornerAdvance` on the negated ray
+/// parameter. Circular: `Gate::PathCornerReachArc` on the signed swept
 /// angle from the corner FORWARD to the anchor, levered to metres.
 fn reach_gate<T: Decide>(
     side: &FilletSide<T>,
@@ -875,7 +876,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // scalar that cannot classify the carrier meet has no survivor list
     // for the recorded index to address. Under guidance that is named
     // as the joint space going unconfirmed rather than surfacing as a
-    // bare band refusal about `path_carrier_meet`.
+    // bare band refusal about `Gate::PathCarrierMeet`.
     let corners = derive(&incoming, &arrival, radius, band).map_err(|e| match (&consumed, &e) {
         (Some((fillet, _)), PathError::Escalated { gate, source, .. }) => {
             structure(StructureRefusal::indeterminate(
@@ -1254,7 +1255,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
 /// `Probe` and wave an enclosure through to the sign decision below.
 ///
 /// **K consequence.** Both refusals precede the funnel, so such an
-/// anchor contributes no `path_arc_center_radius` sample; the one the
+/// anchor contributes no `Gate::PathArcCenterRadius` sample; the one the
 /// overflowed anchor used to contribute was a `+∞` margin recorded as a
 /// definite `Positive`, and the one the underflowed anchor used to
 /// contribute was an exact `0` recorded as a definite `Zero`.

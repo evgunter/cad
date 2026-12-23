@@ -30,6 +30,7 @@
 //! prefix ([`Traces`]), and a resolution outside one refuses it
 //! ([`TraceStepFault::Unevaluated`]).
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Margin, Point2, Point3, RigidMotion, Sign, Tol, Vec2, Vec3};
 use profile::{ArcSweep, Step};
 use topo::boolean::trace::{self as kernel, Passage, TraceFault};
@@ -40,10 +41,15 @@ use crate::program::{
     TraceSense, program_index,
 };
 
-/// The funnel row a piece reaching a written coordinate is decided on:
-/// its heading's component across that coordinate's line, levered by
-/// the distance to it, and then the distance along the heading.
-pub const TRACE_REACHES: &str = "trace_reaches";
+geom_core::decisions! {
+    /// **What a trace step decides of its own.**
+    pub enum TraceRead {
+        /// Whether a piece reaches a written coordinate: its heading's
+        /// component across that coordinate's line, levered by the
+        /// distance to it, and then the distance along the heading.
+        Reaches,
+    }
+}
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
 /// the carrier in its body's coordinates, the face's sense and the
@@ -882,9 +888,10 @@ pub fn trace_marks(
 /// The length along a heading whose component across a coordinate's
 /// line is `rate` to the point `gap` along that coordinate.
 fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
-    let escalated = |diag| TraceStepFault::Carrier(TraceFault::Escalated(diag));
+    let escalated =
+        |e: Escalation<TraceRead>| TraceStepFault::Carrier(TraceFault::Escalated(e.erased()));
     match geom_core::k_stats::decide(
-        TRACE_REACHES,
+        TraceRead::Reaches,
         // Unsourced lever: the coordinate gap the heading closes, a distance from a trace
         // point to a coordinate line rather than an extent the verdict is used over.
         Margin::levered(rate, geom_core::Lever::unsourced(gap.abs())),
@@ -895,7 +902,7 @@ fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
         Err(diag) => return Err(escalated(diag)),
     }
     let len = gap / rate;
-    match geom_core::k_stats::decide(TRACE_REACHES, Margin::of(len), band) {
+    match geom_core::k_stats::decide(TraceRead::Reaches, Margin::of(len), band) {
         Ok(Sign::Positive) => Ok(len),
         Ok(Sign::Zero | Sign::Negative) => Err(TraceStepFault::Unreached),
         Err(diag) => Err(escalated(diag)),

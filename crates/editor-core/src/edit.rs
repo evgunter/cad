@@ -2671,11 +2671,11 @@ impl crate::Say for DefinitionCycleSentence<'_> {
         )?;
         for (i, held) in self.through.iter().enumerate() {
             if i > 0 {
-                f.write_str(" → ")?;
+                f.write_str(", then ")?;
             }
             say!(f, by.var(held))?;
         }
-        say!(f, " → ", by.var(var))
+        say!(f, ", then ", by.var(var))
     }
 }
 

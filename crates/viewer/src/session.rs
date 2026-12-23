@@ -106,8 +106,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp,
-    ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
+    SessionOp, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -310,6 +310,46 @@ pub(crate) fn driven_refusal(
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
     parse_formula(text, &doc.var_scope()).map_err(|error| ParseRefusal(Box::new(error)))
+}
+
+/// [`parse_text`], as it reads once a variable `name` of `dimension` is
+/// declared: `None` where the text is still refused.
+pub(crate) fn parse_text_naming(
+    doc: &Doc<ProfileProgram>,
+    text: &str,
+    (name, dimension): (&VarName, Dimension),
+) -> Option<Formula> {
+    let mut scope = doc.var_scope();
+    scope.insert(name.clone(), dimension);
+    parse_formula(text, &scope).ok()
+}
+
+/// Whether `text` is the name alone, however it is bracketed, read once a
+/// variable `name` of `dimension` is declared.
+fn is_the_name(
+    doc: &Doc<ProfileProgram>,
+    text: &str,
+    (name, dimension): (&VarName, Dimension),
+) -> bool {
+    let read = |text| parse_text_naming(doc, text, (name, dimension));
+    read(text).is_some_and(|formula| read(name.as_str()) == Some(formula))
+}
+
+/// **A variable's definition by a text that is no constant**: an index's
+/// count, or a formula reading a variable. `None` for a constant, which
+/// is a value to write.
+fn variable_definition(
+    doc: &Doc<ProfileProgram>,
+    var: VarId,
+    expr: &Formula,
+) -> Option<DocEdit<ProfileProgram>> {
+    props::index_count_edit(doc, var, expr.clone()).or_else(|| {
+        reads_a_variable(expr).then(|| DocEdit::DefineVar {
+            var: var.into(),
+            def: pncad::document::VarDecl::defined(expr.clone()),
+            fresh: Vec::new(),
+        })
+    })
 }
 
 /// **A profile editor's program with every unmoved argument of every
@@ -3054,6 +3094,12 @@ impl DocSession {
             SessionOp::SetVariableUnit { var, unit } => self.set_variable_unit(var, unit),
             SessionOp::SetVariableText { var, text } => self.set_variable_text(var, &text),
             SessionOp::DeclareVar { name, value } => self.declare_var(name, value),
+            SessionOp::DeclareInto { name, value, entry } => {
+                match self.stage_declared_into(&name, value, &entry) {
+                    Ok(staged) => self.record_run(staged, None),
+                    Err(refusal) => OpOutcome::refused(refusal),
+                }
+            }
             SessionOp::RenameVar { var, name } => self.commit(DocEdit::RenameVar {
                 var: var.into(),
                 name,
@@ -3283,31 +3329,15 @@ impl DocSession {
             SessionOp::DrawFree { node } => {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
-            SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
-                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
-                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
-                ),
-                Ok(read) => {
-                    let set = crate::combine::repick_write(node, slot, read.read);
-                    if read.at.is_empty() {
-                        self.commit_written(set)
-                    } else {
-                        // A member's indices are the seat's own Count
-                        // slots, which the read's write keeps: each is
-                        // written beside it, in the one step.
-                        let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
-                            DocEdit::SetStructuralParam {
-                                node,
-                                slot: SlotId::Index { seat: slot, k },
-                                expr,
-                                fresh: Vec::new(),
-                            }
-                        });
-                        self.commit_action(core::iter::once(set).chain(indices).collect())
-                    }
+            // The node changed is what the person is at, whatever they
+            // picked for it.
+            SessionOp::Repick { node, slot, pick } => {
+                let mut outcome = self.repick(node, slot, pick);
+                if outcome.refusal.is_none() {
+                    outcome.selects = Some(Selection::Node(node));
                 }
-                Err(refusal) => OpOutcome::refused(refusal),
-            },
+                outcome
+            }
             SessionOp::SetLabel { node, label } => {
                 self.commit_written(DocEdit::SetLabel { node, label })
             }
@@ -3808,21 +3838,7 @@ impl DocSession {
         // An entry is taken on a driven slot AND on a literal one, as
         // the number door's is: only a drag over a computation is
         // refused.
-        let edit = if slot.is_structural() {
-            DocEdit::SetStructuralParam {
-                node,
-                slot,
-                expr,
-                fresh: Vec::new(),
-            }
-        } else {
-            DocEdit::SetParam {
-                node,
-                slot,
-                value: expr.into(),
-                fresh: Vec::new(),
-            }
-        };
+        let edit = props::slot_formula_edit(node, slot, expr);
         // **Through the written door**, like every other door that
         // writes a panel field's value. The field's own guard cannot
         // answer for this one: a literal slot that evaluated shows its
@@ -3901,21 +3917,41 @@ impl DocSession {
     /// cannot have got past the field's guard as anything but a
     /// deliberate re-type.
     fn set_variable_text(&mut self, var: VarId, text: &str) -> OpOutcome {
-        let expr = match parse_text(self.committed_doc(), text) {
-            Ok(expr) => expr,
-            Err(refusal) => return OpOutcome::refused(refusal.into()),
-        };
-        // Text typed over an index is its count.
-        if let Some(edit) = props::index_count_edit(self.committed_doc(), var, expr.clone()) {
-            return self.commit(edit);
+        match self.variable_text_edits(var, text) {
+            Ok(edits) if edits.is_empty() => OpOutcome::default(),
+            Ok(edits) => self.commit_action(edits),
+            Err(refusal) => OpOutcome::refused(refusal),
         }
-        // Text that reads a variable defines this one by it.
-        if reads_a_variable(&expr) {
-            return self.commit(DocEdit::DefineVar {
-                var: var.into(),
-                def: pncad::document::VarDecl::defined(expr),
-                fresh: Vec::new(),
-            });
+    }
+
+    /// Why [`SessionOp::SetVariableText`] would refuse `text` at `var`
+    /// now: the op's own edits, judged and not recorded.
+    pub(crate) fn variable_text_refusal(&self, var: VarId, text: &str) -> Option<Refusal> {
+        let edits = match self.variable_text_edits(var, text) {
+            Ok(edits) => edits,
+            Err(refusal) => return Some(refusal),
+        };
+        let mut run = Recording::start(self.committed_doc(), self.tol);
+        for edit in edits {
+            if let Err(error) = run.apply(edit) {
+                return Some(Refusal::Edit(Box::new(error)));
+            }
+        }
+        run.finish()
+            .err()
+            .map(|error| Refusal::Edit(Box::new(error)))
+    }
+
+    /// The edits [`Self::set_variable_text`] writes, none where the text
+    /// says what the variable holds.
+    fn variable_text_edits(
+        &self,
+        var: VarId,
+        text: &str,
+    ) -> Result<Vec<DocEdit<ProfileProgram>>, Refusal> {
+        let expr = parse_text(self.committed_doc(), text)?;
+        if let Some(edit) = variable_definition(self.committed_doc(), var, &expr) {
+            return Ok(vec![edit]);
         }
         // Constant text is a value, folded as a written quantity is, so
         // `50 mm + 1 mm` writes 51 mm and keeps the variable's identity
@@ -3926,21 +3962,16 @@ impl DocSession {
         } else {
             pncad::document::eval(&expr, &env).map(SlotValue::Continuous)
         };
-        let value = match folded {
-            Ok(value) => value,
-            Err(source) => {
-                return OpOutcome::refused(Refusal::ConstantRefused {
-                    var: self.committed_doc().spoken_var(var),
-                    source,
-                });
-            }
-        };
+        let value = folded.map_err(|source| Refusal::ConstantRefused {
+            var: self.committed_doc().spoken_var(var),
+            source,
+        })?;
         let doc = self.committed_doc();
         let Some(held) = doc.var(var) else {
             // An undeclared variable takes the commit path so the typed
             // refusal comes from the door rather than from here, the
             // way [`Self::set_variable`]'s does.
-            return self.commit(props::variable_edit(var, value));
+            return Ok(vec![props::variable_edit(var, value)]);
         };
         let kind = held.kind();
         let defined = held.def().defined().map(pncad::document::Expr::dim);
@@ -3964,12 +3995,10 @@ impl DocSession {
                 def: pncad::document::VarDecl::Free(freed),
                 fresh: Vec::new(),
             };
-            return self.commit_action(
-                std::iter::once(free_again)
-                    .chain(notation)
-                    .chain([written])
-                    .collect(),
-            );
+            return Ok(std::iter::once(free_again)
+                .chain(notation)
+                .chain([written])
+                .collect());
         }
         // **A `Count` gets the VALUE edit and only that.** A count names
         // no notation at all, so the notation half of this door has
@@ -3979,17 +4008,13 @@ impl DocSession {
         // value edit is the act, and refusing it names the right half:
         // a count declared where a continuous value was typed.
         if kind == pncad::document::VarKind::Count {
-            return self.commit(written);
+            return Ok(vec![written]);
         }
-        let edits: Vec<DocEdit<ProfileProgram>> = notation
+        Ok(notation
             .into_iter()
             .chain([written])
             .filter(|edit| !self.writes_nothing(edit))
-            .collect();
-        if edits.is_empty() {
-            return OpOutcome::default();
-        }
-        self.commit_action(edits)
+            .collect())
     }
 
     /// The create door: one `DeclareVar`. A taken name is the
@@ -4000,6 +4025,79 @@ impl DocSession {
             name,
             def: pncad::document::VarDecl::Free(value),
         })
+    }
+
+    /// **[`SessionOp::DeclareInto`], staged**: the declaration, then the
+    /// entry read by the document that holds it. A bundle is judged as
+    /// the placement editor's own change is ([`Self::bundle_door`]).
+    fn stage_declared_into(
+        &self,
+        name: &VarName,
+        value: FreeVar,
+        entry: &NamingEntry,
+    ) -> Result<Recorded<ProfileProgram>, Refusal> {
+        let doc = self.committed_doc();
+        let mut run = Recording::start(doc, self.tol);
+        let refused = |error: EditError| Refusal::Edit(Box::new(error));
+        // The slot's own value, named: the `name…` door's edit.
+        if let NamingEntry::Slot { node, slot, text } = entry
+            && let Some(var) = doc.slot(*node, *slot)
+            && let Some(dimension) = doc.var(var).and_then(|held| held.kind().dimension())
+            && is_the_name(doc, text, (name, dimension))
+            && doc.var_name(var).is_none()
+            && doc.free(var).is_some()
+        {
+            run.apply(DocEdit::RenameVar {
+                var: var.into(),
+                name: Some(name.clone()),
+            })
+            .map_err(refused)?;
+            return run.finish().map_err(refused);
+        }
+        run.apply(DocEdit::DeclareVar {
+            name: name.clone(),
+            def: pncad::document::VarDecl::Free(value),
+        })
+        .map_err(refused)?;
+        match entry {
+            NamingEntry::Slot { node, slot, text } => {
+                let expr = parse_text(run.doc(), text)?;
+                run.apply(props::slot_formula_edit(*node, *slot, expr))
+                    .map_err(refused)?;
+            }
+            NamingEntry::Variable { var, text } => {
+                let expr = parse_text(run.doc(), text)?;
+                let Some(edit) = variable_definition(run.doc(), *var, &expr) else {
+                    return Err(Refusal::EntryReadsNoVariable {
+                        name: name.clone(),
+                        text: text.clone(),
+                    });
+                };
+                run.apply(edit).map_err(refused)?;
+            }
+            NamingEntry::Bundle {
+                placement,
+                base,
+                target,
+                constraints,
+            } => {
+                self.bundle_fresh(*placement, base)?;
+                bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
+                self.stood(run.doc(), *placement, self.landed_run())?;
+            }
+        }
+        run.finish().map_err(refused)
+    }
+
+    /// Whether [`SessionOp::DeclareInto`] would land: the op's own
+    /// staging, not recorded.
+    pub(crate) fn declares_into(
+        &self,
+        name: &VarName,
+        value: FreeVar,
+        entry: &NamingEntry,
+    ) -> bool {
+        self.stage_declared_into(name, value, entry).is_ok()
     }
 
     /// The slot door: a drag over a literal slot's number.
@@ -5208,6 +5306,35 @@ impl DocSession {
                 )))
             }
             ToolPlane::Read(read) => Ok(read.clone()),
+        }
+    }
+
+    /// **The re-pick's write** ([`SessionOp::Repick`]).
+    fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
+        match self.repicked(slot, pick) {
+            Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+            ),
+            Ok(read) => {
+                let set = crate::combine::repick_write(node, slot, read.read);
+                if read.at.is_empty() {
+                    self.commit_written(set)
+                } else {
+                    // A member's indices are the seat's own Count
+                    // slots, which the read's write keeps: each is
+                    // written beside it, in the one step.
+                    let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
+                        DocEdit::SetStructuralParam {
+                            node,
+                            slot: SlotId::Index { seat: slot, k },
+                            expr,
+                            fresh: Vec::new(),
+                        }
+                    });
+                    self.commit_action(core::iter::once(set).chain(indices).collect())
+                }
+            }
+            Err(refusal) => OpOutcome::refused(refusal),
         }
     }
 
@@ -8924,35 +9051,74 @@ pub(crate) fn picked_selection(
     read: Operand,
     names: Vec<StableName>,
 ) -> Option<(pncad::document::BodyRead<Formula>, Vec<StableName>)> {
-    let var = crate::world::read_var(doc, &read);
-    let family = var.is_some_and(|var| doc.var_reach(var).chain().is_some_and(|c| !c.is_empty()));
-    if !family {
-        return Some((pncad::document::BodyRead::plain(read), names));
-    }
-    let (ev, var) = (ev?, var?);
+    use pncad::document::BodyRead;
+    let family = crate::world::read_var(doc, &read).filter(|var| is_a_family(doc, *var));
+    let Some(var) = family else {
+        return Some((BodyRead::plain(read), names));
+    };
+    let ev = ev?;
     let table = ev.table(var)?;
-    let held = names
-        .iter()
+    let held = (names.iter())
         .filter(|name| table.lookup(name).is_some())
         .count();
-    if held == 0 {
-        return Some((pncad::document::BodyRead::plain(read), names));
+    match held {
+        0 => Some((BodyRead::plain(read), names)),
+        held if held == names.len() => {
+            let found: Vec<(Vec<u32>, StableName)> = names
+                .iter()
+                .map(|name| pncad::select::member_entity(ev, var, name))
+                .collect::<Option<_>>()?;
+            let (member, _) = found.first()?;
+            if found.iter().any(|(other, _)| other != member) {
+                return None;
+            }
+            Some((
+                BodyRead::member(read, member),
+                found.into_iter().map(|(_, own)| own).collect(),
+            ))
+        }
+        _ => None,
     }
-    if held != names.len() {
+}
+
+/// **[`picked_selection`] read back**: the drawn body that the selection
+/// `var` reads and the names it holds there, which picked again would
+/// write it. A member of a family is its place among the bodies the family
+/// draws, its entities by the family's names for them. `None` for any
+/// other variable, and for a selection no pick on one drawn body writes:
+/// every member's, or a member the evaluation has no names for.
+pub(crate) fn read_selection(
+    doc: &Doc<ProfileProgram>,
+    ev: Option<&Evaluation<f64>>,
+    reader: RecipeNodeId,
+    var: VarId,
+) -> Option<(crate::nodes::DrawnBody, Vec<StableName>)> {
+    let pncad::document::VarDef::Select(select) = doc.var(var)?.def() else {
         return None;
+    };
+    let (read, at) = (select.body.read, &select.body.at);
+    match (at.is_empty(), is_a_family(doc, read)) {
+        (true, false) => Some((crate::world::read_body(doc, read)?, select.names.clone())),
+        (true, true) => None,
+        (false, _) => {
+            let body = crate::combine::drawn_member(doc, reader, read, at)?;
+            let member = crate::world::members_of(doc, body.node())?
+                .into_iter()
+                .nth(usize::try_from(body.body()).ok()?)?
+                .into_iter()
+                .map(|value| u32::try_from(value).ok())
+                .collect::<Option<Vec<u32>>>()?;
+            let names = (select.names.iter())
+                .map(|own| pncad::select::family_entity(ev?, read, &member, own))
+                .collect::<Option<_>>()?;
+            Some((body, names))
+        }
     }
-    let found: Vec<(Vec<u32>, StableName)> = names
-        .iter()
-        .map(|name| pncad::select::member_entity(ev, var, name))
-        .collect::<Option<_>>()?;
-    let (member, _) = found.first()?;
-    if found.iter().any(|(other, _)| other != member) {
-        return None;
-    }
-    Some((
-        pncad::document::BodyRead::member(read, member),
-        found.into_iter().map(|(_, own)| own).collect(),
-    ))
+}
+
+/// Whether `var` is a family: read whole, it is every member.
+fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+    (doc.var_reach(var).chain()).is_some_and(|chain| !chain.is_empty())
 }
 
 /// **The entity a pick selects, as an operand** — a face, or for the

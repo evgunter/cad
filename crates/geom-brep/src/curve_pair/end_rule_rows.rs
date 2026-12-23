@@ -86,7 +86,7 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
         for got in read(along, sin, 0.0) {
             assert_eq!(
                 got,
-                Err(Some("curve_carrier_gap")),
+                Err(Some(geom::CarrierRead::Gap.key())),
                 "a crossing {along}ε along at {sin}"
             );
         }
