@@ -3325,3 +3325,10 @@ has no orchestrator, the lane has just built the function the fix needs, and
 in the browser the page stops for as long as the door takes, at every landing
 that asks it. The lane first settles whether a proof reads outside its row's
 own cone, and compares every verdict with the whole replay's.
+
+**00:16Z. 9272's merge meets two open PRs.** 9804 conflicts in four files,
+because both say what happens where a document has no folder. Its lane merges
+main now, and checks that 9272's button for opening a listed document asks
+before it replaces anything. 9789 conflicts only in import lines and the slow
+set's list; I resolve those when it merges. 9791's local gate is complete at
+56caf94e77, and it waits only on its reviewer.
