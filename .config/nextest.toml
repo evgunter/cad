@@ -2659,12 +2659,12 @@ failure-output = "immediate-final"
 #    0.25 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
 #    0.25 s  sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn
 # A box rounded on some of its edges, then shelled closed and open, each
-# volume to its closed form (this box, debug, two thicknesses):
-#   10.3 s   sweep::all shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open
-#    1.8 s   sweep::all shell_rounded_box::bottom_edges_rounded_shell_open
-#    1.1 s   sweep::all shell_rounded_box::two_bottom_edges_that_meet_rounded_shell_open
-#    0.89 s  sweep::all shell_rounded_box::one_bottom_edge_rounded_shells_open
-#    0.84 s  sweep::all shell_rounded_box::one_vertical_edge_rounded_shells_open
+# volume to its closed form (this box, debug):
+#   4.1 s    sweep::all shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open
+#    0.63 s  sweep::all shell_rounded_box::bottom_edges_rounded_shell_open
+#    0.48 s  sweep::all shell_rounded_box::two_bottom_edges_that_meet_rounded_shell_open
+#    0.35 s  sweep::all shell_rounded_box::one_bottom_edge_rounded_shells_open
+#    0.38 s  sweep::all shell_rounded_box::one_vertical_edge_rounded_shells_open
 default-filter = """
 not (
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
