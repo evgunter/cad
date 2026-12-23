@@ -145,3 +145,4 @@ Signed: (CARVE orchestrator)
 - 2026-12-18 — Re-stated `a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect` on Ev's ruling in chat: a windowed tube at `R = r` is to be supported (name its horn-sheet body), not refused. The full ring at `R = r` and `R < r` keep their refusals. (Duet thread, branch `lathe/support-windowed-horn-tube`)
 
 - 2026-12-23 — (BOXFINISH) `the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` moved to `work/boxfinish/`, its id kept: it is one fix with BOXFINISH's `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray`, since the ring door's reach, periods and piece ends all read `NaN` off a value with width. Branch `boxfinish/a-rings-side-is-decided`.
+- 2026-12-23 (BOXFINISH orchestrator): `an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame` goes P2 to P1, with a measured cost: over a box, a turned face's normal is not proved a unit.
