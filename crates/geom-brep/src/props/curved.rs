@@ -7556,6 +7556,7 @@ fn torus_classify<'a, T: Decide>(
                 require_rim_incidence(c_c - center, n_c.get(), rim, axis, band)?;
                 // Dimensionless minor-angle direction pair.
                 let level = UnitLevel(sin_v, cos_v);
+                // question-mark: not-a-search — torus_classify decides every edge's rim.
                 let rim = Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?;
                 classified.push(TorusEdge::Rim(rim, c_c));
             }
