@@ -7,20 +7,21 @@
 //! its own rows. Where a leg meets an edge is read once for every door
 //! ([`landings`]), by the co-surface arm: the edge against the leg's
 //! plane, or the leg against the edge's, as the arm's direction table
-//! fixes, and the root then on both planes' section curves. A
-//! spline edge is crossed by the curve × face table's ring composite, the
-//! table's own arm at the door's scalar.
+//! fixes, and the root then on both planes' section curves. A spline
+//! edge is crossed by the curve × face table's ring composite, the table's
+//! own arm at the door's scalar.
 //!
 //! # Co-surface carriers
 //!
 //! A leg and an edge of one face lie on one surface, so their gap is
 //! zero in the model, and a reading of it reads only the construction's
-//! rounding. Where they meet is instead a crossing of a plane, or for a
-//! parallel leg whose plane does not hold the face's normals of the sphere
-//! square to the face along it: the leg's plane cuts the surface in the leg and a few other curves (a
-//! cylinder's meridian plane in two rulings, a cone's in four
-//! half-generators, a torus's planes in two circles), so a root of the
-//! edge against it is a meeting where it lies on the leg's own curve
+//! rounding. Where they meet is instead a crossing of the leg's plane, or
+//! for a parallel leg whose plane does not hold the face's normals, of the
+//! sphere square to the face along it. Either cuts the surface in the leg
+//! and a few other curves (a cylinder's meridian plane in two rulings, a
+//! cone's in four half-generators, a torus's planes in two circles), so a
+//! root of the edge against it is a meeting where it lies on the leg's own
+//! curve
 //! ([`Section`](geom_brep::curve_pair::on_surface::Section)). A leg read across an edge's plane crosses the
 //! surface's section by that plane, and how far along the leg the edge
 //! may be from there is the meeting's reach. That is `geom_brep`'s co-surface arm
