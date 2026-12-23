@@ -1355,13 +1355,20 @@ impl Facts {
                         .map_or(v, |(&class, _)| class)
                 })
                 .collect(),
+            // A face with a side at each of two vertices a record ties reads
+            // their ties twice, once from each: a tie names its sides, so
+            // the second says what the first does.
             ties: vertices
                 .keys()
-                .filter(|&&v| own(v).iter().any(|&o| !kept.ties(o).is_empty()))
+                .filter(|&&v| {
+                    own(v)
+                        .iter()
+                        .any(|&o| !(kept.ties(o).is_empty() && kept.across(o).is_empty()))
+                })
                 .map(|&v| {
                     let ties = own(v)
                         .into_iter()
-                        .flat_map(|o| kept.ties(o))
+                        .flat_map(|o| kept.ties(o).iter().chain(kept.across(o)))
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),

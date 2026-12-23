@@ -330,6 +330,12 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
+    /// **The sides that leave two vertices of [`Self::vertices`] along one
+    /// ray, decided apart one order down** ([`crate::tied_vertex::ties_across`]):
+    /// what [`Tier3Facts::ties`] keeps of one vertex's sides, kept under
+    /// each of the two. The two are one shared vertex to the question, so
+    /// it reads both alike.
+    pub(crate) across: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
 }
 
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
@@ -361,6 +367,8 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
+            // Of the vertices `vertices` ties, whose faces it names.
+            across: _,
         } = self;
         let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
@@ -480,6 +488,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             spans: Vec::new(),
             slits: Vec::new(),
             meetings: Vec::new(),
+            across: SecondaryMap::new(),
         }
     }
 }
@@ -1037,7 +1046,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
         }
-        for (_, ties) in &mut moved.ties {
+        let Self { ties, records, .. } = &mut moved;
+        for (_, ties) in ties.iter_mut().chain(&mut records.across) {
             for tie in ties {
                 tie.ray = map.transform_vec(tie.ray);
                 tie.parting = turned(tie.parting);
@@ -1081,7 +1091,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for meeting in &mut turned.records.meetings {
             meeting.at = map.transform_point(meeting.at);
         }
-        for (_, ties) in &mut turned.ties {
+        let Self { ties, records, .. } = &mut turned;
+        for (_, ties) in ties.iter_mut().chain(&mut records.across) {
             for tie in ties {
                 tie.ray = map.transform_vec(tie.ray);
                 tie.parting = map.transform_vec(tie.parting);
@@ -1186,6 +1197,7 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     singular: &'a [VertexKey],
     ties: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     edges_along: BTreeMap<VertexKey, &'a [EdgeAlongFace]>,
+    across: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     on_plane: Option<&'a BTreeMap<EdgeKey, HeldResidual<T>>>,
     vertices_on_plane: Option<&'a BTreeMap<VertexKey, HeldResidual<T>>>,
     end_pins: BTreeMap<EdgeKey, &'a T::Carries<[geom_brep::Recorded<T>; 2]>>,
@@ -1210,13 +1222,19 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             vertices_on_plane,
             end_pins,
             // Read as the names of the face's own cells
-            // (`clearance::PointTies`), never as a fact of the face; the
-            // carry leaves out each face that reads one
+            // (`clearance::PointTies`), and no fact of the face but the
+            // sides it reads apart across two tied vertices; the carry
+            // leaves out each face that reads one
             // ([`RecordTies::faces_read`]).
-            records: _,
+            records: RecordTies { across, .. },
         } = kept;
         let edges: Vec<EdgeKey> = edges.into_iter().collect();
         let vertices: Vec<VertexKey> = vertices.into_iter().collect();
+        let at = |ties: &'a SecondaryMap<VertexKey, Vec<TiedVertex<T>>>| {
+            (vertices.iter())
+                .filter_map(|&v| Some((v, ties.get(v)?.as_slice())))
+                .collect()
+        };
         Self {
             classes: (edges.iter())
                 .filter_map(|&e| Some((e, *classes.get(e)?)))
@@ -1227,9 +1245,8 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             edge_runs: edge_runs.get(face),
             vertex_runs: vertex_runs.get(face),
             singular: singular.get(face).map_or(&[], Vec::as_slice),
-            ties: (vertices.iter())
-                .filter_map(|&v| Some((v, ties.get(v)?.as_slice())))
-                .collect(),
+            ties: at(ties),
+            across: at(across),
             edges_along: (vertices.iter())
                 .filter_map(|&v| Some((v, edges_along.get(v)?.as_slice())))
                 .collect(),
@@ -1261,6 +1278,12 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
     /// [`Tier3Facts::ties`]; none for a vertex the face was not made over.
     pub(crate) fn ties(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
         self.ties.get(&vertex).copied().unwrap_or_default()
+    }
+
+    /// [`RecordTies::across`] at `vertex`; none for a vertex the face was
+    /// not made over.
+    pub(crate) fn across(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
+        self.across.get(&vertex).copied().unwrap_or_default()
     }
 
     /// [`Tier3Facts::on_plane`] of the face.
@@ -1316,6 +1339,7 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             singular,
             ties,
             edges_along,
+            across,
             on_plane,
             vertices_on_plane,
             end_pins,
@@ -1380,10 +1404,12 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
                         other.vertices_on_plane.and_then(|r| r.get(&b)),
                     )
             })
-            && ties.values().all(|t| t.is_empty())
-            && other.ties.values().all(|t| t.is_empty())
-            && edges_along.values().all(|f| f.is_empty())
-            && other.edges_along.values().all(|f| f.is_empty())
+            && [ties, across, &other.ties, &other.across]
+                .into_iter()
+                .all(|kept| kept.values().all(|t| t.is_empty()))
+            && [edges_along, &other.edges_along]
+                .into_iter()
+                .all(|kept| kept.values().all(|f| f.is_empty()))
     }
 }
 
