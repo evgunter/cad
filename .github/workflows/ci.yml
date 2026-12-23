@@ -435,11 +435,10 @@ jobs:
           LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
           DEFAULTS="$RUNNER_TEMP/target-default-features"
           [ ! -d target ] || cp -a target "$DEFAULTS"
+          # A forced pass writes its diagnostics to a file; its errors go to the log.
+          errors() { jq -r 'select(.reason == "compiler-message" and .message.level == "error") | .message.rendered' "$1"; }
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS" || {
-            jq -r 'select(.reason == "compiler-message" and .message.level == "error") | .message.rendered' "$DIAGNOSTICS"
-            exit 1
-          }
+          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS" || { errors "$DIAGNOSTICS"; exit 1; }
           status=0
           # Production for the system-libm census is what the library and
           # binary targets compile, at default features and at all: no test
@@ -453,7 +452,7 @@ jobs:
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --lib --bins --all-features -- -D warnings || status=1
           wait "$defaults" || status=1
-          [ "$status" = 0 ] || exit 1
+          [ "$status" = 0 ] || { errors "$LIBRARIES"; exit 1; }
           python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
           python3 scripts/system_libm_census.py --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1
           python3 scripts/read_door_value_classes.py --check < "$LIBRARIES" || status=1
