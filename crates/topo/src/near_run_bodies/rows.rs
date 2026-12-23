@@ -22,7 +22,7 @@ use crate::{EdgeKey, FaceKey, VertexKey};
 use geom_core::{Band, Point3, Real as _, Tol};
 use std::collections::BTreeMap;
 
-use crate::polyhedron_by_euler_ops::{Faces, P, topology};
+use crate::polyhedron_by_euler_ops::{Faces, P, is_a_wedge_in_the_band, topology};
 
 use super::{SCALAR, Scalar as T};
 
@@ -356,6 +356,29 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
         crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
         crate::clearance::embedded(&geometric, all, band, budgets()).verdict,
     )
+}
+
+/// **What the engine's asks read of the pair `faces` of a body tier 3
+/// refuses for a face too thin beside an edge**: `Embedded` where they
+/// refuse nothing. The greatest height of a face over its neighbour is
+/// how far the two part (`geom_brep::parting`), so a wall no higher than
+/// the band is no crease and the body reaches no walk; the asks read the
+/// parts all the same. Tier 3's findings are that one alone.
+fn asks_under_the_band(what: &str, built: &Built, faces: [&str; 2]) -> Embedding {
+    let Err(findings) = crate::geometric(&built.body, tol()) else {
+        panic!("{what} at {SCALAR}: tier 3 refuses a wall no higher than the band")
+    };
+    for finding in &findings {
+        assert!(
+            is_a_wedge_in_the_band(finding),
+            "{what} at {SCALAR}: a face too thin beside an edge: {finding:?}"
+        );
+    }
+    let pair = faces.map(|name| built.faces[name]);
+    let band = Band::linear(tol()).unwrap();
+    crate::clearance::AsksOf::asks_of(&built.body, pair, band)
+        .unwrap_or_else(|e| panic!("{what} at {SCALAR}: no window: {e:?}"))
+        .map_or(Embedding::Embedded, Embedding::Refused)
 }
 
 /// The pair holding the shared edge refuses of its own reading: a part
@@ -955,13 +978,13 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: I
 /// with the wall under `T` set back twice as far (`w = 2`): the pair
 /// `A`, `B` refuses as a part in the band (`T`, or `F`'s foot under `B`,
 /// whichever the reading meets first), at a distance found between the
-/// part and the face no less than `T`'s height; so does the whole body
-/// (the set-back tongue's whole body reads the crossing main reads between
-/// `A` and `F`, which outranks it).
+/// part and the face no less than `T`'s height. The wall `F` under `T` is
+/// half a band high, so tier 3 refuses these bodies and the pair is read
+/// by the asks alone ([`asks_under_the_band`]).
 /// Lifted to five bands, the pair is `Embedded`. A flap five micrometres
 /// wide leaving `A` at a sine of `1e-3` over `A` refuses the same way;
-/// with `A` cut away beneath it (it ends at the shared edge) the body is
-/// `Embedded`, its far edge five micrometres from `A`.
+/// with `A` cut away beneath it (it ends at the shared edge) the asks
+/// refuse nothing, its far edge five micrometres from `A`.
 ///
 /// Red where the reading takes a distance to the other face's surface
 /// run on past its trim (the cut-away flap stands half a band off `A`'s
@@ -972,9 +995,8 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: I
 #[test]
 fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
     let h = 0.5 * band();
-    // The five-micrometre flap is built only where it stands ten bands
-    // or more (ε up to `5e-8`); at a wider band its edge is in the band
-    // and the body is not built.
+    // The five-micrometre flap is read only where it is ten bands wide
+    // or more (ε up to `5e-8`): at a wider band the flap itself is in it.
     let micro = 5e-6 >= 10.0 * band();
     let mut bodies = vec![
         ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5)),
@@ -984,21 +1006,10 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)));
     }
     for (what, built) in bodies {
-        let (pair, body) = read_pair(what, &built, ["A", "B"]);
+        let pair = asks_under_the_band(what, &built, ["A", "B"]);
         assert!(
             names_a_part_in_band(&pair, h, &built, TONGUE_IN_BAND),
             "{what} at {SCALAR}: A, B: {pair:?}"
-        );
-        // The set-back tongue's whole body: the walk proves a crossing
-        // between `A` and `F` at 8e-10, as on main (`embed/wedge-clears`'
-        // defect class, PR 8359), and a proved crossing outranks a part in
-        // the band.
-        // The verdict is wrong, and the wrong part is main's: its P0 row,
-        // `work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`.
-        let main_crosses = what == "the tongue set back" && matches!(body, Embedding::Crosses(_));
-        assert!(
-            names_a_part_in_band(&body, h, &built, TONGUE_IN_BAND) || main_crosses,
-            "{what} at {SCALAR}: whole: {body:?}"
         );
     }
     for (what, built) in [
@@ -1018,10 +1029,11 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         );
     }
     if micro {
-        let (_, body) = read_pair("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
+        let flap = the_flap(5e-6, h);
+        let pair = asks_under_the_band("the flap cut away", &flap, ["A", "B"]);
         assert!(
-            matches!(body, Embedding::Embedded),
-            "the flap cut away at {SCALAR}: {body:?}"
+            matches!(pair, Embedding::Embedded),
+            "the flap cut away at {SCALAR}: {pair:?}"
         );
     }
 }
@@ -1031,16 +1043,18 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
 /// `1e-3`. Its far edge stands 1.5 bands from `A`, over no point of `A`.
 /// `A` is a plane trimmed by straight edges, so the cells beside its edge
 /// that its region does not decide shrink to the rounding and the low end
-/// reaches the edge's own distance: the body is `Embedded`. The stated
+/// reaches the edge's own distance: the asks refuse nothing. (The flap
+/// parts from `A`'s plane by a thousandth of 1.5 bands, so tier 3 refuses
+/// the body and the asks read it alone, [`asks_under_the_band`].) The stated
 /// limit (surface kept up to a band from a trim it cannot decide) is not
 /// met on such a face; a curved trim is the open case, filed.
 #[test]
 fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
     let w = 1.5 * band();
-    let (_, body) = read_pair("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
+    let pair = asks_under_the_band("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
     assert!(
-        matches!(body, Embedding::Embedded),
-        "the fringe at {SCALAR}: {body:?}"
+        matches!(pair, Embedding::Embedded),
+        "the fringe at {SCALAR}: {pair:?}"
     );
 }
 
@@ -1049,7 +1063,8 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 /// end thirty degrees from `A`'s, `T` half a band over `A` refuses the
 /// pair `A`, `B` as a part in the band (the first read is `A`'s edge
 /// under `F`, as near `B` as `T` is to `A`), at a distance found no less
-/// than `T`'s height; so does the whole body. Lifted to five bands the
+/// than `T`'s height, read by the asks alone as `F` is half a band high
+/// ([`asks_under_the_band`]). Lifted to five bands the
 /// pair is `Embedded`. Not asserted: the lifted body whole is refused by
 /// the walk at the departure across an edge of another pair, at both
 /// scalars.
@@ -1057,14 +1072,10 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let h = 0.5 * band();
     let built = the_notched_tongue(h);
-    let (pair, body) = read_pair("the notched tongue", &built, ["A", "B"]);
+    let pair = asks_under_the_band("the notched tongue", &built, ["A", "B"]);
     assert!(
         names_a_part_in_band(&pair, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"
-    );
-    assert!(
-        names_a_part_in_band(&body, h, &built, NOTCHED_TONGUE_IN_BAND),
-        "the notched tongue at {SCALAR}: whole: {body:?}"
     );
     let (pair, _) = read_pair(
         "the notched tongue lifted",
@@ -1104,27 +1115,18 @@ fn a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin() 
 /// ([`the_sliver`]): between two plane faces the far edge is a part, so
 /// a wedge opening so little that `P` stands half a band over `A` is
 /// refused by the part reading (never by wholeness), naming a part, the
-/// face and a distance found in the band no less than `P`'s height. At
+/// face and a distance found in the band no less than `P`'s height. Its
+/// two faces part by that height at the most, so tier 3 refuses it first
+/// and the asks read it alone ([`asks_under_the_band`]). At
 /// five bands the wedge is `Embedded`.
 #[test]
 fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     let h = 0.5 * band();
     let built = the_sliver(h);
-    let (pair, body) = read_pair("the sliver", &built, ["A", "B"]);
-    // At an ε under `1e-9` the walk proves a crossing between `A` and `B`
-    // (6.9e-13 at `1e-12`), a valid body convicted: main's P0 defect
-    // (`work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`),
-    // which a proved crossing ranks above the part in the band. The
-    // verdict is wrong, and the wrong part is main's walk; it is let stand
-    // there only.
-    let main_crosses = |v: &Embedding| tol().eps() < 1e-9 && matches!(v, Embedding::Crosses(_));
+    let pair = asks_under_the_band("the sliver", &built, ["A", "B"]);
     assert!(
-        names_a_part_in_band(&pair, h, &built, SLIVER_IN_BAND) || main_crosses(&pair),
+        names_a_part_in_band(&pair, h, &built, SLIVER_IN_BAND),
         "the sliver at {SCALAR}: A, B: {pair:?}"
-    );
-    assert!(
-        names_a_part_in_band(&body, h, &built, SLIVER_IN_BAND) || main_crosses(&body),
-        "the sliver at {SCALAR}: whole: {body:?}"
     );
     let (pair, body) = read_pair("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
     assert!(

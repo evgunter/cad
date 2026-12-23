@@ -673,10 +673,14 @@ fn a_curved_mate_with_a_ring_refuses_naming_it() {
 }
 
 /// **A kink at the junctions refuses `ChainNotG1`**: the L-plate's arc
-/// turned `δ` past a quarter, so neither junction is tangent.
+/// turned `δ` past a quarter, so neither junction is tangent. The arc
+/// parts from its line by `Rδ²/2` at the most, which the extrude reads
+/// their edge's class by, so the lesser kink stands `20ε` off at a coarse
+/// ε.
 #[test]
 fn a_kinked_junction_refuses_chain_not_g1() {
-    for delta in [0.2, 1e-3] {
+    let slight = (40.0 * tol().eps() / R).sqrt().max(1e-3);
+    for delta in [0.2, slight] {
         let qd = q(FRAC_PI_2 + delta);
         let o: Vec<V> = vec![
             (0.0, 0.0, 0.0),

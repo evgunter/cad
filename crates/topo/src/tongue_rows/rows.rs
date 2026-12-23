@@ -26,7 +26,7 @@ fn pt(p: P) -> Point3<T> {
 }
 
 type Built = crate::polyhedron_by_euler_ops::Built<T>;
-use crate::polyhedron_by_euler_ops::{Faces, topology};
+use crate::polyhedron_by_euler_ops::{Faces, is_a_wedge_in_the_band, topology};
 
 /// **Where a plane-faced body is built**: a rigid motion its corners
 /// are moved by before it is built, so each pose is a body stated at its
@@ -515,15 +515,69 @@ fn the_dipped_tongue(t: f64, y0: f64, d: f64, g: f64, pose: Pose) -> Built {
     )
 }
 
+/// [`the_dipped_tongue`] as built, its wall under the dip (`F1`) opened
+/// to a trough `0.3` deep along `M1–M2`: a dip no deeper than the band
+/// leaves the flat wall no farther than that off `A`, which tier 3
+/// refuses. `A` and `B` are the dipped tongue's own.
+fn the_dipped_tongue_over_a_hollow(t: f64, y0: f64, d: f64, g: f64) -> Built {
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [4.0, -1.0, -1.0]),
+            ("L2", [4.0, 1.0, -1.0]),
+            ("L3", [0.0, 1.0, -1.0]),
+            ("U0", [0.0, -1.0, 0.0]),
+            ("U1", [4.0, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, 0.0, 0.0]),
+            ("Ga", [1.5, g, 0.0]),
+            ("Gb", [1.8, g, 0.0]),
+            ("Gc", [2.5, g, 0.0]),
+            ("Fa", [4.0, g, 0.0]),
+            ("Tb", [1.5, y0, t * y0]),
+            ("Tb2", [1.8, -d, -t * d]),
+            ("Tc", [2.5, -d, -t * d]),
+            ("Td", [2.5, y0, t * y0]),
+            ("Te", [4.0, y0, t * y0]),
+            ("M1", [1.8, y0, -0.3]),
+            ("M2", [2.5, y0, -0.3]),
+            ("K0", [0.0, 1.0, t]),
+            ("K1", [4.0, 1.0, t]),
+        ],
+        &[
+            ("bottom", &["L0", "L3", "L2", "L1"]),
+            ("front", &["L0", "L1", "U1", "U0"]),
+            ("back", &["L2", "L3", "K0", "K1"]),
+            ("left", &["L0", "U0", "S0", "K0", "L3"]),
+            ("right", &["L1", "L2", "K1", "Te", "Fa", "U1"]),
+            ("A", &["U0", "U1", "Fa", "Gc", "Gb", "Ga", "S1", "S0"]),
+            ("G", &["S1", "Ga", "Tb"]),
+            ("F0a", &["Ga", "Gb", "Tb"]),
+            ("F0b", &["Tb", "Gb", "Tb2"]),
+            ("F1a", &["Gb", "Gc", "M2", "M1"]),
+            ("F1b", &["M1", "M2", "Tc", "Tb2"]),
+            ("F1l", &["Tb2", "Gb", "M1"]),
+            ("H", &["Tc", "M2", "Gc", "Td"]),
+            ("F2", &["Gc", "Fa", "Te", "Td"]),
+            (
+                "B",
+                &["S0", "S1", "Tb", "Tb2", "Tc", "Td", "Te", "K1", "K0"],
+            ),
+        ],
+        AS_BUILT,
+    )
+}
+
 /// Why a setting's fixture does not build: the failures the crossing
 /// rows name. Any other failure fails the row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unbuilt {
     /// A wedge of the outline in the band (`dihedral_wedge`): a slope or
-    /// a dip under the band at a coarse ε.
+    /// a dip under the band at a coarse ε, refused where the body is
+    /// built or where tier 3 reads it.
     DihedralWedge,
     /// Tier 3 finds an edge left a scaffold: the fixture did not describe
-    /// it as its faces' intersection.
+    /// it as its faces' intersection, the two lying in one plane.
     ScaffoldAtRest,
     /// A turned face's corners not decided on one plane
     /// (`newell_plane_residual`), at `Interval` at a fine ε.
@@ -597,11 +651,18 @@ fn the_pair_read(
     let geometric = match crate::geometric(&built.body, tol()) {
         Ok(geometric) => geometric,
         Err(errors)
-            if errors
-                .iter()
-                .all(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. })) =>
+            if errors.iter().all(|e| {
+                matches!(
+                    e,
+                    crate::ValidationError::ScaffoldAtRest { .. }
+                        | crate::ValidationError::MergeableFacesAtRest { .. }
+                )
+            }) =>
         {
             return Err(Unbuilt::ScaffoldAtRest);
+        }
+        Err(errors) if errors.iter().any(is_a_wedge_in_the_band) => {
+            return Err(Unbuilt::DihedralWedge);
         }
         Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
     };
@@ -664,8 +725,8 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
     seen.pinned(
         "B through A",
         &[
-            ("f64", 1e-6, census(18, [3, 6, 0, 0])),
-            ("Interval", 1e-6, census(18, [3, 6, 0, 0])),
+            ("f64", 1e-6, census(18, [9, 0, 0, 0])),
+            ("Interval", 1e-6, census(18, [9, 0, 0, 0])),
             ("f64", 1e-9, census(27, [0; 4])),
             ("Interval", 1e-9, census(27, [0; 4])),
             ("f64", 1e-12, census(27, [0; 4])),
@@ -751,8 +812,8 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
     seen.pinned(
         "the far corner",
         &[
-            ("f64", 1e-6, census(27, [36, 9, 0, 0])),
-            ("Interval", 1e-6, census(27, [36, 9, 0, 0])),
+            ("f64", 1e-6, census(26, [46, 0, 0, 0])),
+            ("Interval", 1e-6, census(24, [48, 0, 0, 0])),
             ("f64", 1e-9, census(72, [0; 4])),
             ("Interval", 1e-9, census(72, [0; 4])),
             ("f64", 1e-12, census(72, [0; 4])),
@@ -826,8 +887,8 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
     seen.pinned(
         "the dip",
         &[
-            ("f64", 1e-6, census(6, [15, 3, 0, 0])),
-            ("Interval", 1e-6, census(6, [15, 3, 0, 0])),
+            ("f64", 1e-6, census(6, [17, 1, 0, 0])),
+            ("Interval", 1e-6, census(6, [18, 0, 0, 0])),
             ("f64", 1e-9, census(24, [0; 4])),
             ("Interval", 1e-9, census(24, [0; 4])),
             ("f64", 1e-12, census(24, [0; 4])),
@@ -837,7 +898,8 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
 }
 
 /// **A dip no deeper than the band is never told it crosses** (the
-/// dipped tongue at `y0 = 1e-2`, `g = 2e-2`, as built, at slopes `t` of
+/// dipped tongue over a trough ([`the_dipped_tongue_over_a_hollow`]) at
+/// `y0 = 1e-2`, `g = 2e-2`, as built, at slopes `t` of
 /// `1e-3` and `1e-4`, its dip `d = band/(2t)` deep in `y`): `B` passes
 /// down through `A` along `y = z = 0` at the shallow slope `t`, half a
 /// band deep at most, in a strip `d` wide along the dip. A crossing no
@@ -860,7 +922,7 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
     let mut seen = Census::default();
     for t in [1e-3, 1e-4] {
         let d = band() / (2.0 * t);
-        let read = the_pair_read(|| the_dipped_tongue(t, y0, d, g, AS_BUILT));
+        let read = the_pair_read(|| the_dipped_tongue_over_a_hollow(t, y0, d, g));
         seen.count(&read);
         if let Ok(got) = read {
             println!(
@@ -879,7 +941,7 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
         "the dip no deeper than the band",
         &[
             ("f64", 1e-6, census(0, [1, 1, 0, 0])),
-            ("Interval", 1e-6, census(0, [1, 1, 0, 0])),
+            ("Interval", 1e-6, census(0, [2, 0, 0, 0])),
             ("f64", 1e-9, census(2, [0; 4])),
             ("Interval", 1e-9, census(2, [0; 4])),
             ("f64", 1e-12, census(2, [0; 4])),

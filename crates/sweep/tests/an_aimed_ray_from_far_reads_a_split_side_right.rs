@@ -61,10 +61,10 @@ enum Read {
 }
 
 /// The volume half-width (m³) an [`Read::Unsettled`] pose's sliver side
-/// stops at, about a volume of 2.67e-10: a pin of what is read at ε 1e-9,
+/// stops at, about a volume of 2.4e-8: a pin of what is read at ε 1e-9,
 /// held to 1% either way. The wanted measure meets the pinned resolution
 /// (work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md).
-const FLOOR_STOP_PAD: f64 = 7.039_484e-7;
+const FLOOR_STOP_PAD: f64 = 9.962_66e-9;
 
 impl Read {
     /// One letter per reading, for the census's line.
@@ -218,22 +218,16 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
         !reads.contains(&Read::Unsettled),
         "no pose of the family stops a measure short of the pinned resolution: {reads:?}"
     );
-    // Measured: at 1e-9 19 build, and the 17th and 21st poses (`ψ 1e-7`)
-    // refuse the split at their section end's pin
-    // (work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md);
-    // at 1e-12 none build, 3 refusing on the ellipse's rounding and 18
-    // refusing the split, where five read inside out with the reach at
-    // the ellipse's whole carrier; at 1e-6 8 build and 13 refuse the
-    // split.
+    // The section leaves the seam vertex tangent to the wall. A fraction
+    // `f` of the way along it the wall and the plane part by `ψf²`
+    // (`sin²/2κ`, `κ = 1`), and the first station is an eighth along, so
+    // a pose builds only where `ψ/64` is past the band: at 1e-9 the eight
+    // at `ψ 10⁻⁵`, 1.6e-7 there, and none at `5·10⁻⁷`, 7.8e-9; at 1e-6
+    // none. At 1e-12 every pose is past it and none builds, each refused
+    // the split or on the ellipse's rounding.
     let built = reads.iter().filter(|r| **r == Read::Built).count();
     let eps = tol.eps();
-    let floor = if eps == 1e-9 {
-        19
-    } else if eps == 1e-6 {
-        8
-    } else {
-        0
-    };
+    let floor = if eps == 1e-9 { 8 } else { 0 };
     assert!(
         built >= floor,
         "at ε {:e} at least {floor} build: {reads:?}",
@@ -243,7 +237,9 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
 
 /// The census: 24 seam azimuths, four tilts, two offsets, both normals.
 /// No side reads inside out at any ε row, and the poses whose measure
-/// stops at its floor are the ones pinned.
+/// stops at its floor are the ones pinned. At 1e-9 the first two tilts are
+/// refused the split, their faces parting within the band beside the seam
+/// vertex, and the last two build.
 #[test]
 fn the_seam_split_census_reads_no_side_inside_out() {
     let tol = Tol::witness();
@@ -252,7 +248,7 @@ fn the_seam_split_census_reads_no_side_inside_out() {
     let mut inside_out = Vec::new();
     let mut unsettled = Vec::new();
     for i in 0..24 {
-        for psi in [1e-7_f64, 2e-7, 5e-7, 1e-6] {
+        for psi in [1e-7_f64, 5e-7, 1e-5, 2e-5] {
             for l in [0.0, 0.1] {
                 for sign in [1.0, -1.0] {
                     let got = read(azimuth(i), psi, l, sign, tol);
@@ -285,8 +281,14 @@ fn the_seam_split_census_reads_no_side_inside_out() {
             tol.eps()
         );
     }
+    if tol.eps() == 1e-9 {
+        assert!(
+            reads[Read::Built as usize] >= 180,
+            "the shallow poses past the band build"
+        );
+    }
     assert!(inside_out.is_empty(), "no side reads inside out");
-    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` off tangency, at
+    // Measured: at ε 1e-9 the second azimuth `10⁻⁵` off tangency, at
     // both offsets and either normal, builds both sides and a side's
     // measure stops at its floor short of the pinned resolution. The
     // wanted reading is `Built`, the resolution met:
@@ -294,7 +296,7 @@ fn the_seam_split_census_reads_no_side_inside_out() {
     let floor_stops: Vec<(u32, f64, f64, f64)> = if tol.eps() == 1e-9 {
         [0.0, 0.1]
             .into_iter()
-            .flat_map(|l| [1.0, -1.0].map(|sign| (1, 5e-7, l, sign)))
+            .flat_map(|l| [1.0, -1.0].map(|sign| (1, 1e-5, l, sign)))
             .collect()
     } else {
         Vec::new()

@@ -165,3 +165,22 @@ pub(crate) fn topology<T: Decide + crate::AtRestPolicy>(
         made,
     )
 }
+
+/// Whether tier 3's `finding` is that two faces part from their edge by
+/// no more than the band (`dihedral_wedge`): a wall too thin to be one.
+pub(crate) fn is_a_wedge_in_the_band(finding: &crate::ValidationError) -> bool {
+    use crate::ValidationError::{EdgeCertification, SliverDihedral};
+    use geom_brep::CertifyError::{Escalated, NotTransverse};
+    match finding {
+        EdgeCertification {
+            error: NotTransverse { .. },
+            ..
+        } => true,
+        SliverDihedral { cause, .. }
+        | EdgeCertification {
+            error: Escalated { cause, .. },
+            ..
+        } => cause.predicate == Some("dihedral_wedge"),
+        _ => false,
+    }
+}

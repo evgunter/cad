@@ -3756,6 +3756,22 @@ mod tests {
         assert!(crossing(&cross), "{cross:?}");
     }
 
+    /// **An edge that runs on past its row is certified on no wall of it**,
+    /// so the reader is never handed one: a row two metres long, read along
+    /// an edge of three.
+    #[test]
+    fn an_edge_past_its_row_has_no_certified_image() {
+        let strip = Strip::along(&[0.0, 1.0, 2.0], [0.0, 1.0, 0.0]);
+        let wall = strip.surface::<f64>();
+        let edge = line([0.0; 3], [1.0, 0.0, 0.0]);
+        let held = |to: f64| {
+            let image = strip.image((0.0, to));
+            crate::PcurveCache::certify(image, 0.0, to, &edge, &wall, band()).is_ok()
+        };
+        assert!(held(2.0));
+        assert!(!held(3.0));
+    }
+
     /// **Every span inside the edge is read, and one that runs on past its
     /// end is not where the edge holds no more than the band of it**: walls
     /// on `[0, 1, 2]`, or with a span shorter than the band at the edge's

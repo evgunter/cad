@@ -116,7 +116,17 @@ impl<T: Decide> AcrossBend<T> {
         };
         let ((k1, n1), (k2, n2)) = (own(f1), own(f2));
         // copysign-mint: asked — the second face's curvature is read against the normal on the first's side
-        Self::of(k1, k2 * n1.dot(n2).unit_sign(), sin)
+        let read = Self::of(k1, k2 * n1.dot(n2).unit_sign(), sin);
+        // An enclosure too wide to read a face's bend from its gradient:
+        // the greatest it bends any way, off its stored sizes, is less.
+        let Some((_, hi)) = read.above.structure_bracket().filter(|(lo, hi)| hi > lo) else {
+            return read;
+        };
+        let any = Self::any_way([f1, f2], p);
+        match any.above.structure_bracket() {
+            Some((_, most)) if hi > 2.0 * most => any,
+            _ => read,
+        }
     }
 
     /// The bounds of two sections' curvatures `k1` and `k2`, read against
@@ -145,7 +155,7 @@ impl<T: Decide> AcrossBend<T> {
 /// (module docs). Where the sine may be zero, `q = x / sin θ`,
 /// `x = |κ_rel|·R`, is not read, and `g` is
 /// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
-/// sine read twice. `None` where the bend may be nothing there too, and it
+/// sine read twice, held to the `[0, 1]` it lies in. `None` where the bend may be nothing there too, and it
 /// is `0/0`; or poison.
 fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
     let (one, two) = (T::one(), T::integer(2));
@@ -158,9 +168,24 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
         if !most.structure_positive() {
             return None;
         }
-        (sin - turn.min(sin) / two) / most
+        ((sin - turn.min(sin) / two) / most).max(T::zero()).min(one)
     };
     Some(bent_run_lever(run, kept))
+}
+
+/// **The sine of the angle between two faces' normals**, unsigned: from
+/// their cross product, which keeps its digits where the faces are nearly
+/// parallel. An enclosure of it past any sine's size (normals read over a
+/// box wide beside their length) is met with the cosine's.
+pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
+    let magnitudes = n1.norm() * n2.norm();
+    let sin = n1.cross(n2).norm() / magnitudes;
+    if !sin.structure_bracket().is_some_and(|(_, hi)| hi > 2.0) {
+        return sin;
+    }
+    let one = T::one();
+    let cos = n1.dot(n2) / magnitudes;
+    sin.min(one).max((one - cos.powi(2)).max(T::zero()).sqrt())
 }
 
 /// The parting at `run`, decided, with its lever. Where the sine and the
@@ -301,18 +326,18 @@ pub(crate) fn sliver_at<T: Decide>(
 ) -> Result<(), Indeterminate> {
     let p = station.point();
     let [n1, n2] = FaceJet::normals_about(faces, p, Some(station.tangent()));
-    let sin = n1.cross(n2).norm() / (n1.norm() * n2.norm());
+    let sin = sine(n1, n2);
     let bend = AcrossBend::along(faces, p, station.tangent(), sin);
+    let reach = faces
+        .into_iter()
+        .fold(reach, |reach, f| reach.folded(f.arm(p)));
     let Ok((parting, _)) = decide_parting(sin, bend, reach, Some(station), band) else {
         return Ok(());
     };
     if parting.sign != Sign::Zero {
         return Ok(());
     }
-    let arm = faces
-        .into_iter()
-        .fold(reach, |reach, f| reach.folded(f.arm(p)))
-        .below();
+    let arm = reach.below();
     let angle = decide_reported(DIHEDRAL_WEDGE_ROWS.name, Margin::levered(sin, arm), band)?;
     if angle.sign == Sign::Positive {
         return Err(geom_core::k_stats::straddle(
