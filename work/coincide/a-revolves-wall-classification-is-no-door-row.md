@@ -2,13 +2,11 @@
 id: a-revolves-wall-classification-is-no-door-row
 kind: issue
 title: A revolve reads a meridian leg as a cylinder (or a plane, or a sphere) from its ends' values, and no door row records it
-status: open
+status: dispatched
 opened: 2026-10-29
 priority: P1
-cost: M
-design: true
-pr: 9886
-branch: coincide/ev-a-proof-answers-for-the-zeros-it-rests-on
+cost: H
+branch: coincide/a-proof-answers-for-its-zeros
 ---
 
 Found by INTENT stage 6 PR B's review (probe `r2_probe_split_bore`, adopted as `coincidence_door::a_wall_whose_two_ends_are_two_variables_is_not_one_radius`).
@@ -40,7 +38,16 @@ for both radii, at both ends of each wall"). Once the classification
 is a door row, or the `Sym` carrier carries both ends, the margin
 would hold all four coordinates and the withholding could be revisited.
 
-## Weighed (2026-12-23, three designers; the rule is `[ev]` PR 9886)
+## Decided (Ev, PR 9886, 2026-12-23; weighed by three designers)
+
+The rule is `docs/DESIGN.md` `[coincidence.structural]`: a proof may rest
+on a Zero only where that Zero is an identity in the variables or a
+coincidence the lint reads. A wall that meets nothing gets no finding.
+Ev was open to one ("if you think that would be better"); it was left
+out because a revolve whose two ends read one variable is a cylinder the
+document establishes, and one typed by two numbers claims no coincidence
+until something meets it.
+
 
 - **Neither fix this row first asked for works.** A door row for the
   classification leaves the bore's row proving, since nothing links the
