@@ -1427,9 +1427,9 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
 }
 
 /// **A point at a spline's held end reads on over a box**: the end is the
-/// model's own parameter, its reach zero as a closed form's is, and where
-/// the net moves with the point its gap is zero at every member. Red if
-/// that reach is an unknown over the box.
+/// model's own parameter, with no reach as a closed form's has none, and
+/// where the net moves with the point its gap is zero at every member. Red
+/// if its gap is read under a bound that is an unknown over the box.
 #[test]
 fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
     use geom_core::sym::with_session;
@@ -1725,6 +1725,27 @@ fn a_restart_does_not_run_back_past_its_piece() {
     };
     assert!(from(0.08 - step), "the foot is ahead of the start");
     assert!(!from(0.08 + step), "the foot is behind the start");
+}
+
+/// **A restart that ends at the carrier's held end is taken, and hands on
+/// no reach** ([`Curve3::restart`]): a point half a zero past the
+/// hairpin's far end, settled from a piece just before it. The end is the
+/// model's own parameter, so nothing admitted it, and its gap certifies
+/// it. Red where a restart is taken only at a foot with a reach.
+#[test]
+fn a_restart_that_ends_at_the_carriers_end_is_taken() {
+    let (c, _) = hairpin(0.2);
+    let (step, out) = (
+        5.0 * ZERO / c.deriv(1.0).norm(),
+        c.deriv(1.0).normalize() * (0.5 * ZERO),
+    );
+    let p = c.eval(1.0) + out;
+    let got = c.restart(p, piece(&c, p, (1.0 - 2.0 * step, 1.0 - step)), band());
+    assert!(
+        matches!(got, Some((t, _, super::Handed(None))) if t == 1.0),
+        "{:?}",
+        got.map(|(t, margin, super::Handed(reach))| (t, margin, reach))
+    );
 }
 
 /// **A restart is taken where the carrier turns by up to a quarter on the
