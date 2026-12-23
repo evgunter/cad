@@ -305,6 +305,31 @@ fn shallow(rim: &Rim, off: f64) -> NurbsSurface<f64> {
     standing_off(rim, lean, [off; 3])
 }
 
+/// **A shallow wall a hundredth of ε into its partner certifies**: `φ` on
+/// the rim's row is negative and nowhere zero, and the section runs up the
+/// wall beside the row. The row's own composite reads that sign whole. Red
+/// at 1e-9 against a boundary walk that cuts the row down to where its
+/// boxes read the sign: it ran out of pieces (`TubeNotOneArc`). At one and
+/// a half ε the rim is off the wall by more than ε, and refuses there.
+#[test]
+fn a_shallow_wall_just_into_its_partner_certifies() {
+    let (eps, at_rest) = (band().zero(), RigidMotion::identity());
+    let c = cylinder();
+    let got = read_wall(&c, &shallow(&c, -0.01 * eps), &at_rest);
+    assert!(got.is_ok(), "a hundredth of ε in: {got:?}");
+    let got = read_wall(&c, &shallow(&c, -1.5 * eps), &at_rest);
+    assert!(
+        matches!(
+            got,
+            Err(CertifyError::Escalated {
+                check: CertCheck::PlaneNurbsOnLocus,
+                ..
+            })
+        ),
+        "one and a half ε in: {got:?}"
+    );
+}
+
 /// **A rim whose ladder refuses reads few of its rungs whole.** At 1e-12
 /// a shallow wall's rim refuses beside the node, the same window refusing
 /// at rung after rung; each later rung is asked that window first

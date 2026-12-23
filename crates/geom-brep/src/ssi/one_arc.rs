@@ -311,12 +311,25 @@ fn edge_runs<'p, T: CertifiedBounds>(
 ///   a touch at a corner, which is no crossing. That is `None`, as are
 ///   two such points in a row, and an edge [`edge_runs`] does not
 ///   resolve.
+///
+/// An edge on a side of the wall's domain asks that side's reader in
+/// `sides` first (the domain, and [`side_readers`]): `φ` along it is one
+/// composite there, one-signed at a glance where the walk cuts the edge
+/// down to where its boxes read the sign.
 pub(crate) fn boundary_zeros<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
+    (domain, readers): (UvRect, &[Option<SectionReader>; 4]),
     rect: UvRect,
 ) -> Option<u32> {
     let partner = partner.into();
+    let one_signed_side = |along_u: bool, high: bool, t: (f64, f64)| {
+        let side = SIDES
+            .into_iter()
+            .find(|s| (s.fixed == ChartAxis::V) == along_u && (s.end == ChartEnd::High) == high)?;
+        let reader = reader_of(readers, side).filter(|_| on_side(rect, domain, side))?;
+        sign(reader.over(t))
+    };
     let ((u0, u1), (v0, v1)) = (rect.u, rect.v);
     let mut pieces = EXIT_PIECES;
     // Counter-clockwise: the top and left edges are walked backwards.
@@ -327,7 +340,12 @@ pub(crate) fn boundary_zeros<'p, T: CertifiedBounds>(
         ((true, v1, (u0, u1)), true),
         ((false, u0, (v0, v1)), true),
     ] {
-        let mut r = edge_runs(boxes, partner, edge, &mut pieces)?;
+        let (along_u, c, t) = edge;
+        let high = c == if along_u { v1 } else { u1 };
+        let mut r = match one_signed_side(along_u, high, t) {
+            Some(s) => vec![Run::Constant(s)],
+            None => edge_runs(boxes, partner, edge, &mut pieces)?,
+        };
         if back {
             r = r.into_iter().rev().map(Run::reversed).collect();
         }
@@ -537,7 +555,7 @@ fn piece<'p, T: CertifiedBounds>(
     if let Some(side) = side_piece(boxes, partner, sides, r, band) {
         return Ok(Piece::Side(side));
     }
-    match boundary_zeros(boxes, partner, r) {
+    match boundary_zeros(boxes, partner, sides, r) {
         Some(2) => Ok(Piece::Crossing),
         Some(n) => Err(Shortfall::Count(n)),
         None => Err(Shortfall::Undecided),
@@ -1684,11 +1702,21 @@ mod tests {
     use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
-        ChainEnd, EXIT_PIECES, Isolated, Krawczyk, Region, Shortfall, Walk, boundary_zeros,
-        distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc_r3, pt, side,
-        with_side,
+        ChainEnd, EXIT_PIECES, Isolated, Krawczyk, Region, Shortfall, Walk, distinct, edge_runs,
+        face_roots, face_walk, fold, krawczyk, one_arc_r3, pt, side, with_side,
     };
     use geom_core::Bounds as _;
+
+    /// [`super::boundary_zeros`], its sides read afresh.
+    fn boundary_zeros<'p>(
+        boxes: &NurbsBoxes<'_, f64>,
+        partner: impl Into<ChartPhi<'p>>,
+        rect: UvRect,
+    ) -> Option<u32> {
+        let partner = partner.into();
+        let readers = super::side_readers(boxes, partner);
+        super::boundary_zeros(boxes, partner, (boxes.domain(), &readers), rect)
+    }
 
     /// [`super::one_arc`]'s shortfall alone.
     fn one_arc<'p>(
