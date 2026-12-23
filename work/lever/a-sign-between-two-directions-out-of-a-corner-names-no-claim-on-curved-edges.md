@@ -2,11 +2,11 @@
 id: a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges
 kind: issue
 title: A definite sign between two directions out of a corner names no claim where either edge is curved, and four rows wait on which it is
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-23
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -62,3 +62,5 @@ designers agree. For the unit that builds it, from their reports
 **2026-12-23, Ev:** decision 1 (the one-sided claim) "sure", with a
 question about the names; decision 2 "yes, good catch!". This item closes
 when PR 9905 merges.
+
+**Closed 2026-12-23.** PR 9905 merged into `oneround/ev-definite-sign`: decisions 1 and 2 approved; built by `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray`.
