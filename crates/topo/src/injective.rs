@@ -14745,8 +14745,8 @@ fn across_the_line<'a>(
         return None;
     };
     let edges = &piece.boundary.edges;
-    let index = |key| edges.iter().position(|r| r.key == key);
-    let (read, other) = (index(key)?, index(run.edge)?);
+    let place = |key| edges.iter().position(|r| r.key == key);
+    let (read, other) = (place(key)?, place(run.edge)?);
     let [u] = edges.get(other)?.uses.as_slice() else {
         return None;
     };
