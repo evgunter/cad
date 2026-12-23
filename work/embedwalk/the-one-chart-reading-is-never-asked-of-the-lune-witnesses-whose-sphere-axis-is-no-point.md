@@ -2,8 +2,10 @@
 id: the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point
 kind: issue
 title: "The one-chart reading is never asked of the lune witnesses: their sphere's lifted axis is no point enclosure, so one_sphere_value reads one sphere as two"
-status: open
+status: closed
 opened: 2026-12-16
+closed: 2026-12-22
+pr: 9774
 priority: P1
 cost: M
 refs: [two-lunes-of-one-balls-sphere-sharing-meridians-and-a-pole-spend-the-pair-budget, a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door, props-sites-read-equal-certified-brackets-as-one-stored-datum, carrier-coincidence-is-decided-by-seven-readings]
@@ -90,3 +92,15 @@ depth 60, at the north pole, in two cells that meet at
 `u = 3.0995999`. Both carriers are one sphere, and both frontiers and
 chains exist, yet the reading declines. Which step declines is not
 traced.
+
+## Settled (2026-12-22, PR 9774)
+
+`clearance::one_sphere` asks whether the two faces wear one surface
+record (one `SurfaceKey`, in one body) and compares no value, so a lift
+that is no point no longer keeps a pair from the reading.
+`one_sphere_value` is gone. `clearance::one_chart_rows`'
+`one_record_whose_lift_is_no_point_is_read` pins it.
+
+With `lune-column` merged, the witnesses are `Embedded` on that branch at
+default ε: `union` in 2,107 splits and `unit − off` in 469 (run
+51258362343, commit 9414e03132 plus the measurement test).
