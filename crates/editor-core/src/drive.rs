@@ -2239,20 +2239,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // bisect (a later sliver behind a refinable escalation does not
     // argue — refinement may never reach it on the branch a definite
     // first decision takes — so that order is the conservative one);
-    // (2) the error-enum arms, a CONSERVATIVE read with no live path
-    // to them today. Every mint of either kind — `NodeErrorKind::`
-    // `Escalated` and the `ProfileLaneReplay` structure refusal — is in
-    // `eval::wire`, inside the bracket `eval_node` opens around the op,
-    // so the escalation is on the node's log and read (1) answers
-    // first. That is a search, not a proof: it says no path reaches
-    // these arms, not that none can. Deleting them is a behaviour
-    // change of its own — read (1) speaks for the log's FIRST
-    // escalation where an arm speaks for the one the error carried, and
-    // those differ on a node that recovered from an earlier one — so it
-    // wants its own red-first row and its own measurement, which
-    // `work/verdict/should-classify-replays-error-enum-arms-be-deleted.md`
-    // holds. What HAS been discharged is the precondition the arms were
-    // kept for: the log now carries the op-minted escalations too.
+    // (2) the error-enum arms, a CONSERVATIVE read for an escalation
+    // that reaches the leaf in a node's error and not on its log. The
+    // mints of these kinds are in `eval::wire`, inside the bracket
+    // `eval_node` opens around the op, so read (1) answers first for
+    // them; the arms are what keeps a mint outside a bracket from
+    // falling to the arms below, which settle a turned node and bisect
+    // any other.
     // ITERATION ORDER IS THE LEAF'S EVALUATION ORDER, AND THE SPLIT
     // DEPENDS ON IT: the FIRST node in that order that did not settle
     // decides the leaf as a sliver or a bisect, a definite structure

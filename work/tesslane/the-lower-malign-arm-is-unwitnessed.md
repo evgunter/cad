@@ -94,7 +94,7 @@ either arm marks malign over the metric, and one with the snap off.
   with the snap on and off on every body and δ, and the worst ratio with it
   off is 0.4996. On 14 rows the snap changed counts, and there it saved up
   to 14% of the triangles
-  (`work/budget/uneven-station-lofts-cost-triangles-without-the-column-snap`).
+  (`work/instr/uneven-station-lofts-cost-triangles-without-the-column-snap`).
   The cylinders refuse typed at 20 fine-δ rows either way, a separate
   liveness class with the snap firing on 0 of their bands
   (`work/tesslane/cylinder-lofted-through-uneven-stations-refuses-at-fine-delta`).
@@ -102,9 +102,9 @@ either arm marks malign over the metric, and one with the snap off.
 So the snap kept no face sound, and it is retired with `SAFE_ASPECT`,
 `malign` and `NurbsFaceBound::step_v_at`. The typed `CertificateExceeded` is
 the backstop. The meter's `snap_bands` column reads 0
-(`work/budget/snap-bands-column-reads-zero-since-the-snap-retired`).
+(`work/instr/snap-bands-column-reads-zero-since-the-snap-retired`).
 
 This item's to-do 2 (the `FaceMeasure` metric column) is not done here; it is
-scheduled as `work/budget/face-measure-carries-no-lattice-metric`.
+scheduled as `work/instr/face-measure-carries-no-lattice-metric`.
 
 - 2026-11-14 — moved from TESS to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.

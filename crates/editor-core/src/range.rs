@@ -400,10 +400,8 @@ pub enum SideEnd {
 /// `proven_to` is the far end of the proven interval on this side (zero
 /// when nothing is). Between it and a [`SideEnd::Different`] point lies
 /// ground the search did NOT decide — [`Self::not_decided`] — which a
-/// consumer never renders as valid: a node that fails on part of an
-/// interval is among it (`drive::classify_replay` bisects such an
-/// interval to the floor and prices it `Budget`;
-/// `work/verdict/coincidence-zone-priced-budget-at-the-floor`).
+/// consumer never renders as valid: ground where a node
+/// fails is among it.
 ///
 /// [`Self::end`] is `None` exactly when the side is undecided with
 /// nothing proven different beyond; [`Self::not_decided`] is `None`
