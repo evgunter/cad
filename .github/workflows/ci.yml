@@ -300,6 +300,7 @@ jobs:
         run: |
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
+          python3 scripts/cut-self-dev-deps.py --selftest
           python3 scripts/check-mono-anchors.py --selftest
       - name: install ruff (pinned, official prebuilt)
         # The release download has gone 504 for whole mornings, failing every
@@ -357,7 +358,16 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: rustfmt
         if: needs.filter.outputs.run_build == 'true'
-        run: scripts/fmt-check.sh && (cd benches && cargo fmt --all --check)
+        # `cargo fmt --all` hands every file to one single-threaded rustfmt.
+        # These are its packages, each one cargo reads from a path, four at
+        # once. An explicit shell for `pipefail`: a failed metadata read
+        # would check nothing.
+        shell: bash
+        run: |
+          cargo metadata --format-version 1 --filter-platform x86_64-unknown-linux-gnu \
+            | jq -r '.packages[] | select(.source == null) | .manifest_path' \
+            | xargs -P 4 -I{} cargo fmt --manifest-path {} -- --check
+          (cd benches && cargo fmt --all --check)
       - name: clippy (--all-features)
         if: needs.filter.outputs.run_build == 'true'
         # An explicit shell runs the block with `pipefail`, so a cargo
@@ -528,6 +538,11 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
+      # `topo`'s harness is the longest unit of a kernel build, and its
+      # self dev-dependency has it wait for the second longest, topo's
+      # library (the script says why, and holds the features equal).
+      - name: a member's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-dev-deps.py ${{ matrix.scope }}
       # A resolve, no compile (crates/gate-features/Cargo.toml).
       - name: the scope resolves every member with the --workspace features
         run: python3 scripts/check-gate-features.py ${{ matrix.scope }}
@@ -681,6 +696,8 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      - name: a member's unit-test harness does not wait for its own library (as in the test job)
+        run: python3 scripts/cut-self-dev-deps.py ${{ needs.filter.outputs.slow_scope }}
       - name: the scope resolves every member with the --workspace features
         run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
       # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
