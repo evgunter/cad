@@ -31,3 +31,4 @@
 - Spec deviations: reported, the body under test is on another branch; not reported, m1, m2, m3.
 - After the reviewed head the author pushed `16796061149b` (a boundary row against the surface's own points, and the tracker row), told to the fix pass and not to the reviewer.
 - Fix pass dispatched 2026-12-23T15:10:08Z (Opus, a fresh session).
+- Fix pass reported 2026-12-23T20:40:10Z at `05d40adc47`, tokens 136 / 95,463 / 329,710 / 20,456,253.
