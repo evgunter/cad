@@ -329,6 +329,11 @@ fn the_cubes_rests_hold_against_the_closed_form_distance() {
 /// - a triangle whose apex stands within the level of its base has its
 ///   caps' long edges within the level of the long walls end to end,
 ///   eight edges with no rest; past the level, none.
+///
+/// Every rest is read as the ask reads it, with its own stall
+/// (`part_distance::STALL_CUTS`), and none stops at the band (no kind
+/// above is `AtBand`). No reading here cuts a cell, so the row says
+/// nothing of the stall's margin.
 #[test]
 fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
     let pyramid = |s: f64| -> Body<f64> {
