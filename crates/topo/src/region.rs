@@ -495,7 +495,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     Ok(off_leg(
                         y.map(T::without_tangent),
                         Some(MeetingReach::Space(reach.without_tangent())),
-                    ) || !on_leg(section, y, Some(reach))?)
+                    ) || !on_leg(*section, y, Some(reach))?)
                 }
                 // A crossing the kernel could not place along the edge for
                 // every point it could stand at: no reading of it carries a

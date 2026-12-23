@@ -916,7 +916,8 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// too, 33, still none answering against another. With a line edge read
 /// for standing clear of a ruling leg ([`region::Course::clear_of`]), 44:
 /// twelve queries off a generator that every frame refused are answered in
-/// some, and one that some answered is answered in all. Every answer on
+/// some, and one that some answered is answered in all. With a cone's
+/// rulings asked before its parallels, 46. Every answer on
 /// every frame is also the window's own by its closed form, so a count that
 /// moves by an answer on the wrong side is red for that. What is left is the
 /// rulings, whose origin is their locus, and the frame a curve carries
@@ -977,7 +978,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 44;
+const KEPT_CONE: usize = 46;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),

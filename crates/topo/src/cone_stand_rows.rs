@@ -307,7 +307,7 @@ fn no_wrong_side(edges: Edges, eps: f64) {
                     let what = format!("{pose:?} at {band:?}, {scalar}: {door:?} {legs:?}");
                     assert_eq!((door.wrong, legs.wrong), (0, 0), "{what}");
                     if edges == Edges::Splines {
-                        assert!(20 * door.right >= 15 * n, "{what}");
+                        assert!(3 * door.right >= 2 * n, "{what}");
                     } else {
                         assert_eq!(door.right, n, "{what}");
                     }

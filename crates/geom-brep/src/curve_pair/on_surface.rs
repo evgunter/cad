@@ -47,7 +47,7 @@ use std::borrow::Cow;
 
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{decide, decide_positive, prove};
+use geom_core::k_stats::{Pick, choose, decide, decide_positive, prove};
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
@@ -1175,12 +1175,13 @@ impl<T: Decide> SurfaceCurve<T> {
         } else {
             T::lit(LEVEL)
         };
-        let level = matches!(
-            prove(SQUARE_ARM, Margin::sign_of(run.abs() - rise.abs() * most)),
-            Ok(Sign::Positive)
-        );
-        // Undecided beside a comparable `|run|`, `|rise|` is far from zero:
-        // the sphere holds.
+        // At a tie `|rise|` is comparable with `|run|`, so far from zero: the
+        // sphere holds.
+        let level = choose(
+            SQUARE_ARM,
+            Margin::sign_of(run.abs() - rise.abs() * most),
+            "F59",
+        ) == Pick::Positive;
         if !level {
             let to = out * run / rise;
             let about = centre + axis * to;
@@ -1512,7 +1513,7 @@ pub enum MeetRefusal<T: Real> {
         found: Vec<CoMeeting<T>>,
         /// The curve's section of the surface the edge was read across, or
         /// of its own plane ([`SurfaceCurve::section_side_as`]).
-        section: Section<T>,
+        section: Box<Section<T>>,
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
     },
@@ -2112,7 +2113,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
             Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
                 read,
-                section,
+                section: Box::new(section),
                 found: match read {
                     Read::EdgeOverLeg => keep(refusal.found)?,
                     Read::LegOverEdge => Vec::new(),

@@ -2625,6 +2625,31 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
+- **F59** (added by EMBED's square-surface units) `on_surface_square_arm`
+  — `geom-brep/src/curve_pair/on_surface.rs` `SurfaceCurve::square`:
+  which surface square to a face along a parallel an edge is read across,
+  the sphere about the axis or what takes over from it as the face's
+  normals near the parallel's plane, on whether they climb out of it by
+  less than a fixed share of their run. A difference of two sines, so
+  dimensionless, and `Margin::sign_of` reads its sign alone. What keeps it
+  off the logged doors is that **either surface is sound where the two
+  meet**:
+  - The sphere touches the normals all along the parallel at every slope
+    but zero, and leaves an edge `m` off the face by `m²/2P`. What takes
+    over holds the normals (a tube's cone), or leaves a share of `m` that
+    the meeting's reach holds (a cone's or a sphere's plane).
+  - The crossing on either is decided on the log by the crossing reading's
+    own rows, and its section on the caller's.
+  - A tie takes the sphere: there the two sines are comparable, so its
+    radius is within a fixed multiple of the parallel's.
+
+  **Carried as `k_stats::choose(.., "F59")`.** The same name's other
+  margin, whether a tube's cone's nappes stand apart, is a logged `prove`
+  whose undecided outcome refuses. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost`
+  and `ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
