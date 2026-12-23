@@ -305,7 +305,16 @@ fn collared(
 /// tube's walls and the bore alone, refuses one of them against the bore: an
 /// edge that ends the bore is within the band of that wall, where the
 /// crossing leaves the collar. Flared past what the tube bends over the collar's
-/// height, the solid is embedded. *Breaks if* the sides read at the rim are
+/// height, the solid is embedded.
+///
+/// Why an in-band gap and not a crossing (read from the code, not run): the
+/// question shows a change of side only through a plane or a cylinder
+/// (`injective::passes`), and neither parts from a torus at an angle along a
+/// meridian. It also asks the parts of each lip's boundary near the rim
+/// before it looks for two points within ε, and a cone's crossing with the
+/// tube always leaves by an edge of the bore, so that edge is found first.
+///
+/// *Breaks if* the sides read at the rim are
 /// taken for the whole of the tie, or the two lips are not asked.
 #[test]
 fn a_lip_that_crosses_the_other_part_of_the_way_round_is_refused() {
