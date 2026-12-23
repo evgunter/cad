@@ -160,7 +160,7 @@ fn a_path_that_may_bow_to_the_trim_is_not_in_the_face() {
         let d = Point3::new(x, y, top) - frame.origin();
         (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
     };
-    let boundary = lift_boundary(&body, face);
+    let boundary = lift_boundary(&body, face, band());
     let on = |y: f64, bow: f64| {
         let places = [place(0.3, y), place(0.6, y)];
         let mut path = FacePath::between(&lifted, places);

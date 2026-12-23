@@ -85,3 +85,11 @@
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  REACHHOLD's P0 `census-cross-solid-curved-pairs-undecidable-on-shell-results`
+  is parked on your gate row for the question and its tie readings. Please
+  keep `self_ties` and `PointTies` easy to ask across solids: both filter
+  to one solid today. Nothing is asked of your gate before it lands.
