@@ -1340,6 +1340,8 @@ suits the slot. How variables are stored is
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
+- *Text:* `Text`, a string; and `Font`, the letters it is drawn with
+  ([variables.text]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1347,7 +1349,19 @@ suits the slot. How variables are stored is
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
 a body (a source, a pick), or as an output of an operation. Poses are
-only defined, and spaces only minted.
+only defined, spaces only minted, and a `Text` and a `Font` only free.
+
+**Text.** `[variables.text]` A document carries the letters that it
+uses, so it draws the same words wherever it is opened. A `Font` is a
+value: for each character that its author brought in, the outline and the
+spacing exactly as the font states them. A font file is a foreign file
+that is read once, at a door ([import]), and nothing looks for it again.
+A character that the font does not hold refuses, by name. Words are laid
+out a character at a time, with the font's own spacing, so a script whose
+letters change shape with their neighbours is refused where the font is
+read. A letter's outline is built as the font states it and never fitted
+([surfaces]). *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a

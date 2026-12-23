@@ -95,7 +95,12 @@ and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Rectangle`). No table of vertices exists at rest, since
+`CircleSplit`, `Rectangle`). Text is a complete form that draws several
+loops: it stores the string, the font, the height of a capital, and where
+it stands (a point, a direction, and which point of the line of text is
+put there), so words sit among a sketch's other loops in its own
+coordinates. *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`). No table of vertices exists at rest, since
 a second vocabulary could be added later and never removed. The reader
 denies an unknown key (`deny_unknown_fields`), so a file with one
 refuses. A profile is 2-D: it reads no plane, and a construction over it
