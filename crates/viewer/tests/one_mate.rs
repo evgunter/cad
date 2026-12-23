@@ -1984,6 +1984,20 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
     assert_eq!(scene.holds().0, [VarKind::Axis]);
 }
 
+/// **Two mates that ask the same direction twice are no contradiction**.
+///
+/// *Red if* every pair refused is said to face opposite ways.
+#[test]
+fn two_mates_that_agree_are_not_said_to_contradict() {
+    let mut scene = Scene::blocks(EVEN);
+    let walls = [scene.wall(RIGHT), scene.wall(LEFT)];
+    let tool = scene.refused([
+        (VarKind::Plane, true, walls.clone()),
+        (VarKind::Direction, true, walls),
+    ]);
+    assert_eq!(scene.session.way_out(&tool).opposite, None);
+}
+
 /// **A contradiction no one press lands says the step that does**: with
 /// the copy's turn driven by hand no frame may replace the pair.
 ///
@@ -1991,18 +2005,6 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
 /// it.
 #[test]
 fn a_contradiction_with_no_button_says_what_to_remove() {
-    let mut scene = Scene::blocks(EVEN);
-    let sided = |scene: &Scene| [scene.wall(RIGHT), scene.wall(LEFT)];
-    let planes = sided(&scene);
-    let tool = scene.refused([
-        (VarKind::Plane, true, planes.clone()),
-        (
-            VarKind::Direction,
-            true,
-            [planes[0].clone(), planes[1].clone()],
-        ),
-    ]);
-    assert_eq!(scene.session.way_out(&tool).opposite, None, "they agree");
     let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     scene.mated(&mut tool, VarKind::Axis, false, scene.axes(EVEN));

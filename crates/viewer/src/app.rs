@@ -2260,6 +2260,8 @@ impl ViewerApp {
                 continue;
             }
             performed.push(op.clone());
+            // select-pick: admitted — read here, and raised nowhere: a pick
+            // already fed to the open tool, which its rows took
             if let SessionOp::Select(pick) = &op
                 && self.answers_the_placement_editor(pick)
             {
