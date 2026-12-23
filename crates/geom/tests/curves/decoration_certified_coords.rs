@@ -22,7 +22,7 @@ use geom::{NurbsCurve2, NurbsCurve3};
 use geom_core::spline::KnotVector;
 use geom_core::spline::Knots;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
+use geom_core::{CertifiedEnclosure, Interval, Real};
 use geom_core::{Point2, Point3};
 
 /// A domain violation with finite endpoints: `sqrt([−1, 4])` clamps to

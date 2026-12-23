@@ -4738,7 +4738,6 @@ mod crossing_and_turn_rows {
     /// ε row.
     #[test]
     fn near_opposed_the_turn_is_rigid_and_carries_a_onto_b_to_rounding() {
-        use crate::real::Bounds;
         use crate::test_support::RawEnds as _;
         // The crossover arm, where the two decisions refuse below one
         // chord, `√(Kε·reach/2)`: the deepest ladder, at every ε row.
@@ -6203,7 +6202,6 @@ mod mint_rows {
     #[test]
     fn at_an_enclosure_the_seam_is_squared_as_the_difference() {
         use crate::interval::Interval;
-        use crate::real::Bounds;
         use crate::test_support::RawEnds as _;
         let mut rng = fuzz::start("rigid_motion::mint_rows::enclosure_part");
         let ends =

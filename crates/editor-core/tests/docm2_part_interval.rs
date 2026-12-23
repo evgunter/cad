@@ -17,7 +17,7 @@ use editor_core::{
     ProfileDoc, RecipeNodeId, SplitSide, UnitSym, ValuePayload, VarName, apply, evaluate,
 };
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Decide, Interval, Sym, SymBudget, Tol};
+use geom_core::{Decide, Interval, Sym, SymBudget, Tol};
 use topo::Body;
 
 /// `doc` at `Sym<Interval>`, in the caller's session.

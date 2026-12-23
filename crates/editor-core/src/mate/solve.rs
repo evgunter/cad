@@ -1833,7 +1833,7 @@ mod tests {
     fn a_box_spin_reads_one_formula_across_the_negative_x_axis() {
         use crate::mate::SolveScalar;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval, Real, Sym};
+        use geom_core::{Interval, Real, Sym};
         use std::f64::consts::{PI, TAU};
         let at = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
         let bounds = |v: Interval| (v.lo(), v.hi());
@@ -1922,7 +1922,7 @@ mod tests {
     fn a_point_direction_reads_its_angle_however_small_its_length() {
         use crate::mate::SolveScalar;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval, Sym};
+        use geom_core::{Interval, Sym};
         let zero = <Sym<f64> as SolveScalar>::solve_atan2(Sym::opaque(0.0), Sym::opaque(-0.0));
         assert_eq!(zero.value(), 0.0, "an exact zero reads u_ref");
         for (y, x) in [(0.0, 0.0), (1e-300, 0.0), (0.0, -1e-300)] {

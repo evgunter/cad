@@ -16,7 +16,7 @@ use geom_core::solved::{NetLift, admit_net};
 use geom_core::spline::{KnotVector, Knots, Weights};
 use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::TestCertificate;
-use geom_core::{Bounds, Dual64, Interval, Point2, Point3, Real, SpanLocate, Sym};
+use geom_core::{Dual64, Interval, Point2, Point3, Real, SpanLocate, Sym};
 
 fn m(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()

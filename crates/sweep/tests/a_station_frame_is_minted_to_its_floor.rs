@@ -11,7 +11,7 @@ use core::f64::consts::TAU;
 
 use geom::NurbsCurve3;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Point3, Real, RigidMotion, Tol};
+use geom_core::{Interval, Point3, Real, RigidMotion, Tol};
 use profile::SketchPlane;
 
 use crate::common::normal_start_place;

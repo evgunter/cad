@@ -30,7 +30,6 @@
 use crate::common::interval::iv;
 use geom::Surface;
 use geom_brep::SurfaceSide::{self, Inner, Outer};
-use geom_core::Bounds;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Vec3};
 use sweep::blend::Convexity;

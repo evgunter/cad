@@ -16,8 +16,8 @@ mod certified {
     use core::f64::consts::PI;
     use geom_core::Tol;
 
+    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval};
     use sweep::test_support::{ball_poled_y, finished};
     use topo::mass_properties;
 

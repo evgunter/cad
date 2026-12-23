@@ -7784,8 +7784,8 @@ mod tests {
     /// cut (`x < 0`, `y` straddling zero) reads a narrow ray.
     #[test]
     fn the_chord_director_encloses_a_narrow_ray_at_the_interval_scalar() {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval};
         let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
         let cases = [
             ("an ordinary chord", iv(-1.0, -1.0), iv(-1e-12, 1e-12)),
@@ -8164,8 +8164,8 @@ mod tests {
     #[ignore = "an oracle dump; run command in the docs"]
     #[allow(clippy::print_stdout)]
     fn dump_tangent_arcs_for_the_mpmath_oracle() {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval};
         let tau = core::f64::consts::TAU;
         let mut turns: Vec<f64> = (0..=24)
             .map(|k| 10f64.powf(-12.0 + 0.5 * f64::from(k)))

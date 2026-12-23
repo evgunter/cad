@@ -45,7 +45,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use geom::{Curve3, NurbsCurve3};
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::test_support::RawEnds as _;

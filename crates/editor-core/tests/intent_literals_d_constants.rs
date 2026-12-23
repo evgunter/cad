@@ -17,7 +17,7 @@ use editor_core::{
     VarName, VarNameReason, apply, eval, evaluate, load, parse_formula, save,
 };
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::{Interval, Tol};
 
 fn n(name: &'static str) -> VarName {
     VarName::from_static(name)

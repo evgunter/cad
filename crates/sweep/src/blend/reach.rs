@@ -4021,7 +4021,6 @@ mod tests {
     #[allow(clippy::panic)]
     fn a_rings_clip_stands_its_bore_off_the_axis() {
         use super::sheet_clip;
-        use geom_core::Bounds;
         use geom_core::test_support::RawEnds as _;
         let band = band();
         let loops = vec![
@@ -4097,7 +4096,6 @@ mod tests {
     #[allow(clippy::panic)]
     fn the_clip_reads_the_walls_span() {
         use super::sheet_clip;
-        use geom_core::Bounds;
         use geom_core::test_support::RawEnds as _;
         let band = band();
         macro_rules! clip {
@@ -4311,9 +4309,9 @@ mod tests {
     #[test]
     fn a_clip_holds_its_face_at_every_pose() {
         use super::sheet_clip;
+        use geom_core::Real;
         use geom_core::interval::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Real};
         let band = band();
         let origins = [
             Point3::new(0.0, 0.0, 0.0),
@@ -4679,9 +4677,9 @@ mod tests {
     #[test]
     fn tilt_reads_the_chord() {
         use super::tilt;
+        use geom_core::Real;
         use geom_core::interval::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Real};
         let pi = core::f64::consts::PI;
         let iv = |v: Vec3<f64>| {
             Vec3::new(

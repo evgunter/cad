@@ -16,7 +16,7 @@ test_utils::gated_to![
 ];
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Arc2, Bounds, Interval, Point2, Real};
+use geom_core::{Arc2, Interval, Point2, Real};
 use profile::test_support::{arc_verb_loop, bulge_loop};
 use profile::{
     Bulge, ConstructedLoop, ConstructedSegment, Open, PathError, Profile, ProfileLoop, RawLoop,

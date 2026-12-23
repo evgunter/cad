@@ -2335,7 +2335,6 @@ fn piece_on<const D: usize>(
 #[allow(clippy::cast_precision_loss, clippy::expect_used)]
 mod tests {
     use super::span_derivative_scale;
-    use crate::Bounds;
     use crate::dual::Dual;
     use crate::interval::Interval;
     use crate::real::Real;

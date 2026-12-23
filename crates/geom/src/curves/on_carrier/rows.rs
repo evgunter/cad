@@ -300,7 +300,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 #[test]
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real, k_stats::detached};
+    use geom_core::{Interval, Real, k_stats::detached};
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
@@ -359,7 +359,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
 #[test]
 fn a_box_reads_on_from_a_seed_on_the_far_branch() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
@@ -378,7 +378,7 @@ fn a_box_reads_on_from_a_seed_on_the_far_branch() {
 #[test]
 fn a_box_reads_on_from_a_knot_spans_sample() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.125), band());
@@ -455,7 +455,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
 #[test]
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
     let (c, p) = hairpin(1e-10);
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
@@ -853,7 +853,6 @@ fn a_points_distance_within_a_span_is_the_dense_walks_least() {
 #[test]
 fn a_box_about_the_arcs_end_ray_reads_a_floor_no_lower_than_the_clearance() {
     use core::f64::consts::FRAC_PI_2;
-    use geom_core::Bounds as _;
     use geom_core::test_support::RawEnds as _;
     let point = circle();
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
@@ -999,7 +998,7 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 #[test]
 fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real, k_stats::detached};
+    use geom_core::{Interval, Real, k_stats::detached};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let centre = Point3::new(0.0, 0.0, 1.0);
@@ -1071,7 +1070,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
 fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
     use super::Nearest;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real, lift::Embed};
+    use geom_core::{Interval, Real, lift::Embed};
     let thin = |p: Point3<f64>| {
         Point3::new(
             Interval::from_f64(p.x),
@@ -1181,7 +1180,7 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
 fn a_direction_whose_squares_underflow_still_has_an_angle() {
     use super::Nearest;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Real, lift::Embed};
+    use geom_core::{Interval, Real, lift::Embed};
     let tiny = crate::Azimuth::of(1e-170, 0.0);
     assert!(
         !tiny.is_undirected(),

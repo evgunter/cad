@@ -354,8 +354,8 @@ mod tests {
     /// reach, or the point, is read only as one number: no arm at all.
     #[test]
     fn a_reach_one_rounding_wide_reads_the_arm_f64_reads() {
+        use geom_core::Real;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Real};
         fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [T; 2] {
             let c = T::from_f64;
             let chart = dented().fixture_at(c);

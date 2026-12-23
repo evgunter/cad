@@ -10,7 +10,7 @@ use geom::Surface;
 use geom_brep::EdgeDescription;
 use geom_core::Tol;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Real};
+use geom_core::{Interval, Real};
 use profile::RawLoop;
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
