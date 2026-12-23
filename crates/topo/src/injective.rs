@@ -62404,7 +62404,8 @@ mod posed_rows {
     /// Red where the key leaves out any end of the cell's two sides, the
     /// edges or the vertices: two asks that differ in that alone are
     /// presented apart. A
-    /// piece told to read toward an edge is presented afresh and not kept.
+    /// piece told to read toward an edge is presented afresh and not kept,
+    /// and so is one of another surface, boundary, extent, poses or band.
     /// What a level did not read is presented again after the next.
     #[test]
     fn a_kept_presentation_is_told_by_its_cell_and_what_it_is_near() {
@@ -62510,6 +62511,37 @@ mod posed_rows {
             }
         };
         assert_eq!(taken_by(toward).1, none, "toward an edge");
+        // A store asked of another surface, boundary, poses, extent or band
+        // than its first answers for none of them.
+        let (t, c, others) = (sphere(), charted(triangle()), FacePoses::default());
+        let wide = Band::linear_at(Tol::witness(), 1e-3).expect("a band");
+        let ((cell, near), at) = ((cells[0], &nears[0]), band());
+        let (local, ball) = reach(&s, &b, cell);
+        for (what, surface, boundary, whole, face_poses, at) in [
+            ("nothing", &s, &b, false, &faces, at),
+            ("the surface", &t, &b, false, &faces, at),
+            ("the boundary", &s, &c, false, &faces, at),
+            ("the extent", &s, &b, true, &faces, at),
+            ("the poses", &s, &b, false, &others, at),
+            ("the band", &s, &b, false, &faces, wide),
+        ] {
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface,
+                whole,
+                boundary,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let poses = Poses::of(face_poses);
+            let taken = taken_by(|| {
+                let _ = store.present(&piece, &near.0, &near.1, at, &poses);
+            });
+            assert_eq!(taken.1.kept, usize::from(what == "nothing"), "{what}");
+        }
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
