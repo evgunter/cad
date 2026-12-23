@@ -27,3 +27,9 @@ Both, each shown the other's first report and `briefs/fork-volume-bound/round-2.
 - 13:52Z: B's second round, `round-2/B.md`. Moved to A on the allowed side, on the area's two ends, on reversed ends and on the empty body. Session totals after it: 44,590 output, 6,570,875 cache read, 141,139 cache write; the round alone 11,518 output. Served `claude-fable-5-2`.
 
 **Agreed after round 2**, on the final state, on both questions for Ev and on their order. What is left between them is wording, and one small point in the table: which end of the area's enclosure rules out "within ε" (A: the upper, B: the lower). A's is the certified one, since the true area is at most the upper end. Whether the door's four relations become one bounded claim is the implementer's.
+
+## Round 3 (asked 13:57Z)
+
+The text for Ev checked by both; A runs the worked example, B its own probe.
+
+- 14:00Z: A's third round, `round-3/A.md`. The table as predicted, alike at both scalars. Three changes to the text, all taken: `[intrinsic.epsilon]`'s last sentence was false between ε and K·ε (A's own wording), a bound that is the tolerance itself, and the strict questions said by what reads the answer. The orchestrator found that A's round-2 argument from "one fact, two answers" does not hold in general: a rod 20 nm too long fails its length and meets its volume.
