@@ -194,6 +194,16 @@
 //!   on the same rows and joints, so there too the pair rests on this
 //!   bound.
 //!
+//!   **Met by the extent** ([`Boundary::chart_extent`],
+//!   `clearance::past_line`): a row whose stored end lies past the line its
+//!   next edge is on, off their vertex, is read up to that line in the
+//!   face's extent, so a cell just past the line is [`Sheets::Missed`] and
+//!   the row's few points there go unread. Here the bound is made: the
+//!   farthest point of the piece left out, from the vertex's stored point,
+//!   is decided zero at the band. The extent alone reads less of the row.
+//!   Its image, its clips and its zero are what they were, so a cell on the
+//!   face's side of the line reads it as before.
+//!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every
 //!   row read again by tier 3 (`validate_pcurves`). The document door
@@ -1352,7 +1362,11 @@ impl Boundary {
     /// met by the extent (the module docs): it is asked of the piece's own
     /// points, never of how small the overrun is in the chart, which on a
     /// large carrier may be metres.
-    fn chart_extent(&self, surface: &Surface<Interval>, band: Band) -> Option<[(f64, f64); 2]> {
+    pub(crate) fn chart_extent(
+        &self,
+        surface: &Surface<Interval>,
+        band: Band,
+    ) -> Option<[(f64, f64); 2]> {
         use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
         let off = |q: &Option<Point3<Interval>>| {
             q.is_some_and(|q| {
