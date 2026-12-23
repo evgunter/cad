@@ -289,6 +289,8 @@ jobs:
           python3 scripts/fast-set-drift.py --selftest
       - name: closure red-after-merge reporter self-test
         run: python3 scripts/closure-red.py --selftest
+      - name: busy-mode switch self-test
+        run: python3 scripts/ci-busy.py --selftest
       - name: change filter self-test
         if: needs.filter.outputs.run_filter_selftest == 'true'
         run: |
@@ -318,9 +320,9 @@ jobs:
       # each `run:` block to shellcheck and skips them silently when it is
       # missing, so its absence fails here. A composite action's own `run:`
       # blocks are not covered; its `.sh` files are. The `-ignore` is for the
-      # one key actionlint does not know yet, probe.yml's `queue`: 1.7.12, the
-      # newest release on 2026-12-22, still rejects it. Drop it with the pin
-      # bump to a release that accepts the key.
+      # one key actionlint does not know yet, `queue` (probe.yml, closure.yml):
+      # 1.7.12, the newest release on 2026-12-22, still rejects it. Drop it
+      # with the pin bump to a release that accepts the key.
       - name: workflow lint (actionlint, shellcheck)
         run: |
           command -v shellcheck >/dev/null || { echo "::error::no shellcheck on the runner: actionlint would check no run: block"; exit 1; }

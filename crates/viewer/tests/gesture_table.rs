@@ -242,7 +242,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             save_to.with_file_name("forked-anyway.pncad"),
         ),
         SessionOp::SetBodyOn { node, on: false },
-        SessionOp::ShowBefore { node: Some(node) },
+        SessionOp::ShowBefore {
+            nodes: [node].into(),
+        },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
             hidden: true,
@@ -413,6 +415,18 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             name: None,
         },
         SessionOp::SetBundle {
+            placement: node,
+            base: viewer::session::PlacementBase {
+                target: pncad::document::Operand::Var(VarId::WORLD),
+                constraints: Vec::new(),
+            },
+            target: viewer::session::PlaceTarget::space(VarId::WORLD),
+            constraints: pncad::document::stand().bundle(),
+        },
+        SessionOp::PlaceAndSetBundle {
+            body: node.into(),
+            into: VarId::WORLD,
+            copy: node,
             placement: node,
             base: viewer::session::PlacementBase {
                 target: pncad::document::Operand::Var(VarId::WORLD),
@@ -646,6 +660,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // bundle written, each fenced with every other document edit.
         SessionOp::Place { .. } => (61, false),
         SessionOp::SetBundle { .. } => (35, false),
+        // An insert and a bundle written: a document edit, fenced with
+        // every other one.
+        SessionOp::PlaceAndSetBundle { .. } => (82, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
         // An insert door, fenced with every other one.
@@ -1157,6 +1174,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::RemoveConstraint { .. }
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::IntoOwnSpace { .. }
         | SessionOp::SetSlot { .. }
         | SessionOp::SetSlotVariable { .. }
