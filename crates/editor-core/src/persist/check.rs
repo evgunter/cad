@@ -1757,9 +1757,10 @@ impl crate::Say for SnapshotError {
                     f,
                     by.mention(node),
                     format_args!(
-                        "'s section {section} carries no section id: the file was written \
+                        "'s section {} carries no section id: the file was written \
                      before a loft's sections were minted, a format this build no longer \
                      reads. {}",
+                        geom_core::ordinal(*section),
                         crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                     )
                 ),

@@ -70,38 +70,26 @@ fn refused(sections: &[Section]) -> String {
     }
 }
 
-/// Red where a section is numbered from zero, a circle is given a count,
-/// a rounded rectangle's joints are not counted, or a hole is not told
-/// from the outer loop.
+/// The kernel holds vertices and not how they were written, so its own
+/// text counts them and its advice is true of every form. Red where a
+/// section is numbered from zero, a rounded rectangle's joints are not
+/// counted, or a hole is not told from the outer loop.
 #[test]
-fn the_refusal_counts_what_the_author_wrote() {
-    const PAIRED: &str = "a loft joins its sections vertex by vertex, in order from where each \
-                          outline starts, but ";
+fn the_refusal_counts_the_vertices_the_kernel_holds() {
     let rect = || vec![rectangle()];
-    let round = || vec![circle(5.0)];
     let holed = |hole| vec![rectangle(), hole];
     for (sections, says) in [
         (
-            vec![rect(), round()],
-            "section 1 has 4 vertices and section 2 is a circle, which has no \
-             vertices, so it cannot join them. There is no way through yet for a circle",
-        ),
-        (
-            vec![round(), rect()],
-            "section 1 is a circle, which has no vertices, and section 2 has 4 vertices, so it \
-             cannot join them. There is no way through yet for a circle",
+            vec![rect(), vec![circle(5.0)]],
+            "section 1 has 4 vertices and section 2 has 2",
         ),
         (
             vec![rect(), vec![rounded()]],
-            "section 1 has 4 vertices and section 2 has 8. Recourse: add 4 points to \
-             section 1 where the extra vertices of section 2 should join, and start both at \
-             vertices that should join",
+            "section 1 has 4 vertices and section 2 has 8",
         ),
         (
             vec![vec![lens()], rect()],
-            "section 1 has 2 vertices and section 2 has 4. Recourse: add 2 points to \
-             section 1 where the extra vertices of section 2 should join, and start both at \
-             vertices that should join",
+            "section 1 has 2 vertices and section 2 has 4",
         ),
         (
             vec![
@@ -109,20 +97,24 @@ fn the_refusal_counts_what_the_author_wrote() {
                 rect(),
                 vec![polygon(&[(-9.0, -4.0), (9.0, -4.0), (0.0, 4.0)])],
             ],
-            "section 1 has 4 vertices and section 3 has 3. Recourse: add 1 point to \
-             section 3 where the extra vertex of section 1 should join, and start both at \
-             vertices that should join",
+            "section 1 has 4 vertices and section 3 has 3",
         ),
         (
             vec![
                 holed(circle(2.0)),
                 holed(polygon(&[(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)])),
             ],
-            "hole 1 of section 1 is a circle, which has no vertices, and hole 1 of section 2 has 3 \
-             vertices, so it cannot join them. There is no way through yet for a circle",
+            "loop 1 of section 1 has 2 vertices and loop 1 of section 2 has 3",
         ),
     ] {
-        assert_eq!(refused(&sections), format!("{PAIRED}{says}"));
+        assert_eq!(
+            refused(&sections),
+            format!(
+                "a loft joins its sections vertex by vertex, in order from where each outline \
+                 starts, but {says}. Recourse: give both as many vertices (a circle by \
+                 `circle_split`), and start both at vertices that should join"
+            )
+        );
     }
     assert_eq!(
         refused(&[holed(circle(2.0)), rect()]),

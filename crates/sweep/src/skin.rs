@@ -99,8 +99,8 @@ use geom_core::Tol;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
 use geom_core::{
     Arc2, Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE,
-    Lever, MOVE_RECOURSE, MarginDiag, NOT_YET_ENDING, Point2, Point3, RANGE_ENDING, Real,
-    RigidMotion, Share, Sign, TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
+    Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
+    TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
 };
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
@@ -481,8 +481,6 @@ pub enum SectionMismatch {
         /// Which loop, in canonical order (the outer first, the holes as
         /// written).
         loop_index: usize,
-        /// How many loops each section has.
-        loops: usize,
         /// The first section's loop.
         first: LoopOutline,
         /// The disagreeing section's loop.
@@ -490,34 +488,41 @@ pub enum SectionMismatch {
     },
 }
 
-/// **A loop as a loft pairs it**: how many vertices it holds, and
-/// whether it is a circle no one wrote them on.
+/// **A loop as a loft pairs it, and as its author can change it.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoopOutline {
     /// How many vertices the loop holds.
     pub vertices: usize,
-    /// Whether the loop is a circle whose vertices are its lowering's.
-    /// [`Self::of`] reads it off the geometry; a caller that holds the
-    /// loop as written says it from there.
-    pub circle: bool,
+    /// How the loop is written.
+    pub form: LoopForm,
+    /// The number a sentence tells the loop from its section's others
+    /// by, or `None` where there is no other.
+    pub number: Option<usize>,
+}
+
+/// **How a loop is written**, which decides what can give it more
+/// vertices. The kernel holds vertices and segments alone, so only a
+/// caller that holds the written loop says more than [`Self::Unsaid`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopForm {
+    /// The kernel's own reading: vertices, however they were written.
+    Unsaid,
+    /// A `circle`: its vertices are its lowering's, not its author's.
+    Circle,
+    /// A `circle_split`: as many arcs as it is given, from its phase.
+    SplitCircle,
+    /// A `rectangle`: one step, which takes no point and starts at one
+    /// corner.
+    Rectangle,
+    /// A path, one step after another.
+    Path,
 }
 
 impl LoopOutline {
-    /// `lp`'s. A circle is the loop a `circle` lowers to: a full turn, or
-    /// two arcs smooth at both joints, which only two arcs of one circle
-    /// are. One written with two vertices (`circle_split`) lowers to the
-    /// same loop, so it reads as a circle here.
-    fn of<T: Real>(lp: &profile::ValidatedLoop<T>) -> Self {
-        let vertices = lp.vertices().len();
-        let arcs = lp
-            .segments()
-            .iter()
-            .all(|s| matches!(s.kind, profile::SegmentKind::Arc { .. }));
-        let smooth = lp.tangent_joints().len() == vertices && lp.cusp_joints().is_empty();
-        Self {
-            vertices,
-            circle: lp.is_full_turn() || (vertices == 2 && arcs && smooth),
-        }
+    /// Whether it takes any count of vertices by being split: a circle,
+    /// a split circle, and the one-vertex loop, which is a full turn.
+    fn splits(self) -> bool {
+        matches!(self.form, LoopForm::Circle | LoopForm::SplitCircle) || self.vertices == 1
     }
 }
 
@@ -532,9 +537,9 @@ impl SectionMismatch {
     /// one's. The kernel's own `Display` numbers them and a document
     /// names their profiles, so both say one thing.
     ///
-    /// No recourse here twists the loft: a point goes where it should
-    /// join, both loops start at vertices that should join, and a
-    /// circle, which has no vertex to start from, is offered none.
+    /// The recourse is the change the loop's form admits
+    /// ([`LoopForm`]), and it always aims the changed loop's start:
+    /// equal counts from starts that face apart build a twisted body.
     ///
     /// # Errors
     ///
@@ -557,62 +562,104 @@ impl SectionMismatch {
                 )
             }
             Self::Vertices {
-                loop_index,
-                loops,
-                first: a,
-                this: b,
+                first: a, this: b, ..
             } => {
                 let loop_of = |out: &mut W, is_first: bool| {
-                    match (loops, loop_index) {
-                        (1, _) => {}
-                        (_, 0) => out.write_str("the outer loop of ")?,
-                        (_, hole) => write!(out, "hole {hole} of ")?,
+                    if let Some(number) = if is_first { a.number } else { b.number } {
+                        write!(out, "loop {number} of ")?;
                     }
                     if is_first { first(out) } else { this(out) }
-                };
-                // Two circles differ only in how they are cut, so the cuts
-                // are said.
-                let one_circle = a.circle != b.circle;
-                let has = |out: &mut W, outline: LoopOutline| {
-                    if one_circle && outline.circle {
-                        out.write_str(" is a circle, which has no vertices,")
-                    } else {
-                        write!(
-                            out,
-                            " has {}",
-                            counted(outline.vertices, "vertex", "vertices")
-                        )
-                    }
                 };
                 out.write_str(
                     "a loft joins its sections vertex by vertex, in order from where each \
                      outline starts, but ",
                 )?;
                 loop_of(out, true)?;
-                has(out, a)?;
-                out.write_str(" and ")?;
-                loop_of(out, false)?;
-                if one_circle {
-                    has(out, b)?;
-                    out.write_str(if b.circle { " so" } else { ", so" })?;
-                    return write!(out, " it cannot join them. {NOT_YET_ENDING} for a circle");
+                let holds = |n| counted(n, "vertex", "vertices");
+                match (a.form, b.form) {
+                    (LoopForm::Circle, _) => {
+                        write!(
+                            out,
+                            " is a circle, with no vertices of its own to join the {} of ",
+                            holds(b.vertices)
+                        )?;
+                        loop_of(out, false)?;
+                        out.write_str(" to")?;
+                    }
+                    (_, LoopForm::Circle) => {
+                        write!(out, " has {} and ", holds(a.vertices))?;
+                        loop_of(out, false)?;
+                        write!(
+                            out,
+                            " is a circle, with no vertices of its own to join {} to",
+                            if a.vertices == 1 { "it" } else { "them" }
+                        )?;
+                    }
+                    _ => {
+                        write!(out, " has {} and ", holds(a.vertices))?;
+                        loop_of(out, false)?;
+                        write!(out, " has {}", b.vertices)?;
+                    }
                 }
-                write!(out, " has {}", b.vertices)?;
-                let short = a.vertices.abs_diff(b.vertices);
-                let first_is_short = a.vertices < b.vertices;
-                write!(
-                    out,
-                    ". Recourse: add {} to ",
-                    counted(short, "point", "points")
-                )?;
-                loop_of(out, first_is_short)?;
-                write!(
-                    out,
-                    " where the extra {} of ",
-                    if short == 1 { "vertex" } else { "vertices" }
-                )?;
-                loop_of(out, !first_is_short)?;
-                out.write_str(" should join, and start both at vertices that should join")
+                out.write_str(". Recourse: ")?;
+                if a.form == LoopForm::Unsaid || b.form == LoopForm::Unsaid {
+                    return out.write_str(
+                        "give both as many vertices (a circle by `circle_split`), and start \
+                         both at vertices that should join",
+                    );
+                }
+                // The loop to change: one that splits, whatever its
+                // count, else the one short of vertices.
+                let first_changes = if a.splits() == b.splits() {
+                    a.vertices < b.vertices
+                } else {
+                    a.splits()
+                };
+                let (from, to) = if first_changes { (a, b) } else { (b, a) };
+                let short = to.vertices.saturating_sub(from.vertices);
+                match from.form {
+                    LoopForm::SplitCircle => {
+                        out.write_str("split ")?;
+                        loop_of(out, first_changes)?;
+                        write!(out, " into {} arcs, turned to start", to.vertices)?;
+                    }
+                    _ if from.splits() => {
+                        out.write_str("write ")?;
+                        loop_of(out, first_changes)?;
+                        write!(
+                            out,
+                            " as a split circle of {} arcs, turned to start",
+                            to.vertices
+                        )?;
+                    }
+                    form => {
+                        if form == LoopForm::Rectangle {
+                            out.write_str("draw ")?;
+                            loop_of(out, first_changes)?;
+                            write!(
+                                out,
+                                " as a path with {short} more {}",
+                                if short == 1 { "point" } else { "points" }
+                            )?;
+                        } else {
+                            write!(out, "add {} to ", counted(short, "point", "points"))?;
+                            loop_of(out, first_changes)?;
+                        }
+                        write!(
+                            out,
+                            " where the extra {} of ",
+                            if short == 1 { "vertex" } else { "vertices" }
+                        )?;
+                        loop_of(out, !first_changes)?;
+                        out.write_str(if form == LoopForm::Rectangle {
+                            " should join, starting"
+                        } else {
+                            " should join, and start it"
+                        })?;
+                    }
+                }
+                out.write_str(" where it should join the start of ")?;
+                loop_of(out, !first_changes)
             }
         }
     }
@@ -1913,14 +1960,18 @@ pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result
             });
         }
         for (l, (first, this)) in validated[0].loops().iter().zip(s.loops()).enumerate() {
+            let outline = |lp: &profile::ValidatedLoop<T>| LoopOutline {
+                vertices: lp.vertices().len(),
+                form: LoopForm::Unsaid,
+                number: (loops > 1).then_some(l),
+            };
             if this.vertices().len() != first.vertices().len() {
                 return Err(SkinError::SectionShapeMismatch {
                     section: i,
                     mismatch: SectionMismatch::Vertices {
                         loop_index: l,
-                        loops,
-                        first: LoopOutline::of(first),
-                        this: LoopOutline::of(this),
+                        first: outline(first),
+                        this: outline(this),
                     },
                 });
             }

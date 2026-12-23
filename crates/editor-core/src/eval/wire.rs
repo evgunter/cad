@@ -2320,25 +2320,40 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         written: pre.written.clone(),
         pieces: pre.pieces.clone(),
         edge_radii: edge_radii(program, pre),
-        circles: written_circles(program, pre),
+        forms: written_forms(program, pre),
         frame,
         frame_datum,
     }))
 }
 
-/// **Which canonical loops were written as a `circle`**
-/// ([`ProfileValue::circles`]), a block's by the loop it repeats.
-fn written_circles(program: &ProfileProgram, pre: &ProfilePre) -> Vec<bool> {
+/// **How each canonical loop is written** ([`ProfileValue::forms`]), a
+/// block's as the loop it repeats.
+fn written_forms(
+    program: &ProfileProgram,
+    pre: &ProfilePre,
+) -> Vec<(sweep::LoopForm, Option<usize>)> {
     use crate::program::LoopProgram as L;
+    fn form<S>(program: &L<S>) -> sweep::LoopForm {
+        match program {
+            L::Circle { .. } => sweep::LoopForm::Circle,
+            L::CircleSplit { .. } => sweep::LoopForm::SplitCircle,
+            L::Rectangle { .. } => sweep::LoopForm::Rectangle,
+            L::Chain(_) => sweep::LoopForm::Path,
+            L::Each { body, .. } => form(body),
+        }
+    }
     pre.naming
         .loops
         .iter()
         .map(|anchor| {
-            let written = pre.written.loop_(anchor.kernel_loop as usize);
-            let program = written.and_then(|at| program.loops.get(at.loop_() as usize));
-            match program {
-                Some(L::Each { body, .. }) => matches!(**body, L::Circle { .. }),
-                Some(form) => matches!(form, L::Circle { .. }),
+            let written = pre
+                .written
+                .loop_(anchor.kernel_loop as usize)
+                .map(|at| at.loop_() as usize);
+            match written.and_then(|at| Some((at, program.loops.get(at)?))) {
+                Some((at, program_loop)) => {
+                    (form(program_loop), (program.loops.len() > 1).then_some(at))
+                }
                 None => unreachable!(
                     "kernel loop {} has no written loop: the anchor names a loop the program \
                      drew",
@@ -6363,10 +6378,9 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     ))
 }
 
-/// `error`, its loops told as they were written: the kernel reads a
-/// circle off the geometry, where one written with vertices of its own
-/// (`circle_split`, or two arcs) looks the same, and the document holds
-/// which it is ([`ProfileValue::circles`]).
+/// `error`, its loops told as they are written ([`ProfileValue::forms`]),
+/// which the kernel does not hold: `circle` and `circle_split` in two are
+/// the same two arcs to it.
 fn as_written<T: Decide>(
     mut error: sweep::SkinError,
     values: &[Arc<ProfileValue<T>>],
@@ -6382,8 +6396,9 @@ fn as_written<T: Decide>(
             },
     } = &mut error
     {
-        first.circle = values[0].circles[*loop_index];
-        this.circle = values[*section].circles[*loop_index];
+        for (outline, section) in [(first, 0), (this, *section)] {
+            (outline.form, outline.number) = values[section].forms[*loop_index];
+        }
     }
     error
 }

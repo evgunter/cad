@@ -1,6 +1,6 @@
-//! Review rows for the loft's mismatch refusal (PR 9820): the sentence
-//! over a matrix of sections, the memo, and the split circle a person
-//! can loft to today.
+//! A document's refusal of a loft whose outlines have different vertex
+//! counts: the sentence over a matrix of outlines, the memo, and the
+//! change it asks for, followed for each form a loop is written in.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -127,7 +127,9 @@ fn semicircles() -> Loop {
     ])
 }
 
-/// Every pair of outlines, printed; and the claims every sentence keeps.
+/// Every pair of outlines, printed; and the claims every sentence keeps:
+/// a circle is given no count, every other loop its own, and every
+/// recourse aims the changed loop's start.
 #[test]
 fn the_sentence_over_a_matrix_of_outlines() {
     let tri = || poly(&[(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)]);
@@ -145,15 +147,17 @@ fn the_sentence_over_a_matrix_of_outlines() {
         for (b, fb, nb) in &makes {
             let text = of(vec![vec![fa()], vec![fb()]]);
             println!("{a} / {b}: {text}");
-            let ok = match (na, nb) {
-                (None, None) => text == "BUILDS",
-                (None, Some(_)) | (Some(_), None) => {
-                    text == "BUILDS" || text.contains("is a circle, which has no vertices")
-                }
-                (Some(x), Some(y)) if x != y => {
-                    text.contains(&format!("add {} point", x.abs_diff(*y)))
-                }
-                _ => !text.contains("vertex by vertex"),
+            let ok = if na.unwrap_or(2) == nb.unwrap_or(2) {
+                !text.contains("vertex by vertex")
+            } else {
+                text.contains("starts, but \"A\"")
+                    && text.contains("where it should join the start of")
+                    && text.contains("is a circle, with no vertices of its own")
+                        == (na.is_none() || nb.is_none())
+                    && [na, nb].into_iter().flatten().all(|n| {
+                        text.contains(&format!("has {n}"))
+                            || text.contains(&format!("join the {n} vertices of"))
+                    })
             };
             if !ok {
                 wrong.push(format!("{a} / {b}: {text}"));
@@ -161,6 +165,135 @@ fn the_sentence_over_a_matrix_of_outlines() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **The recourse is the one the loop's form admits, and following it
+/// builds a loft that does not twist.** Each row: a pair refused, what
+/// the refusal asks, and the pair with that change made. Red where the
+/// refusal asks a loop for what its form cannot take, where the change
+/// does not build, or where a strut turns past an eighth turn.
+#[test]
+fn each_form_is_asked_for_what_it_can_take() {
+    // The rectangle's start, its lower-left corner, as an angle.
+    let corner = -PI + FRAC_PI_2 / 2.0;
+    let square = regular(4, 2.0_f64.sqrt(), corner);
+    let arcs = |n| regular(n, 1.0, corner);
+    let eight = arcs(8);
+    // The square with a point on each side.
+    let sided: Vec<_> = (0..4)
+        .flat_map(|k| {
+            let (p, q) = (square[k], square[(k + 1) % 4]);
+            [p, ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0)]
+        })
+        .collect();
+    type Row = (
+        &'static str,
+        Loop,
+        Loop,
+        &'static str,
+        (Loop, Vec<(f64, f64)>),
+        (Loop, Vec<(f64, f64)>),
+    );
+    let on_square = || (rect(2.0), square.clone());
+    let as_split = |n| (split(1.0, n, corner), arcs(n));
+    let rows: Vec<Row> = vec![
+        (
+            "a circle",
+            rect(2.0),
+            circle(1.0),
+            "write \"B\" as a split circle of 4 arcs, turned to start where it should \
+             join the start of \"A\"",
+            on_square(),
+            as_split(4),
+        ),
+        (
+            "a circle first",
+            circle(1.0),
+            poly(&eight),
+            "write \"A\" as a split circle of 8 arcs, turned to start where it should \
+             join the start of \"B\"",
+            as_split(8),
+            (poly(&eight), eight.clone()),
+        ),
+        (
+            "a split circle with too few arcs",
+            rect(2.0),
+            split(1.0, 3, 0.0),
+            "split \"B\" into 4 arcs, turned to start where it should join the start of \
+             \"A\"",
+            on_square(),
+            as_split(4),
+        ),
+        (
+            "a split circle with too many arcs",
+            split(1.0, 6, 0.0),
+            rect(2.0),
+            "split \"A\" into 4 arcs, turned to start where it should join the start of \
+             \"B\"",
+            as_split(4),
+            on_square(),
+        ),
+        (
+            "a rectangle",
+            rect(2.0),
+            poly(&eight),
+            "draw \"A\" as a path with 4 more points where the extra vertices of \"B\" should join, \
+             starting where it should join the start of \"B\"",
+            (drawn(&sided, true), sided.clone()),
+            (poly(&eight), eight.clone()),
+        ),
+        (
+            "a path",
+            poly(&eight),
+            poly(&square),
+            "add 4 points to \"B\" where the extra vertices of \"A\" should join, and start it \
+             where it should join the start of \"A\"",
+            (poly(&eight), eight.clone()),
+            (drawn(&sided, true), sided.clone()),
+        ),
+    ];
+    for (name, first, this, asks, a, b) in rows {
+        let text = of(vec![vec![first], vec![this]]);
+        assert!(
+            untagged(&text).ends_with(&format!(". Recourse: {asks}")),
+            "{name}: {text}"
+        );
+        assert_eq!(of(vec![vec![a.0], vec![b.0]]), "BUILDS", "{name}");
+        for (&p, &q) in a.1.iter().zip(&b.1) {
+            assert!(
+                apart(p, q) < FRAC_PI_2 / 2.0,
+                "{name}: {p:?} to {q:?} turns"
+            );
+        }
+    }
+}
+
+/// `text` with the tag after each label left out.
+fn untagged(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("\" (") {
+        out.push_str(before);
+        out.push('"');
+        rest = after.split_once(')').expect("a tag closes").1;
+    }
+    out + rest
+}
+
+/// **A point on a straight side drawn by `line to` is refused by the
+/// profile, whose refusal says how to continue straight.** Red where it
+/// names only the turn's levers.
+#[test]
+fn a_point_on_a_side_by_line_to_is_told_to_continue_straight() {
+    let mut side = regular(4, 2.0_f64.sqrt(), -PI * 0.75);
+    side.insert(1, (0.0, -1.0));
+    let doc = ProfileDoc::empty_derived("loft-review-side", Tol::witness());
+    let (doc, id) = profile(doc, vec![drawn(&side, false)], Some("A"));
+    let text = said(&doc, &run(&doc, &EvalOptions::default()), id);
+    assert!(
+        text.contains("to continue straight, .continue_to(p)"),
+        "{text}"
+    );
 }
 
 /// Holes, three sections, blocks, and holes written before the outer.
@@ -176,8 +309,12 @@ fn the_sentence_over_holes_and_three_sections() {
         vec![rect(4.0), hole_sq()],
     ]);
     println!("hole first: {first}");
+    // Each side's loop by its own profile's number: A wrote its hole
+    // first.
     assert!(
-        first.contains("hole 1 of \"A\"") && first.contains("is a circle"),
+        first.contains("loop 0 of \"A\"")
+            && first.contains("loop 1 of \"B\"")
+            && first.contains("is a circle"),
         "{first}"
     );
     let last = of(vec![vec![rect(4.0)], vec![rect(3.0)], vec![circle(1.0)]]);
@@ -191,7 +328,7 @@ fn the_sentence_over_holes_and_three_sections() {
         vec![rect(4.0), at(-1.0, &c), at(1.0, &s)],
     ]);
     println!("second hole: {second}");
-    assert!(second.contains("hole 2 of \"A\""), "{second}");
+    assert!(second.contains("loop 2 of \"A\""), "{second}");
 }
 
 /// A hole repeated with `each` is a circle by the loop it repeats.
@@ -220,7 +357,7 @@ fn a_repeated_circle_hole_reads_as_a_circle() {
     let text = said(&doc, &run(&doc, &EvalOptions::default()), l);
     println!("each: {text}");
     assert!(
-        text.contains("hole 1 of \"A\"") && text.contains("is a circle"),
+        text.contains("loop 1 of \"A\"") && text.contains("is a circle"),
         "{text}"
     );
 }
@@ -273,8 +410,8 @@ fn a_circle_split_after_a_landed_run_is_counted_afresh() {
 
 /// **There is a way through for a circle, and a person has the verb for
 /// it** ("split circle", `n = 4`, phase -0.75 pi rad): it lofts to the
-/// square, untwisted, either way up. RED at 364bd70bb9 on
-/// the last claim: the refusal says there is no way through.
+/// square, untwisted, either way up, and the refusal does not say there
+/// is none.
 #[test]
 fn a_circle_split_at_the_corners_lofts_to_the_square() {
     // A rectangle starts at its lower-left corner: -135 degrees.
@@ -292,7 +429,7 @@ fn a_circle_split_at_the_corners_lofts_to_the_square() {
 
 /// **A `rectangle` holds no points to add to**: its one row is the whole
 /// loop (the pane greys "Insert step after" there), and its start is
-/// fixed. RED at 364bd70bb9: the refusal asks for points on it.
+/// fixed.
 #[test]
 fn a_rectangle_is_not_asked_for_points_it_cannot_take() {
     let said = of(vec![vec![rect(2.0)], vec![poly(&regular(8, 1.0, 0.0))]]);
@@ -300,8 +437,7 @@ fn a_rectangle_is_not_asked_for_points_it_cannot_take() {
 }
 
 /// **An unstationed section is numbered as the pane numbers it**: the
-/// loft's second section is "section 2". RED at 364bd70bb9, which says
-/// "section 1" (`edit.rs`, `LoftFault::EmptyStation`).
+/// loft's second section is "section 2" (`LoftFault::EmptyStation`).
 #[test]
 fn an_unstationed_section_is_numbered_from_one() {
     let doc = ProfileDoc::empty_derived("loft-review-station", Tol::witness());

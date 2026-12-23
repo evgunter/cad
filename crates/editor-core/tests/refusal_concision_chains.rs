@@ -3752,8 +3752,13 @@ fn skinned(error: sweep::SkinError) -> NodeErrorKind {
 }
 
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
+    use sweep::LoopForm as F;
     use sweep::{SectionMismatch::Vertices, SkinError as E};
-    let outline = |vertices, circle| sweep::LoopOutline { vertices, circle };
+    let outline = |vertices, form, number| sweep::LoopOutline {
+        vertices,
+        form,
+        number,
+    };
     let mismatched = |mismatch| E::SectionShapeMismatch {
         section: 2,
         mismatch,
@@ -3764,18 +3769,48 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             "SectionShapeMismatch",
             mismatched(Vertices {
                 loop_index: 1,
-                loops: 3,
-                first: outline(4, false),
-                this: outline(9, false),
+                first: outline(4, F::Path, Some(1)),
+                this: outline(9, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(kernel)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Unsaid, Some(1)),
+                this: outline(9, F::Unsaid, Some(1)),
             }),
         ),
         (
             "SectionShapeMismatch(circle)",
             mismatched(Vertices {
-                loop_index: 0,
-                loops: 1,
-                first: outline(4, false),
-                this: outline(2, true),
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(2, F::Circle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle first)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(2, F::Circle, Some(1)),
+                this: outline(4, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(split)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(7, F::SplitCircle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(rectangle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(8, F::Path, Some(2)),
             }),
         ),
         (

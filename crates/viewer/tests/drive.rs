@@ -146,13 +146,27 @@ mod driven {
         assert_eq!(
             headline,
             "a loft joins its sections vertex by vertex, in order from where each outline \
-             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, which has no \
-             vertices, so it cannot join them. There is no way through yet for a circle"
+             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, with no vertices \
+             of its own to join them to. Recourse: write Profile 2 as a split circle of 4 \
+             arcs, turned to start where it should join the start of Profile 1"
         );
-        let shown = driver.dump();
-        assert!(
-            shown.contains("which has no") && !shown.contains("section 0"),
-            "Properties draws it: {shown}"
+        // The viewport's card paints the same sentence, so each surface
+        // is told by where it stands.
+        let viewport = driver.viewport().expect("the viewport is drawn");
+        let sentences: Vec<(bool, &str)> = driver
+            .screen()
+            .iter()
+            .filter(|landed| landed.text.contains("vertex by vertex"))
+            .map(|landed| {
+                let at = landed.visible().expect("the sentence is on screen");
+                (viewport.contains_rect(at), landed.text.as_str())
+            })
+            .collect();
+        let in_properties = format!("Loft 1 failed: {headline}");
+        assert_eq!(
+            sentences,
+            [(false, in_properties.as_str()), (true, headline.as_str())],
+            "Properties, then the card"
         );
     }
 
