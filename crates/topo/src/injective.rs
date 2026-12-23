@@ -24322,8 +24322,6 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
 fn on_one_plane(r: &Rim, s: &Rim) -> bool {
     let stated = matches!((&r.stated, &s.stated), (Some(a), Some(b)) if one_stated_conic(a, b));
     let lifted = matches!((&r.arc, &s.arc), (Some((a, _)), Some((b, _))) if one_plane(a, b));
-        return lifted;
-    }
     stated || lifted
 }
 
