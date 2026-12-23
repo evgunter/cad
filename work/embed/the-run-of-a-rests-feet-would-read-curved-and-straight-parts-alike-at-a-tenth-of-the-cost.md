@@ -52,9 +52,34 @@ from the trim, so a rest takes tens of pieces.
 
 **What it would replace:** `by_projection` and `by_placement` both.
 
-**What it needs.**
-- A reach local to the piece on a cone, where
-  `cell_region::one_disc_radius` answers `None`, so `by_placement` declines
-  at once. `embed/near-region-singular-charts` states one.
-- The danger is a rest cleared that comes back to the face. None was seen,
-  and no body made to show one was asked: the pinch, and the returning edge.
+## Built (2026-12-23, `embed/rest-feet-run`)
+
+`part_distance::by_feet` (`crates/topo/src/clearance/part_distance.rs`)
+replaces `by_projection` and `by_placement`, for points, parts and rests.
+
+**Why a foot off the face clears.** The carrier points within the band of a
+point of the part are one connected set (`cell_region::cuts_in_one_piece`,
+which gives a cone a reach local to the piece). The trim is past the band
+from the point, so none of them is on it, and they lie on one side of it
+together with the point's nearest carrier point, its foot. The first design
+went by the line to the nearest face point being square to the carrier; that
+needs one foot and a smooth carrier, and this needs neither.
+
+**Why one station places a run.** Each piece's feet lie in a connected set
+that misses every stop past its error (`cell_region::near_is_free`, whose
+stop-clearing step is `cell_region::clears_every_stop`). Consecutive pieces
+share an end, whose foot is in both sets.
+
+**What it decides, against the two it replaces** (both asked side by side of
+every part, `f64` and `Interval`):
+
+| bodies | asks | decided by the old and not the new | by the new and not the old |
+|---|---|---|---|
+| topo's rest, near-run, notch, tongue, stratum and vertex-alone rows | 51 472 | 0 | 185 |
+| sweep's `ci` rows | 314 | 0 | 0 |
+
+No ask was decided two ways. On topo's rows the readings take 10.8 s in all
+against 23.7 s.
+
+**Rows** (`part_distance/feet_rows.rs`): each a clear beside a near miss,
+with its distance in closed form, at rest and moved.

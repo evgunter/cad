@@ -156,8 +156,11 @@ fn top_of(prism: &fixtures::Prism<f64>) -> FaceKey {
 /// band of the part and nothing is asked; so the danger is a part that is
 /// low on the one side, high across, and low on the other.
 ///
-/// Red where a run hands its side on past a piece that stands clear, where
-/// a run is not placed, and where a piece is read at its ends or its middle.
+/// Red where a run hands its side on past a piece that stands clear; where
+/// a set clears no edge of the trim (the line down over the face is then
+/// one piece, on its middle's side); and where a set is read at no reach
+/// (the shallow curve is then one piece, which stands off the edge and
+/// whose feet do not).
 #[test]
 fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
     let b = band().escalate();
@@ -187,6 +190,16 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
             (-1.0, 1.0),
         )
     };
+    // A cubic whose middle's foot is 0.41 outside the edge, over which it
+    // stands about 0.005, down to `h` over the face.
+    let shallow = |h: f64| {
+        Part::Cubic([
+            over(0.5, -0.9, 0.02),
+            over(0.5, -0.6, 0.02),
+            over(0.5, -0.3, 0.02),
+            over(0.5, 0.3, h),
+        ])
+    };
     let rows = [
         (
             "beside the edge, low",
@@ -209,6 +222,30 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
         (
             "low outside, up, across, down half a band over the face",
             cubic((0.3, 0.5 * b)),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a line from high outside down to two bands over the face",
+            Part::Line(over(0.5, -0.9, 0.5), over(0.5, 0.3, 2.0 * b)),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a line from high outside down to half a band over the face",
+            Part::Line(over(0.5, -0.9, 0.5), over(0.5, 0.3, 0.5 * b)),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a shallow curve in over the edge, two bands over the face",
+            shallow(2.0 * b),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a shallow curve in over the edge, half a band over the face",
+            shallow(0.5 * b),
             0.5 * b,
             Want::InBand,
         ),
@@ -248,7 +285,11 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
     // `y = 0`, over which its arc stands; from the arc's circle in
     // `x = 1/2`, that is the edge's distance from the centre less a half.
     let mut rows = rows;
-    rows[5].2 = 0.5_f64.hypot(0.5 + 0.5 * b) - 0.5;
+    let dip = rows
+        .iter_mut()
+        .find(|row| row.0 == "a dip outside")
+        .unwrap();
+    dip.2 = 0.5_f64.hypot(0.5 + 0.5 * b) - 0.5;
     let wrong = every_row(&cube.body, top_of(&cube), &rows);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -412,12 +453,17 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
 ///   circle half a band off its middle refuses, and a point on the axis `1.2`
 ///   bands over the apex, `1.2 sin 20°` of a band from the cone all round,
 ///   is handed on: the carrier within the band of it holds the apex.
+/// - The cone of half angle 60°: a point whose foot lies on the other nappe
+///   of the double cone, off the face, while the face's own nappe stands
+///   0.84 of a band from it, is handed on. The carrier within the band of it
+///   is two pieces.
 /// - The unit sphere's cap below `z = -1/2`: an arc over the north pole,
 ///   down to a band and a half short of the rim either side, clears; one
 ///   through the south pole half a band off refuses.
 ///
 /// Red where the cone is read with no reach of its own (every row on it is
-/// handed on), and where the point over the apex is placed by one foot.
+/// handed on), and where a set is placed that is not shown to be one piece
+/// (the point between the nappes then clears).
 #[test]
 fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI, TAU};
@@ -461,6 +507,21 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
             ),
         ],
     );
+    // The cone of half angle 60°: a point a tenth of a band under its
+    // apex's plane and 1.5 bands out, nearer the other nappe of the double
+    // cone, on which the face is not, than the face's own.
+    let wide = 60.0_f64.to_radians();
+    let (flat, flat_cap) = fixtures::cone_cap(wide, 1.0, tol());
+    wrong.extend(every_row(
+        &flat,
+        flat_cap,
+        &[(
+            "between the two nappes",
+            Part::Point(p(1.5 * b, 0.0, -0.1 * b)),
+            (1.5 * wide.cos() + 0.1 * wide.sin()) * b,
+            Want::HandedOn,
+        )],
+    ));
     let (ball, south) = fixtures::sphere_cap(-0.5, tol());
     // The meridian circle in `y = 0`, its angle from the north pole.
     let meridian = |r: f64, span: (f64, f64)| {
@@ -492,9 +553,10 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
 /// cube left at the scaffolding door, its edges carrying no locus: a line
 /// over its top's plane by half a band with its feet 0.95 of a band outside
 /// the edge stands past the band and is handed on, its feet within the band
-/// of a stop; with its feet two bands outside it clears.
+/// of a stop; so is one that starts half outside, whose station the door
+/// places; with its feet two bands outside a line clears.
 ///
-/// Red where such a stop is read at no error: the first is then cleared by
+/// Red where such a stop is read at no error: the second is then cleared by
 /// a trim whose own place is not known so finely.
 #[test]
 fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
@@ -518,6 +580,15 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
             (
                 "0.95 of a band out",
                 beside(0.95),
+                0.95_f64.hypot(0.5) * b,
+                Want::HandedOn,
+            ),
+            (
+                "from half out to 0.95 of a band out",
+                Part::Line(
+                    p(0.5, -0.5, 1.0 + 0.5 * b),
+                    p(0.5, -0.95 * b, 1.0 + 0.5 * b),
+                ),
                 0.95_f64.hypot(0.5) * b,
                 Want::HandedOn,
             ),
