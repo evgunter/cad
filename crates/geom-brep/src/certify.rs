@@ -8458,7 +8458,7 @@ mod tests {
     }
 
     /// [`d2_iso_delta`], or the certification's refusal: an anchor past
-    /// the run's rounding reach stores its line's origin past it, and
+    /// the band's scaled box stores its line's origin past it, and
     /// check 0 refuses it (the geom-core README, "Stored lengths").
     fn d2_iso_certified(anchor: f64) -> Result<(i64, ChartCurve<f64>), CertifyError> {
         // Fixture "nurbs-iso": an iso curve of a described NURBS
@@ -8542,15 +8542,14 @@ mod tests {
         Ok((iso_delta, iso_chart))
     }
 
-    /// Whether `anchor` stores the iso fixture's line origin past the
-    /// rounding reach of the band it is certified under (`d2_band`'s,
-    /// whose zero is 1e-9 at every run ε, so 2.53e6 m), where its
-    /// certification refuses at check 0. Pins the refusal for such an
-    /// anchor.
+    /// Whether `anchor` stores the iso fixture's line origin (about
+    /// `anchor` along z) past the scaled box of the band it is certified
+    /// under (`d2_band`'s, whose zero is 1e-9 at every run ε, so about
+    /// 731 km), where its certification refuses at check 0. Pins the
+    /// refusal for such an anchor.
     fn d2_past_the_reach(anchor: f64) -> bool {
         let band = d2_band(2.5e-10);
-        let reach = geom_core::tolerance::rounding_reach(band.zero(), band.k());
-        let past = anchor > 0.5 * reach;
+        let past = anchor > geom_core::tolerance::stored_extent_bound(band.zero(), band.k());
         if past {
             let got = d2_iso_certified(anchor).map(|_| ());
             assert!(
@@ -8711,9 +8710,10 @@ mod tests {
                 0x3fd5_5555_5555_5145,
             ),
         ];
-        // An anchor past its band's rounding reach refuses at check 0 and
-        // mints nothing. The band is the row's own at every run ε, so
-        // each anchor pinned here is inside it and mints at every ε.
+        // An anchor past its band's scaled box refuses at check 0 and
+        // mints nothing. The band is the row's own at every run ε: the
+        // 1e6 anchor stores its line's origin past the box (about 731 km)
+        // and is pinned to that refusal at every ε, and the rest mint.
         let pinned: Vec<(f64, u64, u64)> = PINNED
             .iter()
             .copied()
@@ -8779,7 +8779,10 @@ mod tests {
     /// is the bound the D1 argument needs: the collapse evaluates the
     /// quantity the description STATES, but at a far enough anchor
     /// both evaluations are dominated by the carrier's own
-    /// representation error, and no meter can repair that.
+    /// representation error, and no meter can repair that. That row
+    /// is now its refusal: its line's origin stands past the scaled box
+    /// of the row's band (`d2_past_the_reach`), and the kernel reads
+    /// nothing there.
     const D2_ANCHOR_SWEEP: [(f64, i64); 4] =
         [(0.0, D2_A0), (1.7, D2_A1), (1.0e3, D2_A2), (1.0e6, D2_A3)];
     /// Anchor 0: the two expressions are identical (`slope·t0 = 0`).

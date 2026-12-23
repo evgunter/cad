@@ -1957,13 +1957,15 @@ mod curved_section_rows {
         // A far arc is an edge only where its points' spacing, about
         // `u·far`, is under ε: past that its certification refuses it
         // (`carrier_matches_mapped_source`), from `far = 1e4` at 1e-12.
-        // And its circle stores its centre `far` off, which at the least
-        // ε must be within the rounding reach (about 3.5 km there; past
-        // it the arc's certification refuses the centre by name).
+        // And its circle stores its centre `far` off with its radius
+        // `far`, an extent of `2·far` that must lie in the box the
+        // session-box door reads (`stored_extent_bound`: about 731 km at
+        // the default ε, the session box at the least; past it the arc's
+        // certification refuses the centre by name).
         let fars = if eps < 1.0e-9 {
-            [1.0e3, 2.0e3, 3.0e3]
+            [1.0e2, 2.0e2, 4.0e2]
         } else {
-            [1.0e4, 1.0e5, 1.0e6]
+            [1.0e4, 1.0e5, 3.0e5]
         };
         for far in fars {
             for (widths, area) in [(0.25, false), (40.0, true)] {
@@ -2035,11 +2037,13 @@ mod curved_section_rows {
         let sweep = sweep_in_z0(Band::new(1.0e-300, 1.0e300).unwrap(), tol);
         let mut poses = Poses(0x9e37_79b9_7f4a_7c15);
         // Past these an arc's own certification refuses it
-        // (`carrier_matches_mapped_source`).
+        // (`carrier_matches_mapped_source`), or the session-box door its
+        // circle's extent, `2·far` and the seam's 5 m
+        // (`stored_extent_bound`).
         let fars: &[f64] = if eps < 1.0e-9 {
-            &[1.0e2, 3.0e2, 1.0e3]
+            &[1.0e2, 2.0e2, 4.0e2]
         } else {
-            &[1.0e2, 1.0e3, 1.0e4, 1.0e5, 1.0e6]
+            &[1.0e2, 1.0e3, 1.0e4, 1.0e5, 3.0e5]
         };
         for &far in fars {
             for i in 0..40 {

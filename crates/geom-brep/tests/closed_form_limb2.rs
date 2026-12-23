@@ -320,9 +320,12 @@ fn an_ellipse_off_its_cylinder_between_samples_refuses_on_limb_2() {
     );
 }
 
-/// The band of a run at `ε = 1e-12`, the gate's finest row.
+/// The band of a run at the configured least `ε`, the gate's finest
+/// row (the session-box door reads a carrier's stored extent against
+/// the box itself there, so a part at its edge is read).
 fn fine_band() -> Band {
-    Band::new(1e-12, 1e-11).unwrap()
+    let eps = test_utils::least_eps();
+    Band::new(eps, 10.0 * eps).unwrap()
 }
 
 /// `p` moved by `d`.

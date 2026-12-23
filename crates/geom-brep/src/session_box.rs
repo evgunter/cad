@@ -38,8 +38,8 @@ pub const SESSION_BOX_STORED_REACH: &str = "session_box_stored_reach";
 /// tolerance (DESIGN `[tolerance.recourse]`), so the geometry moves; a
 /// looser tolerance is named only as the last resort.
 pub const STORED_REACH_RECOURSE: &str = concat!(
-    "Recourse: model the piece with its carrier's points nearer the origin and its radii \
-     shorter; or loosen the tolerance, ",
+    "Recourse: draw the piece nearer the origin, with shorter radii; or loosen the \
+     tolerance, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -117,10 +117,8 @@ impl core::fmt::Display for PastReach {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "its carrier stores {} whose extent, with its radii, reaches {} m past the \
-             {:.4e} m the kernel reads at this tolerance (the session box scaled by the run's \
-             rounding reach over its diagonal), a limit of the kernel; a tolerance of eps = \
-             {:.2e} would read it",
+            "its carrier stores {} reaching {} m past the {:.4e} m the kernel reads at this \
+             tolerance, a limit of the kernel; eps = {:.2e} would read it",
             self.what,
             self.margin.readable_below_zero(),
             self.bound,

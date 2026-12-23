@@ -655,24 +655,14 @@ fn loop_zeros_maps_cover_every_face() {
 ///
 /// A kink `s·ε` off a wall of the revolve's profile leans that wall by
 /// about `s·ε` over its 1.2 m, so its cone stores an apex about
-/// `0.6/(s·ε)` m away, while the run's rounding reach is about
-/// `ε · 2.5e15` m. The kinks whose apex passes it are pinned to that
-/// refusal, by row (`PAST_REACH`): the 150ε kink at the default ε, none
-/// at 1e-6. At the least ε both apexes are past it, but both kinks stop
-/// first at the filed attachment defect below. The cone unit, which holds a cone about
-/// a point of its piece with its apex derived, turns them back to
-/// building (the floor unit's count, class N1).
+/// `0.6/(s·ε)` m away, far past the rounding reach. The session-box door
+/// does not ask a cone's apex (`geom::stored_extent`), so both kinks
+/// build at the default ε and coarser. At the least ε both stop first at
+/// the filed attachment defect below.
 #[test]
 fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
-    const PAST_REACH: [(&str, &[f64]); 3] = [("1e-9", &[150.0]), ("1e-6", &[]), ("least", &[])];
     let eps = eps();
-    let row = test_utils::eps_row(eps);
-    let past_reach = PAST_REACH
-        .iter()
-        .find(|(r, _)| *r == row)
-        .map_or(&[][..], |(_, kinks)| *kinks);
     let mut built = 0;
-    let mut refused = Vec::new();
     for (a_end, s) in [(2.195, 150.0), (2.199, 500.0)] {
         let what = format!("kink at {a_end}, offset {s}ε");
         let pts = vec![
@@ -694,19 +684,10 @@ fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
             Tol::witness(),
         ) {
             Ok(t) => t,
-            // The reach refusal, read off the typed error: a face whose
-            // cone stores its apex past the reach.
-            Err(e)
-                if format!("{e:?}").contains("PastRoundingReach")
-                    && format!("{e:?}").contains("what: Apex") =>
-            {
-                refused.push(s);
-                continue;
-            }
             // The kink's collapsed run fails attachment at some ε, on a
             // single-run shell as well:
             // work/lathe/a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect.md.
-            // Matched whole enough that the edge door's reach refusal
+            // Matched whole enough that the edge door's extent refusal
             // ("the minted edge's description does not certify: the edge
             // cannot be read: its carrier stores …") cannot pass as it.
             Err(e)
@@ -743,15 +724,7 @@ fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
         let rel = (props(&t).0 - pappus_volume(&pts)) / pappus_volume(&pts);
         assert!(rel.abs() < 10.0 * eps, "{what}: volume off by {rel}");
     }
-    assert_eq!(
-        refused, past_reach,
-        "the kinks whose cone's apex passes the rounding reach at ε {eps:e} (row {row})"
-    );
     if eps >= 1e-9 {
-        assert_eq!(
-            built + refused.len(),
-            2,
-            "both kinks build, or refuse at the reach, at ε {eps:e} and coarser"
-        );
+        assert_eq!(built, 2, "both kinks build at ε {eps:e} and coarser");
     }
 }

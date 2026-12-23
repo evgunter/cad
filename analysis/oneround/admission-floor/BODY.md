@@ -29,86 +29,138 @@ Builds the text Ev approved on this PR (2026-12-18): the geom-core README's
 
 ## 2. The family tests
 
-Since fix pass 1 the family rows live beside the sites they read, and each
-row calls the site's own generic formula at `f64` and at `Interval`
-through one harness, `test_utils::admission` (`Floor`, `Draw`,
-`Reading`, `family`). Each draw poses its points at opposite box corners,
-and a second set within the reach. A reading is either **held** (its
-`f64` value within the floor of both ends of its enclosure) or
-**printed** (measured and shown, not held, because its site keeps a
-charge of its own outside the rule's form).
+The family rows live beside the sites they read. Each row calls the
+site's own generic formula at `f64` and at `Interval` through one
+harness, `test_utils::admission` (`Floor`, `Draw`, `Reading`,
+`family`). The draws come from what the door admits:
+
+- Each stored point is found by bisecting the session-box door's own
+  predicate, `geom_brep::session_box::admits_stored`, at the run's band.
+  The harness takes it as a closure (`Admits`), since test-utils is a
+  leaf crate.
+- The search runs out to the reach along each axis, so a door that
+  admits more is drawn further out.
+- `at_corners` puts the two points at opposite corners of the box the
+  door admits, as far out as the door admits each with the draw's
+  lengths as its radii.
+- `in_the_box` puts them anywhere the door admits them, half of them
+  pushed out to its faces, edges and corners, with radii up to a
+  kilometre.
+- Both are **held** to the budget. `in_the_box` is a held row at the
+  same effort as the corners.
+- `within_the_reach` is gone: the door no longer admits those points.
+- The `Floor` is read at the box the door reads: its diagonal is the
+  run's reach, and its floor `32·u·R` is the run's headroom
+  `(K − 1)·ε`. At the least ε that is the session box and the admission
+  floor.
+- The draw's doc states the invariant: with each centre at least its own
+  radii inside the box, the centres' distance plus both radii never
+  passes D.
+- Lengths the door admits at no point are drawn again.
+
+A reading is either **held** (its `f64` value within the floor of both
+ends of its enclosure) or **printed** (shown, not held, because its site
+keeps a charge of its own outside the rule's form).
 
 - `crates/geom-brep/src/admission_family_rows.rs`: sphere–torus,
   coaxial tube, cone apex–torus, cone–sphere, circle–torus meridian,
   ruled cylinders.
-- `crates/profile/src/admission_family_rows.rs`: segment–circle.
+- `crates/profile/src/admission_family_rows.rs`: segment–circle (profile
+  takes geom-brep as a dev-dependency for the door's predicate; the edge
+  is acyclic).
 - `crates/topo/src/admission_family_rows.rs`: the ray-reach readings
   (`solid_contain`'s plane incidence and its sphere carrier's rise,
   clearance and terms).
 
-Measured worst case per reading, in u·D, at effort 200 and the least ε
-(the budget is 32). "In the box" is the printed `in_the_box` draw: radii
-up to a kilometre, every stored extent inside the box:
-
-| family | held, at the corners | within the reach | in the box |
-|---|---|---|---|
-| segment–circle | 4.73 | 11.82 (printed) | 7.09 (printed) |
-| ray reach: clearance, terms | 14.19 | 5177 (printed; all four readings) | 8.28 (printed) |
-| sphere–torus gap | 20.10 | 42.57 (printed) | 17.74 (printed) |
-| coaxial tube | 13.01 | 28.38 (printed) | 11.82 (printed) |
-| cone apex–torus | 20.10 | 40.20 (printed) | 17.74 (printed) |
-| cone–sphere | 16.55 | 37.84 (printed) | 13.01 (printed) |
-| circle–torus meridian: tilt, h0, offset | 21.43 | 41.38 (printed) | 18.92 (printed) |
+Every family row passes at the three ε rows (fast-set effort). The
+rows are in the slow set: 4.3–4.7 s for geom-brep's, 0.38–0.43 s for
+profile's, 1.3–1.6 s for topo's (ci profile, local).
 
 Printed and not held, at the corners:
 
-- the ray reach's incidence and rise, 1519.94 u·D: both divide by the
-  carrier's radius, and the site keeps its charge;
-- the meridian's deviation, 7775.55 u·D (5053.63 within the reach): it
-  divides by R − r, outside the rule's form, and its site keeps its charge;
-- ruled cylinders, 3395.89 u·D (4802.96 within the reach): the site keeps
-  its `bare-rounding: re-pose` charges.
+- the ray reach's incidence and rise: both divide by the carrier's
+  radius, and the site keeps its charge;
+- the meridian's deviation: it divides by R − r, outside the rule's
+  form, and its site keeps its charge;
+- ruled cylinders: the site keeps its `bare-rounding: re-pose` charges.
 
-The held readings fit at 32 at the corners. Within the reach (lengths up
-to the reach, not the diagonal) the readings run past the floor, as the
-budget of their longest length allows; they are printed there. The ray×torus quartic of `solid_contain` has no
-family here; it is filed as
-`work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
+The ray×torus quartic of `solid_contain` has no family here; it is filed
+as `work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
 
-## 3. The reach refusal
+## 3. The stored-extent refusal
 
-- `geom::StoredLengths` is the lengths a carrier stores
-  (`crates/geom/src/stored_lengths.rs`): a radius, a semi-axis, an
-  offset, or a stored centre's, apex's or axis point's distance from the
-  box's centre. It comes from `Surface::stored_lengths` and
-  `Curve3::stored_lengths`. A carrier held about a point of its piece
-  stores that point alone (an arc-held ellipse stores its anchor).
-- `geom_brep::session_box::stored_past_reach` asks each finite length
-  against the rounding reach through the one decision
-  `session_box_stored_reach`. A length past the reach returns
-  `PastReach { what, margin, reach }`.
-  - The reach is `geom_core::tolerance::rounding_reach` at the band's
-    (ε, K). At the run's band that is the run's reach.
-  - The door holds a band, not the run's `Tol`. Its 106 `certify`
-    callers carry no `Tol`, and the `witness-not-ambient` gate refuses
-    `Tol::witness()` in library code.
-  - The reach is a bound to decide against, so it enters as the
-    margin's f64 allowance (DL5.2): `Margin::of(-length).less(-reach)`.
-    It never becomes a `T`.
-- The doors ask the box first and the reach only after it, so a body
-  past the box keeps the box's refusal (pinned by
-  `every_certification_door_asks_the_reach_after_the_box` and topo's
-  `review_m4_pr2_transform` extreme-scale row):
-  - `certify` check 0 gives `CertifyError::PastRoundingReach`;
-  - topo `in_session_box` / `in_session_box_at` give
-    `ValidationError::PastRoundingReach`, which pncad-py tags as
-    `past_rounding_reach`.
-- Rows (`crates/geom-brep/src/session_box.rs`,
-  `crates/sweep/tests/session_box_reach.rs`):
-  - one per carrier kind, past and inside the reach;
-  - held about a centre, and held about a point of the piece;
-  - a revolved frustum whose apex stands at twice the reach (refused) and
-    at half of it (built).
+- **The criterion.** `geom::StoredExtent` (`crates/geom/src/stored_extent.rs`)
+  is a carrier's stored points, each with the radii it keeps about it.
+  It comes from `Surface::stored_extent` and `Curve3::stored_extent`:
+  - plane and line: the origin;
+  - cylinder: the axis point, with r;
+  - sphere: the centre, with r;
+  - torus: the centre, with R + r;
+  - spindle: the centre, with |R| + r;
+  - circle: the centre, with r;
+  - ellipse held at its centre: the centre, with its larger semi-axis;
+  - ellipse held on its arc: the anchor alone;
+  - spiric: its torus's centre with R + r, and its plane's foot at the
+    stored stand-off;
+  - cone: nothing. The apex stands far off wherever a wall is nearly
+    parallel to its axis, so a reading from a far apex is outside what
+    the README promises. Said at the code as the README bullet says it.
+  - spline and approximated surfaces: nothing (filed:
+    `work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`).
+- **One home for the predicate.**
+  `geom_brep::session_box::stored_past_reach` asks each stored point's
+  reach along an axis (largest `|coordinate|` plus its radii). It asks
+  that against `geom_core::tolerance::stored_extent_bound`, which is
+  `E·R/D`: the session box scaled by the run's reach over its diagonal,
+  about 731 km at the default ε and 1,001.9 m at the configured least
+  ε (1.37e-12, rounded to three digits). Every door reaches it, through
+  certify's check 0 and topo's `faces_past_reach`.
+  - The band, the straddle and the non-finite handling are as before. A
+    reach in the band of the bound is within it, and a straddle is
+    refused. A non-finite reach is left to check 1 and to the cover.
+- **The refusal is a limit of the kernel** (`[failure.taxonomy]`
+  row 2):
+  - `ValidationError::PastRoundingReach` and
+    `CertifyError::PastRoundingReach` read `Refusal::Limit`, listed with
+    the row-2 lanes whose words name a lever.
+  - Its words: "its carrier stores a centre reaching X m past the Y m
+    the kernel reads at this tolerance, a limit of the kernel; eps = Z
+    would read it".
+  - Recourse: "draw the piece nearer the origin, with shorter radii; or
+    loosen the tolerance, as a last resort; this refusal may indicate a
+    kernel bug worth reporting" (`[tolerance.recourse]`). The words stay
+    within the 75-word standard on every route
+    (`refusal_concision_at_rest`).
+  - `eps_admitting_extent` names the ε whose bound holds the extent.
+- **Order.** The doors ask the box first and the extent only after it,
+  so a body past the box keeps the box's refusal.
+- **Rows at the door** (`crates/geom-brep/src/session_box.rs`):
+  - each kind's point with each of its radii at 1% past and inside the
+    bound, the radii summed along an axis;
+  - a cone's apex ten bounds out, unasked;
+  - the arc-held anchor alone;
+  - the band's edge and the straddle;
+  - the refusal's words;
+  - the five certification doors after the box.
+- **Boundary rows** (`crates/sweep/tests/session_box_reach.rs`), on both
+  sides of the scaled box:
+  - at the least ε the scaled box is the session box itself: the barrel
+    (a 50 m ball's zone with 40 m rims) whose extent reaches 995 m builds
+    at every ε, and at 1,005 m, its piece 35 m inside the box, is refused
+    at the least ε only;
+  - at the default ε a slab 600 m across with one side an arc of radius
+    365 km (extent 730 km) builds, 366 km (732 km) is refused, and so is
+    2,400 km (every length the old reach held alone);
+  - a 5 km mirror (a 20 m slab, one side an arc of radius 5 km) builds at
+    1e-9 and 1e-6 and is refused at the least ε;
+  - the 100 m tank tapering 0.3 mm over 10 m (apex about 3,300 km off)
+    builds at 1e-9 and 1e-6. At the least ε its wall's chart residual
+    (0.47 nm) refuses it first, before any extent is asked, and the row
+    pins that. A frustum whose apex stands twice the reach off builds at
+    every ε.
+- **D2, D3, E3** are pins on the scaled box: D2 is the bound ×1.4 and
+  ×1.5, D3 an in-band extent refused, E3 the admitting ε read against
+  the reach rather than the scaled box.
 
 ## 4. The count
 

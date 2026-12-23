@@ -3,8 +3,9 @@
 //! bounds each coordinate
 //! (`[tolerance.units]`), so it is a cube, and the measure is the
 //! largest `|coordinate|`. Once the box holds the region, each face's
-//! and each certified edge's carrier is asked its stored lengths against
-//! the run's rounding reach ([`faces_past_reach`]; "Stored lengths").
+//! and each certified edge's carrier is asked its stored extent against
+//! the session box scaled by the run's rounding reach over its diagonal
+//! ([`faces_past_reach`]; "Stored lengths").
 //!
 //! The region is read two ways, by the one fold [`reach_of`] over the
 //! body's vertices, edges and faces as they stand:
@@ -47,11 +48,11 @@
 //! read lies in the face's stage-1 region, so a verdict among them is
 //! sound wherever that region's reach is within the run's rounding reach
 //! (`Tolerance::rounding_reach`, at least the box's diagonal). A face
-//! whose carrier stores a length past the rounding reach (a cone's apex,
-//! which is 3.5 km out at the least ε) is refused by name
-//! ([`faces_past_reach`]; the geom-core README, "Stored lengths"), unless
-//! the carrier is held about a point of its piece. The rest of the
-//! residue is `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
+//! whose carrier's stored extent is past the scaled box is refused by
+//! name, a limit of the kernel ([`faces_past_reach`]; the geom-core
+//! README, "Stored lengths"); a carrier held about a point of its piece
+//! is asked that point alone, and a cone's apex is not asked. The rest of
+//! the residue is `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
 
 use geom::Surface;
 use geom::cover::{BoxAxes, Cover};
@@ -554,7 +555,7 @@ pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 
 /// **`session_box_reach`**: whether `body` lies in the session box
 /// ([`reach_of`] unmoved, then [`past_its_carriers`]), and then whether
-/// its faces' carriers store a length past the rounding reach
+/// its faces' and edges' carriers' stored extents are past the scaled box
 /// ([`faces_past_reach`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
 /// is in it.
@@ -566,7 +567,8 @@ pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 /// limit: [`ValidationError::SessionBoxUnshown`], naming each face the
 /// cover is definitely past, or [`ValidationError::SessionBoxUncovered`];
 /// for a body in the box, [`ValidationError::PastRoundingReach`] naming
-/// each face whose carrier stores a length past the reach.
+/// each face, or edge of a face, whose carrier's stored extent is past
+/// the scaled box.
 pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
@@ -622,8 +624,8 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Each face whose carrier, where `surface_of` places it, stores a
-/// length past the run's rounding reach, and each certified edge whose
+/// **Each face whose carrier, where `surface_of` places it, has its
+/// stored extent past the scaled box, and each certified edge whose
 /// carrier, where `curve_of` places it, does**
 /// ([`geom_brep::session_box::stored_past_reach`]; the geom-core README,
 /// "Stored lengths"), asked once the box holds the body's region: a body

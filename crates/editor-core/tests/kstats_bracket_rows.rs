@@ -122,12 +122,14 @@ const PLACEMENT_LOG: usize = 0;
 /// Each instance's own op: its pin, values on the world's axes composed
 /// as a motion (reading no pose and deciding no margin). The copy shares
 /// the part's product body under that motion, so it builds nothing, and
-/// it decides seven things: the placing door's ask of where the copy
+/// it decides nineteen things: the placing door's ask of where the copy
 /// stands in its space (`session_box_reach`, `topo::session_box_at`), and
-/// then of the one length each of the box's six plane carriers stores,
-/// its origin's distance from the box's centre, against the rounding
-/// reach (`session_box_stored_reach`).
-const INSTANCE_LOG: usize = 7;
+/// then of the stored extent of each of the box's six plane carriers and
+/// of its twelve certified edges' line carriers, each an origin, against
+/// the session box scaled by the run's reach
+/// (`session_box_stored_reach`): a motion places an edge's carrier where
+/// no certification asked it.
+const INSTANCE_LOG: usize = 19;
 
 /// Two instances, both pinned to the world, so both ops do the same
 /// work. `o` reaches the part they copy.

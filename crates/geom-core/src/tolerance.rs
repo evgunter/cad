@@ -170,8 +170,9 @@ pub fn admissible(eps: f64, k: f64) -> bool {
 /// `SESSION_BOX_DIAGONAL · (k − 1)·eps / ADMISSION_FLOOR`. It is the
 /// longest length whose posed readings' rounding (the
 /// [rounding budget](ROUNDING_BUDGET_UNITS) of it) still fits the run's
-/// headroom `(k − 1)·eps`: a stored length past it is refused where the
-/// session box is asked of its piece, and a quotient whose lever on its
+/// headroom `(k − 1)·eps`: a carrier's stored extent past the box whose
+/// diagonal it is ([`stored_extent_bound`]) is refused where the session
+/// box is asked of its piece, and a quotient whose lever on its
 /// inputs passes it is not determined at ε even where its divisor is
 /// definite (DESIGN `[placement.values]`; the geom-core README, "Float
 /// rounding"). Where the headroom covers the floor the reach is at least
