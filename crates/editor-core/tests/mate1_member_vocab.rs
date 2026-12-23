@@ -311,9 +311,9 @@ fn a_mate_to_a_family_member_places_the_other_member_at_the_derived_pose() {
     // End to end: the evaluation runs the same solve; no node refuses.
     let ev = run(&doc, &o);
     assert!(
-        matches!(ev.result(top), Some(editor_core::NodeResult::Ok(_))),
+        ev.usable(top).is_ok(),
         "the placed top evaluates: {:?}",
-        ev.result(top)
+        ev.stand(top)
     );
 }
 
