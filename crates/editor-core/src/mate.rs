@@ -52,8 +52,8 @@ pub use orient::{Orientation, SignedAxis};
 pub use pin::{FrameMove, Placed, moved_frame, stand};
 pub use reach::{ReachRefusal, SurfaceKind, body_reach, part_reach, part_reach_from};
 pub use solve::{
-    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset,
-    relative_freedom_components, solve_document, solve_document_at,
+    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset, mate_holds,
+    mate_implies, relative_freedom_components, solve_document, solve_document_at,
 };
 pub use turn::{SNAP_TURN, least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
@@ -1439,6 +1439,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "mate_axis_point_offset",
         "whether a mate's point lies on its axis",
     ),
+    (
+        MATE_POINT_HELD,
+        "whether a pose the copy could stand at leaves a mated point where the mate holds it",
+    ),
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
     // check_rigid`), asked of a frame a layout or a gesture hands in.
     (
@@ -1498,6 +1502,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether a placement's slides, along the directions they name, are independent",
     ),
 ];
+
+/// The predicate deciding a pose a copy could stand at leaves a mated
+/// point where the mate holds it.
+pub(crate) const MATE_POINT_HELD: &str = "mate_point_held";
 
 /// The predicate deciding a read slide's stand-off is within the band:
 /// the length its value would leave the copy off what the mates leave,
