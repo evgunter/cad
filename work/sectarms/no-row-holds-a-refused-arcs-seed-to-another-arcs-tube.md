@@ -20,7 +20,7 @@ every refused seed, each waiting seed no tube holds is traced itself.
 No row reaches that last loop: it needs a seed whose arc is refused at
 its tube while another certified branch's tube holds the seed. The rows
 reach the rest of the memo
-(`node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost`;
+(`node_rows::a_nearly_osculating_node_against_a_side_is_read_or_refused_at_a_bounded_cost`;
 `node_rows::a_loop_through_a_node_names_both_its_ends` at ε 1e-11 for an
 arc refused over its samples).
 

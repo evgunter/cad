@@ -18,7 +18,8 @@ A 1 m sphere on `z = 0.505x² + 0.495y²` over `x` in `[−0.001, 0.199]`,
 0.005 of the chart. Two of its arcs run to that side and certify. The
 other two are one loop from the node back to it, inside the wall, and
 the pair refuses `Pinched` on `ssi_tube_transversality`
-(`pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost`).
+(`pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_is_read_or_refused_at_a_bounded_cost`).
+From ε 1e-10 down the span is short enough, and the pair is read.
 
 At ε 1e-9 the loop's first span at the node is 0.0045 of the chart long
 in each direction. `ssi::node::node_box` must hold that span's hull, and

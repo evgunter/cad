@@ -1171,9 +1171,10 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 /// Red at the default ε against limb 3's transverse slope read at first
 /// order alone (every window of the tube straddles, at every rung, and
 /// the pair refuses `Pinched`), and against the accounting's cells read
-/// on the wall's box alone (it runs out of cells). Red at 1e-12 against
-/// `φ` at a point read in intervals alone, and at 3e-12 against a side's
-/// crossing left where its residual first settles.
+/// on the wall's box alone (it runs out of cells). Red at 3e-12 against
+/// a side's crossing left where its residual first settles, and at 1e-12
+/// against that together with `φ` at a point read in intervals alone,
+/// where either by itself still places the end.
 #[test]
 fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     let wall = separable(
@@ -1400,7 +1401,8 @@ fn a_node_pair_carries_however_it_is_turned() {
 /// certifies at rest. Between two of these the row asks nothing of where
 /// it answers.
 ///
-/// Red against the arc's refusal held while the search certifies the same
+/// Red at 1e-12 against `φ` at a point read in intervals alone (an arc's
+/// end on the side is then not placed). Red against the arc's refusal held while the search certifies the same
 /// arc again from each other seed on it, and against every rung's chain
 /// read whole: the bound is on the windows whose margin is read, 17 682 at
 /// the default ε, where one certificate read whole takes over 200 000.

@@ -2,10 +2,11 @@
 id: a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung
 kind: issue
 title: Limb 3's one arc refuses a side end the arithmetic cannot place within eps, only after every rung of every ladder
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
+closed: 2026-12-23
 refs: [a-spline-implicit-arc-is-carried-to-its-node]
 ---
 
@@ -64,3 +65,30 @@ Two things are open:
 
 An end no rung can place refuses without the whole ladder, or is placed.
 The row's 1e-12 arm then pins that.
+
+## Closed (2026-12-23): the end is placed
+
+**The reach.** Three things kept a sign on each side at ε from deciding
+the pose at 1e-12:
+
+- `φ` at a point is about 3.8e-15 wide there, and not 1.1e-15: the
+  wall's point, found in double-double, was rounded to `f64` and put
+  through `|d|² − r²` in intervals. That is 1.6e-12 m along the wall,
+  past ε. `ImplicitForm::value_at` reads the form in the same
+  double-double arithmetic.
+- The boundary pass settled a side's crossing to a residual of ε/100,
+  which over a sine of 2.4e-3 leaves the arc's end up to 4 ε from the
+  crossing. `ssi::section::place_implicit_root` takes it to the root.
+- `one_arc::near_end` read the slice through the end. It now reads the
+  wall within ε of the end, along the steepest direction and along each
+  side there.
+
+**The cost.** The 80 s and more was that slice, drawn in about 1 100
+times a rung when a coordinate of the end is exactly 0. An end that is
+not placed is now asked first at each rung (`one_arc::refuses_an_end`),
+and costs a few points of the wall; the narrowest rung alone is read
+whole, to report.
+
+The rows are named in the PR. What still refuses near a node at 1e-12
+is not an end: `spline_node_box`, `spline_critical_value` and the tube's
+transverse margin.
