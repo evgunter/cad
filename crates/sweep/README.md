@@ -189,19 +189,28 @@ direction would read the world's axes.
 
 *Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
 
-**A section that turns as it goes is carried by one rigid motion about
-an axis**: a turn, and a climb in proportion to it. What is written is
-the axis, the climb for each turn (its sign is the hand), how many turns,
-and how the section stands to the axis. No path is written and no rule
-for rolling about one, so a path sweep keeps its one frame law. A
-straight extrude and a revolve are the two ends of the same family.
+**A sweep carries a section by a motion, and the motion can be stated in
+more than one form.** One form is a path. Another is a screw: an axis,
+the climb for each turn (its sign is the hand), how many turns, and how
+the section stands to the axis. A form is kept as it was written. A
+constant turn about a straight axis is written as a screw and never as a
+path with a roll, so there is one way to say it. A path whose section
+rolls by a stated rule is a further form, and until it exists a path
+sweep keeps `[sweep.frame]`'s law.
 
-**A screw's wall says what it is.** Its surface is a fit that carries the
-motion and the curve it moves, certified within ε of them, so it cannot
-stray from its helix and say nothing.
+**What is known of a screw is used, and not searched for.** Its wall
+carries the motion and the curve that it moves, and is a fit certified
+within ε of them, so it cannot stray from its helix and say nothing. Two
+turns of it meet only if its section, read flat, meets itself. Its volume
+follows from its section, and where it meets a plane, a cylinder or a
+cone on its own axis is known in advance. What is proved of one turn is
+proved of all.
 
 **A thread is always geometry.** No statement marks a plain cylinder as
-threaded.
+threaded. A picture may be coarser than the model, as it is for every
+face, and so may an exported file that says so. *Not yet* shown to be
+affordable: it rests on a tapped hole keeping what is known of its screw
+once its mouth is cut.
 
 **A thread is a solid, and a part is threaded by subtracting it.** It is
 placed as any body is, and its spin is part of the placement. A hole
@@ -211,8 +220,8 @@ margin that the thread's form sets. The call that threads a face writes
 the tap or the die, its mates, and an assertion that the face suits the
 thread.
 
-**What was written is kept.** "M6" is a row of the standard's table, so
-its pitch follows when it becomes M8. "M6 × 1" is a diameter and a pitch.
+**What was written is kept.** "M6" is a reference to a row of a table of
+threads, so its pitch follows when it becomes M8. "M6 × 1" is a diameter and a pitch.
 The clearance between two threads is a letter of the standard or a
 written length.
 
