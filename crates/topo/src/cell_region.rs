@@ -65,7 +65,7 @@ use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 use crate::Body;
 use crate::clearance::piece_farthest_from_carrier;
 use crate::contain::{CurvedPlacement, FaceContainment, Station, contfp, station_placement};
-use crate::containment::arc_distance_floor;
+use crate::containment::held_arc_floor;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
@@ -404,7 +404,7 @@ impl Ball {
         params: (Interval, Interval),
         band: Band,
     ) -> bool {
-        arc_distance_floor(carrier, params, self.centre)
+        held_arc_floor(carrier, params, self.centre)
             .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
@@ -542,7 +542,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(
             Box::new((
-                geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
+                geom_core::scalar_map::Reads::read_brackets(curve.carrier()).with_span_memo(),
                 (Interval::from_certified(t0), Interval::from_certified(t1)),
             )),
             error,
@@ -687,7 +687,7 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
             band,
         ),
         BoundaryStop::Arc(arc, error) => {
-            arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
+            held_arc_floor(&arc.0, arc.1, station).is_some_and(|floor| {
                 floor.clears_as(ARC_ROWS, |row, d| {
                     stop_clear(row, d, ball.reach, *error, band)
                 })

@@ -182,6 +182,7 @@ use geom_core::spline::{
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::sync::{Arc, OnceLock};
 
+use crate::cover::{ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
@@ -212,6 +213,8 @@ const SPEED_PIECE_SPLITS: usize = 32;
 pub(crate) struct SpanMemo {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
+    /// The cover over a window, as its nearest from a point is read.
+    covers: Table<[u64; 4], Arc<Pieced<Interval>>>,
 }
 
 /// A curve and a plan chain to apply to its net
@@ -2188,8 +2191,9 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
 
 impl NurbsCurve3<Interval> {
     /// **The same edge, remembering what it restricts**: each range's
-    /// [`Self::span_enclosure`] and [`Self::span_deriv`] is computed on
-    /// its first read and served from then on, to this value and its
+    /// [`Self::span_enclosure`] and [`Self::span_deriv`], and its cover's
+    /// nearest ([`crate::Curve3::nearest_over`]), is computed on its first
+    /// read and served from then on, to this value and its
     /// clones, keyed by the range's exact bits.
     ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
@@ -2208,7 +2212,7 @@ impl NurbsCurve3<Interval> {
     pub fn memo_entries(&self) -> Option<usize> {
         self.spans
             .as_deref()
-            .map(|m| m.enclosures.len() + m.derivs.len())
+            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len())
     }
 
     /// **The curve over the parameter range `lo..hi`**, enclosed: the
@@ -2224,6 +2228,29 @@ impl NurbsCurve3<Interval> {
             |m| &m.enclosures,
             [lo.to_bits(), hi.to_bits()],
             || self.read_span_enclosure(lo, hi),
+        )
+    }
+
+    /// `read`'s cover of this edge over `window`, through the memo where
+    /// the edge keeps one ([`Self::with_span_memo`]).
+    pub(crate) fn held_cover(
+        &self,
+        window: ParamWindow<Interval>,
+        read: impl FnOnce() -> Pieced<Interval>,
+    ) -> Arc<Pieced<Interval>> {
+        let ends = [window.lo, window.hi];
+        // Two ends with one pair of bounds are one key only where both are
+        // certified: an uncertified one refuses what a certified one reads.
+        if !ends.iter().all(|x| x.is_certified()) {
+            return Arc::new(read());
+        }
+        use geom_core::real::Bounds as _;
+        let [lo, hi] = ends;
+        kept(
+            self.spans.as_deref(),
+            |m| &m.covers,
+            [lo.lo(), lo.hi(), hi.lo(), hi.hi()].map(f64::to_bits),
+            || Arc::new(read()),
         )
     }
 

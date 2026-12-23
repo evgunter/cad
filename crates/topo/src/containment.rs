@@ -131,7 +131,9 @@ use geom_brep::ExtentBall;
 use geom_brep::recourse::{LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use geom_core::ladder::{IdentityLadder, read_identity};
 use geom_core::period::{Exact, Extent, Turn, TurnRow, TurnRows, TurnUndecided, Within};
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
+use geom_core::{
+    Band, Decide, Indeterminate, Interval, Lever, Margin, MarginDiag, Point3, Sign, Vec3,
+};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, LoopKey};
@@ -1461,6 +1463,28 @@ pub(crate) fn arc_distance_floor<T: Decide>(
         .ok()?
         .distance_range(&Site::Point(q))
         .0;
+    Some(arc_floor(carrier, (t0, t1), q, near))
+}
+
+/// **[`arc_distance_floor`] for an arc asked from many points**: the same
+/// reading, the arc's cover taken once where its carrier keeps what it
+/// reads ([`geom::Curve3::nearest_over`]).
+pub(crate) fn held_arc_floor(
+    carrier: &geom::Curve3<Interval>,
+    span: (Interval, Interval),
+    q: Point3<Interval>,
+) -> Option<ArcFloor<'_, Interval>> {
+    let near = carrier.nearest_over(geom::cover::ParamWindow::new(span.0, span.1), q)?;
+    Some(arc_floor(carrier, span, q, near))
+}
+
+/// The floor whose cover's nearest distance is `near`.
+fn arc_floor<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    q: Point3<T>,
+    near: T,
+) -> ArcFloor<'_, T> {
     let pieces =
         (!geom_brep::extent::cover_is_exact(carrier, geom_brep::extent::CoverRead::Distance))
             .then_some(ArcPieces {
@@ -1475,11 +1499,11 @@ pub(crate) fn arc_distance_floor<T: Decide>(
             FloorReading::Ball
         }
     };
-    Some(ArcFloor {
+    ArcFloor {
         reading,
         near,
         pieces,
-    })
+    }
 }
 
 /// **A distance floor on an arc** ([`arc_distance_floor`]): its cover's

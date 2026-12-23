@@ -670,7 +670,7 @@ pub(crate) struct Wall {
 /// is exact.
 #[derive(Clone, Debug)]
 pub(crate) struct ChartCurve {
-    row: std::sync::Arc<geom_brep::Pcurve<Interval>>,
+    row: std::sync::Arc<geom_brep::HeldRow>,
     /// The edge's span the row is over.
     span: (f64, f64),
     /// The edge is closed: its row's two ends are one vertex, a deck
@@ -12323,10 +12323,13 @@ impl ChartCurve {
             l: h.pl[i],
         };
         Self {
-            row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
-                u: free(0),
-                v: free(1),
-            }),
+            row: Self::holding(
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0),
+                    v: free(1),
+                },
+                (0.0, TURN),
+            ),
             span: (0.0, TURN),
             closed: false,
             frame: None,
@@ -12341,17 +12344,20 @@ impl ChartCurve {
             geom_brep::WallTorus::Mirror
         };
         Self {
-            row: std::sync::Arc::new(geom_brep::Pcurve::Spiric {
-                major: w.major,
-                minor: w.minor,
-                offset: w.offset,
-                image: geom_brep::SpiricImage::Wall {
-                    u0: w.u0,
-                    v0: w.v0,
-                    sense: at(w.sigma),
-                    torus,
+            row: Self::holding(
+                geom_brep::Pcurve::Spiric {
+                    major: w.major,
+                    minor: w.minor,
+                    offset: w.offset,
+                    image: geom_brep::SpiricImage::Wall {
+                        u0: w.u0,
+                        v0: w.v0,
+                        sense: at(w.sigma),
+                        torus,
+                    },
                 },
-            }),
+                (0.0, TURN),
+            ),
             span: (0.0, TURN),
             closed: false,
             frame: None,
@@ -12376,10 +12382,13 @@ impl ChartCurve {
             l: q[i] - p[i],
         };
         Self {
-            row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
-                u: free(0),
-                v: free(1),
-            }),
+            row: Self::holding(
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0),
+                    v: free(1),
+                },
+                (0.0, 1.0),
+            ),
             span: (0.0, 1.0),
             closed: false,
             frame: None,
@@ -12431,11 +12440,22 @@ impl ChartCurve {
             _ => {}
         }
         (span.0.is_finite() && span.1.is_finite() && span.0 <= span.1).then(|| Self {
-            row: std::sync::Arc::new(row),
+            row: Self::holding(row, span),
             span,
             closed,
             frame: None,
         })
+    }
+
+    /// `row` as a chart curve holds it: what it reads over the [`PIECES`]
+    /// pieces of its span taken once ([`geom_brep::HeldRow`]), since the
+    /// curve lives for one question and every cell near its edge asks
+    /// them again ([`runs`], [`wall_told`]).
+    fn holding(
+        row: geom_brep::Pcurve<Interval>,
+        span: (f64, f64),
+    ) -> std::sync::Arc<geom_brep::HeldRow> {
+        std::sync::Arc::new(geom_brep::HeldRow::new(row, span, PIECES))
     }
 
     /// The row.
@@ -12453,7 +12473,7 @@ impl ChartCurve {
         reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
     )]
     pub(crate) fn harmonic(&self) -> Option<Harmonic> {
-        let geom_brep::Pcurve::Harmonic { u, v } = *self.row else {
+        let geom_brep::Pcurve::Harmonic { u, v } = **self.row else {
             return None;
         };
         if self.frame.is_some() {
@@ -12487,7 +12507,7 @@ impl ChartCurve {
             minor,
             offset,
             image: geom_brep::SpiricImage::Cap { p0, pm, pa },
-        } = *self.row
+        } = **self.row
         else {
             return None;
         };
@@ -12511,7 +12531,7 @@ impl ChartCurve {
                     sense,
                     torus,
                 },
-        } = *self.row
+        } = **self.row
         else {
             return None;
         };
@@ -12533,7 +12553,7 @@ impl ChartCurve {
 
     /// Whether the row is a focal section's image.
     fn is_focal(&self) -> bool {
-        matches!(*self.row, geom_brep::Pcurve::FocalSection(_))
+        matches!(**self.row, geom_brep::Pcurve::FocalSection(_))
     }
 
     /// **Whether the row is read by its enclosures alone on `surface`**
@@ -12554,7 +12574,7 @@ impl ChartCurve {
     /// form reads it first.
     fn is_enclosed_only(&self) -> bool {
         matches!(
-            *self.row,
+            **self.row,
             geom_brep::Pcurve::Projected(_)
                 | geom_brep::Pcurve::General(_)
                 | geom_brep::Pcurve::Fitted(_)
@@ -12589,10 +12609,13 @@ impl ChartCurve {
                 l: pl[i],
             };
             return Self {
-                row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
-                    u: free(0),
-                    v: free(1),
-                }),
+                row: Self::holding(
+                    geom_brep::Pcurve::Harmonic {
+                        u: free(0),
+                        v: free(1),
+                    },
+                    self.span,
+                ),
                 frame: None,
                 ..self.clone()
             };
@@ -12625,7 +12648,7 @@ impl ChartCurve {
     /// member's, [`Self::lapped`]).
     fn boxes(&self, parts: Vec<(Interval, [Interval; 2])>) -> Option<[Interval; 2]> {
         Self::parts_hull(parts, |row_t, shift| {
-            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let w = self.row.box_over((row_t.lo(), row_t.hi()));
             let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
             Some([u + shift[0], v + shift[1]])
         })
@@ -12707,7 +12730,7 @@ impl ChartCurve {
     /// not move a derivative.
     fn rate_lap(&self, axis: Axis, place: LapPlace) -> Interval {
         self.derivative_over(axis, self.lapped(place), |row_t| {
-            self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()
+            self.row.rate_over((row_t.lo(), row_t.hi()))
         })
     }
 
@@ -12809,10 +12832,9 @@ impl ChartCurve {
         self.derivative(axis, t, |row_t| {
             let (lo, hi) = (row_t.lo(), row_t.hi());
             match side {
-                Some(side) if lo == hi => self.row.rate_from(at(lo), side),
-                _ => self.row.rate_box(at(lo), at(hi)),
+                Some(side) if lo == hi => self.row.rate_from(at(lo), side).ok(),
+                _ => self.row.rate_over((lo, hi)),
             }
-            .ok()
         })
     }
 
@@ -18695,18 +18717,9 @@ impl LapPlace {
 /// A span `(t0, t1)` cut into `n` pieces, in order: [`PIECES`] for a
 /// curve's lifts, [`STRIPS`] for [`graph_beside`]'s strips and
 /// [`Curved::run_zero`]'s next edge.
-fn pieces_of((t0, t1): (f64, f64), n: usize) -> Vec<Interval> {
-    let width = t1 - t0;
-    #[allow(clippy::cast_precision_loss)]
-    let bound = |i: usize| {
-        if i == n {
-            t1
-        } else {
-            t0 + width * (i as f64) / (n as f64)
-        }
-    };
+fn pieces_of(span: (f64, f64), n: usize) -> Vec<Interval> {
     (0..n)
-        .map(|i| Interval::from_bounds(bound(i), bound(i + 1)))
+        .map(|i| iv(geom_brep::span_piece(span, n, i)))
         .collect()
 }
 
@@ -75693,11 +75706,43 @@ mod lap_review_rows {
     /// [`closed_row`]'s net as a fitted row (`geom_brep::Pcurve::Fitted`).
     fn fitted_row(pts: &[(f64, f64)], span: (f64, f64)) -> ChartCurve {
         let general = closed_row(pts, span);
-        let geom_brep::Pcurve::General(net) = general.row.as_ref() else {
+        let geom_brep::Pcurve::General(net) = general.row() else {
             unreachable!("closed_row builds a general net")
         };
         let row = geom_brep::Pcurve::Fitted(net.clone());
         ChartCurve::of(row, span, true).expect("a chart curve")
+    }
+
+    /// **A cell's scans of an edge's net restrict it for the first cell
+    /// alone**: an open net's runs on each axis with every member's image
+    /// and advance, and its pieces told against a rectangle, as each cell
+    /// beside the edge asks them. Asked for one cell and then for another,
+    /// the second restricts nothing. (A closed edge's join is read at its
+    /// two ends besides, by each reader of its deck: [`ChartCurve::deck`].)
+    /// Red where the chart curve holds no
+    /// readings ([`ChartCurve::holding`]), or holds other pieces than the
+    /// scans cut.
+    #[test]
+    fn a_second_cell_beside_an_edge_restricts_its_net_no_more() {
+        use geom_core::spline::restrictions;
+        let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)];
+        let h = ChartCurve::of(super::general_net(&pts, RING).0, RING, false).expect("a curve");
+        let scan = |cell: ((f64, f64), (f64, f64))| {
+            for (column, a) in [(Axis::U, cell.0), (Axis::V, cell.1)] {
+                let p = Pieces::of(&h, column, RING, false);
+                for run in runs(&p, &torus(), a).unwrap_or_default() {
+                    for m in &run {
+                        let _ = (p.on(Axis::U, m), p.on(Axis::V, m), p.advance(m));
+                    }
+                }
+            }
+            super::wall_told(&h, RING, [true; 2], cell, |_, _, _| true)
+        };
+        let (first, told) = restrictions::taken_by(|| scan(((0.5, 1.0), (-0.5, 0.5))));
+        assert!(told && first > 0, "the first cell reads the net");
+        let (second, told) = restrictions::taken_by(|| scan(((2.0, 2.4), (-0.6, 0.3))));
+        assert!(told, "the second cell is told too");
+        assert_eq!(second, 0, "the second cell restricts nothing");
     }
 
     /// **A fitted net is read a lap on as a general one is**: the same net
