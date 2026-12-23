@@ -99,21 +99,17 @@ use crate::pickindex::{EdgeId, EdgeNamesRefused, IdMap, PickIndex};
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Selection, VertexSelection};
 use crate::vocab::vocabulary;
 
-/// **What hovering a stand-in says**: that the body under the cursor
-/// stands in for the reader with no value that reads it
-/// ([`PickIndex::stands_in_for`]), named as `doc` says it. `None` for
-/// no hover, and for a hover on anything else.
+/// **What hovering a stand-in says**: what it is drawn in place of, in
+/// the words of its caption ([`crate::pickindex::InPlace::said`]). `None`
+/// for no hover, and for a hover on anything else.
 pub fn stand_in_said(
     index: &PickIndex,
     doc: &Doc<ProfileProgram>,
     hover: Option<&Hovered>,
 ) -> Option<String> {
     let hover = hover?;
-    let reader = index.stands_in_for(hover.node(), hover.body()?)?;
-    Some(format!(
-        "standing in for {}, which has no value",
-        crate::nodes::name_of(doc, reader)
-    ))
+    let stand_in = index.stands_in_for(hover.node(), hover.body()?)?;
+    Some(crate::nodes::said_in(doc, &stand_in.said(doc)?))
 }
 
 /// **A failure's site, marked on the picture**

@@ -3484,7 +3484,7 @@ impl eframe::App for ViewerApp {
         crate::pane::hold::judge(ctx, raw_input);
     }
 
-    /// Runs before each [`Self::ui`], and alone while the window is
+    /// Runs before each [`eframe::App::ui`], and alone while the window is
     /// minimized or covered: the one place a request to close a hidden
     /// window is answered.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -11900,7 +11900,6 @@ mod properties_pane_tests {
         driven.settle();
         driven.select(Selection::Node(fillet));
         let painted = driven.quiet();
-        let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
         let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
             Some(crate::nodes::RowStatus::Failed { failure, .. }) => failure,
             other => panic!("the premise: the oversized fillet fails, got {other:?}"),
@@ -11939,9 +11938,10 @@ mod properties_pane_tests {
             "the bound is said beside the callout's lead and beside the field, and nowhere \
              else: {painted:?}"
         );
-        assert!(
-            said("showing ") && said(" in place of "),
-            "the stand-in drawn for the fillet is captioned: {painted:?}"
+        assert_eq!(
+            shot(&mut driven, 1.0, 1.0).said,
+            ["showing Extrude in place of Fillet"],
+            "the picture says the stand-in drawn for the fillet, whatever the pane says"
         );
         // The callout's lever opens the radius in the pane, which comes to
         // the front for it.
@@ -12133,6 +12133,30 @@ mod properties_pane_tests {
             });
         }
         driven.settle();
+        driven
+    }
+
+    /// The plate with `docked` extrudes of no length and an oversized
+    /// fillet on the copy of the plate that is drawn, as a pick puts it:
+    /// that copy stands in for the fillet, alone where it stands. Settled
+    /// in `window` with nothing selected, so the pane names no stand-in.
+    fn standing_in(window: egui::Vec2, docked: usize) -> Driven {
+        let mut driven = failing(window, 0, docked);
+        let copy = driven.the_one(|node| matches!(node, Node::Place { .. }));
+        let lateral = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, copy)
+                .into_iter()
+                .find(|name| format!("{name:?}").contains("LateralEdge"))
+                .expect("the plate has a vertical edge")
+        };
+        driven.perform(SessionOp::AddFillet {
+            target: copy,
+            radius: crate::test_support::len(10.0),
+            selection: vec![lateral],
+        });
+        driven.settle();
+        driven.select(Selection::None);
         driven
     }
 
@@ -12477,6 +12501,14 @@ mod properties_pane_tests {
         viewport: egui::Rect,
         /// The dots the drawn callouts' leaders start from.
         dots: Vec<egui::Pos2>,
+        /// The stand-ins' captions, where each is painted.
+        captions: Vec<egui::Rect>,
+        /// Where the stand-ins' line is drawn.
+        stand_in_line: Option<egui::Rect>,
+        /// Each stand-in the picture says, in a caption or the line.
+        said: Vec<String>,
+        /// Each stand-in said beside the picture.
+        said_beside: Vec<String>,
         /// Whether a callout is painted before a shadow or a stand-in's
         /// caption, which then lies over it.
         words_under: bool,
@@ -12553,7 +12585,28 @@ mod properties_pane_tests {
         for clipped in &output.shapes {
             each_shape(&clipped.shape, &mut painted);
         }
-        let caption = |shape: &egui::Shape| matches!(shape, egui::Shape::Text(text) if text.galley.text().starts_with("showing "));
+        let line_area = egui::LayerId::new(
+            egui::Order::Foreground,
+            crate::pane::viewport::stand_in_area(),
+        );
+        let stand_in_line = driven.ctx.memory(|memory| {
+            let areas = memory.areas();
+            areas
+                .is_visible(&line_area)
+                .then(|| memory.area_rect(line_area.id))?
+        });
+        let caption = |shape: &egui::Shape| {
+            matches!(shape, egui::Shape::Text(text) if text.galley.text().starts_with("showing "))
+                && !stand_in_line
+                    .is_some_and(|line| line.contains_rect(shape.visual_bounding_rect()))
+        };
+        let (said, said_beside): (Vec<_>, Vec<_>) = runs
+            .iter()
+            .filter(|(run, _)| run.starts_with("showing "))
+            .partition(|(_, at)| viewport.shrink(1.0).intersects(*at));
+        let words =
+            |of: Vec<&(String, egui::Rect)>| of.into_iter().map(|(run, _)| run.clone()).collect();
+        let (said, said_beside) = (words(said), words(said_beside));
         // A callout's own frame, the picture's own words aside.
         let first = painted.iter().position(|shape| match shape {
             egui::Shape::Rect(rect) if rect.blur_width == 0.0 => areas.iter().any(|area| {
@@ -12566,6 +12619,13 @@ mod properties_pane_tests {
         let under = painted.iter().rposition(|shape| {
             caption(shape) || matches!(shape, egui::Shape::Rect(rect) if rect.blur_width > 0.0)
         });
+        // The Properties pane says the same words, up to the viewport's edge.
+        let captions = painted
+            .iter()
+            .filter(|shape| caption(shape))
+            .map(|shape| shape.visual_bounding_rect())
+            .filter(|at| viewport.shrink(1.0).intersects(*at))
+            .collect();
         let words_under = first.zip(under).is_some_and(|(first, under)| first < under);
         Shot {
             words_under,
@@ -12582,18 +12642,43 @@ mod properties_pane_tests {
             areas,
             viewport,
             dots,
+            captions,
+            stand_in_line,
+            said,
+            said_beside,
         }
     }
 
     /// What is wrong with one frame's layout: more than one callout, over
-    /// a third of the viewport; a shadow or a caption over a callout; a callout or the line over
-    /// another or past the viewport's edge, a callout over the point a
+    /// a third of the viewport; a shadow or a caption over a callout; a
+    /// stand-in's caption or line sharing any of the picture with a
+    /// callout, the line, or another caption, or past the viewport's edge;
+    /// a stand-ins' line out of its place; a callout or
+    /// the line over another or past that edge, a callout over the point a
     /// drawn callout's leader starts from, or the line out of the
     /// viewport's top right corner.
     fn laid_out_faults(drawn: &Shot, at: &str) -> Vec<String> {
         let mut faults = Vec::new();
         if drawn.words_under {
             faults.push(format!("{at}: a shadow or a caption over a callout"));
+        }
+        if let Some(line) = drawn.stand_in_line {
+            let off = drawn.viewport.right() - 8.0 - line.right();
+            if off.abs() > 1.5 || line.height() > 60.0 {
+                faults.push(format!("{at}: the stand-ins' line is at {line:?}"));
+            }
+        }
+        let words: Vec<egui::Rect> = (drawn.captions.iter().copied())
+            .chain(drawn.stand_in_line)
+            .collect();
+        for (i, caption) in words.iter().enumerate() {
+            let others = drawn.areas.iter().chain(&words[..i]);
+            for other in others.filter(|other| other.intersects(*caption)) {
+                faults.push(format!("{at}: the caption {caption:?} meets {other:?}"));
+            }
+            if !drawn.viewport.contains_rect(*caption) {
+                faults.push(format!("{at}: the caption {caption:?} is past the edge"));
+            }
         }
         // The line's area is the last.
         let line = drawn.line.is_some().then(|| drawn.areas.len() - 1);
@@ -13021,11 +13106,15 @@ mod properties_pane_tests {
     fn a_tool_window_covers_a_stand_ins_caption() {
         for window_first in [true, false] {
             let window = egui::vec2(900.0, 500.0);
-            let mut driven = failing(window, usize::from(!window_first), 0);
+            let mut driven = if window_first {
+                failing(window, 0, 0)
+            } else {
+                standing_in(window, 0)
+            };
             driven.app.checks_shown = window_first;
             shot(&mut driven, 1.0, 1.0);
             if window_first {
-                let fresh = failing(window, 1, 0);
+                let fresh = standing_in(window, 0);
                 driven.app = fresh.app;
             }
             driven.app.checks_shown = true;
@@ -13036,6 +13125,383 @@ mod properties_pane_tests {
             let title = first("Checks").expect("the premise: the window");
             assert!(caption < title, "window first: {window_first}, {painted:?}");
         }
+    }
+
+    /// **A stand-in's caption and the callouts keep clear of one
+    /// another**, wherever the plate stands in the view; the caption is
+    /// under the plate and moves with it, and where it has no place the
+    /// line says its words.
+    ///
+    /// *Breaks if* either is placed without knowing of the other, the
+    /// caption has a place of its own in the view, or a view says the
+    /// stand-in twice or not at all.
+    #[test]
+    fn a_stand_ins_caption_and_the_callouts_keep_clear_of_one_another() {
+        let mut driven = standing_in(egui::vec2(1280.0, 700.0), 3);
+        let home = driven.app.camera;
+        let mut faults = Vec::new();
+        let mut stood = Vec::new();
+        let mut lines = Vec::new();
+        for up in -12..=12 {
+            driven.app.camera = crate::camera::apply(
+                &home,
+                &crate::camera::CameraOp::Pan {
+                    right: 0.0,
+                    up: f64::from(up) * 0.005,
+                },
+            )
+            .expect("a pan");
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            faults.extend(laid_out_faults(&drawn, &format!("panned {up} steps")));
+            assert!(!drawn.areas.is_empty(), "the premise: a callout");
+            assert_eq!(drawn.said.len(), 1, "said once, panned {up} steps");
+            lines.extend(drawn.stand_in_line);
+            stood.extend(drawn.captions.iter().map(egui::Rect::top));
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+        assert!(
+            stood.len() > 3 && stood.windows(2).all(|two| two[0] != two[1]),
+            "the caption follows the plate: {stood:?}"
+        );
+        lines.dedup();
+        assert_eq!(
+            lines.len(),
+            1,
+            "the premise: some view leaves it no place, and the line that says it then stays put"
+        );
+    }
+
+    /// **A stand-in's caption is wrapped by its words alone, whatever it
+    /// was last drawn at**, and stands still while the value that failed is
+    /// changed and fails again.
+    ///
+    /// *Breaks if* it is laid out in the size it was last drawn at, or
+    /// placed by the failure.
+    #[test]
+    fn a_stand_ins_caption_is_laid_out_and_placed_by_its_body_alone() {
+        const LONG: &str = "a hollow elbow tube, the long way round";
+        let window = egui::vec2(1600.0, 1000.0);
+        let caption = |driven: &mut Driven| match shot(driven, 1.0, 1.0).captions[..] {
+            [one] => one,
+            ref all => panic!("the premise: one caption, got {all:?}"),
+        };
+        let fresh = {
+            let mut driven = standing_in(window, 0);
+            label_failures(&mut driven, &[LONG.to_owned()]);
+            caption(&mut driven)
+        };
+        let mut driven = standing_in(window, 0);
+        label_failures(&mut driven, &["a".to_owned()]);
+        let short = caption(&mut driven);
+        label_failures(&mut driven, &[LONG.to_owned()]);
+        let long = caption(&mut driven);
+        assert_eq!(long, fresh, "from a short label and from the start");
+        assert!(long.height() > short.height(), "{long:?} against {short:?}");
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        for radius in [11.0, 25.0, 400.0] {
+            driven.perform(SessionOp::SetSlot {
+                node: fillet,
+                slot: pncad::document::SlotId::Radius,
+                value: crate::props::SlotValue::Continuous(radius),
+            });
+            driven.settle();
+            assert_eq!(caption(&mut driven), fresh, "at a radius of {radius} m");
+        }
+    }
+
+    /// **Where the picture has no place for a stand-in's caption, its
+    /// line and the Properties pane say it**, the pane of the body drawn
+    /// and of the failed node it stands in for, whichever is selected; and
+    /// with the failure gone neither does.
+    #[test]
+    fn a_stand_in_with_no_caption_is_said_by_its_line_and_the_pane() {
+        const SAID: &str = "showing the copy of Extrude in place of Fillet";
+        let mut driven = standing_in(WINDOW, 0);
+        let copy = driven.the_one(|node| matches!(node, Node::Place { .. }));
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        assert_eq!(
+            shot(&mut driven, 1.0, 1.0).captions.len(),
+            1,
+            "with a place, the picture says it"
+        );
+        driven.app.camera = crate::camera::apply(
+            &driven.app.camera,
+            &crate::camera::CameraOp::Pan {
+                right: 0.0,
+                up: 0.2,
+            },
+        )
+        .expect("a pan");
+        for node in [copy, fillet] {
+            driven.select(Selection::Node(node));
+            driven.quiet();
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            assert_eq!(drawn.captions, [], "the premise: no place for it");
+            assert_eq!(drawn.said, [SAID], "the line");
+            assert_eq!(drawn.said_beside, [SAID], "the pane");
+        }
+        driven.perform(SessionOp::DeleteNode { node: fillet });
+        driven.settle();
+        driven.select(Selection::Node(copy));
+        let painted = driven.quiet();
+        assert!(
+            !painted.iter().any(|(run, _)| run.starts_with("showing ")),
+            "{painted:?}"
+        );
+    }
+
+    /// Labelled blocks, `[x, y, w, d, h]` each, copied into the world and
+    /// fitted; answers the copies.
+    fn blocks(window: egui::Vec2, each: &[(&str, [f64; 5])]) -> (Driven, Vec<RecipeNodeId>) {
+        use crate::test_support::{edited, inserted, len, placed, rectangle};
+        let tol = pncad::tolerance::witness();
+        let mut doc = pncad::document::Doc::empty_derived("blocks", tol);
+        let mut copies = Vec::new();
+        for (label, [x, y, w, d, h]) in each {
+            let (with, profile) = inserted(&doc, rectangle([*x, *y], *w, *d), tol);
+            let extrude = Node::Extrude {
+                profile: profile.into(),
+                distance: len(*h),
+            };
+            let (with, block) = inserted(&with, extrude, tol);
+            let label = pncad::document::DocEdit::SetLabel {
+                node: block,
+                label: Some(pncad::document::Label::new(*label).expect("a label")),
+            };
+            let (with, copy) = placed(&edited(&with, label, tol).0, block, tol);
+            doc = with;
+            copies.push(copy);
+        }
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        fit(&mut driven);
+        (driven, copies)
+    }
+
+    fn fit(driven: &mut Driven) {
+        driven.app.pending_fit = true;
+        driven.quiet();
+    }
+
+    /// An operation taken, and its run landed.
+    fn go(driven: &mut Driven, op: SessionOp) {
+        let out = driven.app.session.perform(op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        driven.settle();
+    }
+
+    /// A fillet no block has room for ([`fillet`]).
+    fn failed_fillet(driven: &mut Driven, target: RecipeNodeId, nth: usize) {
+        fillet(driven, target, nth, 10.0);
+    }
+
+    /// A fillet of the `nth` upright edge of `target`.
+    fn fillet(driven: &mut Driven, target: RecipeNodeId, nth: usize, radius: f64) {
+        let edge = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, target)
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .nth(nth)
+                .expect("an upright edge")
+        };
+        let fillet = SessionOp::AddFillet {
+            target,
+            radius: crate::test_support::len(radius),
+            selection: vec![edge],
+        };
+        go(driven, fillet);
+    }
+
+    const APART: [(&str, [f64; 5]); 2] = [
+        ("Block", [0.0, 0.0, 0.04, 0.03, 0.01]),
+        ("Post", [0.06, 0.0, 0.04, 0.03, 0.01]),
+    ];
+
+    /// **A fitted picture says every stand-in it shows**: a failed
+    /// fillet's body alone, and beside another that the product is made of
+    /// with it; and both parts of a union whose operand failed.
+    ///
+    /// *Breaks if* a stand-in whose caption has no place is said nowhere
+    /// on the picture.
+    #[test]
+    fn a_fitted_picture_says_every_stand_in_it_shows() {
+        const BLOCK: &str = "showing the copy of Block in place of Fillet";
+        let window = egui::vec2(1000.0, 650.0);
+        let alone = {
+            let (mut driven, copies) = blocks(egui::vec2(1600.0, 1000.0), &APART[..1]);
+            failed_fillet(&mut driven, copies[0], 0);
+            driven
+        };
+        let beside = {
+            let (mut driven, copies) = blocks(window, &APART);
+            failed_fillet(&mut driven, copies[0], 0);
+            driven
+        };
+        let union = {
+            let through = ("Post", [0.02, 0.01, 0.04, 0.03, 0.02]);
+            let (mut driven, copies) = blocks(window, &[APART[0], through]);
+            fillet(&mut driven, copies[0], 0, 0.002);
+            let blend = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+            let spec = crate::session::BooleanSpec::Union(vec![blend.into(), copies[1].into()]);
+            let relates = Vec::new();
+            go(&mut driven, SessionOp::AddBoolean { spec, relates });
+            let too_large = SessionOp::SetSlot {
+                node: blend,
+                slot: SlotId::Radius,
+                value: crate::props::SlotValue::Continuous(10.0),
+            };
+            go(&mut driven, too_large);
+            driven
+        };
+        let (mut faults, mut lines, mut captions) = (Vec::new(), 0, 0);
+        for (name, mut driven, other) in [
+            ("alone", alone, None),
+            ("beside another", beside, Some("Assemble")),
+            ("in a union", union, Some("Union")),
+        ] {
+            driven.select(Selection::None);
+            fit(&mut driven);
+            let mut drawn = shot(&mut driven, 1.0, 1.0);
+            faults.extend(laid_out_faults(&drawn, name));
+            lines += usize::from(drawn.stand_in_line.is_some());
+            captions += drawn.captions.len();
+            drawn.said.sort();
+            let post = other.map(|other| format!("showing the copy of Post in place of {other}"));
+            let expected: Vec<String> = [BLOCK.to_owned()].into_iter().chain(post).collect();
+            if drawn.said != expected {
+                faults.push(format!("{name}: {:?}", drawn.said));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+        assert!(lines > 0 && captions > 0, "the premise: both are drawn");
+    }
+
+    /// **A body two failed fillets read is said to stand in for both**, in
+    /// the picture and in the Properties of the body and of each fillet, a
+    /// tool open or not.
+    #[test]
+    fn a_stand_in_is_said_of_every_reader_that_failed() {
+        const SAID: &str = "showing the copy of Block in place of first and second";
+        let (mut driven, copies) = blocks(WINDOW, &APART[..1]);
+        failed_fillet(&mut driven, copies[0], 0);
+        failed_fillet(&mut driven, copies[0], 1);
+        label_failures(&mut driven, &["first".to_owned(), "second".to_owned()]);
+        let failed: Vec<_> = driven
+            .app
+            .session
+            .failed_rows()
+            .iter()
+            .map(|(node, _)| *node)
+            .collect();
+        assert_eq!(failed.len(), 2, "the premise");
+        for node in [copies[0], failed[0], failed[1]] {
+            driven.select(Selection::Node(node));
+            driven.quiet();
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            assert_eq!(drawn.said, [SAID], "the picture");
+            assert_eq!(drawn.said_beside, [SAID], "the pane");
+        }
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Follow(Selection::Node(failed[1]))]);
+        driven.quiet();
+        assert_eq!(
+            shot(&mut driven, 1.0, 1.0).said_beside,
+            [SAID],
+            "a tool open"
+        );
+    }
+
+    /// **A body turned off has its stand-in said nowhere**, and the other
+    /// keeps its own.
+    #[test]
+    fn a_hidden_stand_in_is_said_nowhere() {
+        let (mut driven, copies) = blocks(WINDOW, &APART);
+        failed_fillet(&mut driven, copies[0], 0);
+        failed_fillet(&mut driven, copies[1], 0);
+        for (off, other) in [(0, 1), (1, 0)] {
+            let toggle = |on| SessionOp::SetBodyOn {
+                node: copies[off],
+                on,
+            };
+            go(&mut driven, toggle(false));
+            for (at, beside) in [(off, 0), (other, 1)] {
+                driven.select(Selection::Node(copies[at]));
+                driven.quiet();
+                let drawn = shot(&mut driven, 1.0, 1.0);
+                assert_eq!(
+                    (drawn.said.len(), drawn.said_beside.len()),
+                    (1, beside),
+                    "{off} off, {at} selected"
+                );
+            }
+            go(&mut driven, toggle(true));
+        }
+    }
+
+    /// **The stand-ins' line counts those it has no room to say, names
+    /// them all on hover, and selects the body whose words are clicked.**
+    #[test]
+    fn the_stand_ins_line_says_what_it_can_and_counts_the_rest() {
+        let each: Vec<(String, [f64; 5])> = (0..4)
+            .map(|i| {
+                (
+                    format!("B{i}"),
+                    [0.06 * f64::from(i), 0.0, 0.04, 0.03, 0.01],
+                )
+            })
+            .collect();
+        let each: Vec<(&str, [f64; 5])> =
+            each.iter().map(|(name, at)| (name.as_str(), *at)).collect();
+        let (mut driven, copies) = blocks(egui::vec2(1000.0, 650.0), &each);
+        for &copy in &copies {
+            failed_fillet(&mut driven, copy, 0);
+        }
+        driven.select(Selection::None);
+        // So near that no caption has a place.
+        driven.app.camera = crate::camera::apply(
+            &driven.app.camera,
+            &crate::camera::CameraOp::Dolly { factor: 0.1 },
+        )
+        .expect("a dolly");
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        assert_eq!(drawn.captions, [], "the premise: no caption");
+        let line = drawn.stand_in_line.expect("the line");
+        let said = |of: &str| format!("showing the copy of {of} in place of ");
+        assert!(
+            matches!(&drawn.said[..], [one] if one.starts_with(&said("B0"))),
+            "{:?}",
+            drawn.said
+        );
+        let count = "and 3 more shown in place of others";
+        for row in [0.25, 0.75] {
+            let painted = driven.quiet();
+            assert!(
+                painted
+                    .iter()
+                    .any(|(run, at)| run == count && line.contains_rect(*at))
+            );
+            let at = egui::pos2(line.left() + 30.0, line.top() + row * line.height());
+            let hover = driven.hovered(at).into_iter().map(|(run, _)| run);
+            let hover: Vec<String> = hover.filter(|run| run.contains('\n')).collect();
+            assert!(
+                hover
+                    .iter()
+                    .any(|run| (0..4).all(|i| run.contains(&said(&format!("B{i}"))))),
+                "{hover:?}"
+            );
+        }
+        driven.click_at(line.left_top() + egui::vec2(30.0, 0.25 * line.height()));
+        assert_eq!(*driven.app.session.selection(), Selection::Node(copies[0]));
     }
 
     /// **The hover of a line too long for a low window scrolls to its
@@ -13081,16 +13547,12 @@ mod properties_pane_tests {
         let window = egui::vec2(900.0, 500.0);
         let mut faults = Vec::new();
         for from in [window, egui::vec2(100.0, 100.0), egui::vec2(300.0, 250.0)] {
-            let mut driven = failing(from, 4, 5);
+            let mut driven = standing_in(from, 5);
             driven.window = window;
             shot(&mut driven, 1.0, 1.0);
             let drawn = shot(&mut driven, 1.0, 1.0);
             faults.extend(laid_out_faults(&drawn, &format!("from {from:?}")));
-            let painted = driven.quiet();
-            assert!(
-                painted.iter().any(|(run, _)| run.starts_with("showing ")),
-                "the premise: a stand-in's caption"
-            );
+            assert_eq!(drawn.captions.len(), 1, "the premise: a stand-in's caption");
         }
         // The line's row is no wider than a very narrow viewport's room.
         let mut driven = failing(egui::vec2(110.9, 317.0), 3, 5);
