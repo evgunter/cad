@@ -1,7 +1,6 @@
 # What a moved direction holds, and what a moved line's parameter is — round 1
 
-Tree read: `df09918427`. Probes: `probes/` beside this file (Python, exact rational
-arithmetic on `f64` inputs). `u` is one unit of roundoff, 1.1e-16.
+Tree `df09918427`. Probes: `probes/` (exact rationals on `f64` inputs). `u` = 1.1e-16.
 
 ## Recommendation (likely)
 
@@ -34,28 +33,25 @@ build up, and measured end to end it buys nothing.
 - **The frame is not built as approved at this tree.** PR 9031 stops *readers* measuring
   a frame. Its mints still keep or repair on a threshold (`KEPT_GRAM_DEFECT`, 9u), and
   `measured_frame` still poisons past `SQUARING_REACH`. The approved step is the parked
-  unit `a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation`.
+  unit `a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation`;
   I designed against the approved text.
 - **The charge lets more through than the factor ever corrects elsewhere.** The charge
   on `v·v − 1` is `16u·(v·v + 1)`, so a direction up to 16u off unit length is kept with
   its parameter unscaled. One rotation of a fresh unit vector never squares (0 of
   40,000). Squaring happens only in chains, once per 258 moves, and the factor is then
   16u to 20u: it hands back what the keep allowed over the moves before.
-- **Two listed files do not read the factor.** `geom-brep/src/curve_face/stretch.rs` and
-  `topo/src/boolean/stretch_reading.rs` are C5's *stretch* (an interval of a span nowhere
-  off the other curve). No answer touches them.
-- **`carrier_at` has no caller** in `crates`, `demos`, `tools` or `benches`.
-- The factor's readers are: `map_isometry`, `session_box::placed_edge`,
-  `EdgeCurve::carried`'s `stretch` argument, `Pcurve::stretched`,
-  `PcurveCache::stretched`, `RowStretch`, `Unstretched`, `NurbsCurve2::knots_scaled`,
-  `TransformError::Unrestated`, and the rows `Mapped::dropped` names for this cause.
+- **Two listed files do not read the factor.** `curve_face/stretch.rs` and
+  `boolean/stretch_reading.rs` are C5's *stretch*, an interval of a span. No answer
+  touches them. **`carrier_at` has no caller** in `crates`, `demos`, `tools` or `benches`.
+- The factor's readers: `map_isometry`, `session_box::placed_edge`, `EdgeCurve::carried`'s
+  `stretch`, `Pcurve::stretched`, `PcurveCache::stretched`, `RowStretch`, `Unstretched`,
+  `NurbsCurve2::knots_scaled`, `TransformError::Unrestated`, and `Mapped::dropped`'s rows.
 
 ## What the issue is evidence of
 
-A type that means two things: `UnitVec3` is documented as the witness of a decision, yet
-six doors make it a measured adoption of bare numbers. And a stored value that should not
-exist: a rounding-sized number that spans, chart images and pcurve rows are kept in step
-with by hand, with a refusal where they cannot be.
+A type that means two things (`UnitVec3`, a decision's witness, which six doors also make
+a measured adoption of bare numbers), and a stored value that should not exist: a
+rounding-sized number that spans, chart images and rows are kept in step with by hand.
 
 ## Measured
 
@@ -66,10 +62,9 @@ with by hand, with a refusal where they cannot be.
 | A moved line's point against the exact image, at a squaring move (median) | today's rescale 0.57u; squared with `t` kept 8.1u, all along the line |
 | An edge's end against its line after `n` moves, median, in `u·(\|p\| + \|t\|)` | n=100: today 6.1, normalize 6.1. n=1,000: 20.1, 20.6. n=10,000: 72.9, 52.8 |
 
-Row three is the factor doing its job; row four is why the job is not needed. Under the
-recommendation no move has 16u to hand back, because the length is within 2u of 1 after
-every move. What remains is the random walk of the vertex and the origin, the same under
-every rule.
+Row three is the factor doing its job; row four is why the job is not needed. Under P no
+move has 16u to hand back, since the length is within 2u of 1 after every move. What
+remains is the random walk of the vertex and the origin, the same under every rule.
 
 ## The final states
 
@@ -80,8 +75,8 @@ every rule.
   never refuses for a cause in rounding: `Unrestated` goes (read from the code, not run:
   today a line with a stated fit refuses at a squaring move). A line's direction is
   within 2u of unit length after any chain, where today it may stand 16u off.
-- *Leaves possible.* A caller can normalize a vector never meant as unit. That is
-  `squared`'s stated meaning, and no longer a claim the type carries.
+- *Leaves possible.* A caller can normalize a vector never meant as unit: `squared`'s
+  stated meaning.
 - *Each door.*
   - `measured`, `kept_or_squared`, `SQUARING_REACH`: deleted.
   - `through_isometry(Mat3)`: deleted. A motion's image is `RigidMotion::turn`; a
@@ -97,8 +92,7 @@ every rule.
     the import's band; the import's computed directions take their constructions. The
     refusal "a line direction unit to rounding", decided by a rounding charge, goes.
 - *Each reader of the factor*: deleted, as listed above. `carrier_at` returns the
-  carrier alone, or goes for want of a caller.
-- *Reversible*: yes.
+  carrier alone, or goes for want of a caller. *Reversible*: yes.
 
 **S: as P, but a rounding mint takes the frame's step, `v·(3 − v·v)/2`.** The same
 defect to within rounding, no root or quotient, and the frame's formula on one column.
@@ -115,51 +109,42 @@ each squaring (the 8.1u row) and still decides on a rounding size. Loses on both
 8299's sentence names, and for what hangs on it: restated spans and chart images,
 dropped and re-derived rows, removed joints, and a refusal to move a valid body.
 
-**C: store every image as computed.** The length walks to 477u in 10,000 moves, and
-every reader that reads the direction as unit inherits it. "A stored frame" already
-rejects this for a product.
+**C: store every image as computed.** The length walks to 477u in 10,000 moves and every
+reader inherits it. "A stored frame" already rejects this for a product.
 
 ## Each type the signatures admit
 
-- `f64`: the rounding of one unit vector, within 2u of unit length.
-- A dual over `f64`: the same in its value; the tangent is the quotient rule's.
-- `Interval`, and duals or forms over it: an enclosure of one unit vector per point its
-  inputs enclose. Images are kept, so no width is added.
+At `f64`, the rounding of one unit vector, within 2u of unit length. At a dual over
+`f64`, the same in its value, with the quotient rule's tangent. At `Interval`, and duals
+or forms over it, an enclosure of one unit vector per point its inputs enclose.
 
 ## Ratified text
 
 - **Add** one bullet to `crates/geom-core/README.md`, "Float rounding", beside "A stored
   frame": items 1 to 4, with the normalization and the exact arm as current means.
   Nothing ratified is retired: neither that README nor `DESIGN.md` mentions the rescale.
-- "A stored frame" says a product "takes one step"; under P a direction is stored "over
-  its length". I would word both as one principle (a rounding mint stores the nearest
-  thing of the kind it means), each formula its current means.
-- **Provenance not checked.** The checkout is shallow, so `git log -S` puts
-  `map_carrier_stretched` and `SQUARING_REACH` at a graft. I assumed both are agent text
-  never put to Ev.
+- I would word the frame's "one step" and a direction's "over its length" as one
+  principle (a rounding mint stores the nearest thing of its kind), each its current means.
+- **Provenance not checked**: the checkout is shallow, so `git log -S` ends at a graft.
+  I assumed `map_carrier_stretched` and `SQUARING_REACH` are agent text never put to Ev.
 
 ## Confidence
 
 - The parameter is kept and the factor goes: **sure**.
 - The meaning `v/|v|` and its `Interval` reading: **sure**; the crossing already does it.
-- Normalize over one step (P over S): **likely**. They differ in robustness and kernel
-  count, not in numbers.
+- Normalize over one step (P over S): **likely**; robustness, not numbers, parts them.
 - Deleting `checked`, `held` and `stated` outright: **likely**. A caller at an enclosure
   scalar that moves from `checked` (kept) to a normalization widens its box by one
   interval quotient. I did not measure that. The alternative keeps `checked` at enclosure
   scalars only, on the caller's stated argument, as today.
-- A direction needs the exact arm: **sure**. Without it a translation would move 6.1% of
-  line directions.
+- A direction needs the exact arm: **sure**; without it a translation moves 6.1% of them.
 
 ## For the orchestrator
 
-- Assumed: this lands under PR 9580's admission floor (32·u·D). A line direction's 2u of
-  length over the box diagonal is inside it, and is the size of the direction's own
-  component rounding, which is there already.
-- Not run: any kernel test. The probes model `Mat3 · Vec3` and the charge in plain
-  `f64`, not the crate's code.
-- Off the question, not filed (I changed no tracker file): `carrier_at` is public with
-  no caller; `RigidMotion::swing` trusts `(c, s)`.
+- Assumed: this lands under PR 9580's admission floor (32·u·D). A direction's 2u of
+  length over the box diagonal is inside it, the size of its own component rounding.
+- Not run: any kernel test. The probes model `Mat3 · Vec3` and the charge in plain `f64`.
+- Off the question, not filed: `carrier_at` is public with no caller; `swing` trusts `(c, s)`.
 - Rows that pin the removed behaviour and go red under P:
   `a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices` (asserts some
   chain stretches a span), `an_image_past_its_rounding_is_squared_and_says_by_how_much`,
