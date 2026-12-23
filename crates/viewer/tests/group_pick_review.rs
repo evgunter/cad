@@ -232,6 +232,7 @@ fn the_second_offer_lands_on_ordinary_bodies() {
                     &mut s,
                     SessionOp::AddBoolean {
                         spec: BooleanSpec::Union(vec![wide.into(), peg.into()]),
+                        relates: Vec::new(),
                     },
                 );
             }

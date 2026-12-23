@@ -38,7 +38,7 @@ use crate::seats::{
 };
 use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
-    PatternRuleSpec, Repicked, Selection, SessionOp, ToolPlane,
+    PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
 use crate::tree::HeldPick;
 use crate::vocab::vocabulary;
@@ -62,9 +62,8 @@ use pncad::document::{SpokenVar, VarId, VarKind};
 /// **A family picked whole at a member or a tool seat (a `Bodies`) is
 /// every member**, and the panel says so ([`crate::seats::pick_said`]).
 /// A graph pick names the family whole at every seat; a click on one
-/// drawn member reads the family whole at a union's member and a
-/// subtraction's tool, and that member at an intersect's member and the
-/// body kept ([`Seat::reads_a_click_whole`]). The panel's member row
+/// drawn member reads it whole at each of those seats, and that member
+/// at the body kept ([`Seat::takes_every`]). The panel's member row
 /// chooses one member (`xs[i]`), or every member again.
 ///
 /// **Changing the operation re-seats what is held**, in pick order: a
@@ -205,9 +204,6 @@ impl BooleanTool {
     /// body kept (`0`) or a tool.
     fn seat(&self, i: usize) -> Seat {
         match (&self.held, i) {
-            (BooleanPicks::Members(_), _) if self.op == BooleanOp::Intersect => {
-                Seat::IntersectMember
-            }
             (BooleanPicks::Members(_), _) => Seat::Member,
             (BooleanPicks::Cut { .. }, 0) => Seat::SubtractFrom,
             (BooleanPicks::Cut { .. }, _) => Seat::SubtractTool,
@@ -235,6 +231,15 @@ impl BooleanTool {
             .each()
             .into_iter()
             .map(|(_, (node, _))| node.id())
+            .collect()
+    }
+
+    /// The held picks' names, in [`Self::picks`]' order.
+    pub(crate) fn picked(&self) -> Vec<String> {
+        self.held
+            .each()
+            .into_iter()
+            .map(|(_, (node, _))| crate::tree::spelled(node))
             .collect()
     }
 
@@ -274,7 +279,7 @@ impl BooleanTool {
     /// split's half is read by its port, and a family's member, where
     /// the seat reads a click as the member, by its index values. A split
     /// picked in the graph waits for its half ([`Self::choose_half`]); a
-    /// family picked there, or clicked at a union's member or a tool, is
+    /// family picked there, or clicked at a member or a tool, is
     /// read whole until one member is chosen ([`Self::choose_member`]). A
     /// subtraction's pick fills the body kept while it is open, and
     /// appends a tool after.
@@ -454,14 +459,20 @@ impl BooleanTool {
         }
     }
 
-    /// **The one committed edit**: the session op that inserts the
-    /// boolean node through the ordinary commit door.
+    /// **The one committed edit** of operands that share a space: the
+    /// session op that inserts the boolean node through the ordinary
+    /// commit door, relating nothing. The panel's commit asks
+    /// [`crate::session::DocSession::combine_offer`], which carries the
+    /// placements its control names.
     ///
     /// # Errors
     ///
     /// [`BooleanTool::spec`]'s.
     pub fn op(&self) -> Result<SessionOp, SeatError> {
-        Ok(SessionOp::AddBoolean { spec: self.spec()? })
+        Ok(SessionOp::AddBoolean {
+            spec: self.spec()?,
+            relates: Vec::new(),
+        })
     }
 }
 
@@ -2958,6 +2969,126 @@ pub fn part_node(
         Operand::Var(target),
         pncad::document::stand().bundle(),
     ))
+}
+
+/// The word for one of the kernel's operations, on its button and in a
+/// combine's commit. A match, not a table, so an operation the kernel
+/// adds has no word until this gives it one.
+pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union => "union",
+        BooleanOp::Intersect => "intersect",
+        BooleanOp::Subtract => "subtract",
+    }
+}
+
+/// **A body a combine reads, as its control names it**: its node, the
+/// member read where the read picks one (`Pattern 1[1]`), and the half
+/// read of a split.
+fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Formula>) -> Sentence {
+    let Some((node, port)) = crate::world::read_output(doc, &read.read) else {
+        return Sentence::from("a body");
+    };
+    // An index is a `Count` literal at every read a tool writes; the
+    // per-member creation's own index names no one member.
+    #[allow(clippy::cast_possible_truncation)]
+    let at: Vec<i64> = read
+        .at
+        .iter()
+        .filter_map(|index| index.literal_value().map(|value| value as i64))
+        .collect();
+    let member = if at.is_empty() {
+        String::new()
+    } else {
+        crate::seats::member_said(&at)
+    };
+    let half = port
+        .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
+        .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
+        .map_or_else(String::new, |half| {
+            format!("the {} half of ", crate::tree::split_half_label(half))
+        });
+    pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
+}
+
+/// **That a combine's operands are in several spaces**, each operand
+/// named once: "Extrude 1 and Pattern 1 are in two spaces".
+pub(crate) fn in_spaces(
+    doc: &Doc<ProfileProgram>,
+    operands: &[pncad::document::BodyRead<Formula>],
+    spaces: usize,
+) -> Sentence {
+    let mut named: Vec<Sentence> = Vec::new();
+    for operand in operands {
+        let said = operand_said(doc, operand);
+        if !named.contains(&said) {
+            named.push(said);
+        }
+    }
+    let last = named.pop();
+    let mut said = Sentence::joined(named, ", ");
+    if let Some(last) = last {
+        said.append(" and ".into());
+        said.append(last);
+    }
+    let count = match spaces {
+        2 => "two".to_owned(),
+        3 => "three".to_owned(),
+        more => more.to_string(),
+    };
+    said.append(format!(" are in {count} spaces").into());
+    said
+}
+
+/// **What a combine writes to bring its operands together, as the
+/// control that presses it says it**: "Move Pattern 1 and place Extrude
+/// 2 into the space of Extrude 1 and subtract", every relation named. `None`
+/// where it writes none.
+pub fn relating_words(
+    doc: &Doc<ProfileProgram>,
+    op: BooleanOp,
+    relates: &[Relation],
+) -> Option<String> {
+    let (mut moved, mut placed) = (Vec::new(), Vec::new());
+    let mut home = None;
+    for relation in relates {
+        let into = match relation {
+            Relation::Move { placement, into } => {
+                moved.push(crate::tree::said(&pncad::document::sentence!(
+                    Speaker::of(doc).node(*placement)
+                )));
+                into
+            }
+            Relation::Place { body, into } => {
+                placed.push(crate::tree::said(&operand_said(doc, body)));
+                into
+            }
+        };
+        home = Some(*into);
+    }
+    let home = crate::tree::said(
+        &pncad::document::Said(&doc.spoken_space(home?), Speaker::of(doc)).sentence(),
+    );
+    let acts = [("move", moved), ("place", placed)]
+        .into_iter()
+        .filter(|(_, named)| !named.is_empty())
+        .map(|(verb, named)| format!("{verb} {}", listed(&named)))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    let mut words = format!("{acts} into {home} and {}", boolean_op_label(op));
+    if let Some(first) = words.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    Some(words)
+}
+
+/// `A`, `A and B`, `A, B and C`.
+fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
 }
 
 /// **One member of the family `read` reads**, at the index values
