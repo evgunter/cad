@@ -2561,6 +2561,7 @@ mod one_reader {
         drag(&mut d, "distance");
         let depth = literal(&d, extrude, pncad::document::SlotId::Distance);
         assert_eq!(depth, Some(0.006), "{}", d.dump());
+        click(&mut d, "Fit");
         click(&mut d, "Profile 1");
         drag(&mut d, "x = ");
         let slid = field_beside(&d, "x = ");
