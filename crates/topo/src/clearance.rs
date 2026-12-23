@@ -3980,6 +3980,13 @@ where
                         // meet only on what they share ([`one_sphere`]),
                         // the pair is certified. A refusal stands.
                         match crate::walk_trace::phase("near", || {
+                            if crate::walk_trace::skips(pair.depth) {
+                                return Outcome::Split {
+                                    arm: CertificateArm::Departure,
+                                    shared: SharedCell::Face(x.face),
+                                    refine: None,
+                                };
+                            }
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         }) {
                             Outcome::Split { .. }

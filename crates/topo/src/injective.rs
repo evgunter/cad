@@ -11045,7 +11045,24 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 /// as a line.
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
     let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
-    let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
+    crate::walk_trace::plane_row(
+        (
+            core::ptr::from_ref(surface) as usize,
+            core::ptr::from_ref(rim) as usize,
+            rim.key,
+            [t0.lo().to_bits(), t1.hi().to_bits()],
+        ),
+        || plane_curve_afresh(surface, rim, band, (carrier, (*t0, *t1))),
+    )
+}
+
+fn plane_curve_afresh(
+    surface: &Surface<Interval>,
+    rim: &Rim,
+    band: Band,
+    (carrier, (t0, t1)): (&Curve3<Interval>, (Interval, Interval)),
+) -> Option<ChartCurve> {
+    let row = geom_brep::chart_pcurve_over(carrier, t0, t1, surface, band).ok()?;
     // Closed by its names, a tie's included: `ChartCurve::deck` says why.
     ChartCurve::of(row, (t0.lo(), t1.hi()), closed(rim))
 }

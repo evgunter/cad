@@ -95,12 +95,31 @@ pub(crate) fn grid_possibly_hits(x: &DInterval, c: DInterval, p: DInterval) -> b
     if !x.lo.is_finite() || !x.hi.is_finite() {
         return true;
     }
+    if fast_grid() {
+        // K's ends differ from these quotients by a few ulps of them:
+        // under 1e-9 below 2^16. Away from an integer by more, the floors
+        // are K's own, and none lies between them iff they are one.
+        let (a, b) = ((x.lo - c.lo) / p.lo, (x.hi - c.lo) / p.lo);
+        let clear = |q: f64| {
+            let r = q - q.floor();
+            q.abs() < 65_536.0 && r > 1e-9 && r < 1.0 - 1e-9
+        };
+        if clear(a) && clear(b) {
+            return b.floor() > a.floor();
+        }
+    }
     let k = (*x - c) / p;
     debug_assert!(!k.is_empty() && !k.is_nai());
     if !k.lo.is_finite() || !k.hi.is_finite() {
         return true;
     }
     k.hi.floor() >= k.lo.ceil()
+}
+
+/// Probe: `RW_GRID=1`.
+fn fast_grid() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RW_GRID").is_some())
 }
 
 #[cfg(test)]

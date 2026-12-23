@@ -66,6 +66,40 @@ thread_local! {
     static OPEN: RefCell<Vec<Ask>> = const { RefCell::new(Vec::new()) };
 }
 
+type RowKey = (usize, usize, crate::EdgeKey, [u64; 2]);
+
+thread_local! {
+    static ROWS: RefCell<std::collections::HashMap<RowKey, Option<crate::injective::ChartCurve>>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// `RW_ROW=1`: a plane's image of an edge is derived once an ask.
+pub(crate) fn plane_row(
+    key: RowKey,
+    f: impl FnOnce() -> Option<crate::injective::ChartCurve>,
+) -> Option<crate::injective::ChartCurve> {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("RW_ROW").is_some())
+        || OPEN.with(|o| o.borrow().is_empty())
+    {
+        return f();
+    }
+    if let Some(hit) = ROWS.with(|r| r.borrow().get(&key).cloned()) {
+        return hit;
+    }
+    let made = f();
+    ROWS.with(|r| r.borrow_mut().insert(key, made.clone()));
+    made
+}
+
+/// `RW_SKIP=<d>`: past depth `d`, a pair at an odd depth is split without
+/// asking its certificate.
+pub(crate) fn skips(depth: u32) -> bool {
+    static FROM: OnceLock<Option<u32>> = OnceLock::new();
+    FROM.get_or_init(|| std::env::var("RW_SKIP").ok()?.parse().ok())
+        .is_some_and(|d| depth >= d && depth % 2 == 1)
+}
+
 /// Spline cuts taken so far on this thread; `0` where nothing counts.
 pub(crate) fn cuts() -> u64 {
     #[cfg(any(test, feature = "test-support"))]
@@ -102,7 +136,23 @@ pub(crate) fn begin(name: String) {
     if !on() {
         return;
     }
+    ROWS.with(|r| r.borrow_mut().clear());
     let id = ASKS.fetch_add(1, Ordering::Relaxed);
+    if std::env::var_os("RW_WHO").is_some() {
+        let who = std::backtrace::Backtrace::force_capture().to_string();
+        let who: Vec<&str> = who
+            .lines()
+            .filter_map(|l| l.trim().split_once(": ").map(|(_, f)| f))
+            .filter(|f| {
+                (f.contains("topo::") || f.contains("sweep::") || f.contains("all::"))
+                    && !f.contains("walk_trace")
+                    && !f.contains("clearance")
+                    && !f.contains("closure")
+            })
+            .take(14)
+            .collect();
+        put(&format!("WHO\t{id}\t{}", who.join(" < ")));
+    }
     put(&format!("BEGIN\t{id}\t{name}"));
     let now = Instant::now();
     OPEN.with(|o| {
