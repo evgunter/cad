@@ -28,3 +28,9 @@ these words:
 Path stations, and a loft's loops, segments and corners, are still numbered
 from 0: `kernel-refusals-number-stations-loops-and-corners-from-zero`, on
 UX's slate.
+## 2026-12-23 — a row from UX (PR 9820)
+
+`a-loft-whose-wall-seam-turns-from-convex-to-concave-refuses` (P1): a
+circle to a hexagon to a square whose counts agree and whose body is
+refused at rest. Met while following 9820's refusals to a body; not
+reproduced apart from that lane's own test.
