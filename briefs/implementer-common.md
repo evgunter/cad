@@ -34,9 +34,14 @@ your prompt) says what to build. This file says how.
   ratified text do not settle, STOP: write what you measured on the row
   file as a dated section, commit and push it, and report. Do not guess
   a design; a stop with a clear measurement is a good outcome.
-- **The PR.** Open it once the work is reviewable, NOT as a draft (a
-  draft runs no gate):
-  `gh api repos/evgunter/cad/pulls -f head=<branch> -f base=main -f title='scalar: …' -f body=@<file>`.
+- **The PR.** Open it once the work is reviewable:
+  `gh api repos/evgunter/cad/pulls -f head=<branch> -f base=main -f title='scalar: …' -F body=@<file>`.
+  Where `python3 scripts/ci-busy.py status` on a current main says busy,
+  open it as a draft (`-F draft=true`), leave it one, and verify locally
+  by `docs/prompts/implementer-discipline.md` §2. That list includes
+  `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`. A draft's
+  green `gate ok` means nothing, since its jobs are skipped. I mark it
+  ready at the merge.
   Keep the body file outside the checkout. The body documents the
   change (CLAUDE.md, Git workflow): what changed and why; what moved
   (behaviour, refusals, goldens, rows re-baselined) and why the new
