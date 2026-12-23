@@ -3388,7 +3388,9 @@ then on the `⊔`'s own list is the group, and a body mated on later joins
 it by another press, never by itself. Where a member already has a copy
 in the world, that placement is re-pointed onto the `⊔`. A pick on a
 piece of a placed `⊔` reaches that member's own placement, and a member
-is taken out on the `⊔`'s list.
+is taken out on the `⊔`'s list: from the picture by a click on its
+piece, the control naming every body the press takes, while the group's
+own box takes out the whole group.
 
 A member is the drawn body it has become: a fillet of the elbow, a
 pattern's whole family, and not the elbow. A group holds each body once,

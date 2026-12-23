@@ -10515,7 +10515,7 @@ mod properties_pane_tests {
     /// undo takes back.
     #[test]
     fn the_product_door_is_offered_on_a_pick_and_in_the_checks_window() {
-        use crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT;
+        use crate::group::TAKE_OUT_OF_THE_PRODUCT;
         use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
@@ -10592,7 +10592,7 @@ mod properties_pane_tests {
         driven.settle();
         driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
         driven.quiet();
-        driven.click(crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT);
+        driven.click(crate::group::TAKE_OUT_OF_THE_PRODUCT);
         driven.quiet();
         let body = extrude();
         for distance in [0.0, 0.004] {
@@ -10620,7 +10620,7 @@ mod properties_pane_tests {
     /// blocks apart (`pane::hold`).
     #[test]
     fn the_products_sentence_arriving_moves_no_button_under_the_pointer() {
-        use crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT;
+        use crate::group::TAKE_OUT_OF_THE_PRODUCT;
         use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
@@ -21705,6 +21705,36 @@ mod properties_pane_tests {
             })
         }
 
+        /// An end of `node` as the group's copy `copy` draws it, `member`
+        /// the group's entry it is.
+        fn piece_of(
+            driven: &Driven,
+            node: RecipeNodeId,
+            member: RecipeNodeId,
+            copy: RecipeNodeId,
+        ) -> Selection {
+            let doc = driven.app.session.committed_doc();
+            let group = doc
+                .copied_read(copy)
+                .map(|read| doc.through_sources(read).read)
+                .and_then(|read| doc.operation_of(read))
+                .expect("the `⊔`");
+            let Selection::Edge(edge) = end_of(driven, node, copy) else {
+                unreachable!("a rim is an edge")
+            };
+            Selection::Edge(crate::session::EdgeSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Edge,
+                    node: group,
+                    path: vec![pncad::prelude::RoleSeg::From {
+                        read: doc.output(member, 0).expect("a body"),
+                        of: editor_core::NameRef::new(edge.name),
+                    }],
+                },
+                ..edge
+            })
+        }
+
         /// The document saved, and opened again.
         fn reopened(driven: &mut Driven) {
             let dir = std::env::temp_dir().join(format!(
@@ -21907,6 +21937,61 @@ mod properties_pane_tests {
             one_press_brings_both_and_the_tube_follows(false);
         }
 
+        /// **Taking a body out from the picture takes the one clicked**: a
+        /// piece of the group's copy is its member, by name on the
+        /// button; the group's own box is the whole group, every body
+        /// named. The one left stands where it stood behind the same
+        /// placement, and is taken out from its own piece in turn.
+        ///
+        /// Red if a click on the tube takes the elbow too.
+        #[test]
+        fn taking_out_from_the_picture_takes_the_body_clicked() {
+            let (mut driven, tube, elbow, placed) = mated(true);
+            driven.perform(SessionOp::ProductIntoWorld);
+            let reads =
+                |driven: &Driven| crate::world::product_reads(driven.app.session.committed_doc());
+            let [read] = reads(&driven)[..] else {
+                panic!("one body")
+            };
+            let doc = driven.app.session.committed_doc().clone();
+            let copy = doc.operation_of(read).expect("a placement");
+            let said = |node| crate::tree::spelled(&doc.spoken(node));
+            let listed =
+                |driven: &Driven| crate::group::bodies_of(driven.app.session.committed_doc(), read);
+            let of = |node| doc.output(node, 0).expect("a body");
+
+            driven.select(Selection::Node(copy));
+            let painted = driven.quiet();
+            let whole = painted
+                .iter()
+                .map(|(run, _)| run.clone())
+                .find(|run| run.starts_with("Take ") && run.ends_with(" out of the product"))
+                .unwrap_or_else(|| panic!("the group's door: {painted:?}"));
+            for member in [placed, elbow] {
+                assert!(whole.contains(&said(member)), "{whole}");
+            }
+            driven.click(&whole);
+            assert!(reads(&driven).is_empty(), "the whole group is out");
+            driven.perform(SessionOp::Undo);
+            driven.quiet();
+
+            for (node, member, left) in [(tube, placed, vec![of(elbow)]), (elbow, elbow, vec![])] {
+                let piece = piece_of(&driven, node, member, copy);
+                driven.select(piece);
+                driven.quiet();
+                driven.click(&format!("Take {} out of the product", said(member)));
+                driven.quiet();
+                if left.is_empty() {
+                    assert!(reads(&driven).is_empty(), "the last takes the copy out");
+                } else {
+                    assert_eq!(reads(&driven), [read], "behind the same placement");
+                    assert_eq!(listed(&driven), left);
+                    assert!(driven.app.session.product_fault().is_none());
+                }
+            }
+            assert!(driven.app.session.committed_doc().node(copy).is_some());
+        }
+
         /// **A click on the tube after the press reaches the placement
         /// its mate is on**: the mate is a row of the editor the piece
         /// opens.
@@ -21923,29 +22008,11 @@ mod properties_pane_tests {
                 panic!("one body")
             };
             let copy = doc.operation_of(read).expect("a placement");
-            let group = doc
-                .copied_read(copy)
-                .map(|read| doc.through_sources(read).read)
-                .and_then(|read| doc.operation_of(read))
-                .expect("the `⊔`");
             let edit = format!(
                 "{EDIT_PLACEMENT} of {}",
                 crate::tree::spelled(&doc.spoken(tube))
             );
-            let Selection::Edge(edge) = end_of(&driven, tube, copy) else {
-                unreachable!("a rim is an edge")
-            };
-            let piece = Selection::Edge(crate::session::EdgeSelection {
-                name: pncad::prelude::StableName {
-                    kind: pncad::prelude::EntityKind::Edge,
-                    node: group,
-                    path: vec![pncad::prelude::RoleSeg::From {
-                        read: doc.output(placed, 0).expect("a body"),
-                        of: editor_core::NameRef::new(edge.name),
-                    }],
-                },
-                ..edge
-            });
+            let piece = piece_of(&driven, tube, placed, copy);
             driven.select(piece);
             driven.quiet();
             driven.click(&edit);

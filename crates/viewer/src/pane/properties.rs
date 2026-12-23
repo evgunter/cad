@@ -45,9 +45,6 @@ pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
 pub(crate) const PRODUCT_WAITS_FOR_A_PICTURE: &str =
     "an operation reads it, so the product has its body through that operation";
 
-/// What the button taking a copy out of the product says.
-pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
-
 /// The label on a listed mate's remove button.
 pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 
@@ -1081,7 +1078,9 @@ impl ViewerBehavior<'_> {
     /// and any other drawn body the run gave a value added to it through
     /// the one door ([`SessionOp::AddToProduct`]). The body is the one the selection
     /// draws ([`Selection::seat_node`]): under a viewport pick the copy
-    /// the ray met, not the feature that minted the face. Read off the
+    /// the ray met, not the feature that minted the face, and for a piece
+    /// of a group's copy the member it is ([`crate::group::body_picked`]).
+    /// The group's own box is the whole group. Read off the
     /// committed document, the one the ops read.
     fn product_ui(&mut self, ui: &mut egui::Ui) {
         let selection = self.session.selection();
@@ -1090,8 +1089,19 @@ impl ViewerBehavior<'_> {
         };
         let body = selection.seat_body();
         let doc = self.session.committed_doc();
-        let read = crate::world::body_read(doc, node, body)
-            .and_then(|read| crate::world::read_var(doc, &read));
+        let read_of = |node, body| {
+            crate::world::body_read(doc, node, body)
+                .and_then(|read| crate::world::read_var(doc, &read))
+        };
+        // A piece of a group the product holds is that member of it.
+        let whole = read_of(node, body);
+        let (node, body) =
+            if whole.is_some_and(|var| crate::world::product_read_of(doc, var).is_some()) {
+                crate::group::body_picked(doc, node, body, selection.entity_name())
+            } else {
+                (node, body)
+            };
+        let read = read_of(node, body);
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
@@ -1115,7 +1125,9 @@ impl ViewerBehavior<'_> {
         // product's own are offered it only while the door would bring
         // more in: a body mated to them since.
         let op = super::hold::block(ui, "product act", |ui| {
-            let taken = (held.is_some() && ui.button(TAKE_OUT_OF_THE_PRODUCT).clicked())
+            let out = held.map(|var| crate::group::take_out_label(doc, var));
+            let taken = out
+                .is_some_and(|label| ui.add(egui::Button::new(label).wrap()).clicked())
                 .then_some(SessionOp::TakeFromProduct { node, body });
             let Some(act) =
                 act.filter(|act| held.is_none() || (act.joins && (act.held.is_none() || !settled)))

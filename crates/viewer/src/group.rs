@@ -34,6 +34,9 @@ use pncad::prelude::{RoleSeg, StableName};
 
 use crate::world::{Covers, RunStanding};
 
+/// What the control that takes a body on its own out of the product says.
+pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
+
 /// **One member of a group**: a body read whole, or the members of a
 /// family no feature has taken alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -325,18 +328,26 @@ pub fn drawn_as(doc: &Doc<ProfileProgram>, var: VarId) -> Option<VarId> {
     None
 }
 
-/// **The body a pick on `node` names**, by the node and the output body
-/// that draw it: for a piece of a copy of a `⊔`, the member the piece is,
-/// through any `⊔` listed by that one; else `node`'s own.
+/// **The body a pick on `node` of the entity `name` names**, by the node
+/// and the output body that draw it: for a piece of a copy of a `⊔`, the
+/// entry of the list the piece is, through any `⊔` listed there; else
+/// `node`'s own.
+///
+/// The copy's own reading of the name ([`pncad::document::member_reading`])
+/// gives the `⊔`'s name for the piece. The entry is read off that name and
+/// not by the walk below it, which answers what stands under a union the
+/// `⊔` lists, or a split without saying which half.
 pub fn body_picked(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     body: Option<u32>,
     name: Option<&StableName>,
 ) -> (RecipeNodeId, Option<u32>) {
-    let member = name.and_then(|name| {
+    let entry = name.and_then(|name| {
         let mut at = list_copied(doc, node)?;
-        let mut name = name;
+        let head = pncad::document::SitedRef::new(node, name.clone());
+        let (_, name) = pncad::document::member_reading(doc, &head)?;
+        let mut name = &name;
         loop {
             let (read, of) = name.path.iter().find_map(|seg| match seg {
                 RoleSeg::From { read, of } if name.node == at => Some((*read, of)),
@@ -349,7 +360,7 @@ pub fn body_picked(
             (at, name) = (node, of);
         }
     });
-    member.unwrap_or((node, body))
+    entry.unwrap_or((node, body))
 }
 
 /// The `⊔` whose copy `placement` is, where it places one.
@@ -364,6 +375,23 @@ pub fn bodies_of(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<VarId> {
     drawn_as(doc, var)
         .and_then(|body| list_copied(doc, doc.operation_of(body)?))
         .map_or_else(|| vec![var], |list| bodies_listed(doc, list))
+}
+
+/// **What the control that takes `var` out of the product says**: every
+/// body the press takes, by name, where it is a group or one of a
+/// group's, and the act alone for a body on its own.
+pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
+    let group = drawn_as(doc, var)
+        .and_then(|body| list_copied(doc, doc.operation_of(body)?))
+        .is_some();
+    if group || listed_in_product(doc, var).is_some() {
+        format!(
+            "Take {} out of the product",
+            named(doc, &bodies_of(doc, var))
+        )
+    } else {
+        TAKE_OUT_OF_THE_PRODUCT.to_owned()
+    }
 }
 
 /// The bodies the `⊔` `list` lists, those of each `⊔` it lists in that
