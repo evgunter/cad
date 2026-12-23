@@ -20,3 +20,9 @@ Treat that as a hypothesis.
 Then **stop and report** before building: at most 90 lines, marker `CURVED RESTS TRACED`. If the repair is small and plainly inside the reading PR 9713 merged, say so and say what you would build; I will answer quickly.
 
 The rest-ask lane (`session_018u3gVGnEwUXh58bu9CjQEA`) is tracing two other causes, both on circle edges: against a torus face, and against a cone face. Do not take those. If you find they are yours after all, tell me.
+
+## Added 2026-12-23: the circle against a cone face is yours too
+
+The rest-ask lane traced it. The edge is a circle of radius 0.364; the face is on a cone of half-angle 50°, trimmed by two rulings and an ellipse. At the shared end the foot falls outside the ruling, so the nearest point of the face is the vertex itself and the true distance is the chord. The head stops where it should, at chord 1.1e-8. The rest's true least distance is therefore 1.1e-8, past the band, and it reads `AtBand (6.28e-9, 1.1e-8)`: the low end is the whole carrier's distance, 0.571 of the chord, and nothing lifts it to the trim's. It ends at the stall, not at the budget. So whatever reading you propose has to serve a cone, and has to decide a rest whose least distance is at its first point, one ε past the band.
+
+Its other cause (a circle edge leaving a torus face over its interior) is the head's, and another lane has it: `briefs/build-surface-stratum-singular-charts.md`.
