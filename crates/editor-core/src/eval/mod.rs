@@ -42,6 +42,7 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub use wire::EvalRead;
+pub(crate) use wire::DECISION_WORDS;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -590,7 +591,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// The node's result as the evaluator holds it. `None` means the id
     /// has no entry at all. A reader outside the evaluator reads
     /// [`Evaluation::stand`] and [`Evaluation::node_error`] instead.
-    pub(in crate::eval) fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
+    pub fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
         self.nodes.get(&id)
     }
 

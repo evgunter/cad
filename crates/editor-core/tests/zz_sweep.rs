@@ -365,101 +365,6 @@ fn wide() -> Cases {
             });
         }
     }
-    for bore in [false, true] {
-        use crate::gap_reads_a_cell_against_a_round_face as gap;
-        let n = if bore { "bore" } else { "pin" };
-        put(&mut out, format!("row:round_gap_{n} 1e-4"), move || {
-            let (doc, wall, edge, _) = gap::round_wall(bore, gap::corner(bore));
-            gap::gap_node(&doc, &wall, &edge).0
-        });
-    }
-    for h in [1.0e-4, 1.0e-3, 1.0e-2, 5.0e-2, 0.1, 0.25] {
-        for taken in [false, true] {
-            put(
-                &mut out,
-                format!("row:slab taken={taken} {h:e}"),
-                move || crate::a_taken_slab_over_a_box_is_never_refused_as_a_flip::slab(h, taken),
-            );
-        }
-    }
-    use crate::a_boxed_rectangle_certifies_over_its_box as rect;
-    put(&mut out, "row:rect_pen 5e-2", || {
-        rect::slab(0.05, rect::Form::PenTurns).0
-    });
-    put(&mut out, "row:rect_corners 5e-2", || {
-        rect::slab(0.05, rect::Form::Corners).0
-    });
-    put(&mut out, "row:wall_normals 5e-2", || {
-        crate::a_driven_leaf_holds_its_members_wall_normals::slab(false).0
-    });
-    for h in [1.0e-3, 1.0e-2, 5.0e-2] {
-        put(&mut out, format!("row:two_param_plate {h:e}"), move || {
-            crate::m10_3_driver_interval::two_param_plate(uni(h), uni(h))
-        });
-    }
-    for h in [1.0e-3, 5.0e-2, 0.1] {
-        put(
-            &mut out,
-            format!("row:three_param_plate {h:e}"),
-            move || crate::read_door_cost_interval::three_parameter_plate(h),
-        );
-    }
-    for h in [1.0e-3, 2.5e-2, 5.0e-2, 0.1, 0.2, 0.4] {
-        put(&mut out, format!("row:tilted_cut {h:e}"), move || {
-            crate::a_tilted_cut_is_read_through_the_door_interval::tilted_cut(0.5, h)
-        });
-    }
-    put(&mut out, "row:tilted_cut_pocket 2e-1", || {
-        crate::a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::pruning_doc(
-            -0.1,
-            0.2,
-            Some(0.2),
-        )
-    });
-    for takers in [0, 1, 2] {
-        put(
-            &mut out,
-            format!("row:gathered takers={takers} 1e-2"),
-            move || crate::a_gather_records_its_gate_at_its_door::gathered(0.01, takers).0,
-        );
-    }
-    for h in [1.0e-3, 5.0e-2] {
-        use crate::m10_derived_frame_interval as frame;
-        put(&mut out, format!("row:boss_derived {h:e}"), move || {
-            frame::boss_on_widened_box(h).0
-        });
-        put(&mut out, format!("row:boss_authored {h:e}"), move || {
-            frame::boss_on_widened_authored_frame(h).0
-        });
-        put(&mut out, format!("row:boss_lifted {h:e}"), move || {
-            frame::transform_lifted_boss(h)
-        });
-        for d in [false, true] {
-            put(
-                &mut out,
-                format!("row:boss_tilted derived={d} {h:e}"),
-                move || crate::m10_derived_frame_tilted_interval::boss_on_tilted(h, d),
-            );
-        }
-    }
-    put(&mut out, "row:docm9_two_param_slab 1e-1", || {
-        crate::docm9_range::two_param_slab()
-    });
-    put(&mut out, "row:web_plate 5e-2", || {
-        crate::m10_6_r1_probes_interval::web_plate(1.0, uni(0.05)).0
-    });
-    put(&mut out, "row:neck 1e-3", || {
-        crate::m10_6_r1_probes_interval::neck(0.3, 9, uni(1.0e-3)).0
-    });
-    put(&mut out, "row:stackup_slab 5e-2", || {
-        crate::m10_4_stackup_interval::slab(0.05).0
-    });
-    put(&mut out, "row:channel_and_slider 5e-2", || {
-        crate::m10_5_r1_probes_interval::channel_and_slider(0.05).0
-    });
-    put(&mut out, "row:planted_flip 2.5e-1", || {
-        crate::m10_3_driver_interval::notch(0.0, 0.25)
-    });
     out
 }
 /// The case `ZZ_CASE` names, by index or by name.
@@ -584,125 +489,9 @@ fn one(i: usize, name: &str, doc: &ProfileDoc) {
                         .map(|s| s.split([' ', '{']).next().unwrap())
                 )
             );
-            if r.refused > 0 {
-                let opts = EvalOptions {
-                    param_box: Some(Arc::new(ParamBox::of(&analyzed))),
-                    ..EvalOptions::default()
-                };
-                let w: Evaluation<f64> =
-                    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
-                geom_core::sym::with_session_rules(
-                    DriveConfig::default().symbolic.budget(),
-                    SymRules::shipped(),
-                    || {
-                        let ev: Evaluation<SI> =
-                            evaluate(doc, None, &CancelToken::new(), &opts, tol);
-                        for id in &ev.order {
-                            let (a, b) = (w.result(*id), ev.result(*id));
-                            let ea = a
-                                .and_then(|r| r.escalations())
-                                .map(|v| hist(v.iter().map(|e| e.predicate())))
-                                .unwrap_or_default();
-                            let eb = b
-                                .and_then(|r| r.escalations())
-                                .map(|v| hist(v.iter().map(|e| e.predicate())))
-                                .unwrap_or_default();
-                            let (va, vb) =
-                                (a.and_then(|r| r.verdicts()), b.and_then(|r| r.verdicts()));
-                            let part = va.zip(vb).and_then(|(x, y)| {
-                                let c = x.iter().zip(y.iter()).take_while(|(p, q)| p == q).count();
-                                (c < x.len().max(y.len())).then(|| {
-                                    format!(
-                                        "{c}: {:?} | {:?}",
-                                        x.iter().nth(c).map(|v| (v.predicate, v.sign)),
-                                        y.iter().nth(c).map(|v| (v.predicate, v.sign))
-                                    )
-                                })
-                            });
-                            if let Some(e) = b
-                                .and_then(|r| r.escalations())
-                                .and_then(|v| v.iter().next().map(|e| format!("{e:?}")))
-                            {
-                                println!(
-                                    "   ESC {i} {id:?} {}",
-                                    e.chars().take(900).collect::<String>()
-                                );
-                            }
-                            let err = ev.node_error(*id).map(|e| {
-                                format!("{:?}", e.kind)
-                                    .chars()
-                                    .take(300)
-                                    .collect::<String>()
-                            });
-                            if !ea.is_empty() || !eb.is_empty() || part.is_some() || err.is_some() {
-                                println!(
-                                    "   NODE {i} {:?} esc_f64 {ea:?} esc_box {eb:?} part {part:?} err {err:?}",
-                                    doc.node(*id).map(|n| format!("{n:?}")
-                                        .chars()
-                                        .take(12)
-                                        .collect::<String>())
-                                );
-                            }
-                        }
-                    },
-                );
-            }
         }
     }
 }
-/// The case's own build at `f64` at the box's low end, middle and high end:
-/// each node's verdicts, and where the ends part from the middle.
-#[test]
-fn zz_ends() {
-    let tol = Tol::witness();
-    let (_, name, doc) = case();
-    let run = |t: f64| {
-        let mut d = doc.clone();
-        let vs: Vec<(VarId, f64)> = doc
-            .free_vars()
-            .filter_map(|(id, p)| match p {
-                FreeVar::Continuous { value, distribution: Some(Distribution::Uniform { lo, hi }), .. } => {
-                    Some((id, *value + if t < 0.0 { -t * *lo } else { t * *hi }))
-                }
-                _ => None,
-            })
-            .collect();
-        for (id, v) in vs {
-            println!("  at {t}: {:?} = {v}", doc.var_name(id));
-            d = d
-                .apply(&DocEdit::SetVarValue { var: editor_core::VarRef::Id(id), value: editor_core::FreeValue::Continuous(v) }, tol)
-                .expect("value")
-                .doc;
-        }
-        evaluate::<f64>(&d, None, &CancelToken::new(), &EvalOptions::default(), tol)
-    };
-    let mid = run(0.0);
-    for (id, _) in doc.free_vars().filter(|(_, p)| matches!(p, FreeVar::Continuous { distribution: Some(Distribution::Uniform { .. }), .. })) {
-        println!("  at VAR {}", editor_core::test_support::var_text(&doc.spoken_var(id)));
-        for n in &mid.order {
-            let d = doc.node(*n).map(|n| format!("{n:?}")).unwrap_or_default();
-            if d.contains(&format!("{id:?}")) { println!("  at IN {n:?} {}", d.chars().take(1500).collect::<String>()); }
-        }
-    }
-    for t in [-1.0, -0.5, 0.5, 1.0] {
-        let ev = run(t);
-        for id in &mid.order {
-            let v = |e: &Evaluation<f64>| e.result(*id).and_then(|r| r.verdicts()).map(|v| v.iter().map(|x| (x.predicate, x.sign)).collect::<Vec<_>>());
-            let (a, b) = (v(&mid), v(&ev));
-            let esc = ev.result(*id).and_then(|r| r.escalations()).map_or(0, |e| e.len());
-            let err = ev.node_error(*id).map(|e| format!("{:?}", e.kind).chars().take(200).collect::<String>());
-            let at = a.as_ref().zip(b.as_ref()).and_then(|(a, b)| {
-                let c = a.iter().zip(b).take_while(|(p, q)| p == q).count();
-                (c < a.len().max(b.len())).then(|| format!("{c}: {:?} | {:?} len {} {}", a.get(c), b.get(c), a.len(), b.len()))
-            });
-            if at.is_some() || err.is_some() || esc > 0 {
-                println!("ENDS {name} t={t} {:?} part {at:?} esc {esc} err {err:?}", doc.node(*id).map(|n| format!("{n:?}").chars().take(16).collect::<String>()));
-            }
-        }
-        println!("ENDS {name} t={t} done");
-    }
-}
-
 /// A unit cube cut by a plane through `(0.5, 1, 0.5)` whose normal leans
 /// `slope` in x and `lean` radians in z off the wall `y = 1`: the wall's
 /// section edge is cut at a sine of about `√(slope² + lean²)`, and one end
@@ -752,5 +541,53 @@ fn zz_shallow() {
     for case in std::env::var("ZZ_SHALLOW").unwrap().split(';') {
         let v: Vec<f64> = case.split(',').map(|x| x.parse().unwrap()).collect();
         one(0, &format!("shallow {case}"), &shallow_cut(v[0], v[1], v[2]));
+    }
+}
+
+/// The corpus's tilted cut with one wall of its stock leaned to the cut:
+/// the cut `y = lift` (its far end fixed) crosses a wall of slope
+/// `tan(asin(sine))`, so their edge is cut at `sine`, and the angle moves
+/// with `lift`.
+fn leaned_wall(sine: f64, half: f64) -> ProfileDoc {
+    use crate::fixture::{desc, insert, slid};
+    use editor_core::{BodyRead, Operand};
+    let run = (1.0 - sine * sine).sqrt() / sine;
+    let mut r = Recorder::new();
+    declare(&mut r, "lift", Dimension::Length, 0.5, half);
+    let (doc, p_) = insert(
+        r.doc,
+        Node::Profile(desc(vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0 + run, 1.0), (0.0, 1.0)]])),
+    );
+    let (doc, stock) = insert(doc, Node::Extrude { profile: p_.into(), distance: len(1.0) });
+    let far = run + 2.0;
+    let (doc, q) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon_expr([
+                [len(-1.0), p("lift")],
+                [len(far), len(0.5)],
+                [len(far), len(3.0)],
+                [len(-1.0), len(3.0)],
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, tool) = insert(doc, Node::Extrude { profile: q.into(), distance: len(3.0) });
+    let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);
+    let (doc, _) = insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(Operand::Node(stock)),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::Node(placed))]),
+        },
+    );
+    doc
+}
+#[test]
+fn zz_leaned() {
+    for case in std::env::var("ZZ_SHALLOW").unwrap().split(';') {
+        let v: Vec<f64> = case.split(',').map(|x| x.parse().unwrap()).collect();
+        one(0, &format!("leaned {case}"), &leaned_wall(v[0], v[1]));
     }
 }
