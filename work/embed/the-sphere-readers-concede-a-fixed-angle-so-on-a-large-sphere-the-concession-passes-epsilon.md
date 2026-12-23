@@ -54,6 +54,11 @@ apart and whose faces meet there.
   declines, or takes the smaller of the two, where `R` times it is not
   clear below ε. A sphere's `R` is at hand in the caller
   (`clearance::one_sphere`).
+- Or, for the pole, the angle read where the band really ends
+  (`pole_band`'s `south`, `north` against the pole's latitude) in place
+  of the slack that bounds it: on the bodies above that is a few floats,
+  so they would still be read. The clusters' own widths are read
+  likewise.
 - The same question of the slack's other readers, `sheets` (a cell's
   overlap with a copy of its face) and `on_canonical_sheet`.
 - A row at a radius where the bound passes ε.
