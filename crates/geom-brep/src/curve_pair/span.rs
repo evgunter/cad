@@ -20,18 +20,20 @@
 //! **Two namings.** On a closed carrier (a circle, an ellipse, a spiric
 //! oval) a parameter is named one of two ways, by what its reader forms
 //! off it:
-//! - a point's or a foot's parameter read against the ends
-//!   ([`Span::place_param`], [`Span::place`], [`Span::witness_params`])
-//!   is named within half a turn of the span's middle ([`Span::branch`]),
-//!   its one copy inside the span, its only tie a parameter at the
-//!   middle's antipode: past the span on either copy, except on a span of
-//!   a whole turn, where the antipode is the seam and so the ends;
-//! - a root the end rule reads runs from ([`Span::place_root`]) is named
-//!   on the turn from the start ([`Span::on_turn`]), a window cut at an
-//!   end, where that end's chord and side decide, so no run passes the
-//!   other end ("The root's run").
+//! - a parameter read against the ends ([`Span::place_param`],
+//!   [`Span::place_root`], a foot's in [`Span::read`]) is named on the turn
+//!   from the start ([`Span::on_turn`]). That window's one tie is at the
+//!   start, where the start's chord decides, so no choice between two
+//!   copies says which end a point is past, and no run passes the other
+//!   end ("The root's run");
+//! - a parameter to be held to the span ([`Span::witness_params`]) is
+//!   named within half a turn of the span's middle ([`Span::branch`]), the
+//!   copy nearest the span, so it is held at the end it is nearer. That
+//!   window ties at the middle's antipode, so nothing named by it is read
+//!   against an end.
 //!
-//! **The place.** The foot's parameter is first named about the middle.
+//! **The place.** The foot's parameter is first named on the turn from the
+//! start.
 //! Each end is read by the point's raw chord
 //! to the end's own point (`curve_pair_span_end_chord`): zero puts the
 //! point at that end ([`Place::End`]), whatever the foot. Past the band,
@@ -93,17 +95,16 @@
 //! a reader takes a joined root's extent from, so no extent rests on
 //! which copy names the root.
 //!
-//! **A parameter a turn away.** At an enclosure scalar the parameter's
-//! copy about the middle ([`Period::near`](geom_core::period::Period::near)) is one name for the
-//! whole box, so a box astride the middle's antipode is renamed whole
-//! onto one copy, and where the span leaves a gap narrower than the box,
-//! part of the box is inside the span on the copy a turn away. So on a
-//! closed carrier each end's side is the greater of the parameter's own
-//! and its copy's a turn away against the other end: the side of a
-//! parameter past the stop end is also its copy a turn back against the
-//! start. At `f64` a parameter within half a turn of the middle is no
-//! nearer the other end a turn away, so the side is its own to rounding;
-//! on a span of a whole turn the two read alike, the nearer end's.
+//! **A parameter a turn away.** At an enclosure scalar a parameter's copy
+//! on the turn from the start is one name for the whole box, so part of a
+//! box astride the start is named before it, and where the span leaves a
+//! gap narrower than the box, some of that part is inside the span on the
+//! copy a turn on. So on a closed carrier each end's side is the greater
+//! of the parameter's own and its copy's a turn away against the other
+//! end: the side of a parameter past the stop is also its copy a turn back
+//! against the start. In the gap a closed span
+//! leaves, the stop's side is then the distance to the nearer end, and it
+//! alone reads past, wherever in the gap the parameter is.
 //!
 //! **Whether a point is on the span** ([`Span::place`]) is asked of its
 //! distance from the span, and of no parameter: a searched foot's says
@@ -930,9 +931,10 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// `t` within half a turn of the span's middle on a closed carrier,
     /// `t` itself on an open one ([`Curve3::branch_near`]): the naming of
-    /// a point's or a foot's parameter read against the ends (module docs,
-    /// "Two namings"). The end rule's roots are named by
-    /// [`Self::on_turn`].
+    /// a parameter held to the span, or decided inside it (module docs,
+    /// "Two namings"). One read against the ends is named by
+    /// [`Self::on_turn`]: at the middle's antipode this one is a choice of
+    /// rounding's, and the choice says which end is past.
     pub fn branch(&self, t: T) -> T {
         self.carrier
             .branch_near(t, geom::mid_param(self.t0, self.t1))
@@ -972,10 +974,10 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
-    /// carrier, `t` itself on an open one: the one naming the end rule
-    /// reads a root on (module docs, "The root's run"). Its window is cut
-    /// at the start, where the start's chord and side decide, never at a
-    /// point the model has no feature at.
+    /// carrier, `t` itself on an open one: the one naming a parameter is
+    /// read against the ends on (module docs, "Two namings"). Its window is
+    /// cut at the start, where the start's chord and side decide, never at
+    /// a point the model has no feature at.
     pub fn on_turn(&self, t: T) -> T {
         self.carrier
             .period()
@@ -1185,7 +1187,7 @@ impl<'a, T: Decide> Span<'a, T> {
         chords: [Result<Decided, Indeterminate>; 2],
         band: Band,
     ) -> Result<ApartPlace, Indeterminate> {
-        Ok(match self.past_side(self.branch(t), chords, band)? {
+        Ok(match self.past_side(self.on_turn(t), chords, band)? {
             None => ApartPlace::Inside,
             Some(_) => ApartPlace::Past,
         })
@@ -1219,7 +1221,7 @@ impl<'a, T: Decide> Span<'a, T> {
         walk: &mut Walk,
     ) -> Result<ApartPlace, CarrierRefusal> {
         match (t, foot.nearest()) {
-            (FootParam::Restarted(t), _) => match self.past_side(self.branch(t), chords, band)? {
+            (FootParam::Restarted(t), _) => match self.past_side(self.on_turn(t), chords, band)? {
                 None => Ok(ApartPlace::Inside),
                 Some((chord, _)) => self.past_by_walk(foot.point(), chord, band, walk),
             },
@@ -1488,7 +1490,7 @@ impl<'a, T: Decide> Span<'a, T> {
         t: T,
         band: Band,
     ) -> Result<(Place, Option<Decided>), Indeterminate> {
-        let t = self.branch(t);
+        let t = self.on_turn(t);
         Ok(match self.ends_place(self.carrier.eval(t), t, band)? {
             EndsPlace::Inside => (Place::Inside, None),
             EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
@@ -1530,9 +1532,9 @@ impl<'a, T: Decide> Span<'a, T> {
     ) -> Result<Option<(Decided, Decided)>, Indeterminate> {
         // On a closed carrier each end's side is also read on the copy a
         // period away, against the other end (`Period::span_margins`;
-        // module docs, "A parameter a turn away"), so a box named about
-        // the middle (`Self::branch`) and astride its antipode reads no
-        // end decided past. Each side is metered at the carrier's sup
+        // module docs, "A parameter a turn away"), so a box named on the
+        // turn from the start (`Self::on_turn`) and astride the start reads
+        // no end decided past. Each side is metered at the carrier's sup
         // speed ([`Self::side`]).
         let (start, stop) = self
             .carrier

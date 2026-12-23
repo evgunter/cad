@@ -330,7 +330,11 @@ impl<T: Real> Period<T> {
     /// rounding of it the copy's rounding can move the margin's last bit,
     /// never its sign past the band (measured over topo, sweep,
     /// editor-core, step-import and mesh at ε 1e-9 and 1e-12: every moved
-    /// point reading is at or within rounding of such a tie). A reader
+    /// point reading is at or within rounding of such a tie).
+    ///
+    /// For a `t` on the turn from `lo` ([`Period::at_or_above`]), in the
+    /// gap a span shorter than a period leaves, the stop's margin alone is
+    /// negative, and it is the distance to the nearer end. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
     /// one of its own, and meters the margins itself.
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {

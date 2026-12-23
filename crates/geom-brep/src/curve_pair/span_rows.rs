@@ -209,6 +209,67 @@ fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
     }
 }
 
+/// **A parameter in the gap a closed span leaves is past the stop in every
+/// lane** ([`Span::place_param_read`]), at the middle's antipode, where
+/// its copies either side of the span are as near as each other, and
+/// anywhere between it and the start. The margin is the distance to the
+/// nearer end. Red where the parameter is named about the middle: rounding
+/// then says which end it is past, and an enclosure always takes the upper
+/// copy.
+#[test]
+fn a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane() {
+    use geom_core::{Interval, Real, Sym, SymBudget, sym};
+    // `top`: the carrier's greatest speed, which a side is metered at.
+    fn read<T: geom::StoresFoot>(
+        c: &Curve3<T>,
+        top: f64,
+        [t0, t1, t]: [f64; 3],
+    ) -> (bool, Vec<String>) {
+        let k = T::from_f64;
+        let span = Span::new(c, (k(t0), k(t1)));
+        let (got, log) = lane_log(|| span.place_param_read(k(t), band()));
+        let Ok((Place::Past, Some(side))) = got else {
+            panic!("{t} of ({t0}, {t1}): {got:?}");
+        };
+        let near = (t0 + TAU - t).min(t - t1);
+        let past = side.margin.diagnostic_f64_for_error_text().value();
+        let nearer = past.is_none_or(|m| (m + top * near).abs() < 1e-9);
+        (nearer, log)
+    }
+    let budget = SymBudget {
+        max_terms: 512,
+        max_degree: 16,
+    };
+    for carrier in [circle(), ellipse(), spiric()] {
+        let boxed: Curve3<Interval> = carrier.fixture_at(geom_core::lift::Embed);
+        for i in 0..60 {
+            let t0 = -1.0 + 0.037 * f64::from(i);
+            let t1 = t0 + 0.3 + 0.083 * f64::from(i);
+            for part in [0.02, 0.4, 0.5, 0.6, 0.98] {
+                let top = Span::new(&carrier, (t0, t1)).speeds().1.get();
+                let at = [t0, t1, t1 + part * (t0 + TAU - t1)];
+                let (nearer, log) = read(&carrier, top, at);
+                assert!(nearer, "{at:?}: not metered to the nearer end");
+                assert_eq!(
+                    log.iter().filter(|l| l.ends_with("side:Negative")).count(),
+                    1,
+                    "{at:?}: {log:?}"
+                );
+                assert_eq!(
+                    read(&boxed, top, at),
+                    (true, log.clone()),
+                    "{at:?} at Interval"
+                );
+                let (symbolic, _) = sym::with_session(budget, || {
+                    let c: Curve3<Sym<Interval>> = carrier.fixture_at(geom_core::lift::Embed);
+                    read(&c, top, at)
+                });
+                assert_eq!(symbolic, (true, log), "{at:?} at Sym");
+            }
+        }
+    }
+}
+
 /// **An endless span has no end to be near**: a closed edge's point at
 /// its start reads on it, where the same span with ends reads `End`.
 #[test]
@@ -963,11 +1024,9 @@ fn a_span_over_a_hairpin_closer_than_the_band_reads_on_at_the_seeds_branch() {
 /// **A box straddling a near-full arc's gap is read past the span by no
 /// copy of its parameter alone.** The arc is a gap of `1e-3` short of a
 /// turn, the box sits off the circle astride the gap's start-side edge,
-/// and its foot's parameter about the middle is renamed whole onto the
-/// copy past the stop end (`Period::near`'s tie takes the upper copy).
-/// That copy reads past the stop end, but the box's points beyond the
-/// gap have feet inside the span past its start: a turn back, the copy
-/// reads inside. So the place is not `Past`: it refuses, its side
+/// and its foot's parameter is named whole on one copy, which reads part
+/// of the box past an end. The box's points beyond the gap have feet
+/// inside the span. So the place is not `Past`: it refuses, its side
 /// straddling.
 #[test]
 fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
