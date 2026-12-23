@@ -362,6 +362,53 @@ impl BooleanTool {
             .collect()
     }
 
+    /// `edit` made to the picks as one list, in pick order, the operation
+    /// kept and what is left seated again ([`Self::set_operation`]).
+    fn relist(&mut self, edit: impl FnOnce(&mut Vec<Pick>)) {
+        let op = self.op;
+        self.set_operation(BooleanOp::Union);
+        if let BooleanPicks::Members(members) = &mut self.held {
+            edit(members);
+        }
+        self.set_operation(op);
+    }
+
+    /// Drop the first pick that is `node`, the picks after it closing up.
+    /// Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.picks().iter().position(|&held| held == node);
+        if let Some(at) = at {
+            self.relist(|members| {
+                members.remove(at);
+            });
+        }
+        at.is_some()
+    }
+
+    /// **The body the tool's one pick stands on** ([`crate::world::stands_on`]),
+    /// which the panel offers as the other pick; `None` while it holds no
+    /// pick or several.
+    pub fn stands_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> Option<crate::nodes::DrawnBody> {
+        match self.picks()[..] {
+            [only] => crate::world::stands_on(doc, standing, only),
+            _ => None,
+        }
+    }
+
+    /// **The body the one pick stands on, picked ahead of it**: the first
+    /// member, or a subtraction's body kept, the pick that stands on it
+    /// being what is added to it or cut from it.
+    pub fn pick_under(&mut self, doc: &Doc<ProfileProgram>, under: crate::nodes::DrawnBody) {
+        let (node, body) = (under.node(), Some(under.body()));
+        let read = crate::world::seat_read(doc, node, body);
+        let port = Port::at_seat(doc, node, read, body, Seat::Member);
+        self.relist(|members| members.insert(0, (doc.spoken(read.0), port)));
+    }
+
     /// Drop every pick, keeping the operation.
     pub fn clear(&mut self) {
         match &mut self.held {
@@ -2029,6 +2076,21 @@ impl AssertionTool {
         self.picks[i] = Some(AssertedPick::Face(HeldPick::new(doc, face)));
     }
 
+    /// Drop the first pick on `node`, a second taking its seat. Answers
+    /// whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = (0..self.picks.len()).find(|&i| {
+            self.body(i) == Some(node) || self.face(i).is_some_and(|face| face.node == node)
+        });
+        if let Some(at) = at {
+            self.picks[at] = None;
+            if at == 0 {
+                self.picks.swap(0, 1);
+            }
+        }
+        at.is_some()
+    }
+
     /// The face seat `i` holds, if it holds one.
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
@@ -3169,6 +3231,15 @@ impl LoftTool {
     /// Feed one node pick: the next section, in skin order.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.sections.push(doc.spoken(node));
+    }
+
+    /// Drop the first section that is `node`. Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.sections.iter().position(|held| held.id() == node);
+        if let Some(at) = at {
+            self.sections.remove(at);
+        }
+        at.is_some()
     }
 
     /// The held sections' nodes, in skin order.
