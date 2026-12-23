@@ -5,3 +5,9 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 | PR | unit | letter | tier | byte | arm | drawn | frozen head |
 |---|---|---|---|---|---|---|---|
 | 9966 | pcert/folded-chart-incidence | M | SINGLE, FULL | 222 | Opus | 2026-12-23T07:26:16Z | `181c00025` |
+
+## PR 9966, for the row
+
+- Reviewer session dispatched 07:27:02Z, report 08:01:56Z. APPROVE-WITH-FIXES, 0 MAJOR / 2 MINOR / 3 NOTE; executed probes and floor variants.
+- Both MINORs TAKEN. NOTE 1 (subnormal normal) TAKEN. NOTE 2 (longer diagonal unpinned) ARGUED DOWN: cost only, either slab is valid. NOTE 3 TAKEN. Ratings 4 / 4 / 4.
+- Fix pass dispatched to the implementer session 08:03Z.
