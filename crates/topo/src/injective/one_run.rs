@@ -5,8 +5,8 @@
 use geom_core::Bounds as _;
 
 use super::{
-    Band, ChartCurve, Interval, PIECES, Rim, Surface, chart_curve, periodic_axes, pieces_of,
-    reach_of, runs_through, whole_turn,
+    Band, Interval, PIECES, Rim, Surface, chart_curve, periodic_axes, pieces_of, reach_of,
+    runs_through, whole_turn,
 };
 
 /// **Two shared edges are one run on their chart**: [`shared_run`] said
@@ -48,7 +48,7 @@ fn reaches_under_a_turn(s: &Surface<Interval>, r: &Rim, band: Band) -> bool {
     let ([u], Some((_, (t0, t1)))) = (r.uses.as_slice(), r.arc.as_ref()) else {
         return false;
     };
-    let Some(curve): Option<ChartCurve> = chart_curve(s, r, u, band) else {
+    let Some(curve) = chart_curve(s, r, u, band) else {
         return false;
     };
     let (t0, t1) = (t0.lo(), t1.hi());
