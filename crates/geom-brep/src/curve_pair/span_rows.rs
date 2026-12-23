@@ -1519,6 +1519,33 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
     }
 }
 
+/// **A witness is taken from a foot held to its span**: past either end it
+/// is that end, inside it is itself, and a poisoned foot stays poison and is
+/// no end. Red where a foot is taken as it lies, or held by an order that a
+/// poison passes.
+#[test]
+fn a_witness_is_taken_from_a_foot_held_to_its_span() {
+    use geom_core::{Bounds, Interval, Real};
+    let l = line();
+    let span = Span::new(&l, (1.0, 3.0));
+    let at = |f: f64| span.witness_params([f]);
+    for (foot, held) in [(9.0, 3.0), (-9.0, 1.0), (1.5, 1.5)] {
+        let halves = vec![2.0, 0.5 * (1.0 + held), 0.5 * (held + 3.0)];
+        assert_eq!(at(foot), halves, "the foot {foot}");
+    }
+    let poisoned = at(f64::NAN);
+    assert_eq!(poisoned[0], 2.0, "the middle rests on no foot");
+    assert!(poisoned[1..].iter().all(|t| t.is_nan()), "{poisoned:?}");
+    let li: Curve3<Interval> = l.fixture_at(geom_core::lift::Embed);
+    let ends = (Interval::from_f64(1.0), Interval::from_f64(3.0));
+    let nai = Interval::from_f64(f64::NAN);
+    let poisoned = Span::new(&li, ends).witness_params([nai]);
+    assert!(
+        poisoned[1..].iter().all(|t| t.lo().is_nan()),
+        "{poisoned:?}"
+    );
+}
+
 /// **The witnesses of a foot at or an ulp from an end read alike in both
 /// lanes** (`Span::witness_params`, named about the middle): on the circle
 /// over `(0.3, 0.3 + 3π/2)`, a foot at each end and an ulp either side of
