@@ -28,7 +28,8 @@ and price the readings later.
   `injective::Params::of_curve`). It reads the carrier's two ends as one
   point to the edge's end tolerance. An open edge whose two ends are tied is
   closed by its names, and its ends stand apart by the tie's distance too.
-  `injective::Rim::tied_ends` marks it, and it is read on its span.
+  `injective::Rim::tied_ends` marks it, and it is read on its span. A
+  conic is held to the same, since its span is no whole turn there.
 
 Neither was seen to refuse a body: both were found by reading.
 
@@ -46,12 +47,14 @@ edge, since a tied edge's rim is read on its class's least edge's carrier.
 
 ## Beside it
 
-`clearance::boundary_of` hands `injective::ChartCurve::of` and an image's
-`Iso::full` "closed" as the two ends' names being one, so an open edge with
-tied ends has its chart row read across a join. That is the gate's own
-code from before the merge, and it is not withheld. It needs the same
-question asked: whether the row's step across the tie is held.
+**The other readers of "closed" by name were asked the same question.** An
+image's `Iso::full` now needs the body's own two ends to be one vertex: an
+arc of nearly a turn between tied ends is not its whole chart line. A chart
+row's lap (`injective::ChartCurve::deck`) stays open to a name: it is read
+only where the row's own two ends stand within a rounding of whole turns,
+and the lap's shift holds their displacement.
 
-`injective::near_run::Keyed::rests_beside` starts a head at each shared
-vertex by name. Nothing asks the rests yet; the unit that wires them must
-ask whether a tied vertex is such a start.
+**Still to ask.** `injective::near_run::Keyed::rests_beside` starts a head
+at each shared vertex by name. Nothing asks the rests yet; the unit that
+wires them must ask whether a tied vertex is such a start. The function's
+doc says so.
