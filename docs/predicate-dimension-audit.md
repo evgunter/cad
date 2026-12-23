@@ -413,8 +413,6 @@ which is what actually moves the number.
 | enters.rs:95 | enters_material | cos(unit,unit) × arm | m | OK |
 | enters.rs:141 | tangent_sector_order2_arm | caller arm | m | OK |
 | enters.rs:153 | tangent_sector_order2 | normal curvature (1/m) × arm²/2 | m | OK |
-| enters.rs `bends_into_material` | wall_bend_order2_arm | caller arm | m | OK |
-| enters.rs `bends_into_material` | wall_bend_order2 | mean normal curvature (1/m), folded to the material side, × arm²/2; its one caller (`splitting/rules.rs` `apply_rule_a`) passes the face extent | m | FLAG F11 |
 | newell.rs:165 | newell_plane_residual | (p−centroid)·n̂ | m | OK |
 | geom-core/src/period.rs (`Period::turn`, **the turn rule**; asked by every row that cites it, each under its own `TurnRows`) | the caller's `TurnRows::turn` / `TurnRows::straddle` | the headroom `(period − extent)` crossed at the rate: through `Margin::metered` at an `Exact` rate and at a `Bounded` rate's inf, through `Margin::metered_sup` at its sup — at a `Bounded` site `TurnRows::turn` carries both readings, two bounds on one quantity; a straddle carries the hull of the two readings | m | OK. Each question has one home — `Period::not_over` (with the one admission of an undecided reading, `TurnUndecided::not_over_at_sup`: the sup reads the headroom definitely positive), `Period::strictly_partial`, `Period::whole_turn` — and the rows citing this one ask through them. The extent is a parameter span (an `Extent`, never reversed), so it crosses through the rate pair (`[tolerance.margins]` (iii)), never `Margin::levered`. `Over` and `Short` read the inf, the "definitely apart" side; `Whole` reads the sup, which certifies smallness; a pair whose readings disagree escalates (`k_stats::straddle`, on the straddle row). At an `Exact` rate the two reads are one |
 | certify.rs:849/858 | interval_span_forward/winding (Circle) | span × radius / (τ−span) × radius, through `Margin::metered`; the winding half is the turn rule (row above) at `Exact(radius)` | m | OK. The radius IS the carrier's own parameter rate (`|dP/dθ| = r` exactly), the same number `pcurve_cache::param_rate` mints as an `InfSpeed` for a circle, so this crossing goes through the metric door like the Nurbs arm two rows down. Exact, so it is the inf and the sup at once: the forward claim is *definitely apart* (the inf side), and the winding half admits `Whole`, a smallness claim (the sup side), which an exact rate certifies too |
@@ -767,8 +765,8 @@ which is what actually moves the number.
 | splitting/join.rs (`ruling_pairs`) | split_join_ruling_side | a crossing's distance from one section ruling less its distance from the other (m): which ruling it lies on, Zero where the rulings meet (a cone's apex) | m | OK (CLEAVE) |
 | splitting/join.rs (`ruling_pairs`) | split_join_ruling_germ | a germ's sine from one section ruling less its sine from the other, levered by the face's farthest crossing from the apex (m): which ruling an apex crossing leaves along | m | OK (SPLITDOOR) |
 | splitting/join.rs (`conic_pairs`) | split_join_conic_heading | the sine `(n_plane × n_out)·Ĉ′` between the section's heading into the face and the conic's unit tangent, levered by the wall's `curvature_lever_arm` (the cylinder's or sphere's radius) (m): how far the section runs from tangent to the wall, and so which way along the conic enters the face | m | OK (CLEAVE) |
-| splitting/rules.rs (`apply_rule_a`; the coplanar read through `splitting::parallel_face`) | split_sector_extent / coplanar / coplanar_floor / clear / enters arm | extent; a plane face's stand-off from the split plane over its region (`geom_brep::claim::all_points_as`, m); a curved wall's sin×extent over its own face extent (D4 ¶1's parallelism arm, through `geom_brep::normal_alignment`); either face, a point known on it read past the band (`claim::some_point_as`: its signed distance, m) before it is clear. At a smooth edge in the plane the two faces read one tilt over two arms, so one can decide zero and the other past the band: `rules::wall_graze` refuses that as two decided readings that disagree (`SectorReading::SmoothEdgeDisagrees`), carrying both | m | OK |
-| splitting/rules.rs:179 | tangent_sector_osculation | κ(1/m) × face-extent²/2 | m | FLAG F11 |
+| splitting/rules.rs (`apply_rule_a`, `neighbours_side`; read through `splitting::parallel_face`) | split_sector_extent / coplanar / coplanar_floor / clear / on_side / enters arm | extent; a face's stand-off from the split plane over its region, of any kind (`geom_brep::claim::all_points_as`, m); a point known on it, its signed distance (`claim::some_point_as`, m); how far its range reaches off one side (`claim::all_points_on_side_as`, m) | m | OK |
+| splitting/knife_edge.rs (`knife_edge`) | split_knife_edge_side / split_knife_edge_straddle, over `classify_dihedral`'s own rows | the wedge between the split plane and a wall, as tier 3 meters an edge's: from above at the face's reach, from below at its run on the wedge's side; the side is a bound's cosine to that side × the bound's arm | m | OK |
 | chord_join.rs:1114 | split_tangent_chord_forward | dimensionless param diff × ‖dir‖ | m | OK (metered door; a line's ‖dir‖ is its exact speed and so an `InfSpeed`) |
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_germ | a boolean germ's unit direction against the conic's unit tangent at the chord's start, `dir·Ĉ′(θ₁)` (the cosine between them), levered by the semi-major axis | m | OK (REACH) |
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section | the split's `±(n_plane × n_out)` against the same unit tangent (the sine between plane and wall times that cosine), levered by the wall's `curvature_lever_arm` at the chord's start: the quantity and the lever `split_join_conic_heading` decides it on | m | OK (REACH) |
@@ -1165,14 +1163,11 @@ Flagged, NOT fixed here (dispositions):
 - **F10** `transform_rigid_*` (`RigidMotion::check_rigid`): RETIRED.
   The seven dimensionless rigidity residuals are levered by the session
   box, and the door re-mints what it admits (fork 256, PR 6589).
-- **F11** `tangent_sector_osculation` (rules.rs `apply_rule_a`) and
-  `wall_bend_order2` (rules.rs `apply_rule_a`, through
-  `geom_brep::bends_into_material`): sagitta model κ·L²/2 metered at
-  the WHOLE-FACE extent, squared, and invalid for κ·L ≳ 1. The face
-  extent is longer than the contact's own arm, so the margin is
-  overstated and a bend decides more readily than it would there — the
-  permissive direction, not the over-refusal one. Arm-policy question;
-  own unit.
+- **F11** `tangent_sector_osculation` and `wall_bend_order2`
+  (rules.rs `apply_rule_a`): RETIRED with the readings. The split asks
+  a wall's own points which side they are on, and a knife edge by its
+  wedge (`[topo.split-face]`), so no sagitta is metered at the
+  whole-face extent there.
 - **F13** (added by the clause-(i) migration)
   `geom-brep/pcurve_cache.rs`, the cone chart's ruling lane: the nappe
   fallback datum `hs = dir·axis` is a **cosine** (the line's direction

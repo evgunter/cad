@@ -955,18 +955,23 @@ fn a_concave_wall_beside_a_convex_one_refuses_its_knife_edge() {
 }
 
 /// **A plane tangent to a rounded end and tilted off the long flat
-/// beside it refuses: the flat stands across from its neighbours.** A bar `20K`
-/// long and 1 wide, its near end a half-round, the flat and the wall
-/// meeting along a smooth edge, cut by a plane through that edge tilted
-/// by `sin θ ∈ {0.1, 0.3, 0.6}·ε` off the flat, at either smooth edge,
-/// under either normal. The edge has no corner and both its neighbours
-/// about the vertex lie on the wall's material side; the flat's far end
-/// stands past `2Kε` on one side of the plane or the other. Where it
-/// stands across from the neighbours the two readings disagree
-/// ([`topo::SectorReading::FaceAcrossFromNeighbours`]), carrying the far
-/// end's own distance, and ending in the split's lever. At every ε row.
+/// beside it is read by where the flat stands.** A bar `20K` long and 1
+/// wide, its near end a half-round, the flat and the wall meeting along a
+/// smooth edge, cut by a plane through that edge tilted by
+/// `sin θ ∈ {0.1, 0.3, 0.6}·ε` off the flat either way, at either smooth
+/// edge, under either normal. The flat's far end stands past `2Kε` off the
+/// plane:
+///
+/// - tilted into the open, the flat runs away from the plane on the
+///   material's side, both faces beside the edge are on that side over
+///   their regions, and the bar lands whole there;
+/// - tilted into the bar, the flat stands across and the plane cuts the
+///   bar along it: a sliver `2Kε` thick at its far end, which the split
+///   parts or refuses, and never lands whole.
+///
+/// At every ε row.
 #[test]
-fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement() {
+fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_goes_by_the_flat() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let l = 20.0 * k;
@@ -977,38 +982,31 @@ fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement
         ((0.0, 1.0), 1.0),
     ]]);
     let bar = sweep::test_support::finished("the bar", bar, tol);
+    let want = l + std::f64::consts::PI / 8.0;
     for (y, outward) in [(0.0, -1.0), (1.0, 1.0)] {
         for f in [0.1, 0.3, 0.6] {
-            for s in [1.0, -1.0] {
-                let st = f * eps;
-                let label = format!("y = {y}, sin θ = {f}·ε, s = {s} at ε = {eps:e}");
+            for (into, s) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let st = f * eps * into;
+                let label = format!("y = {y}, sin θ = {f}·ε, {into}, s = {s} at ε = {eps:e}");
                 let p = plane((0.0, y), (-s * st, s * outward * (1.0 - st * st).sqrt()));
-                match split(&bar, &p, tol) {
-                    Err(
-                        e @ SplitError::Reduce(SplitReduceError::SliverSector {
-                            reading: topo::SectorReading::FaceAcrossFromNeighbours { margin },
-                            ..
-                        }),
-                    ) => {
-                        let geom_core::ErrorTextReading::Value(across) =
-                            margin.diagnostic_f64_for_error_text()
-                        else {
-                            panic!("{label}: a point margin: {margin:?}");
-                        };
-                        assert!(
-                            across.abs() > k * eps,
-                            "{label}: the flat's far end, past the band: {across:e}"
-                        );
-                        let text = e.render(geom_brep::recourse::Reading::Build);
-                        assert!(
-                            text.ends_with(&format!(
-                                ". Recourse: {}",
-                                geom_core::SPLIT_PLANE_RECOURSE
-                            )) && !text.contains("invalid"),
-                            "{label}: the split's lever: {text}"
-                        );
-                    }
-                    other => panic!("{label}: {other:?}"),
+                let got = split(&bar, &p, tol);
+                // The normal points out of the bar where `s` is +1.
+                let whole = got.as_ref().ok().and_then(|r| {
+                    let (own, other) = if s > 0.0 {
+                        (&r.below, &r.above)
+                    } else {
+                        (&r.above, &r.below)
+                    };
+                    matches!(other, SplitPart::Empty).then(|| volume(&label, own))
+                });
+                if into > 0.0 {
+                    assert!(
+                        close(whole.flatten(), Some(want)),
+                        "{label}: whole on its material's side: {whole:?}, {:.300}",
+                        format!("{got:?}")
+                    );
+                } else {
+                    assert!(whole.is_none(), "{label}: the plane cuts the bar");
                 }
             }
         }

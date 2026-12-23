@@ -10,18 +10,21 @@
 //! ruling's offset grows along it), or `about`, about the ruling itself
 //! (the plane holds the ruling).
 //!
-//! The split's graze at an apex is used along the ruling (the section
-//! does not run along it; a wall bending away from its material there is
-//! a knife edge), so it is levered at the ruling's reach, 1, and not at
-//! the face's, 100. On the pit every pose but the four in the band at
-//! that reach refuses as a knife edge.
+//! **Turned along the ruling, the convex cone lies on one side of the
+//! plane** or within its band over its whole region, so it lands whole.
+//! Turned about it, the plane holds the ruling and cuts a sliver off the
+//! cone, a few ε thick at the far rim, and the split refuses.
+//!
+//! **Tangent along the ruling, the pit is a knife edge there.** Turned
+//! about it, the wedge the cut leaves along the ruling is a tangency at
+//! the points known on the wall and a corner at its reach, so it is in
+//! band. Turned along it, the plane leaves the ruling within the band of
+//! it: one way it goes under the wall at the ruling's own far end, a
+//! knife edge there, and the other way out past that end, where the wall
+//! has no run to read a wedge over. Every pose of the pit refuses.
 //!
 //! The table is what the split returns for each pose at ε = 1e-9 and
-//! 1e-12, by the refusal's arm. It pins the door's outcomes, not their
-//! merit: the convex cone's refusals off `c = 0` are of bodies with an
-//! answer. Turned along the ruling, the cone is clear of the plane at a
-//! known point only on its material's side, and rule (b), which needs the
-//! other, refuses it (`SectorReading::ClearOnItsNeighboursSide`).
+//! 1e-12, by the refusal's arm.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -112,22 +115,20 @@ fn arm(got: &Result<topo::splitting::SplitResult<f64>, topo::splitting::SplitErr
 /// The arm the table holds for `body` in pose `how` at turn `c` under
 /// normal sign `s`; it is the same at both ε.
 fn tabled(body: &str, how: &str, c: f64, s: f64) -> &'static str {
-    let in_band = c.abs() == 0.05;
+    let whole = if s > 0.0 {
+        "whole below"
+    } else {
+        "whole above"
+    };
     match (body, how) {
-        ("cone", _) if c == 0.0 => {
-            if s > 0.0 {
-                "whole below"
-            } else {
-                "whole above"
-            }
-        }
-        ("cone", _) if in_band => "Reduce(SliverSector",
-        // Rule (a) reads the wall clear at a known point on the material's
-        // side only, and rule (b) refuses the side it was not shown.
-        ("cone", "along") => "Reduce(SliverSector",
+        ("cone", "along") => whole,
+        ("cone", _) if c == 0.0 => whole,
+        // The wall beside the cone is in band at the far rim.
+        ("cone", _) if c.abs() == 0.05 => "Reduce(SliverSector",
         ("cone", _) => "Join(UnpairedLooseEnds",
-        ("pit", "about") if in_band => "Reduce(SliverSector",
-        _ => "Reduce(KnifeEdge(KnifeEdge",
+        ("pit", _) if c == 0.0 => "Reduce(KnifeEdge(KnifeEdge",
+        ("pit", "along") if c <= -0.2 => "Reduce(KnifeEdge(KnifeEdge",
+        _ => "Reduce(SliverSector",
     }
 }
 
@@ -154,23 +155,24 @@ fn reads_its_table(
         Err(why) => panic!("{name}: the oblique cut builds at ε {eps:e}: {why}"),
     };
     let round = ruling.cross(outward);
-    let mut read = 0;
+    let (mut read, mut off) = (0, Vec::new());
     for (how, w) in [("along", ruling), ("about", round)] {
         for c in [0.0, 0.05, -0.05, 0.2, -0.2, 0.5, -0.5] {
             for s in [1.0, -1.0] {
                 let n = (outward + w * (c * eps)) * s;
                 let plane = topo::test_support::split_plane(apex, n.normalize(), tol);
                 let got = split(&body, &plane, tol);
-                assert_eq!(
-                    arm(&got),
-                    tabled(name, how, c, s),
-                    "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
-                    format!("{got:?}")
-                );
+                if arm(&got) != tabled(name, how, c, s) {
+                    off.push(format!(
+                        "turned {c}·ε {how} the ruling, normal {s}: {:.300}",
+                        format!("{got:?}")
+                    ));
+                }
                 read += 1;
             }
         }
     }
+    assert!(off.is_empty(), "{name} at ε {eps:e}: {off:#?}");
     assert_eq!(read, 28, "every pose of the table is read");
 }
 

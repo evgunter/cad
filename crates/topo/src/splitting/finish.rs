@@ -1429,9 +1429,9 @@ pub enum SplitFinishError {
     /// the plane, so the end it can reach is the cusp, wedge 0.) A π
     /// seam (materials aligned) cuts. The reduction refuses the same
     /// contact first wherever it reads the wall tangent at an ON vertex
-    /// ([`super::SplitReduceError::KnifeEdge`]); this read, of the
-    /// dihedral along the edge over the edge's own arm, is the one left
-    /// where the two arms decide differently in the band.
+    /// ([`super::SplitReduceError::KnifeEdge`]); this read, of the edge
+    /// itself over its stations, is the one left where the two decide
+    /// differently.
     KnifeEdge(KnifeEdge),
     /// Two section loops each read as enclosing the other around a hole
     /// or an island: they were decided disjoint, and disjoint loops
@@ -2646,7 +2646,8 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// adjacent (and not even present) on this side. A curved wall smooth
 /// against the section is judged by its material pairing at every
 /// station, as tier 3 judges it: opposed, a wedge end or the lamina, is
-/// one nothing declared and refuses ([`SplitFinishError::KnifeEdge`]).
+/// one the split does not build, and refuses
+/// ([`SplitFinishError::KnifeEdge`]).
 /// The fold's refusals are this op's: a station in band at any rung
 /// ([`SplitFinishError::WedgeEscalated`], as the witness's dihedral
 /// escalates), and a station that reads the edge a corner
@@ -2716,7 +2717,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             // either a π seam or a wedge end, and only the material
             // pairing tells them apart — tier 3's own reading (D1), its
             // fold over the edge's stations. The wedge end is a knife
-            // edge no input declared: this op's refusal.
+            // edge the split does not build: this op's refusal.
             Ok(geom_brep::DihedralClass::Smooth) => {
                 let curve = existing.as_ref().unwrap_or_else(|| {
                     unreachable!(
@@ -3425,7 +3426,8 @@ mod smooth_arm_rows {
     /// **An opposed curved wall is a knife edge, refused at every
     /// station.** A unit cylinder along the edge whose material faces the
     /// section's: the stations read the tangency with its outward normal
-    /// opposed and its bend determinate, a wedge end nothing declared.
+    /// opposed and its bend determinate, a wedge end the split does not
+    /// build.
     #[test]
     fn an_opposed_curved_wall_refuses_as_a_knife_edge() {
         let (mut fx, wall) = opposed_wall(1.0);

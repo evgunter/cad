@@ -1312,12 +1312,11 @@ impl<T: Decide> Sweep<T> {
     ///
     /// A contact the plane only touches makes no tree, because none mints
     /// a null edge of its own: rule (b) sends an edge touched along a
-    /// convex corner with its material; rule (a) refuses a wall that
-    /// bends away from its material ([`crate::SplitReduceError::KnifeEdge`]);
-    /// and a cusp, which rule (b)'s safety default could otherwise send
-    /// across, has a zero-width sector the neighbourhood classifier
-    /// refuses first ([`crate::SplitReduceError::SliverSector`] on
-    /// `sector_straight`).
+    /// convex corner with its material, and one with no corner only to its
+    /// neighbours' side; rule (a) refuses a knife edge the cut would leave
+    /// ([`crate::SplitReduceError::KnifeEdge`]); and a cusp has a
+    /// zero-width sector the neighbourhood classifier refuses first
+    /// ([`crate::SplitReduceError::SliverSector`] on `sector_straight`).
     ///
     /// # Errors
     ///

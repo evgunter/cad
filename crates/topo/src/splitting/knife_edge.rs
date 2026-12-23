@@ -46,7 +46,9 @@
 //! At an apex the normal is constant along the ruling and the cone's
 //! radius grows along it, so the reading from above is made at the
 //! face's reach and the reading from below at a point known on the
-//! ruling: the far end of an edge that runs along it.
+//! ruling: the far end of an edge that runs along it, or, on a ruling the
+//! cut makes, a point decided to lie in the face
+//! ([`crate::face_reach::inside_on_ruling`]).
 
 use geom_brep::{Dihedral, OutwardNormal, ReachBounds};
 use geom_core::k_stats::straddle;
@@ -115,19 +117,20 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
                 let bound = &star.bounds[j];
                 let ruling = bound.dir;
                 let far = vertex + ruling.get() * reach.above().length();
-                let known = bound.real().then(|| {
+                let normal = apex.normal_along(ruling.get());
+                let known = if bound.real() {
                     let end = body.proven_half_edge_end(bound.he);
-                    body.resolve_vertex_point(end, Proven)
-                });
+                    Some(body.resolve_vertex_point(end, Proven))
+                } else {
+                    let across = ruling.get().cross(normal.vec());
+                    let face = star.sectors[k].face;
+                    let on = (ruling.get(), across);
+                    crate::face_reach::inside_on_ruling(body, face, star.vertex, on, band)
+                };
                 // question-mark: not-a-search — a ruling's own refusal
                 // stands whatever the other ruling reads: each is an edge
                 // the cut would leave.
-                if cut.leaves_a_knife_along(
-                    apex.normal_along(ruling.get()),
-                    || ruling,
-                    far,
-                    known,
-                )? {
+                if cut.leaves_a_knife_along(normal, || ruling, far, known)? {
                     return Ok(true);
                 }
             }

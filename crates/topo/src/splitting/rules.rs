@@ -595,7 +595,8 @@ mod tests {
     ///   neighbours, and refuses with Above ones, the wall's far points
     ///   standing across;
     /// - against a tilted plane that crosses the wall, it refuses with
-    ///   either: the second order it lacks is not supplied by convention;
+    ///   either, by a point known across or by a range not shown to stay:
+    ///   the second order it lacks is not supplied by convention;
     /// - the riding divider goes with its bounds at each.
     #[test]
     fn an_unresolved_divider_goes_by_the_claim_over_its_face() {
@@ -647,7 +648,8 @@ mod tests {
                         matches!(
                             got,
                             Err(SplitReduceError::SliverSector {
-                                reading: SectorReading::FaceAcrossFromNeighbours { .. },
+                                reading: SectorReading::FaceAcrossFromNeighbours { .. }
+                                    | SectorReading::SideOfFaceUnproved { .. },
                                 ..
                             })
                         ),
@@ -912,19 +914,27 @@ mod tests {
 
     /// **Two faces in the plane that hold their material on both sides of
     /// it disagree**, and the split refuses rather than let the later one
-    /// win: a wedge 1 long and a tenth of the band's zero thick, against
-    /// the plane of its bottom, at a vertex of its thin edge.
+    /// win: a flat tetrahedron a tenth of the band's zero high, against the
+    /// plane of its base, at a corner of the base.
     #[test]
     fn two_faces_in_the_plane_on_both_sides_of_it_refuse() {
-        let band = Band::new(1e-5, 1e-4).unwrap();
-        let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 1e-6)];
-        let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, Tol::witness());
+        let tol = Tol::witness();
+        let high = 1e3 * tol.eps();
+        let band = Band::new(10.0 * high, 100.0 * high).unwrap();
+        let base = [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0]];
+        let pose = crate::test_support_meeting::Pose::turn("home", [0.0, 0.0, 1.0], 0.0, [0.0; 3]);
+        let body = crate::test_support_meeting::posed_pyramid(&base, [0.6, 0.6, high], &pose, tol);
+        let vertex = body
+            .vertex_points()
+            .find(|(_, p)| p.equals_exactly(Point3::origin()))
+            .unwrap()
+            .0;
         let tips = crate::sector_shape::SlitTips::default();
-        let star = Star::walk(&fx.body, fx.bottom[0], &tips, band).unwrap();
-        let plane = corner_plane((0.0, 1.0, 0.0));
+        let star = Star::walk(&body, vertex, &tips, band).unwrap();
+        let plane = corner_plane((0.0, 0.0, 1.0));
         let n = star.bounds.len();
         let got = apply_rule_a(
-            &fx.body,
+            &body,
             &plane,
             &star,
             (&mut vec![O; n], &mut FaceClaims::new(&plane, band)),

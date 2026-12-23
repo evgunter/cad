@@ -6,12 +6,14 @@
 //! A face as its region, with the points known on it, is
 //! [`face_region`]; that region with the points of its carrier decided
 //! to lie in the face known on it, read where a pair's boundaries leave
-//! it in band, is [`face_region_inside`].
+//! it in band, is [`face_region_inside`]. A point of a cone's face on a
+//! ruling out of its apex, decided to lie in the face, is
+//! [`inside_on_ruling`].
 
 use std::sync::Arc;
 
 use geom_brep::Reach;
-use geom_core::{Band, Decide, Lever, Point3};
+use geom_core::{Band, Decide, Lever, Point3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
@@ -153,6 +155,71 @@ fn inside_point<T: geom_brep::ScalarLanes>(
     )]
     let point = geom_brep::InsidePoint::placed(q, placed, margin);
     Some(point)
+}
+
+/// **A point of `face` on a ruling out of its cone's apex**, decided to
+/// lie in the face by the placement door ([`inside_point`]): `apex` is a
+/// vertex of the face, `ruling` a unit direction out of it along the cone
+/// and into the face, and `across` one square to the plane that holds the
+/// ruling and the cone's axis.
+///
+/// **The candidate is read, not guessed.** The ruling leaves the face
+/// where the face's boundary meets that plane, so half of the way to the
+/// nearest such place is on the ruling inside the face, whatever the
+/// shape of the rim and whatever holes the ruling crosses. That distance
+/// is read from below over the boundary's pieces: a piece counts unless
+/// its range along `across` stands clear of the plane, so one more only
+/// brings the candidate nearer the apex. A straight edge out of the apex
+/// meets the plane there alone, or runs along the ruling, and is passed
+/// over.
+///
+/// `None` where the boundary meets the plane nowhere, or where the door
+/// does not decide the candidate in the face.
+pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    apex: VertexKey,
+    (ruling, across): (Vec3<T>, Vec3<T>),
+    band: Band,
+) -> Option<Point3<T>> {
+    let at = body.resolve_vertex_point(apex, Proven);
+    let level = across.dot(at - Point3::origin());
+    let far = T::from_f64(f64::MAX);
+    let mut nearest = far;
+    for member in body.proven_face(face).boundary() {
+        let BoundaryMember::Edge { he, half, edge } = member else {
+            continue;
+        };
+        let Some(curve) = edge.certified() else {
+            continue;
+        };
+        let ends = [half.start, body.proven_half_edge_end(he)];
+        if ends.contains(&apex) && !curve.carrier().is_curved() {
+            continue;
+        }
+        let (_, pieces) = geom_brep::span_pieced(curve.carrier(), curve.params());
+        let near = pieces.nearest_from(&geom::cover::Site::Point(at));
+        for (near, along) in near.into_iter().zip(pieces.range_along(across)) {
+            let meets = match (near, along) {
+                (Some(near), Some((lo, hi))) => {
+                    let gap = (lo - level).max(level - hi);
+                    let clear = gap.structure_bracket().is_some_and(|(lo, _)| lo > 0.0);
+                    if clear { far } else { near }
+                }
+                // A piece nothing covers may be anywhere.
+                _ => T::zero(),
+            };
+            nearest = nearest.min(meets);
+        }
+    }
+    let read = nearest
+        .structure_bracket()
+        .is_some_and(|(lo, hi)| lo > 0.0 && hi < f64::MAX);
+    if !read {
+        return None;
+    }
+    let candidate = at + ruling * (nearest * T::from_f64(0.5));
+    inside_point(body, face, candidate, band).map(|p| p.point())
 }
 
 /// **The points decided inside `face`, as points** ([`face_region_inside`]'s

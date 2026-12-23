@@ -896,10 +896,6 @@ So is a face `AllOnSideOrZero` of one side with an edge at the vertex
 read on the other. Nothing else is asked of a face, so one that only
 crosses the plane owes no claim.
 
-*Not yet*: the split still reads a curved face by its tangent plane at
-the vertex
-(`work/lever/parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex.md`).
-
 ## One record per coincidence verdict `[topo.one-record]`
 
 **Faces decided to be on one surface end on one surface record** (DESIGN
