@@ -3636,7 +3636,7 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
         geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
             let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
                 // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-                geom_brep::carrier_resolution::resolution(&c.carrier(), c.span().0, c.span().1)
+                geom_brep::carrier_resolution::resolution(c.carrier(), c.span().0, c.span().1)
                     .map(|r| rho.max(r))
             });
             match (
@@ -3921,7 +3921,7 @@ fn foot_travel<T: Decide>(
     band: Band,
 ) -> Result<Faced<T>, BooleanError> {
     let (lo, hi) = component.span();
-    let speed = FootSpeed::of(&component.carrier(), component.span(), band)?;
+    let speed = FootSpeed::of(component.carrier(), component.span(), band)?;
     let forward = if up { t2 - t1 } else { t1 - t2 };
     let ahead = Margin::metered(forward, speed.between(t1, t2));
     let travel = match decide("bool_join_foot_ahead", ahead, band).map_err(join_escalate)? {

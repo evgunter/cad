@@ -972,7 +972,7 @@ mod tests {
     /// on other knots, and under one of a part of the turn.
     #[test]
     fn a_loops_certificate_covers_past_its_turn_at_f64_alone() {
-        fn rows<T: CertifiedBounds>(past_the_turn: bool) {
+        fn rows<T: geom_core::CertifiedBounds>(past_the_turn: bool) {
             let ring = Curve3::Periodic(Arc::new(a_loop())).fixture_at::<T>(geom_core::lift::Embed);
             let Curve3::Periodic(turn) = &ring else {
                 unreachable!("a loop")

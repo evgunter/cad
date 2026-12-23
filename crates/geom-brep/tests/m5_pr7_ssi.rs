@@ -325,11 +325,11 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         // assertion above still passes, because they are all monotone
         // in the easy direction. This one is not.
         assert!(
-            spatial_radius(&b.certificate()) >= SSI_TUBE_RADIUS * band().zero(),
+            spatial_radius(b.certificate()) >= SSI_TUBE_RADIUS * band().zero(),
             "TUBE-FLOOR: a tube of {:e} m is below the run band's own floor \
              ({} · {:e} m) — the certificate was obtained at a finer tolerance \
              than the one it is banded at: {:?}",
-            spatial_radius(&b.certificate()),
+            spatial_radius(b.certificate()),
             SSI_TUBE_RADIUS,
             band().zero(),
             b.certificate()
@@ -536,7 +536,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         2,
         "DEDUP: the fixture has two components"
     );
-    let radius = spatial_radius(&out.branches[0].certificate());
+    let radius = spatial_radius(out.branches[0].certificate());
     // A point off the locus by several tube radii — a tube box is the
     // span hull padded by exactly `radius`, so nothing contains this.
     let off = out.branches[0].witness + Vec3::new(0.0, 0.0, 3.0 * radius);
@@ -4898,7 +4898,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = marched_samples(&branch.carrier());
+        let n = marched_samples(branch.carrier());
         assert!(
             samples.contains(&n),
             "{at}: {n} samples, against {samples:?} at the carrier's curvature"
@@ -4951,7 +4951,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = marched_samples(&branch.carrier());
+    let n = marched_samples(branch.carrier());
     assert!(samples.contains(&n), "{at}: {n} samples");
 }
 
@@ -4981,7 +4981,7 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = marched_samples(&branch.carrier());
+        let n = marched_samples(branch.carrier());
         assert!(samples.contains(&n), "d = {d}: {n} samples");
     }
 }
@@ -5019,7 +5019,7 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &branch.carrier(),
+                branch.carrier(),
                 branch.params(),
                 &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
@@ -5043,7 +5043,7 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
             "{what}: the image the trace certified is the image the mint derives"
         );
         let rest = geom_brep::plane_nurbs_limbs(
-            &branch.carrier(),
+            branch.carrier(),
             branch.params(),
             &plane,
             &wall,
@@ -5101,7 +5101,7 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &branch.carrier(),
+                branch.carrier(),
                 branch.params(),
                 &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
@@ -5128,7 +5128,7 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
             minted.control().len()
         );
         let rest = geom_brep::plane_nurbs_limbs(
-            &branch.carrier(),
+            branch.carrier(),
             branch.params(),
             &level,
             &wall,
@@ -5528,7 +5528,7 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = marched_samples(&first.carrier());
+    let n = marched_samples(first.carrier());
     assert_eq!(n, 4, "{at}: the marched metre's samples");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
@@ -5807,7 +5807,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| marched_samples(&b.carrier()))
+            .map(|b| marched_samples(b.carrier()))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");

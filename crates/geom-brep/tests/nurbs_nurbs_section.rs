@@ -99,7 +99,7 @@ fn two_bilinear_patches_cross_at_their_closed_form() {
         "limb 3 is the two-chart tube: {:?}",
         at.certificate().tube
     );
-    let off = off_crease(&at.carrier(), at.params());
+    let off = off_crease(at.carrier(), at.params());
     assert!(
         off <= 2.0 * eps(),
         "the carrier is {off:e} m off the closed form"
@@ -158,7 +158,7 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
     let at = section.branch_at(crease(0.5)).expect("the branch").clone();
     let rest = geom_brep::nurbs_pair_limbs(
-        &at.carrier(),
+        at.carrier(),
         at.params(),
         &s1,
         &s2,
@@ -191,7 +191,7 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     ] {
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &at.carrier(),
+                at.carrier(),
                 at.params(),
                 &geom::Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
