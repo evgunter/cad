@@ -1477,7 +1477,7 @@ impl Boundary {
             edges,
             vertices,
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
     }
