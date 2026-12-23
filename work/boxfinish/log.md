@@ -5951,3 +5951,21 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   10183 and 10191: their reviews went out on Opus before I knew. The last two
   went out at 19:35Z and 19:49Z, after the limit had in fact been lifted, so
   they are my deviation from the draw and not the outage's.
+
+## 2026-12-23 20:25Z: the count at 1e-2, and a flaky row of ours
+
+- **The count at half-width 1e-2 is complete** (147 cases, one variable at
+  a time): 20 certify with the deletion and on main, 118 refuse on both, 9
+  gave no answer in 150 s on either, and none certifies on one side only.
+  No leaf is refused for extra decisions alone, so "a pair read apart
+  leaves no record" doesn't go before the deletion.
+- **PR 10117's review**: approve with fixes. A `K` under 3 reaches a
+  kernel fault, two behaviours had no row, and some answers changed at
+  `f64` without the body saying so.
+- **PR 9931 is held by clippy** at fdd60ab519 (its own code; no reading
+  moves). It is approved, and merges on the fixed head.
+- **`whole_span_rows`'s fuzz row** came to main with our PR 9982 and
+  failed on some seeds in three programs' runs. PR 10195 mends its bar.
+  **Class:** a row that holds an `f64` value to an enclosure's far end
+  tests the enclosure's width without saying so. Ask for membership, and
+  bound the width by its own assertion.
