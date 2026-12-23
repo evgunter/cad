@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod dropped;
 mod keys;
 mod leave;
 mod page;
@@ -181,6 +182,10 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
 /// edited. It is the same whatever the graph holds, so a node made moves
 /// nothing under the pointer. The graph pans and zooms in it.
 const GRAPH_SHARE: f32 = 0.28;
+
+/// The side panel's share of the window's width, where that is room for a
+/// sentence ([`side_share`]).
+const SIDE_SHARE: f32 = 0.34;
 
 /// **The most of the model stack the Variables pane is auto-given**:
 /// sized to its rows up to this; past it the pane scrolls its own rows.
@@ -798,8 +803,14 @@ pub struct ViewerApp {
     theme: Theme,
     tree: Tree<Pane>,
     /// Whether the user has resized a tile themselves. From the first
-    /// drag the layout is theirs and nothing here sizes it again.
+    /// drag the panes' heights are theirs and nothing here sizes them
+    /// again.
     split_dragged: bool,
+    /// Whether the tile they resized was the side panel, by the divider
+    /// between it and the picture ([`side_shares`]). Until then its width
+    /// is the window's to say ([`fit_side_panel`]), whichever of the
+    /// dividers inside it has been dragged.
+    side_dragged: bool,
     drafts: Drafts,
     /// Whether each profile panel was DRAWN last frame — the latch
     /// that decides whether its preview is computed and drawn at all.
@@ -1525,6 +1536,7 @@ impl ViewerApp {
             theme,
             tree: initial_layout(),
             split_dragged: false,
+            side_dragged: false,
             drafts: Drafts::default(),
             pending_fit: true,
             pending_added: Vec::new(),
@@ -2792,16 +2804,17 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 let listed = frame::requirement_rows(requirements, self.session.notation());
                 for row in &listed {
-                    ui.horizontal_top(|ui| {
+                    let lead = |ui: &mut egui::Ui| {
                         ui.label(toned(row.judged.word(), &self.theme, row.judged.tone()));
-                        if ui
-                            .button(&row.button)
+                        if crate::widgets::whole_button(ui, &row.button)
                             .on_hover_text("select this requirement")
                             .clicked()
                         {
                             let select = crate::session::Selection::Node(row.node);
                             ops.push(SessionOp::Follow(select));
                         }
+                    };
+                    crate::widgets::led(ui, lead, |ui| {
                         crate::widgets::message(ui, &row.said);
                     });
                     if let Some(why) = &row.why {
@@ -2842,23 +2855,25 @@ impl ViewerApp {
                         // is the committed document's.
                         let current = self.session.current();
                         for row in frame::check_rows(report, landed, current) {
-                            ui.horizontal_top(|ui| {
+                            let mut selected = false;
+                            let lead = |ui: &mut egui::Ui| {
                                 ui.weak(row.severity.word());
-                                if ui
-                                    .button(row.button)
+                                selected = crate::widgets::whole_button(ui, &row.button)
                                     .on_hover_text("select what this finding is about")
-                                    .clicked()
-                                {
-                                    ops.push(SessionOp::Follow(row.select));
-                                }
-                                let said = crate::widgets::sentence(
+                                    .clicked();
+                            };
+                            let said = crate::widgets::led(ui, lead, |ui| {
+                                crate::widgets::sentence(
                                     ui,
                                     &row.headline,
                                     self.session.doc(),
                                     None,
-                                );
-                                ops.extend(said.map(SessionOp::Follow));
+                                )
                             });
+                            ops.extend(said.map(SessionOp::Follow));
+                            if selected {
+                                ops.push(SessionOp::Follow(row.select));
+                            }
                             if let Some(offer) =
                                 crate::widgets::row_offers(ui, &row.offers, &self.theme, &loses)
                             {
@@ -3724,6 +3739,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
+        self.take_dropped(ui.ctx(), &mut ops);
         self.take_page_answers(&mut ops);
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
@@ -3914,6 +3930,7 @@ impl eframe::App for ViewerApp {
                     delta_request: &mut delta_request,
                     variables_wanted: &mut variables_wanted,
                     split_dragged: &mut split_dragged,
+                    in_page: self.page.is_some(),
                 };
                 // Everything that can be made, on one line under the
                 // toolbar and over every pane. It never wraps: a window
@@ -3930,7 +3947,15 @@ impl eframe::App for ViewerApp {
                     self.tree
                         .make_active(|_, tile| matches!(tile, Tile::Pane(Pane::Properties)));
                 }
+                if !self.side_dragged {
+                    let floor = crate::widgets::message_floor(ui);
+                    fit_side_panel(&mut self.tree, ui.available_width(), floor);
+                }
+                // A resize does not say which divider it was; the shares
+                // it left do.
+                let fitted = side_shares(&self.tree);
                 self.tree.ui(&mut behavior, ui);
+                self.side_dragged |= *behavior.split_dragged && fitted != side_shares(&self.tree);
             });
         ops.append(&mut toolbar_ops);
         self.checks_window(ui.ctx(), below_toolbar, &requirements, &mut ops);
@@ -4214,6 +4239,8 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) variables_wanted: &'a mut Option<f32>,
     /// Set when the user resized a tile themselves.
     pub(crate) split_dragged: &'a mut bool,
+    /// Whether the app is a browser's page, whose files are handed over.
+    in_page: bool,
 }
 
 impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
@@ -4264,7 +4291,9 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // available size and paints into it, so a scroll container
         // around it would have nothing true to say.
         if *pane == Pane::Viewport {
+            let picture = ui.max_rect();
             self.viewport_ui(ui);
+            dropped::held_over(ui.ctx(), picture, self.in_page);
             return UiResponse::None;
         }
         // So is the graph: it pans and zooms its own canvas.
@@ -4278,7 +4307,9 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             let shown = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .id_salt(tile_id)
-                .show(ui, |ui| self.variables_pane_ui(ui));
+                .show(ui, |ui| {
+                    crate::widgets::column(ui, |ui| self.variables_pane_ui(ui));
+                });
             let margin = ui.spacing().item_spacing.y * 2.0;
             *self.variables_wanted = Some(shown.content_size.y + margin);
             return UiResponse::None;
@@ -4304,11 +4335,13 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             .auto_shrink([false, false])
             .id_salt(tile_id)
             .animated(!matches!(pane, Pane::Properties))
-            .show(ui, |ui| match pane {
-                // Handled above; this arm cannot be reached.
-                Pane::Viewport | Pane::Graph | Pane::Variables => {}
-                Pane::Properties => self.properties_ui(ui),
-                Pane::View => self.view_ui(ui),
+            .show(ui, |ui| {
+                crate::widgets::column(ui, |ui| match pane {
+                    // Handled above; this arm cannot be reached.
+                    Pane::Viewport | Pane::Graph | Pane::Variables => {}
+                    Pane::Properties => self.properties_ui(ui),
+                    Pane::View => self.view_ui(ui),
+                });
             });
         UiResponse::None
     }
@@ -4499,6 +4532,64 @@ fn floating_window_room(content: egui::Rect, toolbar: egui::Rect) -> egui::Rect 
     egui::Rect::from_min_max(egui::pos2(content.left(), toolbar.bottom()), content.max)
 }
 
+/// **The side panel's share of a window `width` points wide**:
+/// [`SIDE_SHARE`], or in a narrower window as much as gives it `floor`
+/// points and the divider's, up to half. A sentence is laid out no
+/// narrower than its floor, so a panel under it cuts every one.
+fn side_share(width: f32, floor: f32) -> f32 {
+    const DIVIDER: f32 = 2.0;
+    if width > 0.0 {
+        ((floor + DIVIDER) / width).clamp(SIDE_SHARE, 0.5)
+    } else {
+        SIDE_SHARE
+    }
+}
+
+/// **Fit the side panel's width to the window's** ([`side_share`]),
+/// `width` points of it, while the panel stands beside the picture as
+/// [`initial_layout`] has it. `floor` is the least a sentence is laid out
+/// in ([`crate::widgets::message_floor`]). The caller owns the check that
+/// the user has not taken the divider between them over.
+fn fit_side_panel(tree: &mut Tree<Pane>, width: f32, floor: f32) {
+    if let Some((row, viewport, side)) = beside_the_picture(tree)
+        && let Some(Tile::Container(egui_tiles::Container::Linear(linear))) =
+            tree.tiles.get_mut(row)
+    {
+        let share = side_share(width, floor);
+        linear.shares.set_share(viewport, 1.0 - share);
+        linear.shares.set_share(side, share);
+    }
+}
+
+/// The row the picture and the side panel stand in, and the two of them,
+/// while they stand beside each other as [`initial_layout`] has them.
+fn beside_the_picture(tree: &Tree<Pane>) -> Option<(TileId, TileId, TileId)> {
+    let viewport = tree.tiles.find_pane(&Pane::Viewport)?;
+    let row = tree.tiles.parent_of(viewport)?;
+    match tree.tiles.get(row)? {
+        Tile::Container(egui_tiles::Container::Linear(linear))
+            if linear.dir == egui_tiles::LinearDir::Horizontal =>
+        {
+            match linear.children[..] {
+                [first, side] if first == viewport => Some((row, viewport, side)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The shares of the picture and of the side panel beside it.
+fn side_shares(tree: &Tree<Pane>) -> Option<(f32, f32)> {
+    let (row, viewport, side) = beside_the_picture(tree)?;
+    match tree.tiles.get(row)? {
+        Tile::Container(egui_tiles::Container::Linear(linear)) => {
+            Some((linear.shares[viewport], linear.shares[side]))
+        }
+        _ => None,
+    }
+}
+
 /// The starting layout: the viewport with a tabbed side panel, in a
 /// horizontal split with the viewport taking the larger share.
 pub fn initial_layout() -> Tree<Pane> {
@@ -4524,8 +4615,11 @@ pub fn initial_layout() -> Tree<Pane> {
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
     // unit's subject and need room to read.
-    let linear =
-        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Horizontal, [viewport, side], 0.66);
+    let linear = egui_tiles::Linear::new_binary(
+        egui_tiles::LinearDir::Horizontal,
+        [viewport, side],
+        1.0 - SIDE_SHARE,
+    );
     let root = tiles.insert_container(egui_tiles::Container::Linear(linear));
     Tree::new("viewer_tree", root, tiles)
 }
@@ -9486,6 +9580,22 @@ mod properties_pane_tests {
             .refusal
             .map(|refusal| refusal.to_string());
         assert_eq!(refused, Some(said), "what the door answers the click");
+    }
+
+    /// **A face of a feature the document no longer holds is not said to
+    /// carry no parameters**: it carries nothing because it is not there,
+    /// though the landed run still answers for the face.
+    #[test]
+    fn a_stale_faces_feature_is_not_said_to_carry_no_parameters() {
+        let (mut pane, _) = a_face_of_the_body(true);
+        pane.settled(index_answered, Some(Driven::ELSEWHERE));
+        let painted = pane.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let said: Vec<&String> = painted.iter().map(|(run, _)| run).collect();
+        assert!(pane.app.session.standing().live(), "the face still stands");
+        assert!(
+            !said.iter().any(|run| run.contains("carries no parameters")),
+            "{said:?}"
+        );
     }
 
     /// **The same face on a feature the document holds offers a live
@@ -22727,12 +22837,12 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetX),
+                    slots: vec![outline(1, StepArg::TargetX)],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetY),
+                    slots: vec![outline(1, StepArg::TargetY)],
                     unit: pncad::quantity::CM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
@@ -22865,7 +22975,7 @@ mod properties_pane_tests {
                 &mut driven,
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(0, StepArg::PointX),
+                    slots: vec![outline(0, StepArg::PointX)],
                     unit: pncad::quantity::MM.def(),
                 },
             );
@@ -24368,8 +24478,9 @@ mod properties_pane_tests {
         /// are the slot row's own operations.** The anchor's x is
         /// re-noted in millimetres first, so its point's coordinates
         /// disagree; picking centimetres at the unit door in the row's
-        /// menu writes both (`SetSlotUnit`), and the menu's first
-        /// `range…`, the x's, starts a run for that slot (`ProveRange`).
+        /// menu writes both (`SetSlotUnit`), as one action one Undo takes
+        /// back, and the menu's first `range…`, the x's, starts a run for
+        /// that slot (`ProveRange`).
         #[test]
         fn a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops() {
             let x = outline(0, StepArg::PointX);
@@ -24377,11 +24488,14 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: x,
+                    slots: vec![x],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
             ]);
+            let units = |driven: &Driven| [x, y].map(|slot| driven.row(profile(), slot).unit);
+            let before = units(&driven);
+            assert_ne!(before[0], before[1], "the coordinates disagree");
             // The unit and range doors are in the anchor row's menu.
             open_first_row_menu(&mut driven);
             driven.click(crate::widgets::UNIT_DOOR);
@@ -24414,6 +24528,8 @@ mod properties_pane_tests {
                 }),
                 "the run was started for the anchor's x"
             );
+            driven.perform(SessionOp::Undo);
+            assert_eq!(units(&driven), before, "one Undo takes back the one pick");
         }
 
         /// **What a held field's entry leaves behind**: the anchor's x

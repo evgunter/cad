@@ -271,7 +271,7 @@ pub enum IdAnswer {
     /// a corrupt readback. That holds only while the view in hand is
     /// the one the picture was drawn under, which a refused rebuild
     /// breaks
-    /// (`work/vnews/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`).
+    /// (`work/chrome/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`).
     Hidden {
         /// The id the id buffer read back.
         id: u32,
@@ -510,7 +510,7 @@ impl IdNews {
     /// notices into one line under one subject. So the line wears
     /// `Document`, and [`crate::frame::cursor_status`]'s expiry of the
     /// cursor's subject does not reach it
-    /// (`work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`).
+    /// (`work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`).
     /// A [`IdNews::NoReadback`] beside a ray answer is retired with its
     /// query.
     pub fn notice(&self, landed: (&Doc<ProfileProgram>, &Evaluation<f64>)) -> Message {
@@ -597,7 +597,7 @@ impl IdNews {
 /// `display` is the view the picture and the ray were both drawn and
 /// asked under, while the view in hand is the one the picture was drawn
 /// under
-/// (`work/vnews/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`
+/// (`work/chrome/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`
 /// is where it is not). Neither AGREES with any ray answer. Agreement
 /// is a shared face, and these have none, so silence here would claim
 /// an agreement nobody can check. Nor is either said anywhere else.
