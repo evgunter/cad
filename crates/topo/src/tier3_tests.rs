@@ -2132,13 +2132,13 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
     let tol = Tol::witness();
     let r = 1.0;
     let body = crate::node_lens::node_lens(r, 0.0, 0.0);
-    let geometric = crate::geometric(body.body(), tol).expect("the piece passes tier 3");
+    let geometric = crate::geometric(&body, tol).expect("the piece passes tier 3");
     let facts = geometric.facts();
     let mut closing = 0;
-    for (key, edge) in body.body().edges() {
+    for (key, edge) in body.edges() {
         let at_node = |he| {
-            let v = body.body().get_half_edge(he).unwrap().start;
-            let p = crate::readback::vertex_point(body.body(), v).unwrap();
+            let v = body.get_half_edge(he).unwrap().start;
+            let p = crate::readback::vertex_point(&body, v).unwrap();
             (p.x.abs() - r).abs() < 1e-9 && p.y.abs() < 1e-9 && p.z.abs() < 1e-9
         };
         let ellipse = matches!(
