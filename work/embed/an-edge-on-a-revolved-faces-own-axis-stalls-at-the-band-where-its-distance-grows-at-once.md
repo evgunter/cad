@@ -72,6 +72,10 @@ through the same closed forms, off a spindle's sheets too.
 - **The body.** With the ask wired (a scratch merge of `embed/rest-ask-wired`
   and this branch), `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex`
   passes, and fails with this one reading switched off.
+- **On main's bodies.** With the reading off and then on over 10,895 readings
+  of 45 rows with a cone, a spindle or a rest in them, no answer moves. 54
+  readings differ, all clear in fewer pieces, on two bodies: a cone's top across
+  a box's edge at its apex, and the caps of a cone's cavity (5 pieces to 1).
 - **Which surface needs which reading.** On the axis of a cone or a spindle no
   other floor reads anything. Beside the axis of a cylinder or a ring torus a
   segment was read already, by the level the surface stands at; there both
