@@ -3813,3 +3813,17 @@ reviewer had seen two slow kernel rows red
 `the_migrated_world_is_the_pre_c_product`). They are main's, not 9796's: the
 values the tip computes are, all 132 placements and the one product, the
 pins that GREEN's PR 9840 put on main at the same hour.
+
+**03:49Z. 9796 and 9820 are merged; main is 5b766bc820.** All four of
+the stack are in, on local runs listed in each body; no hosted run was
+waited for. The waiting lanes (9153, 9782, 9783, 9810, 9816, 9837, 9873 and
+`ux/ask-before-replacing`) have been told to merge main, with the numbers
+`gesture_table.rs` has now. They land the same way: each lane gates its own
+head once, and I run the whole suite once over the ones that go in together.
+
+- Friction: from the first whole run to the merge took 75 minutes, 10 of them
+  one sweep now in the slow set, and about 25 a rebuild of the tests after
+  each merge of main. Main moved three times meanwhile. The next batch merges
+  main once, last, and only compiles after it.
+- Busy mode stays on: PR jobs waited a median of 14 minutes over the last two
+  hours, 38 at the 90th percentile.
