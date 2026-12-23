@@ -13496,6 +13496,54 @@ mod properties_pane_tests {
         assert!(over.is_empty(), "{}", over.join("\n"));
     }
 
+    /// **A failure alone is said in a callout in a small window**, at the
+    /// view it opens at and panned about it.
+    ///
+    /// *Red at PR 10158's head* at 640 by 420, where main draws it: the
+    /// axes' corner and the scale bar's strip leave it no place.
+    #[test]
+    fn review_10158_a_callout_alone_is_drawn_in_a_small_window() {
+        let mut lost = Vec::new();
+        for window in [
+            [1280.0, 500.0],
+            [1280.0, 420.0],
+            [1280.0, 360.0],
+            [900.0, 600.0],
+            [800.0, 600.0],
+            [700.0, 500.0],
+            [640.0, 420.0],
+        ] {
+            let mut driven = failing(egui::vec2(window[0], window[1]), 1, 0);
+            let home = driven.app.camera;
+            let (mut drawn, mut all, mut at_home) = (0, 0, false);
+            let mut view = egui::Rect::NOTHING;
+            for right in [0.0, -0.03, 0.03] {
+                for up in [0.0, -0.02, 0.02] {
+                    let pan = crate::camera::CameraOp::Pan { right, up };
+                    driven.app.camera = crate::camera::apply(&home, &pan).expect("a pan");
+                    driven.quiet();
+                    let shot = shot(&mut driven, 1.0, 1.0);
+                    view = shot.viewport;
+                    // The overflow line stands in the corner without a dot.
+                    let here = !shot.areas.is_empty() && shot.line.is_none();
+                    if right == 0.0 && up == 0.0 {
+                        at_home = here;
+                    }
+                    all += 1;
+                    drawn += usize::from(here);
+                }
+            }
+            println!(
+                "{window:?} viewport {:?}: {drawn} of {all}, home {at_home}",
+                view.size()
+            );
+            if !at_home {
+                lost.push(format!("{window:?}, viewport {:?}", view.size()));
+            }
+        }
+        assert!(lost.is_empty(), "no callout: {lost:?}");
+    }
+
     /// One frame drawn as a window at a scale draws it.
     struct Shot {
         passes: u64,
@@ -29610,6 +29658,462 @@ mod properties_pane_tests {
                         round.len()
                     );
                     assert!(radius < 0.026 && radius > 0.004, "{what}: {radius}");
+                }
+            }
+
+            /// **PR 10158's review**: what a split's or a mirror's plane is
+            /// drawn as, against what lands.
+            mod review_10158 {
+                use super::*;
+                use crate::marks::EdgeLane;
+                use crate::session::DocSession;
+                use crate::tools::ToolKind;
+                use pncad::document::OperandSlot;
+                use pncad::document::pose::PoseValue;
+
+                fn drawn(driven: &Driven, lane: EdgeLane) -> Option<(Vec<Point3<f64>>, Vec3<f64>)> {
+                    let marks = driven.marks();
+                    let mut ends: Vec<_> =
+                        marks.edges().lane(lane).iter().map(|&at| p3(at)).collect();
+                    let tip = ends.pop()?;
+                    let foot = ends.pop()?;
+                    Some((ends, tip - foot))
+                }
+
+                fn op_of(driven: &Driven) -> Option<SessionOp> {
+                    let tools = &driven.app.tools;
+                    match (tools.split(), tools.mirror()) {
+                        (Some(tool), _) => tool.op().ok(),
+                        (_, Some(tool)) => tool.op().ok(),
+                        _ => None,
+                    }
+                }
+
+                /// The plane the held picks commit, bound by the landed node,
+                /// on a session of its own; `Err` with why where it does not
+                /// land or has no value.
+                fn landed(
+                    driven: &Driven,
+                    op: SessionOp,
+                ) -> Result<(Point3<f64>, Vec3<f64>), String> {
+                    let doc = driven.app.session.committed_doc().clone();
+                    let before = doc.ids();
+                    let mut session = DocSession::inline(doc, witness());
+                    session.pump();
+                    let out = session.perform(op);
+                    if let Some(refusal) = out.refusal {
+                        return Err(format!("refused: {refusal:?}").chars().take(160).collect());
+                    }
+                    session.pump();
+                    let doc = session.committed_doc();
+                    let tool = doc
+                        .ids()
+                        .iter()
+                        .filter(|id| !before.contains(id))
+                        .find_map(|&id| match doc.node(id) {
+                            Some(Node::Split { tool, .. }) => Some((*tool, OperandSlot::Tool)),
+                            Some(Node::Mirror { plane, .. }) => Some((*plane, OperandSlot::Tool)),
+                            _ => None,
+                        })
+                        .ok_or("no node made")?;
+                    let eval = session.evaluation().ok_or("no evaluation")?;
+                    match editor_core::eval::bound_pose(doc, eval, tool.1, tool.0, witness()) {
+                        Ok(PoseValue::Plane { normal, offset }) => {
+                            Ok((PoseValue::plane_foot(normal, offset), normal.get()))
+                        }
+                        other => Err(format!("unbound: {other:?}").chars().take(160).collect()),
+                    }
+                }
+
+                /// What is wrong with the drawing of what the tool holds.
+                fn judged(driven: &Driven) -> (Option<String>, bool) {
+                    // A split picked whole is seated with its half to choose.
+                    let Some(op) = op_of(driven) else {
+                        return (None, false);
+                    };
+                    match (drawn(driven, EdgeLane::GivenFirst), landed(driven, op)) {
+                        (None, Err(_)) => (None, false),
+                        (None, Ok(at)) => (Some(format!("lands at {at:?}, drawn nowhere")), false),
+                        (Some(_), Err(why)) => (Some(format!("drawn, and {why}")), true),
+                        (Some((circle, normal)), Ok((foot, want))) => {
+                            let off = circle
+                                .iter()
+                                .map(|&at| (at - foot).dot(want).abs())
+                                .fold(0.0, f64::max);
+                            let along = normal.dot(want) / normal.norm();
+                            let bad = off > 1.0e-6 || along < 0.999_99;
+                            let why = format!("{off} off the plane, normals at {along}");
+                            (bad.then_some(why), true)
+                        }
+                    }
+                }
+
+                /// Every drawn body, and every drawn face, of `driven`.
+                fn all(driven: &Driven) -> (Vec<(RecipeNodeId, u32)>, Vec<FaceSelection>) {
+                    let index = driven.on_screen();
+                    let display = driven.app.display_view();
+                    let eval = driven.app.session.evaluation().expect("landed");
+                    let mut bodies: Vec<_> = index
+                        .parts()
+                        .iter()
+                        .map(|part| (part.node(), part.body()))
+                        .filter(|&(node, body)| !display.hides(node, body))
+                        .collect();
+                    bodies.dedup();
+                    let mut faces = Vec::new();
+                    for &(node, body) in &bodies {
+                        let vars = eval.named_outputs(node);
+                        let var = vars[if vars.len() == 1 { 0 } else { body as usize }];
+                        for name in pncad::select::all_faces(eval, var) {
+                            let face = FaceSelection { name, node, body };
+                            if crate::marks::drawn_patch(index, &display, &face).is_some() {
+                                faces.push(face);
+                            }
+                        }
+                    }
+                    (bodies, faces)
+                }
+
+                fn scenes() -> Vec<(&'static str, Program)> {
+                    let empty = |name| Doc::empty_derived(name, witness());
+                    let two = two_blocks_apart(witness());
+                    let mated = crate::test_support::tube_on_an_elbow(witness()).0;
+                    let (spooled, of) = spool(&two.0);
+                    let row = crate::test_support::row_of_copies(
+                        &spooled,
+                        Operand::output(of, 0),
+                        3,
+                        (pncad::document::TargetAxis::X, 0.05),
+                        witness(),
+                    )
+                    .0;
+                    let (one, at) = spool(&empty("mirror"));
+                    let (reflected, at) = mirrored(&one, at);
+                    let copy = copied(&reflected, at).0;
+                    vec![
+                        ("mated", mated),
+                        ("row", row),
+                        ("slanted", slanted(&empty("slant")).0),
+                        ("mirror", reflected),
+                        ("copy of a mirror", copy),
+                        (
+                            "boss",
+                            crate::test_support::boss_on_block("boss", witness()).0,
+                        ),
+                    ]
+                }
+
+                /// **Every plane drawn is the one that lands**, with its
+                /// normal's side, for every drawn face of scene `at`, on the
+                /// face's own body and on another.
+                fn every_drawn_plane_is_the_landed_one(at: usize) {
+                    let mut faults = Vec::new();
+                    let mut agreed = 0;
+                    let (what, doc) = scenes().remove(at);
+                    let mut driven = shown(doc);
+                    let (bodies, faces) = all(&driven);
+                    // Each is landed on a session of its own: a dozen a scene.
+                    let step = faces.len() / 12 + 1;
+                    for (at, face) in faces.iter().step_by(step).enumerate() {
+                        let own = (face.node, face.body);
+                        let other = bodies.iter().copied().find(|&at| at != own);
+                        for (turn, body) in [None, other].into_iter().enumerate() {
+                            // The two read by one door: each takes half.
+                            let tool = [ToolKind::Split, ToolKind::Mirror][(at + turn) % 2];
+                            driven.app.tools.open(ToolKind::Boolean);
+                            driven.app.tools.open(tool);
+                            let mut picks = Vec::new();
+                            picks.extend(body.map(|(node, _)| Selection::Node(node)));
+                            picks.push(Selection::Face(face.clone()));
+                            let ops: Vec<_> = picks.into_iter().map(SessionOp::Select).collect();
+                            let app = &mut driven.app;
+                            let _ = app.tools.feed(
+                                app.session.doc(),
+                                app.picks.index_or_why(app.fit.as_ref()),
+                                &ops,
+                            );
+                            let (fault, was) = judged(&driven);
+                            agreed += usize::from(was && fault.is_none());
+                            faults.extend(fault.map(|why| {
+                                format!("{what}, {tool:?}, own {}: {why}", body.is_none())
+                            }));
+                        }
+                    }
+                    println!("{what}: agreed {agreed} of {} faces", faces.len());
+                    faults.sort();
+                    let all = faults.len();
+                    faults.dedup();
+                    assert!(agreed > 0, "the premise: {agreed}");
+                    assert!(faults.is_empty(), "{all}: {}", faults.join("\n"));
+                }
+
+                #[test]
+                fn every_drawn_plane_of_mated_tubes_is_the_landed_one() {
+                    every_drawn_plane_is_the_landed_one(0);
+                }
+
+                /// *Red at PR 10158's head*: a face of a pattern's member
+                /// seats the family, which the commit refuses.
+                #[test]
+                fn every_drawn_plane_of_a_row_is_the_landed_one() {
+                    every_drawn_plane_is_the_landed_one(1);
+                }
+
+                #[test]
+                fn every_drawn_plane_of_a_slant_cut_is_the_landed_one() {
+                    every_drawn_plane_is_the_landed_one(2);
+                }
+
+                #[test]
+                fn every_drawn_plane_of_a_mirror_is_the_landed_one() {
+                    every_drawn_plane_is_the_landed_one(3);
+                }
+
+                #[test]
+                fn every_drawn_plane_of_a_copy_of_a_mirror_is_the_landed_one() {
+                    every_drawn_plane_is_the_landed_one(4);
+                }
+
+                #[test]
+                fn every_drawn_plane_of_a_boss_is_the_landed_one() {
+                    every_drawn_plane_is_the_landed_one(5);
+                }
+
+                /// Held picks of a boss's top for the block under it, the
+                /// drawing judged as the document changes.
+                #[test]
+                fn a_held_plane_stays_the_landed_one_as_the_document_changes() {
+                    let (doc, block, boss) =
+                        crate::test_support::boss_on_block("changes", witness());
+                    let copies = [block, boss].map(|of| doc.placements_of(of)[0]);
+                    let mut driven = shown(doc);
+                    driven.app.tools.open(ToolKind::Split);
+                    driven.select(Selection::Node(copies[0]));
+                    let top = FaceSelection {
+                        name: StableName {
+                            kind: pncad::prelude::EntityKind::Face,
+                            node: boss,
+                            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                        },
+                        node: copies[1],
+                        body: 0,
+                    };
+                    driven.select(Selection::Face(top));
+                    let mut heights = Vec::new();
+                    let slot = pncad::document::SlotId::Distance;
+                    let value = crate::props::SlotValue::Continuous(0.012);
+                    let steps = [
+                        vec![],
+                        vec![SessionOp::SetSlot {
+                            node: boss,
+                            slot,
+                            value,
+                        }],
+                        vec![SessionOp::Undo],
+                        vec![SessionOp::Redo],
+                        vec![SessionOp::SetLabel {
+                            node: boss,
+                            label: label("knob"),
+                        }],
+                        vec![SessionOp::Undo, SessionOp::Undo],
+                    ];
+                    for ops in steps {
+                        driven.app.perform_batch(ops);
+                        driven.quiet();
+                        let (fault, was) = judged(&driven);
+                        assert!(fault.is_none() && was, "{fault:?} {was} {heights:?}");
+                        let (circle, _) = drawn(&driven, EdgeLane::GivenFirst).expect("drawn");
+                        heights.push((circle[0].z * 1000.0).round());
+                    }
+                    assert_eq!(heights, [14.0, 22.0, 14.0, 22.0, 22.0, 14.0]);
+                }
+
+                /// **A held plane stays drawn through a drag** of a value, as
+                /// a held mate's does: the run of each step lands a frame
+                /// after it is asked, as a run off the frame does.
+                ///
+                /// *Red at PR 10158's head*: drawn every other frame.
+                #[test]
+                fn a_held_plane_does_not_blink_as_a_value_is_dragged() {
+                    use std::sync::atomic::Ordering::SeqCst;
+                    let (doc, block, boss) = crate::test_support::boss_on_block("drag", witness());
+                    let copies = [block, boss].map(|of| doc.placements_of(of)[0]);
+                    let (mut driven, gate) = gated_over(|_| doc);
+                    driven.quiet();
+                    driven.app.tools.open(ToolKind::Split);
+                    driven.select(Selection::Node(copies[0]));
+                    let top = FaceSelection {
+                        name: StableName {
+                            kind: pncad::prelude::EntityKind::Face,
+                            node: boss,
+                            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                        },
+                        node: copies[1],
+                        body: 0,
+                    };
+                    driven.select(Selection::Face(top));
+                    let slot = pncad::document::SlotId::Distance;
+                    driven
+                        .app
+                        .perform_batch(vec![SessionOp::BeginGesture { node: boss, slot }]);
+                    let mut seen = Vec::new();
+                    for step in 0..6 {
+                        gate.store(false, SeqCst);
+                        driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                            node: boss,
+                            slot,
+                            value: 0.005 + 0.001 * f64::from(step),
+                        }]);
+                        driven.frame(Vec::new());
+                        seen.push(drawn(&driven, EdgeLane::GivenFirst).is_some());
+                        gate.store(true, SeqCst);
+                        driven.frame(Vec::new());
+                        driven.frame(Vec::new());
+                        seen.push(drawn(&driven, EdgeLane::GivenFirst).is_some());
+                    }
+                    assert!(
+                        driven.app.tools.plane_seats().is_some(),
+                        "the premise: held"
+                    );
+                    assert!(
+                        seen.iter().all(|&at| at),
+                        "drawn, a frame at a time: {seen:?}"
+                    );
+                }
+
+                /// **A split that lands had its plane drawn**: of the block's
+                /// original body, picked in the graph and drawn as its copy
+                /// alone, by a datum of that body's own space.
+                ///
+                /// *Red at PR 10158's head*: drawn nowhere.
+                #[test]
+                fn a_plane_for_a_body_drawn_as_its_copy_is_drawn() {
+                    let (doc, block, _) = crate::test_support::boss_on_block("original", witness());
+                    let own = doc.node_space(block).expect("its own space");
+                    let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(
+                        &pncad::document::Frame {
+                            translation: [0.0, 0.0, 0.004],
+                            ..pncad::document::Frame::IDENTITY
+                        },
+                    ));
+                    let (doc, datum) =
+                        inserted(&doc, Node::datum(Operand::Var(own), at.bundle()), witness());
+                    let mut driven = shown(doc);
+                    driven.app.tools.open(ToolKind::Split);
+                    driven.select(Selection::Node(block));
+                    driven.select(Selection::Node(datum));
+                    let (fault, _) = judged(&driven);
+                    assert!(fault.is_none(), "{fault:?}");
+                }
+
+                /// **The hover is the click**, for every drawn face in every
+                /// state of the seats.
+                #[test]
+                fn every_hovers_plane_is_the_one_its_click_holds() {
+                    use crate::session::Hovered;
+                    let (doc, ..) = two_blocks_apart(witness());
+                    let (with, of) = spool(&doc);
+                    let doc = crate::test_support::row_of_copies(
+                        &with,
+                        Operand::output(of, 0),
+                        3,
+                        (pncad::document::TargetAxis::X, 0.05),
+                        witness(),
+                    )
+                    .0;
+                    let mut session = DocSession::inline(doc, witness());
+                    let datum = session
+                        .perform(SessionOp::AddDatum {
+                            space: VarId::WORLD,
+                            seat: None,
+                        })
+                        .made
+                        .expect("a datum");
+                    session.pump();
+                    let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+                    driven.quiet();
+                    let (bodies, faces) = all(&driven);
+                    let states: Vec<Vec<Selection>> = vec![
+                        vec![],
+                        vec![Selection::Node(bodies[0].0)],
+                        vec![Selection::Node(datum)],
+                        vec![Selection::Node(datum), Selection::Node(bodies[1].0)],
+                        vec![Selection::Face(faces[0].clone())],
+                    ];
+                    let mut faults = Vec::new();
+                    let mut shown = 0;
+                    for (at, state) in states.iter().enumerate() {
+                        for face in &faces {
+                            driven.app.tools.open(ToolKind::Boolean);
+                            driven.app.tools.open(ToolKind::Split);
+                            let feed = |driven: &mut Driven, picks: Vec<Selection>| {
+                                let ops: Vec<_> =
+                                    picks.into_iter().map(SessionOp::Select).collect();
+                                let app = &mut driven.app;
+                                let _ = app.tools.feed(
+                                    app.session.doc(),
+                                    app.picks.index_or_why(app.fit.as_ref()),
+                                    &ops,
+                                );
+                            };
+                            feed(&mut driven, state.clone());
+                            let over = Hovered::Face(face.clone());
+                            driven
+                                .app
+                                .session
+                                .perform(SessionOp::Hover(Some(over.clone())));
+                            let held = drawn(&driven, EdgeLane::GivenFirst);
+                            let offered = drawn(&driven, EdgeLane::OfferedFirst);
+                            feed(&mut driven, vec![over.selection()]);
+                            let after = drawn(&driven, EdgeLane::GivenFirst);
+                            shown += usize::from(offered.is_some());
+                            let same = |a: &Option<(Vec<Point3<f64>>, Vec3<f64>)>,
+                                        b: &Option<(Vec<Point3<f64>>, Vec3<f64>)>| {
+                                match (a, b) {
+                                    (Some(a), Some(b)) => {
+                                        a.0.iter().zip(&b.0).all(|(a, b)| (*a - *b).norm() < 1.0e-9)
+                                    }
+                                    (None, None) => true,
+                                    _ => false,
+                                }
+                            };
+                            let plane_kept = || match (&held, &after) {
+                                (Some(a), Some(b)) => {
+                                    let n = b.1 * (1.0 / b.1.norm());
+                                    a.1.dot(n) > 0.999_99 * a.1.norm()
+                                        && (a.0[0] - b.0[0]).dot(n).abs() < 1.0e-9
+                                }
+                                // A body in another space, or a curved
+                                // face: the commit refuses it.
+                                (_, None) => true,
+                                (None, Some(_)) => false,
+                            };
+                            // A click that seats the body alone keeps the
+                            // plane, and draws it about that body.
+                            let right = match offered {
+                                Some(_) => same(&offered, &after),
+                                None => plane_kept(),
+                            };
+                            if !right {
+                                let r = |a: &Option<(Vec<Point3<f64>>, Vec3<f64>)>| {
+                                    a.as_ref().map(|(c, _)| (c[0], c[32]))
+                                };
+                                faults.push(format!(
+                                    "state {at}: held {:?}, offered {:?}, then {:?}",
+                                    r(&held),
+                                    r(&offered),
+                                    r(&after)
+                                ));
+                            }
+                        }
+                    }
+                    println!("offered {shown}");
+                    assert!(
+                        faults.is_empty(),
+                        "{} of them: {}",
+                        faults.len(),
+                        faults[..faults.len().min(12)].join("\n")
+                    );
                 }
             }
 
