@@ -1,0 +1,29 @@
+---
+id: a-trim-whose-edge-has-no-locus-certificate-is-read-at-the-whole-band
+kind: issue
+title: A trim whose edge has no locus certificate is read at the whole band, though its carrier's distance from the face can be certified
+status: dispatched
+branch: embed/trim-error-without-locus
+opened: 2026-12-23
+priority: P1
+cost: M
+---
+
+
+`EdgeErrors::of` (`crates/topo/src/cell_region.rs`) reads an edge's error
+only where the edge holds a locus certificate, which check 6 keeps for an
+`Intersection` of two analytic surfaces alone. Every other edge's stop is
+read at the band's top, K·ε, so a foot inside a face but within the band
+of such an edge is placed by nothing.
+
+With the rest ask on
+(`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`)
+valid bodies refuse for it. The measured one is a circle elbow tilted
+0.3, whose strut's foot is inside the cap beside an edge the cap shares
+with a spline wall (`embed/head-on-any-carrier` found it, and that unit's
+half is needed too).
+
+Brief: `briefs/unit-trim-error-without-locus.md` on `embed/w3-briefs`.
+
+**Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before
+any draw): a mistake is a silent wrong verdict on a short argument.
