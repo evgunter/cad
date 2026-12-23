@@ -904,7 +904,10 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
     });
-    if discard_control(ui, edit.discardable()) {
+    let discard = super::hold::block(ui, ("discard", node), |ui| {
+        discard_control(ui, edit.discardable())
+    });
+    if discard {
         edit.revert();
         news.standing = None;
     }

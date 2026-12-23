@@ -1093,8 +1093,18 @@ impl ProfileEdit {
         self.offer.holds_changes(self.differs_from_base())
     }
 
+    /// [`Self::holds_changes`], less an op landing with nothing waiting
+    /// on it.
+    fn leaving_loses(&self) -> bool {
+        match &self.offer {
+            Offer::Landing { deferred, .. } => !deferred.is_empty(),
+            _ => self.holds_changes(),
+        }
+    }
+
     /// **Whether "Discard pending changes" has anything to discard**:
-    /// a held program the document does not hold, or a blank row.
+    /// a held program the document does not hold and that is not landing,
+    /// or a blank row.
     pub(crate) fn discardable(&self) -> bool {
         self.differs_from_base() || self.has_blank()
     }
@@ -1721,10 +1731,12 @@ impl Drafts {
     /// **The profile whose changes, which the document does not hold,
     /// selecting `selected` would drop** — what
     /// [`Self::abandon_profile_edit_off`] would say was discarded — as
-    /// the viewer names it.
+    /// the viewer names it. A change landing lands whatever is selected,
+    /// so it alone is no loss: the number typed before the click that
+    /// leaves is one.
     pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> Option<&str> {
         self.left_by(selected)
-            .filter(|held| held.holds_changes())
+            .filter(|held| held.leaving_loses())
             .map(|held| held.said.as_str())
     }
 

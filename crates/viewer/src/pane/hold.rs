@@ -78,8 +78,12 @@
 //! something to say is a block new on the frame it arrives and gone on
 //! the frame it leaves, which the hold places back where it stood
 //! ([`moved_above`]). A block drawn inside another counts with the
-//! outer one. Draw it after [`reserved`], which a debug build checks,
-//! and before [`settle`].
+//! outer one. What a block draws renames no widget outside it
+//! ([`in_ids_of_its_own`]), so a button under one that changes between a
+//! press and its release hears both. One more or one fewer `block` call
+//! does rename them: draw a block that is sometimes empty on every pass,
+//! and leave it empty. Draw it after [`reserved`], which a debug build
+//! checks, and before [`settle`].
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
@@ -196,12 +200,12 @@ pub(crate) fn block<R>(
         .data(|data| data.get_temp::<u32>(depth))
         .unwrap_or(0);
     ui.ctx().data_mut(|data| data.insert_temp(depth, outer + 1));
+    let key = id().with(key);
     let top = ui.cursor().top();
-    let answer = add(ui);
+    let answer = in_ids_of_its_own(ui, key, add);
     let height = ui.cursor().top() - top;
     ui.ctx().data_mut(|data| data.insert_temp(depth, outer));
     if outer == 0 {
-        let key = id().with(key);
         let mut hold = load(ui.ctx());
         // Every correction moves every block by the same amount only
         // while the reserve stands above them all: in a context the hold
@@ -217,6 +221,35 @@ pub(crate) fn block<R>(
         hold.now.retain(|(each, _)| *each != key);
         hold.now.push((key, (top, height)));
         store(ui.ctx(), hold);
+    }
+    answer
+}
+
+/// **Draw `add` in a `Ui` whose widgets are named from `key`**, and that
+/// counts as one widget in `ui` whatever it draws. egui names a widget
+/// that has no id of its own by how many came before it, and gives a
+/// click to the name that was pressed: a sentence arriving between a
+/// press and its release would rename every button under it, and the
+/// button pressed would never hear the release.
+///
+/// It is laid out as if drawn straight into `ui`: where `add` draws
+/// nothing it takes no room, not even the spacing between two widgets.
+fn in_ids_of_its_own<R>(
+    ui: &mut egui::Ui,
+    key: egui::Id,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let mut child = ui.new_child(egui::UiBuilder::new().id(key));
+    let top = child.cursor().top();
+    let answer = add(&mut child);
+    let bottom = child.cursor().top();
+    if bottom == top {
+        ui.skip_ahead_auto_ids(1);
+    } else {
+        ui.advance_cursor_after_rect(child.min_rect());
+        // What `add` ended on may be room and no widget, which no
+        // spacing follows.
+        ui.add_space(bottom - ui.cursor().top());
     }
     answer
 }
@@ -671,6 +704,52 @@ mod tests {
             assert_eq!(second(one, 5.0, 0.2, together), 2, "nothing changed");
             assert_eq!(second(other, 7.0, 0.2, together), 2, "another place");
             assert_eq!(second(other, 5.0, 0.35, together), 2, "later");
+        }
+    }
+
+    /// **What a block draws renames nothing under it and lays out as if
+    /// drawn without the block**: the id and the top of the widget after
+    /// it, over a block that draws nothing, one widget, several, and one
+    /// that ends on room with no widget in it.
+    #[test]
+    fn a_blocks_contents_rename_nothing_under_it() {
+        let draws: [fn(&mut egui::Ui); 4] = [
+            |_| {},
+            |ui| {
+                ui.label("one");
+            },
+            |ui| {
+                let _ = ui.button("one");
+                ui.horizontal(|ui| ui.label("two"));
+                ui.label("three");
+            },
+            |ui| {
+                ui.label("one");
+                ui.add_space(7.0);
+            },
+        ];
+        let after = |draw: fn(&mut egui::Ui), blocked: bool| {
+            let mut read = None;
+            egui::Context::default()
+                .run_ui(egui::RawInput::default(), |ui| {
+                    ui.label("above");
+                    if blocked {
+                        in_ids_of_its_own(ui, key(1), draw);
+                    } else {
+                        draw(ui);
+                    }
+                    let under = ui.button("under");
+                    read = Some((under.id, under.rect));
+                })
+                .textures_delta
+                .clear();
+            read.expect("drawn")
+        };
+        let (name, _) = after(draws[0], true);
+        for (n, draw) in draws.into_iter().enumerate() {
+            let (id, rect) = after(draw, true);
+            assert_eq!(id, name, "block {n} renames the button under it");
+            assert_eq!(rect, after(draw, false).1, "block {n} moves it");
         }
     }
 

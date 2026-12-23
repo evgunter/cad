@@ -852,6 +852,85 @@ mod inspector_holds {
         );
     }
 
+    /// Type `text` in the rectangle's width field, then press the button
+    /// `label` and let go of it, each on a frame of its own as a hand
+    /// does, with frames between. The press is what lands the text.
+    fn typed_then_pressed(d: &mut Driver, text: &str, label: &str) {
+        let width = right_of(d, "width = ");
+        d.click_at(
+            width,
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+            1,
+        )
+        .expect("the width field");
+        d.key(
+            egui::Key::A,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        )
+        .expect("select all");
+        d.type_text(text).expect("types");
+        let at = d.find(label, 0).expect("the button");
+        d.rest_at(at);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        d.step(vec![button(true)]);
+        d.step(vec![]);
+        d.step(vec![]);
+        let held = d.find(label, 0).expect("the button, held");
+        assert!(
+            (held.y - at.y).abs() <= 1.0,
+            "the button pressed stays put: {at:?} -> {held:?}"
+        );
+        d.step(vec![button(false)]);
+        d.settle().expect("settles");
+    }
+
+    /// **The press that lands a typed number presses the button too**,
+    /// where the release comes frames later: the number is written and
+    /// the button does what it says. Red where what the number's landing
+    /// draws above the button renames it between the two, or where the
+    /// button greys while the number lands.
+    #[test]
+    fn a_press_that_lands_a_typed_number_presses_the_button_under_it() {
+        let mut d = empty("drive-press-lands", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        let steps = d.session().history().len();
+        typed_then_pressed(&mut d, "20 mm", "Draw on…");
+        let dump = d.dump();
+        assert_eq!(
+            d.session().history().len(),
+            steps + 1,
+            "the number landed: {dump}"
+        );
+        assert!(
+            d.shows("Cancel"),
+            "and the tool the button opens is open: {dump}"
+        );
+    }
+
+    /// The same where the text is refused, whose sentence arrives above
+    /// the button as it is pressed.
+    #[test]
+    fn a_press_that_refuses_typed_text_presses_the_button_under_it() {
+        let mut d = empty("drive-press-refuses", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        typed_then_pressed(&mut d, "zz", "Clear");
+        let dump = d.dump();
+        assert!(
+            !d.shows("width = "),
+            "the loop is cleared by the press: {dump}"
+        );
+    }
+
     /// **A slot row's refused note is a block of its own**
     /// (`pane::hold`), so the fold under an extrude's distance row is
     /// held when a refusal arrives above it.
