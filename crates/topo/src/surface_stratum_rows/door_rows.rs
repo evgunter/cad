@@ -126,27 +126,38 @@ fn level_with_a_vertex<
         };
         let wall = on(Face::whole(WALL));
         let (cone, tipped, l) = (on(Face::whole(CONE)), on(Face::whole(TIPPED)), on(reflex()));
-        let rows = [
-            (cone, (0.25, 1.5), -1.0),
-            (cone, (1.25, 1.5), 1.0),
-            (cone, (0.25, 0.5), -1.0),
-            (cone, (1.25, 0.5), 1.0),
-            (tipped, (0.25, 1.5), -1.0),
-            (tipped, (1.25, 1.5), 1.0),
-            (wall, (0.25, 1.5), -1.0),
-            (wall, (1.25, 0.5), 1.0),
-            (l, (0.75, 1.0), -1.0),
-            (l, (0.75, 1.5), 1.0),
-            (tipped, (0.25, 0.75), -1.0),
-            (tipped, (0.25, 0.75), 1.0),
-            (cone, (1.25, 1.0), -1.0),
-            (cone, (1.25, 1.0), 1.0),
+        let asked = [
+            (
+                cone,
+                vec![
+                    ((0.25, 1.5), -1.0),
+                    ((1.25, 1.5), 1.0),
+                    ((0.25, 0.5), -1.0),
+                    ((1.25, 0.5), 1.0),
+                    ((1.25, 1.0), -1.0),
+                    ((1.25, 1.0), 1.0),
+                ],
+            ),
+            (
+                tipped,
+                vec![
+                    ((0.25, 1.5), -1.0),
+                    ((1.25, 1.5), 1.0),
+                    ((0.25, 0.75), -1.0),
+                    ((0.25, 0.75), 1.0),
+                ],
+            ),
+            (wall, vec![((0.25, 1.5), -1.0), ((1.25, 0.5), 1.0)]),
+            (l, vec![((0.75, 1.0), -1.0), ((0.75, 1.5), 1.0)]),
         ];
-        for (face, at, way) in rows {
+        for (face, stations) in asked {
             let (body, [key, _]) = face.patch.bounded_by::<T>(&face.sides());
             let (at_f64, [face_at_f64, _]) = face.patch.bounded_by::<f64>(&face.sides());
             let band = trim_band(&at_f64, face_at_f64);
-            for off in [3.0, 9.8] {
+            for ((at, way), off) in stations
+                .into_iter()
+                .flat_map(|station| [3.0, 9.8].map(|off| (station, off)))
+            {
                 let p = face.beside(at, way * off * e, 0.0);
                 let got = door(&body, key, p, band);
                 if got != Some(face.holds(p)) {
