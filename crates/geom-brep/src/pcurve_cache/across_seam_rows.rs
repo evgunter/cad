@@ -119,10 +119,13 @@ fn at_rest<T: Decide + Bounds + CertifiedEnclosure>(
     )
 }
 
+/// A span named: its parameters, the image's `u` at its two ends, and how
+/// many seam lines the image crosses.
+type Across = (&'static str, (f64, f64), (f64, f64), usize);
+
 /// The spans the rows cross the seam over, in `u` of the section's laps,
-/// with the image's `u` at the two ends in its placed copy, and how many
-/// seam lines it crosses.
-const ACROSS: [(&str, (f64, f64), (f64, f64), usize); 6] = [
+/// with the image's ends in its placed copy.
+const ACROSS: [Across; 6] = [
     ("at the middle", (0.8, 1.2), (0.8, 1.2), 1),
     ("past the middle", (0.6, 1.1), (0.6, 1.1), 1),
     ("before the middle", (0.9, 1.4), (-0.1, 0.4), 1),

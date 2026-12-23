@@ -4505,7 +4505,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                             n.boxes(),
                             phi,
                             (radius, pad, own, layout),
-                            (piece_ends(&pieces, k, ends, &at_cut), band),
+                            (piece_ends(&pieces, k, ends, at_cut), band),
                             read,
                         )
                     })
@@ -4630,15 +4630,12 @@ fn one_rung<P>(
 /// The carrier's points at the ends of the piece `k` of its image: the
 /// carrier's own `ends` at the first and last, and its point at the cut
 /// between two pieces.
-fn piece_ends<T: Real>(
+fn piece_ends<T: geom_core::SpanLocate>(
     pieces: &[&NurbsCurve2<T>],
     k: usize,
     ends: [Box3; 2],
     at_cut: impl Fn(f64) -> Box3,
-) -> [Box3; 2]
-where
-    T: geom_core::SpanLocate,
-{
+) -> [Box3; 2] {
     let start = if k == 0 {
         ends[0]
     } else {
