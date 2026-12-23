@@ -357,10 +357,13 @@ fn two_copies_in_one_place_are_found_overlapping_at_f64() {
 /// faces' interference (`SameSideInterference`), as it does at `f64`,
 /// beside findings it leaves undecided, and with them 6 cm apart it
 /// finds nothing. With the door shut each margin is read on its value,
-/// which reads the turned copy's box twice, and the census holds only
-/// undecided findings in both places, so it tells neither from the other
-/// (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`).
-/// Red with the door shut in the shipped session.
+/// which can read the turned copy's box twice: in one place the census
+/// holds only undecided findings, and names no overlap
+/// (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`);
+/// apart it finds nothing, as with the door open. Red with the door shut
+/// in the shipped session, in one place; and with a span's length read
+/// between its two placed ends and not off its own line (`topo`'s
+/// `Span::extent`), apart with the door shut.
 #[test]
 fn at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart() {
     let tol = Tol::witness();
@@ -395,9 +398,9 @@ fn at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place
                         )),
                     "door open, {what}: the census names the copies' interference: {census:?}"
                 ),
-                ("open", _) => assert!(
+                (_, "apart") => assert!(
                     census.is_empty(),
-                    "door open, {what}: the census finds nothing: {census:?}"
+                    "door {door}, {what}: the census finds nothing: {census:?}"
                 ),
                 _ => assert!(
                     !census.is_empty() && definite.is_empty(),
