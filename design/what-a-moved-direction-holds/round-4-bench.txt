@@ -1,0 +1,48 @@
+== unit stored
+build+finish one prism       min    83.909 ms  median    86.975 ms
+union of two prisms          min   210.651 ms  median   214.599 ms
+mesh the prism               min     1.521 ms  median     1.596 ms
+== vector as made
+build+finish one prism       min    88.428 ms  median    96.013 ms
+union of two prisms          min   218.093 ms  median   230.149 ms
+mesh the prism               min     1.416 ms  median     1.518 ms
+== unit stored, powi(2) inlined
+build+finish one prism       min    80.004 ms  median    82.085 ms
+union of two prisms          min   197.508 ms  median   203.867 ms
+mesh the prism               min     1.795 ms  median     1.884 ms
+== vector as made, powi(2) inlined
+build+finish one prism       min    80.282 ms  median    82.495 ms
+union of two prisms          min   205.016 ms  median   218.307 ms
+mesh the prism               min     1.479 ms  median     1.557 ms
+== unit stored
+build+finish one prism       min    84.667 ms  median    87.682 ms
+union of two prisms          min   214.584 ms  median   216.991 ms
+mesh the prism               min     1.571 ms  median     1.612 ms
+== vector as made
+build+finish one prism       min    97.189 ms  median    98.226 ms
+union of two prisms          min   230.302 ms  median   236.707 ms
+mesh the prism               min     1.512 ms  median     1.600 ms
+== unit stored, powi(2) inlined
+build+finish one prism       min    81.545 ms  median    83.759 ms
+union of two prisms          min   202.847 ms  median   204.743 ms
+mesh the prism               min     1.482 ms  median     1.596 ms
+== vector as made, powi(2) inlined
+build+finish one prism       min    81.402 ms  median    83.491 ms
+union of two prisms          min   208.644 ms  median   212.396 ms
+mesh the prism               min     1.486 ms  median     1.542 ms
+== unit stored
+build+finish one prism       min    84.301 ms  median    87.241 ms
+union of two prisms          min   201.800 ms  median   212.704 ms
+mesh the prism               min     1.495 ms  median     1.552 ms
+== vector as made
+build+finish one prism       min    98.739 ms  median    99.763 ms
+union of two prisms          min   225.950 ms  median   229.281 ms
+mesh the prism               min     1.489 ms  median     1.527 ms
+== unit stored, powi(2) inlined
+build+finish one prism       min    77.427 ms  median    80.145 ms
+union of two prisms          min   192.384 ms  median   198.947 ms
+mesh the prism               min     1.439 ms  median     1.538 ms
+== vector as made, powi(2) inlined
+build+finish one prism       min    80.169 ms  median    82.550 ms
+union of two prisms          min   204.122 ms  median   209.916 ms
+mesh the prism               min     1.455 ms  median     1.537 ms
