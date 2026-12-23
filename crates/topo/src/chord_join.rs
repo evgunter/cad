@@ -7894,7 +7894,7 @@ mod pending_ring_tests {
             at: [(h1, d), (h2, -d)],
             datum: Datum::Germ,
         };
-        match j.segment_curve(body, &plan, JoinLane::Planar, leave)? {
+        match j.segment_curve(body, &plan, JoinLane::Planar(None), leave)? {
             Some(curve) => j.join(body, &plan, &curve, tol()),
             None => Ok(Vec::new()),
         }
@@ -8394,7 +8394,8 @@ mod torn_hop_rows {
             datum: Datum::Germ,
         };
         let spec = |b: &mut Body<f64>| {
-            super::chord_spec(b, band(), JoinLane::Planar, face, u1, u2, leave).map(|s| s.is_some())
+            super::chord_spec(b, band(), JoinLane::Planar(None), face, u1, u2, leave)
+                .map(|s| s.is_some())
         };
         assert!(
             !spec(&mut body).unwrap(),

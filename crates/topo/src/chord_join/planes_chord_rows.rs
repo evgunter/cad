@@ -12,6 +12,8 @@ use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use crate::Body;
 use crate::test_support_fixtures::brick;
 
+type Finished = <f64 as crate::AtRestPolicy>::Finished;
+
 /// The turn of the brick about z.
 const TURN: f64 = 0.3;
 
@@ -22,7 +24,7 @@ const OUT: Vec3<f64> = Vec3::new(500.1, 300.7, 200.3);
 const SLACK: f64 = 1e-14;
 
 /// The brick `[0, 1e-3] × [0, 1] × z`, turned and carried out.
-fn far_sliver(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
+fn far_sliver(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Finished {
     carried_out(
         &brick::<f64>(x, y, z, Tol::witness()),
         RigidMotion::rotation(UnitVec3::exact_z(), TURN).unwrap(),
@@ -30,9 +32,10 @@ fn far_sliver(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
 }
 
 /// `body` turned by `turn` and then carried out by `OUT`.
-fn carried_out(body: &Body<f64>, turn: RigidMotion<f64>) -> Body<f64> {
+fn carried_out(body: &Body<f64>, turn: RigidMotion<f64>) -> Finished {
     let motion = |body: &Body<f64>, motion| crate::transform_rigid(body, &motion).unwrap();
-    motion(&motion(body, turn), RigidMotion::translation(OUT).unwrap())
+    let out = motion(&motion(body, turn), RigidMotion::translation(OUT).unwrap());
+    crate::test_support::finished("the body carried out", out, Tol::witness())
 }
 
 /// The most any edge of `body` lying at height `z` turns from the brick's
