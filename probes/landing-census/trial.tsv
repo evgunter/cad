@@ -7,5 +7,38 @@ sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across
 sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_offset_along_the_line_fillets_over_the_overlap	ARC-RETURN	passes						3.8
 sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length	ARC-RETURN	passes						5.0
 sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds	ARC-RETURN	passes						1.8
+mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close	BALL-WALL	still refused	4v1/8v5		Budget/Decisions	same stop		578.8
 mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	BALL-WALL	still refused	2v1/9v1		Budget/Decisions	another stop		352.1
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	JUNCTION-A	passes						491.5
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	JUNCTION-A	passes						609.2
 sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	BALL-WALL	still refused	3v5/4v1	Edge 19v1	Departure at Edge	another stop		108.1
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	JUNCTION	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		84.1
+sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	BALL-WALL	still refused	1v5/2v7		Budget/Decisions	same stop		490.8
+sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	JUNCTION-B	passes						389.7
+mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	COLLAPSED	still refused			text: undecided	same stop		35.5
+mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps	COLLAPSED	still refused			text: undecided	same stop		35.3
+mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta	CONE-APEX	still refused	2v1/9v1	Vertex 3v3	Departure at Vertex	same stop	vertex alone, kinds not read	16.7
+sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	CONE-APEX	still refused	5v3/6v5	Edge 13v1	Departure at Edge	same stop		2.6
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	CONE-APEX	still refused	2v1/8v3	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	168.9
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	CONE-APEX	still refused	1v5/2v1	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	63.2
+sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	CONE-APEX	still refused	3v1/8v1	Edge 11v1	Departure at Edge	same stop		1.6
+sweep::all a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	CONE-APEX	still refused	6v1/10v1	Edge 9v5	Departure at Edge	same stop		3.0
+sweep::all a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	CONE-APEX	still refused	8v1/10v1	Edge 6v7	Departure at Edge	same stop		7.7
+sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form	FILLET-TURN	still refused	3v1/10v1	Edge 23v1	Departure at Edge	same stop		25.9
+sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	FILLET-TURN	passes						1.9
+sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names	FILLET-TURN	passes						9.1
+topo::all three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order	FLUSH	still refused	5v1/12v1	Edge 22v1	Departure at Edge	same stop		32.3
+topo::all three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds	FLUSH	passes						30.9
+topo::all three_solids_on_one_line::the_line_less_the_moved_bridge_passes_three_prime_with_its_records	FLUSH	passes						2.2
+topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	FLUSH	still refused			SelfContactUnread/EdgeFace	another stop		1.5
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out	GRAZE-CYL	still refused	3v1/9v3		Budget/Pairs	same stop		153.8
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound	JUNCTION-C	still refused	8v7/12v1	Edge 7v1	Departure at Edge	same stop		45.0
+sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_holes_rim_at_a_vertex_splits_sound	JUNCTION-C	still refused	3v1/14v3	Edge 18v1	Departure at Edge	same stop		36.4
+sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round	JUNCTION-C	still refused	3v1/14v3	Edge 18v1	Departure at Edge	same stop		29.8
+sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	HOLLOW-CONE	still refused			text: undecided	same stop		37.1
+sweep::all shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	HOLLOW-CONE	still refused			text: undecided	same stop		35.1
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	HOLLOW-CONE	still refused			text: undecided	same stop		36.7
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	HOLLOW-CONE	still refused			text: undecided	same stop		35.2
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	HOLLOW-CONE	still refused			text: undecided	same stop		36.5
+sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal	IN-BAND-OFF-EDGE	still refused	3v1/4v1		Budget/Pairs	same stop		52.3
+sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep	JUNCTION-A	passes						28.1
