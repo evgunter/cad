@@ -552,7 +552,7 @@ pub use editor_core::{
 pub use editor_core::{
     AtRestEvidence, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows,
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
-    PinnedDoc, Route, RouteHop, Unlocalized,
+    PinnedDoc, Route, RouteHop, Unlocalized, faces_apart,
 };
 // What a finding's assertion recourse determines, as data: the
 // `Quieting` an unproven coincidence carries (a `Gap` or `Distance`
