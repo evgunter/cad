@@ -135,12 +135,13 @@
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Indeterminate, Interval,
-    Margin, Real, Sign, Vec3,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
+    Interval, Margin, Real, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::certify::CertCheck;
@@ -719,7 +720,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // a foot's distance is the sample's, decided either way; a best
         // iterate that is no foot can show the sample on the surface and
         // nothing else, so it is undecided otherwise, never a miss.
-        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.lo()));
+        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.middle().unwrap_or(f64::NAN)));
         let (proj, short) = match crate::stopped_foot::foot(
             surface.project_from_seed(c, u, v),
             band,
@@ -765,7 +766,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         limb_verdict(
             SsiLimb::OnLocus,
             decided,
-            || RefusedResidual::Over(proj.distance.hi()),
+            || RefusedResidual::Over(proj.distance.ends().map_or(f64::NAN, Ends::hi)),
             at,
         )?;
     }
@@ -792,7 +793,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             //   where the carrier's foot is read (the ends are the carrier's held ends)
             T::from_f64(tb)
         };
-        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.lo()));
+        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.middle().unwrap_or(f64::NAN)));
         let c = carrier.eval(th);
         // The run's best iterate, whatever stopped it: its distance can
         // show the carrier on the surface and nothing else.
@@ -1372,7 +1373,9 @@ pub(crate) fn hull_limb<T: Decide>(
     let bound = if reach == 0.0 {
         hull.sup
     } else {
-        (Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach)).hi()
+        certified_hi(
+            Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach),
+        )
     };
     let decided = decide_reported(arm.sup, Margin::<T>::bound(bound), band);
     if locatable(&decided) {
@@ -1430,9 +1433,9 @@ fn escape_meter<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> impl Fn((f64, f6
         }
         let &(arm_u, arm_v) = arms.get_or_init(|| {
             let (arm_u, arm_v) = chart.stretch_sup();
-            (arm_u.get().hi(), arm_v.get().hi())
+            (certified_hi(arm_u.get()), certified_hi(arm_v.get()))
         });
-        (at(arm_u) * at(over_u) + at(arm_v) * at(over_v)).hi()
+        certified_hi(at(arm_u) * at(over_u) + at(arm_v) * at(over_v))
     }
 }
 
@@ -1442,7 +1445,7 @@ fn escape_meter<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> impl Fn((f64, f6
 fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
     [chart.knot_values_u(), chart.knot_values_v()].map(|knots| {
         let (lo, hi) = knots.domain();
-        (Bounds::hi(lo), Bounds::lo(hi))
+        (certified_hi(lo), certified_lo(hi))
     })
 }
 
@@ -1478,10 +1481,8 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
             |_| Default::default(),
             |whole| whole.coordinate_spans(channel),
         );
-        if spans
-            .iter()
-            .any(|x| Bounds::lo(*x) < d0 || d1 < Bounds::hi(*x))
-        {
+        let held = |x: &Interval| x.ends().is_some_and(|x| d0 <= x.lo() && x.hi() <= d1);
+        if !spans.iter().all(held) {
             core::cell::LazyCell::force(&closes[channel]);
         }
     }
@@ -1627,9 +1628,9 @@ fn image_escape(
     let at = |x: f64| Interval::from_bounds(x, x);
     let past = |channel: usize, x: Interval| {
         let (d0, d1) = domain[channel];
-        let below = Bounds::hi(at(d0) - at(Bounds::lo(x)));
-        let above = Bounds::hi(at(Bounds::hi(x)) - at(d1));
-        let over = below.max(above).max(0.0);
+        let below = certified_hi(at(d0) - at(certified_lo(x)));
+        let above = certified_hi(at(certified_hi(x)) - at(d1));
+        let over = max_bound(max_bound(below, above), 0.0);
         if over > 0.0 && exempt(channel) {
             0.0
         } else {
@@ -2167,8 +2168,11 @@ impl NodeCubes {
     /// rule, kept apart because that one reads a pad per chart axis
     /// through the chart speeds and this one pad in metres.
     fn pad(&self, raw: Box3, radius: f64) -> f64 {
-        let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
-        let gap = |side: Interval, c: f64| (side.lo() - c).max(c - side.hi()).max(0.0);
+        let mid = |i: Interval| i.middle().unwrap_or(f64::NAN);
+        let gap = |side: Interval, c: f64| {
+            side.ends()
+                .map_or(f64::NAN, |s| (s.lo() - c).max(c - s.hi()).max(0.0))
+        };
         self.at
             .iter()
             .flatten()
@@ -2394,8 +2398,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     let Some(worst) = cover.clearance else {
         return Some(Rung::unmeasured(tube));
     };
-    let axis =
-        |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| geom::mid_param(c.lo(), c.hi())));
+    let axis = |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| c.middle().unwrap_or(f64::NAN)));
     let end = |k: usize, at: Box3, e: &Vec3<T>| match nodes[k] {
         Some(_) => ChainEnd::Node,
         None => ChainEnd::At(at, axis(e)),
@@ -2713,15 +2716,10 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
             continue;
         };
         let (hu, hv) = (wu.hull(), wv.hull());
-        if !hu.is_certified() || !hv.is_certified() {
-            return None;
-        }
+        let (u, v) = (hu.ends()?.pair(), hv.ends()?.pair());
         let (a, b) = (kv.knots()[index], kv.knots()[index + 1]);
         out.push(SpanHull {
-            hull: UvRect {
-                u: (hu.lo(), hu.hi()),
-                v: (hv.lo(), hv.hi()),
-            },
+            hull: UvRect { u, v },
             mid: geom::mid_param(a, b),
             ends: (a, b),
         });
@@ -2788,9 +2786,7 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
 fn least_and_greatest(parts: &[Interval]) -> Option<(f64, f64)> {
     let mut ends = (f64::INFINITY, f64::NEG_INFINITY);
     for c in parts {
-        if !c.is_certified() {
-            return None;
-        }
+        let c = c.ends()?;
         ends = (ends.0.min(c.lo()), ends.1.max(c.hi()));
     }
     Some(ends)
@@ -2890,10 +2886,7 @@ fn pcurve_end<T: geom_core::CertifiedBounds>(
         spans.last()?.ends.1
     };
     let p = pcurve.span_at(t)?.eval_in_span_at(t);
-    let (u, v): (f64, f64) = (
-        geom::mid_param(Bounds::lo(p.x), Bounds::hi(p.x)),
-        geom::mid_param(Bounds::lo(p.y), Bounds::hi(p.y)),
-    );
+    let (u, v) = (p.x.middle()?, p.y.middle()?);
     (u.is_finite() && v.is_finite()).then_some((u, v))
 }
 
@@ -2908,8 +2901,8 @@ fn chart_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     t: f64,
 ) -> Option<(f64, f64, f64)> {
     let d = pcurve.deriv_at(t);
-    let tn = (d.x.powi(2) + d.y.powi(2)).sqrt().hi();
-    let (tx, ty) = (d.x.hi(), d.y.hi());
+    let tn = (d.x.powi(2) + d.y.powi(2)).sqrt().ends()?.hi();
+    let (tx, ty) = (d.x.ends()?.hi(), d.y.ends()?.hi());
     // A positive finite norm and a nonzero direction: a lane whose root
     // pads an exact `0` outward reads a zero tangent as a positive norm,
     // so the zero is asked of `(tx, ty)` too.
@@ -3146,7 +3139,8 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     // steers which determinant is asked.
     let tangent = |t: T| -> Option<[f64; 4]> {
         let (da, db) = (pa.deriv(t), pb.deriv(t));
-        super::four::scaled_unit([da.x.hi(), da.y.hi(), db.x.hi(), db.y.hi()], speeds)
+        let hi = |x: T| Some(x.ends()?.hi());
+        super::four::scaled_unit([hi(da.x)?, hi(da.y)?, hi(db.x)?, hi(db.y)?], speeds)
     };
     let mut worst: Option<Clearance> = None;
     let mut boxes = Vec::with_capacity(chain.len());
@@ -3174,7 +3168,7 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     // the point, and on a wider one any point of it is as good a read.
     let state = |t: T| {
         let (p, q) = (pa.eval(t), pb.eval(t));
-        [p.x.lo(), p.y.lo(), q.x.lo(), q.y.lo()]
+        [p.x, p.y, q.x, q.y].map(|x| x.middle().unwrap_or(f64::NAN))
     };
     // Each end's dominant axis is read off its tangent; an unusable one
     // refuses the rung, as one inside the chain does.
@@ -3289,10 +3283,10 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     let Some(frame) = partner.frame() else {
         return Err(no_form());
     };
-    let point = |x: T| bracket(x).and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo));
+    let point = |x: T| bracket(x).and_then(Ends::point);
     let certified = |v: Vec3<T>| -> Option<[(f64, f64); 3]> {
         let [x, y, z] = v.to_array().map(&bracket);
-        Some([x?, y?, z?])
+        Some([x?.pair(), y?.pair(), z?.pair()])
     };
     let exact = |x: T| point(x).ok_or_else(inexact);
     let (Some(axis), Some(u_ref)) = (certified(frame.axis()), certified(frame.u_ref())) else {
@@ -4078,7 +4072,7 @@ fn certificate<T: geom_core::CertifiedBounds>(
         on_locus_max: on_locus,
         hull_sup,
         tube: rung.tube,
-        tube_transversality: levered.lo(),
+        tube_transversality: certified_lo(levered),
         tube_boxes: rung.boxes,
     }
 }
@@ -4530,7 +4524,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     });
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
-    let widest = Bounds::hi(extent);
+    let widest = extent.ends().map_or(f64::NAN, Ends::hi);
     let tube = |a: &SsiOperand<'_, T>, b: &SsiOperand<'_, T>| -> Result<_, SsiError> {
         Ok(match (a, b) {
             (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
@@ -4540,7 +4534,11 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     });
                 };
                 let base = CoverBase::of(net);
-                let nodes = cube_ends(&base, (s1, s2), (band, Bounds::hi(extent)));
+                let nodes = cube_ends(
+                    &base,
+                    (s1, s2),
+                    (band, extent.ends().map_or(f64::NAN, Ends::hi)),
+                );
                 limb_three((widest, extent), band, |radius| {
                     Ok(probe_tube_analytic(
                         &base,
@@ -4814,24 +4812,29 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
     if base.links.len() < 2 {
         return [CubeEnd::Arc; 2];
     }
-    let far = |i: Interval, c: Interval| (c.hi() - i.lo()).max(i.hi() - c.lo());
+    let far = |i: Interval, c: Interval| {
+        i.ends()
+            .zip(c.ends())
+            .map_or(f64::NAN, |(i, c)| (c.hi() - i.lo()).max(i.hi() - c.lo()))
+    };
     let reach = |b: Box3, end: Box3| {
         [(b.x, end.x), (b.y, end.y), (b.z, end.z)]
             .into_iter()
             .map(|(i, c)| far(i, c))
-            .fold(0.0_f64, f64::max)
+            .fold(0.0_f64, max_bound)
     };
     let on_partner = |partner: &Surface<T>, apex: Box3| {
         let value = super::enclose::implicit_enclosure(partner, apex);
-        value.is_certified()
-            && matches!(
+        value.ends().is_some_and(|value| {
+            matches!(
                 crate::dihedral::decide_magnitude(
                     "ssi_apex_on_partner",
-                    Margin::of(value.lo().abs().max(value.hi().abs())),
+                    Margin::of(value.mag()),
                     band,
                 ),
                 Ok(geom_core::k_stats::Magnitude::Zero)
             )
+        })
     };
     let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
         && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
@@ -4967,15 +4970,15 @@ fn tube_transversality<T: Decide>(
     };
     let verdict = match clearance {
         Clearance::Clear(i) => {
-            let clearance = i.lo();
+            let clearance = certified_lo(i);
             let transversality = Margin::bound_levered(clearance, arm);
             match decide_reported("ssi_tube_transversality", transversality, band) {
                 Ok(near) if near.sign == Sign::Positive => return Ok(clearance),
-                Ok(near) => ends(Ok(near), end(i.hi())),
+                Ok(near) => ends(Ok(near), end(certified_hi(i))),
                 Err(cause) => BandVerdict::Undecided(cause),
             }
         }
-        Clearance::Straddles(i) => ends(end(i.lo()), end(i.hi())),
+        Clearance::Straddles(i) => ends(end(certified_lo(i)), end(certified_hi(i))),
     };
     Err(match verdict {
         BandVerdict::Refused(verdict) => SsiError::TubeStraddles {
@@ -5292,10 +5295,13 @@ mod tests {
     #[test]
     fn the_mignitude_refuses_a_refusal_with_real_endpoints() {
         use super::zero_free_lower_bound;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
         let q = Interval::from_bounds(1.0, 2.0) / Interval::from_bounds(0.0, 1.0);
         assert!(!q.is_certified(), "the fixture is a refusal: {q:?}");
-        assert!(Bounds::lo(q) > 0.0, "with a positive lower end: {q:?}");
+        assert!(
+            geom_core::test_support::RawEnds::lo(q) > 0.0,
+            "with a positive lower end: {q:?}"
+        );
         assert_eq!(zero_free_lower_bound(q), 0.0, "{q:?}");
     }
 
@@ -5408,7 +5414,7 @@ mod tests {
             origin: Point3<Interval>,
             normal: Vec3<Interval>,
         ) -> crate::ssi::residual::ImplicitForm {
-            let u_ref = if geom_core::Bounds::hi(normal.x).abs() < 0.5 {
+            let u_ref = if geom_core::test_support::RawEnds::hi(normal.x).abs() < 0.5 {
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0))
             } else {
                 Vec3::new(iv(0.0), iv(1.0), iv(0.0))
@@ -5505,7 +5511,10 @@ mod tests {
         fn a_violated_normal_cannot_certify() {
             let n = trv_pos();
             assert_eq!(
-                (geom_core::Bounds::lo(n), geom_core::Bounds::hi(n)),
+                (
+                    geom_core::test_support::RawEnds::lo(n),
+                    geom_core::test_support::RawEnds::hi(n)
+                ),
                 (1.0, 3.0),
                 "fixture drifted"
             );
@@ -5516,7 +5525,10 @@ mod tests {
             // A violation whose endpoints are one exact value.
             let point = Interval::from_bounds(-1.0, 0.0).sqrt() + iv(2.0);
             assert_eq!(
-                (geom_core::Bounds::lo(point), geom_core::Bounds::hi(point)),
+                (
+                    geom_core::test_support::RawEnds::lo(point),
+                    geom_core::test_support::RawEnds::hi(point)
+                ),
                 (2.0, 2.0),
                 "fixture drifted"
             );
@@ -5542,8 +5554,8 @@ mod tests {
                     "a domain-violated plane normal [{}, {}] was given a form: the chart \
                      tube would certify uniqueness from a plane equation clamped out of \
                      its own domain",
-                    geom_core::Bounds::lo(n),
-                    geom_core::Bounds::hi(n)
+                    geom_core::test_support::RawEnds::lo(n),
+                    geom_core::test_support::RawEnds::hi(n)
                 );
             }
         }
@@ -5614,7 +5626,10 @@ mod tests {
         #[test]
         fn a_violated_pcurve_coordinate_cannot_certify() {
             let bad = Interval::from_bounds(-1.0, 0.01).sqrt() + iv(0.1);
-            let (lo, hi) = (geom_core::Bounds::lo(bad), geom_core::Bounds::hi(bad));
+            let (lo, hi) = (
+                geom_core::test_support::RawEnds::lo(bad),
+                geom_core::test_support::RawEnds::hi(bad),
+            );
             assert!(
                 (0.09..0.21).contains(&lo) && (0.09..0.21).contains(&hi),
                 "fixture drifted: [{lo}, {hi}] is not a real bracket near [0.1, 0.2]"
@@ -5922,9 +5937,9 @@ mod tests {
             );
             let t = pc.deriv_at(1.0);
             assert!(
-                geom_core::Bounds::hi(t.x)
+                geom_core::test_support::RawEnds::hi(t.x)
                     .abs()
-                    .max(geom_core::Bounds::hi(t.y).abs())
+                    .max(geom_core::test_support::RawEnds::hi(t.y).abs())
                     <= 0.0,
                 "the knot reads a zero tangent"
             );
@@ -5999,8 +6014,9 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn the_refine_grid_box_axes_have_no_cliff_at_any_knot_offset() {
+        use geom_core::Point3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Point3};
+        use geom_core::test_support::RawEnds as _;
         let bend = [0.9, 0.1, 0.3];
         let unit = |d: [f64; 3]| {
             let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -6094,7 +6110,8 @@ mod tests {
     fn refined_net_encloses_the_exact_refined_net() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Interval, Point3};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Point3};
 
         use crate::exact_q::{Q, refine_u};
 
@@ -6185,7 +6202,8 @@ mod tests {
     fn the_box_chain_encloses_the_exact_refined_net_at_every_scalar() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Interval, Point3};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Point3};
 
         use crate::exact_q::{Q, refine_u};
         use crate::ssi::enclose::Box3;
@@ -6290,8 +6308,9 @@ mod tests {
     #[allow(clippy::unwrap_used)]
     fn a_links_halves_enclose_the_carrier_over_their_spans() {
         use geom::NurbsCurve3;
+        use geom_core::Point3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Point3};
+        use geom_core::test_support::RawEnds as _;
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -6703,7 +6722,8 @@ mod tests {
     fn the_chart_tube_records_its_per_axis_pad_and_accounting_banks_its_windows() {
         use geom::{NurbsSurface, Surface};
         use geom_core::spline::KnotVector;
-        use geom_core::{Band, Bounds, Point3, Vec3};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Band, Point3, Vec3};
 
         use super::{Box3, ChainRead, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
@@ -7686,17 +7706,17 @@ mod tests {
     #[test]
     fn the_tube_margin_tells_a_refusal_from_a_straddle() {
         use super::{Clearance, tube_margin};
+        use geom_core::Interval;
         use geom_core::interval::certification::Certification;
-        use geom_core::{Bounds, Interval};
         assert!(tube_margin(Interval::refused()).is_none(), "refused");
         let straddle = tube_margin(Interval::from_bounds(-1.0, 2.0));
         assert!(
-            matches!(straddle, Some(Clearance::Straddles(i)) if (Bounds::lo(i), Bounds::hi(i)) == (-1.0, 2.0)),
+            matches!(straddle, Some(Clearance::Straddles(i)) if (geom_core::test_support::RawEnds::lo(i), geom_core::test_support::RawEnds::hi(i)) == (-1.0, 2.0)),
             "straddle: {straddle:?}"
         );
         let clear = tube_margin(Interval::from_bounds(-3.0, -0.5));
         assert!(
-            matches!(clear, Some(Clearance::Clear(i)) if (Bounds::lo(i), Bounds::hi(i)) == (0.5, 3.0)),
+            matches!(clear, Some(Clearance::Clear(i)) if (geom_core::test_support::RawEnds::lo(i), geom_core::test_support::RawEnds::hi(i)) == (0.5, 3.0)),
             "clear: {clear:?}"
         );
     }
@@ -8711,7 +8731,7 @@ mod one_reader_rows {
         let (_, sup) =
             super::analytic_limbs(&at(0.0), (p(0.0), p(1.0)), &plane, band, &mut refused)
                 .unwrap_or_else(|e| panic!("the family holds the segment: {e:?}"));
-        let sup = geom_core::Bounds::hi(sup);
+        let sup = geom_core::test_support::RawEnds::hi(sup);
         assert!(
             (2.0 * turn..=20.0 * turn).contains(&sup),
             "the bound {sup:e} reads the family's spread at the far end"
@@ -8777,7 +8797,8 @@ mod least_order_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod limb_one_rows {
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
     use crate::pcurve_cache::Limb2Locus;
@@ -8914,7 +8935,8 @@ mod limb_one_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod node_cube_rows {
-    use geom_core::{Bounds as _, Interval, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Vec3};
 
     use super::{Box3, Link, NodeCubes};
 

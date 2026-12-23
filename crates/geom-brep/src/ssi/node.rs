@@ -22,8 +22,9 @@ use std::borrow::Cow;
 
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
 use super::enclose::{JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
@@ -178,9 +179,8 @@ pub(crate) fn seated_jet<'p>(
 /// The closed box `(u, v)` as a window; `None` where either side is not
 /// certified.
 fn window(u: Interval, v: Interval) -> Option<UvWindow> {
-    (u.is_certified() && v.is_certified())
-        .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
-        .flatten()
+    let (u, v) = u.ends().zip(v.ends())?;
+    UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi())
 }
 
 /// A jet nothing could be read for.
@@ -223,7 +223,7 @@ pub(crate) fn read(
         z: p.z,
     });
     let value = phi.value(q);
-    let ceiling = phi.ceiling_metres(value.lo().abs().max(value.hi().abs()), q);
+    let ceiling = phi.ceiling_metres(value.ends().map_or(f64::NAN, Ends::mag), q);
     let (g, h) = (phi.frame_gradient(q), phi.frame_hessian(q));
     // Every vector in the frame `g` and `h` are written in.
     let framed = |d: Vec3<Interval>| phi.frame_vector(d);
@@ -273,7 +273,7 @@ pub(crate) fn range((lo, hi): (f64, f64)) -> Option<Interval> {
 
 /// The middle of an interval.
 pub(crate) fn mid(x: Interval) -> f64 {
-    geom::mid_param(x.lo(), x.hi())
+    geom_core::interval::middle_of(x)
 }
 
 /// `φ`'s Hessian over `x`, the hull of its readings over a
@@ -284,7 +284,7 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
         return whole;
     }
     let part = |i: u32, k: usize| {
-        let (lo, hi) = (x[k].lo(), x[k].hi());
+        let (lo, hi) = (certified_lo(x[k]), certified_hi(x[k]));
         let at = |j: u32| lo + (hi - lo) * f64::from(j) / f64::from(splits);
         Interval::from_bounds(at(i), if i + 1 == splits { hi } else { at(i + 1) })
     };
@@ -428,12 +428,16 @@ fn krawczyk_split(
     if !k.iter().all(certified) {
         return None;
     }
-    let inside = (0..2).all(|i| x[i].lo() < k[i].lo() && k[i].hi() < x[i].hi());
-    let meet = |i: usize| (x[i].lo().max(k[i].lo()), x[i].hi().min(k[i].hi()));
-    if (0..2).any(|i| meet(i).0 > meet(i).1) {
+    let (mut inside, mut meet) = (true, [(0.0, 0.0); 2]);
+    for (m, (x, k)) in meet.iter_mut().zip(x.iter().zip(&k)) {
+        let (x, k) = (x.ends()?, k.ends()?);
+        inside &= x.lo() < k.lo() && k.hi() < x.hi();
+        *m = (x.lo().max(k.lo()), x.hi().min(k.hi()));
+    }
+    if meet.iter().any(|m| m.0 > m.1) {
         return Some(Krawczyk::Empty);
     }
-    Some(Krawczyk::Meet([range(meet(0))?, range(meet(1))?], inside))
+    Some(Krawczyk::Meet([range(meet[0])?, range(meet[1])?], inside))
 }
 
 /// What a critical point decided Zero is.
@@ -546,8 +550,8 @@ fn isolate_split(
             Some(Krawczyk::Empty) => return Isolated::NoZero,
             Some(Krawczyk::Meet(next, inside)) => (next, inside),
         };
-        let narrower = next[0].hi() - next[0].lo() < b[0].hi() - b[0].lo()
-            || next[1].hi() - next[1].lo() < b[1].hi() - b[1].lo();
+        let side = |i: Interval| i.ends().map_or(f64::NAN, |i| i.hi() - i.lo());
+        let narrower = side(next[0]) < side(b[0]) || side(next[1]) < side(b[1]);
         proved |= inside;
         b = next;
         if !narrower {
@@ -582,11 +586,9 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
             Err(why) => return Isolated::InBand(at_mid, why),
         };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
-    let kind = if !det.is_certified() {
-        return undecided;
-    } else if det.lo() > 0.0 {
+    let kind = if certified_lo(det) > 0.0 {
         Kind::Touch
-    } else if det.hi() < 0.0 {
+    } else if certified_hi(det) < 0.0 {
         Kind::Node
     } else {
         return undecided;
@@ -677,14 +679,14 @@ pub(crate) fn node_end(
         // The first-order distance, read at the end alone, says no before
         // the wall is carried.
         let read = end_at_side(jets, phi, (end, domain), band)
-            .filter(|read| read.step.hi() <= band.zero())?;
+            .filter(|read| certified_hi(read.step) <= band.zero())?;
         let node = located(&Carried(jets), phi, (end, &read, unit), band)?;
         if !within(&Carried(jets), end, node, band) {
             return None;
         }
         let on_the_wall = (0..2).all(|i| {
             let (lo, hi) = [domain.u, domain.v][i];
-            lo <= node[i].lo() && node[i].hi() <= hi
+            lo <= certified_lo(node[i]) && certified_hi(node[i]) <= hi
         });
         (read.at, (!on_the_wall).then_some(read.gradient))
     };
@@ -791,7 +793,8 @@ fn moved(jets: &Jets<'_>, x: [Interval; 2], [du, dv]: [Interval; 2]) -> Option<I
 fn within(jets: &Jets<'_>, end: (f64, f64), x: [Interval; 2], band: Band) -> bool {
     let e = [Interval::point(end.0), Interval::point(end.1)];
     let held = core::array::from_fn(|i| Interval::hull(x[i], e[i]));
-    moved(jets, held, [held[0] - e[0], held[1] - e[1]]).is_some_and(|far| far.hi() <= band.zero())
+    moved(jets, held, [held[0] - e[0], held[1] - e[1]])
+        .is_some_and(|far| certified_hi(far) <= band.zero())
 }
 
 /// **Whether the wall's tilt off its partner at `end` opens at most ε
@@ -810,15 +813,14 @@ fn opens_within(
     };
     let mut opens = Interval::point(0.0);
     for (g, side, at) in [(gradient[0], u, end.0), (gradient[1], v, end.1)] {
-        let part = g * (side - Interval::point(at));
-        if !part.is_certified() {
+        let Some(part) = (g * (side - Interval::point(at))).ends() else {
             return false;
-        }
-        opens = opens + Interval::from_bounds(0.0, part.lo().abs().max(part.hi().abs()));
+        };
+        opens = opens + Interval::from_bounds(0.0, part.mag());
     }
-    if !opens.is_certified() {
+    let Some(opens) = opens.ends() else {
         return false;
-    }
+    };
     let (at, phi) = seated_jet(jets, phi, (u, v), JetOrder::Point);
     let p = at.point;
     let over = phi.framed(super::enclose::Box3 {
@@ -852,11 +854,8 @@ fn located(
 ) -> Option<[Interval; 2]> {
     let y = inverse2(read.at.hessian.map(|row| row.map(mid)))?;
     let step = newton(y, read.gradient);
-    let far = |x: Interval, unit: f64| x.lo().abs().max(x.hi().abs()) / unit;
-    let d = NODE_END_SEED
-        * far(step[0], unit.0)
-            .max(far(step[1], unit.1))
-            .max(band.zero());
+    let (du, dv) = step[0].ends().zip(step[1].ends())?;
+    let d = NODE_END_SEED * (du.mag() / unit.0).max(dv.mag() / unit.1).max(band.zero());
     let b = about(end, (d * unit.0, d * unit.1));
     if !jets.smooth_in(UvWindow::new(b.u.0, b.u.1, b.v.0, b.v.1)?) {
         return None;
@@ -868,10 +867,11 @@ fn located(
         let k: [Interval; 2] = core::array::from_fn(|i| {
             e[i] - step[i] + turn[i][0] * (held[0] - e[0]) + turn[i][1] * (held[1] - e[1])
         });
-        if !k.iter().all(|k| k.is_certified()) {
-            return None;
+        let mut inside = true;
+        for (held, k) in held.iter().zip(&k) {
+            let (held, k) = held.ends().zip(k.ends())?;
+            inside &= held.lo() < k.lo() && k.hi() < held.hi();
         }
-        let inside = (0..2).all(|i| held[i].lo() < k[i].lo() && k[i].hi() < held[i].hi());
         if !inside {
             // Proved in the first round, or not at all.
             return (round > 0).then_some(held);
@@ -919,12 +919,12 @@ fn alone_in(jets: &Jets<'_>, phi: &ImplicitForm, node: &NodeEnd, x: UvRect) -> b
         for j in 0..2 {
             // Entry `(i, j)` carries axis `j`'s chart units to axis `i`'s.
             let c = turned[i][j] * Interval::point(unit[j]) / Interval::point(unit[i]);
-            if !c.is_certified() {
+            let Some(c) = c.ends() else {
                 return false;
-            }
-            row = row + Interval::from_bounds(0.0, c.lo().abs().max(c.hi().abs()));
+            };
+            row = row + Interval::from_bounds(0.0, c.mag());
         }
-        row.is_certified() && row.hi() <= NODE_SIDE_TURN
+        certified_hi(row) <= NODE_SIDE_TURN
     })
 }
 
@@ -1018,7 +1018,8 @@ fn settle_reach(
 mod side_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Bounds as _, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::{alone_in, node_end};
     use crate::ssi::enclose::NurbsBoxes;
@@ -1379,7 +1380,8 @@ mod side_rows {
 mod translation_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Tol, Vec3};
 
     use super::read;
     use crate::ssi::enclose::JetOrder;

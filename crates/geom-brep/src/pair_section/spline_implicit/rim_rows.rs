@@ -9,7 +9,8 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds as _, Interval, RigidMotion, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, RigidMotion, Vec3};
 
 use super::carry_rows::{band, pt};
 use super::rest_rows::at_rest;

@@ -78,9 +78,10 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
-    Band, Bounds, Decide, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
+    Band, Bounds, Decide, Ends, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
 };
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -90,10 +91,9 @@ use crate::chain_parity::{
     ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side, gap,
     ray_parity_as, read_side,
 };
-use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
+use crate::entity::{FaceKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
-use crate::live::proven;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
 
@@ -352,7 +352,7 @@ fn blend<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) ->
 
 /// The middle of a value's bracket; NaN for the poison.
 fn middle<T: Decide>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **A homogeneous row refined along `knots`** by inserting `add`,
@@ -611,7 +611,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 return None;
             }
             let held = |c: S| -> Option<(f64, f64)> {
-                let (lo, hi) = (c / w).structure_bracket()?;
+                let (lo, hi) = (c / w).structure_ends().map(geom_core::Ends::pair)?;
                 #[cfg(test)]
                 if mutant("spline-trim-node-middle") {
                     let m = geom::bracket_mid((lo, hi));
@@ -886,7 +886,7 @@ impl<T: Decide> TrimChart<T> {
                 let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
                 run = run.iter().map(|p| p.shifted(d)).collect();
             }
-            if !walks_forward(body, row.half_edge) {
+            if !row.plus {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
             close_gap(
@@ -1150,8 +1150,8 @@ pub(crate) fn chart_side<T: Decide>(
     let reach = Trim::<T::Value>::reach_of(&pieces).ok_or(gap)?;
     let [ou, ov] = sheet.start;
     let origin = [
-        ou.structure_bracket().ok_or(gap)?,
-        ov.structure_bracket().ok_or(gap)?,
+        ou.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
+        ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
     let cells =
@@ -1249,7 +1249,11 @@ fn shifted_out(r: Rect, origin: [(f64, f64); 2], by: Toward) -> Rect {
                 Toward::Chart => point(x) + point(o),
                 Toward::Held => point(x) - point(o),
             };
-            if low { moved.lo() } else { moved.hi() }
+            if low {
+                certified_lo(moved)
+            } else {
+                certified_hi(moved)
+            }
         };
         match by {
             Toward::Chart => (end(a, o0, true), end(b, o1, false)),
@@ -1477,7 +1481,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
             u: open(0, window.u, domain.u),
             v: open(1, window.v, domain.v),
         };
-        tiling.uncovered = (rect_area(window) - rect_area(inside)).hi().max(0.0);
+        tiling.uncovered = max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0);
         Ok(tiling)
     }
 
@@ -1502,10 +1506,11 @@ impl<T: Decide<Value = T>> Tiling<T> {
         let inf = geom_brep::chart_stretch_inf(&surface);
         let element = inf
             .area_inf
-            .structure_bracket()
+            .structure_ends()
+            .map(geom_core::Ends::pair)
             .map_or(0.0, |(lo, _)| if lo > 0.0 { lo } else { 0.0 });
         let sup = |x: T| {
-            let (_, hi) = x.structure_bracket()?;
+            let (_, hi) = x.structure_ends().map(geom_core::Ends::pair)?;
             hi.is_finite().then_some(hi)
         };
         let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
@@ -1555,6 +1560,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// one, over `window`.
     #[cfg(test)]
     fn isometric(window: Rect) -> Self {
+        use geom_core::test_support::RawEnds as _;
         Self::of_tiles(vec![Tile::over(
             window,
             rect_area(window).hi(),
@@ -1598,7 +1604,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
         for (k, tile) in tiles.iter().enumerate() {
             let fresh = k == 0 || tiles[k - 1].element < tile.element;
             if fresh && tile.element > 0.0 {
-                floors.push((tile.element, below.hi()));
+                floors.push((tile.element, certified_hi(below)));
             }
             below = below + tile.area;
         }
@@ -1752,8 +1758,8 @@ fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
             return None;
         }
         let held = |c: Interval| {
-            let (lo, hi) = (c / w).structure_bracket()?;
-            (lo.is_finite() && hi.is_finite()).then_some(c / w)
+            let q = (c / w).ends()?;
+            (q.lo().is_finite() && q.hi().is_finite()).then_some(c / w)
         };
         Some([held(x)?, held(y)?])
     };
@@ -1789,12 +1795,15 @@ fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
     for pair in points.windows(2) {
         let leg = step(pair[0], pair[1]);
         for k in 0..2 {
-            longest[k] = Interval::from_bounds(0.0, longest[k].hi().max(leg[k].hi()));
+            longest[k] = Interval::from_bounds(
+                0.0,
+                max_bound(certified_hi(longest[k]), certified_hi(leg[k])),
+            );
         }
     }
     let (mut w_min, mut w_max) = (f64::INFINITY, 0.0_f64);
     for h in &piece.net {
-        let (lo, hi) = h[2].structure_bracket()?;
+        let (lo, hi) = h[2].ends()?.pair();
         (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
     }
     let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
@@ -1869,7 +1878,8 @@ fn chart_winding_by<S: Decide<Value = S>>(
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
     let lift = |c: S| {
-        c.structure_bracket()
+        c.structure_ends()
+            .map(geom_core::Ends::pair)
             .map(|(lo, hi)| Interval::from_bounds(lo, hi))
     };
     let lifted = pieces
@@ -1950,10 +1960,10 @@ fn chart_winding_by<S: Decide<Value = S>>(
         }
         // Each lune lies within `±` its bound, so their sum within `±` the
         // bounds' sum.
-        let reach = lunes.hi();
+        let reach = certified_hi(lunes);
         let area = area + Interval::from_bounds(-reach, reach);
         // The least `|A|` the enclosure allows, which picks the floor.
-        let least = area.lo().max(-area.hi()).max(0.0);
+        let least = area.ends().map_or(0.0, Ends::mig);
         let up = |x: f64| Interval::from_bounds(x, x);
         // The tiles that cost the last rung's margin, quartered once: the
         // ones that read no element first, then the ones its floor held
@@ -1987,7 +1997,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
                 bounded = false;
                 break;
             };
-            length = length + up(su) * up(ru.hi()) + up(sv) * up(rv.hi());
+            length = length + up(su) * up(certified_hi(ru)) + up(sv) * up(certified_hi(rv));
             fast.extend(from);
         }
         costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
@@ -2015,7 +2025,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
         let area = area + Interval::from_bounds(-below, below);
         Ok(Margin::over_lever(
             area * Interval::from_f64(2.0) * up(t),
-            up(length.hi()),
+            up(certified_hi(length)),
         ))
     };
     match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band, false)? {
@@ -2481,21 +2491,16 @@ fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
         let same = |a: S, b: S| {
-            a.structure_bracket()
-                .map(|(l, h)| (l.to_bits(), h.to_bits()))
-                == b.structure_bracket()
-                    .map(|(l, h)| (l.to_bits(), h.to_bits()))
+            let bits = |x: S| {
+                x.structure_ends()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+            };
+            bits(a).is_some_and(|a| bits(b) == Some(a))
         };
         if !(0..3).all(|c| same(from[c], to[c])) {
             chain.push(Piece::segment(from, to));
         }
     }
-}
-
-/// Whether the loop walks `he`'s edge forward in the carrier parameter.
-fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
-    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    proven(&body.edges, edge, EntityId::Edge).he_plus == he
 }
 
 /// **An image's pieces over its edge's span `[t0, t1]`**, forward, held
@@ -2630,7 +2635,11 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
             continue;
         };
         let surface = cell.restricted(part).surface().ok_or(None)?;
-        let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| {
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
+                .map_or(f64::NAN, |(lo, _)| lo)
+        };
         let (au, av) =
             crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
                 .map_err(|gate| match gate {
