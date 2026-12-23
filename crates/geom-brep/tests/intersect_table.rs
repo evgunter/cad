@@ -1596,7 +1596,7 @@ mod interval {
     /// makes this claim in words; this is where it is measured.
     #[test]
     fn cone_cylinder_residuals_enclose_zero_at_interval() {
-        use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+        use geom_brep::intersect::cone_cylinder_section;
         // The f64 row's frame, at the interval scalar. `atan` is not on
         // the interval lane's menu, so the half-angle is stated as the
         // f64 constant the fixture is built on and lifted.
@@ -2568,7 +2568,7 @@ fn cc_frame() -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
 /// (`work/onehome/a-frame-squared-from-a-near-axis-seam-is-square-only-to-eps-over-sine.md`).
 #[test]
 fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let unit_cone = cone_43(apex, axis, u_ref);
     let cyl = Surface::Cylinder {
@@ -2638,7 +2638,7 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
 /// on the cone either way and the residual alone cannot see it.
 #[test]
 fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     let big_r = 0.5;
@@ -2704,7 +2704,7 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
 /// cylinder is the same configuration read backwards and still cuts.
 #[test]
 fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     let cyl_at = |origin: Point3<f64>, b: Vec3<f64>| Surface::Cylinder {
@@ -2901,7 +2901,7 @@ fn both<T: Real>(section: geom_brep::ConeCylinderSection<T>) -> (Curve3<T>, Curv
 /// calls agree and this row is what would fail.
 #[test]
 fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     // 3ε of a radian off parallel: in-band at extent 1 (levered
@@ -3016,7 +3016,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
 /// closed form stands off both operands. It lists neither circle.
 #[test]
 fn a_coaxial_circle_is_listed_by_its_station_and_not_by_the_aperture() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cyl_r = |radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
@@ -3050,7 +3050,7 @@ fn a_coaxial_circle_is_listed_by_its_station_and_not_by_the_aperture() {
         band(),
     );
     assert!(
-        matches!(&past, Ok(ConeCylinderSection::CoaxialCircles(c)) if c.is_empty()),
+        matches!(&past, Ok(geom_brep::ConeCylinderSection::CoaxialCircles(c)) if c.is_empty()),
         "stations past the reach list nothing, got {past:?}"
     );
 }
