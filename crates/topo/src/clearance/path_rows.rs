@@ -11,8 +11,8 @@ use geom_core::{Band, Interval, Point3, Size, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{carriers, cube_top, on_body};
 use super::{
-    Feet, Foot, HeadStop, Stretch, Within, gives_up, head_least, head_level, head_to, hi,
-    path_beside, piece_within, separation, within_band_from,
+    Feet, Foot, HeadStop, RunStop, Stretch, Way, Window, Within, gives_up, head_least, head_level,
+    head_to, hi, path_beside, piece_within, separation, within_band_from,
 };
 use crate::cell_region::{
     BoundaryStop, FacePath, NearPiece, StopError, lift_boundary, path_on_face,
@@ -299,7 +299,7 @@ fn a_foot_beside_a_seam_is_found_from_either_side_of_it() {
     let feet = |from: [f64; 2], to: [f64; 2], from_end: bool| {
         let (line, (_, length)) = exact_segment([1.5, from[0], from[1]], [1.5, to[0], to[1]]);
         let t = (0.0, super::place_mid(length));
-        Feet::on(&line, &surface, level).of_piece(t, from_end)
+        Feet::on(&line, &surface, level).of_piece(Way::along(t, from_end))
     };
     for (y, z) in [
         (1.0, 1.0),
@@ -348,7 +348,7 @@ fn head(
 
 /// The first length past which `off` is over the level, by halving
 /// between `0` and `far`, where it is.
-fn leave(off: impl Fn(f64) -> f64, far: f64) -> f64 {
+fn leaves_at(off: impl Fn(f64) -> f64, far: f64) -> f64 {
     let level = head_level(band());
     let (mut a, mut b) = (0.0, far);
     for _ in 0..90 {
@@ -396,7 +396,7 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
                 while off(p + d * far) <= level {
                     far *= 1.05;
                 }
-                let want = leave(|s| off(p + d * s), far);
+                let want = leaves_at(|s| off(p + d * s), far);
                 let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), p, d, 0.05);
                 // Where the nearer side's stratum lets go, the edge a level
                 // off that side: how far the path stands from it.
@@ -462,7 +462,7 @@ fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
             while off(from + d * far) <= head_level(band()) {
                 far *= 1.05;
             }
-            let want = leave(|s| off(from + d * s), far);
+            let want = leaves_at(|s| off(from + d * s), far);
             assert!(
                 (0.99 * least * want..=1.01 * want).contains(&got),
                 "from {corner:?} along ({a}, {b}): {got:e} of {want:e}"
@@ -484,7 +484,7 @@ fn a_chord_of_loose_ends_reads_no_farther_than_twice_its_length() {
         Point3::new(about(x), about(0.0), about(0.0))
     };
     for w in [1e-13, 0.1, 0.15, 0.2, 0.3, 0.4, 0.499] {
-        let read = match NearPiece::chord([end(0.0, w), end(1.0, w)]).0 {
+        let read = match NearPiece::chord([end(0.0, w), end(1.0, w)]) {
             NearPiece::Point(hull) => hull,
             NearPiece::Span(arc) => {
                 let (a, b) = (super::place(arc.1.0).0, super::place(arc.1.1).1);
@@ -634,7 +634,7 @@ fn a_path_over_another_sheet_than_the_faces_is_not_in_the_face() {
         on_body(&body, face, None, band(), |w, boundary, regions| {
             let mut feet = Feet::on(&line, w.surface, level);
             let t = (0.0, super::place_mid(length));
-            piece_within(&mut feet, t, false, w, boundary, regions)
+            piece_within(&mut feet, Way::along(t, false), w, boundary, regions)
         })
     };
     assert!(!within(level + 0.3 * eps), "over the other sheet");
@@ -670,7 +670,7 @@ fn over_the_top(knees: &[(f64, f64)]) -> Curve3<Interval> {
 ///
 /// Red where a guess is taken as the head with nothing certified (the
 /// return is passed over, a guess past the leave is the head), where a
-/// failed guess is not cut, and where a guess inside the band is kept.
+/// failed guess is not cut, and where a guess inside the band ends a head.
 #[test]
 fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
     let (body, face) = cube_top(Tol::witness());
@@ -696,7 +696,9 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
         };
         let least = head_least(band()) / level * on;
         assert!(
-            past >= 0.999 * least - 1e-15 && past <= 1.000_01 * on + 1e-15 && head.stop.is_some(),
+            past >= 0.999 * least - 1e-15
+                && past <= 1.000_01 * on + 1e-15
+                && head.stop == Some(HeadStop::Leave),
             "{what}: {past:e} past the foot of the rise, its leave at {on:e}: {head:?}"
         );
     };
@@ -706,16 +708,10 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
             let mut feet = Feet::on(curve, w.surface, level);
             match guess {
                 None => within_band_from(curve, span, from_end, w, boundary, regions, band()),
-                Some(goal) => head_to(
-                    goal,
-                    &mut feet,
-                    span,
-                    from_end,
-                    w,
-                    boundary,
-                    regions,
-                    band(),
-                ),
+                Some(goal) => {
+                    let way = Way::along(span, from_end);
+                    head_to(goal, &mut feet, way, (w, boundary), regions, band())
+                }
             }
         })
     };
@@ -752,12 +748,6 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
         ] {
             let head = read(curve, from_end, guess);
             holds(&format!("{what}, {how}"), head, from_end, foot);
-            let kept = matches!(how, "unforced" | "at the leave");
-            assert_eq!(
-                head.stop == Some(HeadStop::Leave),
-                kept,
-                "{what}, {how}: {head:?}"
-            );
         }
     }
     let flat = over_the_top(&[(0.5, 0.0)]);
@@ -769,36 +759,58 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
     );
 }
 
-/// **An undecided piece is given up only where it could not bring the head
-/// past the band** (`super::gives_up`), on a line straight up from the
-/// middle of the described cube's top face, where a head that reached `t`
-/// stands `t` off. Red where the share of the slack alone decides it: a
-/// head that could end past the band is left inside it, and its rest
-/// refused.
+/// **An undecided piece is given up only where it could bring the head past
+/// neither the band's top nor the least a leave stands off the face**
+/// (`super::gives_up`), on a line straight up from the middle of the
+/// described cube's top face, where a head that reached `t` stands `t` off.
+/// Red where the share of the slack alone decides it, or either bar does: a
+/// head that could end past the band is left inside it, and its rest refused,
+/// or left short of the room its rest is to have.
 #[test]
-fn a_head_inside_the_band_gives_up_no_piece_that_could_bring_it_past() {
+fn a_head_gives_up_no_piece_that_could_bring_it_past_the_band_or_to_its_leave() {
     let (body, face) = cube_top(Tol::witness());
     let (line, _) = exact_segment([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
     let (top, eps) = (band().escalate(), band().zero());
-    on_body(&body, face, None, band(), |w, boundary, _| {
+    on_body(&body, face, None, band(), |w, boundary, regions| {
         let mut feet = Feet::on(&line, w.surface, head_level(band()));
         for (from_top, length, want) in [
             (0.02, 0.1, true),
             (0.02, 0.2, false),
             (-0.05, 0.1, false),
             (-0.05, 0.02, true),
+            (0.8, 0.1, false),
+            (0.8, 0.05, true),
+            (0.9, 0.1, true),
         ] {
-            let got = gives_up(
-                &mut feet,
-                boundary,
-                top + from_top * eps,
-                length * eps,
-                band(),
-            );
+            let (reached, length) = (top + from_top * eps, length * eps);
+            let window = Window::of(band());
+            let got = gives_up(&mut feet, (w, boundary), regions, reached, length, window);
             assert_eq!(
                 got, want,
-                "{from_top} of the slack from the top, {length} long"
+                "{from_top} of the slack from the top, {length:e} long"
             );
         }
     });
+}
+
+/// **A head's stop says where it ended** (`super::Window::ended`): in the
+/// window of a leave whatever stopped it, past the band and short of the
+/// window, or inside the band. Red where an end inside the band and one past
+/// it are named alike.
+#[test]
+fn a_heads_stop_says_whether_it_ended_past_the_band() {
+    let (top, eps) = (band().escalate(), band().zero());
+    let window = Window::of(band());
+    for by in [RunStop::Cuts, RunStop::Floor] {
+        for (from_top, want) in [
+            (-1.0, HeadStop::Inside(by)),
+            (-0.01, HeadStop::Inside(by)),
+            (0.01, HeadStop::Past(by)),
+            (0.8, HeadStop::Past(by)),
+            (0.9, HeadStop::Leave),
+        ] {
+            let got = window.ended(top + from_top * eps, by);
+            assert_eq!(got, want, "{from_top} of the slack from the top");
+        }
+    }
 }

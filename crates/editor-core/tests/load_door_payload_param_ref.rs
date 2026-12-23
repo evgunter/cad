@@ -1,9 +1,9 @@
 //! **A PAYLOAD expression reads a minted variable, and a live one at
 //! its kind, at EVERY door** (spec D6, `Doc::var_read_faults`).
 //!
-//! The expressions no slot addresses — a `Node::Assertion`'s value and
-//! its bound (`node::payload_exprs`) — ask the same one predicate the slot
-//! expressions ask. The two doors only name its answer: the edit door
+//! The expression no slot addresses — a `Node::Assertion`'s value
+//! (`node::payload_exprs`) — asks the same one predicate the slot
+//! expressions ask, its bound (`SlotId::Bound`) among them. The two doors only name its answer: the edit door
 //! as `EditError::PayloadUnknownVarName` (a name it cannot lower) and
 //! `EditError::PayloadVarKind`, the load door as
 //! `SnapshotError::ReaderOfUnmintedVar` and
@@ -205,9 +205,9 @@ fn an_assertion_value_retyped_under_its_bound_refuses_to_load() {
     }
 }
 
-/// **An assertion's BOUND is a payload expression too — both doors.**
-/// The second of the two expressions no slot addresses, so the walk
-/// that misses it misses half the vocabulary.
+/// **An assertion's BOUND is a slot — both doors.** Its dimension is
+/// the value's and not its address's, so a slot walk that reads only
+/// addresses would miss it.
 #[test]
 fn an_assertion_bound_reading_an_undeclared_parameter_refuses_to_load() {
     let (doc, name) = with_depth();
@@ -229,7 +229,9 @@ fn an_assertion_bound_reading_an_undeclared_parameter_refuses_to_load() {
         },
         Tol::witness(),
     ) {
-        Err(EditError::PayloadUnknownVarName { name: n, .. }) => assert_eq!(n, missing),
+        Err(EditError::SlotUnknownVarName { name: n, slot, .. }) => {
+            assert_eq!((n, slot), (missing, SlotId::Bound));
+        }
         other => panic!("the edit door must refuse an undeclared bound param, got {other:?}"),
     }
 
@@ -248,7 +250,7 @@ fn an_assertion_bound_reading_an_undeclared_parameter_refuses_to_load() {
 /// parameter at its declared dimension saves, loads, and comes back
 /// bit for bit.
 ///
-/// The payload carries `-0.0` beside the reference ([`asserting_depth`])
+/// The bound carries `-0.0` beside the reference ([`asserting_depth`])
 /// so that the BITS are what this row reads. Signed zero is the one
 /// f64 value for which `==` and bit equality disagree, so a `bit_eq`
 /// that had degraded to `==` on the payload channel — or a writer that
@@ -270,21 +272,17 @@ fn a_payload_reference_the_table_answers_round_trips() {
     );
 }
 
-/// Whether the assertion's payload still carries a NEGATIVE zero —
+/// Whether the assertion's bound still carries a NEGATIVE zero —
 /// read off the loaded document rather than off the wire, because the
 /// claim is about the value that reaches memory, and by BITS, which is
 /// the only comparison that can tell `-0.0` from `0.0`.
-fn signed_zero_leaf(doc: &editor_core::ProfileDoc, measure: RecipeNodeId) -> bool {
-    let node = doc.node(measure).expect("the assertion survived");
-    editor_core::node::payload_exprs(node)
-        .into_iter()
-        .flatten()
-        .any(|&var| {
-            let mut bits = Vec::new();
-            doc.written(&editor_core::Expr::var(var, editor_core::Dimension::Length))
-                .literal_bits(&mut bits);
-            bits.contains(&(-0.0f64).to_bits())
-        })
+fn signed_zero_leaf(doc: &editor_core::ProfileDoc, assertion: RecipeNodeId) -> bool {
+    let bound = doc
+        .slot_expansion(assertion, SlotId::Bound)
+        .expect("the assertion survived");
+    let mut bits = Vec::new();
+    bound.literal_bits(&mut bits);
+    bits.contains(&(-0.0f64).to_bits())
 }
 
 /// **The walk ORDER, pinned**: a document broken in a SLOT expression

@@ -14048,7 +14048,7 @@ mod tests {
     fn an_open_round_and_an_unresolved_one_stay_apart() {
         use crate::props::SignLimit;
         let unread = |v: f64| match crate::props::read_sign(
-            crate::props::SignReading::exact(v, 1.0),
+            crate::props::SignReading::Exact(v),
             PLUS_V_SIGN,
         ) {
             crate::props::RoleRead::Unread(unread) => unread,

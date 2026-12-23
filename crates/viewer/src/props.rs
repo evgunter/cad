@@ -1340,7 +1340,7 @@ fn slot_row(
         return SlotRow {
             slot,
             label: node.slot_label(slot),
-            dimension: slot.expr_dimension(),
+            dimension: slot_dimension(doc, id, slot),
             structural: slot.is_structural(),
             // No expression to classify. Reported as driven, which is
             // the refusing direction: nothing here should be
@@ -1354,25 +1354,48 @@ fn slot_row(
             source: None,
         };
     };
-    formula_row(doc, slot, node.slot_label(slot), &expr)
+    formula_row(
+        doc,
+        (slot, slot_dimension(doc, id, slot)),
+        node.slot_label(slot),
+        &expr,
+    )
 }
 
-/// **The row of `slot` were it written as `expr`**, read under `doc`'s
-/// variables: what a slot's row is of the expression it holds, and
-/// what a profile editor's field is of an argument its draft holds.
+/// **The dimension of a value written at `slot` on `node`**: the
+/// document's answer ([`Doc::slot_dimension`]), which for a
+/// requirement's bound is that of the value it bounds. Where the document
+/// fixes none ([`SlotDimension::Unfixed`]) a bare number is a plain
+/// number, and one typed with a unit is what the unit says. An address
+/// the document does not hold has none but its own: the edit door
+/// refuses the address, whatever is offered there.
+///
+/// [`SlotDimension::Unfixed`]: pncad::document::SlotDimension::Unfixed
+#[must_use]
+pub fn slot_dimension(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Dimension {
+    doc.slot_dimension(node, slot)
+        .dimension()
+        .or_else(|| slot.dimension())
+        .unwrap_or(Dimension::Scalar)
+}
+
+/// **The row of `slot`, of `dimension`, were it written as `expr`**,
+/// read under `doc`'s variables: what a slot's row is of the expression
+/// it holds, and what a profile editor's field is of an argument its
+/// draft holds.
 pub(crate) fn formula_row(
     doc: &Doc<ProfileProgram>,
-    slot: SlotId,
+    (slot, dimension): (SlotId, Dimension),
     label: String,
     expr: &Formula,
 ) -> SlotRow {
     SlotRow {
         slot,
         label,
-        dimension: slot.expr_dimension(),
+        dimension,
         structural: slot.is_structural(),
         driver: SlotDriver::of(doc, expr),
-        value: reading(doc, expr, slot.expr_dimension()),
+        value: reading(doc, expr, dimension),
         unit: expr.display_unit(),
         // As shown and as an edit opens on it: a variable the document
         // no longer declares reads `?`, never its id (G4).
@@ -2169,7 +2192,7 @@ pub fn slot_edit(
     {
         return Ok(variable_edit(var, value));
     }
-    slot_typed_edit(node, slot, value, unit)
+    slot_typed_edit(doc, node, slot, value, unit)
 }
 
 /// **The edit a value TYPED at `slot` on `node` writes**: the slot
@@ -2203,6 +2226,7 @@ pub fn slot_edit(
 /// mismatched unit means the caller's idea of the slot disagrees with
 /// the slot's own.
 pub fn slot_typed_edit(
+    doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     slot: SlotId,
     value: SlotValue,
@@ -2211,7 +2235,7 @@ pub fn slot_typed_edit(
     Ok(slot_formula_edit(
         node,
         slot,
-        typed_formula(slot, value, unit)?,
+        typed_literal(slot_dimension(doc, node, slot), value, unit)?,
     ))
 }
 
@@ -2228,25 +2252,11 @@ pub fn is_lone_zero(value: SlotValue) -> bool {
     matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
 }
 
-/// **The literal a number typed at `slot` writes**, remembering `unit`
-/// — what [`slot_typed_edit`] puts in a slot the document holds and a
-/// profile editor's held field puts in its draft, so a typed number
-/// means one formula at both.
-///
-/// # Errors
-///
-/// [`slot_typed_edit`]'s.
-pub fn typed_formula(
-    slot: SlotId,
-    value: SlotValue,
-    unit: Option<UnitDef>,
-) -> Result<Formula, pncad::document::DimensionError> {
-    typed_literal(slot.expr_dimension(), value, unit)
-}
-
 /// **The literal a number typed at `dimension` writes**, remembering
-/// `unit`: [`typed_formula`]'s, for a field over no slot (a placement's
-/// value or a mate's offset).
+/// `unit`: what [`slot_typed_edit`] puts in a slot the document holds,
+/// and a field over a draft (a profile editor's, a placement's value, a
+/// mate's offset) in its draft, so a typed number means one formula at
+/// every field.
 ///
 /// # Errors
 ///
@@ -2267,8 +2277,14 @@ pub fn typed_literal(
 /// **The edit that makes `slot` on `node` read `var`** — the slot-write
 /// gesture an accepted offer emits ([`equal_variables`]). The kind is
 /// the door's to check (`EditError::SlotVarKind`).
-pub fn slot_read_edit(node: RecipeNodeId, slot: SlotId, var: VarId) -> DocEdit<ProfileProgram> {
-    slot_formula_edit(node, slot, Formula::var(var, slot.expr_dimension()))
+pub fn slot_read_edit(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+    var: VarId,
+) -> DocEdit<ProfileProgram> {
+    let dimension = slot_dimension(doc, node, slot);
+    slot_formula_edit(node, slot, Formula::var(var, dimension))
 }
 
 /// `expr` at `slot`, through the edit the slot's side of the
@@ -2692,7 +2708,7 @@ pub fn slot_unit_edit(
     unit: UnitDef,
 ) -> Result<DocEdit<ProfileProgram>, SlotUnitFault> {
     let value = slot_literal(doc, node, slot)?;
-    let expr = Formula::literal_with_unit(value, slot.expr_dimension(), unit)
+    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit)
         .map_err(|source| SlotUnitFault::Dimension { slot, source })?;
     // The slot's own written value is re-noted in place, keeping the
     // variable (Q6); the check above has refused anything else.

@@ -64,7 +64,7 @@ impl RangeTarget {
     pub(super) fn unit(&self, doc: &Doc<ProfileProgram>, notation: Notation) -> Option<UnitDef> {
         match self {
             Self::Slot { node, slot } => props::rendering_unit(
-                slot.expr_dimension(),
+                props::slot_dimension(doc, *node, *slot),
                 props::slot_unit(doc, *node, *slot),
                 notation,
             ),
