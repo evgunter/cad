@@ -559,3 +559,80 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
         assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
     }
 }
+
+/// **A row that runs along a seam is held to the chart's own point there**:
+/// the wall's boundary rows agree in their control points and not in one
+/// weight, so its `u` reads closed while the two rows stand 8e-2 m apart
+/// over one piece of `v`, between the certificate's breaks and samples. The
+/// image runs up `u = 0.75`, the last row, and on past it; the carrier runs
+/// up the first.
+#[test]
+fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
+    let (lo, hi, past) = (0.1, 0.75, 0.065);
+    let (a, b) = (10.25 / 32.0, 10.75 / 32.0);
+    let zs = [0.0, 0.5 * a, a, 0.5 * (a + b), b, 0.5 * (1.0 + b), 1.0];
+    let tube = tube();
+    let ring: Vec<_> = tube.control().iter().step_by(2).copied().collect();
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for (i, p) in ring.iter().enumerate() {
+        for (j, &z) in zs.iter().enumerate() {
+            let bump = if j == 3 { 0.3 } else { 0.0 };
+            control.push(Point3::new(p.x + bump, p.y, z));
+            weights.push(if i == 8 && j == 3 { 3.0 } else { 1.0 });
+        }
+    }
+    let us = tube
+        .knot_values_u()
+        .values()
+        .iter()
+        .map(|&x| if x == 1.0 { hi } else { lo + x * (hi - lo) });
+    let vs = vec![0.0, 0.0, 0.0, a, a, b, b, 1.0, 1.0, 1.0];
+    let wall = NurbsSurface::new(
+        KnotVector::clamped(us.collect(), 2).unwrap(),
+        KnotVector::clamped(vs, 2).unwrap(),
+        control,
+        weights,
+    )
+    .unwrap();
+    let image = NurbsCurve2::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+        vec![
+            Point2::new(hi, 0.0),
+            Point2::new(hi, 0.5),
+            Point2::new(hi + past, 1.0),
+        ],
+        vec![1.0; 3],
+    )
+    .unwrap();
+    let up = |z: f64| Point3::new(1.0, 0.0, z);
+    let (p, m, q) = (
+        up(0.5),
+        wall.eval(lo + 0.5 * past, 0.75),
+        wall.eval(lo + past, 1.0),
+    );
+    let carrier = NurbsCurve3::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, a, a, b, b, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+        vec![
+            up(0.0),
+            up(0.5 * a),
+            up(a),
+            Point3::new(1.3, 0.0, 0.5 * (a + b)),
+            up(b),
+            up(0.5 * (b + 0.5)),
+            p,
+            p + (m - p) * 2.0 - (q - p) * 0.5,
+            q,
+        ],
+        vec![1.0; 9],
+    )
+    .unwrap();
+    let t = 0.5 * (a + b);
+    let off = carrier.eval(t).distance(wall.eval(hi, t));
+    assert!(off > 0.08, "the edge leaves the image's own point: {off:e}");
+    let read = certify(&Curve3::Nurbs(Arc::new(carrier)), &image, &wall);
+    assert!(
+        read.is_err(),
+        "accepted {off:e} m off: {:?}",
+        read.map(|row| row.certificate().envelope)
+    );
+}

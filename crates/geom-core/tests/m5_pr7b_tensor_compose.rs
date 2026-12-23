@@ -1141,3 +1141,53 @@ fn a_seams_gap_is_charged_at_the_seam() {
     assert!(short < 1e-3 * gap, "short of the seam: {short:e}");
     assert!(onto >= gap && onto < 1.01 * gap, "onto the seam: {onto:e}");
 }
+
+/// **A span that lies along a seam owes both sides' rows over its whole
+/// length, and not only at its ends**: the two boundary rows agree at
+/// their ends and stand apart between, and the carrier is the first. On a
+/// domain whose moved seam is no exact number, the cells of one side alone
+/// are met inside the window, so the other side's row is read at the span's
+/// ends, where it is zero off.
+#[test]
+fn a_span_along_a_seam_is_bounded_on_both_sides_rows() {
+    let (gap, line) = (
+        1e-3,
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+    );
+    for (lo, hi) in [(0.0, 1.0), (0.1, 0.8), (0.1, 0.75)] {
+        let mid = 0.5 * (lo + hi);
+        let ku = KnotVector::clamped(vec![lo, lo, lo, mid, hi, hi, hi], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let mut coords = vec![Vec::new(); 3];
+        for (i, (x, y)) in [(1.0, 0.0), (0.0, 2.0), (-1.0, -2.0), (1.0, 0.0)]
+            .into_iter()
+            .enumerate()
+        {
+            for (j, z) in [0.0, 0.9, 1.0].into_iter().enumerate() {
+                coords[0].push(x);
+                coords[1].push(if i == 3 && j == 1 { y + gap } else { y });
+                coords[2].push(z);
+            }
+        }
+        let wall: Wall = (ku, kv.clone(), vec![1.0; 12], coords);
+        for (row, u) in [(0, hi), (3, lo)] {
+            let carrier: Curve = (
+                kv.clone(),
+                vec![1.0; 3],
+                wall.3
+                    .iter()
+                    .map(|c| c[3 * row..3 * row + 3].to_vec())
+                    .collect(),
+            );
+            let image: Curve = (line.clone(), vec![1.0; 2], vec![vec![u; 2], vec![0.0, 1.0]]);
+            for cuts in [1, 8] {
+                let sup = sup_in_cover(&wall, &image, &carrier, [true, false], cuts);
+                assert!(
+                    sup >= 0.5 * gap,
+                    "[{lo}, {hi}] at {u}, {cuts} cuts: {sup:e} under {:e}",
+                    0.5 * gap
+                );
+            }
+        }
+    }
+}
