@@ -187,7 +187,7 @@ pub use mc::{
     monte_carlo, sample_offsets,
 };
 pub use measure::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure, ReshapedEnd,
     UnevaluatedReason,
 };
@@ -199,8 +199,8 @@ pub use names::{
     EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
     LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
     NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SEL_PLANE_DISTANCE, SeamSidesShape,
-    SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense,
+    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
+    SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
     ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
     all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
     carried, denotation, edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame,

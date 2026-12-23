@@ -15,7 +15,7 @@
 //! * `rho = 0.9ε` — the vertex certifies ON the axis and, isolated on
 //!   an off-axis profile, refuses `NonManifoldAxisContact`.
 //! * `rho = 5ε` — inside the K band: `SliverRadius`, the
-//!   `axis_vertex_radius` certification's indeterminate arm.
+//!   `geom::RadiusMint::RevolveVertex` certification's indeterminate arm.
 //! * larger `rho` — the pcurve certification lane (`MapResidual`,
 //!   `pcurve_loop_continuity`, `LoopDiscontinuity` shapes at 20ε …
 //!   1e6·ε depending on the leg) keeps refusing until the rim is
