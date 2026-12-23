@@ -413,4 +413,39 @@ mod driven {
             "zoom, jumps, frames captioned of 90: {seen:?}"
         );
     }
+
+    /// **A caption does not blink**: over a slow full turn, from a view
+    /// where the profile's outline takes its place more than once, it
+    /// goes and comes back for a stretch of the turn and never for a
+    /// frame or two. A drag shorter than a click's slop orbits nothing,
+    /// so each step of 4 points is one of 12 and one back of 8.
+    #[test]
+    fn a_caption_does_not_blink_over_a_slow_turn() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _, _) = viewer::test_support::tube_on_an_elbow(tol);
+        let mut d = on("review-blink", doc);
+        let mid = d.in_viewport(0.5, 0.5).expect("view");
+        let orbit = |d: &mut Driver, by| {
+            d.drag(mid, mid + by, Button::Middle, Modifiers::NONE, 1)
+                .expect("orbits");
+        };
+        orbit(&mut d, vec2(0.0, 30.0));
+        let mut runs: Vec<(bool, usize)> = Vec::new();
+        for _ in 0..197 {
+            orbit(&mut d, vec2(12.0, 0.0));
+            orbit(&mut d, vec2(-8.0, 0.0));
+            let drawn = !captions(&d).is_empty();
+            match runs.last_mut() {
+                Some((was, steps)) if *was == drawn => *steps += 1,
+                _ => runs.push((drawn, 1)),
+            }
+        }
+        assert!(runs.len() > 3, "the premise: it goes and comes: {runs:?}");
+        // The first and the last are one stretch, cut where the turn
+        // starts.
+        assert!(
+            runs[1..runs.len() - 1].iter().all(|&(_, steps)| steps >= 5),
+            "drawn, for how many of 197 steps: {runs:?}"
+        );
+    }
 }

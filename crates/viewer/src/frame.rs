@@ -3152,18 +3152,20 @@ fn repoint_label(what: &str, onto: &str) -> String {
     format!("Re-point {what} onto {onto}")
 }
 
-/// What a re-point button with no body selected says it waits for.
-pub const SELECT_A_BODY_TO_RE_POINT_ONTO: &str = "select the body to re-point onto";
+/// What a re-point button with no body to re-point onto says it waits for.
+pub const SELECT_A_BODY_TO_RE_POINT_ONTO: &str = "select the body it should copy";
 
 /// **A re-point button of a named source's row or a placement's "copy
 /// of" row** ([`repoint_button`]): its label, and what it does or why it
 /// is disabled.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepointButton {
-    /// "Re-point bracket onto G", in the offer's verb.
+    /// "Re-point bracket onto G", in the offer's verb; "Re-point
+    /// bracket…" while no body is selected to re-point onto.
     pub label: String,
     /// The re-point, or why it is disabled: the refusal's own words, or
-    /// [`SELECT_A_BODY_TO_RE_POINT_ONTO`] with no body selected.
+    /// [`SELECT_A_BODY_TO_RE_POINT_ONTO`] with no body selected, or a
+    /// copy this source makes.
     pub op: Result<SessionOp, String>,
 }
 
@@ -3179,10 +3181,13 @@ pub fn repoint_button(
     tol: pncad::geom_core::Tol,
 ) -> Option<RepointButton> {
     let by = Speaker::of(doc);
-    let said = repointed(by, doc, source, &doc.placements_of_var(source));
-    let Some(node) = onto else {
+    let placements = doc.placements_of_var(source);
+    let said = repointed(by, doc, source, &placements);
+    // The copy itself is selected as its editor opens: it is what would
+    // be re-pointed, and no answer to what onto.
+    let Some(node) = onto.filter(|node| !placements.contains(node)) else {
         return Some(RepointButton {
-            label: repoint_label(&said.named, "the selected body"),
+            label: format!("Re-point {}…", said.named),
             op: Err(SELECT_A_BODY_TO_RE_POINT_ONTO.to_owned()),
         });
     };

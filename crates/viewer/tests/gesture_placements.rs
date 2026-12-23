@@ -1097,25 +1097,22 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             viewer::shown(&refused),
             "gesture={gesture}: its own words"
         );
-        // With C1 itself selected, C1's own row asks the check of C1 and
-        // says the op's refusal (the cycle), not that nothing is
-        // selected.
+        // With C1 itself selected, as its editor opens, C1's own row
+        // names no body to re-point onto and says what it waits for.
         let onto_itself = session
             .repoint_button(c1_source, Some(c1))
-            .expect("a button")
-            .op
-            .expect_err("C1's copy-of row is disabled with C1 selected");
-        let refused = session
-            .perform(SessionOp::RepointPlacements {
-                source: c1_source,
-                onto: c1.into(),
-            })
-            .refusal
-            .expect("the op refuses");
+            .expect("a button");
+        assert!(
+            onto_itself.label.starts_with("Re-point copy 1 of ")
+                && onto_itself.label.ends_with('…')
+                && !onto_itself.label.contains(" onto "),
+            "gesture={gesture}: {}",
+            onto_itself.label
+        );
         assert_eq!(
-            onto_itself,
-            viewer::shown(&refused),
-            "gesture={gesture}: C1 onto itself says the op's refusal"
+            onto_itself.op,
+            Err("select the body it should copy".to_owned()),
+            "gesture={gesture}: C1 is not a body for C1 to copy"
         );
         let copy_of = session
             .repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u))
