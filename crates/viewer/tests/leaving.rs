@@ -98,6 +98,37 @@ fn a_change_the_folder_did_not_take_is_not_kept() {
     std::fs::remove_file(&dir).expect("removes");
 }
 
+/// **A change to a file another writer saved since is nobody's**, once a
+/// save has found that out: opening the file reads the other writer's
+/// document. The file read again, or written over, holds the session's.
+#[test]
+fn a_change_to_a_file_another_writer_saved_is_not_kept() {
+    let dir = common::tempdir("leaving-moved");
+    let (mut session, path, edit) = saved(&dir);
+    let mut other = DocSession::inline(common::parametric_plate(Tol::witness()).0, Tol::witness());
+    for op in [
+        SessionOp::Open(path.clone()),
+        edit(0.05),
+        SessionOp::Save(path.clone()),
+    ] {
+        assert!(other.perform(op).refusal.is_none());
+    }
+    session.perform(edit(0.02));
+    assert_eq!(session.kept(), Kept::Folder, "nothing says otherwise yet");
+    assert!(
+        session
+            .perform(SessionOp::Save(path.clone()))
+            .refusal
+            .is_some()
+    );
+    assert_eq!(session.kept(), Kept::Nowhere);
+    assert!(!comes_back(&session, &path));
+    session.perform(SessionOp::Overwrite(path));
+    assert_eq!(session.kept(), Kept::File);
+    session.perform(edit(0.03));
+    assert_eq!(session.kept(), Kept::Folder);
+}
+
 #[cfg(feature = "app")]
 mod driven {
     use super::{Path, PathBuf, Tol, common, saved};
@@ -277,5 +308,59 @@ mod driven {
         click(&mut driver, "Create it");
         assert!(driver.shows("fresh"), "{}", driver.dump());
         quiet(&driver);
+    }
+
+    /// **The other doors that open a file ask too**: Reopen after a
+    /// refused save, over the changes it would drop, and the part
+    /// chooser's button that opens a listed document.
+    #[test]
+    fn reopen_and_the_part_chooser_ask() {
+        let dir = common::tempdir("leaving-reopen");
+        let path = plate(&dir);
+        let mut driver = start(&dir);
+        driver.choose_to_open(path.clone()).expect("settles");
+        let mut other = viewer::session::DocSession::inline(
+            common::parametric_plate(Tol::witness()).0,
+            Tol::witness(),
+        );
+        let var = common::thickness_var(other.committed_doc());
+        use viewer::session::SessionOp;
+        for op in [
+            SessionOp::Open(path.clone()),
+            SessionOp::SetVariable {
+                var,
+                value: viewer::props::SlotValue::Continuous(0.05),
+            },
+            SessionOp::Save(path.clone()),
+        ] {
+            assert!(other.perform(op).refusal.is_none());
+        }
+        draw(&mut driver);
+        let work = driver.session().committed_doc().clone();
+        click(&mut driver, "Save");
+        click(&mut driver, "Reopen plate.pncad");
+        shown(&driver, "Opening plate.pncad closes plate.");
+        shown(&driver, LOST);
+        assert_eq!(driver.session().committed_doc(), &work, "asked, not done");
+        click(&mut driver, "Open it");
+        assert_eq!(driver.session().committed_doc(), other.committed_doc());
+
+        // A document with no product, for the chooser to offer to open.
+        let mut part = start(&dir);
+        part.save(&dir.join("part.pncad")).expect("saves");
+        draw(&mut driver);
+        // Past a fork, so the folder does not bring it back.
+        click(&mut driver, "Undo");
+        click(&mut driver, "Add");
+        click(&mut driver, "New ring tube");
+        click(&mut driver, "Assemble");
+        click(&mut driver, "Add part…");
+        click(&mut driver, "Open part.pncad");
+        shown(&driver, "Opening part.pncad closes plate.");
+        click(&mut driver, "Open it");
+        assert_eq!(
+            driver.session().path(),
+            Some(dir.join("part.pncad").as_path())
+        );
     }
 }

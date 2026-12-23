@@ -6,11 +6,16 @@
 //! The rule it serves: work is never lost without the person being
 //! asked first. Three things are work here: changes no file holds, what
 //! a live editor holds and has not landed, and text typed in a field
-//! that the document did not take.
+//! that nothing took, still in the field or sent back to it.
 //!
-//! Work undone and not redone is not one of them
-//! (`DocSession::kept`), and neither are the picks of a tool that has
-//! made nothing yet, which are picked again.
+//! Deliberately not among them:
+//!
+//! - work undone and not redone (`DocSession::kept`);
+//! - the picks and numbers of a tool that has made nothing yet, which
+//!   are picked again;
+//! - display state, a way of looking and not work: the camera, what is
+//!   hidden, where things were moved to in the view, the display δ, and
+//!   the text the graph is searched for.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -22,13 +27,23 @@ use crate::placement::PlaceAsk;
 use crate::session::Kept;
 use crate::tools::Tools;
 
+/// **What is about to go**: the document alone, another taking its
+/// place, or the document with the app around it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Goes {
+    /// The document. What a create form holds stays for the next one.
+    Document,
+    /// Everything: the tab closes.
+    Everything,
+}
+
 /// One thing that would be lost.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Loss {
     /// Changes to the document that no file holds.
     Changes,
     /// Nothing, if the download arrived: a file handed to the browser is
-    /// all that holds the document.
+    /// all that holds the document, and nothing says that it did.
     Download,
     /// A mate begun in the placement editor, a seat of it still empty.
     Mate,
@@ -39,12 +54,15 @@ pub(crate) enum Loss {
     Text(String),
 }
 
-/// **What would be lost if the document went away**, `doc` being the
-/// committed one, held as `kept` says.
+/// **What would be lost if `goes` went away**, `doc` being the
+/// committed document, held as `kept` says, and `field` the text the
+/// focused value field holds (`widgets::text_in_the_field`).
 pub(crate) fn losses(
+    goes: Goes,
     kept: Kept,
     drafts: &Drafts,
     tools: &Tools,
+    field: Option<&str>,
     doc: &Doc<ProfileProgram>,
 ) -> Vec<Loss> {
     let document = match kept {
@@ -53,23 +71,26 @@ pub(crate) fn losses(
         Kept::Untouched | Kept::File | Kept::Folder => None,
     };
     let placement = tools.placement();
-    let placing = placement
-        .filter(|editor| editor.holds_changes())
-        .and_then(|editor| {
-            if (0..editor.rows().len()).any(|row| editor.incomplete(row)) {
-                return Some(Loss::Mate);
-            }
-            let placement = editor.door()?.placement;
-            Some(Loss::Edits(crate::tree::spelled(&doc.spoken(placement))))
-        });
+    let placing = placement.and_then(|editor| {
+        let said = editor.closing_loses()?;
+        let begun = |(row, mate): (usize, &crate::placement::MateRow)| {
+            editor.incomplete(row) && !mate.untouched()
+        };
+        Some(if editor.rows().iter().enumerate().any(begun) {
+            Loss::Mate
+        } else {
+            Loss::Edits(crate::tree::spelled(said))
+        })
+    });
     let name = placement.and_then(|editor| match editor.asking()? {
         PlaceAsk::Name { text, .. } => Some(text.as_str()),
         _ => None,
     });
     let typed = drafts
-        .typed_texts()
+        .typed_texts(goes, tools, doc)
         .into_iter()
         .chain(name)
+        .chain(field)
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(|text| Loss::Text(text.to_owned()));
@@ -127,10 +148,20 @@ mod tests {
 
     use pncad::document::{Coord, TargetAxis};
 
-    use super::{Kept, Loss, losses, standing};
+    use super::{Goes, Kept, Loss, standing};
     use crate::drafts::Drafts;
     use crate::placement::{PlacementEditor, typed_value};
     use crate::tools::{ToolKind, Tools};
+
+    /// [`super::losses`] of the document, no value field holding text.
+    fn losses(
+        kept: Kept,
+        drafts: &Drafts,
+        tools: &Tools,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Vec<Loss> {
+        super::losses(Goes::Document, kept, drafts, tools, None, doc)
+    }
 
     /// **The placement editor's own losses**: nothing while it shows a
     /// bundle as written, a number typed over it by the placement's
@@ -158,6 +189,9 @@ mod tests {
 
         let mut begun = opened();
         begun.add_mate(begun.active_kind());
+        assert_eq!(held(begun.clone()), [], "a row nothing was put in");
+        let offset = crate::placement::typed_offset(&doc, "5 mm").expect("a length");
+        begun.set_offset(begun.rows().len() - 1, offset);
         assert_eq!(held(begun), [Loss::Mate]);
 
         let mut asked = PlacementEditor::new();

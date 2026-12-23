@@ -162,9 +162,8 @@ fn a_damaged_file_is_refused_in_the_native_words_and_loses_nothing() {
 /// **Who holds the document as it stands**: nobody has to at the start,
 /// nobody does after an edit, the browser once it was handed over, a
 /// file once the person was asked to look for it, and nobody again at
-/// an undo past what was handed over. A second download is asked about
-/// afresh, and a replaced document takes the last one's download with
-/// it.
+/// an undo past what was handed over. A replaced document takes the last
+/// one's download with it.
 #[test]
 fn a_document_is_held_by_whoever_has_its_last_change() {
     let tol = Tol::witness();
@@ -172,11 +171,13 @@ fn a_document_is_held_by_whoever_has_its_last_change() {
     let var = common::thickness_var(&doc);
     let mut session = DocSession::inline(doc, tol);
     assert_eq!(session.kept(), Kept::Untouched, "nothing has been done");
-    session.perform(SessionOp::SetVariable {
-        var,
-        value: viewer::props::SlotValue::Continuous(0.020),
-    });
-    assert_eq!(session.kept(), Kept::Nowhere, "an edit no file holds");
+    for value in [0.020, 0.030] {
+        session.perform(SessionOp::SetVariable {
+            var,
+            value: viewer::props::SlotValue::Continuous(value),
+        });
+        assert_eq!(session.kept(), Kept::Nowhere, "an edit no file holds");
+    }
     session.handed_over();
     assert_eq!(session.kept(), Kept::Handed, "only the download holds it");
     session.perform(SessionOp::Undo);
@@ -185,12 +186,11 @@ fn a_document_is_held_by_whoever_has_its_last_change() {
         Kept::Nowhere,
         "the download holds another state"
     );
+    session.perform(SessionOp::Undo);
+    assert_eq!(session.kept(), Kept::Untouched, "back where it began");
+    session.perform(SessionOp::Redo);
     session.perform(SessionOp::Redo);
     assert_eq!(session.kept(), Kept::Handed, "and this one again");
-    session.download_asked_about();
-    assert_eq!(session.kept(), Kept::File, "the person has looked");
-    session.handed_over();
-    assert_eq!(session.kept(), Kept::Handed, "another download");
     session.perform(SessionOp::NewDocument {
         name: "fresh".to_owned(),
     });
@@ -212,12 +212,12 @@ fn a_part_with_no_folder_to_be_in_says_so_in_the_browsers_words() {
     assert!(problems.is_empty(), "{problems:?}");
     let desktop = docio::no_file(Folders::OnDisk);
     assert!(desktop.contains("save it beside its parts"), "{desktop}");
-    assert!(no_document_directory(Folders::OnDisk).contains("save the document first"));
+    assert!(no_document_directory(Folders::OnDisk).contains("save it first"));
     for said in [browser.as_str(), no_document_directory(Folders::None)] {
         assert!(said.contains("browser"), "{said}");
         assert!(said.contains("desktop viewer"), "{said}");
         assert!(!said.contains("save it beside its parts"), "{said}");
-        assert!(!said.contains("save the document first"), "{said}");
+        assert!(!said.contains("save it first"), "{said}");
     }
 
     // And a handed-over assembly draws that refusal, at the part, in the
@@ -501,12 +501,11 @@ mod driven {
         assert!(!driver.shows("Open it"), "{}", driver.dump());
     }
 
-    /// **A download that is the only copy is asked about once, in softer
-    /// words**: the page cannot know it arrived. Whoever keeps the
-    /// document to go and look, by Cancel or by Escape, is not asked
-    /// again, until there is another download.
+    /// **A download that is the only copy is asked about every time, in
+    /// softer words**: the page cannot know it arrived, and no answer
+    /// says so, neither Cancel nor Escape.
     #[test]
-    fn a_download_that_is_the_only_copy_is_asked_about_once() {
+    fn a_download_that_is_the_only_copy_is_asked_about_each_time() {
         const ASKED: &str =
             "untitled.pncad was handed to the browser. Check that it is in your downloads.";
         for kept in ["Cancel", "Escape"] {
@@ -518,13 +517,13 @@ mod driven {
                 page.chosen("other.pncad", empty.as_bytes());
                 driver.settle().expect("settles");
             };
+            click(&mut driver, "Save As…");
+            assert!(
+                driver.shows("handed untitled.pncad to the browser"),
+                "{}",
+                driver.dump()
+            );
             for _ in 0..2 {
-                click(&mut driver, "Save As…");
-                assert!(
-                    driver.shows("handed untitled.pncad to the browser"),
-                    "{}",
-                    driver.dump()
-                );
                 choose(&mut driver);
                 assert!(driver.shows(ASKED), "{}", driver.dump());
                 assert!(
@@ -544,15 +543,14 @@ mod driven {
                 assert_eq!(driver.session().committed_doc(), &work, "{kept}: kept");
             }
             choose(&mut driver);
-            assert!(!driver.shows(ASKED), "{kept}: {}", driver.dump());
+            click(&mut driver, "Open it");
             assert_ne!(driver.session().committed_doc(), &work, "{kept}: opened");
         }
     }
 
     /// **Closing the tab asks exactly while something would be lost**:
     /// not on an untouched document, after an edit, over a download
-    /// nobody has looked for, over text a field holds, and not once a
-    /// file has it all.
+    /// whatever was answered about it, and not once a file has it all.
     #[test]
     fn closing_the_tab_asks_exactly_while_something_would_be_lost() {
         let (mut driver, page) = in_page("web-drive-leaving");
@@ -565,7 +563,7 @@ mod driven {
         page.chosen("other.pncad", empty.as_bytes());
         driver.settle().expect("settles");
         click(&mut driver, "Cancel");
-        assert!(!page.asks_before_leaving(), "and it was looked for");
+        assert!(page.asks_before_leaving(), "and still only that");
         driver.click("Profile 1", 1).expect("the name's field");
         driver.settle().expect("settles");
         driver.type_text("zebra").expect("typed");
@@ -642,7 +640,7 @@ mod driven {
     fn a_page_refuses_a_part_in_the_browsers_words() {
         let (mut driver, _page) = in_page("web-drive-folders");
         click(&mut driver, "Assemble");
-        click(&mut driver, "Add part…");
+        driver.hover("Add part…", 0).expect("hovered");
         assert!(
             driver
                 .dump()
@@ -651,7 +649,7 @@ mod driven {
             driver.dump()
         );
         assert!(
-            !driver.shows("save the document first"),
+            !driver.dump().contains("save it first"),
             "{}",
             driver.dump()
         );

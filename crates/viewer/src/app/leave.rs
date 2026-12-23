@@ -1,4 +1,5 @@
-//! **Leaving the open document**: what Open…, New… and closing the
+//! **Leaving the open document**: what every operation that replaces
+//! the document ([`SessionOp::replaces_the_document`]) and closing the
 //! window have in common. Each takes the document away, so each comes
 //! through [`ViewerApp::settle_leaving`], which asks first exactly where
 //! something would be lost ([`crate::loss`]).
@@ -12,7 +13,7 @@ use eframe::egui;
 
 use super::{Floating, ViewerApp, document_name};
 use crate::docio::HandedDocument;
-use crate::loss::Loss;
+use crate::loss::{Goes, Loss};
 use crate::session::SessionOp;
 
 /// **What takes the open document away.**
@@ -30,6 +31,27 @@ pub(super) enum Leave {
 }
 
 impl Leave {
+    /// The leaving `op` is, or `op`, which leaves the document open.
+    fn of(op: SessionOp) -> Result<Self, SessionOp> {
+        match op {
+            SessionOp::OpenHanded(file) => Ok(Self::OpenHanded(file)),
+            SessionOp::Open(path) => Ok(Self::Open(path)),
+            SessionOp::NewDocument { name } => Ok(Self::New(name)),
+            op => {
+                debug_assert!(!op.replaces_the_document(), "asked about: {op:?}");
+                Err(op)
+            }
+        }
+    }
+
+    /// What goes with it.
+    fn goes(&self) -> Goes {
+        match self {
+            Self::OpenHanded(_) | Self::Open(_) | Self::New(_) => Goes::Document,
+            Self::Close => Goes::Everything,
+        }
+    }
+
     /// What it does to the document called `here`.
     fn said(&self, here: &str) -> String {
         match self {
@@ -54,13 +76,15 @@ impl Leave {
 }
 
 impl ViewerApp {
-    /// **What would be lost if the document went away now**
+    /// **What would be lost if `goes` went away now**
     /// ([`crate::loss::losses`]).
-    pub(super) fn losses(&self) -> Vec<Loss> {
+    pub(super) fn losses(&self, ctx: &egui::Context, goes: Goes) -> Vec<Loss> {
         crate::loss::losses(
+            goes,
             self.session.kept(),
             &self.drafts,
             &self.tools,
+            crate::widgets::text_in_the_field(ctx).as_deref(),
             self.session.committed_doc(),
         )
     }
@@ -78,6 +102,19 @@ impl ViewerApp {
         }
     }
 
+    /// `ops`, without those that leave the document: the last of them is
+    /// settled once the rest have landed ([`Self::settle_leaving`]).
+    pub(super) fn hold_leaving(&mut self, ops: Vec<SessionOp>) -> Vec<SessionOp> {
+        let mut stay = Vec::with_capacity(ops.len());
+        for op in ops {
+            match Leave::of(op) {
+                Ok(leave) => self.leave = Some(leave),
+                Err(op) => stay.push(op),
+            }
+        }
+        stay
+    }
+
     /// **Leave the document, or ask first**: after this frame's ops have
     /// landed, so that a change the same click committed is counted. What
     /// the person agreed to goes ahead; what was asked for this frame
@@ -89,7 +126,7 @@ impl ViewerApp {
             self.go(ctx, leave);
         }
         if ctx.input(|input| input.viewport().close_requested()) && !self.closing {
-            if self.losses().is_empty() {
+            if self.losses(ctx, Goes::Everything).is_empty() {
                 return;
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -98,7 +135,7 @@ impl ViewerApp {
         let Some(leave) = self.leave.take() else {
             return;
         };
-        if self.losses().is_empty() {
+        if self.losses(ctx, leave.goes()).is_empty() {
             self.asked = None;
             self.go(ctx, leave);
         } else {
@@ -132,7 +169,7 @@ impl ViewerApp {
         let here = document_name(self.session.backing());
         // Read as they stand: the document can be downloaded while the
         // question does.
-        let losses = self.losses();
+        let losses = self.losses(ctx, leave.goes());
         let (asked, yes) = (leave.said(&here), leave.yes());
         let keeping = self.keeping();
         let file = self.download_name();
@@ -174,15 +211,7 @@ impl ViewerApp {
         {
             self.agreed = Some(leave);
         } else if closing.cancel || !open {
-            self.answer_no();
-        }
-    }
-
-    /// **The person kept the document**: what would have replaced it
-    /// is dropped, and a download the question named is not asked about again.
-    pub(super) fn answer_no(&mut self) {
-        if self.asked.take().is_some() && self.losses().contains(&Loss::Download) {
-            self.session.download_asked_about();
+            self.asked = None;
         }
     }
 }

@@ -37,6 +37,11 @@ fn handed(name: &str, bytes: &[u8]) -> HandedFile {
     }
 }
 
+/// The `at`th of [`DOCUMENTS`], at `tol`.
+fn document(at: usize, tol: Tol) -> String {
+    editor_core::test_support::restamped_at(DOCUMENTS[at].1, tol)
+}
+
 /// Open… over `session`, given the file `name` holding `bytes`.
 fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome, Box<Refusal>> {
     let read = session
@@ -51,8 +56,8 @@ fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome,
 fn the_repos_documents_round_trip_byte_for_byte() {
     let tol = Tol::witness();
     let dir = common::tempdir("web-review-corpus");
-    for (name, text) in DOCUMENTS {
-        let text = editor_core::test_support::restamped_at(text, tol);
+    for (at, (name, _)) in DOCUMENTS.into_iter().enumerate() {
+        let text = document(at, tol);
         let file = format!("{name}.pncad");
         let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
         let opened = open(&mut session, &file, text.as_bytes()).expect("it reads");
@@ -146,10 +151,14 @@ fn a_file_with_a_name_new_would_refuse_opens_untitled() {
 
 #[cfg(feature = "app")]
 mod driven {
-    use super::DOCUMENTS;
     use crate::common;
     use viewer::app::drive::Driver;
     use viewer::page::RecordedPage;
+
+    /// The `at`th of the repo's documents, at the tolerance under test.
+    fn document(at: usize) -> String {
+        super::document(at, pncad::tolerance::witness())
+    }
 
     fn in_page(label: &str) -> (Driver, RecordedPage) {
         let mut driver = Driver::start(
@@ -178,22 +187,33 @@ mod driven {
 
     /// Text typed over the rectangle's width, left in its field.
     fn type_width(driver: &mut Driver, text: &str) {
-        let label = driver.find("width = ", 0).expect("the width row");
+        enter_width(driver);
+        driver
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
+            .expect("select all");
+        driver.type_text(text).expect("typed");
+    }
+
+    /// The rectangle's width field, clicked.
+    fn enter_width(driver: &mut Driver) {
+        let label = driver
+            .screen()
+            .iter()
+            .find(|run| run.text.starts_with("width = "))
+            .and_then(viewer::app::drive::Landed::visible)
+            .expect("the width row");
         let to = driver
             .screen()
             .iter()
             .filter_map(viewer::app::drive::Landed::visible)
-            .filter(|r| (r.center().y - label.y).abs() < 3.0 && r.left() > label.x)
+            .filter(|r| (r.center().y - label.center().y).abs() < 3.0)
+            .filter(|r| r.left() >= label.right() - 1.0)
             .min_by(|a, b| a.left().total_cmp(&b.left()))
             .expect("its field")
             .center();
         driver
             .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
             .expect("clicked");
-        driver
-            .key(egui::Key::A, egui::Modifiers::COMMAND)
-            .expect("select all");
-        driver.type_text(text).expect("typed");
     }
 
     /// **Nothing on screen calls a document unsaved once it was
@@ -221,7 +241,7 @@ mod driven {
         );
         click(&mut driver, "Undo");
         assert!(driver.shows("unsaved document"), "{}", driver.dump());
-        page.chosen("ring.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("ring.pncad", document(0).as_bytes());
         driver.settle().expect("settles");
         click(&mut driver, "Open it");
         assert!(!driver.shows("unsaved document"), "{}", driver.dump());
@@ -255,7 +275,7 @@ mod driven {
         type_width(&mut driver, "3 furlongs");
         click(&mut driver, "Open…");
         assert_eq!(page.choosers(), 1);
-        page.chosen("ring.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("ring.pncad", document(0).as_bytes());
         driver.settle().expect("settles");
         let dump = driver.dump();
         assert!(
@@ -273,10 +293,10 @@ mod driven {
         let (mut driver, page) = in_page("web-review-second-choice");
         rectangle(&mut driver);
         let work = driver.session().committed_doc().clone();
-        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("first.pncad", document(0).as_bytes());
         driver.settle().expect("settles");
         assert!(driver.dump().contains("Opening first.pncad"));
-        page.chosen("second.pncad", DOCUMENTS[1].1.as_bytes());
+        page.chosen("second.pncad", document(1).as_bytes());
         driver.settle().expect("settles");
         assert!(driver.dump().contains("Opening second.pncad"));
         assert!(!driver.dump().contains("Opening first.pncad"));
@@ -300,8 +320,8 @@ mod driven {
             driver.dump()
         );
         // Two answers in one frame.
-        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
-        page.chosen("second.pncad", DOCUMENTS[1].1.as_bytes());
+        page.chosen("first.pncad", document(0).as_bytes());
+        page.chosen("second.pncad", document(1).as_bytes());
         driver.settle().expect("settles");
         assert_eq!(driver.session().committed_doc(), &work);
         click(&mut driver, "Cancel");
@@ -314,7 +334,7 @@ mod driven {
     fn the_question_follows_the_document_under_it() {
         let (mut driver, page) = in_page("web-review-question-live");
         rectangle(&mut driver);
-        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("first.pncad", document(0).as_bytes());
         driver.settle().expect("settles");
         click(&mut driver, "Save As…");
         assert_eq!(page.downloads().len(), 1);
@@ -342,7 +362,7 @@ mod driven {
         click(&mut driver, "Undo");
         click(&mut driver, "Undo");
         assert!(driver.session().history().len() > 1, "Redo reaches it");
-        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("first.pncad", document(0).as_bytes());
         driver.settle().expect("settles");
         assert!(!driver.shows("Open it"), "{}", driver.dump());
         assert!(driver.shows("first"), "replaced: {}", driver.dump());
@@ -371,6 +391,10 @@ mod driven {
             .expect("picked");
         driver.settle().expect("settles");
         click(&mut driver, "add a mate");
+        driver
+            .click_at(body, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("a seat picked");
+        driver.settle().expect("settles");
         click(&mut driver, "Save As…");
         assert_eq!(page.downloads().len(), 1);
         let held = driver.dump();
@@ -378,12 +402,300 @@ mod driven {
             held.contains("Discard"),
             "the premise: a draft is held\n{held}"
         );
-        page.chosen("ring.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("ring.pncad", document(0).as_bytes());
         driver.settle().expect("settles");
         let dump = driver.dump();
         assert!(
             dump.contains("A mate you have not finished is lost"),
             "the held mate went without a word:\n{dump}"
         );
+    }
+
+    /// A rectangle drawn, and opened again from its own file, its
+    /// profile picked: from here only what the row does next can be lost.
+    fn opened(label: &str) -> (Driver, RecordedPage) {
+        let (mut driver, page) = in_page(label);
+        rectangle(&mut driver);
+        let text = driver.session().document_text().expect("saves");
+        page.chosen("drawn.pncad", text.as_bytes());
+        driver.settle().expect("settles");
+        click(&mut driver, "Open it");
+        assert!(!page.asks_before_leaving(), "the premise");
+        click(&mut driver, "Profile 1");
+        (driver, page)
+    }
+
+    /// The free-move probe's first box, brought on screen.
+    fn probe_box(driver: &mut Driver) -> egui::Pos2 {
+        click(driver, "Display");
+        let probe = driver
+            .screen()
+            .iter()
+            .find(|run| run.text.starts_with("free-move probe ("))
+            .and_then(viewer::app::drive::Landed::visible)
+            .unwrap_or_else(|| panic!("the probe\n{}", driver.dump()));
+        driver
+            .screen()
+            .iter()
+            .filter(|run| run.text.parse::<f64>().is_ok())
+            .filter_map(viewer::app::drive::Landed::visible)
+            .filter(|rect| rect.top() >= probe.bottom() && rect.left() >= probe.left() - 1.0)
+            .min_by(|a, b| (a.top().total_cmp(&b.top())).then(a.left().total_cmp(&b.left())))
+            .expect("the probe's boxes")
+            .center()
+    }
+
+    /// Drags the free-move probe's first box.
+    fn move_in_view(driver: &mut Driver) {
+        let field = probe_box(driver);
+        driver
+            .drag(
+                field,
+                field + egui::vec2(48.0, 0.0),
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                4,
+            )
+            .expect("dragged");
+        driver.settle().expect("settles");
+        assert!(driver.session().display().holds_frames(), "the premise");
+    }
+
+    /// **A number typed and not yet committed is asked about when the
+    /// tab closes**: no press comes first to commit it, as one does on
+    /// the way to Open…. The number the field showed, typed again, is
+    /// nothing to lose.
+    #[test]
+    fn closing_the_tab_asks_over_a_number_still_in_its_field() {
+        let (mut driver, page) = opened("web-review-typed-number");
+        type_width(&mut driver, "35");
+        driver.settle().expect("settles");
+        assert!(driver.shows("35"), "the premise\n{}", driver.dump());
+        assert!(page.asks_before_leaving(), "{}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("pressed");
+        assert!(!page.asks_before_leaving(), "let go: {}", driver.dump());
+    }
+
+    /// **A value field merely entered holds nothing typed**, where it
+    /// shows its number and where its edit opens on an expression it does
+    /// not show.
+    #[test]
+    fn a_field_only_entered_is_nothing_to_lose() {
+        let (mut driver, page) = in_page("web-review-entered");
+        rectangle(&mut driver);
+        for expression in [None, Some("2*10 mm")] {
+            if let Some(expression) = expression {
+                type_width(&mut driver, expression);
+                driver
+                    .key(egui::Key::Enter, egui::Modifiers::NONE)
+                    .expect("pressed");
+                assert!(!driver.dump().contains("is not"), "{}", driver.dump());
+            }
+            enter_width(&mut driver);
+            driver.settle().expect("settles");
+            assert_eq!(
+                driver.dump().contains("2.0 * 10 mm"),
+                expression.is_some(),
+                "the premise: the edit is open on its own text\n{}",
+                driver.dump()
+            );
+            page.chosen("ring.pncad", document(0).as_bytes());
+            driver.settle().expect("settles");
+            assert!(driver.shows("Open it"), "{}", driver.dump());
+            assert!(
+                !driver.dump().contains("typed in a field"),
+                "{}",
+                driver.dump()
+            );
+            click(&mut driver, "Cancel");
+        }
+    }
+
+    /// **What a create form's fields hold is asked about when the tab
+    /// closes**, each by itself: a new variable's name and New…'s name.
+    /// Open… keeps them, so it opens unasked and only the tab asks.
+    #[test]
+    fn closing_the_tab_asks_over_what_a_create_form_holds() {
+        for (door, typed) in [("New variable…", "wall_gap"), ("New…", "bracket")] {
+            let (mut driver, page) = opened("web-review-typed-form");
+            click(&mut driver, door);
+            driver.type_text(typed).expect("typed");
+            driver.settle().expect("settles");
+            assert!(driver.shows(typed), "the premise\n{}", driver.dump());
+            assert!(page.asks_before_leaving(), "{door} {}", driver.dump());
+            page.chosen("ring.pncad", document(0).as_bytes());
+            driver.settle().expect("settles");
+            assert!(!driver.shows("Open it"), "{door} {}", driver.dump());
+            assert!(driver.shows(typed), "{door} kept\n{}", driver.dump());
+            assert!(page.asks_before_leaving(), "{door} {}", driver.dump());
+        }
+    }
+
+    /// **Where the person moved things in the view is not asked about**:
+    /// it is a way of looking, as the camera is, so over a document read
+    /// from a file a chosen file opens at once and the tab closes.
+    #[test]
+    fn a_chosen_file_over_moves_in_the_view_asks_nothing() {
+        let (mut driver, page) = opened("web-review-moves");
+        move_in_view(&mut driver);
+        assert!(!page.asks_before_leaving(), "{}", driver.dump());
+        page.chosen("ring.pncad", document(0).as_bytes());
+        driver.settle().expect("settles");
+        assert!(!driver.shows("Open it"), "{}", driver.dump());
+        assert!(driver.shows("ring"), "opened: {}", driver.dump());
+    }
+
+    /// **Nor is a number typed for one**, which the view takes as it is
+    /// typed: however it is spelled, the field holds nothing more.
+    #[test]
+    fn a_number_typed_for_a_move_in_the_view_is_nothing_to_lose() {
+        let (mut driver, page) = opened("web-review-typed-move");
+        let field = probe_box(&mut driver);
+        driver
+            .click_at(
+                field,
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("clicked");
+        driver
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
+            .expect("select all");
+        driver.type_text("12.50").expect("typed");
+        driver.settle().expect("settles");
+        assert!(driver.shows("12.50"), "the premise\n{}", driver.dump());
+        assert!(driver.session().display().holds_frames(), "taken");
+        assert!(!page.asks_before_leaving(), "{}", driver.dump());
+    }
+
+    /// **Keeping the document says nothing of the download**: whatever
+    /// the question named, a Cancel leaves the download the only copy, so
+    /// the tab still asks and the View pane still names it.
+    #[test]
+    fn a_cancel_does_not_settle_the_download() {
+        for typed in [None, Some("3 furlongs")] {
+            let (mut driver, page) = in_page("web-review-cancel-for-text");
+            rectangle(&mut driver);
+            click(&mut driver, "Save As…");
+            if let Some(typed) = typed {
+                type_width(&mut driver, typed);
+                click(&mut driver, "Open…");
+            }
+            page.chosen("ring.pncad", document(0).as_bytes());
+            driver.settle().expect("settles");
+            assert_eq!(
+                driver.dump().contains("typed in a field"),
+                typed.is_some(),
+                "the premise"
+            );
+            click(&mut driver, "Cancel");
+            assert_eq!(
+                driver.session().kept(),
+                viewer::session::Kept::Handed,
+                "{}",
+                driver.dump()
+            );
+            assert!(page.asks_before_leaving(), "{}", driver.dump());
+            if !driver.shows("handed to the browser as a download") {
+                click(&mut driver, "View");
+            }
+            assert!(
+                driver.shows("handed to the browser as a download"),
+                "{}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **A question that grows under the pointer keeps its buttons where
+    /// they were**: a name typed over a document its file holds commits
+    /// from the keyboard, and one short sentence becomes a longer one.
+    #[test]
+    fn the_buttons_stay_when_the_question_grows() {
+        let (mut driver, page) = opened("web-review-question-grows");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        driver.type_text("z").expect("typed");
+        page.chosen("ring.pncad", document(0).as_bytes());
+        driver.settle().expect("settles");
+        driver.hover("Open it", 0).expect("hovered");
+        driver.settle().expect("settles");
+        let stood = driver.find("Open it", 0).expect("drawn");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("pressed");
+        driver.settle().expect("settles");
+        assert_eq!(driver.find("Open it", 0).expect("drawn"), stood);
+        assert!(
+            driver.dump().contains("changes that no file holds"),
+            "the new loss is on screen\n{}",
+            driver.dump()
+        );
+    }
+
+    /// **A name typed back to what it was is nothing to lose**, though
+    /// its field still has the keyboard.
+    #[test]
+    fn a_name_typed_back_is_nothing_to_lose() {
+        let (mut driver, page) = opened("web-review-typed-back");
+        let text = driver.session().document_text().expect("saves");
+        assert!(text.contains("\"Profile 1\""), "the premise: {text}");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        for (text, asks) in [("lid", true), ("Profile 1", false)] {
+            driver
+                .key(egui::Key::A, egui::Modifiers::COMMAND)
+                .expect("select all");
+            driver.type_text(text).expect("typed");
+            driver.settle().expect("settles");
+            assert_eq!(
+                page.asks_before_leaving(),
+                asks,
+                "{text}\n{}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **A document undone to the empty one it started as holds nothing
+    /// to lose**, downloaded on the way or not.
+    #[test]
+    fn a_document_undone_to_its_start_is_not_asked_about() {
+        for downloaded in [false, true] {
+            let (mut driver, page) = in_page("web-review-undone-to-start");
+            let start = driver.session().committed_doc().clone();
+            click(&mut driver, "Add");
+            click(&mut driver, "New profile");
+            if downloaded {
+                click(&mut driver, "Save As…");
+            }
+            click(&mut driver, "Undo");
+            assert_eq!(driver.session().committed_doc(), &start, "the premise");
+            assert!(
+                !page.asks_before_leaving(),
+                "downloaded: {downloaded}\n{}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **A label typed in a tool that was then cancelled is let go of
+    /// with it**: no field on screen holds it.
+    #[test]
+    fn a_cancelled_tools_label_is_not_asked_about() {
+        let (mut driver, page) = opened("web-review-cancelled-label");
+        click(&mut driver, "Combine");
+        click(&mut driver, "Boolean tool…");
+        click(&mut driver, "Union 1");
+        driver.type_text("lid").expect("typed");
+        driver.settle().expect("settles");
+        assert!(driver.dump().contains("lid"), "{}", driver.dump());
+        assert!(page.asks_before_leaving(), "typed in the open form");
+        click(&mut driver, "Cancel");
+        assert!(!driver.dump().contains("lid"), "{}", driver.dump());
+        assert!(!page.asks_before_leaving(), "{}", driver.dump());
     }
 }

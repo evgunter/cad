@@ -7,12 +7,12 @@
 
 use eframe::egui;
 
-use super::leave::Leave;
 use super::{Control, UNTITLED, ViewerApp, save_as_file_name};
 use crate::frame;
+use crate::loss::Goes;
 use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
 use crate::platform::Folders;
-use crate::session::Refusal;
+use crate::session::{Refusal, SessionOp};
 
 /// What a control asked of the page this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,7 +124,7 @@ impl ViewerApp {
             }
         }
         if let Some(page) = &self.page {
-            page.ask_before_leaving(!self.losses().is_empty());
+            page.ask_before_leaving(!self.losses(ctx, Goes::Everything).is_empty());
         }
     }
 
@@ -163,10 +163,10 @@ impl ViewerApp {
     }
 
     /// **Take what the page has answered since the last frame.**
-    pub(super) fn take_page_answers(&mut self) {
+    pub(super) fn take_page_answers(&mut self, ops: &mut Vec<SessionOp>) {
         while let Some(answer) = self.page.as_ref().and_then(|page| page.poll()) {
             match answer {
-                PageAnswer::Chosen(file) => self.file_chosen(&file),
+                PageAnswer::Chosen(file) => self.file_chosen(&file, ops),
                 PageAnswer::Copied(Ok(())) => self.notices.push(document_news(
                     "the document's text is on the clipboard".to_owned(),
                 )),
@@ -176,17 +176,17 @@ impl ViewerApp {
     }
 
     /// **A chosen file**: read once, then opened
-    /// ([`ViewerApp::leave`]). One that does not read as a document is
+    /// ([`ViewerApp::settle_leaving`]). One that does not read as a document is
     /// refused and replaces nothing, a question about an earlier one
     /// included.
-    fn file_chosen(&mut self, file: &HandedFile) {
+    fn file_chosen(&mut self, file: &HandedFile, ops: &mut Vec<SessionOp>) {
         match self.session.read_handed(file) {
             Err(refusal) => {
                 let by = pncad::document::Speaker::of(self.session.committed_doc());
                 let said = frame::chosen_file_refused(&file.name, &refusal, by);
                 self.notices.push(said);
             }
-            Ok(read) => self.leave = Some(Leave::OpenHanded(read)),
+            Ok(read) => ops.push(SessionOp::OpenHanded(read)),
         }
     }
 }

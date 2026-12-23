@@ -206,8 +206,8 @@ fn a_create_form_proposes_kind_n_counted_among_that_kinds_nodes() {
     let doc = relabelled(&doc, profile, "Extrude 5", tol);
     assert_eq!(
         proposal(&doc).as_deref(),
-        Some("Extrude 5"),
-        "a profile's label is not an extrude's"
+        Some("Extrude 6"),
+        "a label any node carries is taken, whatever its kind"
     );
     assert_eq!(
         proposed_label(&doc, "Ex\ttrude"),
@@ -470,6 +470,42 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::RepointPlacements { .. }
         | SessionOp::CreateLabelled { .. } => false,
     }
+}
+
+/// **Every create gesture selects what it makes**, over the gesture
+/// table's every-op roster, labelled or not: an op that creates a node
+/// selects it, but for the one a finding's button runs and Place, whose
+/// editor opens on what it made, and no other op selects. Red where a creation is left out of the rule.
+#[test]
+fn every_create_gesture_selects_the_node_it_makes() {
+    let dir = common::tempdir("node-labels-selects-roster");
+    let ops = crate::gesture_table::every_op(
+        pncad::document::RecipeNodeId::WORLD,
+        &dir.join("unused.pncad"),
+    );
+    std::fs::remove_dir_all(&dir).expect("the roster directory is removable");
+    let mut creations = 0;
+    for op in ops {
+        // A labelled creation follows the one it wraps, judged below.
+        if matches!(op, SessionOp::CreateLabelled { .. }) {
+            continue;
+        }
+        let selects = sampled_creation(&op)
+            && !matches!(
+                op,
+                SessionOp::AssertQuieting { .. } | SessionOp::Place { .. }
+            );
+        assert_eq!(op.selects_what_it_makes(), selects, "{op:?}");
+        if let Ok(creation) = Creation::of(op) {
+            creations += 1;
+            let labelled = SessionOp::CreateLabelled {
+                creation,
+                label: label("named"),
+            };
+            assert_eq!(labelled.selects_what_it_makes(), selects, "{labelled:?}");
+        }
+    }
+    assert!(creations > 0, "the roster holds creations");
 }
 
 /// **Every creating op, labelled, is one undo** — whichever commit door
@@ -782,6 +818,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
         "plane",
     );
