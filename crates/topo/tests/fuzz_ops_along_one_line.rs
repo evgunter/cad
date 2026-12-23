@@ -25,7 +25,8 @@
 //!   the slit, inside each half of it or past it, or whose edges lie in the
 //!   slab's top square across it. Seeds 7001 to 7300 hold 1800 ops.
 //! - `lumps_along_a_drums_ruling`: a cylinder against two lumps touching
-//!   along a ruling of its wall.
+//!   along a ruling of its wall. Its runs on the wall are closed by a
+//!   carried chord.
 //!
 //! The seeds are fixed ranges so that two trees read the same scenes. To
 //! compare, put this file (and its `mod` line in `all.rs`) in both trees,
@@ -395,34 +396,50 @@ fn slits_against_ends_and_crossings() {
     });
 }
 
+/// Two lumps touching along the ruling at `foot` whose unit direction is
+/// `along`, their corners in nine directions about it from `out`, the
+/// wall's normal there: none of the nine is that normal or its opposite.
+fn along_a_ruling(
+    seed: u64,
+    r: &mut Rng,
+    (foot, along, out): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+) -> Named {
+    let side = along.cross(out);
+    let corner = |k: usize, s: f64| {
+        let turn = 0.3 + f64::from(u32::try_from(k % 9).unwrap()) * std::f64::consts::TAU / 9.0;
+        let (sin, cos) = geom_core::Real::sin_cos(turn);
+        (s * cos, s * sin)
+    };
+    let lump = |(a, w): (usize, usize), s: f64, z: (f64, f64)| {
+        let profile = [(0.0, 0.0), corner(a, s), corner(a + w, s)];
+        (
+            format!("w{a}+{w}*{s}[{},{}]", z.0, z.1),
+            prism_at(
+                |[z, x, y]| foot + along * z + out * x + side * y,
+                &profile,
+                z,
+            ),
+        )
+    };
+    let z = r.of(&[(0.5, 1.5), (1.0, 2.5), (1.0, 4.0)]);
+    let (a, w) = (r.below(9), 1 + r.below(3));
+    let first = lump((a, w), 0.4, z);
+    let second = lump((a + w + 1 + r.below(3), 1), 0.35, z);
+    grown(seed, BooleanOp::Union, first, &second)
+}
+
 #[test]
 #[ignore = "a comparison of two trees; see the module docs for its run command"]
 fn lumps_along_a_drums_ruling() {
-    report(|seed, r, pose| {
-        // The drum's own pose is its rest: it is built there.
-        let _ = pose;
+    report(|seed, r, _| {
         let drum = topo::test_support::seamless_drum::<f64>(1.0, 3.0, t());
         let drum = topo::test_support::finished("a drum", drum, t());
-        // The ruling at azimuth 0.9, and nine directions about it, none
-        // the wall's normal or its tangent.
-        let (y, x) = geom_core::Real::sin_cos(0.9_f64);
-        let corner = |k: usize, s: f64| {
-            let turn = 1.2 + f64::from(u32::try_from(k % 9).unwrap()) * std::f64::consts::TAU / 9.0;
-            let (sin, cos) = geom_core::Real::sin_cos(turn);
-            (x + s * cos, y + s * sin)
-        };
-        let lump = |(a, w): (usize, usize), s: f64, z: (f64, f64)| {
-            let profile = [(x, y), corner(a, s), corner(a + w, s)];
-            (
-                format!("w{a}+{w}*{s}[{},{}]", z.0, z.1),
-                prism_at(|[z, x, y]| Point3::new(x, y, z), &profile, z),
-            )
-        };
-        let z = r.of(&[(0.5, 1.5), (1.0, 2.5), (1.0, 3.5)]);
-        let (a, w) = (r.below(9), 1 + r.below(3));
-        let first = lump((a, w), 0.4, z);
-        let second = lump((a + w + 1 + r.below(3), 1), 0.35, z);
-        let lumps = grown(seed, BooleanOp::Union, first, &second);
-        [("drum".to_string(), drum), lumps]
+        let (sin, cos) = geom_core::Real::sin_cos(0.9_f64);
+        let ruling = (
+            Point3::new(cos, sin, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(cos, sin, 0.0),
+        );
+        [("drum".to_string(), drum), along_a_ruling(seed, r, ruling)]
     });
 }

@@ -9,6 +9,10 @@
 //! no join minted them. Where the lumps reach past the ring's end and stop
 //! inside it, each of the ring's two edges is divided there, and the two
 //! vertices sit at one place on two point keys.
+//!
+//! Two lumps touching along a ruling of a cylinder's wall make such a run
+//! on the wall, closed by a chord carried along the ruling, and past two
+//! arcs one join minted.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -129,4 +133,76 @@ fn two_lumps_touching_up_to_a_slits_end_build_in_every_op() {
 #[test]
 fn two_lumps_touching_from_inside_a_slit_past_its_end_build_in_every_op() {
     builds_in_every_op(&SCENES[1]);
+}
+
+/// **Two lumps touching along a ruling of a drum's wall build in every
+/// op**, in both orders, tier 3. The drum is of radius 1 and height 3; the
+/// lumps' corners stand about the ruling at azimuth 0.9, at `40°` steps
+/// from `0.3` past the wall's normal. The six volumes agree on one overlap,
+/// which is the closed form's.
+#[test]
+fn two_lumps_touching_along_a_drums_ruling_build_in_every_op() {
+    let drum = topo::test_support::finished(
+        "the drum",
+        topo::test_support::seamless_drum::<f64>(1.0, 3.0, t()),
+        t(),
+    );
+    let (y, x) = 0.9_f64.sin_cos();
+    let corner = |k: f64, s: f64| {
+        let (sin, cos) = (1.2 + k * std::f64::consts::TAU / 9.0).sin_cos();
+        (x + s * cos, y + s * sin)
+    };
+    let of = |what: &str, r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(b)) => {
+            assert_eq!(validate_geometric(&b.body, t()), Ok(()), "{what}: tier 3");
+            let v = topo::test_support::pinned_volume("the result", &b.body, t()).volume;
+            (b.body, v)
+        }
+        other => panic!("{what}: builds, got {other:?}"),
+    };
+    // The area of the part of the triangle at the ruling, `s` along the
+    // directions `k` and `k + 1`, that lies in the unit disc, summed over
+    // rays from the ruling: each runs in the disc as far as its chord.
+    let in_disc = |k: f64, s: f64| {
+        let n = 20_000;
+        let step = std::f64::consts::TAU / 9.0;
+        let h = step / f64::from(n);
+        (0..n)
+            .map(|i| {
+                let from_first = (f64::from(i) + 0.5) * h;
+                let side = s * (step / 2.0).cos() / (from_first - step / 2.0).cos();
+                let chord = -2.0 * (0.3 + k * step + from_first).cos();
+                side.min(chord.max(0.0)).powi(2) * 0.5 * h
+            })
+            .sum::<f64>()
+    };
+    let [first, second] = [(6.0, 0.4), (1.0, 0.35)];
+    let lump = |(k, s): (f64, f64)| {
+        use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
+        let mut b = Body::<f64>::new();
+        prism_ops(
+            &mut b,
+            &[(x, y), corner(k, s), corner(k + 1.0, s)],
+            (0.5, 1.5),
+            |x, y, z| geom_core::Point3::new(x, y, z),
+            FaceGeometry::Certified,
+            t(),
+        );
+        describe_as_intersections(&mut b, t());
+        finished("a lump", b, t())
+    };
+    let (lumps, vl) = of("the lumps", union(&lump(first), &lump(second), t()));
+    let vd = 3.0 * std::f64::consts::PI;
+    let vi = in_disc(first.0, first.1) + in_disc(second.0, second.1);
+    for (what, r, want) in [
+        ("drum ∪ lumps", union(&drum, &lumps, t()), vd + vl - vi),
+        ("lumps ∪ drum", union(&lumps, &drum, t()), vd + vl - vi),
+        ("drum ∖ lumps", subtract(&drum, &lumps, t()), vd - vi),
+        ("lumps ∖ drum", subtract(&lumps, &drum, t()), vl - vi),
+        ("drum ∩ lumps", intersect(&drum, &lumps, t()), vi),
+        ("lumps ∩ drum", intersect(&lumps, &drum, t()), vi),
+    ] {
+        let (_, v) = of(what, r);
+        assert!((v - want).abs() < 1e-6, "{what}: volume {v}, want {want}");
+    }
 }
