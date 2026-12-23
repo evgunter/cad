@@ -160,7 +160,8 @@ defects.
   it holds up nothing else.
 - **CI's mode: how sparing programs are with runners follows how short
   runners are** (Ev, 2026-12-23). `python3 scripts/ci-busy.py status`
-  says which mode is on, and `queue` measures the wait for a runner.
+  says which mode is on, `queue` measures the wait for a runner, and
+  `demand` estimates the runners wanted with nobody holding back.
   - **Normal.** Mark a PR ready whenever its gate would tell you
     something.
   - **Mindful: stop what wastes a runner, and keep what finds breaks.**
@@ -169,7 +170,8 @@ defects.
     `closure.yml` runs.
   - **Busy: runners go to gates and to little else.** As in mindful, and
     `closure.yml` runs nothing, so a break in a dependent crate is found
-    by the nightly. Prefer a local run, in the lane's own cloud session
+    by the nightly. Its runs already queued stand down by themselves.
+    Prefer a local run, in the lane's own cloud session
     where that holds up nothing, by section 2 of
     `docs/prompts/implementer-discipline.md`. Merge on it without
     waiting for the hosted one.

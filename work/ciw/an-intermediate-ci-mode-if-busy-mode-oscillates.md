@@ -2,15 +2,16 @@
 id: an-intermediate-ci-mode-if-busy-mode-oscillates
 kind: issue
 title: If CI's busy mode oscillates, add a mode between busy and normal
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-23
+pr: 10007
 ---
 
 The idea came up in the COINCIDE session's chat on 2026-12-23. It is not needed
-while busy mode stays off, or goes on now and then. `scripts/ci-busy.py on` and
-`off` point here.
+while busy mode stays off, or goes on now and then.
 
 **When to take it up.** Busy mode is turned on again soon after it was turned
 off: agents stop conserving CI, and the queue comes back. The switch's history is
@@ -55,3 +56,23 @@ runner; at most 40 ran at once.
 - **What replaced runs took**: 59% of PR gates' runner time in normal mode went
   to runs a later push replaced, and 53% over 03:00Z to 06:02Z in busy mode. The
   habit of staying in draft had not spread in its first three hours.
+
+## Closed (2026-12-23): built as mindful mode (PR 10007)
+
+`scripts/ci-busy.py busy | mindful | normal` sets the mode, `demand` estimates
+the runners wanted with nobody holding back, and the nightly's `busy-mode` job
+goes red in mindful mode if the day's busiest 3 hours wanted 34 or fewer. A
+`closure` run created before busy mode came on stands down when it starts.
+
+`demand` for the 24 hours to 13:02Z on 2026-12-23: the busiest 3 hours (from
+10:02Z) asked for 34 runners and wanted about 55, in 457 API calls and 60 s.
+
+- **Its scatter.** Replayed with 40 different samples of the same day, the total
+  wanted had a standard deviation of 9%.
+- **It reads higher than the hand count above.** For 05:02Z to 06:02Z it gives 40
+  asked for and 54 wanted. Every job of that hour read gives 35 in use, and about
+  50 wanted at the hour's own mean prices (26 draft gates at 15.5 minutes, 67
+  `closure` runs at 7.7).
+- **A change of mode inside the window blurs it.** The share of PRs in draft is
+  taken over the whole window, and it was near 0 before busy mode and half at
+  the end of that day.
