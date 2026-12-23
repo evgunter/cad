@@ -233,7 +233,8 @@ use geom_brep::curve_face::line_quadric::{
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
 
-use crate::pcurves::{ChainSideUnread, PIECE_VISITS, Side};
+use crate::chain_parity::{ChainSideUnread, Side};
+use crate::pcurves::PIECE_VISITS;
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};

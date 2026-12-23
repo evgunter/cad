@@ -9,13 +9,16 @@
 //! (`crate::injective`'s `SphereChain::winding`, whose docs say why).
 
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
+    AttemptEnd, Detached, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
 };
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
-use crate::pcurves::{ChainSideStop, ChainSideUnread, PIECE_DEPTH, Side};
 use crate::validate::decide;
+
+/// How many times a piece of a chain is halved before a point it
+/// is not clear of reads near it: a work bound, read as `Near`.
+pub(crate) const PIECE_DEPTH: usize = 52;
 
 /// The query a closed chain is read against ([`ray_parity_as`]): the
 /// point its ray leaves from, and the rectangle it stands for (a point's
@@ -92,47 +95,149 @@ pub(crate) trait ChainPiece<T: Real>: Clone {
     fn halves(&self) -> (Self, Self);
 }
 
+/// Where a query lies against a closed chain in the chart's cover: an
+/// outer loop the ring rule reads, or a spline face's trim.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Side {
+    /// Inside, decided.
+    In,
+    /// Outside, decided.
+    Out,
+    /// Undecided.
+    Near(ChainSideUnread),
+}
+
+/// **Why a point's side of a closed chain is not read**
+/// ([`crate::pcurves::RingPlacementError::Undecided`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChainSideUnread {
+    /// A decision in band.
+    InBand(Indeterminate),
+    /// The reading stopped on no decision, with nothing shown of the
+    /// clearance.
+    Stopped(ChainSideStop),
+}
+
+impl ChainSideUnread {
+    /// The in-band decision, if one stopped the reading.
+    #[must_use]
+    pub const fn in_band(self) -> Option<Indeterminate> {
+        match self {
+            Self::InBand(diag) => Some(diag),
+            Self::Stopped(_) => None,
+        }
+    }
+}
+
+/// What stopped a reading of a point's side that met no decision in band
+/// ([`ChainSideUnread::Stopped`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChainSideStop {
+    /// A piece of the chain reaches the point, or its box over the
+    /// parameter box does, and no halving parted them.
+    Within,
+    /// A work bound: the pieces, halvings or copies a reading may ask.
+    Work,
+    /// No window round the point has lever arms and a way out past the
+    /// band (a sphere ring stored on the twin sheet, past the pole rows).
+    NoWindow,
+    /// A value the reading takes has no finite bracket: a piece's box or
+    /// end, the point, a period or the chain's reach.
+    NoBracket,
+}
+
+/// **The decision in band a reading may yet decide past**: the first one
+/// it met, its run held off the open frame until the reading decides past
+/// it or ends on it. So an escalation leaves the frame only at the site
+/// that decided past it: a channel in band at the piece whose other
+/// channel or halves are decided, a window's arm at a narrower window's, a
+/// copy at a copy read in. One met anywhere else in a reading stays on the
+/// frame, and the reader door refuses an answer beside it
+/// ([`read_in_turn`]).
+#[derive(Default)]
+pub(crate) struct Pending(Option<(Indeterminate, Detached)>);
+
+impl Pending {
+    /// What `read` reads, its run held where `in_band` says that it ended
+    /// on a decision in band. A second one's run is not held: the first
+    /// speaks for what the reading has not decided, and whatever decides
+    /// past the first decides past both.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, inside the attempt: a step in band is held until the reading decides past it or ends on it"
+    )]
+    pub(crate) fn read<R>(
+        &mut self,
+        read: impl FnOnce() -> R,
+        in_band: impl FnOnce(&R) -> Option<Indeterminate>,
+    ) -> R {
+        let (read, run) = detached(read);
+        match in_band(&read) {
+            Some(diag) if self.0.is_none() => self.0 = Some((diag, run)),
+            Some(_) => splice_superseded(run),
+            None => splice(run),
+        }
+        read
+    }
+
+    /// The reading decided past it, or ended on something else: it is
+    /// superseded.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, inside the attempt: a step in band a definite step decided past"
+    )]
+    pub(crate) fn past(self) {
+        if let Some((_, run)) = self.0 {
+            splice_superseded(run);
+        }
+    }
+
+    /// The side undecided on it, its run back on the frame; `None` where
+    /// nothing was in band.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, inside the attempt: the step in band the reading ended on"
+    )]
+    pub(crate) fn in_band(self) -> Option<Side> {
+        self.0.map(|(diag, run)| {
+            splice(run);
+            Side::Near(ChainSideUnread::InBand(diag))
+        })
+    }
+
+    /// The reading ended here: on it, or on `stop` where nothing was in
+    /// band.
+    pub(crate) fn stops(self, stop: ChainSideStop) -> Side {
+        self.in_band()
+            .unwrap_or(Side::Near(ChainSideUnread::Stopped(stop)))
+    }
+}
+
 /// **One point's side of one chain, read through the reader door**
 /// ([`read_in_turn`]) as the question `question`: the record holds the side
 /// once, inside `Negative` and outside `Positive`, and nothing of how far
-/// `read` halved or which channel cleared a piece. A side no reading
-/// settled leaves one escalation, the question's, where it stopped on a
-/// margin, and nothing where it stopped on none ([`ChainSideUnread::Stopped`]),
-/// which its caller refuses.
+/// `read` halved or which channel cleared a piece. A side that ended on a
+/// decision in band leaves one escalation, the question's, on that margin.
+/// One that stopped on no margin ([`ChainSideUnread::Stopped`]) leaves
+/// nothing: its caller is handed what stopped it, and owes a refusal, or
+/// the end of its own attempt, and never an answer that rests on it.
 ///
-/// **Why an answer drops what `read` kept in band.** `read` answers only
-/// off definite readings: each piece decided clear in some channel, itself
-/// or both its halves, over a window whose arms and way out are decided.
-/// So a clearance in band is one the other channel or the halves decided
-/// past, an arm in band one a narrower window's decided past, and, of a
-/// query's copies, one in band beside a copy read in is not asked: one
-/// copy in is in, whatever the others read. An `Out` asks every copy.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, inside the attempt: the walk's own frame, spliced where it did not answer, superseded where every piece settled on a definite reading"
-)]
+/// `read` decides past its own steps in band ([`Pending`]), so its frame
+/// holds none where it answers or stops on no margin. One it left there
+/// would be recorded beside the answer, which the door does not certify,
+/// or would name the side undecided on it.
 pub(crate) fn read_side(question: &'static str, read: impl FnOnce() -> Side) -> Side {
     let read: Result<_, core::convert::Infallible> = read_in_turn(question, [read], |read| {
-        let (side, run) = detached(read);
-        match side {
-            Side::In | Side::Out => {
-                splice_superseded(run);
-                Ok(Ok(if matches!(side, Side::In) {
-                    Sign::Negative
-                } else {
-                    Sign::Positive
-                }))
-            }
-            Side::Near(why) => {
-                splice(run);
-                Ok(Err(Ended {
-                    ending: why
-                        .in_band()
-                        .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
-                    report: why,
-                }))
-            }
-        }
+        Ok(match read() {
+            Side::In => Ok(Sign::Negative),
+            Side::Out => Ok(Sign::Positive),
+            Side::Near(why) => Err(Ended {
+                ending: why
+                    .in_band()
+                    .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+                report: why,
+            }),
+        })
     });
     let Ok(read) = read;
     match read {
@@ -142,7 +247,7 @@ pub(crate) fn read_side(question: &'static str, read: impl FnOnce() -> Side) -> 
         Err(Unanswered::Escalated { escalation, .. }) => {
             Side::Near(ChainSideUnread::InBand(escalation))
         }
-        // reader_door: door — no margin to record: the side undecided, the caller's to refuse
+        // reader_door: door — no margin to record: what stopped the side, the caller's to refuse
         Err(Unanswered::Unrecorded { attempts }) => match attempts[..] {
             [(_, why)] => Side::Near(why),
             _ => unreachable!("one attempt was asked"),
@@ -210,14 +315,15 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
         let Some(b) = piece.boxed(q) else {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket));
         };
-        let mut diag = None;
-        let mut clear = false;
-        for (g, arm) in [(b.gap[0], au), (b.gap[1], av)] {
-            match g.decide(name, arm, band) {
-                Ok(Sign::Positive) => clear = true,
-                Ok(_) => {}
-                Err(d) => diag = diag.or(Some(d)),
-            }
+        let mut pending = Pending::default();
+        let channels = pending.read(
+            || [(b.gap[0], au), (b.gap[1], av)].map(|(g, arm)| g.decide(name, arm, band)),
+            |channels| channels.iter().find_map(|read| read.err()),
+        );
+        let clear = channels.contains(&Ok(Sign::Positive));
+        if clear {
+            // The other channel, in band, is decided past by this one.
+            core::mem::take(&mut pending).past();
         }
         let (s, e) = piece.ends();
         let held = |k: usize| {
@@ -227,7 +333,7 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
         let extent @ [(u0, u1), (v0, v1)] = [held(0), held(1)];
         // An end with no place is no piece to count.
         if s.iter().chain(&e).any(|x| x.is_nan()) {
-            return Side::Near(ChainSideUnread::of(diag, ChainSideStop::NoBracket));
+            return pending.stops(ChainSideStop::NoBracket);
         }
         if clear {
             if v0 > rv1 || v1 < rv0 || u1 < ru0 {
@@ -247,8 +353,10 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
             } else {
                 ChainSideStop::Work
             };
-            return Side::Near(ChainSideUnread::of(diag, stop));
+            return pending.stops(stop);
         }
+        // An answer decides both halves clear, and so past the whole.
+        pending.past();
         let (l, r) = piece.halves();
         stack.push((r, depth + 1));
         stack.push((l, depth + 1));

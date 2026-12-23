@@ -2624,12 +2624,13 @@ Flagged, NOT fixed here (dispositions):
   `topo/src/pcurves_rings.rs` `reference_point`: the azimuth's lever at
   each of a ring's sampled points, under `ring_place_arm`, in metres.
   It ranks the points and picks the one a ring is placed by. What keeps
-  it off the logged doors is that no answer rests on the pick: a ring
-  meets no edge of its face, so every point of it is placed by the same
-  shift. The pick decides only whether the reading that follows settles,
-  and that reading takes its own arms, logged. Logged, a sample beside a
-  pole whose lever is in band would leave an escalation on a ring that
-  was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
+  it off the logged doors is that no answer rests on the pick: two loops
+  of a face do not cross, though they may touch, so every point of a ring
+  is placed by the same shift (the module's docs). The pick decides only
+  whether the reading that follows settles, and that reading decides its
+  own arms inside the question `ring_place_side`, whose answer the log
+  holds. Logged, a sample beside a pole whose lever is in band would leave
+  an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
 

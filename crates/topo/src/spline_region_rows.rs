@@ -5,10 +5,10 @@
 
 use super::{Caps, Reading, Side, Trim, bezier_cells, read, read_capped};
 use crate::body::Body;
+use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use crate::pcurves::{ChainSideStop, ChainSideUnread};
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::KnotVector;
@@ -2242,4 +2242,81 @@ fn a_spline_faces_stations_read_on_its_own_chart() {
     let region = |uv| crate::cell_region::station_region(&body, face, uv, band());
     assert_eq!(region((0.5, 0.5)), Some(FaceContainment::In));
     assert_eq!(region((0.02, 0.5)), Some(FaceContainment::Out));
+}
+
+/// **A rectangle across a trim's edge, as a ray's crossing is placed by
+/// one, is stopped on no margin**, and stays so where a far shelf of the
+/// trim is in band of its level and cleared along `u`.
+#[test]
+fn a_rectangle_across_the_trim_keeps_its_cause_through_the_door() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let r = 1e-6;
+    let read = |shelf: f64| {
+        let l = [
+            [0.1, 0.1],
+            [0.9, 0.1],
+            [0.9, shelf],
+            [0.6, shelf],
+            [0.6, 0.9],
+            [0.1, 0.9],
+        ]
+        .map(super::Piece::vertex);
+        let l = (0..6)
+            .map(|k| super::Piece::segment(l[k], l[(k + 1) % 6]))
+            .collect();
+        let unit = super::Rect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        };
+        let trim = Trim::from_pieces(l, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+        let at = super::Rect {
+            u: (0.1 - r, 0.1 + r),
+            v: (0.37 - r, 0.37 + r),
+        };
+        trim.place(&cells, at, b)
+    };
+    let within = |s: &Side| {
+        matches!(
+            s,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+        )
+    };
+    assert!(within(&read(0.5)), "no shelf near its level");
+    // The chart is one metre per unit of `v`.
+    assert!(
+        within(&read(0.37 + r + 0.5 * b.escalate())),
+        "a shelf in band of its level"
+    );
+}
+
+/// **A ring whose first node has no box is on the record as unread**
+/// ([`Trim::with_rings`]): a coordinate with no value.
+#[test]
+fn a_trims_ring_with_no_box_is_on_the_record() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+    let blind = [f64::NAN, 1.0, 1.0];
+    let ring = vec![super::Piece::segment(blind, blind)];
+    assert!(ring[0].start_box().is_none(), "the node has no box");
+    let bracket = geom_core::k_stats::Bracket::open();
+    let placed = trim.with_rings(&cells, vec![crate::spline_trim::Chain::stated(ring)], b);
+    let log = bracket.finish();
+    assert!(placed.is_none());
+    assert_eq!(
+        log.escalations
+            .iter()
+            .map(|e| e.source.predicate)
+            .collect::<Vec<_>>(),
+        [Some("ring_place_unread")]
+    );
 }

@@ -86,14 +86,15 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use crate::body::Body;
-use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as, read_side};
+use crate::chain_parity::{
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side, gap,
+    ray_parity_as, read_side,
+};
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::live::proven;
-use crate::pcurves::{
-    ChainSideStop, ChainSideUnread, Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap,
-};
+use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
 
 /// A chart window's inf-side lever arm, gated as a length.
@@ -2143,9 +2144,17 @@ impl<S: Decide<Value = S>> Trim<S> {
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
         let mut allowance = self.allowance;
+        // A box with no value is an unread clearance, the ring's own.
+        const NO_BOX: Result<Shift, RingMiss> = Err(RingMiss::Undecided(ChainSideUnread::Stopped(
+            ChainSideStop::NoBracket,
+        )));
         for ring in rings {
-            let start = ring.pieces.first()?.start_box()?;
-            let read = self.ring_shift(cells, (start, ring.allowance), band);
+            let Some(first) = ring.pieces.first() else {
+                unreachable!("a chain read is not empty")
+            };
+            let read = first.start_box().map_or(NO_BOX, |start| {
+                self.ring_shift(cells, (start, ring.allowance), band)
+            });
             let shift = crate::pcurves::recorded::<S>(read, band).ok()?;
             // One, not their sum: a query is read clear of each piece by
             // itself ([`Self::charged`]).
@@ -2159,7 +2168,10 @@ impl<S: Decide<Value = S>> Trim<S> {
             ];
             pieces.extend(ring.pieces.iter().map(|p| p.shifted(d)));
         }
-        let reach = Self::reach_of(&pieces)?;
+        let Some(reach) = Self::reach_of(&pieces) else {
+            crate::pcurves::recorded::<S>(NO_BOX, band).ok()?;
+            unreachable!("a clearance nothing read is poison")
+        };
         Some(Self {
             pieces,
             reach,
@@ -2271,7 +2283,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             }
         };
         let reach = (room(su, du), room(sv, dv));
-        let mut pending = None;
+        let mut pending = Pending::default();
         for halving in 0..HALVINGS {
             let scale = f64::from(1u32 << halving);
             let (ru, rv) = (reach.0 / scale, reach.1 / scale);
@@ -2280,26 +2292,28 @@ impl<S: Decide<Value = S>> Trim<S> {
                 v: (q.v.0 - rv, q.v.1 + rv),
             };
             let Some(window) = window.overlap(self.domain) else {
-                return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow));
+                return pending.stops(ChainSideStop::NoWindow);
             };
             let [ou, ov] = self.origin_value();
-            let arms = match window_arms(cells, window.shifted(ou, ov), band) {
-                Ok(arms) => arms,
-                Err(diag) => {
-                    pending = pending.or(diag);
-                    continue;
-                }
-            };
+            let arms = pending.read(
+                || window_arms(cells, window.shifted(ou, ov), band),
+                |arms| arms.as_ref().err().copied().flatten(),
+            );
+            let Ok(arms) = arms else { continue };
             // A path from `q` out of the window is at least the window's
             // way out long, so every piece's clearance is at most that:
             // it is decided past the band once, here. A narrower window
             // only shortens it, so past here a halving is for an arm
             // alone.
-            if let Err(diag) = self.exits_clear(q, window, arms, band) {
-                return Side::Near(ChainSideUnread::of(
-                    diag.or(pending),
-                    ChainSideStop::NoWindow,
-                ));
+            match self.exits_clear(q, window, arms, band) {
+                // This window's arms are decided, so no wider one's is asked.
+                Ok(()) => pending.past(),
+                // A wider window's arm in band may have left the room.
+                Err(None) => return pending.stops(ChainSideStop::NoWindow),
+                Err(Some(diag)) => {
+                    pending.past();
+                    return Side::Near(ChainSideUnread::InBand(diag));
+                }
             }
             return if copies {
                 self.copies(at, arms, band)
@@ -2307,7 +2321,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 self.copy(at, arms, band)
             };
         }
-        Side::Near(ChainSideUnread::of(pending, ChainSideStop::NoWindow))
+        pending.stops(ChainSideStop::NoWindow)
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2379,24 +2393,35 @@ impl<S: Decide<Value = S>> Trim<S> {
         if us.len() * vs.len() > COPIES {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
-        let mut near = None;
+        // A copy in band is decided past where another reads in: one copy in
+        // is in, whatever the others read. The first in band is reported,
+        // ahead of any stop.
+        let (mut pending, mut stopped) = (Pending::default(), None);
         for &du in &us {
             for &dv in &vs {
-                match (self.copy(q.shifted(du, dv), arms, band), near) {
-                    (Side::In, _) => return Side::In,
-                    // The first in-band decision, ahead of any stop.
-                    (Side::Out, _) | (Side::Near(_), Some(ChainSideUnread::InBand(_))) => {}
-                    (Side::Near(why @ ChainSideUnread::InBand(_)), _) | (Side::Near(why), None) => {
-                        near = Some(why);
+                let side = pending.read(
+                    || self.copy(q.shifted(du, dv), arms, band),
+                    |side| match side {
+                        Side::Near(why) => why.in_band(),
+                        Side::In | Side::Out => None,
+                    },
+                );
+                match side {
+                    Side::In => {
+                        pending.past();
+                        return Side::In;
                     }
-                    (
-                        Side::Near(ChainSideUnread::Stopped(_)),
-                        Some(ChainSideUnread::Stopped(_)),
-                    ) => {}
+                    Side::Near(ChainSideUnread::Stopped(stop)) => {
+                        stopped = stopped.or(Some(stop));
+                    }
+                    Side::Out | Side::Near(ChainSideUnread::InBand(_)) => {}
                 }
             }
         }
-        near.map_or(Side::Out, Side::Near)
+        pending.in_band().unwrap_or(match stopped {
+            Some(stop) => Side::Near(ChainSideUnread::Stopped(stop)),
+            None => Side::Out,
+        })
     }
 
     /// One copy of the query in the cover: the ray parity of its centre

@@ -6,8 +6,13 @@
 //! A ring is moved by the one deck translation — a whole number of
 //! periods per closed channel — that puts its reference point in that
 //! region, decided against the outer loop alone, in the chart's cover
-//! ([`place_ring`]). One point decides the whole ring: a ring meets no
-//! edge of its face, so its lift crosses no row of the outer loop's.
+//! ([`place_ring`]). One point decides the whole ring: two loops of a
+//! face do not cross, though they may touch, so the ring's lift lies on
+//! one side of the outer loop's, and a point decided clear of the outer
+//! loop is on that side. Where a face's loops do cross, points of one
+//! ring may be placed by different shifts, each on the record as the
+//! same side (`Body::curved_outline_ring`, in `crate::merge_faces`, says
+//! who checks that they do not).
 //! The point is no vertex but one of the points inside the ring's rows,
 //! the one farthest from a chart singularity by the azimuth's lever
 //! ([`reference_point`]): a vertex may sit on a singularity (a sphere's
@@ -24,7 +29,8 @@
 //! decided in metres through the chart's inf-side arms, so a point
 //! within the band of the outer loop, along the chart, is undecided
 //! rather than read on a side.
-//! The work bounds below are the one home of both readers' bounds.
+//! The work bounds below are the one home of both readers' bounds, but
+//! for the parity's own ([`crate::chain_parity::PIECE_DEPTH`]).
 //!
 //! **Every row's box tightens.** Halving a piece clears it of a point
 //! only where the piece's box over the half shrinks with the half: every
@@ -47,7 +53,10 @@ use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign};
 
 use super::{ChartPeriods, Lift, LiftGap, polar_arm};
 use crate::body::Body;
-use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, ray_parity_as, read_side};
+use crate::chain_parity::{
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side,
+    ray_parity_as, read_side,
+};
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
 use crate::validate::decide;
@@ -73,9 +82,6 @@ pub(crate) const RING_PLACE_ARM: &str = "ring_place_arm";
 /// where a product past it stops as [`ChainSideStop::Work`]. Raising it
 /// moves both.
 pub(crate) const SHIFTS: usize = 9;
-/// How many times a piece of an outer loop is halved before a point it
-/// is not clear of reads near it: a work bound, read as `Near`.
-pub(crate) const PIECE_DEPTH: usize = 52;
 /// The piece visits one reading may make: a work bound, read as `Near`.
 pub(crate) const PIECE_VISITS: usize = 1 << 14;
 /// How many times the window round a point is halved for its arms: a
@@ -199,9 +205,11 @@ pub enum RingPlacementError {
     Undecided {
         /// The ring.
         ring: LoopKey,
-        /// Why. The open frame's log holds an escalation for it at every
-        /// scalar: the in-band decision, or [`RING_PLACE_UNREAD`]'s, with
-        /// no margin, where the reading stopped on none.
+        /// Why. The open frame's log holds one escalation for it at every
+        /// scalar: the side's own question, on the margin of the decision
+        /// in band that stopped it ([`ChainSideUnread::InBand`] carries
+        /// it), or `ring_place_unread`, with no margin, where the reading
+        /// stopped on none.
         cause: ChainSideUnread,
     },
     /// The face's chart is a spline and its trim is not read there
@@ -233,50 +241,6 @@ impl RingPlacementError {
             Self::SplineTrimUnread { .. } => "spline_trim_unread",
         }
     }
-}
-
-/// **Why a point's side of a closed chain is not read**
-/// ([`RingPlacementError::Undecided`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ChainSideUnread {
-    /// A decision in band.
-    InBand(Indeterminate),
-    /// The reading stopped on no decision, with nothing shown of the
-    /// clearance.
-    Stopped(ChainSideStop),
-}
-
-impl ChainSideUnread {
-    /// The in-band decision where there is one, else `stop`.
-    pub(crate) fn of(diag: Option<Indeterminate>, stop: ChainSideStop) -> Self {
-        diag.map_or(Self::Stopped(stop), Self::InBand)
-    }
-
-    /// The in-band decision, if one stopped the reading.
-    #[must_use]
-    pub const fn in_band(self) -> Option<Indeterminate> {
-        match self {
-            Self::InBand(diag) => Some(diag),
-            Self::Stopped(_) => None,
-        }
-    }
-}
-
-/// What stopped a reading of a point's side that met no decision in band
-/// ([`ChainSideUnread::Stopped`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChainSideStop {
-    /// A piece of the chain reaches the point, or its box over the
-    /// parameter box does, and no halving parted them.
-    Within,
-    /// A work bound: the pieces, halvings or copies a reading may ask.
-    Work,
-    /// No window round the point has lever arms and a way out past the
-    /// band (a sphere ring stored on the twin sheet, past the pole rows).
-    NoWindow,
-    /// A value the reading takes has no finite bracket: a piece's box or
-    /// end, the point, a period or the chain's reach.
-    NoBracket,
 }
 
 /// Why a spline face's trim is not read
@@ -359,18 +323,6 @@ pub(crate) fn placed<T: Decide>(
             RingMiss::Copies => RingPlacementError::Copies { ring },
             RingMiss::Undecided(cause) => RingPlacementError::Undecided { ring, cause },
         })
-}
-
-/// Where a query lies against a closed chain in the chart's cover: an
-/// outer loop the ring rule reads, or a spline face's trim.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Side {
-    /// Inside, decided.
-    In,
-    /// Outside, decided.
-    Out,
-    /// Undecided.
-    Near(ChainSideUnread),
 }
 
 /// One candidate move of a ring: its deck translation, and the chart
@@ -579,8 +531,8 @@ const REFERENCE_SAMPLES: usize = 8;
 /// where it is widest of it, a ring of one row (a whole circle)
 /// included. Every point of the ring is placed by the same shift, so the
 /// choice decides only whether the reading settles, never what it
-/// answers. It is read outside the log (ledger row F59): a lever in band
-/// ranks lowest and decides nothing.
+/// answers (module docs). It is read outside the log (ledger row F59): a
+/// lever in band ranks lowest and decides nothing.
 ///
 /// **Ties** keep the first in row order, the first sample of the first
 /// row among them. On a chart whose lever is one number everywhere (a
@@ -839,7 +791,7 @@ impl<'a, T: Decide> Outer<'a, T> {
         let Some(v) = self.sheet_v(q) else {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket));
         };
-        let mut pending = None;
+        let mut pending = Pending::default();
         for halving in 0..HALVINGS {
             let scale = WINDOW_SHARE * f64::from(1u32 << halving);
             let room = [size[0] / scale, size[1] / scale];
@@ -848,25 +800,27 @@ impl<'a, T: Decide> Outer<'a, T> {
             // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Ring::side:
             //   the v window a chart's arms are read over
             let rv = T::from_computed(room[1]);
-            let arms = match self.arms(v - rv, v + rv, band) {
-                Ok(arms) => arms,
-                Err(diag) => {
-                    pending = pending.or(diag);
-                    continue;
-                }
-            };
+            let arms = pending.read(
+                || self.arms(v - rv, v + rv, band),
+                |arms| arms.as_ref().err().copied().flatten(),
+            );
+            let Ok(arms) = arms else { continue };
             for (room, arm) in [(room[0], arms.0), (room[1], arms.1)] {
                 match decide(RING_PLACE_CLEAR, Margin::metered_bound(room, arm), band) {
                     Ok(Sign::Positive) => {}
-                    Ok(_) => {
-                        return Side::Near(ChainSideUnread::of(pending, ChainSideStop::NoWindow));
+                    // A wider window's arm in band may have left the room.
+                    Ok(_) => return pending.stops(ChainSideStop::NoWindow),
+                    Err(diag) => {
+                        pending.past();
+                        return Side::Near(ChainSideUnread::InBand(diag));
                     }
-                    Err(diag) => return Side::Near(ChainSideUnread::InBand(diag)),
                 }
             }
+            // This window's arms are decided, so no wider one's is asked.
+            pending.past();
             return ray_parity_as(RING_PLACE_CLEAR, &self.pieces, q, arms, PIECE_VISITS, band);
         }
-        Side::Near(ChainSideUnread::of(pending, ChainSideStop::NoWindow))
+        pending.stops(ChainSideStop::NoWindow)
     }
 
     /// `q`'s second coordinate at its copy within half a `v` period of 0,
@@ -1924,3 +1878,7 @@ mod tests {
 #[cfg(test)]
 #[path = "pcurves_rings_box_rows.rs"]
 mod box_rows;
+
+#[cfg(test)]
+#[path = "pcurves_rings_record_rows.rs"]
+mod record_rows;
