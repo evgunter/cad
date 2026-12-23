@@ -18347,6 +18347,15 @@ type Node = (i64, usize);
 /// and is read only as an ordering or a span.
 type Run = Vec<(Node, i64)>;
 
+/// The share of a curve's piece below which [`Pieces::rate_over`] reads
+/// the rate over a longer stretch too. A stretch of a share `s` of one of
+/// the [`PIECES`] rounds its difference quotient by a few times
+/// `2⁻⁵³ · PIECES / s` of the curve's size, and widens it by the curve's
+/// turn over that much of a piece. At `2⁻¹⁰` the first is about `2⁻³⁷` and
+/// the second a thousandth of a piece's turn, both far below any rate a
+/// corner is told by. Any share is sound: both stretches are read.
+const RATE_SPAN: f64 = 1.0 / 1024.0;
+
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
 /// pieces**, read along one column axis, and how its pieces follow one
 /// another: through a closed edge's join a lap moves the curve by whole
@@ -18378,6 +18387,38 @@ impl<'c> Pieces<'c> {
             lap_width: lap_width((t0, t1)),
             continued,
             wind,
+        }
+    }
+
+    /// **The curve's rate on `axis` over the parameters `(a, b)`**: the
+    /// chart's enclosure over them, and, where they are a sliver of one of
+    /// the pieces, shorter than [`RATE_SPAN`] of it, over that much of the
+    /// piece on either side too, the two met. A net's rate over a stretch
+    /// is a difference quotient, whose rounding grows as the stretch
+    /// shrinks (`geom_brep::Pcurve::rate_box`), so over a sliver it holds
+    /// zero whatever the rate is.
+    ///
+    /// Each encloses the rate over `(a, b)`, so what they share does, and
+    /// it is never wider than the first: a crease or a turn of the curve in
+    /// the longer stretch leaves the sliver's rate read as it was. The
+    /// longer stretch stays in the piece that holds the sliver, so on its
+    /// lap; parameters in no one piece are read over themselves alone.
+    fn rate_over(&self, axis: Axis, (a, b): (f64, f64)) -> Interval {
+        let read = self.chart.rate(axis, Interval::from_bounds(a, b));
+        let Some(piece) = self.t.iter().find(|p| p.lo() <= a && b <= p.hi()) else {
+            return read;
+        };
+        let least = (piece.hi() - piece.lo()) * RATE_SPAN;
+        if b - a >= least {
+            return read;
+        }
+        let (lo, hi) = ((a - least).max(piece.lo()), (b + least).min(piece.hi()));
+        let longer = self.chart.rate(axis, Interval::from_bounds(lo, hi));
+        let (lo, hi) = (read.lo().max(longer.lo()), read.hi().min(longer.hi()));
+        if lo <= hi {
+            Interval::from_bounds(lo, hi)
+        } else {
+            read
         }
     }
 
@@ -18815,7 +18856,7 @@ fn graph_read(
             Axis::U => [ends.along(th.t), held],
             Axis::V => [held, ends.along(th.t)],
         };
-        let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
+        let tau = (p.rate_over(column, (ta, tb)), p.rate_over(other, (ta, tb)));
         let curve_jet = Jet::of(p.chart, column, th.t, ts, (a0, a1));
         let rise = at(if rising { 1.0 } else { -1.0 });
         // The curve's slope over its run in `R`, turned to rise with the
@@ -55119,6 +55160,49 @@ mod presentation_rows {
         }
     }
 
+    /// **A cell just across the line is parted too**
+    /// ([`Pieces::rate_over`]): the pair of
+    /// `an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on`
+    /// in cells below the parallel, which a face that dips under it
+    /// elsewhere has, their tops up to 40 ulps past it. The cell's columns
+    /// over the axis hold the ellipse at `V` alone, or a sliver of it, here
+    /// at its carrier's end and off the origin, where a sliver's quotient
+    /// rounds. Red if the sliver's rate is read alone:
+    /// the parallel's leave is then undecided and the corner is read by its
+    /// run only.
+    #[test]
+    fn a_cell_across_the_line_from_an_obtuse_corner_is_parted() {
+        let phi = 0.6_f64;
+        let (s, mut b) = leaning((phi, false));
+        b.extent = Some([(phi - 0.8, phi + 0.8), (-2.0, 2.0)]);
+        let (plane, disc) = leaning_disc((phi, false));
+        let half = 0.5_f64.sqrt();
+        let (px, py) = (phi.cos(), phi.sin() / half);
+        let local = at_the_corner();
+        let v = phi.sin();
+        for (h, k) in [1e-2, 1e-4, 1e-6]
+            .into_iter()
+            .flat_map(|h| [0, 1, 3, 40].map(|k| (h, k)))
+        {
+            let top = (0..k).fold(v, |v: f64, _| v.next_up());
+            let x = lean_piece(1, &s, &b, &local, ((phi - h, phi + h), (v - h, top)));
+            let y = lean_piece(
+                2,
+                &plane,
+                &disc,
+                &local,
+                ((px - h, px + h), (py - h, py + h)),
+            );
+            let (certified, first, second) = lean_read(&x, &y);
+            assert!(
+                curved_zero(&first).run.is_some(),
+                "{h:e}, {k} ulps: one run"
+            );
+            assert!(second.is_some(), "{h:e}, {k} ulps: read over the axis too");
+            assert!(certified, "{h:e}, {k} ulps: parted");
+        }
+    }
+
     /// **The second reading hides no crossing** ([`across_the_line`]): the
     /// corner of [`leaning`] against the unit cylinder about `y`, which
     /// meets the cylinder about `z` in the ellipse they share and again in
@@ -55189,6 +55273,90 @@ mod presentation_rows {
                 "{h}: {:?} × {:?}",
                 q.x,
                 q.y
+            );
+        }
+    }
+
+    /// **A curve's rate over a sliver of it is read off a longer stretch
+    /// too** ([`Pieces::rate_over`]): the row of [`leaning`]'s ellipse, a
+    /// few ulps from its start. Its own enclosure there holds zero on the
+    /// axis, the quotient's rounding; met with the longer stretch's it is
+    /// the rate's, and holds it. Over a stretch of the asked width or more
+    /// the enclosure is the chart's own. Red if the sliver is read alone.
+    #[test]
+    fn a_rate_over_a_sliver_is_told_off_a_longer_stretch() {
+        let s = rod_about(ez());
+        let rim = net_rim(1, [1, 2], leaning_arc((LEAN_V, LEAN_V + 0.8)), &s, true);
+        let chart = rim.uses[0].curve.clone().expect("a row");
+        let p = Pieces::of(&chart, Axis::V, (0.0, 1.0), false);
+        let mut spoiled = 0;
+        for k in 1..=40_u32 {
+            let t = (0.3, 0.3 + f64::from(k) * f64::EPSILON);
+            let alone = chart.rate(Axis::V, Interval::from_bounds(t.0, t.1));
+            spoiled += usize::from(alone.lo() <= 0.0);
+            let read = p.rate_over(Axis::V, t);
+            let point = chart.rate(Axis::V, iv0(t.0));
+            assert!(read.lo() > 0.5, "{k} ulps: told, {read:?} for {alone:?}");
+            assert!(
+                read.lo() <= point.hi() && point.lo() <= read.hi(),
+                "{k}: holds it"
+            );
+        }
+        assert!(spoiled > 0, "a sliver read alone holds zero");
+        let wide = (0.3, 0.31);
+        let (a, b) = (
+            p.rate_over(Axis::V, wide),
+            chart.rate(Axis::V, Interval::from_bounds(wide.0, wide.1)),
+        );
+        assert_eq!(
+            (a.lo().to_bits(), a.hi().to_bits()),
+            (b.lo().to_bits(), b.hi().to_bits())
+        );
+    }
+
+    /// **A rate that turns in the longer stretch and not in the sliver is
+    /// read as the sliver's enclosure has it** ([`Pieces::rate_over`]):
+    /// the plane's parabola `y = (t − t₀)²`, `t₀` a few ulps past the
+    /// sliver. The longer stretch holds both signs, so it tells nothing, and
+    /// a sliver whose own enclosure holds zero stays untold; the reading
+    /// is never wider than the sliver's own, and holds the rate there. Red
+    /// if the longer stretch's midpoint is taken for it.
+    #[test]
+    fn a_rate_that_turns_beside_a_sliver_is_not_told_off_the_longer_stretch() {
+        let s = floor();
+        let t0 = 0.5 + 64.0 * f64::EPSILON;
+        let parabola = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("knots"),
+            vec![
+                Point3::new(0.0, t0 * t0, 0.0),
+                Point3::new(0.5, t0 * t0 - t0, 0.0),
+                Point3::new(1.0, (1.0 - t0) * (1.0 - t0), 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .expect("a net");
+        let carrier =
+            Curve3::Nurbs(std::sync::Arc::new(parabola)).fixture_at(geom_core::lift::Embed);
+        let rim = net_rim(1, [1, 2], carrier, &s, true);
+        let chart = rim.uses[0].curve.clone().expect("a row");
+        let p = Pieces::of(&chart, Axis::U, (0.0, 1.0), false);
+        for k in 1..=40_u32 {
+            let t = (0.5, 0.5 + f64::from(k) * f64::EPSILON);
+            let alone = chart.rate(Axis::V, Interval::from_bounds(t.0, t.1));
+            let read = p.rate_over(Axis::V, t);
+            assert!(
+                alone.lo() <= read.lo() && read.hi() <= alone.hi(),
+                "{k}: no wider"
+            );
+            assert!(
+                read.lo() <= 0.0 && 0.0 <= read.hi(),
+                "{k}: untold, {read:?}"
+            );
+            let rate = 2.0 * (t.0 - t0);
+            assert!(
+                read.lo() <= rate && rate <= read.hi(),
+                "{k}: holds the rate"
             );
         }
     }
