@@ -470,10 +470,8 @@ fn a_split_clears_or_refuses_a_finished_approx_walled_body() {
     let Some((body, _)) = twisted_approx() else {
         return;
     };
-    let volume = |body: &Body<f64>| {
-        topo::props::mass_properties(body, Tol::witness())
-            .expect("props")
-            .volume
+    let volume = |body: &topo::AtRestBody<f64>| {
+        topo::test_support::pinned_volume("the clear split", body, Tol::witness()).volume
     };
     let body = finished("the twisted Approx body", body, Tol::witness());
     let level = |z: f64| topo::SplitPlane {

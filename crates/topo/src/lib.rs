@@ -438,7 +438,7 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Band> {
         use crate::cell_region::{lift_boundary, placement_band};
-        let surface = body.face_surface(face).ok()?;
+        let surface = body.face(face)?.surface().ok()?;
         Some(placement_band(
             surface,
             &lift_boundary(body, face, band),
