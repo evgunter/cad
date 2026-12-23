@@ -152,12 +152,10 @@ const WILD_CELLS: [Cell; 8] = [
 /// and `#5144` by 56.8 µm, in the band of the file's ε_in ≈ 34 µm: whether
 /// it is tangent is the file's ambiguity, refused at the snap at every ε.
 /// Its cell and its attribution return with it.
-const WILD_REFUSALS: [(&str, &str); 1] = [
-    (
-        "nist/nist_ftc_09_asme1_rd.stp",
-        "(step_import::Reading::SnapRelation) lies in the band",
-    ),
-];
+const WILD_REFUSALS: [(&str, &str); 1] = [(
+    "nist/nist_ftc_09_asme1_rd.stp",
+    "(step_import::Reading::SnapRelation) lies in the band",
+)];
 
 fn fixture_text(rel: &str) -> String {
     let path = format!(

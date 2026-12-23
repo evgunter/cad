@@ -25,6 +25,10 @@ Lifting the gate's arm was measured on the lane's scratch, by review lane band-g
 
 So the meter no longer stops the pair: the exact read alone suffices, and the annulus trims need no windowing. What lifting the arm still owes is the gate's own reason, that each carve's walk survives the other's on the shared face (`surgery::shared_support_gate`'s docs); the disc is the witness to pin when it lands.
 
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  filleting every edge of an ordinary disc with a rounded outline
+  refuses in one call and builds in two.
+
 ## An everyday witness, and P0 (2026-12-23)
 
 A round boss on a plate, its top edge and its base edge filleted in one

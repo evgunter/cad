@@ -1576,6 +1576,10 @@ failure-output = "immediate-final"
 #    0.323 s sweep::all band_closed_mixed_chain::a_rounded_pockets_floor_fillets_whole_adding_pappuss_volume
 #    0.298 s sweep::all band_open_mixed_chain::a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run
 #    0.250 s sweep::all band_open_mixed_chain_shapes::arcs_flanking_a_short_flat_in_an_open_run_build
+# A row of the m10_4 file PR 9919 edits to pin its loft section seed red,
+# over the bar for a row the diff edits (the PR's gate, run 51260445785,
+# fastest alone, scaled):
+#    0.413 s editor-core::all m10_4_stackup_interval::a_drift_on_every_parameter_refuses_the_same_in_either_schedule
 # PR 8496's review round (alone, the CI profile, a local run, 4 vCPUs):
 # a new row pinning the cost table's curved bracket, and main's traced
 # profile store row re-cut at `Sym<Interval>`:
@@ -1862,6 +1866,14 @@ failure-output = "immediate-final"
 #   13.8 s   editor-core::all m4_pr8_corpus::a_nodes_reads_evaluated_alone_are_the_whole_documents_results (as above)
 #   72.5 s   viewer::all certify_reads_review::random_edits_answer_as_a_run_from_nothing (review of PR 9836; local, opt 1, LTO off, -j1, scaled)
 #  122.5 s   viewer::all certify_reads_review::the_corpus_answers_as_a_run_from_nothing (as above)
+# The rows of PR 9873's review (local, opt 1, LTO off, -j1, unscaled):
+#    6.7 s   editor-core::all door_reads_review::a_family_and_one_beside_it
+#   10.5 s   editor-core::all door_reads_review::a_parts_file_written_over_leaves_the_findings
+#   0.36 s   editor-core::all door_reads_review::a_ring_past_the_budget_leaves_no_row_to_ask
+#   0.30 s   editor-core::all door_reads_review::an_assembly_one_pair_of_which_asks
+#   13.4 s   editor-core::all door_reads_review::cells_through_several_features
+#   16.4 s   editor-core::all door_reads_review::copies_of_parts
+#    8.5 s   editor-core::all door_reads_review::mirrors_of_mirrors
 # Rows of files PR 7537 edits for the one image function, over the bar for
 # a row the diff edits; the PR's gate read them alone, scaled, on a runner
 # at 1.225x the median one (run 50780895822):
@@ -2419,6 +2431,7 @@ not (
   (binary_id(viewer::all) & (test(=drawn_on_face::the_face_is_read_through_the_body_the_ray_met_and_not_the_feature) | test(=creation_ops::a_boss_is_authored_on_a_picked_face) | test(=whole_rim_pick::the_teapot_lids_three_rims_roll_from_one_click_each))) |
   (binary_id(viewer::all) & test(=node_labels::every_creation_labelled_is_one_undo_whatever_door_commits_it)) |
   (binary_id(viewer::all) & test(=certify_reads::a_kept_run_answers_as_a_run_from_nothing)) |
+  (binary_id(editor-core::all) & (test(=door_reads_review::a_family_and_one_beside_it) | test(=door_reads_review::a_parts_file_written_over_leaves_the_findings) | test(=door_reads_review::a_ring_past_the_budget_leaves_no_row_to_ask) | test(=door_reads_review::an_assembly_one_pair_of_which_asks) | test(=door_reads_review::cells_through_several_features) | test(=door_reads_review::copies_of_parts) | test(=door_reads_review::mirrors_of_mirrors))) |
   (binary_id(viewer::all) & (test(=certify_reads_review::random_edits_answer_as_a_run_from_nothing) | test(=certify_reads_review::the_corpus_answers_as_a_run_from_nothing))) |
   (binary_id(editor-core::all) & test(=m4_pr8_corpus::a_nodes_reads_evaluated_alone_are_the_whole_documents_results)) |
   (binary_id(viewer::all) & test(=blend_authoring::a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row)) |
@@ -2589,6 +2602,7 @@ not (
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
   (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a_gathers_finish_logs_alike_over_a_box) | test(=msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate) | test(=msolve14_run_scalar::c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane) | test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
   (binary_id(sweep::all) & (test(=band_closed_mixed_chain::a_rounded_plate_filleted_all_round_removes_pappuss_volume) | test(=band_closed_mixed_chain_shapes::a_hole_beside_the_rim_builds_where_it_clears_the_strips) | test(=band_mixed_rim_shared_supports::the_holed_plate_intersected_carves_its_ladders_first_at_the_closed_form) | test(=band_mixed_rim_shared_supports::a_hole_reaching_a_links_strip_refuses_at_the_meter) | test(=band_closed_mixed_chain::a_rounded_pockets_mouth_fillets_whole_removing_pappuss_volume) | test(=band_closed_mixed_chain::a_rounded_pockets_floor_fillets_whole_adding_pappuss_volume) | test(=band_open_mixed_chain::a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run) | test(=band_open_mixed_chain_shapes::arcs_flanking_a_short_flat_in_an_open_run_build))) |
+  (binary_id(editor-core::all) & test(=m10_4_stackup_interval::a_drift_on_every_parameter_refuses_the_same_in_either_schedule)) |
   (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records)) |
   (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
