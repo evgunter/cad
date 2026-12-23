@@ -25672,7 +25672,10 @@ fn planes_through(
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
         let one = |i: usize, j: usize| match (frames[i].2, frames[j].2) {
-            (Some(a), Some(b)) => one_plane(a, b),
+            (Some(a), Some(b)) => {
+                one_plane(a, b)
+                    || matches!((rims[i].stated.as_ref(), rims[j].stated.as_ref()), (Some(a), Some(b)) if std::env::var_os("NOFIX").is_none() && one_stated_conic(a, b))
+            }
             _ => false,
         };
         let mut held: Vec<(Psi, On)> = frames
