@@ -9,7 +9,9 @@
 //! which side of a one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
 //! (`boolean::join::ring_run_ccw`), to pick an island's new outer
-//! boundary. Of a spline face's loops in its `(u, v)` chart: tier 3's
+//! boundary, and the fate cut's (`boolean::fate`), to pick the outer
+//! loop of the piece a kept edge closes in a ring; of the one closed
+//! curve such a cut mints, the same. Of a spline face's loops in its `(u, v)` chart: tier 3's
 //! check 6 spline reading (`crate::spline_trim::chart_side`), which
 //! reads the chart's chains itself and decides their metered area
 //! through this module's ladder ([`winding_refined`]). One home is what
@@ -301,6 +303,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .winding_walk(h1, EntityId::HalfEdge(h1), "next", |he, _| he == h2)
             .ok_or(RunMissesEnd)?;
         Ok(self.winding_of_halves(&run, Closing::Run(closing), normal, band))
+    }
+
+    /// The signed winding around `normal` of the region one closed curve
+    /// bounds, run with its parameter: the cycle of the one edge a fate
+    /// cut will mint along it (`boolean::fate::circular`), by
+    /// [`Body::planar_loop_winding_decided`]'s sum and claim.
+    pub(crate) fn closed_curve_winding(
+        (carrier, params): (&Curve3<T>, (T, T)),
+        normal: Vec3<T>,
+        band: geom_core::Band,
+    ) -> Winding {
+        let start = carrier.eval(params.0);
+        let step = (start, Some(((carrier, params), true)));
+        Self::winding_of_steps(&[step], start, None, false, normal, band)
     }
 
     /// The halves from `first` (`holder`'s field `field`) in `next`
