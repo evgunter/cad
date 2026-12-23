@@ -36,15 +36,16 @@ What follows from the split, each held by a type:
 - **Layer 3 is tested headless**, by replaying events and asserting on
   the edits. The render pipelines are built on a software adapter in CI.
   CI also paints frames on it and reads them back. *Not yet:* the id
-  pass's own readback has no such test.
+  pass's own readback has no such test
+  (`work/vgeom/the-id-pass-readback-has-no-headless-test.md`).
 
 ## Sketch editing (G2)
 
-*Not yet built.* The sketcher is an `editor-core` instance one level
-down: its own document, edits and preview loop, and committing a sketch
-is one recipe edit. Whether the constraints or the solved numbers are
-authoritative is the witness question (W1–W9 in
-`crates/editor-core/README.md`).
+*Not yet built* (`work/doors/the-viewer-has-no-sketcher.md`). The
+sketcher is an `editor-core` instance one level down: its own document,
+edits and preview loop, and committing a sketch is one recipe edit.
+Whether the constraints or the solved numbers are authoritative is the
+witness question (W1–W9 in `crates/editor-core/README.md`).
 
 ## What v1 is (G3)
 
@@ -159,8 +160,9 @@ rest completes.
 - The index as a whole refuses only for a fault of its own (a name map
   that is not one-to-one, a body drawn twice, another document's names).
 
-*Not yet:* progress reporting, and a cancel inside one operation. A busy
-indicator stands in.
+*Not yet:* progress reporting, and a cancel inside one operation
+(`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
+A busy indicator stands in.
 
 **GQ3 — A file holds a document's state, not its past**: its id and its
 current snapshot. Undo reaches every state the folder's store holds,
@@ -199,7 +201,9 @@ of a document's history. Today that is met so:
   edge keeps its middle; and within `EDGE_PICK_RADIUS_PX` beside a
   datum's square and on an edge too short for its third to reach that.
 
-*Not yet:* selecting several things, and offering filters. What a filter
+*Not yet:* selecting several things
+(`work/vseam/the-viewer-selects-one-thing-at-a-time.md`), and offering
+filters (`work/vseam/pick-priority-filter-vocabulary.md`). What a filter
 is, and what happens to a name that no longer resolves, is
 `docs/SELECT-DESIGN.md`'s.
 
@@ -246,5 +250,5 @@ both `Cargo.toml` and `RUSTFLAGS` (`local-scripts/serve-wasm.sh`).
 
 A threaded web build (GUI-5; `crates/viewer/README.md`, "Running it in a
 browser"), and a branch picker over the undo tree (GUI-6;
-`docs/LONGTERM-IDEAS.md`): an edit after an undo mints a sibling, so
-nothing is destroyed.
+`work/doors/the-undo-tree-has-no-branch-picker.md`): an edit after an
+undo mints a sibling, so nothing is destroyed.

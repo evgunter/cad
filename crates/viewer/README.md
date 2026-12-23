@@ -260,7 +260,8 @@ local-scripts/serve-wasm.sh          # prints the URL to open on the phone
 ```
 
 This is the single-threaded build. The pinned stable toolchain makes it
-as it is. *Not yet*: a threaded one (GUI-5).
+as it is. *Not yet*: a threaded one (GUI-5;
+`work/offer/the-web-build-has-one-thread.md`).
 
 **It is published once a day** from main to
 <https://evgunter.github.io/cad/> (`.github/workflows/pages.yml`), once
@@ -273,8 +274,10 @@ so a change that breaks its link shows there first.
 - **A folder.** So it has no parts of other documents, no undo history
   after a reload, and no saved view positions.
 - **Orbit and pan by touch.** Every drag in the table names a mouse
-  button. A pinch zooms. *Not yet*: touch drags.
-- **A layout for a phone.** Four panes do not fit 390 pixels.
+  button. A pinch zooms. *Not yet*: touch drags
+  (`work/ux/orbit-and-pan-have-no-touch-gesture.md`).
+- **A layout for a phone.** Four panes do not fit 390 pixels
+  (`work/chrome/the-viewer-has-no-layout-for-a-phone.md`).
 - **The GPU's check of a pick.** It waits on the device, which a browser
   forbids. Picks are the ray's, so only the check is gone
   (`gpu::ID_PASS_ASKED`).

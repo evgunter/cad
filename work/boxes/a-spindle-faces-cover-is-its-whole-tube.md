@@ -6,6 +6,7 @@ status: open
 opened: 2026-11-21
 priority: P1
 cost: M
+parent: sphere-and-spindle-faces-read-the-one-chart-window
 ---
 
 Found by the r2 review of PR 7225 (MAJOR 1), measured by that PR's lane.
