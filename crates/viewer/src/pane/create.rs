@@ -752,9 +752,9 @@ enum PlacementAct {
 /// text, a bare number is read in the unit the field shows, and a drag
 /// moves it, the draft taking the number at the release. `read` reads
 /// any other text; text it refuses stands in the field with the reason
-/// under it, until another value is taken or Escape puts back the
+/// under it, until the field takes a value or Escape puts back the
 /// draft's (`held`). Answers the formula entered, and whether the caret
-/// entered the field.
+/// entered the field or a drag of it began.
 pub(crate) fn placement_number(
     ui: &mut egui::Ui,
     held: &mut PlacementFields,
@@ -770,11 +770,7 @@ pub(crate) fn placement_number(
         dimension,
         hover,
     } = number;
-    let refused = held
-        .refused
-        .as_ref()
-        .filter(|(at, _)| *at == field)
-        .map(|(_, text)| text.clone());
+    let refused = held.refused(&field).map(str::to_owned);
     let dragged = held
         .dragged
         .as_ref()
@@ -838,7 +834,8 @@ pub(crate) fn placement_number(
         &mut acts,
         notices,
     );
-    let entered = response.as_ref().is_some_and(egui::Response::gained_focus);
+    let entered = response.as_ref().is_some_and(egui::Response::gained_focus)
+        || acts.iter().any(|act| matches!(act, PlacementAct::Press));
     let id = response.as_ref().map(|response| response.id);
     if let (Some(response), Some(hover)) = (response, hover) {
         response.on_hover_text(hover);
@@ -883,7 +880,7 @@ pub(crate) fn placement_number(
             PlacementAct::Number(value) => taken = told(literal(value)).or(taken),
             PlacementAct::Text(text) => match read(&text) {
                 Ok(by) => taken = Some(by),
-                Err(_) => held.refused = Some((field.clone(), text)),
+                Err(_) => held.refuse(field.clone(), text),
             },
         }
     }
@@ -891,12 +888,12 @@ pub(crate) fn placement_number(
         notices.push(frame::tool_news(&ToolKind::Place.refuses(&driving)));
     }
     if taken.is_some()
-        || held.refused.as_ref().is_some_and(|(at, _)| *at == field)
+        || held.refused(&field).is_some()
             && crate::widgets::escape::take_for_refused_text(ui.ctx(), id)
     {
-        held.refused = None;
+        held.settle(&field);
     }
-    if let Some((_, text)) = held.refused.as_ref().filter(|(at, _)| *at == field)
+    if let Some(text) = held.refused(&field)
         && let Err(error) = read(text)
     {
         crate::widgets::message_toned(ui, error.to_string(), reads.theme, Tone::Actionable);
@@ -987,7 +984,7 @@ fn last_in_its_space(
 /// ([`crate::placement::offset_role`]). A row with no offset stands off
 /// by the constant `0`, and a lone `0` entered takes the offset off.
 /// Drawn for a row whose kind takes an offset; answers the offset
-/// entered, and whether the caret entered the field.
+/// entered, and whether the caret entered the field or a drag of it began.
 pub(crate) fn mate_offset_row(
     ui: &mut egui::Ui,
     held: &mut PlacementFields,
@@ -1795,12 +1792,13 @@ impl ViewerBehavior<'_> {
         // A CLONE of the tool value, edited here and written back whole
         // when it changed.
         let Some(tool) = self.tools.placement().cloned() else {
-            self.drafts.sync_placement_edits(None, &[]);
+            self.drafts.sync_placement_door(None);
             return;
         };
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
-        self.drafts.sync_placement_door(tool.door());
+        self.drafts.sync_placement_door(tool.editing());
+        self.drafts.retain_placement_offsets(tool.rows());
         let mut edited = tool.clone();
         // What it is doing changes as it is used: a hold block of its own.
         super::hold::block(ui, "tool_prompt", |ui| {
@@ -1990,15 +1988,16 @@ impl ViewerBehavior<'_> {
         let landed = self.session.placement_proposal(&edited);
         let proposal = landed.as_ref().map(|landed| &*landed.proposed);
         let doc = self.session.committed_doc();
-        let coords: Vec<_> = match proposal {
-            Some(Ok(proposal)) => proposal
-                .values
-                .iter()
-                .map(|row| row.coord.clone())
-                .collect(),
-            _ => Vec::new(),
-        };
-        self.drafts.retain_placement_values(&coords);
+        let coords = proposal.and_then(|proposal| {
+            let values = &proposal.as_ref().ok()?.values;
+            Some(
+                values
+                    .iter()
+                    .map(|row| row.coord.clone())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        self.drafts.retain_placement_values(coords.as_deref());
         match proposal {
             Some(Ok(proposal)) => {
                 // Every value row is a field over its formula, with the
@@ -2160,7 +2159,8 @@ impl ViewerBehavior<'_> {
                     None => button,
                 }
                 .clicked();
-                let loses = edited.closing_loses().is_some();
+                let loses = edited.closing_loses().is_some()
+                    || self.drafts.placement_text_loses().is_some();
                 let discard = crate::pane::profile::discard_control(ui, loses);
                 (close, discard)
             })

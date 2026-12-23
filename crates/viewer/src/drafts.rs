@@ -115,9 +115,9 @@ pub(crate) struct Drafts {
     pub(crate) new_variable_offer: Option<VarName>,
     /// What the placement editor's number fields hold beside its draft.
     pub(crate) placement_fields: PlacementFields,
-    /// The door they were typed under: a different door, or the same one
-    /// over another bundle (a reload), drops them.
-    pub(crate) placement_value_door: Option<crate::placement::PlaceDoor>,
+    /// The placement whose editor they are typed in, as it was last
+    /// spoken: another, or none, drops them, said.
+    pub(crate) placement_value_door: Option<crate::nodes::Named>,
     /// The toolbar's New… form: `Some(text)` while the name field is
     /// open, `None` while it is not. The op is not emitted until
     /// its commit — a name in flight is a draft, not a document.
@@ -186,22 +186,42 @@ pub(crate) enum PlacementField {
 }
 
 /// **What the placement editor's number fields hold beside its draft**:
-/// at most one refused text and one drag, as the pointer and the
-/// keyboard are one each.
+/// each field's own refused text, and at most one drag, as the pointer
+/// is one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PlacementFields {
-    /// The text a field refused, which stands in the field until another
-    /// value is taken or Escape puts back the draft's.
-    pub(crate) refused: Option<(PlacementField, String)>,
+    /// The text each field refused, at most one a field, which stands in
+    /// it until that field takes a value or Escape puts back the draft's,
+    /// its row goes, or the editor closes.
+    pub(crate) refused: Vec<(PlacementField, String)>,
     /// The number a field is dragged to, taken by the draft at the
     /// release.
     pub(crate) dragged: Option<(PlacementField, pncad::document::Formula)>,
 }
 
 impl PlacementFields {
+    /// The text `field` refused.
+    pub(crate) fn refused(&self, field: &PlacementField) -> Option<&str> {
+        self.refused
+            .iter()
+            .find(|(at, _)| at == field)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// `field` refused `text`, which it holds in place of any before.
+    pub(crate) fn refuse(&mut self, field: PlacementField, text: String) {
+        self.settle(&field);
+        self.refused.push((field, text));
+    }
+
+    /// `field` holds no refused text.
+    pub(crate) fn settle(&mut self, field: &PlacementField) {
+        self.refused.retain(|(at, _)| at != field);
+    }
+
     /// What is held for a field `keeps` does not name is let go of.
     fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) {
-        self.refused.take_if(|(field, _)| !keeps(field));
+        self.refused.retain(|(field, _)| keeps(field));
         self.dragged.take_if(|(field, _)| !keeps(field));
     }
 }
@@ -1647,7 +1667,11 @@ impl Drafts {
                 let mut loaded = match resumed {
                     Some(resumed) => {
                         if stranded {
-                            self.say_dropped(resumed.said.clone(), DropWhy::NotLanded);
+                            self.say_dropped(
+                                resumed.said.clone(),
+                                Editor::Profile,
+                                DropWhy::NotLanded,
+                            );
                         }
                         resumed
                     }
@@ -1791,6 +1815,12 @@ impl Drafts {
             said: said.to_owned(),
             editor: Editor::Profile,
         }));
+        // The editor's draft and its fields' text go as one.
+        if let Some(text) = self.placement_text_loses()
+            && !lost.contains(&text)
+        {
+            lost.push(text);
+        }
         lost
     }
 
@@ -1822,18 +1852,15 @@ impl Drafts {
         if let Some(was) = self.profile_edit.take()
             && was.holds_changes()
         {
-            self.say_dropped(was.said, why);
+            self.say_dropped(was.said, Editor::Profile, why);
         }
     }
 
-    /// Changes of the draft of `said` let go of, for `why`: the one
+    /// Changes of the draft of `said` in `editor` let go of, for `why`: the one
     /// record of a drop, read by [`Self::take_dropped`].
-    fn say_dropped(&mut self, said: String, why: DropWhy) {
+    fn say_dropped(&mut self, said: String, editor: Editor, why: DropWhy) {
         self.dropped.push(Dropped {
-            lost: Lost::Changes {
-                said,
-                editor: Editor::Profile,
-            },
+            lost: Lost::Changes { said, editor },
             why,
         });
     }
@@ -1911,7 +1938,7 @@ impl Drafts {
             .and_then(|(node, text)| over(text, doc.label(*node).map_or("", Label::as_str)));
         let placed = placement_fields
             .refused
-            .as_ref()
+            .iter()
             .map(|(_, text)| text.as_str());
         // The name a refusal offered is not one the person typed.
         let offered = new_variable_offer
@@ -1937,9 +1964,10 @@ impl Drafts {
             .into_iter()
             .flatten()
             .filter(|_| goes == Goes::Everything);
-        [refused, name, rename, label, placed]
+        [refused, name, rename, label]
             .into_iter()
             .flatten()
+            .chain(placed)
             .chain(kept)
             .collect()
     }
@@ -1996,7 +2024,7 @@ impl Drafts {
         if edit.take_back() {
             if loses {
                 let said = edit.said.clone();
-                self.say_dropped(said, DropWhy::Undo);
+                self.say_dropped(said, Editor::Profile, DropWhy::Undo);
             }
             return true;
         }
@@ -2069,7 +2097,7 @@ impl Drafts {
                 edit.offer = Offer::Unsettled(None);
                 if !deferred.is_empty() {
                     let said = edit.said.clone();
-                    self.say_dropped(said, DropWhy::NotLanded);
+                    self.say_dropped(said, Editor::Profile, DropWhy::NotLanded);
                 }
             }
         }
@@ -2217,39 +2245,84 @@ impl Drafts {
         };
     }
 
-    /// **Keep what the placement editor's number fields hold to its
-    /// draft**: [`Self::sync_placement_door`], then
-    /// [`Self::retain_placement_values`].
-    pub(crate) fn sync_placement_edits(
+    /// **Keep what the placement editor's number fields hold to the
+    /// placement edited** (`editing`, `None` with the editor closed):
+    /// another placement, or none, lets go of it, and text a field
+    /// refused is said to go, as any change left unfinished is
+    /// ([`Self::take_dropped`]). A reload of the same placement keeps it.
+    /// Called before any of the editor's fields is drawn, so a field
+    /// never shows or commits text typed in another editor.
+    pub(crate) fn sync_placement_door(
         &mut self,
-        door: Option<&crate::placement::PlaceDoor>,
-        coords: &[pncad::document::Coord<pncad::document::Operand>],
+        editing: Option<(&crate::placement::PlaceDoor, &crate::nodes::Named)>,
     ) {
-        self.sync_placement_door(door);
-        self.retain_placement_values(coords);
-    }
-
-    /// **Drop what the placement editor's number fields hold when its
-    /// door changes**: the editor closed (`door` is `None`), opened on
-    /// another door, or reloaded its bundle. Called before any of the
-    /// editor's fields is drawn, so a field never shows or commits text
-    /// typed under another draft.
-    pub(crate) fn sync_placement_door(&mut self, door: Option<&crate::placement::PlaceDoor>) {
-        if self.placement_value_door.as_ref() != door {
+        let said = editing.map(|(_, said)| said);
+        let was = self.placement_value_door.as_ref();
+        if was.map(crate::nodes::Named::id) != said.map(crate::nodes::Named::id) {
+            let why = match said {
+                None => DropWhy::Closed,
+                Some(_) => DropWhy::OtherPlacement,
+            };
+            if let Some(Lost::Changes { said, editor }) = self.placement_text_loses() {
+                self.say_dropped(said, editor, why);
+            }
             self.placement_fields = PlacementFields::default();
-            self.placement_value_door = door.cloned();
+        }
+        if self.placement_value_door.as_ref() != said {
+            self.placement_value_door = said.cloned();
         }
     }
 
+    /// **What leaving the placement editor loses of its fields**: the text
+    /// they refused, a change to the placement left unfinished.
+    pub(crate) fn placement_text_loses(&self) -> Option<Lost> {
+        let said = self.placement_value_door.as_ref()?;
+        (!self.placement_fields.refused.is_empty()).then(|| Lost::Changes {
+            said: said.to_string(),
+            editor: Editor::Placement,
+        })
+    }
+
     /// **Drop what is held for a freedom the draft no longer lists**
-    /// (`coords`), with its row.
+    /// (`coords`), with its row. `None` while the draft derives no rows:
+    /// none is drawn, and none is gone.
     pub(crate) fn retain_placement_values(
         &mut self,
-        coords: &[pncad::document::Coord<pncad::document::Operand>],
+        coords: Option<&[pncad::document::Coord<pncad::document::Operand>]>,
     ) {
         self.placement_fields.retain(|field| match field {
-            PlacementField::Value(coord) => coords.contains(coord),
+            PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
             PlacementField::Offset(_) => true,
+        });
+    }
+
+    /// **Drop what is held for an offset no row of `rows` draws**: its row
+    /// removed, or of a kind that stands off by nothing. A row that landed
+    /// since keeps its own.
+    pub(crate) fn retain_placement_offsets(&mut self, rows: &[crate::placement::MateRow]) {
+        for row in rows {
+            let Some(new) = row.landed_from() else {
+                continue;
+            };
+            let held = &mut self.placement_fields;
+            let fields = held.refused.iter_mut().map(|(field, _)| field);
+            let dragged = held.dragged.iter_mut().map(|(field, _)| field);
+            for field in fields.chain(dragged) {
+                if *field == PlacementField::Offset(new) {
+                    *field = PlacementField::Offset(row.key());
+                }
+            }
+        }
+        let drawn = |key| {
+            rows.iter().any(|row| {
+                row.key() == key
+                    && !row.struck()
+                    && crate::placement::offset_role(row.kind()).is_some()
+            })
+        };
+        self.placement_fields.retain(|field| match field {
+            PlacementField::Value(_) => true,
+            PlacementField::Offset(key) => drawn(*key),
         });
     }
 
@@ -2847,19 +2920,13 @@ mod tests {
             new_variable_offer: Some(VarName::from_static("zz")),
             variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
             placement_fields: super::PlacementFields {
-                refused: Some((
+                refused: vec![(
                     super::PlacementField::Value(<Coord<Operand>>::slide(TargetAxis::X)),
                     "5 deg".to_owned(),
-                )),
+                )],
                 dragged: None,
             },
-            placement_value_door: Some(crate::placement::PlaceDoor {
-                placement: node,
-                base: crate::session::PlacementBase {
-                    target: Operand::Var(VarId::WORLD),
-                    constraints: Vec::new(),
-                },
-            }),
+            placement_value_door: Some(pncad::document::SpokenNode::absent(node).into()),
             trace_shown: Some(super::TraceShown {
                 plane: face.clone(),
                 face,
@@ -3371,10 +3438,10 @@ mod tests {
         });
         drafts.rename_draft = Some(rename("breadth"));
         drafts.label_text = Some((profile, "post".to_owned()));
-        drafts.placement_fields.refused = Some((
+        drafts.placement_fields.refused = vec![(
             super::PlacementField::Value(Coord::slide(TargetAxis::X)),
             "5 deg".to_owned(),
-        ));
+        )];
         assert_eq!(
             typed(&drafts, Goes::Document),
             ["3 furlongs", "depth", "breadth", "post", "5 deg"]
@@ -3422,7 +3489,7 @@ mod tests {
             doc.label(profile)
                 .map_or_else(String::new, |label| label.as_str().to_owned()),
         ));
-        drafts.placement_fields.refused = None;
+        drafts.placement_fields.refused.clear();
         assert_eq!(
             typed(&drafts, Goes::Document),
             ["3 furlongs", "depth", "breadth"]
@@ -3539,64 +3606,65 @@ mod tests {
     /// new base, so the draft is untouched again; going back to the
     /// earlier document (an undo) replaces the draft with the program
     /// held there; and a selection that leaves the node drops it.
-    /// **The placement editor's value edits live with its draft**: a
-    /// freedom's typed text survives frames of the same draft, goes with
-    /// its row when the draft stops listing the freedom, and all of it
-    /// goes when the door changes (a reload's bundle) or the editor closes.
+    /// **What the placement editor's fields hold lives with the
+    /// placement edited**: each field's refused text survives a reload of
+    /// that placement and the draft deriving no rows, goes alone with its
+    /// own row, and all of it goes, said once, when the editor leaves the
+    /// placement.
+    ///
+    /// *Red if* a reload drops it, one field's text goes with another's
+    /// row, or leaving says nothing.
     #[test]
-    fn what_the_placement_editors_fields_hold_lives_with_its_draft() {
-        use super::PlacementField;
+    fn what_the_placement_editors_fields_hold_lives_with_its_placement() {
+        use super::PlacementField::Value;
         use crate::placement::PlaceDoor;
         use pncad::document::{Coord, Operand, RecipeNodeId, TargetAxis};
         let x = || <Coord<Operand>>::slide(TargetAxis::X);
         let y = || <Coord<Operand>>::slide(TargetAxis::Y);
-        let base = |constraints| crate::session::PlacementBase {
-            target: Operand::Var(pncad::document::VarId::WORLD),
-            constraints,
+        let tol = pncad::tolerance::witness();
+        let named = |node| {
+            crate::nodes::Named::of(
+                &Doc::<ProfileProgram>::empty_derived("drafts-placement-fields", tol),
+                RecipeNodeId::new(0, node),
+            )
         };
-        let door = PlaceDoor {
-            placement: RecipeNodeId::new(0, 7),
-            base: base(Vec::new()),
+        let door = |node, constraints| PlaceDoor {
+            placement: RecipeNodeId::new(0, node),
+            base: crate::session::PlacementBase {
+                target: Operand::Var(pncad::document::VarId::WORLD),
+                constraints,
+            },
         };
-        let reloaded = PlaceDoor {
-            placement: RecipeNodeId::new(0, 7),
-            base: base(pncad::document::stand().bundle()),
-        };
-        let held = |coord| super::PlacementFields {
-            refused: Some((PlacementField::Value(coord), "5 deg".to_owned())),
-            dragged: Some((
-                PlacementField::Offset(Err(1)),
-                pncad::document::Formula::zero(pncad::document::Dimension::Length),
-            )),
-        };
-        let none = super::PlacementFields::default();
+        let (seven, nine) = (named(7), named(9));
         let mut drafts = Drafts::default();
-        drafts.sync_placement_edits(Some(&door), &[x(), y()]);
-        drafts.placement_fields = held(y());
-        drafts.sync_placement_edits(Some(&door), &[x(), y()]);
-        assert_eq!(
-            drafts.placement_fields,
-            held(y()),
-            "kept across frames of one draft"
-        );
-        drafts.sync_placement_edits(Some(&door), &[x()]);
-        assert_eq!(drafts.placement_fields.refused, None, "y's row left");
-        assert!(drafts.placement_fields.dragged.is_some(), "the offset's");
-        drafts.placement_fields = held(x());
-        drafts.sync_placement_edits(Some(&reloaded), &[x()]);
-        assert_eq!(drafts.placement_fields, none, "a reload");
-        drafts.placement_fields = held(x());
-        drafts.sync_placement_edits(
-            Some(&PlaceDoor {
-                placement: RecipeNodeId::new(0, 9),
-                base: base(Vec::new()),
-            }),
-            &[x()],
-        );
-        assert_eq!(drafts.placement_fields, none, "another door");
-        drafts.placement_fields = held(x());
-        drafts.sync_placement_edits(None, &[]);
-        assert_eq!(drafts.placement_fields, none, "a closed editor");
+        drafts.sync_placement_door(Some((&door(7, Vec::new()), &seven)));
+        drafts
+            .placement_fields
+            .refuse(Value(x()), "5 deg".to_owned());
+        drafts
+            .placement_fields
+            .refuse(Value(y()), "7 deg".to_owned());
+        let reloaded = door(7, pncad::document::stand().bundle());
+        drafts.sync_placement_door(Some((&reloaded, &seven)));
+        drafts.retain_placement_values(None);
+        assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
+        drafts.retain_placement_values(Some(&[x()]));
+        assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
+        assert_eq!(drafts.placement_fields.refused(&Value(y())), None);
+        assert!(drafts.take_dropped().is_empty(), "nothing was left");
+        for next in [Some((&door(9, Vec::new()), &nine)), None] {
+            drafts.sync_placement_door(Some((&reloaded, &seven)));
+            drafts
+                .placement_fields
+                .refuse(Value(x()), "5 deg".to_owned());
+            drafts.take_dropped();
+            drafts.sync_placement_door(next);
+            assert!(drafts.placement_fields.refused.is_empty());
+            assert_eq!(drafts.take_dropped().len(), 1);
+        }
+        drafts.sync_placement_door(Some((&reloaded, &seven)));
+        drafts.sync_placement_door(None);
+        assert!(drafts.take_dropped().is_empty(), "it held nothing");
     }
 
     #[test]

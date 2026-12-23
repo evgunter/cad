@@ -1668,8 +1668,7 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 
 /// **A formula said with what it reads under `doc`** ([`Equation`]),
 /// `written` as the person reads it and named `name`
-/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
-/// ([`Equation::around_written`]).
+/// ([`value_equation`], `written` its source).
 ///
 /// The formula is read with its names resolved under `doc`
 /// (`Doc::resolve`; a name it does not hold reads nothing), and
