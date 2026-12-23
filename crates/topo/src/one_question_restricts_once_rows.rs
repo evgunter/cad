@@ -2,7 +2,7 @@
 //! cell** ([`geom::Curve3::with_span_memo`]): counted, not timed.
 #![allow(clippy::expect_used)]
 
-use geom_core::spline::blossom::restrictions;
+use geom_core::spline::restrictions;
 use geom_core::{Band, Tol};
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};

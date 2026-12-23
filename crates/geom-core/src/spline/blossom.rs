@@ -613,33 +613,10 @@ pub(crate) fn restrict_window(
     (a, b): (f64, f64),
 ) -> Vec<Interval> {
     #[cfg(any(test, feature = "test-support"))]
-    restrictions::one();
+    super::restrictions::one();
     span.with_window(window)
         .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
         .unwrap_or_else(|| vec![Interval::refused(); span.degree() + 1])
-}
-
-/// **How many restrictions this thread has taken** (test support): a
-/// restriction costs a pyramid a channel, so a reader that must not take
-/// one twice is pinned by the count and not by a clock.
-#[cfg(any(test, feature = "test-support"))]
-pub mod restrictions {
-    use std::cell::Cell;
-
-    thread_local! {
-        static TAKEN: Cell<u64> = const { Cell::new(0) };
-    }
-
-    pub(super) fn one() {
-        TAKEN.with(|n| n.set(n.get() + 1));
-    }
-
-    /// The restrictions `f` takes on this thread, and its answer.
-    pub fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
-        let before = TAKEN.with(Cell::get);
-        let out = f();
-        (TAKEN.with(Cell::get) - before, out)
-    }
 }
 
 #[cfg(test)]

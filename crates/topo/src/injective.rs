@@ -73264,7 +73264,7 @@ mod lap_review_rows {
     /// scans cut.
     #[test]
     fn a_second_cell_beside_an_edge_restricts_its_net_no_more() {
-        use geom_core::spline::blossom::restrictions;
+        use geom_core::spline::restrictions;
         let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)];
         let h = closed_row(&pts, RING);
         let scan = |cell: ((f64, f64), (f64, f64))| {
