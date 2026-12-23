@@ -1308,9 +1308,8 @@ impl Boundary {
     /// **A fixture's boundary with tier 3's facts read, and none kept**:
     /// no class, no tie and no pole or apex, which tier 3 keeps only where
     /// it decided them, so a fixture that reads one states it
-    /// ([`Self::with_class`], [`Self::with_singular`]). The question reads
-    /// no run of tier 3's, so none is kept here.
-    pub(crate) fn with_runs(mut self) -> Self {
+    /// ([`Self::with_class`], [`Self::with_singular`]).
+    pub(crate) fn with_tier_3_read(mut self) -> Self {
         self.facts.get_or_insert_with(Facts::default);
         self
     }
@@ -26956,7 +26955,7 @@ mod presentation_rows {
             }],
             ..Boundary::default()
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// The part of [`floor`] on `side` of the plane net `c`, over the
@@ -27395,7 +27394,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// What a presentation came to, without its borrow.
@@ -27573,7 +27572,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A face is never read as holding nothing in a cell it fills,
@@ -27640,7 +27639,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// What [`sheets`] reads of `cell`: `None` for [`Sheets::Missed`].
@@ -27679,7 +27678,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     const CAP_V: f64 = 2.108185194067498e-6;
@@ -27831,7 +27830,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A seamed torus band over `v ∈ [lo, hi]`**, less than a turn: its
@@ -28245,7 +28244,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs();
+            .with_tier_3_read();
             assert_eq!(
                 sheet_of(&s, &b, ((0.5, 1.0), cell_v)),
                 Ok(Some([Sheet::Free; 2])),
@@ -28276,7 +28275,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A cell overhanging a face's extent by a rounding is read vacuous
@@ -28332,7 +28331,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(
             chart_near(&s, &b, &all(4), &[0], ((1.2, 1.8), (0.0, 1.0))),
             Read::Local
@@ -28369,7 +28368,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         for v in [(0.2, 0.8), (0.5, 0.8), (1.0, 2.0)] {
             let read = chart_near(&s, &b, &all(4), &[3], ((q + 0.2, h - 0.2), v));
             assert_eq!(read, Read::Structural, "v ∈ {v:?}");
@@ -28411,7 +28410,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let local = Local {
             edges: all(4),
             vertices: vec![vertex(9)],
@@ -28495,7 +28494,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         for u in [(2.2, 2.8), (1.2, 1.8)] {
             let read = chart_near(&s, &b, &all(4), &[], (u, (0.2, 0.8)));
             assert_eq!(read, Read::Structural, "u ∈ {u:?}");
@@ -28610,7 +28609,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(9)]);
         assert_eq!(
             at(&wrapping, (-0.5, -0.1)),
@@ -28638,7 +28637,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert!(
             matches!(at(&sector, (0.2, 0.8)), Read::Of(..)),
             "an extent an ulp below the apex: {:?}",
@@ -28678,7 +28677,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(9)]);
         let local = Local {
             edges: all(1),
@@ -28731,7 +28730,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs();
+            .with_tier_3_read();
             assert_eq!(
                 chart(&s, &b, &[], (1.2, 1.8), (-0.5, 0.5)),
                 Read::Structural,
@@ -28764,7 +28763,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(
             chart(&s, &b, &all(2), (1.0, 2.0), (0.4, 1.1)),
             Read::Of((1.0, 2.0), (0.5, 1.0))
@@ -28804,7 +28803,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(
             chart(&s, &b, &[], (1.0, 2.0), (0.5, 1.0)),
             Read::Of((1.0, 2.0), (0.5, 1.0))
@@ -28834,7 +28833,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     #[test]
@@ -28891,7 +28890,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(
             chart_near(&s, &b, &all(4), &[0], ((0.9, 1.1), (0.4, 0.6))),
             Read::Local,
@@ -28919,7 +28918,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(
             chart(&s, &b, &[], (11.98, 12.98), (0.3, 0.7)),
             Read::Local,
@@ -29038,7 +29037,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A rectangle on the cylinder's chart**, `u ∈ [1, 2]`,
@@ -29250,7 +29249,7 @@ mod presentation_rows {
         let mut b = l_shape();
         let end = if shared { 5 } else { 9 };
         b.edges[3] = rim(4, [4, end], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0 - short));
-        b.with_runs()
+        b.with_tier_3_read()
     }
 
     /// **A cell past a reflex corner's line, at the convex corner its
@@ -29325,7 +29324,7 @@ mod presentation_rows {
             q.x = end;
         }
         b.edges[0] = e;
-        b.with_runs()
+        b.with_tier_3_read()
     }
 
     /// **A cell beside a convex corner holds none of the face though the
@@ -29420,7 +29419,7 @@ mod presentation_rows {
                 p.x = Interval::from_bounds(1.0 - into, 1.0);
             }
             b.extent = Some([(0.5, 0.5 + TURN), (0.0, 1.0)]);
-            let b = b.with_runs();
+            let b = b.with_tier_3_read();
             for turn in [-TURN, 0.0, TURN] {
                 let (u, v) = turned(((0.5, 1.0), (-0.25, 0.5)), turn);
                 let read = chart(&s, &b, &all(4), u, v);
@@ -29491,7 +29490,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         for turn in [0.0, TURN] {
             let (u, v) = turned(((1.0, 1.5), (0.75, 1.0)), turn);
             assert_eq!(
@@ -29707,7 +29706,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// The cells across [`stepped`]'s joint, below its line and above.
@@ -29864,7 +29863,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let v = (-0.05, 0.05);
         assert_eq!(chart(&s, &b, &[0, 1], (0.3, 0.45), v), Read::Local);
         assert_eq!(
@@ -30038,7 +30037,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let cell = ((0.45, 0.6), (0.5, 0.6));
         presented_near(
             &cylinder(),
@@ -30086,7 +30085,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let inside = f64::from_bits(0.5f64.to_bits() - 4);
         assert!(
@@ -30226,7 +30225,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(
             chart(&s, &closed, &[0, 1], (0.35, 0.45), BELOW.1),
             Read::Local,
@@ -30260,7 +30259,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         for turn in [0.0, TURN] {
             let u = (turn - 0.05, turn + 0.05);
             assert_eq!(
@@ -30474,7 +30473,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     fn clip_of(side: Side, edges: &[usize]) -> Clip {
@@ -30823,7 +30822,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let local = Local {
             edges: vec![0],
             vertices: Vec::new(),
@@ -30906,7 +30905,7 @@ mod presentation_rows {
             }],
             ..Boundary::default()
         }
-        .with_runs();
+        .with_tier_3_read();
         let local = Local {
             edges: vec![0],
             vertices: Vec::new(),
@@ -30992,7 +30991,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
         };
         let local = Local {
             edges: vec![0, 1],
@@ -31108,7 +31107,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs(),
+            .with_tier_3_read(),
         )
     }
 
@@ -31127,7 +31126,7 @@ mod presentation_rows {
         boundary
             .vertices
             .insert(vertex(keys.0 + 200), origin() + Vec3::new(x, y, z));
-        (surface, boundary.with_runs())
+        (surface, boundary.with_tier_3_read())
     }
 
     fn both_rims_and_vertex_1() -> Local {
@@ -31389,7 +31388,7 @@ mod presentation_rows {
                 walk: Some(Walk::ringless(rims.map(|i| (i, i % 2 == 1)).collect())),
                 facts: None,
             }
-            .with_runs(),
+            .with_tier_3_read(),
         )
     }
 
@@ -32223,7 +32222,7 @@ mod presentation_rows {
                     walk: None,
                     facts: None,
                 }
-                .with_runs()
+                .with_tier_3_read()
                 .with_class(edge(1), class),
             );
             let (local, away) = (both_rims_and_vertex_1(), Local::default());
@@ -32973,7 +32972,7 @@ mod presentation_rows {
             vertex(30),
             Point3::new(iv0(across.cos()), iv0(across.sin() - 1.0), iv0(0.5)),
         );
-        let wall = wall.with_runs();
+        let wall = wall.with_tier_3_read();
         let local = both_rims_and_vertex_1();
         let cell = ((QUARTER - 0.01, QUARTER + 0.3), (-0.5, 0.5));
         // Each cell's ball holds its image.
@@ -33239,7 +33238,7 @@ mod presentation_rows {
             Surface::Plane {
                 frame: geom::Frame::new(at, v3(n), v3(a)),
             },
-            bd.with_runs(),
+            bd.with_tier_3_read(),
         )
     }
 
@@ -33475,7 +33474,7 @@ mod presentation_rows {
             Surface::Plane {
                 frame: geom::Frame::new(at, v3(n), v3(a)),
             },
-            bd.with_runs(),
+            bd.with_tier_3_read(),
         )
     }
 
@@ -33539,7 +33538,7 @@ mod presentation_rows {
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
         boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
-        let parallel = (surface, boundary.with_runs());
+        let parallel = (surface, boundary.with_tier_3_read());
         let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
         assert!(
             !parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
@@ -34757,7 +34756,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         (plane, b)
     }
 
@@ -36755,7 +36754,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A convex corner at vertex 1**: the edges `keys` from the origin
@@ -36888,7 +36887,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`certify_pair`] of a wall in the cell `(u, v)` and a plane face
@@ -37366,7 +37365,7 @@ mod presentation_rows {
                     walk: None,
                     facts: None,
                 }
-                .with_runs();
+                .with_tier_3_read();
                 let side = if below { "below" } else { "above" };
                 walls.push((
                     format!("{name}, {side}"),
@@ -37758,7 +37757,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`certify_pair`] of two faces on [`cylinder`] sharing edge 0 of
@@ -38082,7 +38081,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`present_plane`] of a [`disk`] in the cell `(u, v)`, its rim
@@ -38666,7 +38665,7 @@ mod presentation_rows {
         b.vertices.insert(vertex(5), p(from));
         b.vertices.insert(vertex(6), p(to));
         assert_eq!(
-            on_disk(&b.with_runs(), u, v),
+            on_disk(&b.with_tier_3_read(), u, v),
             Read::Local,
             "the line in the gap"
         );
@@ -38766,7 +38765,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let r = ask(&one, vec![0], Vec::new(), &[0], (1.0, 2.0), (-0.5, 0.5));
         assert!(refused(&r), "a plane's one line edge: {r:?}");
         let mut sound = one.clone();
@@ -38792,7 +38791,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         for near in [&[0][..], &[1][..]] {
             let r = ask(
                 &two,
@@ -38988,7 +38987,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`present_plane`] of `b` in the cell `u × v`, its local edges
@@ -39782,7 +39781,7 @@ mod presentation_rows {
                 .insert(vertex(1), Point3::new(iv0(c), iv0(sn), iv0(0.0)));
             b.vertices
                 .insert(vertex(2), Point3::new(iv0(-c), iv0(sn), iv0(0.0)));
-            b.with_runs()
+            b.with_tier_3_read()
         };
         // The cell reaching `h` from the vertex, `up` above it on `v`.
         let about = |b: &Boundary, h: f64, up: f64| {
@@ -39848,7 +39847,7 @@ mod presentation_rows {
         let &(x, y) = ctrl.last().expect("an end");
         b.vertices
             .insert(vertex(2), Point3::new(iv0(x), iv0(y), iv0(0.0)));
-        b.with_runs()
+        b.with_tier_3_read()
     }
 
     /// [`spline_corner`]'s curve, leaving `(1, 0)` up and to the left,
@@ -40283,7 +40282,7 @@ mod presentation_rows {
             .insert(vertex(2), Point3::new(iv0(x), iv0(y), iv0(0.0)));
         b.edges[0].ends = [vertex(2), vertex(1)];
         b.edges[0].uses[0].plus = false;
-        b.with_runs()
+        b.with_tier_3_read()
     }
 
     /// A presented corner's rectangle and its curve zero, the face on
@@ -40645,7 +40644,7 @@ mod presentation_rows {
             vertex(3),
             Point3::new(iv0(0.5f64.cos()), iv0(-(0.5f64.sin())), iv0(0.0)),
         );
-        let b = b.with_runs();
+        let b = b.with_tier_3_read();
         for h in [0.02, 0.002] {
             assert_eq!(
                 at_spline_corner(&b, (1.0 - h, 1.0 + h), (-h, h), |p| p.err()),
@@ -40696,7 +40695,7 @@ mod presentation_rows {
         let far = (2.0 + r * (tv + 0.5).cos(), 0.3 + r * (tv + 0.5).sin());
         b.vertices
             .insert(vertex(3), Point3::new(iv0(far.0), iv0(far.1), iv0(0.0)));
-        let b = b.with_runs();
+        let b = b.with_tier_3_read();
         at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| {
             let (q, c) = folded(&p, Side::YHi);
             assert!(
@@ -40798,7 +40797,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -40947,7 +40946,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs();
+            .with_tier_3_read();
             let local = Local {
                 edges: vec![0, 1],
                 vertices: vec![vertex(1)],
@@ -42026,7 +42025,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`present_plane`] of `b` in the cell `u × v` about `(1, 0)`, both
@@ -42546,7 +42545,7 @@ mod presentation_rows {
             let mut b = halves(true, 11, None);
             b.edges[0].arc = Some((upper.clone(), (iv0(0.0), iv0(pi))));
             b.edges[1].arc = Some((lower, (iv0(span.0), iv0(span.1))));
-            let b = b.with_runs();
+            let b = b.with_tier_3_read();
             for x in [1.0, -1.0] {
                 let local = arcs_at(x);
                 let got = on_both(&s, &b, &local, x);
@@ -42987,7 +42986,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
         };
         assert_eq!(
             stuck_at(&two_lines((0.0, 1.0))),
@@ -43072,7 +43071,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
         };
         let rulings = on_chart(
             vec![
@@ -43294,7 +43293,7 @@ mod presentation_rows {
                 b.vertices
                     .insert(vertex(n), Point3::new(iv0(end.0), iv0(end.1), iv0(0.0)));
             }
-            b.with_runs()
+            b.with_tier_3_read()
         };
         let read_of = |b: &Boundary| {
             read(present_plane(
@@ -43487,7 +43486,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -43837,7 +43836,7 @@ mod presentation_rows {
                 geom_core::Size::fixture(iv0(1.0 - d)),
                 axis(1.0, 0.0, 0.0),
             );
-            disc.with_runs()
+            disc.with_tier_3_read()
         };
         for k in [0.55, -0.55] {
             let disc = disc_at(k * eps);
@@ -44035,7 +44034,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **Every face point a quadrant's cell holds lies in the quadrant it
@@ -44524,7 +44523,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`at_vertex_alone`]'s presentation itself, for its axes.
@@ -44649,7 +44648,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(3)]);
         (s, b)
     }
@@ -44799,7 +44798,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(tip)]);
         (s, b)
     }
@@ -46039,7 +46038,7 @@ mod presentation_rows {
                 extent: Some([(0.0, TURN), (1.0, core::f64::consts::FRAC_PI_2)]),
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
             .with_singular(&[vertex(3)])
         };
         let at_pole = |b: &Boundary, u: (f64, f64)| {
@@ -46110,7 +46109,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (1.0, core::f64::consts::FRAC_PI_2)]),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(3)]);
         let local = Local {
             edges: Vec::new(),
@@ -46156,7 +46155,7 @@ mod presentation_rows {
                 extent: Some([(0.0, 1.0), v]),
                 ..Boundary::default()
             }
-            .with_runs()
+            .with_tier_3_read()
         };
         let v_of = |s: &Surface<Interval>, b: &Boundary| match face_extent(s, b, band()) {
             Ok(Extent::Known([Some(_), Some(v)])) => Some(v),
@@ -46232,7 +46231,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), v]),
             ..Boundary::default()
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// The extent's `v` as [`face_extent`] returns it: `Ok` where it is
@@ -46458,7 +46457,7 @@ mod presentation_rows {
                 extent: Some([(1.0, 2.0), (lo, 1.0)]),
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
             .with_singular(&[vertex(9)])
         };
         // The low end the revolved cone at `y = 1.7` stores, and its mirror;
@@ -46728,7 +46727,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`present_chart`] of a [`ruling_corner`] in the cell `u × v`, the
@@ -47144,7 +47143,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -48710,7 +48709,7 @@ mod presentation_rows {
             }
             b.edges.push(e);
         }
-        b.with_runs()
+        b.with_tier_3_read()
     }
 
     /// [`present_plane`] of `b` in the cell `u × v`, its local edges
@@ -48850,7 +48849,7 @@ mod presentation_rows {
                     b.vertices.insert(vertex(6), k.eval(*t1));
                 }
             }
-            b.with_runs()
+            b.with_tier_3_read()
         };
         // Leaving inward along the normal and turning clockwise, away from
         // `O` and further into the face.
@@ -49023,7 +49022,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs();
+            .with_tier_3_read();
             let s = cylinder();
             let ends = vec![vertex(1), vertex(3)];
             let local = Local {
@@ -49473,7 +49472,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         by_ruling_holding(b, edges, holds, &[vertex(1)], cell)
     }
 
@@ -49876,7 +49875,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -50057,7 +50056,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// A cylinder piece of `b` in the cell `u × v`, its local edges the
@@ -50412,7 +50411,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A wall of a node of one shared arc**, in the pose the rows below
@@ -50647,7 +50646,7 @@ mod presentation_rows {
                 ])
             });
             let facts = |b: Boundary| {
-                let b = b.with_runs();
+                let b = b.with_tier_3_read();
                 let b = match self.class {
                     Some(turn) => b.with_class(edge(10), crate::EdgeClass::Crease(turn)),
                     None => b,
@@ -51190,7 +51189,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -51423,7 +51422,7 @@ mod presentation_rows {
             facts: None,
             ..node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG)
         }
-        .with_runs();
+        .with_tier_3_read();
         let w = quadrant_piece(&s, &below, &local, 2, NODE_CELL);
         let got = certify_pair(
             &z,
@@ -51466,7 +51465,7 @@ mod presentation_rows {
             vertex(5),
             on_cyl(0.5, c + alpha * 0.5f64.cos() + beta * 0.5f64.sin()),
         );
-        b.with_runs()
+        b.with_tier_3_read()
     }
 
     /// **[`g1_top`] read beside `P` at twelve cells about the node**, from
@@ -51573,7 +51572,7 @@ mod presentation_rows {
             vertex(6),
             on_cyl(1.5, c + alpha * 1.5f64.cos() + beta * 1.5f64.sin()),
         );
-        let by = by.with_runs();
+        let by = by.with_tier_3_read();
         let bx = node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG);
         let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
         let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
@@ -51644,7 +51643,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         (plane, b)
     }
 
@@ -52071,7 +52070,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A parallel's corner at a vertex alone is its quadrant too**
@@ -52229,7 +52228,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A curve tangent to a rim at the corner is not read by the
@@ -52326,7 +52325,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs();
+            .with_tier_3_read();
             let s = cylinder();
             let local = Local {
                 edges: vec![0, 1, 2],
@@ -52426,7 +52425,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -52502,7 +52501,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -52570,7 +52569,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// The cells of [`periodic_beside`] about the vertex `(0, ½)` in which
@@ -52762,7 +52761,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`toward_face`]'s cell `(0.25, 0.35) × (0.12, 0.15)`, which reaches
@@ -53074,7 +53073,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`certify_pair_in`] of a face on [`floor`] in the cell `disc` and
@@ -53408,7 +53407,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A second run of the curve in reach of the widened rectangle is
@@ -53491,7 +53490,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let strip = (-0.148, 0.05);
         let beside = chart_near(&cyl, &b, &[0], &[0], ((-0.05, 0.05), strip));
         assert!(matches!(beside, Read::Of(..)), "beside the arc: {beside:?}");
@@ -53849,7 +53848,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
         };
         let floor = Surface::Plane {
             frame: geom::Frame::new(
@@ -55989,7 +55988,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// The face whose boundary is the whole spiric, closed at `t = 0`.
@@ -59271,7 +59270,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
         }
 
         /// A cell beside the curve at `t = 1`, on the side `side` of it
@@ -59617,7 +59616,7 @@ mod presentation_rows {
                 walk: None,
                 facts: None,
             }
-            .with_runs()
+            .with_tier_3_read()
         };
         let local = Local {
             edges: vec![0],
@@ -59917,7 +59916,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -60165,7 +60164,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         b.vertices.insert(vertex(1), origin());
         b.vertices
             .insert(vertex(2), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
@@ -60232,7 +60231,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         corner.edges[0].uses[0].plus = false;
         corner.edges[1].uses[0].plus = false;
         corner.vertices.insert(vertex(1), origin());
@@ -60335,7 +60334,7 @@ mod presentation_rows {
             extent: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A curved next edge that comes back over the columns inside `R`
@@ -60567,7 +60566,7 @@ mod presentation_rows {
             extent: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         const N: u32 = 6000;
         let step = |i: u32| f64::from(i) / f64::from(N);
         let poly = (0..N)
@@ -61119,7 +61118,7 @@ mod presentation_rows {
             extent: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = floor();
         let local = both_arcs();
         let piece = Piece {
@@ -62474,7 +62473,7 @@ mod presentation_rows {
             extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -62793,7 +62792,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(1)]);
         c.edges[0].arc = line(apex, p0);
         c.edges[0].uses[0].plus = false;
@@ -62838,7 +62837,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let (lw, lc) = (
             Local {
                 edges: vec![0, 1],
@@ -63014,7 +63013,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
         .with_singular(&[vertex(1)]);
         let local = Local {
             edges: vec![0],
@@ -63130,7 +63129,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         c.edges[0].arc = line(apex, p0);
         c.edges[0].uses[0].plus = false;
         c.edges[1].arc = line(apex, p1);
@@ -63173,7 +63172,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let lw = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -63355,7 +63354,7 @@ mod presentation_rows {
                 (0.0, 1.0),
             ])
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`notched`]'s face in `cell` on `surface`, the reflex corner the
@@ -63776,7 +63775,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A cylinder's cell beside its reflex corner is parted at the
@@ -64006,7 +64005,7 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// [`seam_boundary`]'s face in the cell `u × v`, both arcs and vertex
@@ -64203,7 +64202,7 @@ mod presentation_rows {
                 };
                 let v3 = 0.75 + c * (1.0 - 1.0_f64.cos()) + 0.75 * 1.0_f64.sin();
                 b.vertices.insert(vertex(3), on_cyl(1.0, v3));
-                let b = b.with_runs();
+                let b = b.with_tier_3_read();
                 assert!(
                     matches!(seam_corner(&s, &b), Some(Reading::Run(_))),
                     "plus {plus}, {c}: the cusp is a corner the lean does not decide"
@@ -65026,7 +65025,7 @@ mod posed_rows {
             walk: Some(Walk::ringless(vec![(0, true), (1, true), (2, true)])),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A convex polygon of [`sphere`]**: the caps `n·p ≥ d` in the order
@@ -65125,7 +65124,7 @@ mod posed_rows {
             walk: Some(Walk::ringless((0..k).map(|i| (i, true)).collect())),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// The local boundary of `b` on `surface`'s cell `u × v`, and its ball.
@@ -65788,7 +65787,7 @@ mod posed_rows {
             walk: Some(Walk::ringless(vec![(0, true)])),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A cell holding its pose's pole is not placed in the pose**
@@ -65963,7 +65962,7 @@ mod posed_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         (s, b)
     }
 
@@ -66317,7 +66316,7 @@ mod posed_rows {
             sense: geom_brep::FaceSense::AGAINST,
             ..triangle()
         }
-        .with_runs();
+        .with_tier_3_read();
         assert_eq!(holding(&b, on_sphere([-1.0, 0.0, 0.0])), vec![None, None]);
     }
 
@@ -66354,7 +66353,7 @@ mod posed_rows {
             walk: Some(Walk::ringless(vec![(0, true)])),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A cap holding its pose's pole is granted no extent**
@@ -66409,7 +66408,7 @@ mod posed_rows {
             walk: Some(Walk::ringless(vec![(0, forward), (1, !forward)])),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A loop round its pose's pole is granted no extent in that pose,
@@ -66611,7 +66610,7 @@ mod posed_rows {
             ])),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A face thinner than its rows' chords is granted no extent, either
@@ -66702,7 +66701,7 @@ mod posed_rows {
             walk: Some(Walk::ringless(vec![(0, true), (1, true)])),
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     /// **A face with its pose's pole on its boundary is granted no
@@ -67525,7 +67524,7 @@ mod margin_reach_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     fn piece<'a>(
@@ -69034,7 +69033,7 @@ mod focal_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         // The plane of the rim, and its face: the rim's arc from the
         // azimuth `0.3` to the vertex, the disc on its left, then a line
         // from the vertex outward.
@@ -69092,7 +69091,7 @@ mod focal_rows {
             walk: None,
             facts: None,
         }
-        .with_runs();
+        .with_tier_3_read();
         let s = cone();
         let local = Local {
             edges: vec![0, 1],
@@ -74757,7 +74756,7 @@ mod lens_reading_rows {
     fn coplanar_at_v(x: &Piece<'static>, y: &Piece<'static>) -> bool {
         use super::margin_rows::key;
         let runs = |b: &'static Boundary| -> &'static Boundary {
-            let mut kept = b.clone().with_runs();
+            let mut kept = b.clone().with_tier_3_read();
             if let (Some(f), Some(g)) = (kept.facts.as_mut(), b.facts.as_ref()) {
                 f.ties = g.ties.clone();
             }

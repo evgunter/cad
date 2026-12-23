@@ -126,7 +126,7 @@ impl Drawn {
             walk: None,
             facts: None,
         }
-        .with_runs()
+        .with_tier_3_read()
     }
 
     fn read(&self, cell: Cell, on: OnShared) -> Result<SeamRead, String> {
@@ -750,7 +750,7 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
         let mut b = seam_boundary(false, [first, second], [ends[0], ends[1]]);
         b.edges[1].ends = [vertex(3), vertex(1)];
         b.vertices.insert(vertex(3), ends[2]);
-        b.with_runs()
+        b.with_tier_3_read()
     };
     let (on_ball, on_rod) = (boundary(&ball), boundary(&rod));
     // The rod's face past `u = 0`: the second half's place taken by the
@@ -782,7 +782,7 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
     };
     on_half.vertices.remove(&vertex(3));
     on_half.vertices.insert(vertex(4), foot);
-    let on_half = on_half.with_runs();
+    let on_half = on_half.with_tier_3_read();
     let mut on_ball_off = boundary(&ball);
     let off = Vec3::new(0.0, -0.1 * geom_core::Tol::witness().eps(), 0.0);
     on_ball_off.edges[1].arc = Some((
@@ -939,7 +939,7 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                 walk: None,
                 facts: None,
             }
-            .with_runs();
+            .with_tier_3_read();
             assert!(
                 matches!(
                     seam_corner_on(&s, &b, OnShared::Read),
