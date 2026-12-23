@@ -1643,7 +1643,7 @@ fn diameter() -> f64 {
 const STANDS: [[f64; 3]; 2] = [[0.0, 0.0, 0.0], [500.0, 400.0, -300.0]];
 
 /// **A spin is decided over the box's diameter, twice, wherever its pose
-/// stands** (the geom-core README, "Float rounding": a verdict with no
+/// stands** (the geom-core README, "Levers and extents": a verdict with no
 /// consumed extent is decided over the session box): an axis through a
 /// frame's origin, half-turned about a line through that origin tilted
 /// off it. A point of the axis a box's diameter `D` from the line moves

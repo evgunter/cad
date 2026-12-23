@@ -27,3 +27,4 @@ From PR 8965 (the census rule: a source-reading check is a gate or a clippy lint
   - The hosted run never ran it: the diff edited the sources it reads, not its test file.
   - Fixed on the PR by renaming the inclusion's trait (`lift::InclusionTarget`), so the crate holds one trait per name.
   - Not yet ported to a gate.
+- 2026-12-17: step-import's `recourse_roster::every_decided_name_is_read` leaves the slow set by branch `ciw/decided-step-import`: the roster is deleted, since step-import's names are its closed decision enums (PR 9460's step 2).
