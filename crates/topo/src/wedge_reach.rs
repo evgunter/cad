@@ -12,7 +12,15 @@
 //! they curve (the fold's curvature arms, [`geom_brep::folded_lever_arm`]),
 //! not at how long the edge is: an edge's own extent reads a short arc
 //! between large faces at dihedral δ as a wedge of δ², where the faces
-//! open one of δ. The reach is the farther face's.
+//! open one of δ. The reach is the farther face's, and what is levered
+//! at it is a sign, a pairing and the second order. **The edge's class
+//! is not**: the faces part only as far as the narrower one goes, so the
+//! class reads the narrower face's run from the edge
+//! ([`geom_brep::ReadAcross`], [`EdgeReach`]), at each station the
+//! farther of the face's stations' distance from the edge's carrier
+//! ([`WedgeReach::runs_from_edge`]) and its run straight across the edge
+//! there ([`crate::section_run`]). An edge its faces' boundaries do not
+//! hold yet has neither, and reads its class at the reach.
 //!
 //! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
 //! each read from the carrier's point at the middle of the span. From

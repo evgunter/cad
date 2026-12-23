@@ -3127,7 +3127,7 @@ impl fmt::Display for StaleDeclaration {
 /// paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WedgeCheck {
-    /// The folded lever arm the first-order wedge is metered at: whether
+    /// The folded lever arm the first-order wedge reads at: whether
     /// the edge is [`geom_brep::DIHEDRAL_ARM_CLAUSE`]
     /// ([`geom_brep::DIHEDRAL_ARM`]).
     Arm,
@@ -7041,10 +7041,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    or smooth seam, never sliver
 ///    ([`ValidationError::SliverDihedral`]; first failing sample
 ///    reported, one error per edge). Implicit-form gradients only —
-///    chart normals are never sampled. The extent lever arm is the
-///    faces' extent (`crate::wedge_reach`: how far the farther face
-///    runs from the edge's middle, never the edge's own length). The
-///    same per-edge
+///    chart normals are never sampled. The class is the faces' greatest
+///    parting over the narrower one's run from the edge
+///    (`crate::wedge_reach`, `geom_brep`'s `parting`), never the edge's
+///    own length. The same per-edge
 ///    classifications feed the **prefer-intrinsic enforcement** (D2;
 ///    ratified 2026-07-19, M2 PR 4 fix pass): an edge classifying
 ///    definitely Transverse at every interior sample must carry an

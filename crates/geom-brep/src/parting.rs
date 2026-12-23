@@ -304,7 +304,7 @@ mod rows {
     }
 
     /// The lever's closed form is the greatest of `sin·s − ½·bend·s²`
-    /// over the run, sampled.
+    /// over the run, sampled as far as the bend leaves any.
     #[test]
     fn the_lever_is_the_greatest_parting_over_the_run() {
         for (sin, bend, run) in [
@@ -314,8 +314,9 @@ mod rows {
             (1.0, 1e3, 1.0),
             (2e-3, 2.0, 1e-3),
         ] {
+            let far = run.min(2.0 * sin / bend);
             let greatest = (0..=100_000)
-                .map(|i| run * f64::from(i) / 1e5)
+                .map(|i| far * f64::from(i) / 1e5)
                 .map(|s| sin * s - bend * s * s / 2.0)
                 .fold(0.0, f64::max);
             let read = parting(sin, bend, run);
@@ -334,11 +335,11 @@ mod rows {
 
     /// **The lesser of `sin θ·R` and `sin²θ/2κ` is not the parting**: at
     /// `R = sin θ/2κ` it reads 4/3 of it. Here it is past the escalation
-    /// band, `1.2e-8`, where the faces part by `0.9e-8`.
+    /// band, `1.2·Kε`, where the faces part by `0.9·Kε`.
     #[test]
     fn the_exact_form_is_in_band_where_the_lesser_of_the_two_is_past_it() {
         let bend = 1.0_f64;
-        let sin = (2.4e-8 * bend).sqrt();
+        let sin = (2.4 * band().escalate() * bend).sqrt();
         let run = sin / (2.0 * bend);
         let lesser = (sin * run).min(sin * sin / (2.0 * bend));
         assert!(lesser > band().escalate(), "{lesser:e}");

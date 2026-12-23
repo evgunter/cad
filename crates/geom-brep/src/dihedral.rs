@@ -45,7 +45,7 @@
 //!
 //! # The margin and its lever arm (D4 ¶1)
 //!
-//! Angles mean nothing without a lever arm, so the classified margin is
+//! Angles mean nothing without a lever arm, so an angle's margin is
 //! a **displacement in meters**: `sin θ · r`, where θ is the angle
 //! between the tangent planes (via implicit-form gradients — never chart
 //! normals, so the cone-apex chart poison is unreachable; exactly *at* a
@@ -59,9 +59,13 @@
 //! `1/κ_rel` reasoning in conservative per-surface form (min over the
 //! two surfaces bounds 1/(κ₁ + κ₂) within a factor 2 — inside the
 //! K-band's policy noise); planes contribute `+∞` (no curvature scale).
-//! `reach` is the **faces' extent** (D4 ¶1's "face extent for
-//! parallelism decisions"): how far the farther of the edge's two faces
-//! runs from the edge, which `topo` derives from the body
+//! The arm levers a corner's sign, a tangency's pairing and its second
+//! order; **the class is the faces' parting** over the narrower one's
+//! run from the edge, bend and all, whose one home is
+//! [`crate::parting`]. `reach` is the **faces' extent** (D4 ¶1's "face
+//! extent for parallelism decisions"): how far the farther of the edge's
+//! two faces runs from the edge, with the narrower one's run where the
+//! caller holds it ([`crate::ReachBounds::with_across`]), which `topo` derives from the body
 //! (`topo::wedge_reach`) and every reader of an edge's wedge passes —
 //! certification, tier 3's check 4 and the must-carry rule. A dihedral
 //! is how far the two faces separate as they leave the edge, so it is
@@ -378,18 +382,21 @@ pub(crate) fn decide_nonzero_reported<T: Decide, A: geom_core::MarginTerms, N: N
 /// **`dihedral_wedge`** — classifies the wedge between `s1` and `s2` at
 /// the on-locus point `p` (module docs) and hands back the reading as a
 /// token of its class: a [`Corner`] where the tangent planes are
-/// definitely distinct, a [`Tangency`] where they coincide. Margin:
-/// `sin θ · r` in meters, θ the tangent-plane angle from implicit
-/// gradients, `r` the folded lever arm `min(curvature arms, reach)`;
-/// classified against the run's linear band. It reads no face sense
+/// definitely distinct, a [`Tangency`] where they coincide. Margin: the
+/// greatest parting `sin θ·s − ½|κ_rel|·s²` in meters over the reach
+/// ([`crate::parting`]), θ the tangent-plane angle from implicit
+/// gradients, with no direction to read the bend across, so each face's
+/// sharpest is charged; classified against the run's linear band. It
+/// reads no face sense
 /// and no edge direction, so it is invariant under `revert` and under
 /// the order of the walk; the sign of a corner and the material pairing
 /// of a tangency are the tokens' own questions
 /// ([`Corner::convexity`], [`Tangency::pairing`]), each asked only of
 /// the class it belongs to.
 ///
-/// `reach` is the faces' extent (module docs): how far the farther of
-/// the edge's two faces runs from it, never the edge's own extent.
+/// `reach` is the faces' extent (module docs), never the edge's own. A
+/// point alone is no station of an edge, so a run across one is not
+/// read: a stored edge's class is its walk's ([`crate::edge_wedge_over`]).
 ///
 /// # Errors
 ///
@@ -1428,10 +1435,11 @@ fn wedge_reads_zero_at_the_offer<T: Decide>(
 /// the two accumulates into a gap, each arm a bound from above of the
 /// reach ([`crate::ReachBounds::folded`], the fold's one home, which
 /// [`classify_seam`] folds through too). Three sites must lever against
-/// the SAME arm or their margins are not comparable: the first-order
-/// wedge ([`classify_dihedral`]), the material pairing
+/// the SAME arm or their margins are not comparable: the angle a corner's
+/// sign is read at ([`Corner::convexity`]), the material pairing
 /// ([`Tangency::pairing`]) and the second-order jet margin the tier-3
-/// validator decides.
+/// validator decides. The class is not levered at it: it reads the
+/// faces' parting ([`crate::parting`]).
 ///
 /// `crate::certify` reaches it directly and through
 /// [`tangent_second_order`], the
@@ -1448,9 +1456,8 @@ fn wedge_reads_zero_at_the_offer<T: Decide>(
 /// non-comparability, so route new callers through this function. One
 /// reader of the same sine does not: `topo`'s embedding question levers
 /// it at how far the narrower face runs from the shared edge
-/// (`docs/DESIGN.md` `[topology.tiers]`), on the class this fold's
-/// reading gave the edge, which it reads from tier 3's verdict and never
-/// decides. So the two agree on the class and differ in the margin
+/// (`docs/DESIGN.md` `[topology.tiers]`), on the class tier 3 gave the
+/// edge, which it reads from the verdict and never decides. So the two agree on the class and differ in the margin
 /// beside a face whose radius is far below its run
 /// (`work/restfront/check-4-reads-an-edges-wedge-at-stations-where-the-embedding-question-reads-the-same-margin-over-the-whole-edge.md`).
 pub fn folded_lever_arm<'r, T: Real>(
@@ -2469,8 +2476,8 @@ pub struct SmoothJoin<'a, T: Real> {
     pub carrier: &'a geom::Curve3<T>,
     /// The edge's parameter interval on the carrier.
     pub interval: (T, T),
-    /// How far the farther of the edge's two faces runs from it
-    /// (`topo::wedge_reach`), never the edge's own extent.
+    /// How far the edge's faces run from it (`topo::wedge_reach`), never
+    /// the edge's own extent.
     pub reach: ReachBounds<'a, T>,
     /// The witness an intrinsic description stores.
     pub witness: Point3<T>,
