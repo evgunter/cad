@@ -2648,29 +2648,32 @@ Flagged, NOT fixed here (dispositions):
   an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
-- **F60** (added by EMBED's crest-leg unit) `on_surface_square_arm`:
+- **F60** (added by EMBED's square-surface units) `on_surface_square_arm`:
   `geom-brep/src/curve_pair/on_surface.rs` `SurfaceCurve::square`, a
-  `k_stats::choose`: whether a torus's parallel leg stands nearer an
-  equator than a crest, on `|cos v| − |sin v|` at its tube angle `v`. A
-  difference of two ratios, no length, read on its sign alone, so
-  `Margin::sign_of` fits it. What keeps it off the logged doors is that
-  **no outcome is a reading, only which surface an edge is read across**:
-  - Past the tie each side takes a surface square to the torus along the
-    leg, the cone of its normals or the sphere through it. Beside the
-    tie both are, so either answer reads the edge's foot against the leg
-    at the same place, and the crossing is decided on the log by the
-    crossing reading's own rows.
-  - A tie takes the sphere. An enclosure that straddles holds `|sin v|`
-    near `|cos v|`, so far from zero, where the sphere's radius is under
-    twice the parallel's or so.
-  - The second question under the same name, whether the cone's nappes
-    stand apart, is proved on the log and refuses where it is not
-    (`MeetRefusal::NoSquare`): there one candidate alone is sound.
+  `k_stats::choose`: which surface along a parallel an edge is read
+  across, the sphere about the axis that is square to the face there, or
+  the parallel's own plane where the face's normals climb out of it by
+  less than one in `LEVEL` of their run. A difference of two sines, no
+  length, read on its sign alone, so `Margin::sign_of` fits it. What
+  keeps it off the logged doors is that **no outcome is a reading, only
+  which surface an edge is read across**:
+  - The sphere touches the normals all along the parallel at every slope
+    but zero, and leaves an edge `m` off the face by `m²/2P`, `P` its
+    radius. The plane leaves `m/LEVEL` at most, which the meeting's reach
+    holds. **The plane is sound on a premise**: that `m/LEVEL` is under
+    the band's top, so that it misses no edge whose foot meets the
+    parallel, where no meeting would carry the reach. A body at rest
+    holds it (`LEVEL`'s docs say by what).
+  - The crossing on either is decided on the log by the crossing reading's
+    own rows, and its section on the caller's.
+  - A tie takes the sphere. An enclosure that straddles holds the climb
+    near a `LEVEL`th of the run, so far from zero, where the sphere's
+    radius is within about `LEVEL` of the parallel's.
 
-  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo`
-  `torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost`,
-  at the tie and either side of it, `f64` and `Interval`.
+  `torus_region::crest_leg_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`
+  and `ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`.
 
 - **F60** (added by SCALAR's one-meeting unit)
   `geom-brep/src/curve_face/store.rs` `Stored::part_about`, under the
