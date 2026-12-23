@@ -13203,12 +13203,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                     )
                     .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
                 })?;
-                // The census below finds every overlap, each coincidence
-                // tier 3 handed on among them, and reports an unrecorded
-                // one as a finding at `Bar::Tier3` without refusing it, as
-                // it reports every meeting it finds here. A carried
-                // verdict hands on none: each arrival's own gate took its
-                // coincidences, and a disjoint graft ties no new vertex.
+                // Dropped: nothing below reads what tier 3 handed on. The
+                // census finds some of it again, a straight edge in a
+                // planar face or two edges along one line, and reports it
+                // as a finding, refusing none. It reads no curved edge
+                // against a face, so one tier 3 found lying on a face of
+                // its own solid, unrecorded, is told to no one here, and
+                // only the question's budget refuses such a body
+                // (`work/embedgate/a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face.md`).
+                // A carried verdict hands on none: each arrival's own gate
+                // took its coincidences, and a disjoint graft ties no new
+                // vertex.
                 handed.left_to_the_gate();
                 (sign, facts)
             }

@@ -575,6 +575,20 @@ fn refused(edge: Edge) -> Vec<topo::ValidationError> {
     findings(&blade(edge))
 }
 
+/// Whether the embedding question's pair budget is all that refuses.
+fn by_the_pair_budget(errors: &[topo::ValidationError]) -> bool {
+    matches!(
+        errors,
+        [topo::ValidationError::EmbeddingUncertified {
+            refusal: topo::clearance::EngineRefusal::Budget {
+                stop: topo::clearance::CellBudget::Pairs { .. },
+                ..
+            },
+            ..
+        }]
+    )
+}
+
 /// Whether `e` refuses the blade's edge along the floor at the origin, by
 /// the keys the import gives the three, for a cause `is` takes.
 fn at_the_origin(e: &topo::ValidationError, is: impl Fn(topo::AlongRefused) -> bool) -> bool {
@@ -670,21 +684,15 @@ fn a_blade_that_bends_off_the_floor_and_never_clears_it_is_refused_by_tier_3() {
 /// question refuses it**: 0.7 ε, and 0.3 ε, high for a metre, then up. A
 /// point of the edge within the floor's 2 m is clear above it, so tier 3
 /// says which side it goes to, and that says nothing of the metre it hugs.
-/// The question refuses the body today for want of a reading at the vertex.
-/// The reader that is given the side must refuse it itself. Red when nothing
-/// refuses the bump.
+/// The question refuses the body today by its pair budget alone, which is no
+/// reading of the metre: the reader that is given the side must refuse it
+/// itself. Red when nothing refuses the bump, or something else does.
 #[test]
 fn a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse() {
     let eps = Tol::witness().eps();
     for bands in [0.7, 0.3] {
         let errors = refused(bump(1.0, bands * eps));
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [topo::ValidationError::EmbeddingUncertified { .. }]
-            ),
-            "{bands} ε: {errors:?}"
-        );
+        assert!(by_the_pair_budget(&errors), "{bands} ε: {errors:?}");
     }
 }
 
@@ -752,9 +760,10 @@ fn a_clear_stretch_past_the_finest_step_is_refused_by_name() {
 /// edge and that face. The file holds a second solid, so each is finished
 /// alone. Red if the edge is dropped without a trace.
 ///
-/// A file of the one solid is finished as a `⊔` alone, which reports a
-/// coincidence and refuses none, so there the question refuses the body
-/// first, for its budget.
+/// A file of the one solid is finished as a `⊔` alone, which drops what
+/// tier 3 found, and there the question's pair budget is all that refuses
+/// the body
+/// (`work/embedgate/a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face.md`).
 #[test]
 fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
     let tol = Tol::witness();
@@ -781,10 +790,7 @@ fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
         );
         let errors = findings(&solid);
         assert!(
-            matches!(
-                errors.as_slice(),
-                [topo::ValidationError::EmbeddingUncertified { .. }]
-            ),
+            by_the_pair_budget(&errors),
             "{bands} ε, alone in its file: {errors:?}"
         );
     }

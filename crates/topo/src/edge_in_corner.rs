@@ -38,13 +38,15 @@
 //! **What refuses** ([`crate::ValidationError::EdgeAlongFaceUnread`], each
 //! by its [`AlongRefused`]): a sagitta in band or read differently at the
 //! two bounds, one within the band's zero, a curvature that does not read,
-//! and an edge no point of which clears the face.
+//! and an edge no point of which clears the face on the side it bends to.
+//! An edge that leans off the face by an angle within the band and clears
+//! it only on the other side, through a gap in the face, is among the last.
 //!
 //! **An edge lying on the face is no tangency** but a coincidence
 //! ([`lies`]), as two edges along one carrier are: it is handed on
 //! ([`crate::rest_facts::EdgeOnFace`]) and [`crate::finish()`] refuses it
-//! where no edge–face record backs it. A `⊔`'s finish leaves both to its
-//! census, which reports what it finds and refuses nothing.
+//! where no edge–face record backs it. A `⊔`'s finish drops both: its census
+//! refuses no coincidence, and reads no curved edge against a face.
 //!
 //! **An undecided place is read on.** Where the edge's order against a
 //! bound of the corner is not decided it is taken as inside: a decided bend
@@ -705,39 +707,47 @@ mod rows {
     /// **A point past the band on the side asked is what clears**: a unit
     /// cube's upright edge against its floor, whose outward normal is down.
     /// It clears behind the floor, not outside it, and an arm within the
-    /// band of the vertex reaches no such point. Red if the side is dropped,
+    /// band of the vertex reaches no such point. At both scalars. Red if the side is dropped,
     /// or the reach is the edge's whatever the arm.
     #[test]
     fn an_edge_clears_on_its_own_side_within_its_arm() {
-        let body = crate::test_support_fixtures::brick::<f64>(
-            (0.0, 1.0),
-            (0.0, 1.0),
-            (0.0, 1.0),
-            Tol::witness(),
-        );
-        let on = |v| crate::validate::vertex_point(&body, v).unwrap().z == 0.0;
-        let floor = body
-            .faces()
-            .map(|(f, _)| f)
-            .find(|&f| body.face(f).unwrap().boundary().all(|m| on(m.vertex())))
-            .unwrap();
-        let mut read = 0;
-        for (he, h) in body.half_edges() {
-            let at = crate::validate::vertex_point(&body, h.start).unwrap();
-            let side = leaving(&body, he).unwrap();
-            if at.z != 0.0 || side.dir.z < 0.5 {
-                continue;
-            }
-            read += 1;
+        fn cube<T: crate::props::AtRestPolicy>() -> Body<T> {
+            let unit = (0.0, 1.0);
+            crate::test_support_fixtures::brick::<T>(unit, unit, unit, Tol::witness())
+        }
+        fn at<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes>(what: &str) {
+            // The entities by their place on the f64 cube, which the same
+            // operators build with the same keys.
+            let placed = cube::<f64>();
+            let on = |v| crate::validate::vertex_point(&placed, v).unwrap().z == 0.0;
+            let floor = placed
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| placed.face(f).unwrap().boundary().all(|m| on(m.vertex())))
+                .unwrap();
+            let upright: Vec<_> = placed
+                .half_edges()
+                .filter(|(_, h)| on(h.start))
+                .filter(|&(he, _)| leaving(&placed, he).unwrap().dir.z > 0.5)
+                .map(|(he, h)| (he, h.start))
+                .collect();
+            assert_eq!(upright.len(), 4, "the cube's upright edges");
+            let body = cube::<T>();
             let record = body.face(floor).unwrap();
             let face = (record.surface().unwrap(), record.sense());
-            let clear =
-                |arm: f64, outward| clears(&body, &side, face, (at, lever(arm)), outward, band());
-            assert!(clear(1.0, false), "behind the floor");
-            assert!(!clear(1.0, true), "outside it");
-            assert!(!clear(band().zero(), false), "within the band");
+            for (he, start) in upright {
+                let at = crate::validate::vertex_point(&body, start).unwrap();
+                let side = leaving(&body, he).unwrap();
+                let clear = |arm: f64, outward| {
+                    clears(&body, &side, face, (at, lever(arm)), outward, band())
+                };
+                assert!(clear(1.0, false), "{what}: behind the floor");
+                assert!(!clear(1.0, true), "{what}: outside it");
+                assert!(!clear(band().zero(), false), "{what}: within the band");
+            }
         }
-        assert_eq!(read, 4, "the cube's upright edges");
+        at::<f64>("f64");
+        at::<Interval>("interval");
     }
 
     /// **The arm is the shorter of the edge and the corner.** An edge a

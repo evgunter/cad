@@ -107,9 +107,9 @@ pub struct TiedVertex<T: geom_core::Real> {
 /// **An edge that leaves a vertex along a face, inside the face's corner
 /// there, decided off it one order down** (`[topology.tiers]`, "an edge
 /// and a face at a vertex"). A tie of its own kind, beside
-/// [`TiedVertex`]'s two edges. It holds the side alone ([`Self::outward`]):
-/// how far the two run within the band of each other is the embedding
-/// question's distances'.
+/// [`TiedVertex`]'s two edges. It holds the side the edge bends to alone
+/// ([`Self::outward`]): how far the two run within the band of each other,
+/// and whether they cross further on, is the embedding question's.
 #[derive(Clone, Copy, Debug)]
 pub struct EdgeAlongFace {
     pub(crate) side: HalfEdgeKey,
@@ -144,10 +144,13 @@ impl EdgeAlongFace {
         self.face
     }
 
-    /// Whether the edge goes to the face's outer side, the side its outward
-    /// normal points to and its body's material is not on, else behind it.
-    /// It bends that way at the vertex, and a point of it over the shorter
-    /// of its own extent and the corner's sides' stands past the band there.
+    /// The side of the face's carrier the edge bends to at the vertex: the
+    /// one the face's outward normal points to, else the one behind it. **It
+    /// states two things and no more**: the bend at the vertex, decided; and
+    /// one point of the edge past the band of the carrier on that side, no
+    /// farther from the vertex than the shorter of the edge's own extent and
+    /// the corner's sides'. That point is read against the carrier, not the
+    /// face: it may lie past the face's rim, or over a hole.
     ///
     /// **Which side, not that it is the right one**: tier 3 does not read
     /// whether the edge's own material faces the face there, so an edge
@@ -155,10 +158,11 @@ impl EdgeAlongFace {
     /// reader holds its own reading to this side only where it is the side
     /// that reading proves.
     ///
-    /// **No evidence of any run or distance near the vertex.** Between the
-    /// vertex and the point that clears, the edge may stand within the band
-    /// of the face for any length, on either side of it. A reader of this
-    /// fact must itself refuse such an edge.
+    /// **No evidence of where the edge runs between or after.** Before that
+    /// point the edge may stand within the band of the face for any length,
+    /// or go through it and stand any distance past the band on the other
+    /// side, and it may cross it again after. A reader of this fact must
+    /// itself refuse such an edge.
     #[must_use]
     pub fn outward(&self) -> bool {
         self.outward
