@@ -9,9 +9,9 @@
 # a `pub` door.
 #
 # So the sites that break it today are COUNTED per (kind, file), and a
-# count only falls: the same counter runs on the merge base's tree
+# count only falls: the same counter runs on the base's tree
 # (`GATE_BASE`, lib.sh's `gate_base_tree`) and `census_ratchet.py` reds
-# any (kind, file) above its base count. No table holds them, so the
+# any (kind, file) that rose. No table holds them, so the
 # change that clears a site does nothing else. A file git moved keeps its
 # base count; a file split from another names it in a
 # `// census-origin: OLD_PATH` comment and is summed with it. The one
@@ -75,13 +75,13 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates/topo/src
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^LINES ' <<<"$report" || true
   local failed=0
   if grep -qE '^RAISED (names|boolean-names|splitting-names)' "$raised"; then
     grep -E '^RAISED (names|boolean-names|splitting-names)' "$raised"
-    gate_error "an engine is named more often than at the merge base (above; engine-leaves.sh --lines FILE lists a file's counted sites) — $RULE. Move the code; do not raise the count. A reader's site rises only where a move row retires it: mark it \`// engine-leaves: row work/<program>/<id>\`. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
+    gate_error "an engine is named more often than before this change (above; engine-leaves.sh --lines FILE lists a file's counted sites) — $RULE. Move the code; do not raise the count. A reader's site rises only where a move row retires it: mark it \`// engine-leaves: row work/<program>/<id>\`. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
     failed=1
   fi
   if grep -q '^RAISED refused-binding' "$raised"; then
@@ -102,7 +102,7 @@ gate() {
   [ "$failed" = 0 ] || exit 1
   if grep -q '^CITED ' "$raised"; then
     grep '^CITED ' "$raised"
-    base_note="no unmarked rise above the base $GATE_BASE's; $(grep -c '^CITED ' "$raised") cited rise(s), listed above"
+    base_note="no unmarked rise above $GATE_BASE_READ; $(grep -c '^CITED ' "$raised") cited rise(s), listed above"
   fi
   gate_ok "the engines' doors named at no more sites than the base ($(sed -n 's/^TOTAL //p' <<<"$report") sites in all); counts: $base_note"
 }
@@ -263,6 +263,8 @@ gate_selftest() {
   gate_selftest_passes "a site moved into a file that names its origin" plant_split_named
   gate_selftest_case --also "RAISED names-boolean crates/topo/src/half.rs: 0 -> 1" "Move the code" plant_split_unnamed
   gate_selftest_case "is not a commit" plant_repo_without_base
+  gate_selftest_main_merge add_site "Move the code" \
+    "RAISED names-boolean crates/topo/src/reader.rs: 2 -> 4" "RAISED names-boolean crates/topo/src/reader.rs: 4 -> 5"
   GATE_BASE='' gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" add_site
   for p in plant_use_crate_as plant_use_crate_self_as plant_super_self_as plant_extern_self plant_leading_colons \
       plant_rename_item plant_rename_module plant_rename_root plant_rename_in_lib plant_type_alias \

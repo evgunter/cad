@@ -8,7 +8,7 @@ use geom_brep::{NearRun, RunFrom};
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 
 use super::rows::on_body;
-use super::{PartAt, Read, by_feet, lo, past_the_band};
+use super::{PartAt, Read, Regions, by_feet, distance_to_face, lo, past_the_band};
 use crate::test_support_fixtures as fixtures;
 use crate::{Body, FaceKey};
 
@@ -49,7 +49,7 @@ impl Part {
         let p = |q: &Point3<f64>| pose.transform_point(*q);
         let over = |curve: Curve3<f64>, (a, b): (f64, f64)| {
             Placed::Edge(
-                geom_core::scalar_map::Reads::read_brackets(&curve),
+                Box::new(geom_core::scalar_map::Reads::read_brackets(&curve)),
                 (iv(a), iv(b)),
             )
         };
@@ -83,7 +83,7 @@ impl Part {
 
 enum Placed {
     Point(Point3<Interval>),
-    Edge(Curve3<Interval>, (Interval, Interval)),
+    Edge(Box<Curve3<Interval>>, (Interval, Interval)),
 }
 
 /// The reading of `part` against `face` of `body`, both moved by `pose`,
@@ -613,5 +613,127 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
             ),
         ],
     );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A circle on the face's own carrier, far from the face, costs next to
+/// nothing.** Its distance to the carrier is nothing all along, so only the
+/// face's trim parts it from the face. The rim of a wall beside it on the
+/// same cylinder, half a unit past the drum's top; and a whole tube circle
+/// of the ring torus `R = 2, r = 1/2`, a fifth of a radian and two fifths
+/// past the side of a patch of it. Each beside one that runs half a band off
+/// the face, which refuses.
+///
+/// At rest the face's window clears both, and the face's door is asked
+/// nothing. Turned, the windows overlap and the feet clear them: the door's
+/// asks are counted, one or two a piece and one a station.
+///
+/// Red where the window is not read before the boundary (asks at rest), and
+/// where a circle is cut into pieces shorter than its distance to the trim
+/// is wide.
+#[test]
+fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
+    use core::f64::consts::TAU;
+    let b = band().escalate();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let drum = fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
+    let wall = drum
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(
+                drum.face(k).unwrap().surface().unwrap(),
+                geom::Surface::Cylinder { .. }
+            )
+        })
+        .unwrap();
+    let ring = |h: f64, r: f64| Part::Arc(p(0.0, 0.0, h), z, x, r, (0.3, 0.3 + TAU));
+    let (major, minor, side) = (2.0, 0.5, 1.8);
+    let (elbow, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        x,
+        major,
+        minor,
+        (0.3, side),
+        (-1.0, 1.0),
+    );
+    // The tube's circle of radius `r` at azimuth `u`. Past the patch's side
+    // by `d` it stands at least `(R − r) sin d` from it, every azimuth of the
+    // patch being within a half turn of `u`.
+    let tube = |u: f64, r: f64| {
+        let out = Vec3::new(u.cos(), u.sin(), 0.0);
+        Part::Arc(
+            Point3::origin() + out * major,
+            out.cross(z),
+            out,
+            r,
+            (0.3, 0.3 + TAU),
+        )
+    };
+    let mut wrong = Vec::new();
+    for (what, body, face, part, clear) in [
+        ("past the drum's top", &drum, wall, ring(1.5, 1.0), true),
+        (
+            "about the drum",
+            &drum,
+            wall,
+            ring(0.5, 1.0 + 0.5 * b),
+            false,
+        ),
+        (
+            "a fifth past the elbow's side",
+            &elbow,
+            patch,
+            tube(side + 0.2, minor),
+            true,
+        ),
+        (
+            "two fifths past the elbow's side",
+            &elbow,
+            patch,
+            tube(side + 0.4, minor),
+            true,
+        ),
+        (
+            "about the elbow",
+            &elbow,
+            patch,
+            tube(1.0, minor + 0.5 * b),
+            false,
+        ),
+    ] {
+        for (pose, motion) in &poses() {
+            let moved = crate::transform_rigid(body, motion).unwrap();
+            let Placed::Edge(carrier, span) = part.at(motion) else {
+                unreachable!("each part is an arc")
+            };
+            let mut asks = 0u32;
+            let got = on_body(&moved, face, None, band(), |w, keyed, regions| {
+                let mut counted = |of: &super::FaceRead<'_>, ask| {
+                    asks += 1;
+                    (regions.read)(of, ask)
+                };
+                let mut regions = Regions { read: &mut counted };
+                distance_to_face(
+                    &PartAt::Edge(&carrier, span),
+                    w,
+                    keyed,
+                    &mut regions,
+                    band(),
+                )
+            });
+            println!("{what}, {pose}: {asks} asks, {got:?}");
+            let right = match got {
+                Read::Clear => clear && asks <= if *pose == "at rest" { 0 } else { 100 },
+                Read::InBand(_) => !clear,
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{what}, {pose}: {got:?} in {asks} asks"));
+            }
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
