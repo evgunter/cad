@@ -179,7 +179,7 @@ first exit (`geom_brep::FaceRun::of_chart`, off `cover::chart_boundary`):
 - a seam's two sides read as one place of the turn;
 - a face off the locus running nowhere;
 - the locus's ends read off each face's own crossings of the line
-  (`boolean::line_runs_through_both_faces`, the one core behind the door's
+  (`line_runs::line_runs_through_faces`, the one core behind the door's
   gate).
 
 The run is decided at both ends of the enclosure, and the table answers

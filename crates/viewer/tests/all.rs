@@ -128,6 +128,8 @@ mod face_offset;
 mod focus_highlight;
 #[path = "frame_policy.rs"]
 mod frame_policy;
+#[path = "frame_steps.rs"]
+mod frame_steps;
 #[path = "free_move_box.rs"]
 mod free_move_box;
 #[path = "gesture_placements.rs"]
