@@ -855,9 +855,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
+        4,
         2,
-        0,
-        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+        "the 2 asked are `held_cover`'s key, a window end's two bounds beside its certification. The other 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
          are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
          refuses one outside it. Its hull weight (`h[3]`) is asked through \
          `certainly_positive`, which reads no endpoint here",
