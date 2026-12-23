@@ -31,7 +31,7 @@ So it is neither the station's box nor a far origin. It is no part of the near-s
 
 ## Built (2026-12-23, `embed/cone-door-two-rulings`)
 
-`region::stands_beside`, asked first in `region::landings` for a line edge and a ruling leg. Along the edge both its offset from the leg's plane and its place along the leg are affine. So over the stretch of the edge beside the leg, taken the band past each end of it, the offset is least and greatest at the stretch's two ends. Both decided past the band on one side: no crossing. Anything else falls through to the crossing reading. It is a statement about the edge as stored, and uses nothing of rulings.
+`region::Course::clear_of`, asked first in `region::landings`, which a ruling leg answers of a line edge. Along the edge both its offset from the leg's plane and its place along the leg are affine. So where both ends of the edge are decided past the band on one side of the plane, the edge does not cross the leg. Else, over the stretch of the edge beside the leg, taken the band past each end of it, the offset is least and greatest at the stretch's two ends. Both decided past the band on one side: no crossing. Anything else falls through to the crossing reading. It is a statement about the edge as stored, and uses nothing of rulings.
 
 - **What names the side** is a path along the station's ruling to a corner, then round that parallel. Toward the apex it holds while the two stand more than the trim's error apart.
 - **On the tipped cones**, the feet of `4v3` and `6v3` on `6v5` are placed at 3ε and 9.8ε, as built and turned (`a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face`). The body is still refused with the rest ask wired, on another pair.

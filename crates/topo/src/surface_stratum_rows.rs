@@ -53,7 +53,8 @@ enum Kind {
     Sphere(f64),
     Torus(f64, f64),
     Cone(f64),
-    /// Read by the door's rows alone ([`door_rows`]).
+    /// Its rulings meet nowhere, where a cone's meet at the apex: only the
+    /// door's rows ([`door_rows`]) ask for that, and only they build it.
     Cylinder(f64),
 }
 

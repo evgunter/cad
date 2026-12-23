@@ -609,8 +609,9 @@ fn two_cones_through_one_apex_build_across_the_pose_families() {
 /// of a cone's face**, on the body two tipped cones share, as built and
 /// turned: a circle edge that leaves a cone face at a vertex runs on the
 /// face's own parallel there, so the feet of its first points stand level
-/// with the vertex, beside the ruling that ends at it. Each is asked at a
-/// trim's certified error, `9.8ε` and `3ε` from the vertex, and stands
+/// with the vertex, beside the ruling that ends at it. Each is asked at the
+/// band its face's trim sets the point door, `9.8ε` and `3ε` from the
+/// vertex, and stands
 /// where the foot a hundredth on does. Red where a ruling edge beside a
 /// leg along the foot's own ruling is left to the crossing reading: none
 /// of them is then placed.
@@ -619,7 +620,6 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
     use geom::{Curve3, Surface};
     use topo::{FaceContainment, curved_face_containment};
     let eps = tol().eps();
-    let fine = geom_core::Band::new(0.5005 * eps, 1.001 * eps).unwrap();
     let wide = geom_core::Band::linear(tol()).unwrap();
     let tipped = |alpha: f64| {
         forms(alpha)
@@ -666,6 +666,8 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
                 Ok(Some(FaceContainment::Out)) => Some(false),
                 _ => None,
             };
+            let fine = topo::test_support::trim_band(body, face, wide).unwrap();
+            assert!(fine.escalate() < 1.5 * eps, "{pose}: {fine:?} on {face:?}");
             let own = of(face);
             for edge in topo::query::all_edges(body) {
                 let Curve3::Circle(circle) = curve(edge).carrier() else {

@@ -1,6 +1,6 @@
 //! **A cone's point door beside a vertex where a ruling ends**: the
 //! station's own ruling runs a few ε from the edge's, and the two meet
-//! only at the apex ([`crate::region`]'s `stands_beside`).
+//! only at the apex ([`crate::region::Course::clear_of`]).
 
 use core::f64::consts::PI;
 
@@ -14,21 +14,27 @@ fn eps() -> f64 {
     tol().eps()
 }
 
-/// The band a face whose stops are certified is placed at: its top the
-/// trim's error.
-fn trim_band() -> Band {
-    Band::new(0.5005 * eps(), 1.001 * eps()).unwrap()
+/// The band the door is handed on `face`, its top the trim's error.
+fn trim_band<T: geom_core::Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Band {
+    let wide = Band::linear(tol()).unwrap();
+    let band = crate::test_support::trim_band(body, face, wide).unwrap();
+    assert!(band.escalate() < 2.0 * eps(), "a certified trim: {band:?}");
+    band
 }
 
-/// Where the door places `p` against `face`: in it or out of it, `None`
-/// where it names neither.
+/// Where the door places `p` against `face`, asked at `band`: in it or out
+/// of it, `None` where it names neither.
 fn door<T: geom_core::Certifies + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<f64>,
+    band: Band,
 ) -> Option<bool> {
     let at = p.map(T::from_f64);
-    match crate::contain::curved_face_containment(body, face, at, trim_band()) {
+    match crate::contain::curved_face_containment(body, face, at, band) {
         Ok(Some(FaceContainment::In)) => Some(true),
         Ok(Some(FaceContainment::Out)) => Some(false),
         _ => None,
@@ -112,7 +118,10 @@ fn reflex() -> Face {
 /// reading, or where the leg's corner is not read, so that no edge stands
 /// beside a leg toward the apex.
 fn level_with_a_vertex<
-    T: geom_core::Certifies + geom_brep::ScalarLanes + crate::props::AtRestPolicy,
+    T: geom_core::Certifies
+        + geom_core::CertifiedBounds
+        + geom_brep::ScalarLanes
+        + crate::props::AtRestPolicy,
 >() {
     let e = eps();
     let mut wrong = Vec::new();
@@ -141,9 +150,10 @@ fn level_with_a_vertex<
         ];
         for (face, at, way) in rows {
             let (body, [key, _]) = face.patch.bounded_by::<T>(&face.sides());
+            let band = trim_band(&body, key);
             for off in [3.0, 9.8] {
                 let p = face.beside(at, way * off * e, 0.0);
-                let got = door(&body, key, p);
+                let got = door(&body, key, p, band);
                 if got != Some(face.holds(p)) {
                     wrong.push(format!(
                         "{off} ε round from {at:?} by {way}: {got:?} on {face:?}"
@@ -166,7 +176,9 @@ fn a_station_level_with_a_vertex_is_placed_on_its_own_side_at_interval() {
 }
 
 /// The rectangle's body with its side at `u0` stored `by` metres off its
-/// ruling at the top, and as far the other way at the bottom.
+/// ruling at the top, and as far the other way at the bottom. The two arcs
+/// that end there keep their own spans, so each vertex stands `by` off its
+/// arc's end, as an edge's certified error lets it.
 fn skewed(face: &Face, by: f64) -> (Body<f64>, FaceKey) {
     let mut sides = face.sides();
     let ((u0, _), (v0, v1)) = (face.patch.u, face.patch.v);
@@ -182,11 +194,48 @@ fn skewed(face: &Face, by: f64) -> (Body<f64>, FaceKey) {
     (body, key)
 }
 
+/// **A station beside a ruling stored up to `0.8ε` off its line, to either
+/// side, is placed**, on a cone's rectangle and a cylinder's: `3ε` and
+/// `9.8ε` out from each of its ends, level with it, and `10ε` to either side
+/// of its middle. Red where the door answers nothing beside such an edge.
+/// Left to the crossing reading, one of them is not placed: `3ε` from the
+/// cone's top, the edge stored `0.45ε` off.
+#[test]
+fn a_station_beside_a_ruling_stored_off_its_line_is_placed_on_its_own_side() {
+    let e = eps();
+    let mut wrong = Vec::new();
+    for patch in [CONE, WALL] {
+        let face = Face::whole(posed(patch, Pose::turned()));
+        let ((u0, _), (v0, v1)) = (face.patch.u, face.patch.v);
+        for by in [-0.8, -0.45, 0.45, 0.8] {
+            let (body, key) = skewed(&face, by * e);
+            let band = trim_band(&body, key);
+            for (v, off) in [
+                (v0, -3.0),
+                (v0, -9.8),
+                (v1, -3.0),
+                (v1, -9.8),
+                (0.5 * (v0 + v1), -10.0),
+                (0.5 * (v0 + v1), 10.0),
+            ] {
+                let got = door(&body, key, face.beside((u0, v), off * e, 0.0), band);
+                if got != Some(off > 0.0) {
+                    wrong.push(format!(
+                        "{off} ε round at {v}, stored {by} ε off: {got:?} on {face:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// **No station is placed on the wrong side**, at random within a hundred
 /// ε of a corner or beside a ruling's middle, on each face, its side
 /// ruling stored true or up to `0.8ε` off to either side: each is read
 /// against the face by its closed form, and a station within `2ε` of the
-/// trim is not drawn. How many the door leaves unread is printed.
+/// trim is not drawn. A station the door leaves unread passes here: that
+/// it answers beside a ruling is the fixtures' above.
 #[test]
 fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
     let e = eps();
@@ -214,7 +263,10 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
             let (body, [key, _]) = face.patch.bounded_by::<f64>(&face.sides());
             vec![(body, key)]
         };
-        let mut counts = [0usize; 3];
+        let bodies: Vec<_> = bodies
+            .into_iter()
+            .map(|(body, key)| (trim_band(&body, key), body, key))
+            .collect();
         for k in 0..test_utils::fuzz::scaled(150) {
             let corner = at[rng.below(at.len())];
             let (r, turn) = (
@@ -238,26 +290,15 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
             {
                 continue;
             }
-            for (body, key) in &bodies {
-                match door(body, *key, p) {
-                    None => counts[2] += 1,
-                    Some(got) => {
-                        counts[usize::from(!got)] += 1;
-                        assert_eq!(
-                            got,
-                            holds,
-                            "station {k} on {what}, {:.3} ε across and {:.3} ε up from \
-                             {corner:?}; {replay}",
-                            across / e,
-                            up / e
-                        );
-                    }
-                }
+            for (band, body, key) in &bodies {
+                assert!(
+                    door(body, *key, p, *band).is_none_or(|got| got == holds),
+                    "station {k} on {what}, {:.3} ε across and {:.3} ε up from {corner:?}, \
+                     which the face holds: {holds}; {replay}",
+                    across / e,
+                    up / e
+                );
             }
         }
-        println!(
-            "DOOR\t{what}\tin {}\tout {}\tunread {}",
-            counts[0], counts[1], counts[2]
-        );
     }
 }
