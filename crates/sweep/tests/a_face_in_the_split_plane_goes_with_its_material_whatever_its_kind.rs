@@ -12,7 +12,7 @@
 use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use topo::splitting::{SectorReading, SplitError, SplitPart, SplitResult, split, split_reduce};
-use topo::{AtRestBody, Isometry, SplitReduceError};
+use topo::{AtRestBody, Isometry, SplitFinishError, SplitReduceError};
 
 /// `body`'s measured volume, and its pad.
 fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
@@ -358,7 +358,9 @@ fn a_strip_in_the_plane_goes_with_its_material_in_a_general_pose() {
     }
 }
 
-/// **A plane turned within the band of the strip still takes it whole.**
+/// **A plane turned within the band of the strip still takes it whole,
+/// and refuses only where the edge it leaves beside the strip is neither
+/// smooth nor a corner.**
 ///
 /// - A strip bowing `0.2ε`, the plane through its near ruling turned about
 ///   that ruling (`z`) and about the strip's chord (`x`), each leaving
@@ -368,14 +370,22 @@ fn a_strip_in_the_plane_goes_with_its_material_in_a_general_pose() {
 ///   band (`curve_face_pose_belly_graze`), and the strip's claim answers it.
 ///
 /// Under the block the plane takes the wedge the turn sweeps off the bar
-/// over `x ∈ [0, 1]`, to `ε` over that square.
+/// over `x ∈ [0, 1]`, to `ε` over that square. There the cut's face meets
+/// the bulging strip along its near ruling: the strip's tangent there
+/// leaves its chord by `4·bow` over its width, so the two part by
+/// `4·bow − z` over it. At `0.95ε` the edge is smooth and the split
+/// builds; at `1.1ε` and `1.2ε` it is in band, and the split refuses it.
 #[test]
 fn a_plane_turned_within_the_band_of_a_strip_takes_it_whole() {
     let eps = Tol::witness().eps();
     for (bulges, boss) in [(true, true), (false, false)] {
         for (bow, pivot, turns) in [
-            (0.2, 0.0, &[(0.4, 0.0), (-0.4, 0.0), (0.25, -0.25)][..]),
-            (0.05, 0.5, &[(0.9, 0.0), (-0.9, 0.0)][..]),
+            (
+                0.2,
+                0.0,
+                &[(0.4, 0.0), (-0.4, 0.0), (-0.15, 0.0), (0.25, -0.25)][..],
+            ),
+            (0.05, 0.5, &[(0.9, 0.0), (-0.9, 0.0), (-0.75, 0.0)][..]),
         ] {
             let strip = Strip {
                 r: 1.0,
@@ -394,8 +404,21 @@ fn a_plane_turned_within_the_band_of_a_strip_takes_it_whole() {
                     );
                     let at = Point3::new(1.0 + pivot * w, 1.0, 0.0);
                     let n = Vec3::new(-about_z, 1.0, -about_x) * s;
-                    let got = split(&body, &plane(at, n), Tol::witness())
-                        .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                    let got = split(&body, &plane(at, n), Tol::witness());
+                    if boss && 4.0 * bow - z > 1.0 {
+                        assert!(
+                            matches!(
+                                &got,
+                                Err(SplitError::Finish(SplitFinishError::WedgeEscalated {
+                                    escalation,
+                                    ..
+                                })) if escalation.diag().predicate == Some("dihedral_wedge")
+                            ),
+                            "{label}: {got:?}"
+                        );
+                        continue;
+                    }
+                    let got = got.unwrap_or_else(|e| panic!("{label}: {e:?}"));
                     let [a, b] = parts(&label, &body, &got);
                     let (over, under) = if s > 0.0 { (a, b) } else { (b, a) };
                     let block = if boss {
