@@ -840,7 +840,14 @@ requirement, which reads certifying. Each runs at rest on its own seam,
 keyed by the landing's generation and cancelled by the next request,
 and settles into this same value (`DocSession::settle`,
 `DocSession::certified`); an answer for a landing since replaced is
-dropped. Everything else is taken in the pair's single `land`. As one
+dropped. A certify job evaluates what the clearance assertions read and
+nothing else, and starts from the last certify job that finished, so an
+edit to nothing they read costs it no node that built; one that failed
+runs again at every job. A canceled job keeps nothing, and the next
+starts where it did; a landing whose document states no clearance drops
+what was kept. Its parts are the ones the landing's run read
+(`Evaluation::parts_as_read`), so its answer is about the picture beside
+it, whatever has become of a part's file. Everything else is taken in the pair's single `land`. As one
 value they cannot come from different runs, which is the property
 `landed_pair` needs: it returns two of the eight, and the two it
 returns are the pair a single run answered. The gather's outcome is
@@ -2504,7 +2511,8 @@ something has been selected since the last undo or redo. The session keeps this 
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
 selection, as does Place, which opens the placement editor on the
-placement it made. A default is the
+placement it made, and "Place <body> here and mate to that copy", whose
+copy is made for the placement being edited. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;
@@ -3207,7 +3215,25 @@ a copy opens its placement, a pattern's member opens the pattern's
 placement, which the panel names as the pattern (`editing the pattern
 X: 3 members, its values read i`, `PlacementEditor::prompt`), a body
 picked as itself is Place, and a split picked whole asks which half is
-the body (`PlacementEditor::awaiting_half`). **The opening pick only
+the body (`PlacementEditor::awaiting_half`). A pick on a piece of a
+placed `⊔` reaches that member's own placement. The piece also stands
+through the group's, so the Place tool asks which
+(`placement::PlaceAsk::Placement`) and Properties has a button for each,
+saying what it moves (`edit placement of Extrude within its group`,
+`edit placement of its whole group`, a group's label beside it), the
+piece's own first and a level for each placed `⊔` between
+(`world::placements_through`); a member native to the group's space has
+no placement, and its pieces reach the group's alone. While a member's
+placement is open the picture stands before every `⊔` that hides it
+(`world::hiding_groups`), so its own space is drawn, and the camera's
+target moves by as much as the member's middle does between the two
+pictures, there and back, and by nothing where a picture does not draw
+it (`ViewerApp::follow_the_edited`): what was clicked stays where it was
+seen, at the angle and distance it was. Once the editor closes it is
+followed until the camera is moved. What
+reads the copy being placed moves with it, so a pick of it, body or
+datum, is no far side of its mates and is said
+(`PlacementEvent::MovesWithTheCopy`). **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
@@ -3427,8 +3453,22 @@ target: a live change like any other, judged by the same door and
 undone as one step. The target is picked as a body (its space) or as
 the world or a new space. A mate is a constraint of one placement and
 reads its `to` in that placement's target: a `to` picked in another
-space is held, the panel naming both spaces, with "into <that space>"
-beside it as a target change of its own. A target change keeps every
+space is held, the panel naming both spaces, and each placement that
+would relate them is offered beside it, saying what it strands: "into
+<that space>", and, where the body picked is no copy, "place <that
+body> here and mate to that copy". Each is tried whole, the rest of the
+draft written with it, and is a button only where that one press lands,
+leaves the draft holding nothing and raises no failure a person sees, a
+node's own, the product's or a body nothing uses
+(`DocSession::relating`); what it leaves behind is said under it
+from that same run. Where moving the placement would break something,
+the way is said in words with what it breaks, and where there is no
+button what refused each try is said. While a run is out the last answer
+stands, not to be pressed. The first is the draft's one `SetBundle`; the
+second is one action,
+`SessionOp::PlaceAndSetBundle`, which places the body into the draft's
+target by the identity bundle, seats the picked entity on that copy and
+writes to nothing already there. A target change keeps every
 value's number, now on the new target's axes, so changing the target
 back restores the document. It keeps every mate as written; a mate
 whose `to` reads the old space makes the copy fail, so the change is
