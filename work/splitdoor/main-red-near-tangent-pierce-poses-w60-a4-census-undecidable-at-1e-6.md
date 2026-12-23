@@ -7,6 +7,8 @@ opened: 2026-11-01
 priority: P1
 cost: M
 design: true
+pr: 10082
+branch: splitdoor/w60-a4-census-at-1e-6
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
