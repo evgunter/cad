@@ -25,8 +25,7 @@ The reading has decided an overlap there. A void cut out of a region
 that is already void (or a sliver added to material) winds a third
 value beside the remainder's two. That is the same argument PR 6854
 writes for a thorn read inside its sectors' material and for a nappe on
-the wrong side (`crates/topo/README.md`, "A thorn read inside the
-material is a crossing").
+the wrong side (`crates/topo/src/link/README.md`, "A ring of horns").
 
 ## The fix
 

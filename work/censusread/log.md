@@ -15,3 +15,7 @@
   and the edge-face part of
   `the-edge-edge-and-point-record-confirms-read-no-material-sides`.
   Between two solids no side is read at a point tie.
+- 2026-12-23 (from REACHHOLD): `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`
+  and `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`
+  move to REACHHOLD at P0, as one unit: the census at the Boolean's door
+  waits on them.

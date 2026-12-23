@@ -18,6 +18,9 @@ after it, with no merge of main into the branch.
 A job's wait is from its creation, when the jobs it needs are done, to its
 start on a runner. A job still waiting, or cancelled while it waited, counts
 with the time it had waited so far.
+
+If busy mode is oscillating (turned on again soon after it was turned off),
+consider an intermediate mode: work/ciw/an-intermediate-ci-mode-if-busy-mode-oscillates.md.
 """
 
 import argparse
@@ -34,6 +37,8 @@ import sys
 WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github/workflows/closure.yml"
 SWITCH_RE = re.compile(r"^(    if: .*&& ')(normal|busy)(' != 'busy')$", re.M)
 WORDS = {"on": "busy", "off": "normal"}
+OSCILLATING = ("if it keeps being turned on and off, consider an intermediate mode: "
+               "work/ciw/an-intermediate-ci-mode-if-busy-mode-oscillates.md")
 
 # The nightly's bar: with nine jobs in ten on a runner inside this many
 # minutes over the last day, nothing was queueing and the mode is only
@@ -177,6 +182,7 @@ def main() -> int:
     elif args.command in WORDS:
         WORKFLOW.write_text(with_mode(text, WORDS[args.command]))
         print(f"busy mode is {args.command} in this checkout; it takes effect once merged to main")
+        print(OSCILLATING)
     elif args.command == "queue":
         waits = measured_waits(args.hours)
         print(f"last {args.hours:g} h: " + (summary(waits) if waits else "no PR CI job ran"))
