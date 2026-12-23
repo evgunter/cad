@@ -60,6 +60,8 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
+mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
@@ -226,6 +228,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
+#[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
+mod a_reversed_bodys_stated_images_are_its_own;
 #[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
 #[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]

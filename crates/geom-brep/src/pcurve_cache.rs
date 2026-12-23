@@ -1860,6 +1860,34 @@ impl<T: Real> Pcurve<T> {
         })
     }
 
+    /// **This image as the mint places it**: the image of `carrier` over
+    /// `[t0, t1]` on `surface` ([`chart_pcurve_over`]), in the principal
+    /// window (C4), read off the same singular ends this one is: a row
+    /// off a pole end is derived off that end, at the parameter the row
+    /// stores, and one off apex ends off those. What check 4 reads a
+    /// stored row's placement against, and what a map that moves an
+    /// image out of its window restates it as.
+    ///
+    /// # Errors
+    ///
+    /// As [`chart_pcurve`].
+    pub fn placed_again(
+        &self,
+        carrier: &Curve3<T>,
+        span: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: Decide,
+    {
+        let ends = match self {
+            Self::Projected(image) => image.ends_read(),
+            _ => projected::EndsRead::Stated(SingularEnds::default()),
+        };
+        chart_image(carrier, Some(span), ends, surface, band)
+    }
+
     /// The same image under the chart reflection `(u, v) ↦ (u, −v)`,
     /// for every variant that HAS one (the section below names the one
     /// that does not) —
@@ -1876,7 +1904,7 @@ impl<T: Real> Pcurve<T> {
     /// **Why a certificate of the source is a certificate of the
     /// result** — stated once, here; the doors that carry one across
     /// ([`crate::PcurveCache::mirrored_v`],
-    /// [`crate::EdgeCurve::with_chart_v_mirrored`]) point back rather
+    /// [`crate::EdgeCurve::with_charts_v_mirrored`]) point back rather
     /// than restate. A certificate is a record of metred NORMS —
     /// sampled residuals `|S(P(tᵢ)) − C(tᵢ)|`, an envelope over the
     /// span, on the fitted lane a hull sup-norm — and stores nothing in
@@ -4897,10 +4925,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// is read first with each knot span in the parts its own geometry
 /// needs ([`Parts::ByTurn`]); that reading is the limb's where it
 /// clears the band, and anything else goes to the rounds, every span in
-/// [`projected::INCIDENCE_CUTS`] parts. A first reading of either kind
-/// that clears but whose decision on the parts then escalates or
-/// refuses is set aside for the rounds: the decisions it took stay on
-/// the trail, and the rounds take them again.
+/// [`projected::INCIDENCE_CUTS`] parts. No reading decides on its parts
+/// at the scalar, so one set aside leaves nothing on the trail.
 ///
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
@@ -4927,7 +4953,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     surface: &Surface<T>,
     locus: Limb2Locus,
     band: Band,
-) -> Result<projected::OffsetRead<T>, PcurveCertifyError> {
+) -> Result<projected::OffsetRead, PcurveCertifyError> {
     let net = Limb2Net::of(carrier, window, surface, locus, band)?;
     let Limb2Net {
         locus,
@@ -4947,16 +4973,9 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
-    // limb's, and anything else goes to the rounds below. Its parts
-    // all clear, so `offset_cleared`'s decisions (the window's ends
-    // located, a cone's or torus's lever per part) are taken only on a
-    // reading about to pass; where a lever then refuses, the rounds
-    // take those decisions again, so the trail shows them twice. Check
-    // 4's first reading sets its decisions aside instead
-    // (`projected::run_projected_checks`); this one's are
-    // `work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md`.
+    // limb's, and anything else goes to the rounds below.
     let cleared = |(hull, size)| {
-        projected::offset_cleared(hull, size, window, locus, twin, band)
+        projected::offset_cleared(hull, size, window, band)
             .ok()
             .flatten()
     };
@@ -4977,18 +4996,16 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
         .and_then(cleared),
         _ => None,
     });
-    let mut read = match quick {
-        Some(read) => read,
+    match quick {
+        Some(read) => Ok(read),
         None => {
             // The rounds read through limb 2's memo (`limb2_memo`): a
             // round is a pure function of the key's inputs, its parts and
             // its cuts.
             let hull = |cuts: &[f64]| limb2_memo::read(&key, per_span, cuts, || round_hull(cuts));
-            projected::offset_rounds(hull, window, locus, twin, band)?
+            projected::offset_rounds(hull, window, band)
         }
-    };
-    read.upper = read.offset.upper();
-    Ok(read)
+    }
 }
 
 /// **Limb 2's round memo**: one round of the composite
@@ -5693,7 +5710,10 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         None => 0.0,
     };
-    hull_limb(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)
+    let bound = hull_limb::<T>(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)?;
+    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — fitted_lane: a
+    //   fitted image's envelope, a hull bound held as T in PcurveCertificate::envelope
+    Ok(T::from_computed(bound))
 }
 
 /// The hull limb's refusal, reduced to the parts this module's closed
@@ -9257,14 +9277,7 @@ fn placement_terms<T: Decide>(
         return Ok((T::zero(), T::zero()));
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
-    // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores, and a row read off
-    // apex ends against the image derived off those same ends.
-    let ends = match stored {
-        Pcurve::Projected(image) => image.ends_read(),
-        _ => projected::EndsRead::Stated(SingularEnds::default()),
-    };
-    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
+    let derived = stored.placed_again(carrier, (t0, t1), surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),
@@ -13243,7 +13256,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         (T, T),
         &Surface<T>,
         Band,
-    ) -> Result<projected::OffsetRead<T>, PcurveCertifyError>,
+    ) -> Result<projected::OffsetRead, PcurveCertifyError>,
 ) -> Result<(), PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
@@ -16435,6 +16448,9 @@ mod iso_arc_weight_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
 mod lifted;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod limb_bound_rows;
 mod line_incidence;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -19712,7 +19728,7 @@ mod limb2_memo_rows {
                 )
                 .unwrap();
                 (
-                    read.upper.to_bits(),
+                    read.upper().to_bits(),
                     read.size.width.to_bits(),
                     read.size.extent.to_bits(),
                 )
@@ -19735,7 +19751,7 @@ mod limb2_memo_rows {
         assert_eq!(
             sym,
             (
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20224,14 +20240,12 @@ mod limb2_quick_rows {
     }
 
     /// The reading's bits, `f64` fields included.
-    fn bits<T: core::fmt::Debug>(
-        read: &Result<projected::OffsetRead<T>, super::PcurveCertifyError>,
-    ) -> String {
+    fn bits(read: &Result<projected::OffsetRead, super::PcurveCertifyError>) -> String {
         match read {
             Ok(r) => format!(
                 "{:?} {:x} {:x} {:x}",
                 r.offset,
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20348,7 +20362,7 @@ mod limb2_quick_rows {
                 )
                 .unwrap();
                 (
-                    r.upper.to_bits(),
+                    r.upper().to_bits(),
                     r.size.width.to_bits(),
                     r.size.extent.to_bits(),
                 )
@@ -20371,7 +20385,7 @@ mod limb2_quick_rows {
         assert_eq!(
             sym,
             (
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20422,7 +20436,7 @@ mod limb2_quick_rows {
             )
             .unwrap();
             assert!(
-                matches!(read.offset, projected::Offset::Bound(..)) && read.upper <= band.zero(),
+                matches!(read.offset, projected::Offset::Bound(..)) && read.upper() <= band.zero(),
                 "{:?}: the spiric clears: {:?}",
                 operand.kind(),
                 read.offset
