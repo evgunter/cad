@@ -355,8 +355,8 @@ fn point_on(
 
 /// **How many pieces of a part [`by_feet`] reads**: each is one carrier
 /// floor and, near the carrier, one or two sets cleared of the face's
-/// stops, each stop's near run under `cell_region`'s own cap. Past ten times
-/// what any part read here has taken ([`by_feet`]).
+/// stops, each stop's near run under `cell_region`'s own cap. About five
+/// times what any part read here has taken ([`by_feet`]).
 const FEET_PIECES: u32 = 1024;
 
 /// How far a stretch climbs off the carrier, over its length, for its stops
@@ -423,7 +423,9 @@ const RUN_STATIONS: usize = 8;
 ///
 /// **What it costs.** A piece's length is set by its own feet's distance
 /// from the trim and not by the part's, so a part takes tens of pieces: 89
-/// at most on every body the topo and sweep rows ask. A part that runs
+/// at most on every body the topo and sweep rows ask, and the rest of an
+/// edge at most 167 on the bodies whose rests were tried. A spline rest
+/// over a plane took 192, and was handed on. A part that runs
 /// beside a curved trim a band or two off is the dear one: a piece clears it
 /// only where its bulge is under that distance, so its length goes as the
 /// distance's root, and a long one is handed on.
@@ -437,6 +439,8 @@ fn by_feet(
     if w.posed || !past_the_band(trim_low, band) {
         return None;
     }
+    // A carrier with no closed form is handed on before it is cut.
+    signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
     let mut read = 0u32;
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
