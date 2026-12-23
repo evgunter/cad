@@ -70,6 +70,12 @@ fn main() {
     demo_tour::walk_tour(
         &mut |stop| {
             for sb in &stop.bodies {
+                let name = format!("{}/{}", stop.name, sb.name);
+                if std::env::var("ONLY").is_ok_and(|only| !only.split(',').any(|o| name.contains(o)))
+                    || std::env::var("SKIP").is_ok_and(|skip| skip.split(',').any(|o| name.contains(o)))
+                {
+                    continue;
+                }
                 bodies += 1;
                 let started = std::time::Instant::now();
                 // The question takes tier 3's facts: a body tier 3's
