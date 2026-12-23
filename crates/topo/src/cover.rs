@@ -1571,8 +1571,10 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return;
         }
         for (lines, (lo, hi)) in self.lines.iter_mut().zip([u, v]) {
-            if let (Some(a), Some(b)) = (lo.structure_ends().map(geom_core::Ends::pair), hi.structure_ends().map(geom_core::Ends::pair))
-                && a == b
+            if let (Some(a), Some(b)) = (
+                lo.structure_ends().map(geom_core::Ends::pair),
+                hi.structure_ends().map(geom_core::Ends::pair),
+            ) && a == b
             {
                 lines.push(geom::mid_param(a.0, a.1));
             }
@@ -1632,7 +1634,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             Some(radius) => {
                 let (lo, hi) = widened(span?, chord_slack(allowance, radius)?)?;
                 let turn = (hi - lo)
-                    .structure_ends().map(geom_core::Ends::pair)
+                    .structure_ends()
+                    .map(geom_core::Ends::pair)
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
                 Some(Some(if turn {
                     whole(lines)
@@ -1691,7 +1694,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         }
         let (u_lo, u_hi) = widened(self.u?, chord_slack(a, floor)?)?;
         let turn = (u_hi - u_lo)
-            .structure_ends().map(geom_core::Ends::pair)
+            .structure_ends()
+            .map(geom_core::Ends::pair)
             .is_none_or(|(_, width)| width >= crate::injective::TURN);
         if turn {
             return Some(ChartWindow {

@@ -788,7 +788,8 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             // sweep is nearer one turn than none or two. An arc between
             // two points stops short of a turn. Both read the true 2π's
             // bracket.
-            let Some((tau_lo, tau_hi)) = T::tau().structure_ends().map(geom_core::Ends::pair) else {
+            let Some((tau_lo, tau_hi)) = T::tau().structure_ends().map(geom_core::Ends::pair)
+            else {
                 unreachable!("τ is a number at every scalar")
             };
             let chord = a.distance(b);
@@ -2657,7 +2658,8 @@ fn still<T: Decide>(kept: UnitVec3<T>, t: UnitVec3<T>, selected: Vec3<f64>, band
     let encloses = [(k.x, selected.x), (k.y, selected.y), (k.z, selected.z)]
         .into_iter()
         .all(|(x, s)| {
-            x.structure_ends().map(geom_core::Ends::pair)
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
                 .is_some_and(|(lo, hi)| lo <= s && s <= hi)
         });
     encloses
