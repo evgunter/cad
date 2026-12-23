@@ -110,10 +110,10 @@
 //!    on the rim arc, wall 2).
 //! 4. **Neither join can finish** (walls 3, 4). Both get through the
 //!    join, the bulb's cone sectioned by the loop's spline walls. The
-//!    `union` stops at the section of the neck's cylinder and a spline
-//!    wall tangent to it at a corner, which is not listed, or at ε 1e-12
-//!    describing the quarter of the neck's rim between the two
-//!    (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
+//!    `union` stops at the section of the neck's outer cylinder and a
+//!    spline wall that touches it on a side past the neck's end, which
+//!    is not listed, or at ε 1e-12 describing a quarter of the neck's
+//!    inner rim (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
 //!    cone face the containment door cannot read, or at ε 1e-12 at its
 //!    volume (`wall4_pinned`). So the bottle cannot be one body, and the
 //!    self-intersection — the neck piercing the bulb, the one place a
@@ -603,12 +603,12 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
 
 /// Wall 3's pinned refusal. At 1e-6 and 1e-9 the union is joined and
 /// described, and stops at the guard that no section loop went unseen:
-/// the section of the neck's cylinder and a spline wall of the loop,
-/// tangent to it at a corner of the wall, is not listed. At 1e-12 one edge
-/// is not described: a quarter of the neck's rim between those two, whose
-/// certificate cannot decide one arc beside the tangent end, where
-/// `f64`'s rounding over the sine there is wider than ε. Shared with
-/// `verbs_gate_r1_probes`, so the two cannot drift.
+/// the section of the neck's outer cylinder and a spline wall of the loop
+/// is not listed, since a side of the wall touches the cylinder past the
+/// neck's end. At 1e-12 one edge is not described: a quarter of the neck's
+/// inner rim, whose certificate cannot decide one arc beside the tangent
+/// end, where `f64`'s rounding over the sine there is wider than ε. Shared
+/// with `verbs_gate_r1_probes`, so the two cannot drift.
 pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
     use pncad::geom::SurfaceKind;
     use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
@@ -1107,7 +1107,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
     // annular faces — the REST mate — and the union refuses past the
-    // join, at the neck's cylinder and a wall tangent to it at a corner.
+    // join, at the neck's cylinder and a wall whose side touches it past
+    // the neck's end.
     crate::walls::join_wall(
         "bottle",
         3,
