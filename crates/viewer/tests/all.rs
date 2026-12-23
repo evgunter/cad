@@ -108,6 +108,8 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "dropped_files.rs"]
+mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
 #[path = "edge_pick.rs"]
@@ -158,12 +160,16 @@ mod leaving_review;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
+#[path = "measure_faces.rs"]
+mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_press.rs"]
 mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "narrow_window.rs"]
+mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
 #[path = "placement_editor.rs"]
@@ -176,6 +182,8 @@ mod re_pick_holds_its_read;
 mod review_10098;
 #[path = "review_10098_reads.rs"]
 mod review_10098_reads;
+#[path = "review_10145.rs"]
+mod review_10145;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
@@ -289,6 +297,8 @@ mod review_gui4_r2;
 mod review_m10_1_r1;
 #[path = "review_named_press.rs"]
 mod review_named_press;
+#[path = "review_narrow_window.rs"]
+mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]

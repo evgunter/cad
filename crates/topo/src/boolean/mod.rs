@@ -648,12 +648,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
-        // How far along its edge a crossing is asked against the face's
-        // boundary (`geom_brep::curve_face::Stored::near`).
-        "curve_face_near_surface" => {
-            "whether an edge has left the face's carrier beside a crossing"
-        }
-        // The order of that reading's probes along the edge
+        // The order of a stretch's probes along the edge
         // (`geom_brep::curve_face::stretch`).
         "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
         // Every row of `geom_brep::curve_pair::pose`, by its prefix.
