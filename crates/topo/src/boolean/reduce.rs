@@ -4602,7 +4602,7 @@ fn twin_edge<T: geom::StoresFoot>(
         };
         let met = match meet(swept, &Span::new(curve.carrier(), curve.params()), band) {
             Ok(met) => met,
-            Err(refusal) => match BoundaryRefusal::of(refusal.fault) {
+            Err(refusal) => match BoundaryRefusal::of(refusal.fault()) {
                 BoundaryRefusal::Met(MeetKind::Unread(_)) => continue,
                 refused => {
                     super::carrier_cross::boundary_refusal(refused, (x_is, face, edge_key), false)?;

@@ -7667,6 +7667,7 @@ pub trait ConstructionFacts: geom_core::Real {
 /// meet nowhere again. Lengths by `value`, a curved edge by bisection from
 /// 256 points.
 #[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::expect_used)]
 fn near_themselves<T: geom_core::Decide>(
     body: &Body<T>,
     band: Band,

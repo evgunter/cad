@@ -3059,7 +3059,7 @@ pub fn draw_on_bezier_arc(body: &mut Body<f64>, edge: EdgeKey, mx: f64, h: f64, 
     let at = body.get_face(face).unwrap();
     let (sense, normal) = (at.sense, body.get_surface(at.surface).unwrap().clone());
     let Surface::Plane { frame } = normal else {
-        panic!("a planar face")
+        unreachable!("a planar face")
     };
     let chart = body
         .set_face_surface(

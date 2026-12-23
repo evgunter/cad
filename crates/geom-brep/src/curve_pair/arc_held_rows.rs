@@ -149,7 +149,7 @@ fn read(x: &Curve3<f64>, sx: (f64, f64), y: &Curve3<f64>, sy: (f64, f64)) -> (Re
     let band = band();
     let at = meet(&Span::new(x, sx), &Span::new(y, sy), band)
         .map(|m| m.points.iter().map(|p| p.point).collect())
-        .map_err(|r| r.fault);
+        .map_err(|r| r.fault());
     let i = <Interval as Real>::from_f64;
     let mid = |x: Interval| 0.5 * (geom_core::Bounds::lo(x) + geom_core::Bounds::hi(x));
     let (xi, yi) = (
@@ -167,7 +167,7 @@ fn read(x: &Curve3<f64>, sx: (f64, f64), y: &Curve3<f64>, sy: (f64, f64)) -> (Re
             .map(|p| Point3::new(mid(p.point.x), mid(p.point.y), mid(p.point.z)))
             .collect()
     })
-    .map_err(|r| r.fault);
+    .map_err(|r| r.fault());
     (at, at_i)
 }
 

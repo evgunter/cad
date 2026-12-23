@@ -1086,16 +1086,15 @@ fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes(
         // to its census relies on.
         let whole = topo::validate_pseudomanifold(&r.body, &topo::ContactRecords::default(), tol())
             .unwrap_err();
-        for finding in &findings {
-            let topo::ValidationError::UnrecordedContact { contact, .. } = finding else {
-                unreachable!("matched above")
-            };
-            assert!(
-                whole.iter().any(|e| matches!(e,
-                    topo::ValidationError::UnrecordedContact { contact: c, .. } if c == contact)),
-                "{label}: the census finds {contact:?} too: {whole:?}"
-            );
-        }
+        let topo::ValidationError::UnrecordedContact { contact, .. } = &findings.as_slice()[0]
+        else {
+            unreachable!("matched above")
+        };
+        let finds = |e: &topo::ValidationError| matches!(e, topo::ValidationError::UnrecordedContact { contact: c, .. } if c == contact);
+        assert!(
+            whole.iter().any(finds),
+            "{label}: the census finds {contact:?} too: {whole:?}"
+        );
         let errors =
             topo::validate_pseudomanifold(&r.body, &less_face_face(&r), tol()).unwrap_err();
         let found: Vec<_> = errors

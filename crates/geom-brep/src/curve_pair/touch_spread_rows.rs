@@ -75,7 +75,7 @@ fn read(
     ty: (f64, f64),
     b: Band,
 ) -> Result<Meetings<f64>, MeetFault> {
-    meet(&Span::new(x, tx), &Span::new(y, ty), b).map_err(|e| e.fault)
+    meet(&Span::new(x, tx), &Span::new(y, ty), b).map_err(|e| e.fault())
 }
 
 /// **A well-conditioned touch reads as before**: each of the three at
@@ -234,7 +234,8 @@ fn a_closed_forms_touch_is_held_to_its_angles_enclosure() {
             x.fixture_at(geom_core::lift::Stated(widen)),
             y.fixture_at(geom_core::lift::Stated(widen)),
         );
-        let got = meet(&Span::new(&x, tx), &Span::new(&y, ty), admitted(eps)).map_err(|e| e.fault);
+        let got =
+            meet(&Span::new(&x, tx), &Span::new(&y, ty), admitted(eps)).map_err(|e| e.fault());
         assert!(
             held(&got, expect),
             "{what}, w {w:e}, ε {eps:e}: {expect:?}, read {got:?}"

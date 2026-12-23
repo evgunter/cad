@@ -28,10 +28,9 @@ does. No body reaching it is known.
 
 Owed: `interior_meeting` hands the flag on, and a caller whose pair is
 recorded refuses what is unread past the found meeting. A refusal says
-where it could not read (`MeetRefusal::unread`), so two edges that share
-an end can ask past it (`MeetRefusal::past_ends`). First a row that
-reaches it: two arcs that cross once and near each other again
-elsewhere, recorded.
+where it could not read (`MeetRefusal::past_ends`), so two edges that
+share an end can ask past it. First a row that reaches it: two arcs that
+cross once and near each other again elsewhere, recorded.
 
 `crates/sweep/src/loft/stacking.rs`, `arc_pair_meets`, reads `found` and
 drops the fault too, and says why at `clearance`: an undecided arc pair

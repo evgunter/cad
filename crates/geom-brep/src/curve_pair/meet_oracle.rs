@@ -453,8 +453,8 @@ fn run(rng: &mut fuzz::Rng, n: usize) -> Tally {
         }
         let walked = super::walk::meet(&a, &b, band());
         for (side, fault) in [
-            ("closed", closed.as_ref().err().map(|r| r.fault)),
-            ("walk", walked.as_ref().err().map(|r| r.fault)),
+            ("closed", closed.as_ref().err().map(|r| r.fault())),
+            ("walk", walked.as_ref().err().map(|r| r.fault())),
         ] {
             if let Some(fault) = fault {
                 let kind = format!("{fault:?}");

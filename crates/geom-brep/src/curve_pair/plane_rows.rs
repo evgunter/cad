@@ -30,7 +30,7 @@ fn none_missing(label: &str, got: &Result<Meetings<f64>, MeetRefusal<f64>>, want
             }
         }
         Err(r) => assert!(
-            matches!(r.fault, MeetFault::Escalated(_) | MeetFault::Unsettled(_)),
+            matches!(r.fault(), MeetFault::Escalated(_) | MeetFault::Unsettled(_)),
             "{label}: refused on a kernel fault: {r:?}"
         ),
     }

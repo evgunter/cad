@@ -907,7 +907,6 @@ fn one_spline_run<T: geom::StoresFoot>(
     match fault {
         None => Ok(Some(met)),
         Some(fault) => Err(MeetRefusal {
-            fault,
             unread: vec![fault.into()],
             found: met.points,
             shared: met.shared,
@@ -970,7 +969,7 @@ fn beside_the_run<T: geom::StoresFoot>(
         let points = match walked(&part, other, band) {
             Ok(met) => met.points,
             Err(refusal) => {
-                refused = refused.or(Some(refusal.fault));
+                refused = refused.or(Some(refusal.fault()));
                 refusal.found
             }
         };

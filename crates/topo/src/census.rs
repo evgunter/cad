@@ -6187,7 +6187,7 @@ fn meetings<T: geom::StoresFoot>(
     };
     let met = curved::meet_unlogged(&segment, &boundary, band).map_err(|r| {
         cross_refused(
-            r.fault,
+            r.fault(),
             format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
         )
     })?;
@@ -14898,7 +14898,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
                         }
                     }
                 }
-                Err(refusal) => note(InteriorsUnread::of(refusal.fault))?,
+                Err(refusal) => note(InteriorsUnread::of(refusal.fault()))?,
             }
         }
     }

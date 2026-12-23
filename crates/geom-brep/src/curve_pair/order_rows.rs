@@ -525,7 +525,7 @@ fn a_level_conics_offset_at_the_screens_flip_is_no_contradiction() {
             read((&b, s), (&a, s), band()),
         ] {
             assert!(
-                !matches!(&got, Err(e) if matches!(e.fault, MeetFault::Contradiction { .. })),
+                !matches!(&got, Err(e) if matches!(e.fault(), MeetFault::Contradiction { .. })),
                 "h {h:e}: {got:?}"
             );
         }
@@ -798,7 +798,7 @@ fn a_near_miss_in_the_gap_beside_no_meeting_escalates() {
                 let ok = if gap <= at.zero() {
                     matches!(&r, Ok(m) if m.points.len() == 1)
                 } else if gap <= at.escalate() {
-                    matches!(&r, Err(e) if matches!(e.fault, MeetFault::Escalated(_)))
+                    matches!(&r, Err(e) if matches!(e.fault(), MeetFault::Escalated(_)))
                 } else {
                     matches!(&r, Ok(m) if m.points.is_empty())
                 };
@@ -1161,7 +1161,7 @@ fn a_heights_extreme_in_the_gap_beside_no_meeting_reads_apart() {
             ));
         }
         for (order, r) in both(&b) {
-            if !matches!(&r, Err(e) if matches!(e.fault, MeetFault::Escalated(_))) {
+            if !matches!(&r, Err(e) if matches!(e.fault(), MeetFault::Escalated(_))) {
                 bad.push(format!("{label}, {order}: not escalated: {r:?}"));
             }
         }
@@ -1428,7 +1428,7 @@ fn a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart() {
                 let ok = match (touches, k < 1.0) {
                     (true, true) => matches!(&r, Ok(m) if m.points.len() == 1),
                     (true, false) => {
-                        matches!(&r, Err(e) if matches!(e.fault, MeetFault::Escalated(_)))
+                        matches!(&r, Err(e) if matches!(e.fault(), MeetFault::Escalated(_)))
                     }
                     (false, _) => matches!(&r, Ok(m) if m.points.is_empty()),
                 };
@@ -1465,7 +1465,7 @@ fn two_circles_overlapping_by_a_lens_read_it_by_its_depth() {
             let ok = if k * z < at.zero() {
                 matches!(&r, Ok(m) if m.points.len() == 1)
             } else if k * z <= at.escalate() {
-                matches!(&r, Err(e) if matches!(e.fault, MeetFault::Escalated(_)))
+                matches!(&r, Err(e) if matches!(e.fault(), MeetFault::Escalated(_)))
             } else {
                 matches!(&r, Ok(m) if m.points.len() == 2)
             };

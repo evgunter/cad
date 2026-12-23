@@ -66,7 +66,7 @@ fn a_run_beside_a_crossing_settles_only_with_the_crossing() {
 fn answered<T: StoresFoot>(met: &Result<Meetings<T>, MeetRefusal<T>>, n: usize, label: &str) {
     match met {
         Ok(m) => assert_eq!((m.points.len(), m.shared), (n, None), "{label}"),
-        Err(r) => panic!("{label}: the pair settles: {:?}", r.fault),
+        Err(r) => panic!("{label}: the pair settles: {:?}", r.fault()),
     }
 }
 

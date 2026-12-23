@@ -45,7 +45,7 @@ fn read(along: f64, sin: f64, from: f64) -> [Result<Vec<Hit<f64>>, Option<&'stat
         Span::new(&a, (from * eps(), 1.0)),
         Span::new(&b, (-1.0, 1.0)),
     );
-    let why = |refusal: MeetRefusal<f64>| match refusal.fault {
+    let why = |refusal: MeetRefusal<f64>| match refusal.fault() {
         MeetFault::Escalated(diag) => diag.predicate,
         other => panic!("refused otherwise than in band: {other:?}"),
     };

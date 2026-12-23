@@ -1704,7 +1704,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                             };
                             let at_f = meet(fx, fy, band)
                                 .map(|m| m.points.iter().map(|p| p.point).collect::<Vec<_>>())
-                                .map_err(|r| r.fault);
+                                .map_err(|r| r.fault());
                             let at_i = meet(gx, gy, band)
                                 .map(|m| {
                                     m.points
@@ -1718,7 +1718,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                                         })
                                         .collect::<Vec<_>>()
                                 })
-                                .map_err(|r| r.fault);
+                                .map_err(|r| r.fault());
                             for (lane, r) in [("f64", at_f), ("Interval", at_i)] {
                                 read += 1;
                                 let what = format!(

@@ -443,11 +443,10 @@ impl<T: geom_core::Real> From<MeetFault> for Unread<T> {
 /// consumer may read those, never the refusal, as an answer (D4).
 #[derive(Clone, Debug)]
 pub struct MeetRefusal<T: geom_core::Real> {
-    /// Why: the first of [`Self::unread`]'s.
-    pub fault: MeetFault,
-    /// Everything it could not read, one at least. Where each is about
-    /// one piece, `found` is every meeting outside those pieces.
-    pub unread: Vec<Unread<T>>,
+    /// Everything it could not read, one at least ([`Self::fault`],
+    /// [`Self::past_ends`]). Where each is about one piece, `found` is
+    /// every meeting outside those pieces.
+    unread: Vec<Unread<T>>,
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
@@ -463,12 +462,22 @@ pub struct MeetRefusal<T: geom_core::Real> {
 impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
     fn from(fault: MeetFault) -> Self {
         Self {
-            fault,
             unread: vec![fault.into()],
             found: Vec::new(),
             shared: None,
             beside: Box::default(),
         }
+    }
+}
+
+impl<T: geom_core::Real> MeetRefusal<T> {
+    /// Why: the first thing it could not read.
+    #[must_use]
+    pub fn fault(&self) -> MeetFault {
+        let [first, ..] = self.unread.as_slice() else {
+            unreachable!("a refusal of a meeting names what it could not read")
+        };
+        first.fault
     }
 }
 
@@ -553,7 +562,6 @@ fn closed<T: geom::StoresFoot>(
                 Err(refusal) => (refusal.found, refusal.unread),
             };
             return Err(MeetRefusal {
-                fault: first.fault,
                 unread: [first].into_iter().chain(rest).chain(held).collect(),
                 found,
                 shared: None,
@@ -980,7 +988,6 @@ impl<T: Decide> Found<T> {
                 beside: Box::default(),
             }),
             Some(fault) => Err(MeetRefusal {
-                fault,
                 unread: vec![fault.into()],
                 found: this.points,
                 shared,

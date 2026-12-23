@@ -735,7 +735,7 @@ fn meetings_of<T: geom::StoresFoot>(
         }
     };
     let why = match meeting_unread(
-        refusal.fault,
+        refusal.fault(),
         format_args!("curved edges {:?} and {:?}", ra.edge, rb.edge),
     ) {
         Ok(why) => why,
