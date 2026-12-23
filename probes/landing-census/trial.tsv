@@ -147,5 +147,15 @@ mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles	STA
 sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.2
 sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		13.0
 sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.1
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.8
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
+sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.2
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	TIE-curve	still refused			not printed	same stop		0.3
+sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.3
+sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.3
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.0
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.4
 topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	TIE-edgeface-end	still refused			not printed	same stop		0.3
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
