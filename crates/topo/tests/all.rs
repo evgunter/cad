@@ -438,6 +438,8 @@ mod wedge_flush_review_probes;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "f7d_delta_probes.rs"]
 mod f7d_delta_probes;
+#[path = "fuzz_ops_along_one_line.rs"]
+mod fuzz_ops_along_one_line;
 #[path = "probe_census.rs"]
 mod probe_census;
 #[path = "probe_s5_sectors.rs"]
